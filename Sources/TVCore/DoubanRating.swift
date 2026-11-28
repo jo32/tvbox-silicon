@@ -78,11 +78,13 @@ public enum DoubanRating {
 
     /// Identify a source's title directly on Douban. Accept an unambiguous candidate with a matching year
     /// or credited person. A known provider ID bypasses text matching.
-    public static func sourceMatch(_ video: Video, listVideo: Video, key: String,
+    /// `searches` false: only a Douban ID the viewer or the source gave counts, with no search by name.
+    public static func sourceMatch(_ video: Video, listVideo: Video, key: String, searches: Bool = true,
                                    session: URLSession = .shared) async throws -> Match? {
         if let id = chosenSubject(for: key) ?? video.doubanID ?? listVideo.doubanID {
             return try await subject(id, session: session)
         }
+        guard searches else { return nil }
         let year = (video.year ?? listVideo.year).flatMap(Int.init)
         let credits = Set((video.credits ?? listVideo.credits ?? []).map { titleKey($0.name) })
         guard year != nil || !credits.isEmpty else { return nil }

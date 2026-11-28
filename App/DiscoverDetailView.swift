@@ -137,9 +137,7 @@ struct DiscoverDetailView: View {
                   DoubanRating.chosenSubject(for: choiceKey) == match.id else { return }
             manualDouban = (choiceKey, match)
         }
-        #if os(tvOS)
-        .fullScreenCover(isPresented: $editingDouban) { doubanEditor }
-        #else
+        #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
         .onChange(of: details?.id) { _, _ in
@@ -358,9 +356,12 @@ struct DiscoverDetailView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("rating.douban.\(item.key)")
             }
+            #if !os(tvOS)
+            // Not on Apple TV: a focusable button in the ratings line, for typing a Douban link with the Siri Remote.
             Button { editingDouban = true } label: { Image(systemName: "link") }
                 .accessibilityLabel(L10n.text("Match Douban Title"))
                 .accessibilityIdentifier("discover.douban.match")
+            #endif
         }
         .font(.system(size: scoreSize, design: .rounded))
     }

@@ -2369,18 +2369,16 @@ struct VideoDetailView: View {
         }
         .onDisappear { requestTask?.cancel() }
         .task(id: detail?.id) { await startTMDB() }
-        .task(id: detail?.id) {
+        .task(id: "\(detail?.id ?? "")|\(searchesDouban)") {
             guard let detail else { return }
             let key = doubanKey
             let choice = DoubanRating.chosenSubject(for: key)
-            let match = try? await DoubanRating.sourceMatch(detail, listVideo: video, key: key)
+            let match = try? await DoubanRating.sourceMatch(detail, listVideo: video, key: key, searches: searchesDouban)
             if !Task.isCancelled, DoubanRating.chosenSubject(for: key) == choice {
                 sourceDouban = match
             }
         }
-        #if os(tvOS)
-        .fullScreenCover(isPresented: $editingDouban) { doubanEditor }
-        #else
+        #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
@@ -2748,10 +2746,29 @@ struct VideoDetailView: View {
     /// The lookup's progress or its question, then TMDB's cast, facts and notice, under the page's own content.
     @ViewBuilder private var tmdbStatus: some View {
         TMDBLookupStatus(lookup: tmdb)
-        if detail != nil {
+        // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
+        // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
+        #if !os(tvOS)
+        if let detail, doubanApplies(detail) {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
                 .accessibilityIdentifier("detail.douban.match")
         }
+        #endif
+    }
+    /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
+    private func doubanApplies(_ detail: Video) -> Bool {
+        guard !TMDBMatch.skipsSource(key: client.site.key, api: client.site.api) else { return false }
+        let request = TMDBMatch.Request(video: detail, listVideo: video,
+                                        source: TMDBMatch.SourceRef(key: client.site.key, name: client.site.name))
+        return !TMDBMatch.labeledNotOnTMDB(request)
+    }
+    /// Whether the page may search Douban by the video's name. A TMDB match brings its own Douban score, so with the
+    /// TMDB lookup on this waits until TMDB found no work: every page asking Douban twice would trip its rate limit,
+    /// which Discover's Douban lists share.
+    private var searchesDouban: Bool {
+        guard let detail, doubanApplies(detail) else { return false }
+        guard TMDBMatch.enabled else { return true }
+        return tmdb.details == nil && [.notFound, .failed, .ambiguous].contains(tmdb.phase)
     }
     private var doubanKey: String {
         DoubanRating.sourceKey(origin: client.origin, site: client.site, videoID: video.id)
