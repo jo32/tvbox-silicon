@@ -531,6 +531,8 @@
 "Delete all cached videos?" = "Delete all cached videos?";
 "Press Again to Delete All" = "Press Again to Delete All";
 "Caching" = "Caching";
+"Cache on Wi-Fi Only" = "Cache on Wi-Fi Only";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.";
 "At a Time" = "At a Time";
 "%lld at a time" = "%lld at a time";
 "Resume All" = "Resume All";
