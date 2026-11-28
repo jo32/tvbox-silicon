@@ -331,38 +331,82 @@ struct AssistantTVClearRow: View {
     }
 }
 
+/// The page's round Clear button: the first press arms it (it widens to say so), a second within four seconds clears.
+struct AssistantTVClearButton: View {
+    @Environment(AssistantController.self) private var assistant
+    @State private var armed = false
+    var body: some View {
+        Button { if armed { armed = false; assistant.clear() } else { armed = true } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "trash").font(.system(size: 28))
+                if armed { Text(L10n.text("Press Again to Clear")).font(.system(size: 26, weight: .semibold)).fixedSize() }
+            }
+            .foregroundStyle(armed ? .red : .primary)
+            .padding(.horizontal, armed ? 28 : 0)
+            .frame(minWidth: 76, minHeight: 76)
+            .glassSurface(.regular, in: Capsule())
+        }
+        .tileButton()
+        .disabled(assistant.messages.isEmpty)
+        .animation(.smooth(duration: 0.25), value: armed)
+        .accessibilityLabel(L10n.text(armed ? "Press Again to Clear" : "Clear Conversation"))
+        .task(id: armed) {
+            guard armed else { return }
+            try? await Task.sleep(for: .seconds(4))
+            armed = false
+        }
+    }
+}
+
 struct AssistantTVPage: View {
     @Environment(AssistantController.self) private var assistant
     @Namespace private var scope
     var body: some View {
         @Bindable var assistant = assistant
         NavigationStack {
-            HStack(alignment: .center, spacing: 72) {
-                VStack(spacing: 30) {
-                    AssistantBadge(size: 200)
-                    VStack(spacing: 10) {
-                        Text(L10n.text("Assistant")).font(.system(size: 48, weight: .bold))
+            // One column, as the chat on iPhone: a slim header (who's talking, and the page's two buttons) over the
+            // conversation. A column of its own on the left only took width from the chat.
+            VStack(spacing: 24) {
+                HStack(spacing: 20) {
+                    AssistantBadge(size: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Assistant")).font(.system(size: 34, weight: .bold))
                         if !assistant.model.isEmpty {
-                            Text(assistant.model).font(.system(size: 26)).foregroundStyle(.secondary)
+                            Text(assistant.model).font(.system(size: 22)).foregroundStyle(.secondary)
                         }
                     }
                     .accessibilityElement(children: .combine)
-                    VStack(alignment: .leading, spacing: 4) {
-                        AssistantTVClearRow()
-                        TVSettingsLink(title: L10n.text("Assistant Settings")) { AssistantSettingsView() }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 24) {
+                        AssistantTVClearButton()
+                        Button { assistant.showsSettings = true } label: {
+                            Image(systemName: "gearshape").font(.system(size: 28))
+                                .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
+                        }
+                        .tileButton()
+                        .accessibilityLabel(L10n.text("Assistant Settings"))
                     }
-                    .frame(width: 520)
                     .focusSection()
                 }
-                .frame(width: 560).frame(maxHeight: .infinity)
                 VStack(spacing: 0) {
                     AssistantTranscript()
+                        // The chat fades out as it scrolls up under the header; the mask reaches past the column's
+                        // sides so a focused card, which grows, isn't cut there.
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 48)
+                                Color.black
+                            }
+                            .padding(.horizontal, -300)
+                        }
                     AssistantComposer().padding(.top, 12).focusSection()
                         .prefersDefaultFocus(true, in: scope)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxHeight: .infinity)
                 .focusSection()
             }
+            .frame(maxWidth: 1400)
+            .frame(maxWidth: .infinity)
             .focusScope(scope)
             .padding(.horizontal, Layout.gutter)
             .padding(.vertical, 40)
