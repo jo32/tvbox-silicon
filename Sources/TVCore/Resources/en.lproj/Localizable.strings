@@ -2407,6 +2407,11 @@
 "Create" = "Create";
 "Untitled Playlist" = "Untitled Playlist";
 "Move “%@” to Top" = "Move “%@” to Top";
+"Updated “%@”." = "Updated “%@”.";
+"Update “%@”" = "Update “%@”";
+"Update Source" = "Update Source";
+"This source was imported from a file, so there is no address to update it from." = "This source was imported from a file, so there is no address to update it from.";
+"“%@” is up to date." = "“%@” is up to date.";
 "They are asked from the top down. Control-click one to move it to the top." = "They are asked from the top down. Control-click one to move it to the top.";
 "They are asked from the top down. Touch and hold one to move it to the top." = "They are asked from the top down. Touch and hold one to move it to the top.";
 "Play Now" = "Play Now";
