@@ -42,13 +42,13 @@ public enum Remux {
     }
 
     static func open(_ original: RemuxSource, subtitles: [ExternalSubtitle], headers: [String: String], session subtitleSession: URLSession,
-                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator) async throws -> URL {
+                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator, device: RemuxPlan.Device? = nil) async throws -> URL {
         // A Blu-ray or DVD image plays its main title.
         let source: RemuxSource
         do { source = try await DiscImage.title(original) ?? original }
         catch { await original.close(); throw error }
         let loading = Task { await SubtitleFile.load(subtitles, headers: headers, session: subtitleSession) }
-        let session = RemuxSession(source: source)
+        let session = RemuxSession(source: source, device: device)
         do { try await session.open() } catch { loading.cancel(); throw error }
         session.add(await waiting(for: loading, atMost: subtitleGrace))
         if let translator { await session.addTranslations(translator) }
@@ -87,6 +87,9 @@ public enum Remux {
 
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
+
+    /// Whether the repackaged file has sound: a file AVPlayer hears none in is repackaged only when it does (#1774).
+    public static func hasSound(_ url: URL) -> Bool { session(url)?.plan.tracks.contains { $0.kind == .audio } ?? false }
 
     /// Whether `url` is an HLS stream the repackager serves (`HLSRemux`).
     public static func isSegmented(_ url: URL) -> Bool { identifier(url).flatMap(RemuxStore.shared.stream) != nil }
@@ -137,6 +140,21 @@ public enum Remux {
         set { hdrLock.withLock { hdrRefused = newValue } }
     }
 
+    /// Set once AVPlayer refused a Dolby Vision 5 stream although the device reported HDR playback (a TV with HDR10
+    /// but no Dolby Vision, say): files opened after that convert Dolby Vision 5 to SDR. HDR10 still plays as HDR.
+    public static var refusesDolbyVision: Bool {
+        get { hdrLock.withLock { dolbyVisionRefused } }
+        set { hdrLock.withLock { dolbyVisionRefused = newValue } }
+    }
+
+    /// Whether the picture behind `url` is Dolby Vision 5 converted to SDR (`tvm_compose`) and that failed: a picture
+    /// couldn't be reshaped (decoded in software, say), or AVPlayer refused the result.
+    public static func dolbyVisionConversionFailed(_ url: URL, refused: Bool) -> Bool {
+        guard let session = session(url), let track = session.plan.tracks.first, track.kind == .video,
+              track.toneMap, track.stream.doviProfile == 5 else { return false }
+        return refused || session.dolbyVisionFailed
+    }
+
     /// Whether the screen is mirrored or recorded (AirPlay mirroring, a screen recording, a Mac showing the
     /// iPhone). iOS then refuses every HDR variant of an HLS stream (-17223), though it plays them again once
     /// that stops, so files opened meanwhile convert HDR pictures to SDR. The app sets it before each file opens.
@@ -146,6 +164,7 @@ public enum Remux {
     }
     private static let hdrLock = NSLock()
     nonisolated(unsafe) private static var hdrRefused = false
+    nonisolated(unsafe) private static var dolbyVisionRefused = false
     nonisolated(unsafe) private static var captured = false
 
     /// The address of the file behind `url` once the loopback server listens again, on a new port: iOS and tvOS
@@ -241,6 +260,26 @@ struct CloudRemuxSource: RemuxSource {
     var transfer: (received: Int64, host: String?)? { (stream.counter.value, stream.host) }
     func learned(duration seconds: Double) async { await stream.setDuration(seconds) }
     func close() async { await stream.clear() }
+}
+
+/// A file the repackager reads while AVPlayer still plays it, from the same stream (`CloudStreams`): closing it leaves
+/// that stream to the player until the repackaged file takes over (`adopt`). A look that finds nothing worth
+/// repackaging then doesn't stop the stream under the playing video.
+public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
+    private let base: any RemuxSource
+    private let lock = NSLock()
+    private var adopted = false
+    public init(_ base: any RemuxSource) { self.base = base }
+    public var length: Int64 { base.length }
+    public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
+    public var transfer: (received: Int64, host: String?)? { base.transfer }
+    public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }
+    /// The repackaged file plays now: closing it closes the stream.
+    public func adopt() { lock.withLock { adopted = true } }
+    public func close() async {
+        guard lock.withLock({ adopted }) else { return }
+        await base.close()
+    }
 }
 
 /// A link that answers every range with the rest of the file, as a plugin's drive proxy does: it downloads

@@ -75,4 +75,11 @@ public enum RememberedQuality {
     public static func forget(for site: String, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(for: site))
     }
+
+    /// The plan's choice named like the remembered quality, when the source still offers it (#2806). Only a plan with a
+    /// real choice has one: a single choice is the episode's only quality.
+    public static func choice(in plan: PlaybackPlan, for site: String, defaults: UserDefaults = .standard) -> PlaybackChoice? {
+        guard plan.choices.count > 1, let name = remembered(for: site, defaults: defaults) else { return nil }
+        return plan.choices.first { $0.name == name }
+    }
 }
