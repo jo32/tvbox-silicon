@@ -2579,6 +2579,7 @@ private struct DesktopOptionsMenu: View, Equatable {
             }
             // The frame on screen, to the Pictures folder at the video's own size (#1342).
             Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
+                .disabled(!session.showsPicture || frames.busy || playingOn != nil)
                 .accessibilityIdentifier("player.saveFrame")
             Divider()
             Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
