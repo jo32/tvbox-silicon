@@ -142,14 +142,16 @@ struct NovelChapterList: View {
     }
 
     var body: some View {
-        #if os(tvOS)
-        tvBody
-        #else
-        listBody
-        #endif
-            .task(id: chapters.count) {
-                if download != nil { savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters) }
-            }
+        Group {
+            #if os(tvOS)
+            tvBody
+            #else
+            listBody
+            #endif
+        }
+        .task(id: chapters.count) {
+            if download != nil { savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters) }
+        }
     }
 
     #if os(tvOS)
