@@ -334,6 +334,9 @@
 "Library" = "資料庫";
 "Episodes" = "選集";
 "Reverse Order" = "倒序";
+"Download Offline" = "離線下載";
+"Offline: %lld" = "離線：%lld";
+"Save Chapters for Offline Reading" = "儲存章節以便離線閱讀";
 "Couldn't play %@" = "無法播放 %@";
 "This source plays from %@ and needs you to sign in first." = "此來源透過%@網盤播放，需要先登入。";
 "Quark" = "夸克";

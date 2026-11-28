@@ -335,6 +335,9 @@
 "Library" = "Library";
 "Episodes" = "Episodes";
 "Reverse Order" = "Reverse Order";
+"Download Offline" = "Download Offline";
+"Offline: %lld" = "Offline: %lld";
+"Save Chapters for Offline Reading" = "Save Chapters for Offline Reading";
 "Couldn't play %@" = "Couldn't play %@";
 "This source plays from %@ and needs you to sign in first." = "This source plays from %@ and needs you to sign in first.";
 "Quark" = "Quark";

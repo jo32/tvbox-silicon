@@ -10,8 +10,34 @@ public enum NovelLibrary {
         URL.applicationSupportDirectory.appending(path: "com.tvbox.yingxia/Novels", directoryHint: .isDirectory)
         #endif
     }
-    /// Tables of contents and chapter texts, which can always be read again from the source.
-    static var cache: URL { URL.cachesDirectory.appending(path: "com.tvbox.yingxia/NovelText", directoryHint: .isDirectory) }
+    /// Where a book's offline copy lives: its table of contents and the chapters read or saved (#1816).
+    ///
+    /// Application Support wherever there is one, so the system never reclaims a saved chapter when space runs low
+    /// and a book still reads with no network; it is left out of device backups, since the source can always give
+    /// the text again. Apple TV has only Caches. `NovelBooks` keeps the folder under `textLimit` on every system.
+    /// Text saved in Caches by earlier versions moves over once.
+    static let cache: URL = {
+        let caches = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/NovelText", directoryHint: .isDirectory)
+        #if os(tvOS)
+        return caches
+        #else
+        var folder = URL.applicationSupportDirectory.appending(path: "com.tvbox.yingxia/NovelText", directoryHint: .isDirectory)
+        let manager = FileManager.default
+        if !manager.fileExists(atPath: folder.path), manager.fileExists(atPath: caches.path) {
+            try? manager.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? manager.moveItem(at: caches, to: folder)
+        }
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        return folder
+        #endif
+    }()
+
+    /// The space the saved text may take before the books touched longest ago are dropped. A chapter is a few tens of
+    /// kilobytes, so this is thousands of chapters.
+    static let textLimit: Int64 = 256 * 1024 * 1024
 
     /// A book on the shelf, and where reading stopped in it.
     public struct ShelfBook: Codable, Hashable, Sendable, Identifiable {
@@ -319,7 +345,8 @@ public actor NovelBooks {
     }
 
     /// A chapter's text, saved once read. `chapters` is the table of contents it belongs to (for the next chapter's
-    /// address, which some sources' paging needs).
+    /// address, which some sources' paging needs). When the network answers nothing, a copy already saved (#1816)
+    /// is read instead: a downloaded book still turns its pages offline.
     public func content(_ book: NovelBook, chapters: [NovelChapter], index: Int, refresh: Bool = false) async throws -> NovelContent {
         guard chapters.indices.contains(index) else { throw TVError.unsupported(L10n.text("This chapter is not in the table of contents.")) }
         let chapter = chapters[index]
@@ -329,17 +356,49 @@ public actor NovelBooks {
         if let running = reading[key] { return try await running.value }
         let next = chapters[(index + 1)...].first { !$0.isVolume }
         let task = Task { () throws -> NovelContent in
-            let source = try await Self.source(book.sourceKey)
-            var content = try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
-            if content.title.isEmpty { content.title = chapter.title }
-            guard !content.paragraphs.isEmpty else { throw TVError.unsupported(L10n.text("The source returned an empty chapter.")) }
-            try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
-            return content
+            do {
+                let source = try await Self.source(book.sourceKey)
+                var content = try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
+                if content.title.isEmpty { content.title = chapter.title }
+                guard !content.paragraphs.isEmpty else { throw TVError.unsupported(L10n.text("The source returned an empty chapter.")) }
+                try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
+                if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
+                return content
+            } catch {
+                // Offline: a saved copy is better than nothing, when there is one.
+                if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+                throw error
+            }
         }
         reading[key] = task
         defer { reading[key] = nil }
-        return try await task.value
+        let content = try await task.value
+        trimSoon()
+        return content
+    }
+
+    /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
+    /// A quiet read, like `prefetch`: failures on one chapter do not stop the rest. Returns how many it saved.
+    public func downloadChapters(_ book: NovelBook, chapters: [NovelChapter], _ indexes: [Int]) async -> Int {
+        var saved = 0
+        for index in indexes where chapters.indices.contains(index) {
+            guard !chapters[index].isVolume else { continue }
+            if hasContent(book, chapters[index]) { continue }
+            do {
+                _ = try await content(book, chapters: chapters, index: index)
+                saved += 1
+            } catch {
+                continue
+            }
+        }
+        return saved
+    }
+
+    /// How many of `chapters` are saved for reading offline, read from one listing of the book's folder.
+    public func savedCount(_ book: NovelBook, chapters: [NovelChapter]) -> Int {
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: Self.folder(book).path)) ?? [])
+        guard !names.isEmpty else { return 0 }
+        return chapters.filter { !$0.isVolume && names.contains(Self.contentFile(book, $0).lastPathComponent) }.count
     }
 
     /// Reads the next few chapters ahead, quietly, so turning to them is instant.
@@ -356,5 +415,39 @@ public actor NovelBooks {
     /// Forgets a book's saved table of contents and chapters.
     public func clear(_ book: NovelBook) {
         try? FileManager.default.removeItem(at: Self.folder(book))
+    }
+
+    // MARK: Space
+
+    private var lastTrim = Date.distantPast
+
+    /// At most every ten minutes, after a chapter is saved: the books touched longest ago give way once the saved
+    /// text takes more than `NovelLibrary.textLimit`, so it never grows without bound (#1816).
+    private func trimSoon() {
+        guard Date().timeIntervalSince(lastTrim) > 600 else { return }
+        lastTrim = Date()
+        Task.detached(priority: .background) { Self.trim(NovelLibrary.cache, limit: NovelLibrary.textLimit) }
+    }
+
+    /// Removes book folders under `root`, the ones changed longest ago first, until the rest fits in 80% of `limit`.
+    static func trim(_ root: URL, limit: Int64) {
+        let manager = FileManager.default
+        guard let books = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        var entries = books.map { book in
+            (book, (try? book.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast, size(of: book))
+        }
+        var total = entries.reduce(Int64(0)) { $0 + $1.2 }
+        guard total > limit else { return }
+        entries.sort { $0.1 < $1.1 }
+        for (book, _, size) in entries where total > limit / 10 * 8 {
+            try? manager.removeItem(at: book)
+            total -= size
+        }
+    }
+
+    /// The total size of the files directly in `folder`.
+    private static func size(of folder: URL) -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 }
