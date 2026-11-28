@@ -250,3 +250,30 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     let other = try await library.add(script: fakeSource + "\n// other\n", origin: nil, runtime: runtime)
     #expect(other.id != first.id && library.sources.map(\.id) == [first.id, other.id])
 }
+
+/// Answers every request with one script, as an LX source's address would.
+private struct ScriptTransport: MusicTransport {
+    let script: String
+    func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
+        MusicHTTPResponse(status: 200, body: Data(script.utf8))
+    }
+}
+
+/// #1436: Update fetches the script again from its address and replaces it in place; the same text changes nothing
+/// (a source switched off stays off), and a source from a file has no address to update from.
+@Test func lxSourceUpdatesFromItsAddress() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime()
+    let address = try #require(URL(string: "https://example.com/lx.js"))
+    let first = try await library.add(script: fakeSource, origin: address, runtime: runtime)
+    library.setEnabled(first.id, false)
+    let same = try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: fakeSource))
+    #expect(!same.changed && same.source.id == first.id && library.sources.first?.enabled == false)
+    let newer = fakeSource.replacingOccurrences(of: "v1.2.3", with: "v1.3.0")
+    let updated = try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: newer))
+    #expect(updated.changed && updated.source.id == first.id && updated.source.info.version == "v1.3.0")
+    #expect(library.sources.map(\.id) == [first.id] && library.sources.first?.enabled == false)
+    let file = try await library.add(script: fakeSource + "\n// file\n", origin: nil, runtime: runtime)
+    await #expect(throws: TVError.self) { try await library.update(file.id, runtime: runtime, transport: ScriptTransport(script: newer)) }
+}
