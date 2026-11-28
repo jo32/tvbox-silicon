@@ -527,6 +527,8 @@
 "Delete all cached videos?" = "キャッシュ済みの動画をすべて削除しますか？";
 "Press Again to Delete All" = "もう一度押すとすべて削除";
 "Caching" = "キャッシュ中";
+"Cache on Wi-Fi Only" = "Wi-Fi 接続時のみキャッシュ";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "「Wi-Fi 接続時のみキャッシュ」をオンにすると、モバイルデータ通信を使わず Wi-Fi に接続するまでダウンロードを待ちます。";
 "At a Time" = "同時キャッシュ数";
 "%lld at a time" = "同時に %lld 件";
 "Resume All" = "すべて再開";
@@ -2664,5 +2666,3 @@
 "Looking for “%@” in Discover…" = "「見つける」で「%@」を探しています…";
 "Looked for “%@” in Discover" = "「見つける」で「%@」を探しました";
 "Couldn’t open “%@”." = "「%@」を開けませんでした。";
-"Cache on Wi-Fi Only" = "Wi-Fi 接続時のみキャッシュ";
-"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "「Wi-Fi 接続時のみキャッシュ」をオンにすると、モバイルデータ通信を使わず Wi-Fi に接続するまでダウンロードを待ちます。";
