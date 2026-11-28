@@ -530,6 +530,8 @@
 "Delete all cached videos?" = "要删除全部缓存的视频吗？";
 "Press Again to Delete All" = "再按一次以全部删除";
 "Caching" = "正在缓存";
+"Cache on Wi-Fi Only" = "仅在 Wi-Fi 下缓存";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "打开“仅在 Wi-Fi 下缓存”后，缓存会等连上 Wi-Fi 再继续，不使用蜂窝数据。";
 "At a Time" = "同时缓存";
 "%lld at a time" = "同时 %lld 个";
 "Resume All" = "全部继续";

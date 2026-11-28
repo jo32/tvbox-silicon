@@ -157,6 +157,21 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// Cache on Wi-Fi only: off Wi-Fi, downloads wait for Wi-Fi instead of spending mobile data (#2746).
+    public var wifiOnly: Bool {
+        didSet {
+            guard wifiOnly != oldValue else { return }
+            defaults.set(wifiOnly, forKey: "downloadsWifiOnly")
+            // A session's network rule is fixed when it is made, so each rule has a session of its own. Running
+            // downloads start again on the new one from where they were, as after `suspend()`. Neither session is
+            // ever invalidated: a running transfer makes a request for each piece on the session it was given, and
+            // a task made on an invalidated session raises an exception.
+            let ids = Array(running.keys)
+            for id in ids { stop(id); update(id) { $0.status = .queued } }
+            if !ids.isEmpty { save() }
+            schedule()
+        }
+    }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
@@ -164,7 +179,10 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     public let root: URL
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let anyNetwork: URLSession
+    @ObservationIgnored private let wifiNetwork: URLSession
+    /// What new transfers fetch with: the Wi-Fi Only one waits for Wi-Fi rather than use mobile data.
+    private var session: URLSession { wifiOnly ? wifiNetwork : anyNetwork }
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>, meter: DownloadMeter)] = [:]
     @ObservationIgnored private var samples: [String: (date: Date, bytes: Int64)] = [:]
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -183,14 +201,26 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
-    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard) {
-        self.root = root; self.defaults = defaults
+    private static func makeSession(wifiOnly: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.httpMaximumConnectionsPerHost = 8
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
-        session = URLSession(configuration: configuration)
+        // With waitsForConnectivity, a cellular ban holds the transfer until Wi-Fi appears instead of
+        // failing it; without the ban the session behaves exactly as before. A personal hotspot is mobile
+        // data too (an "expensive" network).
+        configuration.allowsCellularAccess = !wifiOnly
+        configuration.allowsExpensiveNetworkAccess = !wifiOnly
+        configuration.waitsForConnectivity = wifiOnly
+        return URLSession(configuration: configuration)
+    }
+
+    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard) {
+        self.root = root; self.defaults = defaults
+        wifiOnly = defaults.bool(forKey: "downloadsWifiOnly")
+        anyNetwork = Self.makeSession(wifiOnly: false)
+        wifiNetwork = Self.makeSession(wifiOnly: true)
         let stored = defaults.integer(forKey: "downloadsSimultaneous")
         simultaneous = stored > 0 ? min(stored, 4) : 2
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
