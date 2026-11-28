@@ -40,13 +40,15 @@ extension Store {
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
         var advances: Bool
+        var rate: Double
     }
 
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seeking: music.seekingTo != nil, video: store.playing != nil,
-                     repeatMode: music.repeatMode, shuffled: music.shuffled, advances: music.canAdvance)
+                     repeatMode: music.repeatMode, shuffled: music.shuffled, advances: music.canAdvance,
+                     rate: music.playbackRate)
     }
 
     private func observe() {
@@ -83,8 +85,9 @@ extension Store {
             MPMediaItemPropertyArtist: track.artistLine,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: music.seekingTo ?? music.position,
-            MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            // An audiobook at 1.5x moves the Lock Screen's progress at 1.5x too, not ahead in jumps (#2540).
+            MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? music.playbackRate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: music.playbackRate,
         ]
         if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = music.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
