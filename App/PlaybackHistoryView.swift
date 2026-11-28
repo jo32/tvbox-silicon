@@ -138,7 +138,7 @@ struct PlaybackHistoryView: View {
     #if os(tvOS)
     @ViewBuilder private var actions: some View {
             if managing {
-                Button(L10n.text("Select all")) { selected = Set(entries.map(\.id)) }
+                Button(L10n.text(all ? "Deselect All" : "Select all")) { selected = all ? [] : Set(entries.map(\.id)) }
                     .controlButton().accessibilityIdentifier("history.selectAll")
                 Button { deletionIDs = selected; confirmsDelete = true } label: {
                     Label(L10n.text("Delete selected (%lld)", selected.count), systemImage: "trash").lineLimit(1).fixedSize()
