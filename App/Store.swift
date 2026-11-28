@@ -215,7 +215,14 @@ import TVCore
     /// Live TV's sources: the ones the viewer hasn't hidden.
     var liveSources: [LiveSource] { allLiveSources.filter { !hiddenLiveSources.contains($0) } }
     /// Playback history whose source is not hidden.
-    var visibleHistory: [PlaybackHistoryEntry] { playbackHistory.visibleEntries(hiding: hiddenSources) }
+    var visibleHistory: [PlaybackHistoryEntry] {
+        playbackHistory.visibleEntries(hiding: hiddenSources) { [subscription] context in
+            // A title shows under the address this device's subscription has, when it is watched under two (#2064).
+            guard context.sourceKey != CloudFiles.sourceKey else { return true }
+            guard let config = subscription else { return false }
+            return config.sites.contains { $0.sourceKey == context.sourceKey && $0.origin(or: config.origin) == context.origin }
+        }
+    }
     /// The live playlists among `sources` by the subscription that lists them (#815).
     func livePlaylistGroups(_ sources: [LiveSource]) -> [LivePlaylistGroup] {
         LivePlaylistGroup.make(sources, subscriptions: subscriptions.filter(\.enabled).compactMap { entry in documents[entry.address].map { (entry, $0) } })

@@ -24,6 +24,15 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public var officialPage: URL?
     public var posterHeaders: [String: String]?
     public var id: String { EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: videoID) }
+    /// The title as the viewer sees it (#2064): the source's key and the video's ID and name, whatever subscription
+    /// address it was watched under. A subscription whose address changed here (`moveOrigin`), or that another device
+    /// reaches at another address, keeps its titles under the old address there, and iCloud brings both lines back.
+    /// Cloud Files keys its titles by drive, so there the address stays part of it. Only what the history shows is
+    /// folded by it; `id` stays what sync, resume and the caches key on.
+    public var titleKey: String {
+        let place = sourceKey == CloudFiles.sourceKey ? origin.absoluteString : ""
+        return [place, sourceKey, videoID, videoName].joined(separator: "\u{1F}")
+    }
 
     /// The title the player shows: the video and its episode, except when the two
     /// are the same and would read twice ("第1集 · 第1集", #2363).
@@ -231,17 +240,37 @@ extension PlaybackHistoryEntry {
     }
 
     public func remove(_ id: String) { remove(Set([id])) }
+    /// Removing a line removes the title's copies under other addresses too, which the line stood for (#2064).
     public func remove(_ ids: Set<String>) {
         refreshPendingEntries()
-        for entry in entries where ids.contains(entry.id) { clean(entry) }
-        entries.removeAll { ids.contains($0.id) }; persist(); onChange?()
+        let titles = Set(entries.filter { ids.contains($0.id) }.map(\.context.titleKey))
+        let removed = { (entry: PlaybackHistoryEntry) in ids.contains(entry.id) || titles.contains(entry.context.titleKey) }
+        for entry in entries where removed(entry) { clean(entry) }
+        entries.removeAll(where: removed); persist(); onChange?()
     }
     public func clear() { refreshPendingEntries(); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
 
-    /// Watched titles whose source is not hidden.
-    public func visibleEntries(hiding hidden: HiddenSources) -> [PlaybackHistoryEntry] {
-        guard !hidden.isEmpty else { return entries }
-        return entries.filter { !hidden.contains($0.context) }
+    /// Watched titles whose source is not hidden, one line per title (#2064). When a title sits under two subscription
+    /// addresses, the newest line shows, unless only an older one `opens` (its source is on this device): then that one.
+    public func visibleEntries(hiding hidden: HiddenSources, opens: ((PlaybackHistoryContext) -> Bool)? = nil) -> [PlaybackHistoryEntry] {
+        Self.oneLinePerTitle(hidden.isEmpty ? entries : entries.filter { !hidden.contains($0.context) }, opens: opens)
+    }
+
+    /// `entries` (newest first) with each title once, in the place of its newest line.
+    static func oneLinePerTitle(_ entries: [PlaybackHistoryEntry], opens: ((PlaybackHistoryContext) -> Bool)?) -> [PlaybackHistoryEntry] {
+        var copies: [String: [PlaybackHistoryEntry]] = [:]
+        var titles: [String] = []
+        for entry in entries {
+            let title = entry.context.titleKey
+            if copies[title] == nil { titles.append(title) }
+            copies[title, default: []].append(entry)
+        }
+        guard titles.count < entries.count else { return entries }
+        return titles.compactMap { title in
+            guard let lines = copies[title], let newest = lines.first else { return nil }
+            guard lines.count > 1, let opens, !opens(newest.context) else { return newest }
+            return lines.first { opens($0.context) } ?? newest
+        }
     }
     private func prioritizeCaches() {
         persistence.prioritize(entries, cache: cache)
