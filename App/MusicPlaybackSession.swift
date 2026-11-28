@@ -71,6 +71,8 @@ typealias MusicTrack = TVCore.MusicTrack
     }()
     /// Whether the track playing is an audiobook's chapter, the only thing with a speed (#2540).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
+    /// The speed the track playing goes at: the audiobook speed for a chapter, 1x for a song.
+    var playbackRate: Double { isAudiobook ? audiobookSpeed : 1 }
 
     /// The speed audiobook chapters play at. `play()` takes `defaultRate`, so a new chapter picks it up;
     /// a chapter already playing switches at once. Songs are never affected: the picker only shows
