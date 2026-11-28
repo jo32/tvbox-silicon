@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.34",
+          "buildVersion": "72",
+          "date": "2026-11-29",
+          "localizedDescription": "• 助手\n• 声音、画面和 AirPlay 修复\n• 任何屏幕都能播放杜比视界\n• 倍速播放更流畅\n• 豆瓣评分和收藏电影\n• 小说离线阅读等改进\n• 播放器细节\n• 其他修复\n\n• Assistant\n• Sound, picture and AirPlay fixes\n• Dolby Vision on any screen\n• Smoother fast playback\n• Douban ratings and favorite movies\n• Novels offline, and more\n• Player touches\n• Other fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-ios.ipa",
+          "size": 188599314,
+          "sha256": "83dbe22d4a7c92fbb72fc0f0a4fb6fbb5a4ed98533b7fc2d1a94f20082c54e03",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.33",
           "buildVersion": "71",
           "date": "2026-11-28",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.30/Yingxia-1.8.30-ios.ipa",
           "size": 186083388,
           "sha256": "84614b6ee8d5f3d5b9af3f82070de935e7973e297a20126012a9d39855ab3f95",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.29",
-          "buildVersion": "67",
-          "date": "2026-11-24",
-          "localizedDescription": "• 字幕更稳、更好找\n• 用拼音找歌手\n• iPad 键盘控制播放\n• 积分马上到账\n• 其他修复\n\n• Subtitles that stay and are easy to find\n• Find singers by pinyin\n• Keyboard controls on iPad\n• Points show up right away\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.29/Yingxia-1.8.29-ios.ipa",
-          "size": 185759887,
-          "sha256": "0b2791b65e51a3cf696808f626fa170ef928731a76ef8d81e0798f28f2ae2c98",
           "minOSVersion": "17.0"
         }
       ],
