@@ -527,6 +527,8 @@
 "Delete all cached videos?" = "要刪除全部快取的影片嗎？";
 "Press Again to Delete All" = "再按一次以全部刪除";
 "Caching" = "正在快取";
+"Cache on Wi-Fi Only" = "僅在 Wi-Fi 下快取";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "開啟「僅在 Wi-Fi 下快取」後，快取會等連上 Wi-Fi 再繼續，不使用行動數據。";
 "At a Time" = "同時快取";
 "%lld at a time" = "同時 %lld 個";
 "Resume All" = "全部繼續";
@@ -2664,5 +2666,3 @@
 "Looking for “%@” in Discover…" = "正在「探索」中查找「%@」…";
 "Looked for “%@” in Discover" = "在「探索」中查找了「%@」";
 "Couldn’t open “%@”." = "無法打開「%@」。";
-"Cache on Wi-Fi Only" = "僅在 Wi-Fi 下快取";
-"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "開啟「僅在 Wi-Fi 下快取」後，快取會等連上 Wi-Fi 再繼續，不使用行動數據。";
