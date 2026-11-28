@@ -550,13 +550,14 @@ struct FormSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     #if os(macOS)
     @State private var choosesFile = false
     #endif
     #if os(iOS)
     @State private var addingSubscription = false
-    @State private var showsFeedback = false
+    @Environment(\.openRoute) private var openRoute
     @Environment(\.openURL) private var openURL
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
@@ -567,6 +568,7 @@ struct FormSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     @State private var skipsIntros = false
+    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The language picked here, "" for the system's.
     @State private var language = MacLanguage.launched
     #endif
@@ -623,7 +625,10 @@ struct FormSettingsView: View {
             // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
             Section {
                 HStack(spacing: 12) {
-                    Button { showsFeedback = true } label: {
+                    // Pushed onto the stack's path via `openRoute`, not `navigationDestination(isPresented:)`: on
+                    // iOS 17 a boolean destination on a pushed Settings page inside a path-bound NavigationStack
+                    // loops layout/updates forever until jetsam kills the app (#2527).
+                    Button { openRoute?(Route { AnyView(FeedbackView()) }) } label: {
                         SettingsTile(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
                                      subtitle: L10n.text("Report a problem or share an idea"))
                     }
@@ -650,6 +655,13 @@ struct FormSettingsView: View {
             #endif
 
             Section {
+                #if os(iOS)
+                // Keep adding a subscription within reach even when the list is long (#2530).
+                Button { addingSubscription = true } label: {
+                    FormLabel(symbol: "plus", tint: .green, title: L10n.text("Add Subscription")).foregroundStyle(.primary)
+                }
+                .settingsAnchor(.addSubscription)
+                #endif
                 ForEach(store.subscriptions) { entry in
                     let failure = store.subscriptionErrors[entry.address]
                     FormLink(symbol: failure == nil ? "list.bullet.rectangle.fill" : "exclamationmark.triangle.fill",
@@ -661,6 +673,14 @@ struct FormSettingsView: View {
                     // press or a right click on the Mac. Not a swipe: these rows wear the app's own fill, which a
                     // swipe leaves behind as a square slab while the row slides out of its rounded card.
                     .contextMenu {
+                        // One list changed upstream; no need to Refresh All and wait for the rest (#2198).
+                        Button {
+                            Task { await store.refreshSubscription(entry) }
+                        } label: {
+                            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                        }
+                        // A switched-off list isn't refreshed (the store skips it), so the item isn't offered.
+                        .disabled(store.importing || !entry.enabled)
                         // On or off without opening the subscription (#730).
                         Button {
                             Task { await store.setSubscription(entry, enabled: !entry.enabled) }
@@ -673,6 +693,11 @@ struct FormSettingsView: View {
                             .tint(.red)
                     }
                     .settingsAnchor(.subscription(entry.address))
+                }
+                // Right under the list it removes from, with the other subscription actions (#2563).
+                if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
+                    FormLink(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Subscriptions")) { RemoveSubscriptionsView() }
+                    .settingsAnchor(.removeSubscriptions)
                 }
                 // Next to the subscriptions they come from: hiding a source that stopped working, and showing again
                 // one hidden by mistake (#669, #704). The same list as the Sources page's Edit.
@@ -722,17 +747,7 @@ struct FormSettingsView: View {
                     FormLink(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Arrange Subscriptions")) { ArrangeSubscriptionsView() }
                     .settingsAnchor(.arrangeSubscriptions)
                 }
-                if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
-                    FormLink(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Subscriptions")) { RemoveSubscriptionsView() }
-                    .settingsAnchor(.removeSubscriptions)
-                }
-                #if os(iOS)
-                // One row instead of an always-open field and three text buttons; the address goes in a sheet.
-                Button { addingSubscription = true } label: {
-                    FormLabel(symbol: "plus", tint: .green, title: L10n.text("Add Subscription")).foregroundStyle(.primary)
-                }
-                .settingsAnchor(.addSubscription)
-                #else
+                #if !os(iOS)
                 TextField(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress, prompt: Text(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)")))
                     .labelsHidden()
                     .autocorrectionDisabled()
@@ -863,6 +878,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.colorTheme")
                 .settingsAnchor(.colorTheme)
+                Picker(selection: $appearance) {
+                    Text(L10n.text("System")).tag("system")
+                    Text(L10n.text("Light")).tag("light")
+                    Text(L10n.text("Dark")).tag("dark")
+                } label: {
+                    FormLabel(symbol: "circle.lefthalf.filled", tint: .gray, title: L10n.text("Appearance"))
+                }
+                .accessibilityIdentifier("settings.appearance")
+                .settingsAnchor(.appearance)
                 FormLink(symbol: "slider.horizontal.below.rectangle", tint: .orange, title: L10n.text("Playback")) { PlaybackSettingsView() }
                     .settingsAnchor(.playback)
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
@@ -881,6 +905,13 @@ struct FormSettingsView: View {
                     .accessibilityIdentifier("settings.collapseTabBar")
                     .settingsAnchor(.collapseTabBar)
                 }
+                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
+                }
+                .accessibilityIdentifier("settings.launchPage")
+                .settingsAnchor(.launchPage)
             }
             #else
             Section {
@@ -896,6 +927,22 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.colorTheme")
                 .settingsAnchor(.colorTheme)
+                Picker(selection: $appearance) {
+                    Text(L10n.text("System")).tag("system")
+                    Text(L10n.text("Light")).tag("light")
+                    Text(L10n.text("Dark")).tag("dark")
+                } label: {
+                    FormLabel(symbol: "circle.lefthalf.filled", tint: .gray, title: L10n.text("Appearance"))
+                }
+                .accessibilityIdentifier("settings.appearance")
+                .settingsAnchor(.appearance)
+                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
+                }
+                .accessibilityIdentifier("settings.launchPage")
+                .settingsAnchor(.launchPage)
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
@@ -954,6 +1001,11 @@ struct FormSettingsView: View {
                 .onAppear { skipsIntros = EpisodeSkipSettings.isAutomatic(defaults: store.playbackDefaults) }
                 .onChange(of: skipsIntros) { _, on in EpisodeSkipSettings.setAutomatic(on, defaults: store.playbackDefaults) }
                 .settingsAnchor(.skipIntroOutro)
+                // Off unless chosen: each lookup tells three outside services what plays (#2653).
+                Toggle(isOn: $looksUpSkipTimes) {
+                    FormLabel(symbol: "globe", tint: .mint, title: L10n.text("Look Up Intro and Outro Times Online"), subtitle: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves."))
+                }
+                .settingsSwitch()
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                     .settingsAnchor(.subtitleStyle)
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
@@ -1182,7 +1234,6 @@ struct FormSettingsView: View {
         }
         #if os(iOS)
         .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
-        .navigationDestination(isPresented: $showsFeedback) { FeedbackView() }
         #if DEBUG
         // `-qaAddSubscription 1` opens the sheet for screenshots.
         .onAppear { if UserDefaults.standard.bool(forKey: "qaAddSubscription") { addingSubscription = true } }
@@ -1312,9 +1363,11 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case watchNow
     case appIcon
     case colorTheme
+    case appearance
     case playback
     case playURL
     case editTabBar
+    case launchPage
     case tabBarLabels
     case collapseTabBar
     case language
@@ -1617,6 +1670,8 @@ private extension FormSettingsView {
         }
         add(.colorTheme, title: L10n.text("Color Theme"), section: secGeneral, subtitle: ColorThemes.shared.current.title,
             keywords: ["color", "theme", "appearance", "dark", "主题", "配色", "外观"])
+        add(.appearance, title: L10n.text("Appearance"), section: secGeneral,
+            keywords: ["appearance", "light", "dark", "mode", "外观", "深色", "浅色", "夜间"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -1625,6 +1680,8 @@ private extension FormSettingsView {
             keywords: ["url", "stream", "link", "播放链接", "串流"])
         add(.editTabBar, title: L10n.text("Edit Tab Bar"), section: secGeneral, subtitle: L10n.text("Choose your tabs and their order."),
             keywords: ["tab", "tabs", "order", "标签栏", "底部", "菜单"])
+        add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
+            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
             keywords: ["tab", "labels", "标签栏", "文字"])
         if #available(iOS 26, *) {
@@ -1634,6 +1691,8 @@ private extension FormSettingsView {
         #else
         add(.language, title: L10n.text("Language"), section: secGeneral,
             keywords: ["language", "locale", "chinese", "english", "japanese", "语言", "中文", "英文"])
+        add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
+            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         #endif
 
         #if os(macOS)
@@ -1772,6 +1831,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @AppStorage(PlaybackTags.key) private var showsTags = true
     @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    @AppStorage(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -1781,6 +1841,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
+    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     var body: some View {
@@ -1794,6 +1855,14 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.skipIntros")
                 .onAppear { skipsIntros = EpisodeSkipSettings.isAutomatic(defaults: store.playbackDefaults) }
                 .onChange(of: skipsIntros) { _, on in EpisodeSkipSettings.setAutomatic(on, defaults: store.playbackDefaults) }
+            }
+            // Off unless chosen: each lookup tells three outside services what plays (#2653).
+            SettingsGroup(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
+                Toggle(isOn: $looksUpSkipTimes) {
+                    FormLabel(symbol: "globe", tint: .mint, title: L10n.text("Look Up Intro and Outro Times Online"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.onlineSkipTimes")
             }
             // Few groups with short rows: one card per switch, each with its own long note, read as a stack of
             // fragments, and a long title pushed the switch's row to two lines.
@@ -1873,6 +1942,11 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pictureInPicture")
+                Toggle(isOn: $keepsControlsVisible) {
+                    FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.keepControlsVisible")
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
@@ -1994,7 +2068,10 @@ struct AddSubscriptionSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        // Full height only (#2146): with [.medium, .large] the sheet opened half-screen, then the
+        // keyboard (raised at once by the autofocus below) forced it up to .large, so it visibly
+        // jumped. Autofocus stays: it is what makes the paste-address flow work.
+        .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types) { result in
             guard case .success(let file) = result else { return }
@@ -2031,6 +2108,9 @@ struct SubscriptionDetailView: View {
     @State private var draft: String
     @State private var changing = false
     @State private var changeError: String?
+    /// Whether the address field holds focus, and the last successful change (#2309).
+    @FocusState private var addressFocused: Bool
+    @State private var changeNotice: String?
     init(entry: SubscriptionEntry) {
         self.entry = entry
         _address = State(initialValue: entry.address)
@@ -2038,7 +2118,6 @@ struct SubscriptionDetailView: View {
     }
     var body: some View {
         let current = store.subscriptions.first { $0.address == address } ?? entry
-        let index = store.subscriptions.firstIndex { $0.address == address } ?? 0
         let failure = store.subscriptionErrors[address]
         let copy = store.documents[address]
         let edited = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2062,46 +2141,68 @@ struct SubscriptionDetailView: View {
                 } else {
                     // A mirror, or where the subscription moved (#982): typed here, used once confirmed.
                     LabeledContent(L10n.text("Subscription URL")) {
-                        TextField(L10n.text("Subscription URL"), text: $draft)
+                        TextField(L10n.text("Subscription URL"), text: Binding(get: { draft }, set: {
+                            draft = $0
+                            // A fresh edit replaces the last success message.
+                            if $0.trimmingCharacters(in: .whitespacesAndNewlines) != current.address { changeNotice = nil }
+                        }))
                             .labelsHidden().multilineTextAlignment(.trailing).foregroundStyle(.secondary)
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never).keyboardType(.URL)
                             #endif
+                            .focused($addressFocused)
                             .onSubmit { changeAddress(current) }
+                            .onChange(of: addressFocused) { _, isFocused in
+                                // Leaving the field saves the edit (#2309): without this, an edit was
+                                // lost unless Return was pressed, with no sign anything happened.
+                                if !isFocused { commitAddressOnFocusLoss() }
+                            }
                             .disabled(changing)
                     }
-                    if !edited.isEmpty, edited != current.address {
-                        HStack {
-                            Button(L10n.text("Use New Address")) { changeAddress(current) }.disabled(changing || store.importing)
-                            Spacer()
-                            if changing { ProgressView() } else { Button(L10n.text("Cancel")) { draft = current.address; changeError = nil } }
+                    // Always visible (#2309): the confirm button used to appear only once the draft
+                    // differed, so there was no visible way to save the edit. It stays disabled
+                    // until there is a new address to use.
+                    HStack {
+                        Button(L10n.text("Use New Address")) { changeAddress(current) }
+                            .disabled(changing || store.importing || edited.isEmpty || edited == current.address)
+                        Spacer()
+                        if changing { ProgressView() }
+                        else {
+                            Button(L10n.text("Cancel")) { draft = current.address; changeError = nil; changeNotice = nil }
+                                .disabled(edited == current.address)
                         }
-                        // Two buttons in one row: on iOS a row's plain buttons all take its tap, so Use New Address
-                        // also ran Cancel, which put the old address back before the change read it (#2075).
-                        #if os(iOS)
-                        .buttonStyle(.borderless)
-                        #endif
                     }
+                    // Two buttons in one row: on iOS a row's plain buttons all take its tap, so Use New Address
+                    // also ran Cancel, which put the old address back before the change read it (#2075).
+                    #if os(iOS)
+                    .buttonStyle(.borderless)
+                    #endif
                 }
             } footer: {
                 if let changeError { Text(changeError).foregroundStyle(.red) }
+                else if let changeNotice { Text(changeNotice).foregroundStyle(.green) }
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
             }
-            if store.subscriptions.count > 1 {
-                Section(L10n.text("Order")) {
-                    if index > 1 { Button(L10n.text("Move to Top")) { store.moveSubscription(current, toTop: true) } }
-                    if index > 0 { Button(L10n.text("Move Up")) { store.moveSubscription(current, by: -1) } }
-                    if index < store.subscriptions.count - 1 { Button(L10n.text("Move Down")) { store.moveSubscription(current, by: 1) } }
-                    if index < store.subscriptions.count - 2 { Button(L10n.text("Move to Bottom")) { store.moveSubscription(current, toTop: false) } }
-                }
-            }
             Section {
+                // Reload this list alone, keeping the others' copies (#2198).
+                Button {
+                    Task { await store.refreshSubscription(current) }
+                } label: {
+                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                }
+                .disabled(store.importing || !current.enabled)
                 Button(L10n.text("Remove"), role: .destructive) { confirmsRemoval = true }
             }
         }.settingsRows() }
         .settingsForm(current.title)
+        .onDisappear {
+            // Leaving the page saves a pending edit too (#2309); skipped once the entry is gone
+            // (e.g. it was just removed), so a removal never triggers a stray address fetch.
+            guard store.subscriptions.contains(where: { $0.address == address }) else { return }
+            commitDraftIfChanged()
+        }
         .confirmationDialog(L10n.text("Remove"), isPresented: $confirmsRemoval) {
             Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(current); dismiss() }
         }
@@ -2114,15 +2215,38 @@ struct SubscriptionDetailView: View {
         }
         #endif
     }
+    /// Saves the draft if it is a new address, else puts the old address back. Nothing happens for
+    /// an empty or unchanged draft, so a stray commit can never clear the address.
+    private func commitDraftIfChanged() {
+        let current = store.subscriptions.first { $0.address == address } ?? entry
+        let edited = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !edited.isEmpty, edited != current.address else {
+            if draft != current.address { draft = current.address }
+            return
+        }
+        changeAddress(current)
+    }
+    /// Focus left the address field (#2309). Delayed so a tap on Cancel — which resigns focus
+    /// before its action runs — still wins: Cancel puts the old address back first, and this
+    /// then sees no change and does nothing. Same for the confirm button, which commits at once.
+    private func commitAddressOnFocusLoss() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            commitDraftIfChanged()
+        }
+    }
     private func changeAddress(_ current: SubscriptionEntry) {
         guard !changing else { return }
-        changing = true; changeError = nil
+        let edited = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !edited.isEmpty, edited != current.address else { draft = current.address; return }
+        changing = true; changeError = nil; changeNotice = nil
         // The entry keeps its place, so its new address is found there.
         let index = store.subscriptions.firstIndex { $0.address == address }, typed = draft
         Task {
             if let error = await store.changeSubscriptionAddress(current, to: typed) { changeError = error }
             else if let index, store.subscriptions.indices.contains(index) {
                 address = store.subscriptions[index].address; draft = address
+                changeNotice = L10n.text("Subscription address updated.")
             }
             changing = false
         }
@@ -2632,6 +2756,7 @@ struct TVSettingsView: View {
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
+    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
 
     var body: some View {
         TVSettingsLayout {
@@ -2703,6 +2828,10 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Automatically skip intro and outro"), isOn: $skipsIntros)
                     .onAppear { skipsIntros = EpisodeSkipSettings.isAutomatic(defaults: store.playbackDefaults) }
                     .onChange(of: skipsIntros) { _, on in EpisodeSkipSettings.setAutomatic(on, defaults: store.playbackDefaults) }
+            }
+            // Off unless chosen: each lookup tells three outside services what plays (#2653).
+            TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
+                TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
@@ -3062,7 +3191,11 @@ struct TVSubscriptionPage: View {
                     }))
                     .disabled(store.importing)
                 }
+                // Reload this list alone, keeping the others' copies (#2198).
+                TVSettingsAction(title: L10n.text("Refresh"), busy: store.importing) { Task { await store.refreshSubscription(current) } }
+                    .disabled(store.importing || !current.enabled)
             }
+            // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
                     if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { store.moveSubscription(current, toTop: true) } }
@@ -3177,6 +3310,8 @@ private struct TVPlayURLPage: View {
     static let shared = ContributorList()
     /// At most this many rows; the list is ranked, so the rest have the fewest commits.
     static let shown = 20
+    /// Rows shown before the reader asks for the rest; the remainder folds behind a Show All row.
+    static let collapsed = 3
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -3227,11 +3362,12 @@ private struct ContributorAvatar: View {
 #if os(tvOS)
 /// Everyone with commits in the last 30 days, most first. Apple TV can't open their GitHub pages, so the rows only show them.
 struct ContributorsSection: View {
+    @State private var expanded = false
     private var list: ContributorList { .shared }
     var body: some View {
         if !list.people.isEmpty {
             TVSettingsSection(title: L10n.text("Contributors"), footer: L10n.text("Ranked by commits in the last 30 days.")) {
-                ForEach(list.people.prefix(ContributorList.shown)) { person in
+                ForEach(list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)) { person in
                     HStack(spacing: 18) {
                         ContributorAvatar(person: person, size: 52)
                         Text(person.login).font(.system(size: 29, weight: .medium)).lineLimit(1)
@@ -3243,6 +3379,9 @@ struct ContributorsSection: View {
                     .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                     .accessibilityElement(children: .combine)
                 }
+                if list.people.count > ContributorList.collapsed {
+                    TVSettingsAction(title: L10n.text(expanded ? "Show Less" : "Show All")) { withAnimation { expanded.toggle() } }
+                }
             }
         }
     }
@@ -3251,11 +3390,12 @@ struct ContributorsSection: View {
 /// Everyone with commits in the last 30 days, most first; a row opens the person's GitHub page.
 struct ContributorsSection: View {
     @Environment(\.openURL) private var openURL
+    @State private var expanded = false
     private var list: ContributorList { .shared }
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people.prefix(ContributorList.shown)) { person in
+                ForEach(list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)) { person in
                     Button { if let profile = person.profile { openURL(profile) } } label: {
                         HStack(spacing: 8) {
                             Label { Text(person.login).lineLimit(1) } icon: { ContributorAvatar(person: person, size: FormMetrics.icon) }
@@ -3265,6 +3405,13 @@ struct ContributorsSection: View {
                         }
                     }
                     .tint(.primary)
+                    .formRowButton()
+                }
+                if list.people.count > ContributorList.collapsed {
+                    Button { withAnimation { expanded.toggle() } } label: {
+                        Label(L10n.text(expanded ? "Show Less" : "Show All"), systemImage: expanded ? "chevron.up" : "chevron.down")
+                            .foregroundStyle(.primary)
+                    }
                     .formRowButton()
                 }
             } header: {
