@@ -179,8 +179,11 @@ final class SerializedPluginWorker: @unchecked Sendable {
         lock.unlock()
         // Only native execution moves a caller out of the Swift queue, including joined callers.
         for handler in startHandlers { handler() }
+        // A search has a 60 s host deadline; once Java is warm, a plugin ignoring it must not hold a
+        // slot for the full 900 s. Cold startup still gets the long timeout for JVM preparation.
+        let limit = work.search && PluginPreparation.runtimeReady ? (searchTimeout ?? timeout) : timeout
         let timer = DispatchWorkItem { [self, work] in expire(work) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
         let result = execute(work.resources, abandon == nil ? work.json : Self.tagged(work.json, id: work.id))
         timer.cancel()
         lock.lock()
