@@ -304,6 +304,8 @@ struct LXSourcePage: View {
     /// Until when this source is asked after the others, having failed or timed out lately (#1374).
     @State private var coolingUntil: Date?
     @State private var updating = false
+    /// What the last Update did, or why it failed (#1436).
+    @State private var updateStatus: String?
     var body: some View {
         let current = store.lxSources.first { $0.id == source.id } ?? source
         let enabled = Binding(get: { current.enabled }, set: { LXSourceLibrary.shared.setEnabled(source.id, $0) })
@@ -327,9 +329,14 @@ struct LXSourcePage: View {
     private func updateSource() {
         guard !updating else { return }
         updating = true
+        updateStatus = nil
         Task {
             defer { updating = false }
-            _ = try? await LXSourceLibrary.shared.update(source.id)
+            do {
+                updateStatus = MusicLXSourcesModel.updateMessage(try await LXSourceLibrary.shared.update(source.id))
+            } catch {
+                updateStatus = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
     }
 
@@ -339,9 +346,9 @@ struct LXSourcePage: View {
             TVSettingsSection(title: L10n.text("LX Music Sources"), footer: MusicLXSourcesModel.note) {
                 TVSettingsToggle(title: L10n.text("Use This Source"), detail: detail(current), isOn: enabled)
             }
-            TVSettingsSection {
+            TVSettingsSection(footer: updateStatus) {
                 if current.origin != nil {
-                    TVSettingsAction(title: L10n.text("Update Source")) { updateSource() }
+                    TVSettingsAction(title: L10n.text("Update Source"), busy: updating) { updateSource() }
                 }
                 TVSettingsAction(title: L10n.text("Remove Source"), destructive: true) { confirmsRemoval = true }
             }
@@ -361,7 +368,15 @@ struct LXSourcePage: View {
                     LabeledContent(L10n.text("Address")) {
                         Text(origin.absoluteString).lineLimit(3).multilineTextAlignment(.trailing).textSelection(.enabled)
                     }
-                    Button(L10n.text("Update Source")) { updateSource() }
+                    Button { updateSource() } label: {
+                        HStack {
+                            Text(L10n.text("Update Source"))
+                            if updating { Spacer(); ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .disabled(updating)
+                } footer: {
+                    if let updateStatus { Text(updateStatus) }
                 }
             }
             Section {

@@ -2388,6 +2388,11 @@
 "Create" = "作成";
 "Untitled Playlist" = "名称未設定プレイリスト";
 "Move “%@” to Top" = "「%@」を一番上へ移動";
+"Updated “%@”." = "「%@」を更新しました。";
+"Update “%@”" = "「%@」を更新";
+"Update Source" = "ソースを更新";
+"This source was imported from a file, so there is no address to update it from." = "このソースはファイルからインポートされたため、更新用のアドレスがありません。";
+"“%@” is up to date." = "「%@」は最新です。";
 "They are asked from the top down. Control-click one to move it to the top." = "上から順に使われます。Control キーを押しながらクリックすると一番上へ移動できます。";
 "They are asked from the top down. Touch and hold one to move it to the top." = "上から順に使われます。長押しすると一番上へ移動できます。";
 "Play Now" = "今すぐ再生";
@@ -2468,7 +2473,3 @@
 "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds." = "開始が空欄のオープニングは動画の最初から、終了が空欄のエンディングは最後までです。両方空欄ならスキップしません。形式：分:秒。";
 "Keep Controls Visible" = "コントロールを常に表示";
 "Count back from the end" = "終わりから数える";
-"Updated \"%@\"." = "「%@」を更新しました。";
-"Update \"%@\"" = "「%@」を更新";
-"Update Source" = "ソースを更新";
-"This source was imported from a file, so there is no address to update it from." = "このソースはファイルからインポートされたため、更新用のアドレスがありません。";

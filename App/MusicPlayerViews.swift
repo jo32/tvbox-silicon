@@ -755,12 +755,17 @@ struct MusicScrubber: View {
         busy = true; message = nil; failed = false
         Task {
             do {
-                let updated = try await LXSourceLibrary.shared.update(source.id)
+                let result = try await LXSourceLibrary.shared.update(source.id)
                 sources = LXSourceLibrary.shared.sources
-                message = L10n.text("Updated “%@”.", updated.info.name)
+                message = MusicLXSourcesModel.updateMessage(result)
             } catch { report(error) }
             busy = false
         }
+    }
+
+    /// What an update did: a new version, or nothing because the address still serves the same script.
+    static func updateMessage(_ result: (source: LXSource, changed: Bool)) -> String {
+        result.changed ? L10n.text("Updated “%@”.", result.source.info.name) : L10n.text("“%@” is up to date.", result.source.info.name)
     }
 
     func isFirst(_ source: LXSource) -> Bool { sources.first?.id == source.id }
