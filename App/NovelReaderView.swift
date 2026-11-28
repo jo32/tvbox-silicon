@@ -1542,7 +1542,7 @@ private struct NovelReaderContents: View {
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
                                  colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text)) { open($0, 0) }
                     download: { indexes in
-                        Task { _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes) }
+                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
                     }
             }
         }
