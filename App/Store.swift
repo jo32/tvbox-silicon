@@ -149,6 +149,11 @@ import TVCore
     /// is resolved 30 seconds before its end for the queue, as before.
     static let nextAheadLength: Double = 10 * 60
     var section: AppSection = .home
+    /// A page the assistant opened, waiting for its section's stack to push it (App/Agent/Tools/AgentNavigation.swift).
+    var agentPage: AgentPageRequest?
+    /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
+    /// result does.
+    var agentSettingsAnchor: String?
     /// The page the app opens on, kept per profile; Watch Now when unset (#1673, #2008, #2246).
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
@@ -1363,6 +1368,8 @@ import TVCore
             return
         }
         let previousPlayback = playing
+        // What the source's episodes lacked when the saved one wasn't among them, for the failure report.
+        var missing: String?
         do {
             // Plugin/API sources resolve an episode again. Direct-file APIs must refresh
             // their detail first so an expiring media address never becomes a resume shortcut.
@@ -1377,6 +1384,7 @@ import TVCore
                 matched = entry.context.episode(in: video.episodes)
             }
             guard var episode = matched else {
+                missing = entry.context.missingEpisodeReason(in: video.episodes)
                 throw TVError.unsupported(L10n.text("The saved episode is no longer available from this source. Choose an episode again."))
             }
             let channel: Channel
@@ -1394,7 +1402,7 @@ import TVCore
                                      episode: episode, client: client, resumePosition: entry.resumePosition)
         } catch {
             guard !(error is CancellationError), !Task.isCancelled else { return }
-            Diagnostics.shared.failure("catalog", "resume source=\(entry.context.sourceKey)", error)
+            Diagnostics.shared.failure("catalog", "resume source=\(entry.context.sourceKey)" + (missing.map { " missing=\($0)" } ?? ""), error)
             self.error = L10n.text("Unable to resume playback: %@", error.localizedDescription)
         }
     }
