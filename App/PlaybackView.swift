@@ -16,6 +16,36 @@ import IOKit.pwr_mgt
         return Float(min(1, max(0, defaults.double(forKey: "playerVolume"))))
     }
 
+    /// Where the sound goes, for the diagnostics log: the kinds of output (`BluetoothA2DPOutput`, `Headphones`), never
+    /// their names, which can name their owner.
+    nonisolated static func audioRoute() -> String {
+        #if os(macOS)
+        "-"
+        #else
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+        #endif
+    }
+    #if !os(macOS)
+    /// The output changing while a video plays (a Bluetooth speaker joining or leaving, headphones), for reports of
+    /// sound that stopped or came out too loud (#1991, #1426). Registered once, for every player.
+    private static let routeLog: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+        let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+        let name: String
+        switch reason {
+        case .newDeviceAvailable: name = "new device"
+        case .oldDeviceUnavailable: name = "device gone"
+        case .categoryChange: name = "category"
+        case .override: name = "override"
+        case .wakeFromSleep: name = "wake"
+        case .noSuitableRouteForCategory: name = "no route"
+        case .routeConfigurationChange: name = "configuration"
+        default: name = "other"
+        }
+        Diagnostics.shared.record(.info, "player", "audio route \(name) outputs=\(audioRoute())")
+    }
+    #endif
+
     /// Upscaling and 60 fps smoothing, drawn over AVKit's picture when switched on in Settings.
     let enhancer: VideoEnhancer
     let catalogDanmaku = CatalogDanmakuModel()
@@ -341,6 +371,11 @@ import IOKit.pwr_mgt
     @ObservationIgnored private var checkingSegmentsActive = false
     /// Whether `repackageSegments` is currently opening `HLSRemux`.
     @ObservationIgnored private var repackagingSegments = false
+    /// The item playing now was repackaged because its picture didn't show (`repackage`, `repackageSegments`), and
+    /// `watchRepackagedPicture` follows whether it shows now.
+    @ObservationIgnored private var repackagedForPicture = false
+    @ObservationIgnored private var pictureWatch: Task<Void, Never>?
+    @ObservationIgnored private var pictureWatchItem: ObjectIdentifier?
     /// Called by the player layer / controller when `isReadyForDisplay` changes, so the waiting backdrop drops on the
     /// exact frame the video appears (#2636, #1629, #1956) instead of lagging behind it.
     func setDisplayReady(_ ready: Bool) {
@@ -355,16 +390,18 @@ import IOKit.pwr_mgt
                                             checkingPicture: checkingPicture,
                                             repackagingSegments: repackagingSegments,
                                             hasVideoFrameRate: hasFrameRate) else { return }
-        showPicture(delay: 0)
+        showPicture(delay: 0, frame: true)
     }
-    private func showPicture(delay: TimeInterval) {
+    /// `frame`: a frame of the picture is ready; false when the player shows while only its sound plays.
+    private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
         countPlay(.started)
-        // How long the viewer waited, and from where it plays: a slow resume shows up in a report (#1455).
+        // How long the viewer waited, and from where it plays: a slow resume shows up in a report (#1455). Whether a frame
+        // was there tells a picture from sound over a black screen (#2737).
         let seconds = player.currentTime().seconds
         let waited = max(0, Date().timeIntervalSince(openedAt) - delay)
-        Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(seconds.isFinite ? Int(seconds) : -1)s")
+        Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(seconds.isFinite ? Int(seconds) : -1)s frame=\(frame)")
     }
     /// Reveals an audio-only stream once checks confirm there is no video picture waiting to be repackaged.
     private func revealAudioIfPlaying() {
@@ -441,6 +478,8 @@ import IOKit.pwr_mgt
     /// one playing. Empty when AVFoundation offers the choice itself, or there is none.
     private(set) var audioChoices: [UngroupedAudio.Choice] = []
     private(set) var audioChoice: CMPersistentTrackID?
+    /// Those of the tracks that nothing here decodes (TrueHD in an MP4, `PlayableSound`): never the one kept playing.
+    @ObservationIgnored private var ungroupedUnplayable: Set<CMPersistentTrackID> = []
     /// The item has subtitle tracks of its own (shown in AVKit's Subtitles menu, not with the subtitle files).
     var hasOwnSubtitles: Bool { mediaTracks.legible?.options.isEmpty == false }
     /// A live stream: played at the live edge, without scrubbing.
@@ -459,6 +498,17 @@ import IOKit.pwr_mgt
     /// The episode plays from a download on this device, which no server or connection holds up.
     private var savedDownload = false
     private var automatic: URL?
+    #if os(iOS)
+    /// What `attach` opened last, to open again from `CastRelay` once AirPlay is chosen (`followAirPlay`).
+    @ObservationIgnored private var attached: (channel: Channel, url: URL, generation: UUID)?
+    /// The relay's address for that stream, which the next `attach` of it fetches from; and the stream it serves now.
+    @ObservationIgnored private var relayAddress: (url: URL, address: URL)?
+    @ObservationIgnored private var relayedForAirPlay: URL?
+    @ObservationIgnored private var airPlayRelay: Task<Void, Never>?
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var externalObservation: NSKeyValueObservation?
+    @ObservationIgnored private var loggedRoute: String?
+    #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
     /// The live room playing (at the quality chosen), when it opens again with a fresh address (`LiveReopen`), and
@@ -482,6 +532,8 @@ import IOKit.pwr_mgt
     /// How often the episode opened again after its connection dropped (`resumeAfterDrop`), and whether it did yet.
     private var dropRecovery = PlaybackDropRecovery()
     private var reopenedAfterDrop = false
+    /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
+    @ObservationIgnored private var silentStall = SilentStall()
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
     private var recoveryPause = PlaybackRecoveryPause()
     /// Whether AVPlayer shows the picture of the file it just opened is being checked; the saved position waits.
@@ -722,13 +774,18 @@ import IOKit.pwr_mgt
         let status = transfer.httpStatus ?? item.errorLog()?.events.last?.errorStatusCode
         let summary = PlaybackFailure.describe(failure, httpStatus: status, host: host, upstream: upstream,
                                                isLoopback: loopback, refused: expired)
+        // Dolby Vision 5 refused, and its conversion to SDR failed too (or there was none to try).
         let isDolbyVisionRefusal = Remux.isDolbyVision(url) && Self.refusedContent(failure)
+            || Remux.dolbyVisionConversionFailed(url, refused: Self.refusedContent(failure))
         if !isDolbyVisionRefusal, tryCatalogFallback(after: failure, channel: channel, details: summary.details) { return }
+        #if os(tvOS)
+        HDRDisplay.reset()
+        #endif
         loading = false
         errorSymbol = isDolbyVisionRefusal ? "play.slash.fill" : summary.symbol
         errorDetails = summary.details
         error = expired ? L10n.text("This episode's link may have expired. Open it again, or try another line.")
-            : Remux.isDolbyVision(url) && Self.refusedContent(failure) ? Self.dolbyVisionRefused
+            : isDolbyVisionRefusal ? Self.dolbyVisionRefused
             : summary.message
     }
 
@@ -919,6 +976,36 @@ import IOKit.pwr_mgt
         return true
     }
 
+    /// A drive file AVPlayer waits on while its stream brings in nothing and nothing fails (`SilentStall`, #2109): the
+    /// stream lets go of the downloads it waited on and the episode opens again where it was, as after a dropped
+    /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
+    /// only way on before.
+    private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
+        guard url.scheme == CloudStreams.scheme, !isLive, !savedDownload else { return false }
+        let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
+        guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        let current = player.currentTime().seconds
+        let host = transfer.host ?? "-"
+        guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
+            return false
+        }
+        reopenedAfterDrop = true; retrying(via: "stall")
+        detachItem(); observation = nil; loading = true
+        note(L10n.text("The connection dropped. Reconnecting"))
+        let attempt = dropRecovery.attempts
+        preparation = Task { [weak self] in
+            let report = await CloudStreams.restart(url) ?? "-"
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(SilentStall.limit))s attempt=\(attempt) \(report); reopening")
+            try? await Task.sleep(for: delay)
+            guard let self, self.generation == active, !Task.isCancelled else { return }
+            if current > 1 { self.pendingResume = current }
+            self.configure(channel, url: url, generation: active)
+        }
+        return true
+    }
+
     /// The URL error code behind a failure, through its underlying errors.
     nonisolated static func urlErrorCode(_ error: Error?) -> Int? {
         var current = error as NSError?
@@ -937,21 +1024,24 @@ import IOKit.pwr_mgt
     /// An Apple TV can report HDR playback and still refuse a repackaged HDR10 file (-11868 with Core Media
     /// -17223, "cannot be played on this device"). The file opens again with its picture converted to SDR,
     /// and so do the files opened after it. A mirrored or recorded screen refuses HDR the same way, but only
-    /// while it lasts: then this file alone converts. Dolby Vision 5 can't convert, so it isn't tried again.
+    /// while it lasts: then this file alone converts. Dolby Vision 5 converts too (`tvm_compose`); a refusal of it
+    /// leaves HDR10 files as they are, since a TV can show HDR10 without Dolby Vision.
     /// A live room's stream is the repackaged one just stopped, so the room is asked for its stream again (#941).
     private func retryHDR(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
         // A repackaged HLS stream's HDR variant is refused before any segment loads: -1002 or -12927 (#345).
         let refused = Self.refusedContent(failure) || Remux.isSegmented(url) && Self.refusedVariant(failure)
-        guard Remux.isHDR(url), !Remux.isDolbyVision(url), refused else { return false }
-        let captured = Self.screenCaptured
-        guard captured ? !Remux.screenCaptured : !Remux.refusesHDR else { return false }
-        if captured { Remux.screenCaptured = true } else { Remux.refusesHDR = true }
+        guard Remux.isHDR(url), refused else { return false }
+        let captured = Self.screenCaptured, vision = Remux.isDolbyVision(url)
+        guard captured ? !Remux.screenCaptured : vision ? !Remux.refusesDolbyVision : !Remux.refusesHDR else { return false }
+        if captured { Remux.screenCaptured = true } else if vision { Remux.refusesDolbyVision = true } else { Remux.refusesHDR = true }
         retrying(via: "hdr-sdr")
         #if os(tvOS)
         Self.refusedMatching = HDRDisplay.matching
+        // Back to the mode chosen in Settings: the SDR picture needs no switch.
+        HDRDisplay.reset()
         #endif
         detachItem(); observation = nil
-        Diagnostics.shared.record(.warning, "player", "hdr refused captured=\(captured); converting to sdr \(failure.map(Self.describe) ?? "-")")
+        Diagnostics.shared.record(.warning, "player", "hdr refused captured=\(captured) dv=\(vision); converting to sdr \(failure.map(Self.describe) ?? "-")")
         Remux.stop(url)
         let room = liveRoom
         preparation = Task { [weak self] in
@@ -1169,26 +1259,57 @@ import IOKit.pwr_mgt
 
     func setSpeed(_ speed: Float) {
         clearBoost()
-        player.defaultRate = speed
-        if player.rate != 0 { player.rate = speed }
+        setDefaultSpeed(speed)
+        if player.rate != 0 { player.rate = player.defaultRate }
+    }
+
+    /// The fastest the item plays (`PlaybackSpeed.withoutFastForward` for one that can't fast-forward), or nil.
+    private(set) var speedLimit: Float?
+    /// The speed chosen in the menu while the item plays slower (`speedLimit`); nil while it plays as chosen.
+    private(set) var speedWanted: Float?
+    /// The speed chosen in the menu. AVPlayer's default rate, which `play()` starts at, follows it as far as the
+    /// item allows, and goes back up to it with the next item that can play faster.
+    var chosenSpeed: Float { speedWanted ?? player.defaultRate }
+    @ObservationIgnored private var speedLimitObservations: [NSKeyValueObservation] = []
+    private func setDefaultSpeed(_ speed: Float) {
+        let playable = PlaybackSpeed.playable(speed, limit: speedLimit)
+        speedWanted = playable < speed ? speed : nil
+        player.defaultRate = playable
+    }
+    /// Whether the item can play faster than 2× is known once it is ready: a slideshow at 3× from an HLS stream without
+    /// I-frame playlists (#2550, #2679) becomes 2×, and a file gets the chosen speed back.
+    private func followSpeedLimit() {
+        guard let item = player.currentItem, item.status == .readyToPlay else { return }
+        let limit = PlaybackSpeed.limit(fastForward: item.canPlayFastForward)
+        guard limit != speedLimit else { return }
+        let chosen = chosenSpeed
+        speedLimit = limit
+        setDefaultSpeed(chosen)
+        if let limit { Diagnostics.shared.record(.info, "player", "speed up to \(limit)x: no fast forward") }
+        if let boostAsked { throttle = SpeedBoost.Throttle(wanted: Double(PlaybackSpeed.playable(boostAsked, limit: limit))) }
+        if throttle != nil { applyBoost() } else if player.rate != 0, player.rate != player.defaultRate { player.rate = player.defaultRate }
     }
 
     /// Another rate while the picture is held (`SpeedBoost`); nil plays at the chosen speed again. It never becomes
     /// the chosen speed, so the speed menu and a later play keep the one picked there. Pausing ends it.
-    /// Up to 4× even where the item says it can't fast-forward: an HLS stream without I-frame playlists says so, yet
-    /// plays at 3× and 4× in full, as the menu's speeds do. A connection too slow for it holds it lower
-    /// (`SpeedBoost.Throttle`, issue #364); `boostWanted` is then the rate the hold asked for.
+    /// Up to 4×, or 2× for an item that can't fast-forward (`speedLimit`). A connection too slow for it holds it lower
+    /// (`SpeedBoost.Throttle`, issue #364); `boostWanted` is then the rate the hold asked for, and `boostAtLimit`
+    /// tells which of the two holds it back.
     private(set) var boost: Float?
     private(set) var boostWanted: Float?
+    private(set) var boostAtLimit = false
+    @ObservationIgnored private var boostAsked: Float?
     @ObservationIgnored private var throttle: SpeedBoost.Throttle?
     func setBoost(_ rate: Float?) {
         guard rate == nil || !paused else { return }
-        throttle = rate.map { SpeedBoost.Throttle(wanted: Double($0), after: throttle) }
+        boostAsked = rate
+        throttle = rate.map { SpeedBoost.Throttle(wanted: Double(PlaybackSpeed.playable($0, limit: speedLimit)), after: throttle) }
         applyBoost()
     }
     private func applyBoost() {
         boost = throttle.map { Float($0.rate) }
-        boostWanted = throttle.flatMap { $0.limited ? Float($0.wanted) : nil }
+        boostWanted = boost.flatMap { rate in boostAsked.flatMap { $0 > rate ? $0 : nil } }
+        boostAtLimit = boostWanted != nil && throttle?.limited == false
         guard player.rate != 0 else { return }
         let rate = boost ?? player.defaultRate
         // With video buffered ahead, straight on at the new speed (#1457): a plain `rate` lets AVPlayer first wait
@@ -1211,7 +1332,7 @@ import IOKit.pwr_mgt
         if let itemAhead { return itemAhead + cloudAhead }
         return cloudAhead > 0 ? cloudAhead : nil
     }
-    private func clearBoost() { throttle = nil; boost = nil; boostWanted = nil }
+    private func clearBoost() { throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false }
     /// Once a second while a hold plays faster than normal: slower before the buffered video runs out, and faster
     /// again while the download keeps up.
     private func throttleBoost(_ item: AVPlayerItem) {
@@ -1228,9 +1349,23 @@ import IOKit.pwr_mgt
         Diagnostics.shared.record(.info, "player", "hold speed \(throttle.rate)x of \(throttle.wanted)x ahead=\(ahead.map { "\(Int($0))s" } ?? "-")")
         applyBoost()
     }
+    #if DEBUG
+    /// `-qaRateLog 1`: once a second, the speed AVPlayer plays at and how the picture keeps up with it.
+    private func logRate(_ item: AVPlayerItem) {
+        let video = item.tracks.first { $0.isEnabled && $0.assetTrack?.mediaType == .video }
+        let event = item.accessLog()?.events.last
+        let status = player.timeControlStatus == .playing ? "playing" : player.timeControlStatus == .paused ? "paused" : "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
+        Diagnostics.shared.record(.info, "player.rate", String(format: "at=%.2f rate=%.2f default=%.2f %@ fps=%.1f dropped=%ld ahead=%@ ff=%@ pitch=%@",
+            player.currentTime().seconds, player.rate, player.defaultRate, status, video?.currentVideoFrameRate ?? -1, event?.numberOfDroppedVideoFrames ?? -1,
+            bufferedAhead().map { String(format: "%.1f", $0) } ?? "-", item.canPlayFastForward ? "yes" : "no", item.audioTimePitchAlgorithm.rawValue))
+    }
+    #endif
     private var generation = UUID()
     init() {
         let player = AVQueuePlayer()
+        #if !os(macOS)
+        _ = Self.routeLog
+        #endif
         player.volume = PlaybackSession.storedVolume()
         volume = player.volume
         // An episode ends paused on its last frame; only a queued next episode makes the queue move on.
@@ -1267,6 +1402,22 @@ import IOKit.pwr_mgt
                 self.queueMoved()
             }
         }
+        // An item's speed limit (`followSpeedLimit`) is known once it is ready, for every episode the queue plays.
+        speedLimitObservations = [
+            player.observe(\.currentItem?.status, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.followSpeedLimit() }
+            },
+            player.observe(\.currentItem?.canPlayFastForward, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.followSpeedLimit() }
+            },
+        ]
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "qaRateLog") {
+            speedLimitObservations.append(player.observe(\.timeControlStatus, options: [.new]) { player, _ in
+                Diagnostics.shared.record(.info, "player.rate", "status=\(player.timeControlStatus.rawValue) reason=\(player.reasonForWaitingToPlay?.rawValue ?? "-") rate=\(player.rate)")
+            })
+        }
+        #endif
         // A style chosen while a video plays (the Mac shows Settings beside the player) also reaches AVPlayer's own
         // subtitles, drawn in Picture in Picture.
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
@@ -1313,6 +1464,37 @@ import IOKit.pwr_mgt
                 MainActor.assumeIsolated { self?.backgroundGrace.release() }
             },
         ]
+        #endif
+        #if os(iOS)
+        // AirPlay chosen while a video plays (`followAirPlay`), and in the log where the picture went: a report of AirPlay
+        // with sound alone said nothing of it (#1941).
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.player.currentItem != nil else { return }
+                let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: ",")
+                if outputs != self.loggedRoute {
+                    self.loggedRoute = outputs
+                    let reach = self.attached.map { "\(CastRelay.airPlayReach($0.url))" } ?? "-"
+                    Diagnostics.shared.record(.info, "player", "route outputs=\(outputs) external=\(self.player.isExternalPlaybackActive) "
+                        + "allowed=\(self.player.allowsExternalPlayback) reach=\(reach)")
+                }
+                self.followAirPlay()
+            }
+        }
+        externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { player, _ in
+            let active = player.isExternalPlaybackActive
+            Task { @MainActor in Diagnostics.shared.record(.info, "player", "external playback active=\(active)") }
+        }
+        #if DEBUG
+        let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
+        if qaRoute > 1 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(qaRoute))
+                Self.qaAirPlayChosen = true
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+            }
+        }
+        #endif
         #endif
         // How warm the device gets while something plays, in the log, so a report of heat says what was on (#1428).
         thermalObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1364,6 +1546,7 @@ import IOKit.pwr_mgt
         let active = generation
         jumpResume = Task { @MainActor [weak self] in
             let end = Date().addingTimeInterval(SeekResume.window)
+            var nudge = SeekResume.Nudge()
             while Date() < end {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled, let self, self.generation == active, let item = self.player.currentItem,
@@ -1374,7 +1557,8 @@ import IOKit.pwr_mgt
                 let now = self.player.currentTime()
                 let loaded = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first { CMTimeRangeContainsTime($0, time: now) }
                 let ahead = loaded.map { CMTimeRangeGetEnd($0).seconds - now.seconds } ?? 0
-                guard SeekResume.shouldPlay(ahead: ahead, remaining: item.duration.seconds - now.seconds) else { continue }
+                guard SeekResume.shouldPlay(ahead: ahead, remaining: item.duration.seconds - now.seconds),
+                      nudge.shouldPlay(position: now.seconds, ahead: ahead, now: ProcessInfo.processInfo.systemUptime) else { continue }
                 Diagnostics.shared.record(.info, "player", "jump resume ahead=\(String(format: "%.1f", ahead))s")
                 self.player.playImmediately(atRate: self.player.rate)
             }
@@ -1468,6 +1652,8 @@ import IOKit.pwr_mgt
         guard let choice = AudioChoice.preference(for: scope) else { return false }
         guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
         let option = tracks.options[index]
+        // Not a dub nothing here decodes (TrueHD in an MP4): that one would play silence (`PlayableSound`).
+        guard option.isPlayable else { return false }
         if item.currentMediaSelection.selectedMediaOption(in: tracks.group) != option {
             item.select(option, in: tracks.group)
         }
@@ -1551,7 +1737,7 @@ import IOKit.pwr_mgt
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
         liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
-        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear()
+        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
                                     danmaku: UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil || UserDefaults.standard.bool(forKey: DanmakuPreference.key),
                                     sharper: UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey))
@@ -1647,16 +1833,22 @@ import IOKit.pwr_mgt
 
     private func attach(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
         cancelSleepFade()
-        let item = makeItem(channel, url: url)
+        #if os(iOS)
+        let relayed = relayAddress.flatMap { $0.url == url ? $0.address : nil }
+        relayAddress = nil
+        attached = (channel, url, activeGeneration); relayedForAirPlay = relayed == nil ? nil : url
+        #else
+        let relayed: URL? = nil
+        #endif
+        let item = makeItem(channel, url: url, fetchingFrom: relayed)
         watch(item, channel: channel, url: url, generation: activeGeneration)
-        // A repackaged file, or a rescued link, is served on this device's loopback, which an AirPlay receiver can't reach.
-        player.allowsExternalPlayback = !Remux.isRemuxed(url) && !PlaybackRescue.owns(url)
+        player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
         #if DEBUG
         // `-qaSpeed <rate>` plays at that speed, as picking it in the speed menu does.
         let qaSpeed = UserDefaults.standard.float(forKey: "qaSpeed")
-        if qaSpeed > 0 { player.defaultRate = qaSpeed }
+        if qaSpeed > 0 { setDefaultSpeed(qaSpeed) }
         #endif
         if pendingResume == nil {
             if !recoveryPause.consumeStayPaused() { player.play() }
@@ -1665,8 +1857,73 @@ import IOKit.pwr_mgt
         // `-qaSeek <seconds>` starts playback there, for screenshots.
         let qaSeek = UserDefaults.standard.double(forKey: "qaSeek")
         if qaSeek > 0 { player.seek(to: CMTime(seconds: qaSeek, preferredTimescale: 600)) }
+        // `-qaBoost <rate>`: eight seconds in, plays at that speed for ten seconds, as a touch and hold does.
+        let qaBoost = UserDefaults.standard.float(forKey: "qaBoost")
+        if qaBoost > 0 {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                self?.setBoost(qaBoost)
+                try? await Task.sleep(for: .seconds(10))
+                self?.setBoost(nil)
+            }
+        }
+        #endif
+        #if os(iOS)
+        followAirPlay()
         #endif
     }
+
+    /// Whether AVPlayer may hand the stream to an AirPlay receiver, which then fetches its address itself. Not one on
+    /// this device's loopback, which the receiver can't reach, unless it comes through `CastRelay`; not one of the
+    /// app's own schemes either. AirPlay then takes the sound alone, and a mirrored screen still shows the picture.
+    static func allowsExternalPlayback(_ url: URL, relayed: Bool) -> Bool {
+        relayed || CastRelay.airPlayReach(url) == .direct
+    }
+
+    #if os(iOS)
+    /// AirPlay chosen while a stream served on this device's loopback plays (a repackaged file, a download, a plugin's
+    /// proxy), or such a stream opened while AirPlay is on. The receiver can't reach that address, so it had only the
+    /// sound (#1941, #2034). The stream opens again where it was from `CastRelay`, which serves it to the local network,
+    /// and the receiver takes the picture too. Not while the screen is mirrored: the mirror shows the picture here.
+    private func followAirPlay() {
+        guard airPlayRelay == nil, let attached, attached.generation == generation, player.currentItem === item,
+              relayedForAirPlay != attached.url, CastRelay.airPlayReach(attached.url) == .relay,
+              Self.airPlayRoute, !Self.screenCaptured else { return }
+        let (channel, url, active) = attached
+        let playlist = url.pathExtension.lowercased() == "m3u8" || Remux.isSegmented(url)
+        airPlayRelay = Task { [weak self] in
+            let address = try? await CastRelay.shared.address(for: url, headers: channel.headers, playlist: playlist, towards: nil)
+            guard let self, !Task.isCancelled else { return }
+            self.airPlayRelay = nil
+            guard let address, self.generation == active, self.attached?.url == url, self.relayedForAirPlay != url,
+                  Self.airPlayRoute else { return }
+            let position = self.player.currentTime().seconds
+            Diagnostics.shared.record(.info, "player", "airplay through relay host=\(url.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            // Where it was, and paused if the viewer had paused it (not an item still opening): as a reconnect does.
+            let paused = self.item?.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
+            if self.pendingResume == nil, !self.isLive, position.isFinite, position > 1 {
+                self.pendingResume = position; self.exactResume = true
+            }
+            self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.relayAddress = (url, address)
+            self.detachItem(); self.observation = nil
+            self.configure(channel, url: url, generation: active)
+        }
+    }
+
+    #if DEBUG
+    private static var qaAirPlayChosen = false
+    #endif
+    /// The sound goes to an AirPlay receiver: an Apple TV, a TV or projector that takes AirPlay, or a speaker.
+    private static var airPlayRoute: Bool {
+        #if DEBUG
+        // `-qaAirPlayRoute 1`: plays as if AirPlay were chosen, which the simulator can't do; `-qaAirPlayRoute <seconds>`
+        // (more than 1): as if it were chosen that long after the player was set up.
+        if UserDefaults.standard.double(forKey: "qaAirPlayRoute") == 1 || qaAirPlayChosen { return true }
+        #endif
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+    #endif
 
     /// Request headers for an asset. iPhone, iPad and Apple TV ignore a `User-Agent` among the header
     /// fields and send their own, which hosts that expect a browser refuse (HTTP 403); the user-agent key
@@ -1677,12 +1934,13 @@ import IOKit.pwr_mgt
         return options
     }
 
-    /// The item for a prepared stream, with the request headers and buffer its source needs.
-    private func makeItem(_ channel: Channel, url: URL) -> AVPlayerItem {
+    /// The item for a prepared stream, with the request headers and buffer its source needs. `relayed`: the address
+    /// `CastRelay` serves the same stream from, for an AirPlay receiver (`followAirPlay`).
+    private func makeItem(_ channel: Channel, url: URL, fetchingFrom relayed: URL? = nil) -> AVPlayerItem {
         // Some providers require request headers. AVURLAsset's HTTP-header option is
         // best-effort and is not a guarantee for every redirected HLS segment.
         let asset = CloudStreams.asset(for: url) ?? CENCStreams.asset(for: url) ?? DashStreams.asset(for: url) ?? LiveRepair.asset(for: url)
-            ?? AVURLAsset(url: url, options: Self.assetOptions(headers: channel.headers)
+            ?? AVURLAsset(url: relayed ?? url, options: Self.assetOptions(headers: channel.headers)
                 .merging(MediaTypeHint.mimeType(for: url).map { [AVURLAssetOverrideMIMETypeKey: $0] } ?? [:]) { $1 })
         let item = AVPlayerItem(asset: asset)
         if url.scheme == CloudStreams.scheme {
@@ -1766,6 +2024,59 @@ import IOKit.pwr_mgt
                 if self.pendingResume == nil, !self.recoveryPause.consumeStayPaused() { self.player.play() }
                 self.revealPictureIfReady(); self.revealAudioIfPlaying()
                 return
+            }
+            self.detachItem(); self.observation = nil
+            self.repackagedForPicture = true
+            self.configure(channel, url: remuxed, generation: active)
+            self.externalSubtitles.playing(remuxed)
+            self.automatic = remuxed
+        }
+    }
+
+    /// What AVPlayer can hear in a file it plays by itself (`PlayableSound`), for the diagnostics log: a dub that decodes
+    /// in place of one that doesn't, and a file with no sound that decodes repackaged with its sound converted.
+    private func followSound(_ sound: PlayableSound.Check, item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) async {
+        let level = player.isMuted ? " muted" : player.volume < 1 ? " volume=\(player.volume)" : ""
+        Diagnostics.shared.record(sound.verdict == .plays ? .info : .warning, "player",
+                                  "audio codec=\(sound.summary) \(sound.verdict) route=\(Self.audioRoute())\(level)")
+        ungroupedUnplayable = sound.ungroupedUnplayable
+        if sound.verdict == .switched, !audioChoices.isEmpty { audioChoice = UngroupedAudio.playing(item) }
+        // An audio-only file is never silent for want of sound it lacks.
+        guard sound.needsConverting, (try? await item.asset.loadTracks(withMediaType: .video))?.isEmpty == false,
+              generation == active, self.item === item else { return }
+        repackageSound(item, channel: channel, url: url, generation: active)
+    }
+
+    /// A picture without sound AVPlayer decodes: DTS or MPEG audio in an MP4, which AVFoundation doesn't even list, or
+    /// TrueHD (#1774, #2119). It played silently for good. The repackager converts such sound to AAC
+    /// (`RemuxPlan.audioTrack`), so once it has found sound in the file, the file opens again through it where it was.
+    /// The picture plays on meanwhile, and a file with no sound at all plays on as it is.
+    private func repackageSound(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
+        Diagnostics.shared.record(.warning, "player", "no sound decodes; repackaging host=\(url.host() ?? "-")")
+        preparation = Task { [weak self] in
+            // A drive's stream (or a decrypting one) is the one AVPlayer still reads: a look that finds no sound leaves it open.
+            var shared: SharedRemuxSource?
+            let source: RemuxSource?
+            if url.scheme == CloudStreams.scheme { shared = await CloudStreams.remuxSource(for: url).map(SharedRemuxSource.init); source = shared }
+            else if url.scheme == CENCStreams.scheme { shared = await CENCStreams.remuxSource(for: url).map(SharedRemuxSource.init); source = shared }
+            else if url.isFileURL { source = try? Remux.fileSource(url) }
+            else { source = try? await Remux.httpSource(url, headers: channel.headers) }
+            var remuxed: URL?
+            if let source { remuxed = try? await Self.remux(source, channel: channel) }
+            guard let self, self.generation == active, !Task.isCancelled, self.item === item, let remuxed, Remux.hasSound(remuxed) else {
+                if let remuxed {
+                    if !Remux.hasSound(remuxed) { Diagnostics.shared.record(.info, "player", "no sound in the file; plays on as it is") }
+                    Remux.stop(remuxed)
+                }
+                return
+            }
+            shared?.adopt()
+            // Stop the silent picture and wait for the repackaged file, where it was.
+            let position = self.player.currentTime().seconds
+            self.player.pause(); self.loading = true; self.showsPicture = false; self.pictureReadiness.reset()
+            if self.pendingResume == nil, item.duration.isNumeric, position.isFinite, position > 1 {
+                self.pendingResume = position
+                self.exactResume = true
             }
             self.detachItem(); self.observation = nil
             self.configure(channel, url: remuxed, generation: active)
@@ -1877,10 +2188,75 @@ import IOKit.pwr_mgt
                 self.exactResume = true
             }
             self.detachItem(); self.observation = nil
+            self.repackagedForPicture = true
             self.configure(channel, url: remuxed, generation: active)
             self.externalSubtitles.playing(remuxed)
             self.automatic = remuxed
         }
+    }
+
+    /// Seconds a repackaged picture may play in front of the viewer without a frame before it counts as one this device
+    /// can't show.
+    static let repackagedPicturePatience = 10.0
+
+    /// A stream repackaged because its picture didn't show, whose picture still doesn't. Repackaged, a 4K HEVC stream
+    /// played its sound over a black screen on an iPad (A13) until the viewer gave up, twice (#2737): nothing checked a
+    /// repackaged stream's picture any more, and the waiting screen made way on the sound alone. Once it has played
+    /// `repackagedPicturePatience` seconds in front of the viewer without a frame drawn, it is a line this device can't
+    /// show: the next line, the catalog's next line, else a message saying so. Frames are only drawn for a picture on
+    /// screen, so time in the background or without a player view (a headless session) doesn't count.
+    private func watchRepackagedPicture(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
+        guard pictureWatchItem != ObjectIdentifier(item) else { return }
+        pictureWatchItem = ObjectIdentifier(item)
+        pictureWatch?.cancel()
+        #if DEBUG
+        // `-qaPictureNeverDraws 1`: the repackaged picture counts as never drawn, to see what follows on a Simulator.
+        let ignoresFrames = UserDefaults.standard.bool(forKey: "qaPictureNeverDraws")
+        #else
+        let ignoresFrames = false
+        #endif
+        pictureWatch = Task { [weak self] in
+            var dark = 0.0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, !Task.isCancelled, self.generation == active, self.item === item, self.player.currentItem === item else { return }
+                // Only frames drawn count, as in `checkSegmentedPicture`: a layer can call itself ready for a picture it
+                // never draws (#2032).
+                if !ignoresFrames, item.tracks.contains(where: { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }) {
+                    Diagnostics.shared.record(.info, "player", "repackaged picture draws after=\(String(format: "%.1f", dark))s")
+                    return
+                }
+                // Over AirPlay the picture is drawn on the other screen, not here.
+                guard self.player.timeControlStatus == .playing, !self.player.isExternalPlaybackActive,
+                      self.pictureReadiness.hasObserver, Self.inFront else { continue }
+                dark += 0.5
+                guard dark >= Self.repackagedPicturePatience else { continue }
+                self.repackagedPictureFailed(item, channel: channel, url: url)
+                return
+            }
+        }
+    }
+
+    private func repackagedPictureFailed(_ item: AVPlayerItem, channel: Channel, url: URL) {
+        let size = item.presentationSize
+        Diagnostics.shared.record(.warning, "player", "repackaged picture never drew host=\(Remux.transfer(for: url)?.host ?? url.host() ?? "-") "
+            + "size=\(Int(size.width))x\(Int(size.height)) after=\(Int(Self.repackagedPicturePatience))s")
+        player.pause()
+        let failure = TVError.unsupported("the picture doesn't show on this device")
+        if tryNextLine(after: failure) { return }
+        if tryCatalogFallback(after: failure, channel: channel) { return }
+        loading = false
+        errorSymbol = "play.slash.fill"
+        error = L10n.text("This device couldn't show this video's picture, only its sound. Try another line.")
+    }
+
+    /// Whether the app is in front, where a picture on screen draws frames.
+    private static var inFront: Bool {
+        #if os(macOS)
+        NSApplication.shared.occlusionState.contains(.visible)
+        #else
+        UIApplication.shared.applicationState == .active
+        #endif
     }
 
     /// Keeps at most one ungrouped audio track playing and refreshes the track picker whenever `item.tracks` populates
@@ -1888,7 +2264,7 @@ import IOKit.pwr_mgt
     private func syncAudioTracks(_ item: AVPlayerItem, generation activeGeneration: UUID, force: Bool = false) {
         // Only where the file's own selection group doesn't cover its tracks: elsewhere AVFoundation picks the track,
         // and a moment of two enabled tracks in a rendition switch mustn't silence the viewer's choice.
-        if force || !audioChoices.isEmpty, UngroupedAudio.playOne(item, keeping: audioChoice) {
+        if force || !audioChoices.isEmpty, UngroupedAudio.playOne(item, keeping: audioChoice, avoiding: ungroupedUnplayable) {
             Diagnostics.shared.record(.info, "player", "ungrouped audio tracks; playing one")
         }
         let ids = UngroupedAudio.trackIDs(item)
@@ -1898,12 +2274,16 @@ import IOKit.pwr_mgt
             let choices = await UngroupedAudio.choices(item)
             // The newest list only: tracks can change again while an older one loads.
             guard let self, self.generation == activeGeneration, self.item === item, self.observedAudioTracks == ids else { return }
-            if !choices.isEmpty, UngroupedAudio.playOne(item, keeping: self.audioChoice) {
+            if !choices.isEmpty, UngroupedAudio.playOne(item, keeping: self.audioChoice, avoiding: self.ungroupedUnplayable) {
                 Diagnostics.shared.record(.info, "player", "ungrouped audio tracks arrived late; playing one")
             }
             self.audioChoices = choices
-            self.audioChoice = choices.isEmpty ? nil : UngroupedAudio.playing(item)
             if !choices.isEmpty { _ = self.restoreUngroupedAudioChoice(item, choices: choices, scope: self.subtitleScope) }
+            // Tracks that came after the sound was checked: one that decodes, not a remembered dub that doesn't.
+            if UngroupedAudio.playDecodable(item, avoiding: self.ungroupedUnplayable) {
+                Diagnostics.shared.record(.info, "player", "audio track that decodes chosen")
+            }
+            self.audioChoice = choices.isEmpty ? nil : UngroupedAudio.playing(item)
         }
         if !force, item.status == .readyToPlay {
             Task { [weak self] in
@@ -1920,7 +2300,7 @@ import IOKit.pwr_mgt
     /// Follows the episode's item (ready, failed, ended), the player's state, and the transfer, for this playback.
     private func watch(_ item: AVPlayerItem, channel: Channel, url: URL, generation activeGeneration: UUID) {
         self.item = item
-        audioChoices = []; audioChoice = nil; observedAudioTracks = []; liveReadyAt = nil
+        audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil
         mediaTracks.follow(item)
         hasTimeline = item.status == .readyToPlay && item.duration.isNumeric
         tracksObservation = item.observe(\.tracks, options: [.initial, .new]) { [weak self] item, _ in
@@ -1970,10 +2350,15 @@ import IOKit.pwr_mgt
                         guard let self, self.generation == activeGeneration, self.item === item, self.checkingPicture else { return }
                         // While it is repackaged, `checkingPicture` stays on: the once-a-second resume would otherwise
                         // jump to the saved position and play this item's sound with no picture until then (#515).
-                        if Remux.showsPicture(refused) { self.repackage(item, channel: channel, url: url, generation: activeGeneration) }
-                        else { self.checkingPicture = false; self.restorePositionIfNeeded(item); self.revealPictureIfReady(); self.revealAudioIfPlaying() }
+                        if Remux.showsPicture(refused) { self.repackage(item, channel: channel, url: url, generation: activeGeneration); return }
+                        self.checkingPicture = false; self.restorePositionIfNeeded(item); self.revealPictureIfReady(); self.revealAudioIfPlaying()
+                        // The repackaged file converts its sound as well; this one is checked once its picture plays as it is.
+                        let sound = await PlayableSound.check(item)
+                        guard self.generation == activeGeneration, self.item === item else { return }
+                        await self.followSound(sound, item: item, channel: channel, url: url, generation: activeGeneration)
                     }
                     self.checkSegmentedPicture(item, channel: channel, url: url, generation: activeGeneration)
+                    if self.repackagedForPicture { self.watchRepackagedPicture(item, channel: channel, url: url, generation: activeGeneration) }
                 }
                 if status == .failed {
                     if self.rescueFailed(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
@@ -2110,6 +2495,9 @@ import IOKit.pwr_mgt
         if pendingResume == nil, !restoringPosition { markClock() }
         updateSkipping(item)
         throttleBoost(item)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "qaRateLog") { logRate(item) }
+        #endif
         catchUpLive(item)
         queueUpcomingIfDue(item)
         if let url = playing?.url { CENCStreams.updatePosition(for: url, seconds: pendingResume ?? player.currentTime().seconds) }
@@ -2153,6 +2541,7 @@ import IOKit.pwr_mgt
             if (400..<600).contains(error.errorStatusCode) { next.httpStatus = error.errorStatusCode }
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
+        if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
         if transfer.received == 0, next.received > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
         if let failure = next.failure, failure != transfer.failure { note(L10n.text("Trouble with %@ (%@), trying again", Self.server(next.host), failure)) }
         transfer = next
@@ -2168,7 +2557,17 @@ import IOKit.pwr_mgt
                 "danmakuState": catalogDanmaku.automaticState, "cached": catalogDanmaku.fromCache,
                 "introEnd": skipSettings.introEnd, "outroLength": skipSettings.outroLength,
                 "introStart": skipSettings.introStart, "outroTail": skipSettings.outroTail,
-                "requestedResumePosition": requestedResumePosition ?? 0, "restoredPosition": restoredPosition ?? 0]
+                "requestedResumePosition": requestedResumePosition ?? 0, "restoredPosition": restoredPosition ?? 0,
+                "audioTracks": mediaTracks.audio.map { group in group.options.map(group.name) } ?? [],
+                "audioSelected": mediaTracks.audio.flatMap { group in mediaTracks.selected(in: group).map(group.name) } ?? "",
+                "ungroupedAudio": audioChoices.count]
+            // `-qaAudioTrack <n>`: the nth option of the Audio menu, chosen once it is there, as the menu would but
+            // without remembering it (that writes a preference the user's own copy of the app reads).
+            let pick = UserDefaults.standard.integer(forKey: "qaAudioTrack")
+            if pick > 0, let group = mediaTracks.audio, group.options.indices.contains(pick - 1),
+               mediaTracks.selected(in: group) != group.options[pick - 1] {
+                mediaTracks.select(group.options[pick - 1], in: group)
+            }
             try? JSONSerialization.data(withJSONObject: report).write(to: URL.cachesDirectory.appending(path: "qa-playback.json"), options: .atomic)
         }
         #endif
@@ -2259,9 +2658,14 @@ import IOKit.pwr_mgt
         }
         generation = UUID()
         recoveryPause.clear()
+        #if os(iOS)
+        airPlayRelay?.cancel(); airPlayRelay = nil
+        attached = nil; relayAddress = nil; relayedForAirPlay = nil
+        #endif
         chat?.stop(); chat = nil
         preparation?.cancel(); preparation = nil
         lineWatch?.cancel(); lineWatch = nil
+        pictureWatch?.cancel(); pictureWatch = nil; pictureWatchItem = nil; repackagedForPicture = false
         sampler?.cancel(); sampler = nil
         transfer = Transfer(); steps = []
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil
@@ -2309,9 +2713,9 @@ import IOKit.pwr_mgt
         // lines keep the speed picked in the player (#1015, #1076). Channels without a title (live playlists, a
         // pasted address) keep the speed as before; live rooms play at 1×.
         if live {
-            player.defaultRate = 1
+            setDefaultSpeed(1)
         } else if let scope = channel.skipScope, scope != speedScope, let start = PlaybackSpeed.chosen() {
-            player.defaultRate = start
+            setDefaultSpeed(start)
         }
         if channel.skipScope != nil { speedScope = channel.skipScope }
         if player.rate != 0, boost == nil, player.rate != player.defaultRate { player.rate = player.defaultRate }
@@ -2438,7 +2842,10 @@ extension PlaybackSession {
     fileprivate func prepare(_ channel: Channel) async throws -> Prepared {
         #if os(tvOS)
         // An HDR refusal while the TV stayed in SDR says nothing once Match Dynamic Range is switched (and back).
-        if Remux.refusesHDR, Self.refusedMatching != HDRDisplay.matching { Remux.refusesHDR = false }
+        if Remux.refusesHDR || Remux.refusesDolbyVision, Self.refusedMatching != HDRDisplay.matching {
+            Remux.refusesHDR = false
+            Remux.refusesDolbyVision = false
+        }
         #endif
         var address = channel.url
         do { address = try await EmbeddedJarHost.shared.recoverProxy(address) }
@@ -2596,16 +3003,16 @@ extension PlaybackSession {
         return prepared
     }
 
-    /// Why a Dolby Vision 5 file was refused: while the screen is mirrored or recorded iOS plays no HDR stream.
+    /// Why a Dolby Vision 5 file didn't play: it was refused, and so was its conversion to SDR. While the screen is
+    /// mirrored or recorded iOS plays no HDR stream; with Match Dynamic Range an Apple TV plays it in HDR instead.
     private static var dolbyVisionRefused: String {
         #if os(tvOS)
-        // Dolby Vision 5 has no HDR10 picture to convert to SDR: only an HDR display mode shows it.
         if !HDRDisplay.matching {
-            return L10n.text("This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays.")
+            return L10n.text("This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR.")
         }
         #endif
         return screenCaptured ? L10n.text("Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again.")
-            : L10n.text("This device can't play this Dolby Vision video. Try another line.")
+            : L10n.text("This Dolby Vision video couldn't be converted to SDR on this device. Try another line.")
     }
 
     /// Whether the screen is mirrored or recorded right now (`Remux.screenCaptured`).
@@ -2701,6 +3108,8 @@ extension PlaybackSession {
                             } else if let audio = await MediaTracks.audioGroup(queued), self.upcoming?.item === queued {
                                 _ = self.restoreAudioChoice(queued, tracks: audio, scope: Self.subtitleScope(for: next))
                             }
+                            // A dub that decodes, before it plays; one with no such sound is repackaged once it plays.
+                            if self.upcoming?.item === queued { _ = await PlayableSound.check(queued) }
                         }
                         if let intro, intro.enabled, intro.introEnd > 0, intro.introStart == 0,
                            intro.validationError(duration: queued.duration.seconds) == nil, queued.currentTime().seconds < intro.introEnd {
@@ -2771,7 +3180,7 @@ extension PlaybackSession {
         saveHistory(completed: !skipsToUpcoming, item: item)
         skipsToUpcoming = false
         let channel = upcoming.channel
-        Diagnostics.shared.record(.info, "player", "advance name=\(channel.name) ready=\(upcoming.item.status == .readyToPlay)")
+        Diagnostics.shared.record(.info, "player", "advance name=\(channel.name) ready=\(upcoming.item.status == .readyToPlay) route=\(Self.audioRoute())")
         // Let go of the finished episode's stream; the queued one's becomes the session's.
         if let url = playing?.url { CENCStreams.stop(url) }
         if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
@@ -2800,9 +3209,14 @@ extension PlaybackSession {
         playing = channel; automatic = upcoming.prepared.url
         externalSubtitles.begin(channel, playing: upcoming.prepared.url)
         loadPartExtras(channel, generation: activeGeneration)
-        player.allowsExternalPlayback = !Remux.isRemuxed(upcoming.prepared.url)
+        player.allowsExternalPlayback = Self.allowsExternalPlayback(upcoming.prepared.url, relayed: false)
         qualities = DashStreams.qualities(for: upcoming.prepared.url)
         watch(upcoming.item, channel: channel, url: upcoming.prepared.url, generation: activeGeneration)
+        #if os(iOS)
+        airPlayRelay?.cancel(); airPlayRelay = nil
+        attached = (channel, upcoming.prepared.url, activeGeneration); relayedForAirPlay = nil
+        followAirPlay()
+        #endif
         if DanmakuSource.has(channel.url) {
             Task { [weak self] in
                 guard let comments = await DanmakuSource.comments(for: channel.url), let self, self.generation == activeGeneration else { return }
@@ -3007,12 +3421,74 @@ final class DisplayAwake {
 #endif
 
 #if os(tvOS)
+/// Every display mode the player asks for goes through here, so that closing it gives the TV its own mode back
+/// (#2691). With Match Frame Rate on, the TV stayed at the video's 24 or 25 Hz after the player closed and the app's
+/// pages stuttered: the player view took its mode back on the window it was in, which it had already left by then, so
+/// on none. Now each manager asked on is remembered, and closing the player gives back every one of them and every
+/// window's (AVKit's own matching asks on its window by itself).
+@MainActor enum DisplayCriteria {
+    private static var requests = DisplayModeRequests<AVDisplayManager>()
+
+    /// `-qaDisplayCriteria 1`: the player applies the criteria itself (`DisplayCriteriaKeeper`) even where it can't
+    /// smooth (the Simulator), and the log says what each window asks for once it closed.
+    static var qa: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "qaDisplayCriteria")
+        #else
+        false
+        #endif
+    }
+
+    /// `owner` asks for `criteria` (nil: the mode chosen in Settings) on `manager`.
+    static func prefer(_ criteria: AVDisplayCriteria?, on manager: AVDisplayManager, by owner: AnyObject) {
+        manager.preferredDisplayCriteria = criteria
+        requests.record(manager, by: ObjectIdentifier(owner), asking: criteria != nil)
+        if qa { Diagnostics.shared.record(.info, "player", "qa display criteria \(criteria == nil ? "withdrawn" : "asked") by=\(type(of: owner)) now=\(manager.preferredDisplayCriteria != nil)") }
+    }
+
+    /// `owner` goes away: its mode is taken back, unless someone asked for another on that manager since.
+    static func withdraw(on manager: AVDisplayManager, by owner: AnyObject) {
+        guard requests.owns(manager, ObjectIdentifier(owner)) else { return }
+        prefer(nil, on: manager, by: owner)
+    }
+
+    /// Player views showing: one that opens before the last one's page has gone keeps its mode.
+    private static var players = 0
+    static func playerOpened() { players += 1 }
+    /// A player view torn down: the last one gives every mode back, whichever way its page went.
+    static func playerClosed() {
+        players = max(0, players - 1)
+        if players == 0 { release() }
+    }
+    /// The player's page went away: every mode back now, unless another player view opened over it meanwhile.
+    static func playerPageClosed() { if players <= 1 { release() } }
+
+    /// Every manager a mode was asked on, and every window's, back to the mode chosen in Settings.
+    private static func release() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).map(\.avDisplayManager)
+        var released = 0
+        for manager in requests.release(showing: windows) where manager.preferredDisplayCriteria != nil {
+            manager.preferredDisplayCriteria = nil
+            released += 1
+        }
+        if released > 0 { Diagnostics.shared.record(.info, "player", "display mode given back managers=\(released)") }
+        if qa {
+            let left = windows.filter { $0.preferredDisplayCriteria != nil }.count
+            Diagnostics.shared.record(.info, "player", "qa display criteria after close windows=\(windows.count) asking=\(left)")
+        }
+    }
+}
+
 /// With Match Dynamic Range on, an Apple TV kept in SDR switches to HDR for an HDR video. AVKit asks for the switch
 /// once the item has loaded, but AVPlayer refuses the HDR variant of a repackaged HLS stream (-11868/-17223) while the
 /// display is still in SDR, before it loads. So the player asks for the switch itself first, and waits for it.
 @MainActor enum HDRDisplay {
     /// The picture the display was last asked to show, until the player stops.
     private(set) static var requested: Remux.HDRPicture?
+    /// The manager it was asked on, which `reset` gives back even when the key window has changed since.
+    private static var requestedOn: AVDisplayManager?
+    /// Who asks, for `DisplayCriteria`.
+    private static let owner = NSObject()
 
     private static var manager: AVDisplayManager? {
         UIApplication.shared.connectedScenes.compactMap { scene -> UIWindow? in
@@ -3031,8 +3507,8 @@ final class DisplayAwake {
     /// switched, or when it doesn't begin to (already in that mode).
     static func switchTo(_ picture: Remux.HDRPicture) async {
         guard let manager, manager.isDisplayCriteriaMatchingEnabled, let format = format(picture) else { return }
-        requested = picture
-        manager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format)
+        requested = picture; requestedOn = manager
+        DisplayCriteria.prefer(AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format), on: manager, by: owner)
         let start = Date()
         var began = false
         while Date().timeIntervalSince(start) < 10 {
@@ -3047,7 +3523,8 @@ final class DisplayAwake {
     static func reset() {
         guard requested != nil else { return }
         requested = nil
-        manager?.preferredDisplayCriteria = nil
+        if let asked = requestedOn ?? manager { DisplayCriteria.withdraw(on: asked, by: owner) }
+        requestedOn = nil
     }
 
     private static func format(_ picture: Remux.HDRPicture) -> CMFormatDescription? {
