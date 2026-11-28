@@ -2,6 +2,113 @@ import ImageIO
 import SwiftUI
 import TVCore
 
+extension DoubanRating.Score {
+    var label: String {
+        season == 1 ? L10n.text("Douban Season 1") : L10n.text("Douban")
+    }
+
+    var caption: String { "\(label) \(value.formatted(.number.precision(.fractionLength(1))))" }
+}
+
+struct CatalogRatingTitle: Hashable, Sendable {
+    let id: Int
+    let type: TMDBMatch.MediaType
+    let name: String
+    let originalName: String
+    let year: Int?
+
+    init(_ item: TMDBCatalog.Item) {
+        (id, type, name, originalName, year) = (item.id, item.mediaType, item.name, item.originalName, item.year)
+    }
+
+    init(_ details: TMDBMatch.Details) {
+        (id, type, name, originalName, year) = (details.id, details.mediaType, details.name, details.originalName, details.year)
+    }
+
+    func doubanScore() async -> DoubanRating.Score? {
+        await CatalogRatingLookups.shared.score(for: self)
+    }
+
+    /// What a card shows: only a score already on the device, from a title page opened before (`doubanScore()`).
+    func cachedDoubanScore() -> DoubanRating.Score? {
+        DoubanRating.cachedScore(tmdbID: id, mediaType: type)
+    }
+}
+
+/// Keep scrolling lists from starting a burst of network calls. Visible views can share the same request.
+private actor CatalogRatingLookups {
+    static let shared = CatalogRatingLookups()
+    private var pending: [CheckedContinuation<Void, Never>] = []
+    private var active: [CatalogRatingTitle: Task<DoubanRating.Score?, Never>] = [:]
+    private let limit = 3
+
+    func score(for title: CatalogRatingTitle) async -> DoubanRating.Score? {
+        while active.count >= limit && active[title] == nil && !Task.isCancelled {
+            await withCheckedContinuation { pending.append($0) }
+        }
+        guard !Task.isCancelled else { resumeNext(); return nil }
+        if let existing = active[title] { resumeNext(); return await existing.value }
+        let task = Task {
+            await DoubanRating.score(tmdbID: title.id, mediaType: title.type, name: title.name,
+                                     originalName: title.originalName, year: title.year)
+        }
+        active[title] = task
+        let score = await task.value
+        active[title] = nil
+        resumeNext()
+        return score
+    }
+
+    private func resumeNext() {
+        if active.count < limit && !pending.isEmpty { pending.removeFirst().resume() }
+    }
+}
+
+/// Both providers are labeled so a score can be read on its own or in a compact card.
+struct CatalogRatings: View {
+    let item: TMDBCatalog.Item
+    var stacked = false
+    var starSize: CGFloat?
+    @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
+
+    var body: some View {
+        let title = CatalogRatingTitle(item)
+        let douban = result?.0 == title ? result?.1 : nil
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            if let tmdb = item.rating, tmdb > 0 {
+                HStack(spacing: 4) {
+                    if let starSize {
+                        HStack(spacing: 1) {
+                            ForEach(0..<5) { index in
+                                let fill = tmdb / 2 - Double(index)
+                                Image(systemName: fill >= 1 ? "star.fill" : fill > 0 ? "star.leadinghalf.filled" : "star")
+                                    .font(.system(size: starSize))
+                                    .foregroundStyle(fill > 0 ? Color.yellow : .secondary)
+                            }
+                        }
+                    }
+                    Text(Self.tmdbCaption(tmdb)).foregroundStyle(.yellow)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.tmdbCaption(tmdb))
+            }
+            if let douban {
+                Text(douban.caption).fontWeight(.semibold)
+                    .accessibilityIdentifier("rating.douban.\(item.key)")
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
+        .task(id: title) { result = title.cachedDoubanScore().map { (title, $0) } }
+    }
+
+    nonisolated static func tmdbCaption(_ score: Double) -> String {
+        "TMDB \(score.formatted(.number.precision(.fractionLength(1))))"
+    }
+}
+
 /// A video page's TMDB details (`TMDBMatch`): what this device already knows shows at once; otherwise the lookup runs
 /// while the page is open and its steps show, since a title nobody opened before takes some seconds.
 @MainActor @Observable final class TMDBLookup {
@@ -12,9 +119,10 @@ import TVCore
     /// The latest step worth showing: "thinking" between steps keeps the one before.
     private(set) var step: TMDBMatch.Step = .starting
     private(set) var details: TMDBMatch.Details? { didSet { refreshDouban() } }
-    /// Douban's score for the matched work, when Wikidata links it to one (#505).
+    /// Douban's score for the matched work.
     private(set) var douban: DoubanRating.Score?
-    private var doubanFor: String?
+    private var doubanFor: CatalogRatingTitle?
+    @ObservationIgnored private var doubanTask: Task<Void, Never>?
     private(set) var answer: TMDBMatch.Answer?
     /// The viewer chose the work (or "none of these") for this video.
     private(set) var chosen = false
@@ -25,14 +133,16 @@ import TVCore
     var facts: String { details?.facts(douban: douban) ?? "" }
 
     private func refreshDouban() {
-        guard let details else { douban = nil; doubanFor = nil; return }
-        let tag = "\(details.mediaType.rawValue)-\(details.id)"
+        let tag = details.map(CatalogRatingTitle.init)
         guard tag != doubanFor else { return }
+        doubanTask?.cancel()
         doubanFor = tag; douban = nil
-        let (id, type) = (details.id, details.mediaType)
-        Task {
-            let score = await DoubanRating.score(tmdbID: id, mediaType: type)
-            if doubanFor == tag { withAnimation(.smooth(duration: 0.3)) { douban = score } }
+        guard let tag else { return }
+        doubanTask = Task { [weak self] in
+            let score = await tag.doubanScore()
+            if !Task.isCancelled, let self, self.doubanFor == tag {
+                withAnimation(.smooth(duration: 0.3)) { self.douban = score }
+            }
         }
     }
 
@@ -201,9 +311,6 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// "2024 · 剧情 / 古装 · 2 季 · ★ 8.1": what kind of work it is, in a line.
-    var facts: String { facts(douban: nil) }
-
     func facts(douban: DoubanRating.Score?) -> String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -215,8 +322,8 @@ extension TMDBMatch.Details {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
         }
-        if let rating, voteCount >= 10 { parts.append("★ " + String(format: "%.1f", rating)) }
-        if let douban { parts.append(L10n.text("Douban") + " " + String(format: "%.1f", douban.value)) }
+        if let rating, voteCount >= 10 { parts.append(CatalogRatings.tmdbCaption(rating)) }
+        if let douban { parts.append(douban.caption) }
         return parts.joined(separator: " · ")
     }
 
@@ -761,7 +868,9 @@ struct TMDBBanner<Actions: View>: View {
     let unmatched: String
     @ViewBuilder let actions: Actions
     @State private var logoAspect: CGFloat?
+    @State private var rating: (CatalogRatingTitle, DoubanRating.Score)?
     var body: some View {
+        let work = CatalogRatingTitle(details)
         GeometryReader { proxy in
             let width = proxy.size.width
             ZStack(alignment: .bottomLeading) {
@@ -773,7 +882,8 @@ struct TMDBBanner<Actions: View>: View {
                                startPoint: .leading, endPoint: .trailing)
                 VStack(alignment: .leading, spacing: TMDBBannerMetrics.spacing) {
                     title(width: width)
-                    let facts = [details.facts, unmatched].filter { !$0.isEmpty }.joined(separator: " · ")
+                    let facts = [details.facts(douban: rating?.0 == work ? rating?.1 : nil), unmatched]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
                     if !facts.isEmpty { Text(facts).font(TMDBBannerMetrics.factsFont).foregroundStyle(.white.opacity(0.85)).lineLimit(2) }
                     if !details.tagline.isEmpty {
                         Text(details.tagline).font(TMDBBannerMetrics.factsFont.italic()).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
@@ -787,6 +897,10 @@ struct TMDBBanner<Actions: View>: View {
         }
         .foregroundStyle(.white).environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: TMDBBannerMetrics.corner, style: .continuous))
+        .task(id: work) {
+            let score = await work.doubanScore()
+            if !Task.isCancelled { rating = score.map { (work, $0) } }
+        }
     }
 
     @ViewBuilder private func title(width: CGFloat) -> some View {
@@ -915,12 +1029,12 @@ struct EpisodeFileDetail: View {
     }
 }
 
-/// An episode with TMDB's still: the picture, the source's name for it and TMDB's title. An episode without a still
+/// An episode with TMDB's still: the picture, TMDB's title for it and the source's name. An episode without a still
 /// keeps the tile's shape, with its number over the show's backdrop, or alone when there is none.
 struct TMDBEpisodeTile: View {
     let name: String
     let info: TMDBMatch.EpisodeInfo?
-    /// The file's resolution and size (4K · 5.2G), before TMDB's episode title on the second line.
+    /// The file's resolution and size (4K · 5.2G), after the source's name on the second line.
     var detail: String? = nil
     var current = false
     var loading = false
@@ -929,7 +1043,7 @@ struct TMDBEpisodeTile: View {
     /// The show's pictures (`TMDBLookup.episodeBackdrops`), for an episode without a still: taken in turn by episode
     /// number, so a show with several doesn't repeat one picture down the row.
     var backdrops: [URL] = []
-    /// One line under the picture, the name then TMDB's title: the player's compact Episodes tab.
+    /// One line under the picture, TMDB's title then the name: the player's compact Episodes tab.
     var oneLine = false
     var showsOverview = false
     private var backdrop: URL? {
@@ -961,15 +1075,21 @@ struct TMDBEpisodeTile: View {
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay { if current { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Brand.accent, lineWidth: 2) } }
             let episodeTitle = info.map(\.name).flatMap { $0.isEmpty || $0 == name || Self.isPlaceholder($0) ? nil : $0 }
+            // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
+            // so the episode is still found by its file name.
+            let primary = episodeTitle ?? name
+            let resourceName: String? = episodeTitle == nil ? nil : name
             if oneLine {
-                Text(([name] + [episodeTitle].compactMap { $0 }).joined(separator: " · "))
+                Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
                     .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
                     .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
             } else {
-                Text(name).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
+                Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
                     .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
                 // Always a second line, so tiles in a row stay one height.
-                let caption = [detail, episodeTitle].compactMap { $0 }
+                // The source's name first: with a still there is no number on the picture, and a long detail
+                // ("4K · 5.2G") mustn't push it off the line.
+                let caption = [resourceName, detail].compactMap { $0 }
                 Text(caption.isEmpty ? " " : caption.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
                 if showsOverview, let overview = info?.overview, !overview.isEmpty {
@@ -997,42 +1117,59 @@ struct TMDBArtwork: View {
     var aspect: Binding<CGFloat?>? = nil
     /// Request headers for hosts that want them (Bilibili's covers, shown large on Apple TV's video page).
     var headers: [String: String] = [:]
-    @State private var image: CGImage?
-    private static let cache: NSCache<NSURL, Box> = { let cache = NSCache<NSURL, Box>(); cache.countLimit = 24; return cache }()
+    @State private var loaded: (url: URL, image: CGImage)?
+    private static let cache: NSCache<NSURL, Box> = {
+        let cache = NSCache<NSURL, Box>()
+        cache.countLimit = 96
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
     final class Box { let image: CGImage; init(_ image: CGImage) { self.image = image } }
+
+    /// The decoded image if it is already in memory, so a lazy view reappearing draws it on its first frame.
+    static func cached(_ url: URL) -> CGImage? { cache.object(forKey: url as NSURL)?.image }
+
+    private var shown: CGImage? {
+        if let loaded, loaded.url == url { return loaded.image }
+        return Self.cached(url)
+    }
 
     var body: some View {
         ZStack {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+            if let shown {
+                Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
                     .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
-            if let cached = Self.cache.object(forKey: url as NSURL) { show(cached.image); return }
+            if let cached = Self.cached(url) { show(cached); return }
             guard let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers), !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.3)) { show(decoded) }
         }
     }
 
-    /// Downloads and decodes `url` into the shared cache; nil when it doesn't load.
+    /// Downloads and decodes `url` into the shared cache off the main thread; nil when it doesn't load.
     static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:]) async -> CGImage? {
         if let cached = cache.object(forKey: url as NSURL) { return cached.image }
         var request = URLRequest(url: url)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixels, kCGImageSourceShouldCacheImmediately: true,
-              ] as CFDictionary) else { return nil }
-        cache.setObject(Box(decoded), forKey: url as NSURL)
+        guard let (data, _) = try? await URLSession.shared.data(for: request), !Task.isCancelled else { return nil }
+        guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
+        cache.setObject(Box(decoded), forKey: url as NSURL, cost: decoded.bytesPerRow * decoded.height)
         return decoded
     }
 
+    private nonisolated static func decode(_ data: Data, maxPixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels, kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary)
+    }
+
     private func show(_ decoded: CGImage) {
-        image = decoded
+        loaded = (url, decoded)
         aspect?.wrappedValue = CGFloat(decoded.width) / CGFloat(max(decoded.height, 1))
     }
 }

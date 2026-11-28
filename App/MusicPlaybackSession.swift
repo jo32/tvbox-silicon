@@ -75,6 +75,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private var task: Task<Void, Never>?
     private var startWatch: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
+    private var artworkTask: Task<Void, Never>?
     private var cache = MusicStreamCache()
     private var recovery = MusicRecovery()
     private var interruption = MusicInterruption()
@@ -264,12 +265,15 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// The next song, or the first again when the whole queue repeats.
-    func next() {
+    func next() { advance(resettingFailures: true) }
+
+    private func advance(resettingFailures: Bool) {
         guard var queue else { return }
         if queue.advance() == nil {
             guard repeatMode == .all, queue.tracks.count > 1, queue.jump(to: 0) != nil else { return }
         }
         self.queue = queue
+        if resettingFailures { consecutiveFailures = 0 }
         loadCurrent(at: nil)
     }
 
@@ -324,6 +328,7 @@ typealias MusicTrack = TVCore.MusicTrack
         if currentSeconds > MusicQueue.restartThreshold || queue?.hasPrevious != true { seek(to: 0); return }
         guard var queue, queue.back() != nil else { return }
         self.queue = queue
+        consecutiveFailures = 0
         loadCurrent(at: nil)
     }
 
@@ -531,6 +536,7 @@ typealias MusicTrack = TVCore.MusicTrack
         #if os(tvOS)
         // AVKit's transport bar and info panel show the song from these.
         item.externalMetadata = Self.metadata(for: track)
+        loadArtwork(for: track, item: item, run: run)
         #endif
         itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let failed = item.status == .failed, detail = item.error.map { String(describing: type(of: $0)) + " " + (($0 as NSError).code.description) }
@@ -737,7 +743,7 @@ typealias MusicTrack = TVCore.MusicTrack
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, self.generation == run else { return }
-                self.next()
+                self.advance(resettingFailures: false)
             }
             return
         }
@@ -777,10 +783,11 @@ typealias MusicTrack = TVCore.MusicTrack
                     guard self.generation == next else { return }
                     chosen.untried = self.alternatives.filter { $0 != candidate }
                     self.record(chosen.attempts)
-                    if candidate == selection.candidate || MusicRecovery.canResume(from: previous, to: chosen.probe) {
-                        self.start(chosen, at: at, run: next)
+                    if candidate == selection.candidate || MusicRecovery.canContinue(at: at, from: previous, to: chosen.probe) {
+                        self.start(chosen, at: at >= 1 ? at : nil, run: next)
                     } else {
                         // Another version must not take over at the same second: the viewer decides.
+                        self.tearDownItem()
                         self.selection = chosen
                         self.fail(MusicProviderError.differentRecording(chosen.probe.duration ?? 0),
                                   message: L10n.text("The other channel has a different version. Choose a channel to continue."))
@@ -939,6 +946,7 @@ typealias MusicTrack = TVCore.MusicTrack
     #endif
 
     private func tearDownItem() {
+        artworkTask?.cancel()
         cancelSleepFade()
         // A seek lands through the item it was made on. Replacing that item while the seek is out leaves its
         // completion to be dropped, since the generation has moved on, so clear it here or the clock stays
@@ -952,6 +960,26 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     #if os(tvOS)
+    /// The media box on Apple TV shows the cover from the item's artwork metadata, which `metadata(for:)` cannot
+    /// fill: the cover loads over the network. Fetch it and add it to the item once it arrives, so the box shows
+    /// the album cover instead of a blank area (#2640). The small app icon in the corner is the system's own
+    /// badge and may remain.
+    private func loadArtwork(for track: MusicTrack, item: AVPlayerItem, run: UUID) {
+        artworkTask?.cancel()
+        guard let url = track.artwork else { return }
+        artworkTask = Task { [weak self, weak item] in
+            guard let bitmap = await PosterPalette.image(url), !Task.isCancelled,
+                  // JPEG: a cover encodes several times faster than as PNG, and this runs on the main actor.
+                  let data = UIImage(cgImage: bitmap).jpegData(compressionQuality: 0.85),
+                  let self, self.generation == run, let item, player.currentItem === item else { return }
+            let artwork = AVMutableMetadataItem()
+            artwork.identifier = .commonIdentifierArtwork
+            artwork.value = data as NSData
+            artwork.extendedLanguageTag = "und"
+            item.externalMetadata = (item.externalMetadata ?? []) + [artwork.copy() as! AVMetadataItem]
+        }
+    }
+
     private static func metadata(for track: MusicTrack) -> [AVMetadataItem] {
         func entry(_ identifier: AVMetadataIdentifier, _ value: String?) -> AVMetadataItem? {
             guard let value, !value.isEmpty else { return nil }
