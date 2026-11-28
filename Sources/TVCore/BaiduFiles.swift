@@ -259,38 +259,40 @@ actor BaiduFiles {
         // Transfers land in a fixed folder; reuse a copy saved from an earlier tap.
         let destination = "/我的资源"
         let target = "\(destination)/\(video.name)"
-        let existing = try? await json("/list", [("dir", destination), ("order", "name"), ("desc", "0"),
-                                                  ("page", "1"), ("num", "\(Self.pageSize)")])
-        if let existing, (existing["list"] as? [[String: Any]])?.contains(where: { Self.file($0)?.name == video.name }) == true {
-            Diagnostics.shared.record(.info, "files", "baidu share reusing saved copy \(target)")
+        if let existing = try? await list(destination), existing.contains(where: { !$0.isFolder && $0.name == video.name }) {
+            Diagnostics.shared.record(.info, "files", "baidu share: reusing the saved copy")
             return (target, video.name)
         }
 
         let saved = try await transfer(video: video, shareID: sid, shareUK: uk, sekey: sekey, to: destination)
-        Diagnostics.shared.record(.info, "files", "baidu share saved \(target)")
+        Diagnostics.shared.record(.info, "files", "baidu share: saved to the drive")
         return (saved.isEmpty ? target : saved, video.name)
     }
 
     /// The share page, loaded through the account's cookies. Baidu redirects `/s/<code>?pwd=…` to
     /// `/share/init`; the final URL and the page may carry the ids and the embedded file list.
     private func loadSharePage(_ link: BaiduShareLink) async throws -> (html: String, surl: String) {
-        var components = URLComponents(string: "https://pan.baidu.com/s/\(link.code)")!
+        var components = URLComponents()
+        components.scheme = "https"; components.host = "pan.baidu.com"; components.path = "/s/" + link.code
         components.queryItems = [URLQueryItem(name: "pwd", value: link.password)]
-        let referer = components.url!.absoluteString
-        let (data, response) = try await send(components.url!, referer: referer)
+        guard let page = components.url else { throw TVError.invalidURL }
+        let (data, response) = try await send(page, referer: page.absoluteString)
         let html = String(data: data, encoding: .utf8) ?? ""
-        let surl = URLComponents(url: response.url ?? components.url!, resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "surl" }?.value ?? link.surl
-        return (html, surl)
+        // The redirect's `surl` is the page's to say, but it only goes back into Baidu's own addresses when it looks
+        // like one; anything else keeps the code's own.
+        let redirected = response.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "surl" }?.value }
+        return (html, redirected.flatMap { BaiduShareLink.isToken($0) ? $0 : nil } ?? link.surl)
     }
 
     /// POST the extraction code. Baidu returns `randsk` and sets BDCLND; the drive's own pages then
     /// read the share's files. errno 105 means a captcha is needed, which can't be solved in the app.
     private func verify(_ link: BaiduShareLink, surl: String) async throws -> String {
         let stamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let url = URL(string: "https://pan.baidu.com/share/verify?t=\(stamp)&bioc=1&surl=\(surl)")!
+        guard let url = URL(string: "https://pan.baidu.com/share/verify?" + Self.query([("t", "\(stamp)"), ("bioc", "1"), ("surl", surl)])) else {
+            throw TVError.invalidURL
+        }
         let body = form([("pwd", link.password), ("vcode", ""), ("vcode_str", "")])
-        let referer = "https://pan.baidu.com/share/init?surl=\(surl)&pwd=\(link.password)"
+        let referer = "https://pan.baidu.com/share/init?" + Self.query([("surl", surl), ("pwd", link.password)])
         let (data, _) = try await send(url, method: "POST", body: body, referer: referer,
                                        extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
@@ -310,8 +312,8 @@ actor BaiduFiles {
                                              ("shareid", shareID), ("order", "name"), ("desc", "0"),
                                              ("showempty", "0"), ("view_mode", "1"), ("web", "1"),
                                              ("dir", folder), ("page", "\(page)"), ("num", "1000")]
-            let (data, _) = try await send(URL(string: "https://pan.baidu.com/share/list?" + Self.query(query))!,
-                                           extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
+            guard let url = URL(string: "https://pan.baidu.com/share/list?" + Self.query(query)) else { throw TVError.invalidURL }
+            let (data, _) = try await send(url, extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
             let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             let code = Self.number(answer["errno"]) ?? -1
             guard code == 0 else {
@@ -334,7 +336,7 @@ actor BaiduFiles {
     private func transfer(video: SharedVideo, shareID: String, shareUK: String, sekey: String, to folder: String) async throws -> String {
         let params: [(String, String)] = [("ondup", "newcopy"), ("async", "1"), ("shareid", shareID),
                                           ("from", shareUK), ("sekey", sekey)]
-        let url = URL(string: "https://pan.baidu.com/share/transfer?" + Self.query(params))!
+        guard let url = URL(string: "https://pan.baidu.com/share/transfer?" + Self.query(params)) else { throw TVError.invalidURL }
         let body = form([("fsidlist", "[\(video.fsID)]"), ("path", folder),
                          ("type", folder == "/我的资源" ? "1" : "")])
         let (data, _) = try await send(url, method: "POST", body: body, extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
@@ -433,9 +435,16 @@ struct BaiduShareLink {
         let host = url.host()?.lowercased() ?? ""
         guard host == "pan.baidu.com" || host == "yun.baidu.com" || host.hasSuffix(".pan.baidu.com") else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
-        guard parts.count >= 2, parts[0] == "s", !parts[1].isEmpty else { return nil }
+        guard parts.count >= 2, parts[0] == "s", Self.isToken(parts[1]) else { return nil }
+        let password = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "pwd" }?.value ?? ""
+        // A channel's post is anyone's text: only codes shaped like Baidu's go into its addresses.
+        guard password.isEmpty || (password.count <= 16 && Self.isToken(password)) else { return nil }
         code = parts[1]
-        password = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "pwd" }?.value ?? ""
+        self.password = password
+    }
+
+    /// Letters, digits, `-` and `_`, as Baidu's share codes and extraction codes are.
+    static func isToken(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 64 && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
     }
 }
