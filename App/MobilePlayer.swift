@@ -943,7 +943,7 @@ struct MobilePlayerView: View {
             Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             if !inline { Section { CatalogPlaybackItems(channel: channel, session: session) } }
-            if menuFreeze?.qualities ?? session.qualities.count > 1 { Menu(L10n.text("Quality")) { QualityPicker(session: session) } }
+            if menuFreeze?.qualities ?? (session.qualities.count > 1) { Menu(L10n.text("Quality")) { QualityPicker(session: session) } }
             if pictureSwitches {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
@@ -952,14 +952,14 @@ struct MobilePlayerView: View {
             }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
-            if menuFreeze?.audioChoices ?? session.audioChoices.count > 1 {
+            if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
                 Menu(L10n.text("Audio")) {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                         ForEach(session.audioChoices) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .pickerStyle(.inline)
                 }
-            } else if (menuFreeze?.trackAudio ?? (tracks.audio?.options.count ?? 0) > 1), let audio = tracks.audio {
+            } else if menuFreeze?.trackAudio ?? ((tracks.audio?.options.count ?? 0) > 1), let audio = tracks.audio {
                 Menu(L10n.text("Audio")) {
                     Picker(L10n.text("Audio"), selection: Binding(get: { tracks.selected(in: audio) }, set: { if let option = $0 { session.chooseAudioTrack(option, in: audio.group) } })) {
                         ForEach(audio.options, id: \.self) { Text(audio.name($0)).tag(Optional($0)) }
