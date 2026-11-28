@@ -2468,3 +2468,5 @@
 "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds." = "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds.";
 "Keep Controls Visible" = "Keep Controls Visible";
 "Count back from the end" = "Count back from the end";
+"Cache on Wi-Fi Only" = "Cache on Wi-Fi Only";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.";
