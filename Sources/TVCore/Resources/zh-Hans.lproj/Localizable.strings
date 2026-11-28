@@ -1828,7 +1828,7 @@
 "Turn Off" = "关闭";
 "Turn On" = "开启";
 "Douban" = "豆瓣";
-"Douban Season 1" = "豆瓣第一季";
+"Douban Season %@" = "豆瓣第%@季";
 "System Language" = "系统语言";
 "Restart Now" = "立即重新启动";
 "Restart Yingxia to use the new language." = "重新启动映匣后即可使用新语言。";
@@ -2475,6 +2475,10 @@
 "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds." = "片头不填开始即从头开始，片尾不填结束即到结尾。留空一段的时间表示不跳过该段，时间格式为 分:秒。";
 "Keep Controls Visible" = "始终显示控件";
 "Count back from the end" = "从结尾倒数";
+
+"Match Douban Title" = "匹配豆瓣条目";
+"Douban link or ID" = "豆瓣链接或 ID";
+"Could not find a matching Douban title." = "找不到匹配的豆瓣条目。";
 "I stopped after %@ tool steps. Send a message to let me go on." = "已连续执行 %@ 步操作，先停在这里。发送消息即可让我继续。";
 "Allow the assistant to use %@?" = "允许助手使用“%@”吗？";
 "The server's answer couldn't be read." = "无法读取服务器的回复。";
