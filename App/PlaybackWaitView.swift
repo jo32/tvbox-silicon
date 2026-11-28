@@ -144,8 +144,8 @@ struct PlaybackWaitView: View {
 
     @MainActor private static func layout(size: CGSize, picture: CGRect) -> WaitLayout {
         #if os(iOS)
-        // AVKit puts its play button over the middle of the picture: the card is centred on it, in both orientations.
-        let axis = controlsAxis(width: size.width), centre = picture.midY
+        // The player draws its own play/pause button dead centre of the picture; centre the words on that axis.
+        let axis = size.width / 2, centre = picture.midY
         if size.height > size.width * 1.2 {
             // Upright: clear of the title bar above, with the words hanging under the card, clear of the scrubber.
             let half = max(40, min(size.height * 0.19, centre - 176, size.height - 230 - centre))
@@ -168,25 +168,6 @@ struct PlaybackWaitView: View {
         return WaitLayout(card: picture, axis: size.width / 2, wordsBottom: bottomGap)
         #endif
     }
-
-    #if os(iOS)
-    /// Where AVKit centres its play button. On an iPhone held sideways it lays its controls out from the camera side's
-    /// safe inset to 8 pt from the other edge (measured on iOS 26.5), so the button sits off the screen's middle.
-    /// The player's overlay gets no safe area of its own, so this reads the window's.
-    @MainActor private static func controlsAxis(width: CGFloat) -> CGFloat {
-        guard UIDevice.current.userInterfaceIdiom == .phone,
-              let scene = UIApplication.shared.appWindowScene, scene.activationState == .foregroundActive,
-              let window = scene.keyWindow ?? scene.windows.first,
-              // A phone held sideways. iPhone Duo's inner display is regular both ways and keeps the camera elsewhere.
-              window.traitCollection.verticalSizeClass == .compact else { return width / 2 }
-        let insets = window.safeAreaInsets
-        switch scene.interfaceOrientation {
-        case .landscapeRight: return (insets.left + width - 8) / 2 // camera on the left
-        case .landscapeLeft: return (8 + width - insets.right) / 2 // camera on the right
-        default: return width / 2
-        }
-    }
-    #endif
 
     private func words(in size: CGSize, layout: WaitLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
