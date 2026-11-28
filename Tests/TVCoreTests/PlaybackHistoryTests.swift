@@ -281,43 +281,41 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(saved.first?.position == 40)
 }
 
-@Test func dedupKeyFoldsTheSameTitleUnderCosmeticallyDifferentOrigins() {
-    func key(_ string: String, video: String = "v", source: String = "s") -> String {
-        PlaybackHistoryContext(origin: URL(string: string)!, sourceKey: source, sourceName: "S",
-            videoID: video, videoName: "T", episodeID: "e", episodeName: "E", episodeFlag: "f").dedupKey
-    }
-    // Tail slash, a fragment and a query are decoration (#2064); host case is not.
-    #expect(key("https://Example.com/sub.json") == key("https://example.com/sub.json/"))
-    #expect(key("https://example.com/sub.json") == key("https://example.com/sub.json?v=1"))
-    #expect(key("https://example.com/sub.json") == key("https://example.com/sub.json#top"))
-    #expect(key("https://example.com/sub.json", video: "v") == key("https://example.com/sub.json", video: "v", source: "s"))
-    // Different video or source still differs.
-    #expect(key("https://example.com/sub.json", video: "v") != key("https://example.com/sub.json", video: "other"))
-    #expect(key("https://example.com/sub.json", source: "s") != key("https://example.com/sub.json", source: "other"))
-}
-
-@Test @MainActor func playbackHistoryClosesNearDuplicatesWhenRecordingOrAdopting() throws {
+/// #2064: the same title under two subscription addresses (one moved here, the other still synced from another
+/// device) shows once; both copies stay saved under their own ids, and removing the line removes both.
+@Test @MainActor func playbackHistoryShowsATitleWatchedUnderTwoAddressesOnce() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
     defer { try? FileManager.default.removeItem(at: file) }
     let history = PlaybackHistory(file: file)
-    // The same title under two cosmetically different origins (a second device saved the address with a tail slash).
-    let a = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "s", sourceName: "S",
-        videoID: "v", videoName: "T", episodeID: "e", episodeName: "E", episodeFlag: "f")
-    let b = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json/")!, sourceKey: "s", sourceName: "S",
-        videoID: "v", videoName: "T", episodeID: "e", episodeName: "E", episodeFlag: "f")
-    #expect(a.id != b.id, "cosmetic origin differences still give different exact ids")
-    #expect(a.dedupKey == b.dedupKey)
-    history.record(a, position: 60, duration: 600, now: Date(timeIntervalSince1970: 10))
-    history.record(b, position: 120, duration: 600, now: Date(timeIntervalSince1970: 20))
-    // The near-duplicate folded into one line, kept at the newer position.
-    #expect(history.entries.count == 1)
-    #expect(history.entries.first?.position == 120)
-    // Adopting a copy that carries both near-duplicate lines keeps only the newest of them.
+    let none = HiddenSources(defaults: try #require(UserDefaults(suiteName: "history-\(UUID().uuidString)")))
+    func context(_ origin: String, video: String = "v", name: String = "T", source: String = "s") -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: URL(string: origin)!, sourceKey: source, sourceName: "S", videoID: video, videoName: name,
+                               episodeID: "e", episodeName: "E", episodeFlag: "f")
+    }
+    let old = context("http://192.168.31.6/sub.json"), moved = context("https://example.com/sub.json")
+    #expect(old.id != moved.id && old.titleKey == moved.titleKey)
+    // Another source, another video, or another name under the same ID is another title.
+    #expect(old.titleKey != context("http://192.168.31.6/sub.json", source: "t").titleKey)
+    #expect(old.titleKey != context("http://192.168.31.6/sub.json", video: "w").titleKey)
+    #expect(old.titleKey != context("http://192.168.31.6/sub.json", name: "U").titleKey)
+    // Cloud Files titles are told apart by drive.
+    let driveA = context("tvbox-files://a", source: CloudFiles.sourceKey), driveB = context("tvbox-files://b", source: CloudFiles.sourceKey)
+    #expect(driveA.titleKey != driveB.titleKey)
+
     history.adopt([
-        PlaybackHistoryEntry(context: a, position: 5, duration: 600, updatedAt: Date(timeIntervalSince1970: 30)),
-        PlaybackHistoryEntry(context: b, position: 80, duration: 600, updatedAt: Date(timeIntervalSince1970: 40))
+        PlaybackHistoryEntry(context: old, position: 115, duration: 600, updatedAt: Date(timeIntervalSince1970: 20)),
+        PlaybackHistoryEntry(context: moved, position: 115, duration: 600, updatedAt: Date(timeIntervalSince1970: 20)),
+        PlaybackHistoryEntry(context: context("https://example.com/sub.json", video: "w", name: "U"), position: 5, duration: 600,
+                             updatedAt: Date(timeIntervalSince1970: 10)),
     ])
-    #expect(history.entries.count == 1)
-    #expect(history.entries.first?.position == 80)
-    #expect(await history.flushPersistence())
+    #expect(history.entries.count == 3)
+    let shown = history.visibleEntries(hiding: none)
+    #expect(shown.map(\.context.videoID) == ["v", "w"])
+    // The copy whose address this device has wins, even when it is not the newest.
+    let here = history.visibleEntries(hiding: none) { $0.origin.host == "example.com" }
+    #expect(here.first?.id == moved.id)
+    let there = history.visibleEntries(hiding: none) { $0.origin.host == "192.168.31.6" }
+    #expect(there.first?.id == old.id)
+    history.remove(moved.id)
+    #expect(history.entries.map(\.context.videoID) == ["w"])
 }
