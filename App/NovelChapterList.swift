@@ -98,12 +98,17 @@ struct NovelChapterList: View {
     let current: Int?
     var colors: NovelListColors = .standard
     let open: (Int) -> Void
+    /// Saves the chapters in `indexes` for offline reading (#1816); nil where the app does not offer it.
+    var download: ((_ indexes: [Int]) async -> Void)? = nil
 
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
     @State private var newestFirst = false
     @State private var scrolled = false
+    @State private var downloading = false
+    /// How many of the book's chapters are saved for reading offline.
+    @State private var savedCount = 0
     /// Where the list is and whether it moves, for the fast-scroll handle (#1199). Only the handle reads it: kept as
     /// state of this view, every frame of a scroll ran this body again, and with thousands of chapters dragging the
     /// handle stuttered (#1989).
@@ -137,11 +142,16 @@ struct NovelChapterList: View {
     }
 
     var body: some View {
-        #if os(tvOS)
-        tvBody
-        #else
-        listBody
-        #endif
+        Group {
+            #if os(tvOS)
+            tvBody
+            #else
+            listBody
+            #endif
+        }
+        .task(id: chapters.count) {
+            if download != nil { savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters) }
+        }
     }
 
     #if os(tvOS)
@@ -346,6 +356,14 @@ struct NovelChapterList: View {
                     withAnimation(.smooth) { newestFirst.toggle() }
                 }
                 .accessibilityHint(L10n.text("Reverse Order"))
+                if let download {
+                    pill(downloading ? L10n.text("Downloading…") : savedCount > 0 ? L10n.text("Offline: %lld", savedCount) : L10n.text("Download Offline"),
+                         symbol: savedCount > 0 && !downloading ? "checkmark.icloud" : "arrow.down.icloud") {
+                        downloadChapters(download)
+                    }
+                    .disabled(downloading)
+                    .accessibilityHint(L10n.text("Save Chapters for Offline Reading"))
+                }
                 Spacer(minLength: 0)
                 if let current, chapters.indices.contains(current) {
                     pill(L10n.text("Current Chapter"), symbol: "book") {
@@ -365,6 +383,21 @@ struct NovelChapterList: View {
         #else
         CGSize(width: 60, height: 80)
         #endif
+    }
+
+    /// Saves the next 50 chapters from the one being read for offline reading (#1816), the already-saved ones skipped,
+    /// then counts again what is saved.
+    private func downloadChapters(_ download: @escaping ([Int]) async -> Void) {
+        guard !downloading else { return }
+        let start = max(0, current ?? 0)
+        let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume }.prefix(50))
+        guard !indexes.isEmpty else { return }
+        downloading = true
+        Task {
+            await download(indexes)
+            savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters)
+            downloading = false
+        }
     }
 
     private func pill(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
