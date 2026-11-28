@@ -436,7 +436,7 @@ import VideoToolbox
     /// each: `-bare` with its colours unspecified, as Dolby's own files have them, `-ipt` naming IPT-C2, as x265 writes.
     @Test func dolbyVisionWithoutItsConfigurationKeepsItsColours() async throws {
         for name in ["remux-dv5-bare.mkv", "remux-dv5-ipt.mkv"] {
-            let url = try await Remux.open(try Remux.fileSource(fixture(name)))
+            let url = try await Remux.open(try Remux.fileSource(fixture(name)), subtitles: [], headers: [:], session: .shared, device: .init())
             defer { Remux.stop(url) }
             let master = String(decoding: try await fetch(url), as: UTF8.self)
             #expect(master.contains("CODECS=\"dvh1.05.01\"") && master.contains("VIDEO-RANGE=PQ"), "\(name): \(master)")
