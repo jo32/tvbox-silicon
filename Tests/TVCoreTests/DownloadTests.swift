@@ -58,12 +58,16 @@ import Testing
     #expect(file.saved == Transfer.chunk + 10)
 }
 
+/// `LocalMediaServer` serves one folder, as in the app (the download library). Tests that use it share this root, each in
+/// its own subfolder: two roots asked for at once in a parallel run swapped the folder under the other test.
+let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: "tvbox-local-media-tests")
+
 @Test func theLocalServerAnswersRangesInsideItsFolderOnly() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: root.appending(path: "item/parts"), withIntermediateDirectories: true)
-    try Data("0123456789".utf8).write(to: root.appending(path: "item/parts/00000.ts"))
-    defer { try? FileManager.default.removeItem(at: root) }
-    let url = try await LocalMediaServer.shared.address(of: root.appending(path: "item/parts/00000.ts"), root: root)
+    let root = localMediaTestRoot, item = "item-\(UUID().uuidString)"
+    try FileManager.default.createDirectory(at: root.appending(path: "\(item)/parts"), withIntermediateDirectories: true)
+    try Data("0123456789".utf8).write(to: root.appending(path: "\(item)/parts/00000.ts"))
+    defer { try? FileManager.default.removeItem(at: root.appending(path: item)) }
+    let url = try await LocalMediaServer.shared.address(of: root.appending(path: "\(item)/parts/00000.ts"), root: root)
     var request = URLRequest(url: url)
     request.setValue("bytes=2-5", forHTTPHeaderField: "Range")
     let (data, response) = try await URLSession.shared.data(for: request)
