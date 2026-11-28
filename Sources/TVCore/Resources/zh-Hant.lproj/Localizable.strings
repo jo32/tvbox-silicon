@@ -681,6 +681,7 @@
 "Trending AI Drama" = "AI 熱播榜";
 "This video could not be prepared for playback. Please try again." = "無法準備此影片，請重試。";
 "This video is an MKV file, which Apple devices can't play." = "此影片是 MKV 檔案，Apple 裝置無法播放。";
+"The link returned a web page, not a video." = "該連結回傳的是網頁，不是影片。";
 
 "Waiting for an earlier plugin request to finish." = "正在等待先前的外掛請求結束。";
 
@@ -2664,4 +2665,3 @@
 "Looking for “%@” in Discover…" = "正在「探索」中查找「%@」…";
 "Looked for “%@” in Discover" = "在「探索」中查找了「%@」";
 "Couldn’t open “%@”." = "無法打開「%@」。";
-"The link returned a web page, not a video." = "該連結回傳的是網頁，不是影片。";
