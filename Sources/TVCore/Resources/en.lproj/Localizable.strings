@@ -687,6 +687,7 @@
 "Trending AI Drama" = "Trending AI Drama";
 "This video could not be prepared for playback. Please try again." = "This video could not be prepared for playback. Please try again.";
 "This video is an MKV file, which Apple devices can't play." = "This video is an MKV file, which Apple devices can't play.";
+"The link returned a web page, not a video." = "The link returned a web page, not a video.";
 
 "Waiting for an earlier plugin request to finish." = "Waiting for an earlier plugin request to finish.";
 
