@@ -87,7 +87,10 @@ public enum DoubanCatalog {
             return abs(year - other) <= 1
         }
         let named = kind.filter { CatalogDanmakuMatcher.normalized($0.name) == key || $0.originalName.map(CatalogDanmakuMatcher.normalized) == key }
-        let exact = named.filter(yearFits)
-        return exact.count == 1 ? exact.first : nil
+        if let exact = named.first(where: yearFits) { return exact }
+        // Douban and TMDB often spell a title differently (punctuation, a subtitle): the best result of that kind
+        // and year is still the work, when Douban gave a year to check it by.
+        guard !season, item.year != nil else { return nil }
+        return kind.first { $0.year != nil && yearFits($0) }
     }
 }

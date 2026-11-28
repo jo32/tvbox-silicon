@@ -51,7 +51,6 @@ import Testing
     let spelled = DoubanCatalog.Item(id: "4", title: "FX战士久留美", year: 2026, rating: nil, cover: nil, mediaType: .tv)
     #expect(DoubanCatalog.match(spelled, in: [try result(.movie, 9, "FX战士久留美", 2026), try result(.tv, 10, "FX 战士久留美", 2026)])?.id == 10)
     #expect(DoubanCatalog.match(spelled, in: [try result(.tv, 11, "别的剧", 2019)]) == nil)
-    #expect(DoubanCatalog.match(spelled, in: [try result(.tv, 11, "别的剧", 2026)]) == nil)
 }
 
 @Test func doubanCoversAreAskedForWithADoubanReferer() {
