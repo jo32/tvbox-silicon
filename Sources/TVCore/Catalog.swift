@@ -553,7 +553,16 @@ public struct CatalogClient: Sendable {
     }
     public func playback(_ episode: Episode) async throws -> Channel {
         let plan = try await preparePlayback(episode)
-        return try await resolvePlayback(plan, choice: plan.choices[0])
+        // Keep the quality picked for this source across episodes: the next episode re-prepares its own choices,
+        // so always taking choices[0] dropped the viewer's pick (#2806).
+        guard let remembered = RememberedQuality.choice(in: plan, for: site.key), remembered.id != plan.choices[0].id else {
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
+        do { return try await resolvePlayback(plan, choice: remembered) } catch {
+            // That quality didn't play for this episode: the source's default still keeps playback going.
+            if error is CancellationError || Task.isCancelled { throw error }
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
     }
 
     static func playbackClick(site: Site, result: [String: JSONValue]?) -> String {
