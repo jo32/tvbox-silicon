@@ -335,6 +335,9 @@
 "Library" = "Library";
 "Episodes" = "Episodes";
 "Reverse Order" = "Reverse Order";
+"Download Offline" = "Download Offline";
+"Offline: %lld" = "Offline: %lld";
+"Save Chapters for Offline Reading" = "Save Chapters for Offline Reading";
 "Couldn't play %@" = "Couldn't play %@";
 "This source plays from %@ and needs you to sign in first." = "This source plays from %@ and needs you to sign in first.";
 "Quark" = "Quark";
@@ -2468,6 +2471,3 @@
 "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds." = "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds.";
 "Keep Controls Visible" = "Keep Controls Visible";
 "Count back from the end" = "Count back from the end";
-"Download Offline" = "Download Offline";
-"Offline: %lld" = "Offline: %lld";
-"Save Chapters for Offline Reading" = "Save Chapters for Offline Reading";
