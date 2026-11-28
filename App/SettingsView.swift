@@ -1977,6 +1977,14 @@ struct PlaybackSettingsView: View {
                         .accessibilityIdentifier("settings.danmakuSettings")
                 }
             }
+            // Where #2746 looked for it: a phone or a cellular iPad off Wi-Fi spends no mobile data on downloads.
+            SettingsGroup(title: L10n.text("Offline Cache"), footer: L10n.text("With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.")) {
+                Toggle(isOn: Binding(get: { DownloadLibrary.shared.wifiOnly }, set: { DownloadLibrary.shared.wifiOnly = $0 })) {
+                    FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Cache on Wi-Fi Only"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.downloadsWifiOnly")
+            }
             if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
                 SettingsGroup(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
                     if VideoEnhancement.canUpscale {

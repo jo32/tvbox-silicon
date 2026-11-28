@@ -2468,3 +2468,5 @@
 "With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds." = "片頭不填開始即從頭開始，片尾不填結束即到結尾。留空一段的時間表示不跳過該段，時間格式為 分:秒。";
 "Keep Controls Visible" = "始終顯示控制項";
 "Count back from the end" = "從結尾倒數";
+"Cache on Wi-Fi Only" = "僅在 Wi-Fi 下快取";
+"With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data." = "開啟「僅在 Wi-Fi 下快取」後，快取會等連上 Wi-Fi 再繼續，不使用行動數據。";
