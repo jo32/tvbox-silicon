@@ -717,6 +717,7 @@ struct DiscoverDetailView: View {
     var failed = false
     var scrollY: CGFloat = 0
     func load(_ item: TMDBCatalog.Item) async {
+        details = nil; paint = nil
         loading = true; failed = false
         defer { loading = false }
         do {
