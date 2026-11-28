@@ -358,10 +358,14 @@ struct DiscoverDetailView: View {
                 .accessibilityIdentifier("rating.douban.\(item.key)")
             }
             #if !os(tvOS)
-            // Not on Apple TV: a focusable button in the ratings line, for typing a Douban link with the Siri Remote.
-            Button { editingDouban = true } label: { Image(systemName: "link") }
-                .accessibilityLabel(L10n.text("Match Douban Title"))
-                .accessibilityIdentifier("discover.douban.match")
+            // A bare link glyph right after the score reads as a link to Douban, but it opens the manual
+            // matcher (#2898). Show it only while the score still needs to be matched: once a score is
+            // shown keep the button for a match the viewer made, so it can still be changed.
+            if doubanScore == nil || DoubanRating.chosenSubject(for: doubanChoiceKey) != nil {
+                Button { editingDouban = true } label: { Image(systemName: "link") }
+                    .accessibilityLabel(L10n.text("Match Douban Title"))
+                    .accessibilityIdentifier("discover.douban.match")
+            }
             #endif
         }
         .font(.system(size: scoreSize, design: .rounded))
