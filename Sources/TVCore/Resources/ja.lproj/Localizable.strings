@@ -681,6 +681,7 @@
 "Trending AI Drama" = "AI 人気ランキング";
 "This video could not be prepared for playback. Please try again." = "動画を再生する準備ができませんでした。再試行してください。";
 "This video is an MKV file, which Apple devices can't play." = "この動画は MKV ファイルのため、Apple のデバイスでは再生できません。";
+"The link returned a web page, not a video." = "このリンクは動画ではなくウェブページを返しました。";
 
 "Waiting for an earlier plugin request to finish." = "先行するプラグイン要求の完了を待っています。";
 
@@ -2664,4 +2665,3 @@
 "Looking for “%@” in Discover…" = "「見つける」で「%@」を探しています…";
 "Looked for “%@” in Discover" = "「見つける」で「%@」を探しました";
 "Couldn’t open “%@”." = "「%@」を開けませんでした。";
-"The link returned a web page, not a video." = "このリンクは動画ではなくウェブページを返しました。";
