@@ -6156,11 +6156,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 70,
+      "build": 71,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 70,
+      "build": 71,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
