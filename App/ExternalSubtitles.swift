@@ -4,12 +4,14 @@ import TVCore
 import UniformTypeIdentifiers
 
 /// Subtitle files the app shows over the picture itself (#576): those a source offers beside a video AVPlayer plays
-/// directly (an MP4, an HLS stream), which used to be dropped, and those the viewer adds while watching. A file the
-/// repackager made a track of (`Remux.subtitleSources`) stays AVPlayer's.
+/// directly (an MP4, an HLS stream), which used to be dropped, and those the viewer adds while watching. Files
+/// the repackager made tracks of stay available for the independently rendered secondary subtitles.
 ///
 /// They load after the picture starts, never before it. One that fails says why and can be tried again; it never
-/// stops the video. Choosing one turns the item's own subtitles off, and choosing one of those turns this off.
+/// stops the video. Choosing a primary file turns the item's own subtitles off, and choosing one of those turns
+/// the primary file off. Secondary files leave the primary subtitles alone.
 @MainActor @Observable final class ExternalSubtitles {
+    enum Slot: Hashable { case primary, secondary }
     struct Entry: Identifiable, Equatable {
         enum State: Equatable { case loading, ready(SubtitleDocument), failed(String) }
         let id: String
@@ -21,6 +23,8 @@ import UniformTypeIdentifiers
         var subtitle: ExternalSubtitle?
         /// A subtitle source's result (#576 M2), downloaded again on Try Again.
         var candidate: SubtitleCandidate?
+        /// The source file, kept when an archive expands into its individual documents.
+        var sourceURL: URL?
 
         var canRetry: Bool { subtitle != nil || candidate != nil }
 
@@ -34,10 +38,21 @@ import UniformTypeIdentifiers
 
     private(set) var entries: [Entry] = []
     private(set) var selected: String?
+    private(set) var secondarySelected: String?
     private(set) var timing = SubtitleTiming()
+    private(set) var secondaryTiming = SubtitleTiming()
     /// A file or address the viewer added that couldn't be read, for an alert.
     var importFailure: String?
-    var document: SubtitleDocument? { entries.first { $0.id == selected }?.document }
+    var document: SubtitleDocument? { document(in: .primary) }
+
+    func selected(in slot: Slot) -> String? { slot == .primary ? selected : secondarySelected }
+    func document(in slot: Slot) -> SubtitleDocument? { entries.first { $0.id == selected(in: slot) }?.document }
+    func timing(in slot: Slot) -> SubtitleTiming { slot == .primary ? timing : secondaryTiming }
+    /// The files a slot's menu lists. A source file that became a track of the stream is AVPlayer's own subtitle
+    /// now, and the secondary menu offers it with the stream's tracks, so it is listed only while it shows there.
+    func entries(in slot: Slot) -> [Entry] {
+        entries.filter { !isStreamed($0) || (slot == .secondary && $0.id == secondarySelected) }
+    }
 
     /// Searching the viewer's subtitle sources (#576 M2).
     enum OnlineState: Equatable { case idle, noSources, searching, done }
@@ -62,6 +77,7 @@ import UniformTypeIdentifiers
 
     /// The player shows what is chosen; set by the session.
     @ObservationIgnored var cues: SubtitleCues?
+    @ObservationIgnored var secondaryCues: SubtitleCues?
     @ObservationIgnored weak var player: AVPlayer?
     /// Runs when a file is chosen or put away, for the session's clock.
     @ObservationIgnored var changed: () -> Void = {}
@@ -72,6 +88,10 @@ import UniformTypeIdentifiers
     /// The first file that loads comes on by itself, unless the viewer chose (or the video has its own on).
     @ObservationIgnored private var automatic = true
     @ObservationIgnored private var generation = UUID()
+    /// A late download may populate the shared list, but only the latest choice may select it in a slot.
+    @ObservationIgnored private var selectionRevisions: [Slot: UUID] = [:]
+    /// Source files the repackager made tracks of; observed, so the menus drop them when the stream takes them.
+    private var streamedSources: Set<URL> = []
     /// At most this many of a source's files, three at a time.
     static let limit = 8, concurrent = 3
 
@@ -96,6 +116,7 @@ import UniformTypeIdentifiers
         timing = SubtitleTimingStore.load(scope: scope)
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
+        streamedSources = included
         // The title names the episode ("第02集", "S01E02") more often than a drive's address does.
         let file = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
         let video = SubtitleMatch.episode(channel.name) != nil || file.isEmpty ? channel.name : file
@@ -109,9 +130,11 @@ import UniformTypeIdentifiers
                 self.offer(SubtitleMatch.candidates(found, video: video), automatic: true)
             }
         }
+        // Files already tracks of the stream are AVPlayer's, and the secondary menu offers them as those tracks:
+        // downloading them again would only list them twice.
         let wanted = SubtitleMatch.candidates(channel.subtitles, video: video).filter { !included.contains($0.url) }.prefix(Self.limit)
         guard !wanted.isEmpty else { return }
-        entries = wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0) }
+        entries = wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0, sourceURL: $0.url) }
         Diagnostics.shared.record(.info, "subtitles", "external files=\(wanted.count) of=\(channel.subtitles.count) in-stream=\(included.count)")
         fetch(Array(wanted))
     }
@@ -123,7 +146,7 @@ import UniformTypeIdentifiers
         let wanted = subtitles.filter { !known.contains($0.url.absoluteString) }.prefix(max(0, Self.limit - entries.count))
         guard !wanted.isEmpty else { return }
         if !automatic, selected == nil { self.automatic = false }
-        entries += wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0) }
+        entries += wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0, sourceURL: $0.url) }
         Diagnostics.shared.record(.info, "subtitles", "offered files=\(wanted.count)")
         fetch(Array(wanted))
     }
@@ -151,17 +174,14 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// The episode plays from another address now (repackaged after AVPlayer refused it): the source's files that
-    /// became tracks of the stream are AVPlayer's from here on.
+    /// A source file that became a stream track is AVPlayer's primary subtitle now. Keep the file available for
+    /// the secondary slot, including one already showing there.
     func playing(_ url: URL) {
-        let included = Remux.subtitleSources(url)
-        guard !included.isEmpty else { return }
-        entries.removeAll { entry in
-            guard !entry.imported, let source = entry.subtitle?.url, included.contains(source) else { return false }
-            retries[entry.id]?.cancel()
-            return true
+        streamedSources = Remux.subtitleSources(url)
+        if let selected, let entry = entries.first(where: { $0.id == selected }), isStreamed(entry) {
+            self.selected = nil
+            show(in: .primary)
         }
-        if let selected, !entries.contains(where: { $0.id == selected }) { self.selected = nil; show() }
     }
 
     /// Puts everything away: the episode ended or another began.
@@ -170,93 +190,125 @@ import UniformTypeIdentifiers
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
         entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
+        streamedSources = []; selectionRevisions = [:]
         searching?.cancel(); searching = nil
         hashing?.cancel(); hashing = nil; fileHash = nil; hashTarget = nil; video = nil
         online = SubtitleSearchProgress(); onlineState = .idle; sources = []
-        if selected != nil { selected = nil; show() }
+        selected = nil; secondarySelected = nil
+        secondaryTiming = SubtitleTiming()
+        show(in: .primary)
+        show(in: .secondary)
     }
 
     /// An explicit file selection wins over an embedded track still loading for this episode.
     private(set) var manuallyChoseFile = false
 
-    func select(_ id: String?) {
-        manuallyChoseFile = true
-        choose(id)
+    func select(_ id: String?, in slot: Slot = .primary) {
+        _ = intendSelection(in: slot)
+        choose(id, in: slot)
     }
 
-    private func choose(_ id: String?) {
-        automatic = false
-        guard id != selected else { return }
-        selected = id
-        if id != nil { Task { await self.nativeOff() } }
-        show()
+    @discardableResult private func intendSelection(in slot: Slot) -> UUID {
+        let revision = UUID()
+        selectionRevisions[slot] = revision
+        if slot == .primary { manuallyChoseFile = true; automatic = false }
+        return revision
+    }
+
+    private func choose(_ id: String?, in slot: Slot) {
+        let other: Slot = slot == .primary ? .secondary : .primary
+        if let id, selected(in: other) == id {
+            // An explicit choice moves the file, so it cannot appear twice over the picture.
+            selectionRevisions[other] = UUID()
+            if other == .primary { selected = nil } else { secondarySelected = nil }
+            show(in: other)
+        }
+        if slot == .primary {
+            automatic = false
+            selected = id
+            if id != nil { Task { await self.nativeOff() } }
+        } else {
+            secondarySelected = id
+        }
+        // Secondary Off must also clear an embedded track, which has no external selection id.
+        show(in: slot)
+        if slot == .secondary { chooseAutomatically() }
     }
 
     /// One of the item's own subtitles was chosen (or Off), here or in the system's menu.
     func nativeChosen() {
+        selectionRevisions[.primary] = UUID()
         manuallyChoseFile = false
         automatic = false
         guard selected != nil else { return }
         selected = nil
-        show()
+        show(in: .primary)
     }
 
-    func retry(_ id: String) {
-        if let candidate = entries.first(where: { $0.id == id })?.candidate { download(candidate); return }
+    func retry(_ id: String, in slot: Slot = .primary) {
+        if let candidate = entries.first(where: { $0.id == id })?.candidate { download(candidate, to: slot); return }
         guard let index = entries.firstIndex(where: { $0.id == id }), let subtitle = entries[index].subtitle else { return }
         entries[index].state = .loading
         let active = generation, headers = headers, video = video
+        let revision = intendSelection(in: slot)
         retries[id]?.cancel()
         retries[id] = Task { [weak self] in
             let result = await Self.fetch(subtitle, headers: headers, video: video)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             self.retries[id] = nil
-            self.finish(id, result, chosen: true)
+            self.finish(id, result, selection: (slot, revision))
         }
     }
 
     /// The chosen file read again with another text encoding.
-    func read(as encoding: SubtitleEncoding) {
-        guard let index = entries.firstIndex(where: { $0.id == selected }), let document = entries[index].document,
+    func read(as encoding: SubtitleEncoding, in slot: Slot = .primary) {
+        guard let index = entries.firstIndex(where: { $0.id == selected(in: slot) }), let document = entries[index].document,
               document.encoding != encoding else { return }
         do {
             entries[index].state = .ready(try document.reading(as: encoding))
-            show()
+            show(in: slot)
         } catch {
             importFailure = error.localizedDescription
         }
     }
 
-    func setTiming(_ next: SubtitleTiming) {
-        guard next != timing else { return }
-        timing = next
-        SubtitleTimingStore.save(next, scope: scope)
-        cues?.timing = next
+    func setTiming(_ next: SubtitleTiming, in slot: Slot = .primary) {
+        guard next != timing(in: slot) else { return }
+        if slot == .primary {
+            timing = next
+            SubtitleTimingStore.save(next, scope: scope)
+            cues?.timing = next
+        } else {
+            secondaryTiming = next
+            secondaryCues?.timing = next
+        }
     }
 
     /// A file picked on this device or dropped on the player; it comes on.
-    func add(file url: URL) {
-        do { add(try SubtitleDocument.loadAll(file: url, video: video)) }
+    func add(file url: URL, to slot: Slot = .primary) {
+        do { add(try SubtitleDocument.loadAll(file: url, video: video), to: slot) }
         catch { fail(url.lastPathComponent, error) }
     }
 
     /// A file at an address the viewer typed; it comes on once loaded.
-    func add(address text: String) {
+    func add(address text: String, to slot: Slot = .primary) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             importFailure = L10n.text("Enter an address that starts with http:// or https://.")
             return
         }
         let id = url.absoluteString, active = generation, video = video
-        if !entries.contains(where: { $0.id == id }) {
-            entries.append(Entry(id: id, name: url.lastPathComponent, imported: true, state: .loading))
-        }
+        if entries.contains(where: { $0.id == id && $0.document != nil }) { select(id, in: slot); return }
+        if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].state = .loading }
+        else { entries.append(Entry(id: id, name: url.lastPathComponent, imported: true, state: .loading)) }
+        let revision = intendSelection(in: slot)
+        retries[id]?.cancel()
         retries[id] = Task { [weak self] in
             let result = await Self.fetch(address: url, video: video)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             self.retries[id] = nil
             if case .failure(let error) = result { self.fail(url.lastPathComponent, error) }
-            self.finish(id, result, chosen: true)
+            self.finish(id, result, selection: (slot, revision))
         }
     }
 
@@ -294,19 +346,19 @@ import UniformTypeIdentifiers
     }
 
     /// A search result: downloaded (or taken from the cache) and shown.
-    func download(_ candidate: SubtitleCandidate) {
+    func download(_ candidate: SubtitleCandidate, to slot: Slot = .primary) {
         let id = candidate.id
-        if entries.contains(where: { $0.id == id && $0.document != nil }) { select(id); return }
+        if entries.contains(where: { $0.id == id && $0.document != nil }) { select(id, in: slot); return }
         guard let source = sources.first(where: { $0.provider.manifest.id == candidate.provider }) else { return }
         if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].state = .loading }
         else { entries.append(Entry(id: id, name: candidate.title, imported: true, state: .loading, candidate: candidate)) }
-        let active = generation
+        let active = generation, revision = intendSelection(in: slot)
         retries[id]?.cancel()
         retries[id] = Task { [weak self] in
             let result = await Self.fetch(candidate, from: source)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             self.retries[id] = nil
-            self.finish(id, result, chosen: true)
+            self.finish(id, result, selection: (slot, revision))
         }
     }
 
@@ -322,14 +374,14 @@ import UniformTypeIdentifiers
         return SubtitleHint(video: context?.videoName ?? name, episodeName: context?.episodeName ?? name, year: context?.year, fileName: file)
     }
 
-    private func add(_ documents: [SubtitleDocument]) {
+    private func add(_ documents: [SubtitleDocument], to slot: Slot) {
         guard let first = documents.first else { return }
         for document in documents {
             entries.removeAll { $0.id == document.id }
             entries.append(Entry(id: document.id, name: document.name, imported: true, state: .ready(document)))
         }
         Diagnostics.shared.record(.info, "subtitles", "imported format=\(first.format.rawValue) cues=\(first.cues.count) files=\(documents.count)")
-        select(first.id)
+        select(first.id, in: slot)
     }
 
     /// Works out the playing file's hash once, in the background (two 64 KiB reads).
@@ -348,42 +400,63 @@ import UniformTypeIdentifiers
         importFailure = "\(name): \(error.localizedDescription)"
     }
 
-    private func finish(_ id: String, _ result: Result<[SubtitleDocument], Error>, chosen: Bool = false) {
+    private func finish(_ id: String, _ result: Result<[SubtitleDocument], Error>, selection: (slot: Slot, revision: UUID)? = nil) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        let target = selection.flatMap { choice in selectionRevisions[choice.slot] == choice.revision ? choice.slot : nil }
         switch result {
         case .success(let documents) where documents.count > 1:
             // A ZIP archive's files for this video take its place in the list, best first: the list is the picker.
             let archive = entries[index]
-            let known = Set(entries.map(\.id))
-            let files = documents.filter { !known.contains($0.id) }.map { Entry(id: $0.id, name: $0.name, imported: archive.imported, state: .ready($0)) }
+            let selectedSlots = [Slot.primary, .secondary].filter { selected(in: $0) == id }
+            var known = Set(entries.filter { $0.id != id }.map(\.id))
+            let files = documents.filter { known.insert($0.id).inserted }.map {
+                Entry(id: $0.id, name: $0.name, imported: archive.imported, state: .ready($0), sourceURL: archive.sourceURL ?? archive.subtitle?.url)
+            }
             entries.replaceSubrange(index...index, with: files)
-            if chosen, let first = files.first { select(first.id) }
+            let first = documents.first?.id
+            for slot in selectedSlots { choose(first, in: slot) }
+            if let target, !selectedSlots.contains(target) { choose(first, in: target) }
         case .success(let documents):
             guard let document = documents.first else { return }
             entries[index].state = .ready(document)
-            if chosen { select(id) }
-            if selected == id { show() }
+            if let target { choose(id, in: target) }
         case .failure(let error):
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             Diagnostics.shared.record(.warning, "subtitles", "external host=\(entries[index].subtitle?.url.host() ?? "-") \(error.localizedDescription)")
             entries[index].state = .failed(error.localizedDescription)
         }
+        for slot in [Slot.primary, .secondary] where selected(in: slot) == id { show(in: slot) }
         chooseAutomatically()
     }
 
     /// The best file (the first, by `SubtitleMatch`) comes on once it has loaded, unless the video shows its own
     /// subtitles or the viewer chose. One that failed gives way to the next.
     private func chooseAutomatically() {
-        guard automatic, let best = entries.first(where: { if case .failed = $0.state { false } else { true } }), best.document != nil else { return }
+        guard automatic, let best = bestAutomaticEntry, best.document != nil else { return }
         let active = generation
         Task {
-            guard await self.nativeShowing() != true, self.generation == active, self.automatic, self.selected == nil else { return }
-            self.choose(best.id)
+            guard await self.nativeShowing() != true, self.generation == active, self.automatic, self.selected == nil,
+                  self.bestAutomaticEntry?.id == best.id else { return }
+            self.choose(best.id, in: .primary)
         }
     }
 
-    private func show() {
-        cues?.show(document, timing: timing, at: player?.currentTime().seconds)
+    private var bestAutomaticEntry: Entry? {
+        entries.first { entry in
+            guard !entry.imported, !isStreamed(entry), entry.id != secondarySelected else { return false }
+            if case .failed = entry.state { return false }
+            return true
+        }
+    }
+
+    private func isStreamed(_ entry: Entry) -> Bool {
+        guard !entry.imported, let source = entry.sourceURL ?? entry.subtitle?.url else { return false }
+        return streamedSources.contains(source)
+    }
+
+    private func show(in slot: Slot) {
+        let renderer = slot == .primary ? cues : secondaryCues
+        renderer?.show(document(in: slot), timing: timing(in: slot), at: player?.currentTime().seconds)
         changed()
     }
 
@@ -420,26 +493,48 @@ import UniformTypeIdentifiers
 
 
 #if !os(tvOS)
+/// The secondary subtitle choices share the player's loaded files and leave the primary choice independent.
+struct SecondarySubtitlePicker: View {
+    let session: PlaybackSession
+
+    var body: some View {
+        Toggle(L10n.text("Off"), isOn: Binding(
+            get: { session.secondarySubtitleTrack == nil && session.externalSubtitles.secondarySelected == nil },
+            set: { if $0 { session.chooseSecondarySubtitleTrack(nil) } }
+        ))
+        ForEach(session.secondarySubtitleTracks) { track in
+            Toggle(track.title, isOn: Binding(
+                get: { session.secondarySubtitleTrack == track.id },
+                set: { session.chooseSecondarySubtitleTrack($0 ? track.id : nil) }
+            ))
+        }
+    }
+}
+
 /// The subtitle-file part of the player's Subtitles menu, on iPhone, iPad and Mac: the files, adding one, and the
 /// chosen one's encoding, frame rate and timing.
 struct ExternalSubtitleMenu: View {
     let subtitles: ExternalSubtitles
+    var slot: ExternalSubtitles.Slot = .primary
+    var hasEmbeddedSelection = false
     let addFile: () -> Void
     let addAddress: () -> Void
     let searchOnline: () -> Void
 
     var body: some View {
-        if !subtitles.entries.isEmpty {
+        let timing = subtitles.timing(in: slot)
+        let entries = subtitles.entries(in: slot)
+        if !entries.isEmpty {
             Section(L10n.text("Subtitle Files")) {
-                ForEach(subtitles.entries) { entry in
+                ForEach(entries) { entry in
                     switch entry.state {
                     case .ready:
-                        Toggle(entry.title, isOn: Binding(get: { subtitles.selected == entry.id }, set: { subtitles.select($0 ? entry.id : nil) }))
+                        Toggle(entry.title, isOn: Binding(get: { subtitles.selected(in: slot) == entry.id }, set: { subtitles.select($0 ? entry.id : nil, in: slot) }))
                     case .loading:
                         Text(L10n.text("%@ (loading)", entry.title))
                     case .failed(let reason):
                         if entry.canRetry {
-                            Button(L10n.text("%@: Try Again", entry.title)) { subtitles.retry(entry.id) }
+                            Button(L10n.text("%@: Try Again", entry.title)) { subtitles.retry(entry.id, in: slot) }
                         }
                         Text(reason)
                     }
@@ -451,26 +546,30 @@ struct ExternalSubtitleMenu: View {
             Button(L10n.text("Add Subtitle File…"), action: addFile)
             Button(L10n.text("Add Subtitles from Address…"), action: addAddress)
         }
-        if let document = subtitles.document {
+        if let document = subtitles.document(in: slot) {
             Section {
                 if document.format.isStyled && !ASSRenderer.isAvailable {
                     Text(L10n.text("ASS styling and effects show as plain text."))
                 }
                 Menu(L10n.text("Text Encoding")) {
-                    Picker(L10n.text("Text Encoding"), selection: Binding(get: { document.encoding }, set: { subtitles.read(as: $0) })) {
+                    Picker(L10n.text("Text Encoding"), selection: Binding(get: { document.encoding }, set: { subtitles.read(as: $0, in: slot) })) {
                         ForEach(SubtitleEncoding.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
                 }
+            }
+        }
+        if subtitles.document(in: slot) != nil || hasEmbeddedSelection {
+            Section {
                 Menu(L10n.text("Frame Rate")) {
-                    Picker(L10n.text("Frame Rate"), selection: Binding(get: { subtitles.timing.rate?.id ?? "" },
-                                                                     set: { id in subtitles.setTiming(SubtitleTiming(delay: subtitles.timing.delay, scale: SubtitleTiming.rates.first { $0.id == id }?.scale ?? 1)) })) {
+                    Picker(L10n.text("Frame Rate"), selection: Binding(get: { timing.rate?.id ?? "" },
+                                                                     set: { id in subtitles.setTiming(SubtitleTiming(delay: subtitles.timing(in: slot).delay, scale: SubtitleTiming.rates.first { $0.id == id }?.scale ?? 1), in: slot) })) {
                         Text(L10n.text("As Made")).tag("")
                         ForEach(SubtitleTiming.rates) { Text(L10n.text("%@ fps", $0.title)).tag($0.id) }
                     }
                     .pickerStyle(.inline)
                 }
-                ExternalSubtitleDelayMenu(subtitles: subtitles)
+                ExternalSubtitleDelayMenu(subtitles: subtitles, slot: slot)
             }
         }
     }
@@ -479,20 +578,22 @@ struct ExternalSubtitleMenu: View {
 /// The chosen file's timing: half a second at a time, earlier as well as later.
 struct ExternalSubtitleDelayMenu: View {
     let subtitles: ExternalSubtitles
+    var slot: ExternalSubtitles.Slot = .primary
+    private var timing: SubtitleTiming { subtitles.timing(in: slot) }
     var body: some View {
         Menu(L10n.text("Subtitle Delay")) {
-            Text(subtitles.timing.title)
+            Text(timing.title)
             Button(String(format: "%+.1f s", -SubtitleTiming.step)) { shift(-SubtitleTiming.step) }
-                .disabled(subtitles.timing.delay <= SubtitleTiming.delays.lowerBound)
+                .disabled(timing.delay <= SubtitleTiming.delays.lowerBound)
             Button(String(format: "%+.1f s", SubtitleTiming.step)) { shift(SubtitleTiming.step) }
-                .disabled(subtitles.timing.delay >= SubtitleTiming.delays.upperBound)
-            if !subtitles.timing.isIdentity {
-                Button(L10n.text("Reset")) { subtitles.setTiming(SubtitleTiming()) }
+                .disabled(timing.delay >= SubtitleTiming.delays.upperBound)
+            if !timing.isIdentity {
+                Button(L10n.text("Reset")) { subtitles.setTiming(SubtitleTiming(), in: slot) }
             }
         }
     }
     private func shift(_ seconds: Double) {
-        subtitles.setTiming(SubtitleTiming(delay: subtitles.timing.delay + seconds, scale: subtitles.timing.scale))
+        subtitles.setTiming(SubtitleTiming(delay: timing.delay + seconds, scale: timing.scale), in: slot)
     }
 }
 
@@ -500,17 +601,18 @@ struct ExternalSubtitleDelayMenu: View {
 struct SubtitleAddressPrompt: ViewModifier {
     @Binding var isPresented: Bool
     let subtitles: ExternalSubtitles
+    var slot: ExternalSubtitles.Slot = .primary
     @State private var address = ""
     func body(content: Content) -> some View {
         content
-            .alert(L10n.text("Add Subtitles from Address"), isPresented: $isPresented) {
+            .alert(slot == .secondary ? L10n.text("Add Secondary Subtitles from Address") : L10n.text("Add Subtitles from Address"), isPresented: $isPresented) {
                 TextField("https://…", text: $address)
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never)
                     #endif
                     .autocorrectionDisabled()
                 Button(L10n.text("Cancel"), role: .cancel) { address = "" }
-                Button(L10n.text("Add")) { subtitles.add(address: address); address = "" }
+                Button(L10n.text("Add")) { subtitles.add(address: address, to: slot); address = "" }
             } message: {
                 Text(L10n.text("An SRT, WebVTT or ASS file, or a ZIP archive of them, up to 8 MB."))
             }
@@ -524,12 +626,12 @@ struct SubtitleAddressPrompt: ViewModifier {
 
 extension View {
     /// The file panel and address prompt that add subtitles to the playing video.
-    func subtitleImport(files: Binding<Bool>, address: Binding<Bool>, search: Binding<Bool>, subtitles: ExternalSubtitles) -> some View {
+    func subtitleImport(files: Binding<Bool>, address: Binding<Bool>, search: Binding<Bool>, subtitles: ExternalSubtitles, slot: ExternalSubtitles.Slot = .primary) -> some View {
         fileImporter(isPresented: files, allowedContentTypes: ExternalSubtitles.types) { result in
-            if case .success(let url) = result { subtitles.add(file: url) }
+            if case .success(let url) = result { subtitles.add(file: url, to: slot) }
         }
-        .modifier(SubtitleAddressPrompt(isPresented: address, subtitles: subtitles))
-        .sheet(isPresented: search) { SubtitleSearchSheet(subtitles: subtitles) }
+        .modifier(SubtitleAddressPrompt(isPresented: address, subtitles: subtitles, slot: slot))
+        .sheet(isPresented: search) { SubtitleSearchSheet(subtitles: subtitles, slot: slot) }
     }
 }
 #endif

@@ -20,8 +20,12 @@ import TVCore
     /// A subtitle file the app shows itself (`ExternalSubtitles`, #576), at the player's clock: while there is one,
     /// what AVPlayer hands over is ignored (its own subtitles are off then).
     private(set) var document: SubtitleDocument?
+    /// A second independent renderer, advanced by the same player clock and drawn by every player surface.
+    @ObservationIgnored var secondary: SubtitleCues?
+    private(set) var secondaryTrackID: String?
+    @ObservationIgnored private var secondaryText: ((Int64) -> [String])?
     @ObservationIgnored var timing = SubtitleTiming() {
-        didSet { if let lastAdvanced, document != nil { advance(to: lastAdvanced) } }
+        didSet { if let lastAdvanced, document != nil || secondaryTrackID != nil { advance(to: lastAdvanced) } }
     }
     /// Refreshes menu checkmarks when AVKit or automatic restoration changes the selected track.
     @ObservationIgnored var mediaSelectionChanged: () -> Void = {}
@@ -31,7 +35,7 @@ import TVCore
     /// repackaged Matroska file. While it shows, `lines` stays empty.
     @ObservationIgnored let styled = StyledSubtitles()
     /// Whether the player's clock must tick for the subtitles (`advance`): a file or styled subtitles show.
-    var needsClock: Bool { document != nil || styled.isActive }
+    var needsClock: Bool { document != nil || styled.isActive || secondaryTrackID != nil || secondary?.needsClock == true }
     /// Runs when `needsClock` may have changed without a file being chosen (an ASS track came or went).
     @ObservationIgnored var clockChanged: () -> Void = {}
     /// Whether the item's ASS tracks were looked for since it began to play.
@@ -69,6 +73,8 @@ import TVCore
         // A file belongs to an episode; the session shows it again on the next one's item, if it is the same episode.
         if let old = self.item { NotificationCenter.default.removeObserver(self, name: AVPlayerItem.mediaSelectionDidChangeNotification, object: old) }
         self.item = item
+        // An embedded secondary belongs to this item; a file can survive a recovery of the same episode.
+        if let secondary, secondary.secondaryTrackID != nil { secondary.show(nil, timing: secondary.timing, at: nil) }
         lines = []
         pictureSize = .zero
         lookedForStyled = false
@@ -127,6 +133,18 @@ import TVCore
     /// Shows the lines whose delay has passed, at the player's own clock: a paused video holds them, and so does
     /// one still buffering. Call it while `delay` is on; at 0 the lines go up as AVPlayer hands them over.
     func advance(to time: Double) {
+        secondary?.advance(to: time)
+        if secondaryTrackID != nil, time.isFinite {
+            lastAdvanced = time
+            let sourceTime = timing.source(at: time)
+            if styled.isActive {
+                styled.render(at: sourceTime)
+            } else {
+                let next = style.script.convert(SubtitleStyle.lines(secondaryText?(sourceTime) ?? []))
+                if next != lines { lines = next }
+            }
+            return
+        }
         if let document, time.isFinite {
             lastAdvanced = time
             if styled.isActive {
@@ -153,12 +171,52 @@ import TVCore
 
     /// Shows `document` (nil: back to the item's own subtitles) from `time` on.
     func show(_ document: SubtitleDocument?, timing: SubtitleTiming, at time: Double?) {
+        let hadTrack = secondaryTrackID != nil
+        secondaryTrackID = nil
+        secondaryText = nil
         self.timing = timing
-        guard document != self.document else { return }
+        guard document != self.document || hadTrack else { return }
         self.document = document
         schedule.reset()
         lines = []
         showStyled(document, at: time)
+        clockChanged()
+        if let time { advance(to: time) }
+    }
+
+    /// A repackaged track the app can draw without changing AVPlayer's primary selection.
+    struct SecondaryTrack: Identifiable {
+        let name: String
+        let position: Int
+        var id: String { "\(position):\(name)" }
+        var title: String
+        fileprivate let make: (() -> (any StyledSubtitleSource)?)?
+        fileprivate let texts: ((Int64) -> [String])?
+    }
+
+    static func secondaryTracks(_ url: URL) -> [SecondaryTrack] {
+        let textTracks = Remux.textSubtitles(url)
+        let styled = styledTracks(url).map { track in
+            let fallback = textTracks.first { $0.position == track.position }
+            return SecondaryTrack(name: track.name, position: track.position, title: track.name, make: track.make,
+                                  texts: fallback.map { text in { text.texts(at: $0) } })
+        }
+        let positions = Set(styled.map(\.position))
+        let text = textTracks.filter { !positions.contains($0.position) }.map { track in
+            SecondaryTrack(name: track.name, position: track.position, title: track.name, make: nil, texts: { track.texts(at: $0) })
+        }
+        return (styled + text).sorted { $0.position < $1.position }
+    }
+
+    func showSecondaryTrack(_ track: SecondaryTrack, timing: SubtitleTiming, at time: Double?) {
+        document = nil
+        secondaryTrackID = track.id
+        secondaryText = track.texts
+        schedule.reset()
+        lines = []
+        self.timing = timing
+        styled.show(track.make?(), track: track.name)
+        clockChanged()
         if let time { advance(to: time) }
     }
 
@@ -244,7 +302,7 @@ import TVCore
         // A file's lines can be worked out again from where the player is, so a new script (#2725) applies to the line
         // on screen at once. AVPlayer's own lines are converted as they arrive and the schedule keeps them converted,
         // so those change with the next cue instead of being converted a second time.
-        if style.script != previous.script, document != nil, let lastAdvanced { advance(to: lastAdvanced) }
+        if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced { advance(to: lastAdvanced) }
     }
 
     @objc private func delayChanged() {
@@ -284,6 +342,13 @@ struct SubtitleOverlay: View {
     var fills = false
     /// The picture is stretched to the view's shape.
     var stretches = false
+    /// Keep the two reading bands apart, including when the main subtitles are placed at the top.
+    static func secondaryStyle(for primary: SubtitleStyle) -> SubtitleStyle {
+        var style = primary.clamped
+        style.place(at: CGPoint(x: style.x, y: style.y >= 0.5 ? 0.08 : SubtitleStyle.bottom))
+        return style
+    }
+
     var body: some View {
         GeometryReader { proxy in
             if !cues.native, cues.styled.isActive {
@@ -296,6 +361,18 @@ struct SubtitleOverlay: View {
                 let style = cues.style.clamped
                 SubtitleLines(lines: cues.lines, style: style, letters: max(12, picture.height * style.size / 100))
                     .subtitlePlacement(style, in: picture)
+            }
+            if !cues.native, let secondary = cues.secondary {
+                let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
+                let style = Self.secondaryStyle(for: cues.style)
+                if secondary.styled.isActive {
+                    StyledSubtitleCanvas(styled: secondary.styled, picture: picture, visible: CGRect(origin: .zero, size: proxy.size),
+                                         style: style, video: cues.pictureSize, anchorsToStyle: true)
+                }
+                if !secondary.lines.isEmpty {
+                    SubtitleLines(lines: secondary.lines, style: style, letters: max(12, picture.height * style.size / 100))
+                        .subtitlePlacement(style, in: picture)
+                }
             }
         }
         .allowsHitTesting(false)

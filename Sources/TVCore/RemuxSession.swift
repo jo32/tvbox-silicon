@@ -74,6 +74,44 @@ final class RemuxSession: @unchecked Sendable {
     /// Every cue of the file's own subtitles read so far, by track (#576). FFmpeg hands a cue to the segment it starts
     /// in; one that runs on into the next is carried there too, so a seek into its middle still shows it.
     private var embedded: [Int: [RemuxPlan.Cue]] = [:]
+    /// Search indexes over `embedded` and `external`, kept with their cues under `condition`.
+    private var textIndexes: [Int: RemuxTextSubtitleIndex] = [:]
+
+    var textSubtitles: [RemuxTextSubtitleTrack] {
+        condition.withLock {
+            guard !closed, let plan else { return [] }
+            let names = plan.subtitleNames()
+            return plan.tracks.indices.filter { plan.tracks[$0].kind == .subtitle }.enumerated().compactMap { position, track in
+                let stream = plan.tracks[track].stream
+                guard stream.isText, !RemuxPlan.bitmapCodecs.contains(stream.codec), translations[track] == nil,
+                      let name = names[track] else { return nil }
+                return RemuxTextSubtitleTrack(name: name, position: position) { [weak self] time in
+                    self?.texts(track: track, at: time) ?? []
+                }
+            }
+        }
+    }
+
+    private func texts(track: Int, at time: Int64) -> [String] {
+        condition.withLock {
+            let (sourceTime, overflow) = time.addingReportingOverflow(startTime)
+            guard !closed, time >= 0, !overflow else { return [] }
+            subtitlesAsked = Date()
+            guard let cues = external[track] ?? embedded[track], let index = textIndexes[track] else { return [] }
+            return index.texts(at: sourceTime, in: cues)
+        }
+    }
+
+    /// Called with `condition` held when a segment or a seek has read more source cues.
+    @discardableResult private func remember(_ cues: [RemuxPlan.Cue], track: Int) -> [RemuxPlan.Cue] {
+        let previous = embedded[track] ?? []
+        guard !cues.isEmpty else { return previous }
+        let known = RemuxPlan.merged(previous, cues)
+        embedded[track] = known
+        if known.count != previous.count { textIndexes[track] = RemuxTextSubtitleIndex(known) }
+        return known
+    }
+
     /// Segments whose subtitle packets have been read.
     private var scanned: Set<Int> = []
     /// When AVPlayer last asked for a segment of the file's own subtitles: they are on.
@@ -139,7 +177,9 @@ final class RemuxSession: @unchecked Sendable {
         defer { condition.unlock() }
         let start = startTime
         for (track, file) in zip(plan.addSubtitles(files), files) {
-            external[track] = file.cues.map { RemuxPlan.Cue(start: $0.start + start, end: $0.end + start, text: $0.text) }
+            let cues = file.cues.map { RemuxPlan.Cue(start: $0.start + start, end: $0.end + start, text: $0.text) }
+            external[track] = cues
+            textIndexes[track] = RemuxTextSubtitleIndex(cues)
             if let source = file.source { addedSources.insert(source) }
             playlists[track] = plan.mediaPlaylist(track: track)
         }
@@ -476,8 +516,7 @@ final class RemuxSession: @unchecked Sendable {
             if status >= 0 {
                 if plan.tracks[track].kind == .subtitle {
                     // The segment's own lines and those of earlier segments still on screen in it, each with its whole timing.
-                    let known = RemuxPlan.merged(embedded[track] ?? [], cues[track] ?? [])
-                    embedded[track] = known
+                    let known = remember(cues[track] ?? [], track: track)
                     let carried = plan.cues(known, segment: index)
                     segment.append(Data(RemuxPlan.webVTT(carried, offset: Self.offset).utf8))
                     if translations.values.contains(where: { $0.source == track }) { sourceCues[key] = carried }
@@ -520,7 +559,7 @@ final class RemuxSession: @unchecked Sendable {
         let found = cues
         cues = [:]; writing = held
         guard status >= 0 else { return }
-        condition.withLock { for (track, list) in found { embedded[track] = RemuxPlan.merged(embedded[track] ?? [], list) } }
+        condition.withLock { for (track, list) in found { remember(list, track: track) } }
         Diagnostics.shared.record(.debug, "subtitles", "looked back segment=\(index) cues=\(found.values.map(\.count).reduce(0, +)) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
     }
 
