@@ -186,6 +186,20 @@ CREATE INDEX IF NOT EXISTS tf_invites_sent ON tf_invites(code_sent);
 -- A Yingxia Beta place held on the website (src/tfweb.ts) for TF_HOLD_MINUTES while the person enters and confirms an
 -- address. It counts in tf_slots.used from the start; held, then used (invited) or released (ran out or cancelled:
 -- the place goes back). Its invitation is the tf_invites row with telegram = 'web:' || id.
+-- /tf: the one address each Telegram account may use for Yingxia Beta, set by the first code it asked for (an address
+-- it was invited with wins for accounts from before this table).
+CREATE TABLE IF NOT EXISTS tf_telegram (
+  telegram TEXT NOT NULL,
+  app TEXT NOT NULL,            -- beta
+  email TEXT NOT NULL,
+  canonical TEXT NOT NULL,
+  bound INTEGER NOT NULL,       -- unix seconds
+  PRIMARY KEY (telegram, app)
+);
+INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound)
+  SELECT telegram, 'beta', email, canonical, code_sent FROM tf_invites WHERE app = 'beta' AND telegram NOT LIKE 'web:%'
+  ORDER BY state IN ('invited', 'removed') DESC, code_sent;
+
 CREATE TABLE IF NOT EXISTS tf_holds (
   id TEXT PRIMARY KEY,
   day INTEGER NOT NULL,         -- the tf_slots day the place came from

@@ -11,7 +11,8 @@
 //   /tf name@icloud.com   checks the address (an Apple account or Gmail) and emails it a code; /pro the same
 //   /tf 123456            confirms the code (also /pro 123456) and has App Store Connect invite the address
 //
-// Beta: one invitation per mailbox and per Telegram account.
+// Beta: one invitation per mailbox and per Telegram account, and each Telegram account uses one address only (the
+// first one it asked a code for, tf_telegram): it may get new codes for it, never for another.
 
 import { isPro } from "./pro";
 import { User } from "./session";
@@ -133,6 +134,14 @@ function heldText(env: Env, from: any, held: Invite) {
   return say(from, `This address has already been invited to ${en}.`, `这个邮箱已经收到过${cn}的邀请。`);
 }
 
+// Beta: the one address a Telegram account may use with /tf, set by its first code.
+const boundTo = (env: Env, telegram: string) =>
+  env.DB.prepare("SELECT email, canonical FROM tf_telegram WHERE telegram = ? AND app = 'beta'").bind(telegram).first<{ email: string; canonical: string }>();
+const otherAddressText = (from: any, email: string) =>
+  say(from,
+    `This Telegram account already used ${email} for Yingxia Beta, and each Telegram account can use only one address. Send /tf ${email} to get a new code for it.`,
+    `这个 Telegram 账号已经用 ${email} 申请过映匣 Beta，每个 Telegram 账号只能用一个邮箱。发送 /tf ${email} 可以给这个邮箱重新获取验证码。`);
+
 // Pro: the account's current Yingxia Pro address, and what stops `canonical` from being invited for it now.
 const proInvite = (env: Env, user: User) =>
   env.DB.prepare("SELECT * FROM tf_invites WHERE app = 'pro' AND user_id = ? AND state = 'invited' ORDER BY invited DESC LIMIT 1")
@@ -224,6 +233,8 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
   } else {
     const held = await blocking(env, box.canonical, telegram);
     if (held) return heldText(env, from, held);
+    const bound = await boundTo(env, telegram);
+    if (bound && bound.canonical !== box.canonical) return otherAddressText(from, bound.email);
     const places = await slots(env);
     if (!places.left) return fullText(env, from, places.total, places.opens);
   }
@@ -264,6 +275,9 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
     env.DB.prepare("UPDATE tf_invites SET state = 'replaced', code_hash = NULL WHERE telegram = ? AND state = 'pending'").bind(telegram),
     env.DB.prepare("INSERT INTO tf_invites (id, app, telegram, user_id, email, canonical, code_hash, code_sent, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')")
       .bind(id, app, telegram, user.id, box.email, box.canonical, await sha256(id + code), time),
+    ...(app === "beta"
+      ? [env.DB.prepare("INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound) VALUES (?, 'beta', ?, ?, ?)").bind(telegram, box.email, box.canonical, time)]
+      : []),
   ]);
   return say(from,
     `We emailed a 6-digit code to ${box.email}. Send ${command} followed by the code within ${CODE_MINUTES} minutes, for example ${command} 123456. (Not there? Check the spam folder.)`,
@@ -295,6 +309,8 @@ async function confirm(env: Env, from: any, user: User, code: string): Promise<s
   } else {
     const held = await blocking(env, row.canonical, telegram);
     if (held) { await drop(); return heldText(env, from, held); }
+    const bound = await boundTo(env, telegram);
+    if (bound && bound.canonical !== row.canonical) { await drop(); return otherAddressText(from, bound.email); }
   }
   const day = slotDay(env);
   if (app === "beta" && !(await takeSlot(env, day))) {
