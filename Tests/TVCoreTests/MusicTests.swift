@@ -525,7 +525,8 @@ private struct SourcesProvider: MusicStreamAlternatives {
     }
     let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")] }
     let resolver = MusicResolver(routes: .test, providers: [slow, stuck, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), budget: 3)
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), budget: 3,
+                                 lookupDelay: 0.5)
     let start = Date()
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257" && selection.track.ids[.qq] == "qqmid")
@@ -534,21 +535,46 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(Date().timeIntervalSince(start) < 2.5)
 }
 
-/// The lookup beside the channels never holds up a song its own channel plays.
-@Test func aSongItsOwnChannelPlaysDoesNotWaitForTheLookup() async throws {
+/// A channel that answers before the lookup's delay is up never waits for it, and no catalog is searched: a search
+/// for every song played or prepared is more than the catalogs allow (#2662).
+@Test func aFastChannelNeverSearchesTheOtherCatalogs() async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
     let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
-    let slow = FakeCatalog(platform: .netease) { _ in
-        try await Task.sleep(for: .seconds(10))
-        return []
+    let searches = SearchCount()
+    let netease = FakeCatalog(platform: .netease) { _ in
+        searches.add()
+        return [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")]
     }
     let resolver = MusicResolver(routes: .test, providers: [vkeys], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [slow]))
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 1)
     let start = Date()
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .vkeys && selection.track.ids.count == 1)
-    // Waiting for the lookup would take its whole 6 s timeout.
-    #expect(Date().timeIntervalSince(start) < 4)
+    #expect(Date().timeIntervalSince(start) < 1)
+    // Past the delay: the lookup was cancelled before it asked.
+    try await Task.sleep(for: .seconds(1.5))
+    #expect(searches.count == 0)
+}
+
+/// With no other channel left to ask, the lookup starts at once instead of waiting out its delay.
+@Test func theLookupStartsAtOnceWhenNoChannelIsLeft() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in throw MusicProviderError.noResource }
+    let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/257.2") }
+    let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")] }
+    let resolver = MusicResolver(routes: .test, providers: [vkeys, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]))
+    let start = Date()
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257")
+    #expect(Date().timeIntervalSince(start) < 2)
+}
+
+private final class SearchCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var searches = 0
+    func add() { lock.withLock { searches += 1 } }
+    var count: Int { lock.withLock { searches } }
 }
 
 /// Only FLAC streams play with exact timing (#2346, #2605): AVFoundation seeks them by their share of the bytes otherwise,
