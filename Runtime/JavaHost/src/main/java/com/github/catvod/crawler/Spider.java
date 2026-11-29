@@ -75,4 +75,6 @@ public abstract class Spider {
     public boolean manualVideoCheck() { return false; }
     public boolean isVideoFormat(String url) { return false; }
     public void destroy() { }
+    /** XBPQ/HBPQ-family jars override this; the host doesn't call it (see SpiderApi). */
+    public void initApi(SpiderApi api) { }
 }
