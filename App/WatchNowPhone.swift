@@ -84,7 +84,9 @@ struct WatchNowPhonePage: View {
 
     @ViewBuilder private var rows: some View {
         if sections.contains(.continueWatching) {
-            let history = store.visibleHistory
+            // The hero already shows the newest unfinished titles; leave them out of the shelf below it (#2618).
+            let heroIDs = Set(upNext.map(\.id))
+            let history = store.visibleHistory.filter { !heroIDs.contains($0.id) }
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
@@ -110,9 +112,9 @@ struct WatchNowPhonePage: View {
             }
         }
         if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true) }
-        if sections.contains(.favorites), !store.favorites.items.isEmpty {
+        if sections.contains(.favorites), !store.visibleFavorites.isEmpty {
             WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
-                ForEach(Array(store.favorites.items.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
             }
         }
         if sections.contains(.liveTV), !store.liveSources.isEmpty {

@@ -100,6 +100,8 @@ import Observation
 
     nonisolated static func counts(_ error: Error) -> Bool {
         if error is CancellationError || (error as? URLError)?.code == .cancelled { return false }
+        // The device being offline says nothing about any source (#2863): don't cool them all down.
+        if let code = (error as? URLError)?.code, [.notConnectedToInternet, .dataNotAllowed].contains(code) { return false }
         // The plugin runtime turning a caller away is this device's queue, not the source.
         return !PluginQueue.isBusy(error)
     }
