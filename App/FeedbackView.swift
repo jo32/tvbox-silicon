@@ -27,6 +27,8 @@ struct FeedbackView: View {
     @AppStorage(Feedback.includeDetailsKey) private var includeDetails = true
     @State private var sending = false
     @State private var sent: Feedback.Issue?
+    /// The shown issue is one an identical message already opened, not a new one (#2322).
+    @State private var alreadySent = false
     @State private var error: String?
     @State private var history: [Feedback.Sent] = []
     @State private var statuses: [Int: Feedback.Status] = [:]
@@ -57,7 +59,7 @@ struct FeedbackView: View {
         Feedback.context(subscriptions: store.subscriptions, errors: store.subscriptionErrors, history: store.playbackHistory.entries)
     }
     private var empty: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var thanks: String? { sent.map { L10n.text("Thanks! Your feedback is issue #%lld.", $0.number) } }
+    private var thanks: String? { sent.map { alreadySent ? L10n.text("Already sent as issue #%lld.", $0.number) : L10n.text("Thanks! Your feedback is issue #%lld.", $0.number) } }
     private var sendingTitle: String {
         progress.map { L10n.text("Uploading… %@", $0.formatted(.percent.precision(.fractionLength(0)))) } ?? L10n.text("Sending…")
     }
@@ -135,7 +137,7 @@ struct FeedbackView: View {
         }
         #else
         FeedbackPage(kind: $kind, message: $message, context: $context, includeDetails: $includeDetails, freshContext: freshContext,
-                     sending: sending, sent: $sent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
+                     sending: sending, sent: $sent, duplicate: alreadySent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
                      progress: progress, history: history, statuses: statuses, checking: checking, checkFailed: checkFailed, read: read)
         #endif
     }
@@ -175,7 +177,16 @@ struct FeedbackView: View {
 
     private func send() {
         guard !sending, !empty else { return }
-        sending = true; error = nil; sent = nil; progress = nil
+        sending = true; error = nil; sent = nil; progress = nil; alreadySent = false
+        let combined = Feedback.combined(message, context: includeDetails ? context : "")
+        // An identical message sent again within minutes: show the issue it already opened, not a second one (#2322).
+        if let existing = Feedback.duplicate(of: combined) {
+            sent = Feedback.Issue(number: existing.number, url: existing.url)
+            alreadySent = true
+            message = ""; context = freshContext
+            sending = false
+            return
+        }
         let show: @MainActor (Double) -> Void = { progress = $0 }
         Task {
             defer { sending = false; progress = nil }
@@ -183,7 +194,7 @@ struct FeedbackView: View {
             let log = attachLog ? await Feedback.diagnosticLog() : nil
             let files = attachments + (log.map { [$0] } ?? [])
             do {
-                sent = try await Feedback.send(Feedback.combined(message, context: includeDetails ? context : ""), kind: kind, attachments: files) { value in
+                sent = try await Feedback.send(combined, kind: kind, attachments: files) { value in
                     Task { @MainActor in show(value) }
                 }
                 Feedback.discard(files)
@@ -228,6 +239,8 @@ private struct FeedbackPage: View {
     let freshContext: String
     let sending: Bool
     @Binding var sent: Feedback.Issue?
+    /// The shown issue is one an identical message already opened, not a new one (#2322).
+    let duplicate: Bool
     let error: String?
     let send: () -> Void
     @Binding var attachments: [Feedback.Attachment]
@@ -601,7 +614,7 @@ private struct FeedbackPage: View {
                 .shadow(color: .green.opacity(0.45), radius: 18, y: 6)
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
-            Text(L10n.text("Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
+            Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { another; open }
                 VStack(spacing: 10) { open; another }

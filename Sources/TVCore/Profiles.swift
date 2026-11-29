@@ -27,6 +27,8 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     public static let shared = Profiles()
     nonisolated static let listKey = "profiles.v1"
     nonisolated static let currentKey = "profiles.current"
+    /// Cap profile names so one cannot stretch the settings row it is shown in (#2890).
+    public static let maxNameLength = 24
 
     /// The main profile first, then the others in the order they were added.
     public private(set) var all: [Profile]
@@ -73,7 +75,8 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     }
 
     @discardableResult public func add(named name: String) -> Profile {
-        let profile = Profile(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
+        let profile = Profile(name: trimmed)
         all.append(profile)
         save()
         return profile
@@ -81,7 +84,7 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
 
     public func rename(_ profile: Profile, to name: String) {
         guard let index = all.firstIndex(where: { $0.id == profile.id }) else { return }
-        all[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        all[index].name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
         save()
     }
 

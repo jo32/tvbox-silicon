@@ -1,6 +1,9 @@
 package tvbox.runtime;
 
 import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import okhttp3.Call;
 import okhttp3.Response;
 
@@ -14,6 +17,8 @@ public final class HttpDiagnostics {
         String host; int status; String networkError; int newCzChallenges; volatile CloudLoginRequired loginRequired; volatile boolean active;
         /** When the request must stop (epoch ms): the app gave up on it or its deadline passed; 0 = never. */
         volatile java.util.concurrent.atomic.AtomicLong stopAt;
+        /** Initialization runs before the normal request deadline starts. */
+        volatile long initializationDeadlineNanos;
         /** The source's session folder, where a sign-in code for the app goes (LoginPrompt). */
         volatile String folder;
         /** When a sign-in through the plugin's code completed and the request should start over (epoch ms); 0 = no. */
@@ -44,6 +49,11 @@ public final class HttpDiagnostics {
         State current = state.get(); current.active = true; current.stopAt = stopAt; current.folder = folder;
         requestContext.set(current);
         if (singleSource && playback) activePlayback = current;
+    }
+    static void beginInitialization(AtomicLong stopAt) {
+        beginRequest(false, stopAt, null);
+        long millis = Math.max(1L, Long.getLong("tvbox.spiderInitTimeoutMillis", 120_000L));
+        state.get().initializationDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
     }
     public static void endRequest() {
         State current = state.get(); current.active = false;
@@ -293,6 +303,16 @@ public final class HttpDiagnostics {
         throwIfStopped();
     }
 
+    public static void awaitLatch(CountDownLatch latch) throws InterruptedException {
+        if (!loginState().active) {
+            latch.await();
+            return;
+        }
+        checkpoint();
+        while (!latch.await(250, TimeUnit.MILLISECONDS)) checkpoint();
+        checkpoint();
+    }
+
     public static void throwIfStopped() {
         State current = loginState();
         long signedIn = current.signedInAt;
@@ -302,6 +322,8 @@ public final class HttpDiagnostics {
             System.err.println("PLUGIN_SIGNED_IN_BY_APP " + java.time.LocalTime.now().withNano(0));
         }
         if (current.active && signedIn > 0 && System.currentTimeMillis() >= signedIn) throw new SignedIn();
+        if (current.active && current.initializationDeadlineNanos != 0
+                && System.nanoTime() - current.initializationDeadlineNanos >= 0) throw new RequestStopped();
         var stop = current.stopAt;
         if (!current.active || stop == null) return;
         long at = stop.get();
