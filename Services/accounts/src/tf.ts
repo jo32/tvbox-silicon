@@ -177,8 +177,8 @@ async function proBlock(env: Env, from: any, user: User, canonical: string): Pro
 
 const notProText = (from: any) =>
   say(from,
-    "Yingxia Pro on TestFlight is for Pro members. This Telegram account has no Pro: redeem a code with /redeem <code> first. For everyone, /tf asks for a place in Yingxia Beta.",
-    "映匣 Pro 的 TestFlight 只对 Pro 会员开放。这个 Telegram 账号还没有 Pro：请先用 /redeem 兑换码 兑换。所有人都可以用 /tf 申请映匣 Beta 的名额。");
+    "Yingxia Pro on TestFlight is for Pro members. This Telegram account has no Pro: redeem a code with /redeem <code> first. Got Pro in the app with Sign in with Apple? Add Telegram to that account in the app (Settings › Account › Add Telegram), then send /pro again. For everyone, /tf asks for a place in Yingxia Beta.",
+    "映匣 Pro 的 TestFlight 只对 Pro 会员开放。这个 Telegram 账号还没有 Pro：请先用 /redeem 兑换码 兑换。如果你是在 App 里用 Apple 登录开通的 Pro，请先在 App 的「设置 › 账号 › 添加 Telegram」把这个 Telegram 加到该账户，再发送 /pro。所有人都可以用 /tf 申请映匣 Beta 的名额。");
 
 const fullText = (env: Env, from: any, total: number, opensAt: number) =>
   say(from,
