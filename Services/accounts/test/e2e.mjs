@@ -577,6 +577,33 @@ try {
   const full = await web("hold");
   check(full.status === 409 && full.json.error === "full" && full.json.left === 0 && full.json.opens > Date.now() / 1000, "when today's places are gone it says when new ones open", full.json);
 
+  // Yingxia Pro bought in the bot with Telegram Stars: the bot passes the payment on, and gets a lifetime code once.
+  const star = (path, body, secret = "hook-secret") => call("POST", path, body, null, { "x-telegram-bot-api-secret-token": secret });
+  const buyer = { id: 4242, first_name: "Buyer", language_code: "en" };
+  const payment = { currency: "XTR", total_amount: 500, invoice_payload: "pro-lifetime", telegram_payment_charge_id: "stxCHARGE1", provider_payment_charge_id: "" };
+  check((await star("/v1/telegram/purchase", { from: buyer, payment }, "wrong")).status === 401, "only the bot may pass on payments");
+  check((await star("/v1/telegram/purchase", { from: buyer, payment: { ...payment, currency: "USD" } })).status === 400, "only Telegram Stars");
+  check((await star("/v1/telegram/purchase", { from: buyer, payment: { ...payment, invoice_payload: "pro-30" } })).status === 400, "only the lifetime product");
+  const bought = await star("/v1/telegram/purchase", { from: buyer, payment });
+  const boughtCode = bought.json?.code;
+  check(bought.status === 200 && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(boughtCode ?? "") && bought.json.text.includes(`/redeem ${boughtCode}`) && /lifetime/.test(bought.json.text),
+    "a payment gets a lifetime code, and how to use it", bought.json);
+  const twice = await star("/v1/telegram/purchase", { from: buyer, payment });
+  check(twice.json?.code === boughtCode && twice.json.again, "the same payment twice gives the same code, not a second one", twice.json);
+  const sales = await admin("GET", "/v1/admin/purchases");
+  check(sales.json?.sold === 1 && sales.json.stars === 500 && sales.json.purchases[0].hint === boughtCode.replace(/-/g, "").slice(-4) && !("code" in sales.json.purchases[0]),
+    "the admin pages list sales by the code's last four characters", sales.json);
+  const support = await star("/v1/telegram/paysupport", { from: buyer });
+  check(support.json?.text.includes(boughtCode) && support.json.text.includes("stxCHARGE1") && /not redeemed yet/.test(support.json.text), "/paysupport shows the purchase and its code again", support.json);
+  check(/No Yingxia Pro purchases/.test((await star("/v1/telegram/paysupport", { from: { id: 4243, language_code: "en" } })).json?.text ?? ""), "and says so when there are none");
+  await hook(`/redeem ${boughtCode}`, buyer);
+  check(/Code redeemed\. Pro: lifetime/.test(lastTelegram()), "the bought code redeems as lifetime Pro", lastTelegram());
+  const look = await star("/v1/telegram/refund", { charge: "stxCHARGE1" });
+  check(look.json?.telegram === 4242 && look.json.stars === 500 && look.json.redeemedBy.length === 1 && !look.json.refunded, "a refund first looks the payment up (who paid, who redeemed it)", look.json);
+  const refunded = await star("/v1/telegram/refund", { charge: "stxCHARGE1", done: true });
+  check(refunded.json?.refunded > 0 && (await admin("GET", `/v1/admin/codes/${refunded.json.codeId}`)).json?.revoked === 1, "then marks it refunded and revokes the code", refunded.json);
+  check((await star("/v1/telegram/refund", { charge: "nope" })).status === 404, "an unknown payment can't be refunded");
+
   // Signing out and deleting the account.
   const second = (await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;
   check((await call("POST", "/v1/sign-out", undefined, second)).status === 200 && (await call("GET", "/v1/me", undefined, second)).status === 401, "sign-out ends that session only");

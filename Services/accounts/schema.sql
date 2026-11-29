@@ -200,6 +200,19 @@ INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound)
   SELECT telegram, 'beta', email, canonical, code_sent FROM tf_invites WHERE app = 'beta' AND telegram NOT LIKE 'web:%'
   ORDER BY state IN ('invited', 'removed') DESC, code_sent;
 
+-- Yingxia Pro bought in the Telegram bot with Telegram Stars (src/store.ts): one lifetime code per payment.
+CREATE TABLE IF NOT EXISTS purchases (
+  charge TEXT PRIMARY KEY,      -- telegram_payment_charge_id (needed for a refund)
+  telegram TEXT NOT NULL,       -- the buyer's Telegram user ID
+  product TEXT NOT NULL,        -- pro-lifetime
+  stars INTEGER NOT NULL,
+  code_id TEXT NOT NULL,
+  code TEXT NOT NULL,           -- the code itself, so /paysupport can show it again
+  created INTEGER NOT NULL,
+  refunded INTEGER              -- unix seconds; its code is revoked then
+);
+CREATE INDEX IF NOT EXISTS purchases_telegram ON purchases(telegram, created);
+
 CREATE TABLE IF NOT EXISTS tf_holds (
   id TEXT PRIMARY KEY,
   day INTEGER NOT NULL,         -- the tf_slots day the place came from

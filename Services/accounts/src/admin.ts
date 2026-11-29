@@ -7,6 +7,7 @@ import { points } from "./points";
 import { assign, pullRequestsOf } from "./prs";
 import { createCodes, grant } from "./pro";
 import { erase, identities, User } from "./session";
+import { purchases } from "./store";
 import { tfAdmin } from "./tf";
 import { DAY, Env, error, json, LIFETIME, list, now, parse, same } from "./util";
 
@@ -52,6 +53,7 @@ export async function admin(request: Request, env: Env, path: string): Promise<R
   const method = request.method;
   let match: RegExpExecArray | null;
   if (path.startsWith("/v1/admin/tf/")) return tfAdmin(request, env, path);
+  if (path === "/v1/admin/purchases" && method === "GET") return purchases(env, url);
 
   // Codes: make, list, revoke.
   if (path === "/v1/admin/codes" && method === "POST") {
