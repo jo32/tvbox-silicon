@@ -2695,3 +2695,5 @@
 "Couldn’t open “%@”." = "无法打开“%@”。";
 "All Sources Paused" = "来源已全部暂停";
 "All sources are paused after repeated failures, so nothing was searched." = "所有来源多次失败后已暂停，所以这次没有搜索。";
+"Already sent as issue #%lld." = "这条反馈已提交为问题 #%lld。";
+"Already sent as issue #%lld on GitHub." = "这条反馈已是 GitHub 上的问题 #%lld。";
