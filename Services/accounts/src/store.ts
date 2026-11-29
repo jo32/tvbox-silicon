@@ -5,6 +5,8 @@
 //   POST /v1/telegram/purchase   {from, payment}  -> {text} with the code
 //   POST /v1/telegram/paysupport {from}           -> {text} listing the sender's purchases
 //   POST /v1/telegram/refund     {charge, done}   -> the purchase; with done: true it is marked refunded and its code revoked
+// Orders from ifdian (src/afdian.ts) are kept in `purchases` too, as product afdian-lifetime with charge afdian:<order>.
+import { AFDIAN_PRODUCT } from "./afdian";
 import { createCodes } from "./pro";
 import { Env, json, now, same, say } from "./util";
 
@@ -71,6 +73,10 @@ export async function paySupport(request: Request, env: Env): Promise<Response> 
   }
   const lines = rows.results.map((row) => {
     const state = row.refunded ? say(from, "refunded", "已退款") : row.used ? say(from, "redeemed", "已兑换") : say(from, "not redeemed yet", "未兑换");
+    if (row.product === AFDIAN_PRODUCT) {
+      const order = row.charge.split(":")[1];
+      return `${day(row.created)} · ${say(from, "ifdian", "爱发电")} · ${row.refunded ? "—" : row.code} · ${state}\n${say(from, "ifdian order", "爱发电订单号")}: ${order}`;
+    }
     return `${day(row.created)} · ${row.stars} ⭐ · ${row.refunded ? "—" : row.code} · ${state}\n${say(from, "Payment ID", "付款编号")}: ${row.charge}`;
   });
   return json({ text: `${say(from, "Your Yingxia Pro purchases:", "你购买的映匣 Pro：")}\n\n${lines.join("\n\n")}\n\n${ask}` });
