@@ -23,7 +23,7 @@ public actor EmbeddedJarHost {
         #endif
     }
     #if os(macOS)
-    private let worker = SerializedPluginWorker(width: EmbeddedJarHost.searchWidth, abandon: { resources, id in
+    private let worker = SerializedPluginWorker(searchTimeout: 90, width: EmbeddedJarHost.searchWidth, abandon: { resources, id in
         _ = PluginProcess.shared.call(resources: resources, json: EmbeddedJarHost.cancelCommand(id))
     }) { resources, json in
         PluginProcess.shared.call(resources: resources, json: json)
