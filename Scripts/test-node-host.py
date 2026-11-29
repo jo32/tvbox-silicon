@@ -121,8 +121,8 @@ exports.start = async () => {
   server.listen();
 };
 ''')
-    # Bundles that take a second to answer a search, with a media route that streams for two seconds. Only two
-    # bundles' workers run at a time (#2956).
+    # Bundles that take a second to answer a search, with a media route that streams for two seconds. The host runs with
+    # YINGXIA_NODE_WORKERS=2: only two bundles' workers run at a time (#2956).
     for name in ('slow1', 'slow2', 'slow3'):
         (job / name).mkdir()
         (job / name / 'index.js').write_text('''
@@ -145,7 +145,7 @@ exports.start = async () => {
     with (job / 'host.log').open('w') as log:
         process = subprocess.Popen([node, str(job / 'runner.mjs'), str(root / 'Runtime/NodeHost/main.mjs'),
                                     str(control), str(job / 'relisten')], stdout=log, stderr=log,
-                                   env={**os.environ, 'YINGXIA_NODE_HEAP_MB': '64'})
+                                   env={**os.environ, 'YINGXIA_NODE_HEAP_MB': '64', 'YINGXIA_NODE_WORKERS': '2'})
         try:
             deadline = time.monotonic() + 10
             while not control.exists():
