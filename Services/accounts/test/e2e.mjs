@@ -8,7 +8,8 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 
 const WRANGLER = process.env.WRANGLER;
-const PORT = 8790, APPLE = 8791, TELEGRAM = 8792, GITHUB = 8793, ASC = 18781, MAIL = 18782;
+// E2E_PORTS moves them when another server holds one (the M5 is shared).
+const [PORT, APPLE, TELEGRAM, GITHUB, ASC, MAIL] = (process.env.E2E_PORTS ?? "8790,8791,8792,8793,18781,18782").split(",").map(Number);
 const BASE = `http://127.0.0.1:${PORT}`;
 const STATE = "test/.state";
 let failures = 0;
@@ -104,6 +105,7 @@ const servers = [
     }
     if (request.method === "POST" && /^\/v1\/betaGroups\/[^/]+\/relationships\/betaTesters$/.test(url.pathname)) return send(204);
     if (request.method === "POST" && url.pathname === "/v1/betaTesterInvitations") return send(201, { data: { type: "betaTesterInvitations", id: "inv-1" } });
+    if (request.method === "DELETE" && /^\/v1\/apps\/[^/]+\/relationships\/betaTesters$/.test(url.pathname)) return send(204);
     send(404, {});
   }).listen(ASC),
   createServer(async (request, response) => {
@@ -441,29 +443,69 @@ try {
   check(/all taken\. New places open every day at 20:00 \(UTC\+8\), in \d+ (h|min)/.test(lastTelegram()) && !codeFor("fourth@gmail.com"),
     "when today's places are gone, no code is sent and it says when new ones open", lastTelegram());
 
-  // Lifetime Pro: Yingxia Pro, no place needed. Redeeming a lifetime code in the bot points to /tf.
-  await admin("POST", "/v1/admin/codes", { codes: ["FOREVER-TF"], days: null });
-  await hook("/redeem FOREVER-TF", tfUser(906));
-  check(/Lifetime Pro includes Yingxia Pro on TestFlight: send \/tf/.test(lastTelegram()), "redeeming lifetime Pro in the bot tells about /tf", lastTelegram());
+  // Pro: /pro gives Yingxia Pro to anyone with Pro, no place needed. One address per account, changeable every 90 days.
+  const proRemovals = () => ascCalls.filter((item) => item.method === "DELETE" && item.path === "/v1/apps/6838347717/relationships/betaTesters");
+  await hook("/pro", tfUser(906));
+  check(/has no Pro: redeem a code with \/redeem/.test(lastTelegram()), "/pro without Pro points to /redeem", lastTelegram());
+  await hook("/pro pro.person@icloud.com", tfUser(906));
+  check(/has no Pro/.test(lastTelegram()) && !codeFor("pro.person@icloud.com"), "and sends no code", lastTelegram());
+  await admin("POST", "/v1/admin/codes", { codes: ["MONTH-TF", "MONTH-TF2"], days: 30 });
+  await hook("/redeem MONTH-TF", tfUser(906));
+  check(/Pro includes Yingxia Pro on TestFlight: send \/pro/.test(lastTelegram()), "redeeming any Pro in the bot tells about /pro", lastTelegram());
   await hook("/tf", tfUser(906));
-  check(/lifetime Pro, which includes Yingxia Pro/.test(lastTelegram()), "/tf tells lifetime Pro people about Yingxia Pro", lastTelegram());
-  await hook("/tf pro.person@icloud.com", tfUser(906));
-  await hook(`/tf ${codeFor("pro.person@icloud.com")}`, tfUser(906));
+  check(/You have Pro: \/pro gets you Yingxia Pro/.test(lastTelegram()), "/tf tells Pro members about /pro", lastTelegram());
+  await hook("/pro", tfUser(906));
+  check(/Pro includes Yingxia Pro on TestFlight\. Send \/pro/.test(lastTelegram()) && /changed every 90 days/.test(lastTelegram()) && !/Now:/.test(lastTelegram()),
+    "/pro alone explains it", lastTelegram());
+  await hook("/pro pro.person@icloud.com", tfUser(906));
+  check(/Send \/pro followed by the code/.test(lastTelegram()) && /\/pro \d{6}/.test(mails.at(-1).text), "the code is for /pro", [lastTelegram(), mails.at(-1)?.text]);
+  await hook(`/pro ${codeFor("pro.person@icloud.com")}`, tfUser(906));
   const madePro = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
+  const proTester = madePro && ascTesters.get("pro.person@icloud.com");
   check(/^Done\. Apple will email a TestFlight invitation to Yingxia Pro/.test(lastTelegram()) && madePro.body.data.attributes.email === "pro.person@icloud.com" &&
-    madePro.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0", "lifetime Pro is invited to Yingxia Pro, even with no Beta places left", [lastTelegram(), madePro]);
-  check(!/Places are limited/.test(lastTelegram()), "Yingxia Pro isn't cleaned up");
+    madePro.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" && /you can change it from \d{4}-\d\d-\d\d/.test(lastTelegram()),
+    "Pro is invited to Yingxia Pro, even with no Beta places left", [lastTelegram(), madePro]);
+  check(!/Places are limited/.test(lastTelegram()), "Yingxia Pro isn't cleaned up for not using it");
+  await hook("/pro", tfUser(906));
+  check(/Now: pr\*\*\*@icloud\.com/.test(lastTelegram()), "/pro shows the current address", lastTelegram());
+  await hook("/pro Pro.Person+x@me.com", tfUser(906));
+  check(/is already your Yingxia Pro address/.test(lastTelegram()), "the same mailbox again is already there", lastTelegram());
+  await hook("/pro new.person@icloud.com", tfUser(906));
+  check(/can be changed once every 90 days: from \d{4}-\d\d-\d\d/.test(lastTelegram()) && !codeFor("new.person@icloud.com"),
+    "the address can't change within 90 days", lastTelegram());
+  await hook("/redeem MONTH-TF2", tfUser(908));
+  await hook("/pro pro.person@icloud.com", tfUser(908));
+  check(/already used by another Pro account/.test(lastTelegram()), "one address belongs to one Pro account", lastTelegram());
+  d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET invited = invited - 91 * 86400 WHERE app = 'pro' AND state = 'invited' AND telegram = '906'"]);
+  d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET code_sent = code_sent - 120 WHERE telegram = '906'"]);
+  await hook("/pro new.person@icloud.com", tfUser(906));
+  await hook(`/pro ${codeFor("new.person@icloud.com")}`, tfUser(906));
+  check(/^Done\./.test(lastTelegram()) && /pr\*\*\*@icloud\.com has been removed from Yingxia Pro/.test(lastTelegram()) &&
+    proRemovals().length === 1 && proRemovals()[0].body.data[0].id === proTester, "after 90 days it changes, and the old address leaves Yingxia Pro only", [lastTelegram(), proRemovals()]);
+  d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET code_sent = code_sent - 120 WHERE telegram = '908'"]);
+  await hook("/pro pro.person@icloud.com", tfUser(908));
+  check(/We emailed a 6-digit code/.test(lastTelegram()), "and is free for another Pro account", lastTelegram());
 
   // The daily cleanup: lists Beta invitations, reports removed testers; they may ask again a week later.
   check((await call("GET", "/v1/admin/tf/invites?app=beta")).status === 401, "the cleanup's API needs the admin token");
   const invited = (await admin("GET", "/v1/admin/tf/invites?app=beta")).json.invites;
   check(invited.length === 3 && invited.every((item) => item.tester && item.invited && item.pro === 0), "the cleanup sees the Beta invitations", invited);
   const proInvited = (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites;
-  check(proInvited.length === 1 && proInvited[0].pro === 1, "and the Pro ones, marked Pro", proInvited);
+  check(proInvited.length === 1 && proInvited[0].pro === 1 && proInvited[0].tester === ascTesters.get("new.person@icloud.com"), "and the Pro ones, marked Pro", proInvited);
   const proAccounts = (await admin("GET", "/v1/admin/tf/pro-accounts")).json.accounts;
   check(proAccounts.length >= 1 && proAccounts.every((item) => "last" in item), "the cleanup sees Pro accounts and their last active day", proAccounts);
-  const removed = await admin("POST", "/v1/admin/tf/removed", { testers: ["tester-old", "tester-unknown"] });
-  check(removed.json.removed === 1, "removed testers are marked", removed.json);
+  const removed = await admin("POST", "/v1/admin/tf/removed", { testers: ["tester-old", "tester-unknown", ascTesters.get("new.person@icloud.com")] });
+  check(removed.json.removed === 1, "removed Beta testers are marked (never Pro ones)", removed.json);
+  const prunedBefore = proRemovals().length;
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  check(proRemovals().length === prunedBefore, "the cron leaves Yingxia Pro alone while Pro lasts");
+  d1("yingxia-accounts", ["--command", "UPDATE users SET pro_until = strftime('%s','now') - 2 * 86400 WHERE id = (SELECT user_id FROM tf_invites WHERE app = 'pro' AND state = 'invited' AND telegram = '906')"]);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  check(proRemovals().length === prunedBefore, "nor in the 3 days after Pro ends");
+  d1("yingxia-accounts", ["--command", "UPDATE users SET pro_until = strftime('%s','now') - 4 * 86400 WHERE id = (SELECT user_id FROM tf_invites WHERE app = 'pro' AND state = 'invited' AND telegram = '906')"]);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  check(proRemovals().length === prunedBefore + 1 && proRemovals().at(-1).body.data[0].id === ascTesters.get("new.person@icloud.com") &&
+    (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites.length === 0, "then the cron removes the address from Yingxia Pro", proRemovals().at(-1));
   await hook("/tf old.tester@icloud.com", tfUser(903));
   check(/removed on \d{4}-\d\d-\d\d because it wasn't used for 7 days\. You can ask again from \d{4}-\d\d-\d\d/.test(lastTelegram()), "someone removed waits 7 days to ask again", lastTelegram());
   d1("yingxia-accounts", ["--command", `UPDATE tf_invites SET removed = removed - 8 * 86400 WHERE tester = 'tester-old'`]);
