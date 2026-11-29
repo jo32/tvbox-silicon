@@ -116,7 +116,7 @@ struct NowAndNext: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if let now = schedule.now(at: date) {
                             line(L10n.text("Now On"), now, emphasis: true)
-                            ProgressView(value: date.timeIntervalSince(now.start), total: now.end.timeIntervalSince(now.start))
+                            ProgressView(value: date.timeIntervalSince(now.start), total: max(1, now.end.timeIntervalSince(now.start)))
                                 .frame(maxWidth: 420)
                         }
                         if let next = schedule.next(after: date) { line(L10n.text("Coming Up"), next, emphasis: false) }

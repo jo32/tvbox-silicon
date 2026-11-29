@@ -35,15 +35,13 @@ public enum AgentSettings {
         set { UserDefaults.standard.set(newValue, forKey: asksKey) }
     }
 
+    /// Every iPhone, iPad and Mac build offers it unless `assistant.chatGPTSignIn` is turned off (Docs/agent.md,
+    /// "Eligibility"); Apple TV has no browser to sign in with.
     public static var offersChatGPTSignIn: Bool {
         #if os(tvOS)
         false
-        #elseif DEBUG
-        // Development builds offer it unless turned off; TestFlight and App Store builds only once it's turned on
-        // (Docs/agent.md, "Eligibility").
-        UserDefaults.standard.object(forKey: chatGPTSignInKey) as? Bool ?? true
         #else
-        UserDefaults.standard.bool(forKey: chatGPTSignInKey)
+        UserDefaults.standard.object(forKey: chatGPTSignInKey) as? Bool ?? true
         #endif
     }
 }
