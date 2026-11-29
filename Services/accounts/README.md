@@ -72,6 +72,41 @@ regenerated profiles. After that:
 Until then the app only offers Telegram. Sideloaded builds are re-signed with someone else's profile, so they always
 offer Telegram only.
 
+## TestFlight invitations (/tf, /pro)
+
+Yingxia's own TestFlight is full, so two copies of the app take new testers by email invitation (src/tf.ts):
+
+- **Yingxia Beta** (app 6838344462): `TF_DAILY` places (100) open every day at `TF_OPEN_HOUR` (20:00, UTC+8). Unused
+  places don't carry over. `GET /v1/tf/slots` (public, CORS `*`) answers `{day, total, used, left, opens}` for the
+  website; the bot announces them in the group.
+- **Yingxia Pro** (app 6838347717), with `/pro`: anyone with Pro, no daily limit. One address per Pro account at a
+  time; it can be changed `TF_PRO_CHANGE_DAYS` (90) after it was invited, and the old address then leaves Yingxia Pro
+  (only that app). `TF_PRO_GRACE_DAYS` (3) after Pro ends, or once the account is deleted, the 15-minute cron removes
+  the address from Yingxia Pro. Redeeming a code in the bot points to `/pro`. Yingxia Pro is never cleaned up for
+  not using it.
+- **Yingxia** (the original, full at 10,000): nothing removes its testers any more.
+
+In a private chat with the bot, `/tf name@icloud.com` (or `/pro ...`) emails a 6-digit code (30 minutes, 5 tries);
+`/tf 123456` (or `/pro 123456`) confirms it, takes a place (Beta) and has App Store Connect add the address to the app's
+external group, which makes Apple send the invitation. Only `TF_DOMAINS` are taken (Apple account addresses and Gmail). Beta: one invitation per mailbox
+(+tags, Gmail dots and me.com/mac.com folded together) and per Telegram account. A code needs a minute
+after the last one, at most 5 a day per person and per mailbox, 1,000 a day in all.
+
+The daily cleanup on the M5 (`build/tfprune/tfdaily.py`) removes Yingxia Beta testers who haven't used it for 7 days and
+reports them (`POST /v1/admin/tf/removed`, Beta rows only); they may ask again after `TF_AGAIN_DAYS` (7). Admin routes, with the admin token:
+
+- `GET /v1/admin/tf/invites?app=beta|pro`: invited testers (`tester` is the App Store Connect betaTester ID).
+- `POST /v1/admin/tf/removed` `{testers: [id, ...]}`: the cleanup removed them.
+- `GET /v1/admin/tf/pro-accounts`: Pro accounts and their last active day.
+
+Setup:
+
+1. Cloudflare dashboard › Compute › Email Service › Email Sending › Onboard Domain: `getmegaportal.com` (the codes
+   come from `TF_FROM`, yingxia@getmegaportal.com). Email Sending needs the Workers Paid plan.
+2. An App Store Connect API key with the App Manager role (on the M5: key 8FL38XXYFU):
+   `$W secret put ASC_KEY_ID` and `$W secret put ASC_PRIVATE_KEY < ~/.appstoreconnect/private_keys/AuthKey_<id>.p8`.
+3. `$W d1 execute yingxia-accounts --remote --file schema.sql` (adds `tf_slots` and `tf_invites`), then deploy.
+
 ## Admin API
 
 Every call sends `Authorization: Bearer <ADMIN_TOKEN>`. Browsers may call it from the origins in `ADMIN_ORIGINS`
