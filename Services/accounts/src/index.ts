@@ -12,7 +12,7 @@ import { addIdentity, authenticate, bearer, display, erase, identities, session,
 import { cleanLogins, loginResult, startLogin, telegramFeedback, webhook } from "./telegram";
 import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
 import { afdianClaim } from "./afdian";
-import { paySupport, purchase, refund } from "./store";
+import { paySupport, proMembers, purchase, refund } from "./store";
 import { tfWeb } from "./tfweb";
 import { testFlightRoute } from "./tfapp";
 import { setShown, supporterAvatar, supporterOf, supporters } from "./supporters";
@@ -214,6 +214,7 @@ const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Prom
   "/v1/telegram/paysupport": { POST: paySupport },
   "/v1/telegram/afdian": { POST: afdianClaim },
   "/v1/telegram/refund": { POST: refund },
+  "/v1/telegram/pro-members": { POST: proMembers },
 };
 
 export default {
