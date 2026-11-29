@@ -171,3 +171,17 @@ same payment comes twice, and keeps it in `purchases` with the code itself so `/
 to. A refund is the bot's `POST /refund {charge}`: it gives the Stars back, then `POST /v1/telegram/refund` marks the
 purchase refunded and revokes the code. Pro already redeemed from that code stays; the answer's `redeemedBy` lists
 those accounts, and `POST /v1/admin/users/<id>/pro {until: 0}` ends it.
+
+### ifdian (爱发电)
+
+Pro is also sold on ifdian. The buyer sends `/afdian <order number>` (or just the number) to the bot in a private
+chat, and the bot passes it to `POST /v1/telegram/afdian {from, order}`. `src/afdian.ts` asks ifdian's API about the
+order (`query-order`, signed with `AFDIAN_USER_ID` and the `AFDIAN_TOKEN` secret, from https://afdian.com/dashboard/dev)
+and, when it is paid (`status` 2) and its `plan_id` is in `AFDIAN_PLANS`, makes one lifetime code per item bought
+(batch `afdian`). They are kept in `purchases` as product `afdian-lifetime`, charge `afdian:<order>` (more codes:
+`afdian:<order>:2`, ...), so each order is claimed once, by one Telegram account; asking again shows the same codes.
+ifdian's webhook isn't used (it isn't signed). Without `AFDIAN_TOKEN`, `/afdian` says it isn't open yet.
+
+```sh
+wrangler secret put AFDIAN_TOKEN < ~/.config/yingxia/afdian-token
+```

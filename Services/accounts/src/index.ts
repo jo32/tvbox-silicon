@@ -11,6 +11,7 @@ import { pullRequestsOf, syncPullRequests } from "./prs";
 import { addIdentity, authenticate, bearer, display, erase, identities, session, User, userFor } from "./session";
 import { cleanLogins, loginResult, startLogin, telegramFeedback, webhook } from "./telegram";
 import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
+import { afdianClaim } from "./afdian";
 import { paySupport, purchase, refund } from "./store";
 import { tfWeb } from "./tfweb";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
@@ -183,6 +184,7 @@ const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Prom
   "/v1/telegram/feedback": { POST: telegramFeedback },
   "/v1/telegram/purchase": { POST: purchase },
   "/v1/telegram/paysupport": { POST: paySupport },
+  "/v1/telegram/afdian": { POST: afdianClaim },
   "/v1/telegram/refund": { POST: refund },
 };
 
