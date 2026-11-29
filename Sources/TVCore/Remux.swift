@@ -85,6 +85,10 @@ public enum Remux {
     /// AVPlayer and shows the rest itself.
     public static func subtitleSources(_ url: URL) -> Set<URL> { session(url)?.subtitleSources ?? [] }
 
+    /// Text renditions the player can draw independently, using cues already read for the stream. Names and
+    /// positions match its subtitle menu; bitmap tracks and translated twins are left to their own renderers.
+    public static func textSubtitles(_ url: URL) -> [RemuxTextSubtitleTrack] { session(url)?.textSubtitles ?? [] }
+
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
 
