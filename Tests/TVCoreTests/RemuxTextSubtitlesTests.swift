@@ -82,7 +82,7 @@ extension RemuxTests {
     }
 
     @Test func sourceFilesKeepMasterNamesAndPositionsAroundUnsupportedTracks() async throws {
-        let srt = RangeServer.add("text-\(UUID().uuidString).srt", Data("1\n00:00:01,000 --> 00:00:02,000\n<i>Imported</i> &amp; ready\n".utf8))
+        let srt = RangeServer.add("text-\(UUID().uuidString).srt", Data("1\n00:00:01,000 --> 00:00:02,000\n<i>Imported</i> & ready\n".utf8))
         let url = try await Remux.open(try Remux.fileSource(remuxTextFixture("remux-bitmap")),
                                        subtitles: [ExternalSubtitle(name: "PGS", url: srt, language: "eng"),
                                                    ExternalSubtitle(name: "PGS", url: srt.appending(queryItems: [.init(name: "copy", value: "1")]), language: "chi")],
