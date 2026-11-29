@@ -456,6 +456,10 @@ try {
   check(/emailed a 6-digit code to some\.one-shop@yahoo\.com\.tw/.test(lastTelegram()) && codeFor("some.one-shop@yahoo.com.tw"), "Yahoo country domains are taken too", lastTelegram());
   await hook("/tf some.one-other@yahoo.com.tw", tfUser(931));
   check(/just sent/.test(lastTelegram()), "and a Yahoo -keyword address counts as the same mailbox (not another address)", lastTelegram());
+  await hook("/tf 12345678@QQ.com", tfUser(932));
+  check(/emailed a 6-digit code to 12345678@qq\.com/.test(lastTelegram()) && codeFor("12345678@qq.com"), "QQ Mail addresses are taken", lastTelegram());
+  await hook("/tf Some.Name@163.com", tfUser(933));
+  check(/emailed a 6-digit code to some\.name@163\.com/.test(lastTelegram()) && codeFor("some.name@163.com"), "163 Mail addresses are taken", lastTelegram());
 
   // Someone already in the team (Yingxia's own TestFlight): added to the group, and this app's invitation sent.
   await hook("/tf Old.Tester@me.com", tfUser(903));
@@ -567,7 +571,7 @@ try {
   check((await tfSlots()).left === 2, "the website's count shows the held place as gone");
   const hold = held.json.hold;
   check((await web("email", { hold, email: "nope" })).json?.error === "invalid", "the page gets error codes: not an address");
-  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple, Gmail and Yahoo addresses");
+  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple, Gmail, Yahoo, QQ and 163 addresses");
   check((await web("email", { hold, email: "x@yahoo.co.jp" })).json?.error === "domain", "yahoo.com* is yahoo.com and its country domains only");
   check((await web("email", { hold, email: "x@yahoo.com.tw.evil.com" })).json?.error === "domain", "and not a longer domain");
   check((await web("email", { hold, email: "First.Last@gmail.com" })).json?.error === "invited", "a mailbox the bot already invited is refused");

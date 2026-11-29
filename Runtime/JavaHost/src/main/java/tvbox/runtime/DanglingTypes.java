@@ -47,7 +47,8 @@ public final class DanglingTypes {
             if (defined.contains(descriptor) || !descriptor.startsWith("L") || !descriptor.endsWith(";")) continue;
             String name = descriptor.substring(1, descriptor.length() - 1).replace('/', '.');
             if (platform(name)) continue;
-            types.put(name, interfaces.contains(descriptor) ? Kind.INTERFACE : throwables.contains(descriptor) ? Kind.THROWABLE : Kind.CLASS);
+            // Under the name dex2jar gives references to it ('-' becomes '_'), which is what the JVM asks for.
+            types.put(name.replace('-', '_'), interfaces.contains(descriptor) ? Kind.INTERFACE : throwables.contains(descriptor) ? Kind.THROWABLE : Kind.CLASS);
         }
         return new DanglingTypes(types);
     }

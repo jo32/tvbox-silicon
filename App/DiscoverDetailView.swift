@@ -1317,6 +1317,8 @@ struct DiscoverSearchPresentation: ViewModifier {
         // Store handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment objects.
         content.fullScreenCover(isPresented: $isPresented) {
             DiscoverSearchView(token: token).environment(store)
+                // Clear, so the page under the search shows while a swipe from the edge draws it aside (#2610).
+                .presentationBackground(.clear)
                 .onAppear { store.catalogSearchSheets.append(token) }
                 .onDisappear { store.catalogSearchSheets.removeAll { $0 == token } }
         }

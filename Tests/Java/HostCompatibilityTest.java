@@ -16,7 +16,7 @@ public class HostCompatibilityTest {
             }
             return;
         }
-        reflectiveArrayCloneWorks(); conversionCacheReusesAndRepairs(); partialInitializationDoesNotHideWorkingSources(); recommendationsMerge(); androidBase64IsLenient(); stateSurvivesAndRestores(); interfaceCallsExecute(); sourceFailuresStaySpecific(); categoryFiltersReachTheSpider(); androidScreensAreNamed(); cloudLoginReturnsToTheApp(); asyncCloudLoginEndsPlayback(); packageContextExists(); androidLogHasEveryOverload(); androidDrawingWorks(); pluginKeepsItsOwnSlf4j(); conversionFailuresNameTheClass();
+        reflectiveArrayCloneWorks(); conversionCacheReusesAndRepairs(); partialInitializationDoesNotHideWorkingSources(); recommendationsMerge(); androidBase64IsLenient(); stateSurvivesAndRestores(); interfaceCallsExecute(); sourceFailuresStaySpecific(); categoryFiltersReachTheSpider(); androidScreensAreNamed(); cloudLoginReturnsToTheApp(); asyncCloudLoginEndsPlayback(); packageContextExists(); androidLogHasEveryOverload(); androidDrawingWorks(); pluginKeepsItsOwnSlf4j(); conversionFailuresNameTheClass(); spiderApiSpidersLink();
         System.out.println("Java host regression checks passed (state, interface bytecode, HTTP failures, Android context).");
     }
 
@@ -74,6 +74,21 @@ public class HostCompatibilityTest {
         android.util.Log.class.getMethod("println", int.class, String.class, String.class);
         android.util.Log.class.getMethod("isLoggable", String.class, int.class);
         check(android.util.Log.w("test", "warning", null) == 0 && android.util.Log.getStackTraceString(null).isEmpty(), "Log rejected a null error");
+    }
+
+    /** XBPQ/HBPQ-family spider: initApi(SpiderApi) made getMethod fail with NoClassDefFoundError (report f2569793770e). */
+    public static class ApiSpider extends Spider {
+        com.github.catvod.crawler.SpiderApi api;
+        @Override public void initApi(com.github.catvod.crawler.SpiderApi api) { this.api = api; super.initApi(api); }
+    }
+    private static void spiderApiSpidersLink() throws Exception {
+        check(ApiSpider.class.getMethod("init", android.content.Context.class) != null, "A spider with initApi could not be inspected");
+        var api = new com.github.catvod.crawler.SpiderApi();
+        new ApiSpider().initApi(api);
+        api.log("SpiderApi log");
+        check(api.webParse("https://example.invalid/", "") == null && api.multiReq(new com.google.gson.JsonArray()) == null, "Unsupported SpiderApi calls must answer null so the spider falls back");
+        String address = api.getAddress(true), port = api.getPort();
+        check(address.isEmpty() ? port.isEmpty() : address.endsWith("/") && address.contains(":" + port + "/"), "SpiderApi address and port disagree: " + address + " " + port);
     }
 
     private static void pluginKeepsItsOwnSlf4j() throws Exception {

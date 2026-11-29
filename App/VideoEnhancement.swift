@@ -641,14 +641,16 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
 
         let started = CACurrentMediaTime()
         var current = frame
-        // A big picture is interpolated from a smaller copy: only the in-between frames are drawn at that size.
-        let shrinks = work != (width, height)
+        // The interpolator works from a copy of a picture it can't take as it is: a big one is interpolated from a
+        // smaller copy (only the in-between frames are drawn at that size), and one laid out otherwise than it asks
+        // from a copy laid out its way (#2781).
+        let copies = interpolator.map { !$0.takes(frame.buffer) } ?? false
         let shrinking = CACurrentMediaTime()
-        if shrinks, let interpolator { current.work = shrink(frame.buffer, with: interpolator) }
+        if copies, let interpolator { current.work = interpolator.copy(frame.buffer) }
         timing.shrink += CACurrentMediaTime() - shrinking
         var frames = [current]
         let smoothing = interpolator != nil && smoothable
-        if smoothing, let interpolator, let last = previous, !shrinks || (last.work != nil && current.work != nil) {
+        if smoothing, let interpolator, let last = previous, !copies || (last.work != nil && current.work != nil) {
             // Across a cut the two frames show different shots, and morphing one into the other gives a
             // scrambled mix of both: hold each shot instead, as TVs do.
             let change = Self.sceneChange(last.work ?? last.buffer, current.work ?? current.buffer)
@@ -904,20 +906,10 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         return work()
     }
 
-    private func shrink(_ buffer: CVPixelBuffer, with stage: Stage) -> CVPixelBuffer? {
-        if shrinker == nil {
-            var session: VTPixelTransferSession?
-            VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &session)
-            shrinker = session
-        }
-        guard let shrinker, let small = stage.makeBuffer(), VTPixelTransferSessionTransferImage(shrinker, from: buffer, to: small) == noErr else { return nil }
-        CVBufferPropagateAttachments(buffer, small)
-        return small
-    }
-
     private func scale(_ frame: Frame, with stage: Stage) -> Frame? {
         guard let buffer = stage.makeBuffer(),
-              let source = VTFrameProcessorFrame(buffer: frame.buffer, presentationTimeStamp: frame.time),
+              let input = stage.takes(frame.buffer) ? frame.buffer : stage.copy(frame.buffer),
+              let source = VTFrameProcessorFrame(buffer: input, presentationTimeStamp: frame.time),
               let destination = VTFrameProcessorFrame(buffer: buffer, presentationTimeStamp: frame.time),
               stage.run(VTLowLatencySuperResolutionScalerParameters(sourceFrame: source, destinationFrame: destination)) else { return nil }
         CVBufferPropagateAttachments(frame.buffer, buffer)
@@ -1260,12 +1252,19 @@ private final class Stage: @unchecked Sendable {
     let source: (width: Int, height: Int)
     private let processor = VTFrameProcessor()
     private let pool: CVPixelBufferPool
+    /// How the processor wants its source frames laid out, and copies made that way of frames that aren't.
+    private let sourceAttributes: [String: Any]
+    private let format: OSType
+    private var sourcePool: CVPixelBufferPool?
+    private var transfer: VTPixelTransferSession?
 
     init(key: String, kind: EnhancementHealth.Kind, configuration: any VTFrameProcessorConfiguration, destination: [String: Any],
          source: (width: Int, height: Int), width: Int, height: Int, format: OSType) throws {
         self.key = key
         self.kind = kind
         self.source = source
+        self.format = format
+        sourceAttributes = configuration.sourcePixelBufferAttributes
         var attributes = destination
         attributes[kCVPixelBufferWidthKey as String] = width
         attributes[kCVPixelBufferHeightKey as String] = height
@@ -1286,6 +1285,36 @@ private final class Stage: @unchecked Sendable {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
         return buffer
+    }
+
+    /// Whether a frame can go to the processor as it is: its size, and its rows padded as the processor asks. HEVC
+    /// at 1254x720 decodes with 2 pixels of padding where both processors ask for 10; macOS 27 refuses such a
+    /// frame (paramErr), and the Smooth Motion of macOS 26.2 crashed the app a few seconds into that video (#2781).
+    func takes(_ buffer: CVPixelBuffer) -> Bool {
+        guard accepts(buffer) else { return false }
+        var left = 0, right = 0, top = 0, bottom = 0
+        CVPixelBufferGetExtendedPixels(buffer, &left, &right, &top, &bottom)
+        func wanted(_ key: CFString) -> Int { (sourceAttributes[key as String] as? NSNumber)?.intValue ?? 0 }
+        return left == wanted(kCVPixelBufferExtendedPixelsLeftKey) && right == wanted(kCVPixelBufferExtendedPixelsRightKey)
+            && top == wanted(kCVPixelBufferExtendedPixelsTopKey) && bottom == wanted(kCVPixelBufferExtendedPixelsBottomKey)
+    }
+
+    /// A copy of a frame at the processor's size, laid out as it asks (scaled down when the frame is bigger).
+    func copy(_ buffer: CVPixelBuffer) -> CVPixelBuffer? {
+        if sourcePool == nil {
+            var attributes = sourceAttributes
+            attributes[kCVPixelBufferWidthKey as String] = source.width
+            attributes[kCVPixelBufferHeightKey as String] = source.height
+            attributes[kCVPixelBufferPixelFormatTypeKey as String] = format
+            attributes[kCVPixelBufferIOSurfacePropertiesKey as String] = attributes[kCVPixelBufferIOSurfacePropertiesKey as String] ?? [String: String]()
+            CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &sourcePool)
+        }
+        if transfer == nil { VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &transfer) }
+        var copy: CVPixelBuffer?
+        if let sourcePool { CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, sourcePool, &copy) }
+        guard let transfer, let copy, VTPixelTransferSessionTransferImage(transfer, from: buffer, to: copy) == noErr else { return nil }
+        CVBufferPropagateAttachments(buffer, copy)
+        return copy
     }
 
     /// Runs one request and waits for it: this queue does nothing else meanwhile.
