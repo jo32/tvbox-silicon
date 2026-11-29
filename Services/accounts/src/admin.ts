@@ -3,6 +3,7 @@
 // Documented in README.md.
 
 import { stats } from "./feedback";
+import { mergeAccounts } from "./merge";
 import { points } from "./points";
 import { assign, pullRequestsOf } from "./prs";
 import { createCodes, grant } from "./pro";
@@ -135,6 +136,18 @@ export async function admin(request: Request, env: Env, path: string): Promise<R
     await env.DB.prepare("INSERT INTO point_adjustments (user_id, points, note, at) VALUES (?, ?, ?, ?)")
       .bind(user.id, amount, typeof body?.note === "string" ? body.note.slice(0, 200) : "", now()).run();
     return json(await person(env, user));
+  }
+  // Two accounts of one person: {from: "u_…"} moves into this one and is deleted (src/merge.ts), with none of the
+  // refusals adding Telegram in the app has (both Pro: the later end is kept; add days by hand if both should count).
+  if ((match = /^\/v1\/admin\/users\/(u_[A-Z0-9]+)\/merge$/.exec(path)) && method === "POST") {
+    const body = await parse(request);
+    if (body instanceof Response) return body;
+    if (typeof body?.from !== "string" || body.from === match[1]) return error(400, "bad_request", { message: "send {from: \"u_…\"}, another account" });
+    const [into, from] = await Promise.all([match[1], body.from].map((id) => env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<User>()));
+    if (!into || !from) return error(404, "not_found", { message: `no account ${!into ? match[1] : body.from}` });
+    await mergeAccounts(env, into.id, from.id);
+    const after = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(into.id).first<User>();
+    return json({ ...(await person(env, after!)), merged: from.id });
   }
   if ((match = /^\/v1\/admin\/users\/(u_[A-Z0-9]+)(\/pro)?$/.exec(path))) {
     const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(match[1]).first<User>();
