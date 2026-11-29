@@ -513,17 +513,26 @@ extension View {
     /// frame left the toolbar's scroll edge as a band over the middle column only.
     func settingsForm(_ title: String) -> some View {
         GeometryReader { proxy in
-            let extra = (proxy.size.width - Layout.settingsWidth) / 2
             let form = formStyle(.grouped).tint(systemAccent)
                 #if os(iOS)
                 // The app's navy canvas, as on every other page, instead of the system's black.
                 .scrollContentBackground(.hidden)
-                .background { Backdrop() }
                 #elseif os(macOS)
                 .modifier(ThemedFormBackground())
                 #endif
+            #if os(iOS)
+            // On iPad the grouped Form fills the whole detail column and contentMargins on
+            // .scrollContent does not reliably narrow it, leaving the rows stuck to the left (#2900).
+            // Cap the form at the reading width and centre it over a full-bleed canvas - the same
+            // frame+backdrop pattern the More page uses. iPhone is already narrower, so unchanged.
+            form.frame(maxWidth: Layout.settingsWidth)
+                .frame(maxWidth: .infinity)
+                .background { Backdrop() }
+            #else
+            let extra = (proxy.size.width - Layout.settingsWidth) / 2
             // Only when there is room to spare: a zero margin would replace the system's own insets.
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
+            #endif
         }
         .screenTitle(title, width: Layout.settingsWidth)
     }
