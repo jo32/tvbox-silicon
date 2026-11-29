@@ -10,16 +10,17 @@ public struct EpisodePlaylist: Sendable {
         return episodes.map(\.flag).filter { seen.insert($0).inserted }
     }
     public func episodes(for flag: String) -> [Episode] { episodes.filter { $0.flag == flag } }
+    /// The line is the one the episode is on now: a drive aggregator's line may have been renumbered since (#2994).
     public func next(after context: PlaybackHistoryContext) -> Episode? {
-        let line = episodes(for: context.episodeFlag)
-        guard let current = context.episode(in: line), let index = line.firstIndex(of: current),
-              line.indices.contains(index + 1) else { return nil }
+        guard let current = context.episode(in: episodes) else { return nil }
+        let line = episodes(for: current.flag)
+        guard let index = line.firstIndex(of: current), line.indices.contains(index + 1) else { return nil }
         return line[index + 1]
     }
     public func previous(before context: PlaybackHistoryContext) -> Episode? {
-        let line = episodes(for: context.episodeFlag)
-        guard let current = context.episode(in: line), let index = line.firstIndex(of: current),
-              line.indices.contains(index - 1) else { return nil }
+        guard let current = context.episode(in: episodes) else { return nil }
+        let line = episodes(for: current.flag)
+        guard let index = line.firstIndex(of: current), line.indices.contains(index - 1) else { return nil }
         return line[index - 1]
     }
 
