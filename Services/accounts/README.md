@@ -28,7 +28,8 @@ It does five things:
   `no-points`, claims inside HTML comments, and claims that fit more than one account. The admin can hand a pull
   request to someone, take it out, or add and take away points (below). Days start at midnight UTC+8. The total is
   counted again from these rows each time, never kept as a running number.
-- **Pro.** Pro comes from redeem codes made by the admin pages. People redeem them in the app (Settings › Account) or
+- **Pro.** Pro comes from redeem codes made by the admin pages, or bought in the Telegram bot with Telegram Stars
+  (`/buy`, a lifetime code per payment; see "Selling Pro" below). People redeem them in the app (Settings › Account) or
   with the Telegram bot (`/redeem CODE`). Pro also comes from rewards, or from the admin by hand. The app keeps an
   Ed25519-signed entitlement, so Pro also works offline. TestFlight, direct Mac downloads, and sideloaded builds
   show Pro status and support in-app code redemption.
@@ -128,6 +129,7 @@ Every call sends `Authorization: Bearer <ADMIN_TOKEN>`. Browsers may call it fro
 | `POST /v1/admin/users/<id>/points` | `{points: n, note}`; negative takes away | the person, as above, with `points` and `adjustments` |
 | `GET /v1/admin/pull-requests` | `?unmatched=1` (nobody's yet), `&limit&offset` | `{pullRequests: [{number, author, title, merged, claim, user, name, how, excluded}]}` |
 | `POST /v1/admin/pull-requests/<n>` | `{user: "u_…"}` (also remembers its author), `{user: null}`, `{excluded: true}`, or `{auto: true}` to match by its description again | the pull request |
+| `GET /v1/admin/purchases` | `?limit=50&offset=0` | `{purchases: [{charge, telegram, product, stars, codeId, hint, used, created, refunded}], sold, stars}` (sold and stars leave out refunds) |
 | `GET /v1/admin/stats` | | `{users, pro, newThisWeek, codes, redeemed, feedback, adopted, pullRequests, pullRequestsUnmatched, activeToday}` |
 
 Codes are case-insensitive and ignore spaces and dashes. O reads as 0, and I and L read as 1. Generated codes look
@@ -158,3 +160,14 @@ Every one of these needs `Authorization: Bearer <session token>`, except startin
 
 `test/run.sh` runs the Worker on `wrangler dev` against a throwaway local D1, with stand-ins for Apple, Telegram and
 GitHub, and checks about 60 cases end to end.
+
+## Selling Pro (Telegram Stars)
+
+The bot (jo32/yx-tg, `src/store.ts`) sells lifetime Pro for Telegram Stars: `/buy` sends an invoice for its
+`PRO_STARS`, Telegram takes the payment, and the bot passes it to `POST /v1/telegram/purchase` (behind
+`TELEGRAM_WEBHOOK_SECRET`). `src/store.ts` here makes one lifetime code per payment (batch `telegram-stars`), even if the
+same payment comes twice, and keeps it in `purchases` with the code itself so `/paysupport` (`POST
+/v1/telegram/paysupport`) can show it again. `STORE_SUPPORT` (e.g. `@name`) is who `/paysupport` tells buyers to write
+to. A refund is the bot's `POST /refund {charge}`: it gives the Stars back, then `POST /v1/telegram/refund` marks the
+purchase refunded and revokes the code. Pro already redeemed from that code stays; the answer's `redeemedBy` lists
+those accounts, and `POST /v1/admin/users/<id>/pro {until: 0}` ends it.
