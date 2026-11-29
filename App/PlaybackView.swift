@@ -2039,6 +2039,13 @@ import IOKit.pwr_mgt
                 self.revealPictureIfReady(); self.revealAudioIfPlaying()
                 return
             }
+            // Where it was, as the other repackagings do: an intro already skipped (a queued next episode skips it the
+            // moment it starts, before its picture is found missing) otherwise played again from 0 (#2921).
+            let position = item.currentTime().seconds
+            if self.pendingResume == nil, item.duration.isNumeric, position.isFinite, position > 1 {
+                self.pendingResume = position
+                self.exactResume = true
+            }
             self.detachItem(); self.observation = nil
             self.repackagedForPicture = true
             self.configure(channel, url: remuxed, generation: active)
