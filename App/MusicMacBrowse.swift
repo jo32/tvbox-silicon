@@ -483,6 +483,7 @@ struct MusicCollectionHeader: View {
                         Image(systemName: "plus").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Add to Up Next")).accessibilityLabel(L10n.text("Add to Up Next"))
+                    .disabled(store.music.isUpNextTail(tracks))
                     MusicDownloadButton(tracks: tracks, collection: collection, side: 34).buttonStyle(MusicHeaderButtonStyle())
                     MusicCollectionLikeButton(collection: collection, iconOnly: true, side: 34).buttonStyle(MusicHeaderButtonStyle())
                         .help(L10n.text(store.favorites.contains(collection) ? "Unlike" : "Like"))
