@@ -113,3 +113,14 @@ export async function purchases(env: Env, url: URL): Promise<Response> {
   const total = await env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(stars), 0) AS stars FROM purchases WHERE refunded IS NULL").first<{ count: number; stars: number }>();
   return json({ purchases: rows.results, sold: total?.count ?? 0, stars: total?.stars ?? 0, limit, offset });
 }
+
+// POST /v1/telegram/pro-members, from the bot's Worker with the shared secret -> {users: [Telegram user IDs]}: everyone
+// whose Yingxia account has Pro now. The bot gives them the group's "Pro" member tag (yx-tg src/protag.ts).
+export async function proMembers(request: Request, env: Env): Promise<Response> {
+  if (!env.TELEGRAM_WEBHOOK_SECRET) return new Response(null, { status: 503 });
+  if (!allowed(request, env)) return new Response(null, { status: 401 });
+  const rows = await env.DB.prepare(
+    "SELECT i.subject FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'telegram' AND u.pro_until > ?",
+  ).bind(now()).all<{ subject: string }>();
+  return json({ users: rows.results.map((row) => Number(row.subject)).filter(Boolean) });
+}
