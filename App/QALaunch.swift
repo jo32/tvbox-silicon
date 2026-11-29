@@ -384,6 +384,11 @@ enum QALaunch {
             #if !os(tvOS)
             ProTestFlightView()
             #endif
+        } else if section == self.section, page == "trakt" {
+            // `-qaPage trakt`: Settings › Trakt (#2957), against a local server with `-qaTrakt http://127.0.0.1:<port>` and a
+            // build with TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET set; `-qaTraktSignIn 1` opens the sign-in sheet.
+            // `-qaTraktItem movie:<tmdb id>` makes a played video count as that movie, for scrobbles without a TMDB match.
+            TraktAccountView()
         } else if section == self.section, page == "points" {
             // `-qaPage points`: How Points Work.
             PointsGuideView()
@@ -558,7 +563,7 @@ enum QALaunch {
 
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "profiles", "account", "pro-testflight", "points", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

@@ -40,6 +40,11 @@ case $ICLOUD$APPLE_SIGN_IN in
   *) echo "ICLOUD and APPLE_SIGN_IN must be 1 or 0: $ICLOUD $APPLE_SIGN_IN" >&2; exit 1 ;;
 esac
 APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || echo NO)
+# Settings › Trakt: the Trakt app's ID and secret from the environment, else from ~/.config/yingxia/trakt.env
+# (TRAKT_CLIENT_ID=... and TRAKT_CLIENT_SECRET=... lines). Without them the builds have no Trakt.
+if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
+TRAKT_SETTINGS=(TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}" TRAKT_CLIENT_SECRET="${TRAKT_CLIENT_SECRET:-}")
+echo "== Trakt: $([ -n "${TRAKT_CLIENT_ID:-}" ] && echo on || echo 'off (no TRAKT_CLIENT_ID)')"
 
 TEAM=WWNM49L69R
 DISTRIBUTION=8871E484354649A0272A1FD042C4EBDAF5989C28 # Apple Distribution: Dailin Jiang
@@ -71,7 +76,7 @@ Scripts/build-apple-libass.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
-  settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING")
+  settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
   case $platform in
     iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios; apple_id=6825717102 ;;
     tvOS) bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931 ;;
@@ -80,7 +85,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
       bundle=com.jo32.yingxia.ios.$(printf %s "$platform" | tr '[:upper:]' '[:lower:]')
       profile="Yingxia $platform iOS App Store"; type=ios
       case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
-      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" APPLE_SIGN_IN=NO)
+      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" APPLE_SIGN_IN=NO "${TRAKT_SETTINGS[@]}")
       [ "$ICLOUD" = 1 ] && settings+=(ICLOUD_ENTITLEMENTS=Config/iCloud.entitlements)
       ;;
     *) echo "unknown TF_PLATFORMS entry: $platform (iOS, tvOS, Beta or Pro)" >&2; exit 1 ;;
