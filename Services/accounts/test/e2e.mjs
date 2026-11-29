@@ -424,6 +424,10 @@ try {
   check(/already used guesser@gmail\.com for Yingxia Beta/.test(lastTelegram()) && !codeFor("another.guess@icloud.com"), "a Telegram account uses one address only", lastTelegram());
   await hook("/tf Guesser+tv@googlemail.com", tfUser(907));
   check(/just sent/.test(lastTelegram()), "but may ask again for the same mailbox", lastTelegram());
+  await hook("/tf Some.One-shop@Yahoo.com.TW", tfUser(931));
+  check(/emailed a 6-digit code to some\.one-shop@yahoo\.com\.tw/.test(lastTelegram()) && codeFor("some.one-shop@yahoo.com.tw"), "Yahoo country domains are taken too", lastTelegram());
+  await hook("/tf some.one-other@yahoo.com.tw", tfUser(931));
+  check(/just sent/.test(lastTelegram()), "and a Yahoo -keyword address counts as the same mailbox (not another address)", lastTelegram());
 
   // Someone already in the team (Yingxia's own TestFlight): added to the group, and this app's invitation sent.
   await hook("/tf Old.Tester@me.com", tfUser(903));
@@ -535,7 +539,9 @@ try {
   check((await tfSlots()).left === 2, "the website's count shows the held place as gone");
   const hold = held.json.hold;
   check((await web("email", { hold, email: "nope" })).json?.error === "invalid", "the page gets error codes: not an address");
-  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple and Gmail addresses");
+  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple, Gmail and Yahoo addresses");
+  check((await web("email", { hold, email: "x@yahoo.co.jp" })).json?.error === "domain", "yahoo.com* is yahoo.com and its country domains only");
+  check((await web("email", { hold, email: "x@yahoo.com.tw.evil.com" })).json?.error === "domain", "and not a longer domain");
   check((await web("email", { hold, email: "First.Last@gmail.com" })).json?.error === "invited", "a mailbox the bot already invited is refused");
   const sent = await web("email", { hold, email: "Web.Person@iCloud.com" });
   const webCode = codeFor("web.person@icloud.com");
