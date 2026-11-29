@@ -123,7 +123,8 @@ public enum MangaJump: Hashable, Sendable {
             if parts[0] == "search" { self = .search(parts[1]); return }
             if parts[0] == "category" {
                 let pieces = parts[1].split(separator: "@", maxSplits: 1).map(String.init)
-                self = .category(pieces[0], param: pieces.count > 1 ? pieces[1] : nil); return
+                guard let name = pieces.first else { return nil }
+                self = .category(name, param: pieces.count > 1 ? pieces[1] : nil); return
             }
             return nil
         }

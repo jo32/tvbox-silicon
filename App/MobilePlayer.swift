@@ -947,6 +947,7 @@ struct MobilePlayerView: View {
     private var pictureSwitches: Bool { VideoEnhancement.canUpscale || VideoEnhancement.canSmooth }
 
     /// The picture, sound and subtitle settings in one menu: what AVKit's ⋯ menu held, and the stream's quality.
+    /// Its switches leave the menu open, so several can be changed in one go (#2913); a tap outside closes it.
     private var optionsMenu: some View {
         Menu {
             Group {
@@ -958,6 +959,7 @@ struct MobilePlayerView: View {
                     if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
                     if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
                 }
+                .menuActionDismissBehavior(.disabled)
             }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
@@ -1009,6 +1011,7 @@ struct MobilePlayerView: View {
             if menuFreeze?.skips ?? (session.canSkip && !session.isLive) {
                 SkipTimesMenuButton(session: session) { showsSkip = true }
                 Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 }))
+                    .menuActionDismissBehavior(.disabled)
             }
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Picker(selection: $videoFill) {
@@ -1020,12 +1023,15 @@ struct MobilePlayerView: View {
             Button { frames.save(session.player, title: channel.name) } label: { Label(L10n.text("Save Frame"), systemImage: "camera") }
                 .disabled(!session.showsPicture || frames.busy || playingOn != nil)
                 .accessibilityIdentifier("player.saveFrame")
-            Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-            if !inline {
-                Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-                Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
-                if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
+            Group {
+                Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+                if !inline {
+                    Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+                    Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
+                    if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
+                }
             }
+            .menuActionDismissBehavior(.disabled)
             }
             .onAppear { freezeMenus() }
             .onDisappear { menuFreeze = nil }
