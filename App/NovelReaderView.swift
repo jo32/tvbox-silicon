@@ -452,6 +452,7 @@ struct NovelReaderView: View {
     @State private var panel: Panel?
     @State private var showContents = false
     @State private var showsSources = false
+    @State private var showDownload = false
     /// The contents sheet's tab: it opens on the one used last.
     @State private var contentsShowsBookmarks = false
     /// While another source's copy loads (#1450), and why it couldn't.
@@ -564,6 +565,16 @@ struct NovelReaderView: View {
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #endif
+        }
+        .sheet(isPresented: $showDownload) {
+            NovelDownloadSheet(model: model,
+                               colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text),
+                               close: { showDownload = false })
+            #if os(macOS)
+            .frame(width: 500, height: 620)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .onChange(of: store.pageTurn) { _, turn in model.switchLayout(to: turn) }
@@ -1036,6 +1047,10 @@ struct NovelReaderView: View {
                     .disabled(model.here == nil)
                     .accessibilityLabel(marked == nil ? L10n.text("Add Bookmark") : L10n.text("Remove Bookmark"))
                     .accessibilityIdentifier("novel.reader.bookmark")
+                Button { showDownload = true } label: { Image(systemName: "arrow.down.circle") }
+                    .buttonStyle(NovelRoundButtonStyle(size: 40))
+                    .accessibilityLabel(L10n.text("Download Chapters"))
+                    .accessibilityIdentifier("novel.reader.download")
                 Button { showsSources = true } label: {
                     if switching { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.left.arrow.right") }
                 }
