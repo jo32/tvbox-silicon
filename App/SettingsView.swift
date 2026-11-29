@@ -156,10 +156,12 @@ struct SettingsPage<Content: View>: View {
     var symbol = "gearshape"
     var subtitle: String? = nil
     @ViewBuilder var content: Content
+    #if !os(tvOS)
     /// A search result can point at a row on this pushed page; scroll to it and mark it once it lands
     /// (#3098). The jump request is injected on this route by the search result that opened it.
     @Environment(\.settingsJumpRequest) private var jumpRequest
     @State private var highlight: String?
+    #endif
     var body: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content }
