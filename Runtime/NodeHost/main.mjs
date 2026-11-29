@@ -156,14 +156,14 @@ let starting = Promise.resolve();
 // V8 aborts the whole process when it can't (FatalProcessOutOfMemory in ExternalEntityTable::Initialize). iOS and tvOS
 // give an app far less address space than a Mac, and workers ran until the app quit, so a subscription update that
 // loaded several bundles' configs at once, or browsing many bundles, took the app down on the third or fourth worker
-// (#2956). Only this many workers run at a time: a new one first ends the one used least recently that has nothing
-// under way. When all of them are busy it waits for one, and after 20 seconds starts anyway.
-// The limit follows the device's memory, as the address space iOS gives an app does. The crash reports and logs
-// (NodeMobile crash group 4c019c9e05a2, 11-29) showed apps ending as a worker started with: 2 bundles running on an
-// Apple TV (#2956), 3 on a 3 GB iPhone XR, 4 on an iPhone with a 3.3 GB app limit (8-12 GB), 8 on an iPad with a 5 GB
-// app limit. So 2 up to 4 GB (every Apple TV), 3 up to 12 GB (every iPhone), 4 above.
-const memoryGB = os.totalmem() / 2 ** 30;
-const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || (memoryGB < 5 ? 2 : memoryGB < 13 ? 3 : 4));
+// (#2956). On devices under 5 GB (every Apple TV, 2-4 GB iPhones and iPads) only 2 workers run at a time: a new one
+// first ends the one used least recently that has nothing under way. When both are busy it waits for one, and after
+// 20 seconds starts anyway. Bigger devices have no limit, because with more bundles than the limit every repeat Global
+// Search restarts them all (9 s instead of 0.7 s for 8 bundles). They can still hit the crash with many bundles
+// (crash group 4c019c9e05a2 has 8-12 GB iPhones ending at 4+ workers, an iPad at 8+); the extended-virtual-addressing
+// entitlement could give them the address space for that. YINGXIA_NODE_WORKERS sets a limit on any device.
+const underFiveGB = os.totalmem() < 5 * 2 ** 30;
+const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || (underFiveGB ? 2 : Infinity));
 const running = new Set(); // instances whose worker is up and not being ended
 async function makeRoom() {
     const giveUp = Date.now() + 20_000;
