@@ -287,6 +287,15 @@ import TVCore
         NovelLibrary.save(shelf, as: "shelf.json")
         for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
     }
+
+    /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
+    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], mode: BackupMode) {
+        let (next, removed) = BackupShelves.books(shelf, backup, mode: mode)
+        guard next != shelf else { return }
+        shelf = next
+        saveShelf()
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
 }
 
 enum NovelChapterTitle {

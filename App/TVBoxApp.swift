@@ -64,6 +64,8 @@ import TVCore
                     await store.restoreSubscription()
                     // After the saved subscriptions load, so the ones another device added load beside them.
                     store.cloudSync?.start()
+                    // A daily WebDAV backup that is due (#3057): checked here and on leaving the app, never on a timer.
+                    BackupCenter.shared.backUpIfDue(store)
                 }
                 .task {
                     #if DEBUG
@@ -128,6 +130,7 @@ import TVCore
                         #endif
                         Task { _ = await Diagnostics.shared.snapshot(); ErrorReports.shared.save() }
                         store.cloudSync?.flushPending()
+                        BackupCenter.shared.backUpIfDue(store)
                     }
                     if phase == .active {
                         Task { await ErrorReports.shared.sendIfDue() }
