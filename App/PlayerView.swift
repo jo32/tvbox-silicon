@@ -2479,7 +2479,7 @@ private struct DesktopPlaybackView: View {
     }
 
     private var optionsMenu: some View {
-        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, fillsFrame: $fillsFrame, floats: $floats, showsSkip: $showsSkip,
+        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil, fillsFrame: $fillsFrame, floats: $floats, showsSkip: $showsSkip,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles)
             .equatable()
     }
@@ -2535,6 +2535,8 @@ private struct DesktopOptionsMenu: View, Equatable {
     let session: PlaybackSession
     let window: PlaybackWindow
     let frames: FrameSaver
+    /// The video plays on another screen (Play On, AirPlay): there is no frame here to save.
+    let playsElsewhere: Bool
     @Binding var fillsFrame: Bool
     @Binding var floats: Bool
     @Binding var showsSkip: Bool
@@ -2549,6 +2551,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.session === b.session && a.window === b.window && a.frames === b.frames && a.channel == b.channel
+            && a.playsElsewhere == b.playsElsewhere
     }
 
     var body: some View {
@@ -2579,7 +2582,7 @@ private struct DesktopOptionsMenu: View, Equatable {
             }
             // The frame on screen, to the Pictures folder at the video's own size (#1342).
             Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
-                .disabled(!session.showsPicture || frames.busy || playingOn != nil)
+                .disabled(!session.showsPicture || frames.busy || playsElsewhere)
                 .accessibilityIdentifier("player.saveFrame")
             Divider()
             Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
