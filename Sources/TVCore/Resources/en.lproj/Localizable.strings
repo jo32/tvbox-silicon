@@ -2697,3 +2697,6 @@
 "All sources are paused after repeated failures, so nothing was searched." = "All sources are paused after repeated failures, so nothing was searched.";
 "Already sent as issue #%lld." = "Already sent as issue #%lld.";
 "Already sent as issue #%lld on GitHub." = "Already sent as issue #%lld on GitHub.";
+"Already in Up Next" = "Already in Up Next";
+"Added 1 song to Up Next" = "Added 1 song to Up Next";
+"Added %lld songs to Up Next" = "Added %lld songs to Up Next";
