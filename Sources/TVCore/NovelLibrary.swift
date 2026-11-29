@@ -344,6 +344,11 @@ public actor NovelBooks {
         FileManager.default.fileExists(atPath: Self.contentFile(book, chapter).path)
     }
 
+    /// Drops a single chapter's saved text once it has been read, leaving the unread ones on disk.
+    public func removeContent(_ book: NovelBook, _ chapter: NovelChapter) {
+        try? FileManager.default.removeItem(at: Self.contentFile(book, chapter))
+    }
+
     /// A chapter's text, saved once read. `chapters` is the table of contents it belongs to (for the next chapter's
     /// address, which some sources' paging needs). When the network answers nothing, a copy already saved (#1816)
     /// is read instead: a downloaded book still turns its pages offline.
