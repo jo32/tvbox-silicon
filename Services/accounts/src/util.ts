@@ -33,6 +33,10 @@ export interface Env {
   TF_DOMAINS: string;
   TF_AGAIN_DAYS: string;
   TF_PRO_CHANGE_DAYS?: string; // days before a Pro account may change its Yingxia Pro address (90)
+  AFDIAN_USER_ID?: string; // the ifdian creator's user_id (src/afdian.ts)
+  AFDIAN_TOKEN?: string; // secret: the ifdian API token; without it /afdian isn't open
+  AFDIAN_PLANS?: string; // the ifdian plans/items that sell lifetime Pro, comma-separated plan_id values
+  AFDIAN_API?: string; // https://afdian.com (tests point it at a stand-in)
   STORE_SUPPORT?: string; // who /paysupport tells buyers to write to (src/store.ts), e.g. "@name"; empty: the Yingxia group's admins
   TF_WEB_ORIGINS?: string; // the website origins that may hold places and ask for invitations (src/tfweb.ts)
   TF_HOLD_MINUTES?: string; // how long a place held on the website lasts (10)

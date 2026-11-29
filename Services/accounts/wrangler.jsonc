@@ -52,7 +52,11 @@
     "TF_PRO_APP": "6838347717",
     "TF_PRO_GROUP": "a9f39cc2-71e0-45ee-9ada-77590ed40ff0",
     "TF_FROM": "yingxia@getmegaportal.com",
-    "ASC_ISSUER": "cc097225-575e-4c18-837b-b44d6f57024f"
+    "ASC_ISSUER": "cc097225-575e-4c18-837b-b44d6f57024f",
+    // Pro sold on ifdian (爱发电), claimed in the bot with /afdian <order number> (src/afdian.ts): the creator's
+    // user_id and the plan_id values of the items that sell lifetime Pro. The API token is the AFDIAN_TOKEN secret.
+    "AFDIAN_USER_ID": "8765838aebd011f1babc52540025c377",
+    "AFDIAN_PLANS": "77839384ebd111f1b36552540025c377"
   },
   // Cloudflare Email Sending: the /tf codes. getmegaportal.com must be onboarded (Compute › Email Service).
   "send_email": [{ "name": "EMAIL" }],

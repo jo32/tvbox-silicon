@@ -3,13 +3,13 @@
 // Run: test/run.sh (from Services/accounts). Needs Node 20+.
 
 import { createServer } from "node:http";
-import { generateKeyPairSync, createSign, createPublicKey, verify as verifySignature } from "node:crypto";
+import { generateKeyPairSync, createSign, createPublicKey, createHash, verify as verifySignature } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 
 const WRANGLER = process.env.WRANGLER;
 // E2E_PORTS moves them when another server holds one (the M5 is shared).
-const [PORT, APPLE, TELEGRAM, GITHUB, ASC, MAIL] = (process.env.E2E_PORTS ?? "8790,8791,8792,8793,18781,18782").split(",").map(Number);
+const [PORT, APPLE, TELEGRAM, GITHUB, ASC, MAIL, AFDIAN = 18783] = (process.env.E2E_PORTS ?? "8790,8791,8792,8793,18781,18782,18783").split(",").map(Number);
 const BASE = `http://127.0.0.1:${PORT}`;
 const STATE = "test/.state";
 let failures = 0;
@@ -57,6 +57,13 @@ function ascAuthorized(header) {
 const mails = [];
 const codeFor = (to) => /\b(\d{6})\b/.exec([...mails].reverse().find((mail) => mail.to === to)?.text ?? "")?.[1];
 
+// ifdian: its orders by number, and whether a request's sign was right.
+const afdianOrders = new Map([
+  ["202611290001", { out_trade_no: "202611290001", user_id: "buyer-a", plan_id: "plan-pro", status: 2, total_amount: "88.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 1, name: "终身" }] }],
+  ["202611290002", { out_trade_no: "202611290002", user_id: "buyer-b", plan_id: "plan-pro", status: 2, total_amount: "176.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 2, name: "终身" }] }],
+  ["202611290003", { out_trade_no: "202611290003", user_id: "buyer-c", plan_id: "plan-other", status: 2, total_amount: "5.00", product_type: 0, sku_detail: [] }],
+]);
+let afdianBadSign = 0;
 const read = (request) => new Promise((resolve) => { let data = ""; request.on("data", (chunk) => (data += chunk)); request.on("end", () => resolve(data)); });
 const servers = [
   createServer(async (request, response) => {
@@ -112,6 +119,17 @@ const servers = [
     mails.push(JSON.parse(await read(request)));
     response.end("{}");
   }).listen(MAIL),
+  createServer(async (request, response) => {
+    const body = JSON.parse(await read(request));
+    const sign = createHash("md5").update(`afd-token` + `params${body.params}ts${body.ts}user_id${body.user_id}`).digest("hex");
+    if (request.url !== "/api/open/query-order" || body.user_id !== "afd-user" || body.sign !== sign) {
+      afdianBadSign++;
+      return response.end(JSON.stringify({ ec: 400005, em: "sign validation failed" }));
+    }
+    const wanted = JSON.parse(body.params).out_trade_no;
+    const list = [...afdianOrders.values()].filter((order) => order.out_trade_no === wanted);
+    response.end(JSON.stringify({ ec: 200, em: "", data: { list, total_count: list.length, total_page: 1 } }));
+  }).listen(AFDIAN),
 ];
 
 rmSync(STATE, { recursive: true, force: true });
@@ -136,6 +154,10 @@ writeFileSync(".dev.vars", [
   `EMAIL_API=http://127.0.0.1:${MAIL}`,
   `TF_DAILY=3`,
   `TF_WEB_ORIGINS=https://yingxia.example`,
+  `AFDIAN_API=http://127.0.0.1:${AFDIAN}`,
+  `AFDIAN_USER_ID=afd-user`,
+  `AFDIAN_TOKEN=afd-token`,
+  `AFDIAN_PLANS=plan-pro,plan-pro-2`,
 ].join("\n") + "\n");
 
 const d1 = (database, args) => execFileSync(WRANGLER, ["d1", "execute", database, "--local", "--persist-to", STATE, ...args], { stdio: "pipe" });
@@ -603,6 +625,24 @@ try {
   const refunded = await star("/v1/telegram/refund", { charge: "stxCHARGE1", done: true });
   check(refunded.json?.refunded > 0 && (await admin("GET", `/v1/admin/codes/${refunded.json.codeId}`)).json?.revoked === 1, "then marks it refunded and revokes the code", refunded.json);
   check((await star("/v1/telegram/refund", { charge: "nope" })).status === 404, "an unknown payment can't be refunded");
+
+  // Yingxia Pro bought on ifdian: the buyer sends the order number to the bot, which passes it here.
+  const ifdianFan = { id: 5151, first_name: "Fan", language_code: "zh-hans" };
+  const claim = (order, from = ifdianFan, secret = "hook-secret") => star("/v1/telegram/afdian", { from, order }, secret);
+  check((await claim("202611290001", fan, "wrong")).status === 401, "only the bot may claim ifdian orders");
+  check(/请发送 \/afdian/.test((await claim("abc")).json?.text ?? ""), "a non-number gets how to send it");
+  const one = await claim(" 2026 1129 0001 ");
+  check(one.json?.codes?.length === 1 && one.json.text.includes(`/redeem ${one.json.codes[0]}`) && afdianBadSign === 0, "a paid ifdian order gets a lifetime code (signed request)", one.json);
+  check((await claim("202611290001")).json?.again && (await claim("202611290001")).json.text.includes(one.json.codes[0]), "the same order again shows the same code");
+  check((await claim("202611290001", { id: 5152, language_code: "en" })).json?.taken, "another Telegram account can't claim it");
+  const two = await claim("202611290002");
+  check(two.json?.codes?.length === 2 && new Set(two.json.codes).size === 2, "two bought, two codes", two.json);
+  check(/不是映匣 Pro/.test((await claim("202611290003")).json?.text ?? ""), "an order for another item gets no code");
+  check(/没有找到/.test((await claim("202611299999")).json?.text ?? ""), "an unknown order number gets no code");
+  const fanSupport = (await star("/v1/telegram/paysupport", { from: ifdianFan })).json?.text ?? "";
+  check(fanSupport.includes(one.json.codes[0]) && fanSupport.includes("爱发电订单号: 202611290002") && !fanSupport.includes("⭐"), "/paysupport lists ifdian codes by order number", fanSupport);
+  const salesNow = (await admin("GET", "/v1/admin/purchases")).json;
+  check(salesNow?.sold === 3 && salesNow.stars === 0 && salesNow.purchases.some((row) => row.product === "afdian-lifetime"), "the admin list has the ifdian codes", salesNow);
 
   // Signing out and deleting the account.
   const second = (await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;
