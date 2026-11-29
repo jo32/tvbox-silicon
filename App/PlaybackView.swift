@@ -134,6 +134,10 @@ import IOKit.pwr_mgt
     }
     private(set) var skipNotice: SkipNotice?
     private var introNoticeUntil: Date?
+    /// The series whose intro skip has already been announced. Episodes of one title share a scope, so a
+    /// run of episodes says "skipped" once instead of on every change (#2977). Cleared when the viewer
+    /// undoes a skip, so the undo stays available for that episode too.
+    private var introNoticeScope: String?
     /// How long the intro's notice stays.
     private static let introNoticeLength: TimeInterval = 6
     /// The episode's chapters (Bilibili's 分段章节), for the player's Chapters menu and Apple TV's chapter markers.
@@ -156,6 +160,7 @@ import IOKit.pwr_mgt
     func undoIntroSkip() {
         guard case .introSkipped(let from) = skipNotice else { return }
         skipNotice = nil; introNoticeUntil = nil
+        introNoticeScope = nil
         Diagnostics.shared.record(.info, "player", "skip intro undone")
         jump(to: from)
     }
@@ -168,6 +173,10 @@ import IOKit.pwr_mgt
     }
 
     private func showIntroSkipped(from time: Double) {
+        // Say "skipped" once per title, not on every episode of a run (#2977). The next episode's
+        // Undo stays reachable for the one episode that was announced; later ones skip quietly.
+        if let scope = skipScope, scope == introNoticeScope { return }
+        introNoticeScope = skipScope
         skipNotice = .introSkipped(from: time)
         introNoticeUntil = Date().addingTimeInterval(Self.introNoticeLength)
     }
@@ -2651,7 +2660,7 @@ import IOKit.pwr_mgt
         checkingSegmentsActive = false; repackagingSegments = false
         requestedResumePosition = nil; restoredPosition = nil
         skipScope = nil; skipSettings = EpisodeSkipSettings(); skipPass = EpisodeSkipPass()
-        skipNotice = nil; introNoticeUntil = nil
+        skipNotice = nil; introNoticeUntil = nil; introNoticeScope = nil
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = nil; remoteSkips = []; skipLookupNotBefore = .distantPast; onlineSkipStatus = .off
