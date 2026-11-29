@@ -112,7 +112,7 @@ struct HomeView: View {
         (showsContinueWatching && !store.visibleHistory.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
-            || (showsFavorites && !store.favorites.items.isEmpty)
+            || (showsFavorites && !store.visibleFavorites.isEmpty)
             || (showsLiveTV && !store.liveSources.isEmpty)
     }
 
@@ -125,7 +125,7 @@ struct HomeView: View {
                     pinnedSources(config)
                 }
                 if showsRecommendations { RecommendationsView(config: config) }
-                if showsFavorites, !store.favorites.items.isEmpty { favorites }
+                if showsFavorites, !store.visibleFavorites.isEmpty { favorites }
                 if showsLiveTV, !store.liveSources.isEmpty { playlists(config).id("live") }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV) { allHidden }
             } else {
@@ -150,7 +150,7 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))
             }
-            if showsFavorites, !store.favorites.items.isEmpty {
+            if showsFavorites, !store.visibleFavorites.isEmpty {
                 loadingSection(HomeSection.favorites.title, action: { openSection(.favorites) }) { cardRow }
             }
             if showsLiveTV, !store.liveSources.isEmpty {
@@ -313,7 +313,7 @@ struct HomeView: View {
             SectionHeader(title: L10n.text("Favorites")) { openSection(.favorites) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(Array(store.favorites.items.prefix(12))) { item in
+                    ForEach(Array(store.visibleFavorites.prefix(12))) { item in
                         HomeFavoriteCard(item: item).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
