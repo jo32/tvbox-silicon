@@ -72,7 +72,9 @@ struct MusicMacBar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(music.track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Group {
-                        if let failure = music.failure {
+                        if let notice = music.notice {
+                            Text(notice).foregroundStyle(Brand.amber)
+                        } else if let failure = music.failure {
                             Text(failure).foregroundStyle(Brand.amber)
                         } else if music.phase == .resolving {
                             Text(L10n.text("Finding the best channel…"))

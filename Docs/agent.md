@@ -17,7 +17,7 @@ sources, read and edit the viewer's own Python/JavaScript source scripts, and so
 
 ## Settings › Assistant
 
-On/off; connection: **Sign in with ChatGPT** (offered only when `assistant.chatGPTSignIn` is on, see Eligibility) or
+On/off; connection: **Sign in with ChatGPT** (iPhone, iPad and Mac; hidden when `assistant.chatGPTSignIn` is off, see Eligibility) or
 **API key** (OpenAI by default; any OpenAI-compatible server by base URL, with Responses or Chat Completions); model
 (picked from `GET /models`); "Ask before changes" (on by default; destructive tools always ask); clear conversation;
 a privacy note: what is sent (your messages, and what tools read: titles, settings, script text you ask about), what
@@ -48,9 +48,8 @@ never is (passwords, cookies, keys, tokens), and that the provider's own terms a
 ### Eligibility
 
 OpenAI offers plan usage to open-source and locally run apps; paid or hosted apps are asked to use the interest
-form first. Yingxia is open source but ships through the App Store and TestFlight, so the ChatGPT sign-in stays
-behind `assistant.chatGPTSignIn` (off in TestFlight and App Store builds, on by default in development builds) until
-the owner confirms. API keys work everywhere.
+form first. Yingxia is free and open source, and the owner turned the ChatGPT sign-in on for every build (2026-11-29).
+`assistant.chatGPTSignIn` = false hides it again. Not on Apple TV (no browser). API keys work everywhere.
 
 ## Tools (App/Agent/Tools)
 
