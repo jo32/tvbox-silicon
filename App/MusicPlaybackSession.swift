@@ -566,15 +566,21 @@ typealias MusicTrack = TVCore.MusicTrack
         self.selection = selection
         duration = selection.probe.duration ?? track?.duration
         let stream = selection.stream
-        setItem(url: stream.url, headers: stream.headers, metadata: track ?? selection.track, at: seconds, run: run)
+        setItem(url: stream.url, headers: stream.headers, precise: selection.probe.format.codec.needsPreciseTiming,
+                metadata: track ?? selection.track, at: seconds, run: run)
         loadLyrics(for: selection)
         Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "")")
     }
 
     /// Plays a stream, watching for its failure and its end, and for no sound within the start window.
-    @discardableResult private func setItem(url: URL, headers: [String: String], metadata track: MusicTrack, at seconds: Double?, run: UUID) -> AVPlayerItem {
+    /// `precise` for a stream AVFoundation would otherwise seek by guesswork (`MusicCodec.needsPreciseTiming`).
+    @discardableResult private func setItem(url: URL, headers: [String: String], precise: Bool, metadata track: MusicTrack,
+                                            at seconds: Double?, run: UUID) -> AVPlayerItem {
         activateAudioSession()
-        let asset = AVURLAsset(url: url, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        var options: [String: Any] = [:]
+        if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+        if precise { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
+        let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
         #if os(tvOS)
         // AVKit's transport bar and info panel show the song from these.
@@ -638,7 +644,8 @@ typealias MusicTrack = TVCore.MusicTrack
             handOff(stream, reason: "scheme \(stream.url.scheme ?? "-")", picture: false)
             return
         }
-        let item = setItem(url: stream.url, headers: stream.headers, metadata: track, at: seconds, run: run)
+        let item = setItem(url: stream.url, headers: stream.headers, precise: stream.url.pathExtension.lowercased() == "flac",
+                           metadata: track, at: seconds, run: run)
         Diagnostics.shared.record(.info, "music", "start source host=\(stream.url.host() ?? "-")")
         // A stream with a picture belongs in the video player. AVPlayer gives the picture's size once it has one:
         // at once for a file, and for HLS when a variant with video loads; a song's cover art has none.
@@ -703,6 +710,10 @@ typealias MusicTrack = TVCore.MusicTrack
 
     private func songEnded(run: UUID) {
         guard generation == run else { return }
+        #if DEBUG
+        qaNearEndDone = false
+        #endif
+        Diagnostics.shared.record(.info, "music", String(format: "song ended at %.1fs of %.1fs repeat=%@", currentSeconds, duration ?? 0, repeatMode.rawValue))
         // Sleep Timer, End of Song: stop here, with the next song ready to play in the morning.
         if SleepTimer.shared.endsWithItem {
             cueNext()
@@ -875,7 +886,23 @@ typealias MusicTrack = TVCore.MusicTrack
         saveResumePoint(force: false)
         skipIfDue(time.seconds)
         prepareNextIfDue()
+        #if DEBUG
+        qaSeekNearEnd()
+        #endif
     }
+
+    #if DEBUG
+    /// `-qaMusicNearEnd <s>` jumps to `s` seconds before the end once in each play of a song, so a QA run reaches song
+    /// ends, Repeat and the next song in seconds.
+    @ObservationIgnored private var qaNearEndDone = false
+    private func qaSeekNearEnd() {
+        let before = UserDefaults.standard.double(forKey: "qaMusicNearEnd")
+        guard before > 0, !qaNearEndDone, phase == .playing, let duration, duration > before + 2, position < duration - before - 1 else { return }
+        qaNearEndDone = true
+        Diagnostics.shared.record(.info, "music", String(format: "qa seek to %.0fs of %.0fs", duration - before, duration))
+        seek(to: duration - before)
+    }
+    #endif
 
     /// The book's intro skipped as a chapter starts, and its outro as the end: the next chapter, as when one ends.
     /// Once each per chapter, so going back into either plays it (`EpisodeSkipPass`). Only while sound plays: not
@@ -951,7 +978,12 @@ typealias MusicTrack = TVCore.MusicTrack
         case .waitingToPlayAtSpecifiedRate:
             if phase == .playing { phase = .loading }
         case .paused:
-            if phase == .playing { phase = .paused; interruption.systemPaused() }
+            // Only when it still is: the status comes through a task, and the one from a song's end lands after
+            // Repeat has started it again, which read as the system pausing it (#2605).
+            if phase == .playing, player.timeControlStatus == .paused {
+                Diagnostics.shared.record(.info, "music", String(format: "paused without the viewer at %.1fs", currentSeconds))
+                phase = .paused; interruption.systemPaused()
+            }
         @unknown default: break
         }
     }
