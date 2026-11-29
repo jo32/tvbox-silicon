@@ -10,6 +10,8 @@ import { entitlement, isPro, redeem } from "./pro";
 import { pullRequestsOf, syncPullRequests } from "./prs";
 import { addIdentity, authenticate, bearer, display, erase, identities, session, User, userFor } from "./session";
 import { cleanLogins, loginResult, startLogin, telegramFeedback, webhook } from "./telegram";
+import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
+import { tfWeb } from "./tfweb";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
 
 // What the app shows on Settings › Account, and keeps (the entitlement) to know it is Pro offline.
@@ -163,6 +165,7 @@ const health = async (_request: Request, env: Env) =>
     entitlement: Boolean(env.ENTITLEMENT_KEY),
     github: Boolean(env.GITHUB_TOKEN),
     admin: Boolean(env.ADMIN_TOKEN),
+    testflight: Boolean(env.ASC_KEY_ID && env.ASC_PRIVATE_KEY && (env.EMAIL || env.EMAIL_API)),
   });
 
 const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Promise<Response>>> = {
@@ -175,6 +178,7 @@ const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Prom
   "/v1/me/day": { POST: activeDay },
   "/v1/sign-out": { POST: signOut },
   "/v1/telegram/webhook": { POST: webhook },
+  "/v1/tf/slots": { GET: slotsRoute },
   "/v1/telegram/feedback": { POST: telegramFeedback },
 };
 
@@ -189,6 +193,7 @@ export default {
       for (const [name, value] of Object.entries(headers)) out.headers.set(name, value);
       return out;
     }
+    if (path.startsWith("/v1/tf/web/")) return tfWeb(request, env, path);
     const route = ROUTES[path];
     if (!route) return error(404, "not_found");
     const handle = route[request.method];
@@ -203,6 +208,10 @@ export default {
     await syncPullRequests(env);
     await cleanInstallDays(env);
     await cleanLogins(env);
+    await cleanInvites(env);
+    await releaseHolds(env);
+    // Yingxia Pro testers whose Pro ended; App Store Connect trouble must not stop the rest.
+    await prunePro(env).catch((problem) => console.error(`tf pro prune: ${problem}`));
     await env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now()).run();
   },
 } satisfies ExportedHandler<Env>;
