@@ -31,6 +31,7 @@ struct SitesView: View {
     /// The group chosen from the chips; saved, so the page opens on it again. Nil until one is chosen.
     @State private var group: String?
     private static let groupKey = "sources.group"
+    private static let pageTop = "sources.top"
     #endif
     #if os(iOS)
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
@@ -123,10 +124,18 @@ struct SitesView: View {
                         }
                         #endif
                     }.pageContainer()
+                    #if !os(tvOS)
+                    // The page's top, for a change of group to go back to.
+                    .background(alignment: .top) { Color.clear.frame(height: 1).id(Self.pageTop) }
+                    #endif
                     // Starting or clearing a search swaps the whole page at once: never as a fade.
                     .transaction(value: query) { $0.animation = nil }
                 }
                 #if !os(tvOS)
+                // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
+                // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
+                // few sources. Removing the subscription being shown did the same, falling back to the first group.
+                .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 // The subscription chips stay pinned above the list while it scrolls (#2364): they are the
                 // only way between groups on iPhone, iPad and Mac, and the list below them is long. tvOS
                 // keeps its folds, so it has no chips to pin. Hidden while searching, as they were in the stack.
