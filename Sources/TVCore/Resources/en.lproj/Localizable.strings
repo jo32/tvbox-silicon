@@ -2693,3 +2693,7 @@
 "Looking for “%@” in Discover…" = "Looking for “%@” in Discover…";
 "Looked for “%@” in Discover" = "Looked for “%@” in Discover";
 "Couldn’t open “%@”." = "Couldn’t open “%@”.";
+"All Sources Paused" = "All Sources Paused";
+"All sources are paused after repeated failures, so nothing was searched." = "All sources are paused after repeated failures, so nothing was searched.";
+"Already sent as issue #%lld." = "Already sent as issue #%lld.";
+"Already sent as issue #%lld on GitHub." = "Already sent as issue #%lld on GitHub.";

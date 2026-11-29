@@ -1,8 +1,13 @@
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONObject;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 import tvbox.runtime.HttpDiagnostics;
+import tvbox.runtime.InProcessHost;
 import tvbox.runtime.PluginSession;
 
 /**
@@ -43,6 +48,7 @@ public final class RequestStopTest {
         check(waited >= 900 && waited < 2500, "Deadline of 1 s stopped after " + waited + " ms");
         var envelope = tvbox.runtime.NativeProbe.failure(thrown);
         check("source_timeout".equals(envelope.optString("errorCode")), "Stop was not reported as a timeout: " + envelope);
+        stalledInitialization();
 
         // A plain Exception with a Chinese message is the plugin telling the viewer why (#408), not a crash.
         var told = tvbox.runtime.NativeProbe.failure(new java.lang.reflect.InvocationTargetException(Thrower.plain("还没有配置115 Cookie，请先到配置中心登录")));
@@ -76,6 +82,68 @@ public final class RequestStopTest {
         ownDriveSignIn();
         quarkSignIn();
         System.out.println("RequestStopTest passed: abandoned sleeps stop, deadlines stop polling spiders, QR sign-ins hand back, Baidu/Aliyun codes reach the app, Wex lines sign in through the plugin");
+    }
+
+    private static void stalledInitialization() throws Exception {
+        var root = java.nio.file.Files.createTempDirectory("init-latch");
+        var archive = root.resolve("fixture.jar");
+        String spider = "com/github/catvod/crawler/Spider";
+        String fixture = "com/github/catvod/spider/LatchFixture";
+        String latch = "java/util/concurrent/CountDownLatch";
+        var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V19, Opcodes.ACC_PUBLIC, fixture, null, spider, null);
+        var constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, spider, "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        var init = writer.visitMethod(Opcodes.ACC_PUBLIC, "init", "(Landroid/content/Context;Ljava/lang/String;)V", null, null);
+        init.visitCode();
+        init.visitTypeInsn(Opcodes.NEW, latch);
+        init.visitInsn(Opcodes.DUP);
+        init.visitLdcInsn("blocked");
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitFieldInsn(Opcodes.GETFIELD, spider, "siteKey", "Ljava/lang/String;");
+        init.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals", "(Ljava/lang/Object;)Z", false);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, latch, "<init>", "(I)V", false);
+        init.visitMethodInsn(Opcodes.INVOKEVIRTUAL, latch, "await", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        var search = writer.visitMethod(Opcodes.ACC_PUBLIC, "searchContent", "(Ljava/lang/String;ZLjava/lang/String;)Ljava/lang/String;", null, null);
+        search.visitCode();
+        search.visitLdcInsn("{\"list\":[{\"vod_id\":\"available\"}]}");
+        search.visitInsn(Opcodes.ARETURN);
+        search.visitMaxs(0, 0);
+        search.visitEnd();
+        writer.visitEnd();
+        try (var zip = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry(fixture + ".class"));
+            zip.write(writer.toByteArray());
+            zip.closeEntry();
+        }
+
+        System.setProperty("tvbox.spiderInitTimeoutMillis", "500");
+        try {
+            var common = new JSONObject().put("runtime", "latch-test").put("runtimeCache", root.resolve("runtime").toString())
+                .put("jar", archive.toString()).put("conversionCache", root.resolve("converted").toString())
+                .put("api", "csp_LatchFixture").put("params", new JSONObject().put("wd", "fixture"));
+            var blocked = new JSONObject(common.toString()).put("key", "blocked").put("session", "blocked")
+                .put("cache", root.resolve("blocked").toString());
+            var healthy = new JSONObject(common.toString()).put("key", "healthy").put("session", "healthy")
+                .put("cache", root.resolve("healthy").toString());
+            var blockedAnswer = CompletableFuture.supplyAsync(() -> InProcessHost.request(blocked.toString()));
+            JSONObject answer = new JSONObject(blockedAnswer.get(4, TimeUnit.SECONDS));
+            check("source_timeout".equals(answer.optString("errorCode")), "Stalled init had the wrong outcome: " + answer);
+            var healthyAnswer = CompletableFuture.supplyAsync(() -> InProcessHost.request(healthy.toString()));
+            JSONObject response = new JSONObject(healthyAnswer.get(4, TimeUnit.SECONDS));
+            check(response.optString("result").contains("available"), "The next source in the same archive failed: " + response);
+            InProcessHost.closeAll();
+        } finally {
+            System.clearProperty("tvbox.spiderInitTimeoutMillis");
+        }
     }
 
     /** Baidu and Aliyun sign-ins stay in the plugin: their codes go to the app, and scanning gets time. */
