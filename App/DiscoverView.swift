@@ -120,7 +120,8 @@ struct DiscoverView: View {
             ZStack(alignment: .top) {
                 if heroShown {
                     DiscoverHeroBackground(state: heroState, items: featured, width: proxy.size.width, height: heroHeight,
-                                           active: onScreen && scenePhase == .active)
+                                           // The search's cover is see-through (#2610): the trailer stops under it.
+                                           active: onScreen && scenePhase == .active && !searchShown)
                 } else {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false)
                 }
