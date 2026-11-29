@@ -2693,3 +2693,5 @@
 "Looking for “%@” in Discover…" = "正在「探索」中查找「%@」…";
 "Looked for “%@” in Discover" = "在「探索」中查找了「%@」";
 "Couldn’t open “%@”." = "無法打開「%@」。";
+"All Sources Paused" = "來源已全部暫停";
+"All sources are paused after repeated failures, so nothing was searched." = "所有來源多次失敗後已暫停，所以這次沒有搜尋。";
