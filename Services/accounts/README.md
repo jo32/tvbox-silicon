@@ -28,7 +28,8 @@ It does five things:
   `no-points`, claims inside HTML comments, and claims that fit more than one account. The admin can hand a pull
   request to someone, take it out, or add and take away points (below). Days start at midnight UTC+8. The total is
   counted again from these rows each time, never kept as a running number.
-- **Pro.** Pro comes from redeem codes made by the admin pages. People redeem them in the app (Settings › Account) or
+- **Pro.** Pro comes from redeem codes made by the admin pages, or bought in the Telegram bot with Telegram Stars
+  (`/buy`, a lifetime code per payment; see "Selling Pro" below). People redeem them in the app (Settings › Account) or
   with the Telegram bot (`/redeem CODE`). Pro also comes from rewards, or from the admin by hand. The app keeps an
   Ed25519-signed entitlement, so Pro also works offline. TestFlight, direct Mac downloads, and sideloaded builds
   show Pro status and support in-app code redemption.
@@ -72,6 +73,42 @@ regenerated profiles. After that:
 Until then the app only offers Telegram. Sideloaded builds are re-signed with someone else's profile, so they always
 offer Telegram only.
 
+## TestFlight invitations (/tf, /pro)
+
+Yingxia's own TestFlight is full, so two copies of the app take new testers by email invitation (src/tf.ts):
+
+- **Yingxia Beta** (app 6838344462): `TF_DAILY` places (100) open every day at `TF_OPEN_HOUR` (20:00, UTC+8). Unused
+  places don't carry over. `GET /v1/tf/slots` (public, CORS `*`) answers `{day, total, used, left, opens}` for the
+  website; the bot announces them in the group.
+- **Yingxia Pro** (app 6838347717), with `/pro`: anyone with Pro, no daily limit. One address per Pro account at a
+  time; it can be changed `TF_PRO_CHANGE_DAYS` (90) after it was invited, and the old address then leaves Yingxia Pro
+  (only that app). `TF_PRO_GRACE_DAYS` (3) after Pro ends, or once the account is deleted, the 15-minute cron removes
+  the address from Yingxia Pro. Redeeming a code in the bot points to `/pro`. Yingxia Pro is never cleaned up for
+  not using it.
+- **Yingxia** (the original, full at 10,000): nothing removes its testers any more.
+
+In a private chat with the bot, `/tf name@icloud.com` (or `/pro ...`) emails a 6-digit code (30 minutes, 5 tries);
+`/tf 123456` (or `/pro 123456`) confirms it, takes a place (Beta) and has App Store Connect add the address to the app's
+external group, which makes Apple send the invitation. Only `TF_DOMAINS` are taken (Apple account addresses, Gmail, and yahoo.com plus its country domains via `yahoo.com*`). Beta: one invitation per mailbox
+(+tags, Gmail dots and me.com/mac.com folded together) and per Telegram account, and a Telegram account uses one address only:
+the first one it asks a code for (table `tf_telegram`); it can get new codes for that one, never for another. A code needs a minute
+after the last one, at most 5 a day per person and per mailbox, 1,000 a day in all.
+
+The daily cleanup on the M5 (`build/tfprune/tfdaily.py`) removes Yingxia Beta testers who haven't used it for 7 days and
+reports them (`POST /v1/admin/tf/removed`, Beta rows only); they may ask again after `TF_AGAIN_DAYS` (7). Admin routes, with the admin token:
+
+- `GET /v1/admin/tf/invites?app=beta|pro`: invited testers (`tester` is the App Store Connect betaTester ID).
+- `POST /v1/admin/tf/removed` `{testers: [id, ...]}`: the cleanup removed them.
+- `GET /v1/admin/tf/pro-accounts`: Pro accounts and their last active day.
+
+Setup:
+
+1. Cloudflare dashboard › Compute › Email Service › Email Sending › Onboard Domain: `getmegaportal.com` (the codes
+   come from `TF_FROM`, yingxia@getmegaportal.com). Email Sending needs the Workers Paid plan.
+2. An App Store Connect API key with the App Manager role (on the M5: key 8FL38XXYFU):
+   `$W secret put ASC_KEY_ID` and `$W secret put ASC_PRIVATE_KEY < ~/.appstoreconnect/private_keys/AuthKey_<id>.p8`.
+3. `$W d1 execute yingxia-accounts --remote --file schema.sql` (adds `tf_slots` and `tf_invites`), then deploy.
+
 ## Admin API
 
 Every call sends `Authorization: Bearer <ADMIN_TOKEN>`. Browsers may call it from the origins in `ADMIN_ORIGINS`
@@ -92,6 +129,7 @@ Every call sends `Authorization: Bearer <ADMIN_TOKEN>`. Browsers may call it fro
 | `POST /v1/admin/users/<id>/points` | `{points: n, note}`; negative takes away | the person, as above, with `points` and `adjustments` |
 | `GET /v1/admin/pull-requests` | `?unmatched=1` (nobody's yet), `&limit&offset` | `{pullRequests: [{number, author, title, merged, claim, user, name, how, excluded}]}` |
 | `POST /v1/admin/pull-requests/<n>` | `{user: "u_…"}` (also remembers its author), `{user: null}`, `{excluded: true}`, or `{auto: true}` to match by its description again | the pull request |
+| `GET /v1/admin/purchases` | `?limit=50&offset=0` | `{purchases: [{charge, telegram, product, stars, codeId, hint, used, created, refunded}], sold, stars}` (sold and stars leave out refunds) |
 | `GET /v1/admin/stats` | | `{users, pro, newThisWeek, codes, redeemed, feedback, adopted, pullRequests, pullRequestsUnmatched, activeToday}` |
 
 Codes are case-insensitive and ignore spaces and dashes. O reads as 0, and I and L read as 1. Generated codes look
@@ -122,3 +160,28 @@ Every one of these needs `Authorization: Bearer <session token>`, except startin
 
 `test/run.sh` runs the Worker on `wrangler dev` against a throwaway local D1, with stand-ins for Apple, Telegram and
 GitHub, and checks about 60 cases end to end.
+
+## Selling Pro (Telegram Stars)
+
+The bot (jo32/yx-tg, `src/store.ts`) sells lifetime Pro for Telegram Stars: `/buy` sends an invoice for its
+`PRO_STARS`, Telegram takes the payment, and the bot passes it to `POST /v1/telegram/purchase` (behind
+`TELEGRAM_WEBHOOK_SECRET`). `src/store.ts` here makes one lifetime code per payment (batch `telegram-stars`), even if the
+same payment comes twice, and keeps it in `purchases` with the code itself so `/paysupport` (`POST
+/v1/telegram/paysupport`) can show it again. `STORE_SUPPORT` (e.g. `@name`) is who `/paysupport` tells buyers to write
+to. A refund is the bot's `POST /refund {charge}`: it gives the Stars back, then `POST /v1/telegram/refund` marks the
+purchase refunded and revokes the code. Pro already redeemed from that code stays; the answer's `redeemedBy` lists
+those accounts, and `POST /v1/admin/users/<id>/pro {until: 0}` ends it.
+
+### ifdian (爱发电)
+
+Pro is also sold on ifdian. The buyer sends `/afdian <order number>` (or just the number) to the bot in a private
+chat, and the bot passes it to `POST /v1/telegram/afdian {from, order}`. `src/afdian.ts` asks ifdian's API about the
+order (`query-order`, signed with `AFDIAN_USER_ID` and the `AFDIAN_TOKEN` secret, from https://afdian.com/dashboard/dev)
+and, when it is paid (`status` 2) and its `plan_id` is in `AFDIAN_PLANS`, makes one lifetime code per item bought
+(batch `afdian`). They are kept in `purchases` as product `afdian-lifetime`, charge `afdian:<order>` (more codes:
+`afdian:<order>:2`, ...), so each order is claimed once, by one Telegram account; asking again shows the same codes.
+ifdian's webhook isn't used (it isn't signed). Without `AFDIAN_TOKEN`, `/afdian` says it isn't open yet.
+
+```sh
+wrangler secret put AFDIAN_TOKEN < ~/.config/yingxia/afdian-token
+```
