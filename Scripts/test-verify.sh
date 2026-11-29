@@ -71,9 +71,12 @@ run_case() {
     grep -q '^swift$' "$TEST_STATE/events"
     [[ "$(tail -1 "$TEST_STATE/events")" == test-java-host ]]
   else
-    ! grep -q '^swift$' "$TEST_STATE/events"
-    ! grep -q '^test-apple-runtime-bridge$' "$TEST_STATE/events"
-    if [[ -n "$resolve" ]]; then ! grep -q '^build ' "$TEST_STATE/events"; fi
+    if grep -Eq '^(swift|test-apple-runtime-bridge|check-java-host|test-java-host)$' "$TEST_STATE/events"; then
+      echo "$name: downstream checks ran after a failure"; exit 1
+    fi
+    if [[ -n "$resolve" ]] && grep -q '^build ' "$TEST_STATE/events"; then
+      echo "$name: builds ran after package resolution failed"; exit 1
+    fi
   fi
   echo "$name passed"
 }
