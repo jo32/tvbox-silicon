@@ -2,8 +2,7 @@ import SwiftUI
 import TVCore
 
 /// Following series from Discover (追剧, #1186): a Follow button on a series' page, its season's air calendar, and
-/// the Following Calendar shelf and page listing when the followed series' next episodes air. Only TMDB's air dates,
-/// through the Worker: no sources, no Douban.
+/// the Following Calendar shelf and page listing when the followed series' next episodes air.
 enum DiscoverFollowing {
     static var today: String { AirSchedule.day(Date()) }
 
@@ -70,6 +69,38 @@ struct DiscoverFollowButton: View {
     }
 }
 
+/// The page's Favorite Movie button (#2782), the same capsule as Follow Show: a movie is favorited as the TMDB title
+/// itself, without looking for a source to play it from.
+struct DiscoverFavoriteButton: View {
+    @EnvironmentObject private var store: Store
+    let item: TMDBCatalog.Item
+    var body: some View {
+        let favorited = store.followedTitles.contains(item.id)
+        Button { DiscoverFollowing.toggleFavorite(item, in: store) } label: {
+            let label = HStack(spacing: 5) {
+                Image(systemName: favorited ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
+                Text(L10n.text(favorited ? "Favorited" : "Favorite")).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            }
+            .fixedSize()
+            .padding(.horizontal, 16)
+            .frame(height: 54)
+            if favorited {
+                label.foregroundStyle(.black).background(Capsule().fill(.white))
+            } else {
+                label.glassSurface(.regular, in: Capsule())
+            }
+        }
+        .buttonStyle(.plain)
+        // macOS 13 沒有 sensoryFeedback；iOS / tvOS 保留原本的觸覺回饋。
+        #if !os(macOS)
+        .sensoryFeedback(.selection, trigger: favorited)
+        #endif
+        .help(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
+        .accessibilityLabel(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
+        .accessibilityIdentifier("discover.detail.favorite")
+    }
+}
+
 /// "Air Calendar · 11-16 · Episode 7-8 / 30" over a series' episodes while its latest season airs.
 struct DiscoverAirCalendarRow: View {
     let schedule: AirSchedule
@@ -101,6 +132,15 @@ extension DiscoverFollowing {
         let following = !store.followedShows.contains(item.id)
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
         DiscoverToast.shared.show(following: following)
+    }
+
+    /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
+    @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
+        withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
+    }
+
+    @MainActor static func unfavorite(_ id: Int, in store: Store) {
+        withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
     }
 
     @MainActor static func unfollow(_ id: Int, in store: Store) {
@@ -330,16 +370,10 @@ struct DiscoverAirCalendarCard: View {
                     Text(show.overview).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
                 }
                 Spacer(minLength: 4)
-                HStack(spacing: 6) {
-                    if let rating = show.rating, rating > 0 {
-                        Text("TMDB").font(.system(size: 11, weight: .heavy)).foregroundStyle(.cyan)
-                        Text(String(format: "%.1f", rating)).font(.system(size: 13, weight: .semibold, design: .rounded))
-                        Text("·").foregroundStyle(.white.opacity(0.35))
-                    }
-                    Text(L10n.text("%@ of %@ aired", String(schedule.aired(today: today)), String(schedule.total)))
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6))
-                }
-                .monospacedDigit().lineLimit(1)
+                CatalogRatings(item: show).font(.system(size: 13, design: .rounded))
+                Text(L10n.text("%@ of %@ aired", String(schedule.aired(today: today)), String(schedule.total)))
+                    .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+                    .monospacedDigit().lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 135, alignment: .topLeading)
         }
@@ -655,6 +689,59 @@ struct DiscoverFollowingTile: View {
                 #endif
                 .foregroundStyle(Brand.onAccent).background(Brand.accent, in: Capsule())
         }
+    }
+}
+
+/// A favorited movie as Discover draws its titles: the cover, the name and the year (#2782).
+struct DiscoverFavoriteTile: View {
+    let title: FollowedTitle
+    var width: CGFloat = DiscoverLayout.posterWidth
+    var body: some View {
+        #if os(tvOS)
+        VStack(spacing: 5) {
+            PosterImage(url: title.poster).frame(width: width, height: width * 1.5)
+            VStack(spacing: 0) {
+                Text(title.name).font(.system(size: DiscoverLayout.caption))
+                Text(title.year.map(String.init) ?? " ").font(.system(size: DiscoverLayout.secondary, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+            }.lineLimit(1).cardCaption()
+        }.frame(width: width)
+        #else
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
+                .overlay { PosterImage(url: title.poster) }
+                .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                Text(title.year.map(String.init) ?? " ").lineLimit(1)
+                    .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(.primary.opacity(0.56))
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+        }
+        .accessibilityElement(children: .combine)
+        #endif
+    }
+}
+
+/// Opens a favorited movie's Discover page; its menu unfavorites it.
+struct DiscoverFavoriteLink<Label: View>: View {
+    @EnvironmentObject private var store: Store
+    let title: FollowedTitle
+    @ViewBuilder let label: Label
+    var body: some View {
+        RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { label }
+        #if os(tvOS)
+        .cardButton()
+        #else
+        .tmdbCardButton()
+        #endif
+        .contextMenu {
+            Button(role: .destructive) { DiscoverFollowing.unfavorite(title.id, in: store) } label: {
+                SwiftUI.Label(L10n.text("Remove from Favorites"), systemImage: "star.slash")
+            }
+        }
+        .accessibilityIdentifier("discover.favorites.\(title.id)")
     }
 }
 

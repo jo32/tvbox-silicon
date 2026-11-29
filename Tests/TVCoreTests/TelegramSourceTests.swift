@@ -14,6 +14,32 @@ import Testing
     #expect(TelegramSource.channel(URL(string: "https://example.com/RMDJ33")!) == nil)
 }
 
+@Test func telegramHostAddressesAreRecognized() {
+    #expect(TelegramSource.isTelegramHost(URL(string: "https://t.me/RMDJ33")!))
+    #expect(TelegramSource.isTelegramHost(URL(string: "https://telegram.me/RMDJ33")!))
+    #expect(TelegramSource.isTelegramHost(URL(string: "https://t.me/+AbCdEfGh")!))
+    #expect(!TelegramSource.isTelegramHost(URL(string: "https://example.com/RMDJ33")!))
+}
+
+// A channel whose preview exposes no posts at all (its page is only its header, and its
+// posts' embed pages answer "open Telegram to view this post") reads as an explanation,
+// not as an empty list; later pages coming back empty only end the list.
+@Test func telegramEmptyPreviewSaysSoInsteadOfListingNothing() throws {
+    let posts = TelegramSource.posts(in: telegramPreview, channel: "RMDJ33")
+    let first = try TelegramSource.homeResponse(posts, page: 1)
+    #expect(first["list"]?.array?.count == 2)
+    #expect(first["pagecount"]?.int == 1000)
+    let later = try TelegramSource.homeResponse([], page: 2)
+    #expect(later["list"]?.array?.isEmpty == true)
+    #expect(later["pagecount"]?.int == 2)
+    do {
+        _ = try TelegramSource.homeResponse([], page: 1)
+        Issue.record("an empty first page should explain itself")
+    } catch {
+        #expect(error.localizedDescription.contains("Only public channels"))
+    }
+}
+
 @Test func telegramChannelImportsAsOneBuiltInSource() {
     let subscription = TelegramSource.subscription("RMDJ33", origin: URL(string: "https://t.me/RMDJ33")!)
     #expect(subscription.sites.count == 1)
@@ -69,6 +95,11 @@ import Testing
     #expect(TelegramSource.video(in: embed) == "https://cdn.example.com/ep1.mp4")
     #expect(TelegramSource.embedAddress("https://t.me/RMDJ33/1175?comment=38825") == "https://t.me/RMDJ33/1175?comment=38825&embed=1")
     #expect(TelegramSource.embedAddress("https://bit.ly/example") == "https://bit.ly/example")
+}
+
+@Test func telegramPreviewPageLoadsOlderPostsBeforeAnId() {
+    #expect(TelegramSource.previewURL(channel: "RMDJ33", before: nil).absoluteString == "https://t.me/s/RMDJ33")
+    #expect(TelegramSource.previewURL(channel: "RMDJ33", before: 1175).absoluteString == "https://t.me/s/RMDJ33?before=1175")
 }
 
 private let telegramPreview = """

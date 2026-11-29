@@ -19,7 +19,7 @@ import TVCore
     @Published private(set) var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
     /// The followed series' schedules (the Following Calendar shelf), by TMDB id: the kept copies at once, then fresh ones.
     @Published private(set) var following: [Int: AirSchedule] = [:]
-    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .warner, .universal, .paramount, .sony]
+    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .warner, .universal, .paramount, .sony]
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { pages[feed]?.items ?? [] }
 
     func load(refresh: Bool = false) async {
@@ -218,18 +218,22 @@ struct DiscoverView: View {
         #endif
         #if os(tvOS)
         .overlay(alignment: .topTrailing) {
-            Button { searchShown = true } label: {
-                Image(systemName: "text.magnifyingglass").font(.system(size: 28))
-                    .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
-            }.tileButton()
-                .focused($tvFocus, equals: .search)
-                .onMoveCommand { direction in
-                    if direction == .down, heroShown, !featured.isEmpty {
-                        tvFocus = .page(featured.firstIndex { $0.key == heroState.id } ?? 0)
+            HStack(spacing: 24) {
+                // The assistant, once turned on in Settings (App/Agent).
+                AssistantTVButton()
+                Button { searchShown = true } label: {
+                    Image(systemName: "text.magnifyingglass").font(.system(size: 28))
+                        .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
+                }.tileButton()
+                    .focused($tvFocus, equals: .search)
+                    .onMoveCommand { direction in
+                        if direction == .down, heroShown, !featured.isEmpty {
+                            tvFocus = .page(featured.firstIndex { $0.key == heroState.id } ?? 0)
+                        }
                     }
-                }
-                .accessibilityLabel(L10n.text("Search Catalog"))
-                .accessibilityIdentifier("discover.home.search")
+                    .accessibilityLabel(L10n.text("Search Catalog"))
+                    .accessibilityIdentifier("discover.home.search")
+            }
                 .padding(.trailing, 50)
                 .frame(maxWidth: .infinity, alignment: .trailing).focusSection()
                 .padding(.top, 50)
@@ -251,7 +255,7 @@ struct DiscoverView: View {
         .ignoresSafeArea(edges: heroShown ? .top : [])
         #endif
         #if os(macOS)
-        .heroUnderToolbar(heroShown && !pastHero)
+        .heroUnderToolbar(heroShown && !pastHero, scheme: heroState.paint?.isDark == false ? .light : .dark)
         #endif
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
@@ -304,6 +308,7 @@ struct DiscoverView: View {
             }
         case .douban: doubanShelves
         case .following: following
+        case .favorites: favorites
         case .airingAnime: airing(.anime)
         case .airingSeries: airing(.tv)
         case .nowPlaying: shelf(.nowPlaying)
@@ -384,16 +389,48 @@ struct DiscoverView: View {
         }
     }
 
+    /// The movies favorited from Discover (#2782), newest first, as the shelf above opens their pages. Only once the
+    /// viewer favorites something.
+    @ViewBuilder private var favorites: some View {
+        let titles = store.followedTitles.titles
+        if !titles.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeading(DiscoverSection.favorites.title)
+                #if os(tvOS)
+                DiscoverTVRow {
+                    ForEach(titles) { title in
+                        DiscoverFavoriteLink(title: title) {
+                            DiscoverFavoriteTile(title: title, width: DiscoverLayout.posterWidth)
+                        }
+                    }
+                }
+                #else
+                DiscoverRail(arrowCenter: 87) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(titles) { title in
+                            DiscoverFavoriteLink(title: title) {
+                                DiscoverFavoriteTile(title: title, width: DiscoverLayout.posterWidth)
+                            }
+                        }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
+        }
+    }
+
     /// Today's anime or series from the one before the next to air, as a shelf; its heading opens the week.
     @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind) -> some View {
-        if let today = model.calendar[kind]?.today(), !today.items.isEmpty {
+        if let week = model.calendar[kind], let today = week.today(), !today.items.isEmpty {
             let next = DiscoverAiring.next(today.items)
+            let tmdbScores = week.source == "tmdb"
             VStack(alignment: .leading, spacing: 0) {
                 #if os(tvOS)
                 // The native row, as the TMDB shelves: Left from the first title brings out See All (the week page).
                 sectionHeading(kind.shelfTitle)
                 let items = DiscoverAiring.fromNow(today.items)
-                DiscoverTVNativeShelf(entries: items.map { DiscoverAiring.entry($0, next: $0.id == next) }, identifier: "calendar.\(kind.rawValue)") { index in
+                DiscoverTVNativeShelf(entries: items.map { DiscoverAiring.entry($0, next: $0.id == next, tmdbScores: tmdbScores) },
+                                      identifier: "calendar.\(kind.rawValue)") { index in
                     if let index {
                         let item = items[index]
                         openRoute?(Route { AnyView(DiscoverAiring.destination(item)) })
@@ -409,7 +446,8 @@ struct DiscoverView: View {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(DiscoverAiring.fromNow(today.items)) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next).frame(width: DiscoverLayout.posterWidth)
+                                DiscoverAiringTile(item: item, next: item.id == next, tmdbScores: tmdbScores)
+                                    .frame(width: DiscoverLayout.posterWidth)
                             }
                             .accessibilityIdentifier("discover.calendar.\(item.id)")
                         }
@@ -675,7 +713,7 @@ struct DiscoverView: View {
     }
 
     @ViewBuilder private func collections(width: CGFloat) -> some View {
-        let feeds: [TMDBCatalog.Feed] = [.variety, .chinese]
+        let feeds: [TMDBCatalog.Feed] = [.variety, .chinese, .television]
         if feeds.contains(where: { !model.items($0).isEmpty }) {
             #if os(tvOS)
             ScrollView(.horizontal) {
@@ -1101,12 +1139,7 @@ private struct DiscoverHero: View {
                 Text("「\(item.name)」" + item.overview)
                     .font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)
                     .frame(height: 34, alignment: .top).padding(.top, 5)
-                HStack(spacing: 4) {
-                    if let rating = item.rating {
-                        TMDBBadge()
-                        Text(rating, format: .number.precision(.fractionLength(1))).font(.system(size: 11))
-                    }
-                }.frame(height: 14).padding(.top, 5)
+                CatalogRatings(item: item).font(.system(size: 11)).frame(height: 14).padding(.top, 5)
             }
             .padding(.horizontal, 30).padding(.bottom, 42)
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -1132,11 +1165,13 @@ struct DiscoverTile: View {
                 HStack(spacing: 5) {
                     if let year = item.year { Text(String(year)) }
                     if landscape, !item.genreNames.isEmpty { Text(item.genreNames).lineLimit(1) }
-                    if showsRating, let rating = item.rating {
-                        Text("★ " + rating.formatted(.number.precision(.fractionLength(1))))
-                    }
                 }.font(.system(size: DiscoverLayout.secondary, design: .rounded)).foregroundStyle(.primary.opacity(0.56))
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+                if showsRating {
+                    CatalogRatings(item: item, stacked: !landscape).font(.system(size: DiscoverLayout.secondary, design: .rounded))
+                        .frame(minHeight: 26)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: DiscoverLayout.captionHeight + (showsRating ? 13 : 0), alignment: .topLeading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -1328,14 +1363,15 @@ struct DiscoverTVGrid<Chips: View, Footer: View>: View {
     }
 
     private func tile(_ item: TMDBCatalog.Item) -> some View {
-        let caption = [item.date ?? item.year.map(String.init),
-                       showsRating ? item.rating.map { "★ " + $0.formatted(.number.precision(.fractionLength(1))) } : nil]
-            .compactMap { $0 }.joined(separator: " · ")
+        let caption = item.date ?? item.year.map(String.init) ?? " "
         return VStack(spacing: 5) {
             PosterImage(url: item.poster).frame(width: 224, height: 336)
             VStack(spacing: 0) {
                 Text(item.name).font(.system(size: 29))
-                Text(caption.isEmpty ? " " : caption).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                Text(caption).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                if showsRating {
+                    CatalogRatings(item: item).font(.system(size: 19)).frame(minHeight: 23)
+                }
             }.lineLimit(1).cardCaption()
         }.frame(width: 224)
     }
@@ -1619,7 +1655,12 @@ private extension TMDBCatalog.Feed {
         }
     }
     var collectionTitle: String {
-        self == .variety ? L10n.text("Popular Variety Shows") : L10n.text("Popular Chinese Dramas")
+        switch self {
+        case .variety: L10n.text("Popular Variety Shows")
+        case .chinese: L10n.text("Popular Chinese Dramas")
+        case .television: L10n.text("Popular TV Shows")
+        default: title
+        }
     }
 }
 
@@ -1628,12 +1669,13 @@ private extension TMDBCatalog.Feed {
 #endif
 
 private enum DiscoverSection: String, CaseIterable, Identifiable {
-    case hero, following, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
+    case hero, following, favorites, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     var title: String {
         switch self {
         case .hero: L10n.text("Featured Titles")
         case .following: L10n.text("Following Calendar")
+        case .favorites: L10n.text("Favorite Movies")
         case .airingAnime: TMDBCalendar.Kind.anime.shelfTitle
         case .airingSeries: TMDBCalendar.Kind.tv.shelfTitle
         case .douban: L10n.text("Douban Hot Lists")
@@ -1840,7 +1882,8 @@ private struct DoubanTitleView: View {
     @State private var looked = false
     var body: some View {
         Group {
-            if let match { DiscoverDetailView(item: match) }
+            // Douban's name goes with it: a source lists the title by the name it was released under (#2744).
+            if let match { DiscoverDetailView(item: match, doubanItem: item) }
             else if looked { card }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }

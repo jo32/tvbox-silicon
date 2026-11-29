@@ -33,6 +33,8 @@ final class RemuxSession: @unchecked Sendable {
     static let ahead: Int64 = 60_000_000
     let id = UUID().uuidString.lowercased()
     let source: RemuxSource
+    /// What the plan is made for; nil for this device (`device()`). Tests name one: a Mac's display decides HDR.
+    private let device: RemuxPlan.Device?
     private(set) var plan: RemuxPlan!
     private(set) var master = ""
     /// The master playlist's picture attributes (`RemuxPlan.variantSummary`), for a failure report.
@@ -92,11 +94,17 @@ final class RemuxSession: @unchecked Sendable {
     private let budget: Int
     /// Segments given up part-way for another one AVPlayer asked for.
     private(set) var abandoned = 0
+    /// Whether a segment couldn't be made because its Dolby Vision 5 picture couldn't be reshaped to SDR.
+    var dolbyVisionFailed: Bool { condition.withLock { reshapeFailed } }
+    private var reshapeFailed = false
+    /// Reads of the source that failed in a row; only the FFmpeg thread reads.
+    private var readFailures = FailureStreak(threshold: 3, base: 1, ceiling: 8)
 
     private struct Key: Hashable { var track: Int, segment: Int }
 
-    init(source: RemuxSource) {
+    init(source: RemuxSource, device: RemuxPlan.Device? = nil) {
         self.source = source
+        self.device = device
         budget = Int(min(max(ProcessInfo.processInfo.physicalMemory / 24, 96 << 20), 384 << 20))
     }
 
@@ -327,7 +335,7 @@ final class RemuxSession: @unchecked Sendable {
                 _ = tvm_keyframes(input, video, &keyframes, count)
             }
         }
-        let device = Self.device()
+        let device = device ?? Self.device()
         guard let plan = RemuxPlan.make(streams: streams, keyframes: keyframes, start: tvm_start_time(input), duration: tvm_duration(input),
                                         size: source.length, device: device) else {
             throw TVError.unsupported(L10n.text("This media cannot be played. Try another channel or source."))
@@ -352,7 +360,8 @@ final class RemuxSession: @unchecked Sendable {
             guard let decoder = tvm_bitmap_open(input, Int32(plan.tracks[track].stream.index)) else { continue }
             bitmapDecoders[track] = decoder
             let position = plan.tracks.indices.filter { plan.tracks[$0].kind == .subtitle }.firstIndex(of: track) ?? 0
-            let bitmap = BitmapSubtitleTrack(name: names[track] ?? "", position: position, videoSize: videoSize)
+            let bitmap = BitmapSubtitleTrack(name: names[track] ?? "", position: position, videoSize: videoSize,
+                                             isPGS: plan.tracks[track].stream.codec == "hdmv_pgs_subtitle")
             condition.withLock { bitmaps[track] = bitmap }
         }
         if !bitmapTracks.isEmpty {
@@ -460,6 +469,7 @@ final class RemuxSession: @unchecked Sendable {
         condition.lock()
         let gaveWay = abandon || closed
         if status < 0, abandon, !closed { abandoned += 1 }
+        if status == TVM_ERROR_DOLBY_VISION { reshapeFailed = true }
         producing = nil
         for (track, segment) in writing {
             let key = Key(track: track, segment: index)
@@ -541,11 +551,18 @@ final class RemuxSession: @unchecked Sendable {
             if interrupted { task.cancel(); return -1 }
         }
         guard let data = result.data, !data.isEmpty else {
-            if let error = result.error, !interrupted, !(error is CancellationError) {
-                Diagnostics.shared.failure("remux", "read offset=\(offset)", error)
+            if let error = result.error, !interrupted, !TransientRetry.isCancellation(error) {
+                // Reported once per run of failures, not once per read: AVPlayer asks for a failed segment again at
+                // once, and each try read the same dead link again (41 installs, 3,928 reports of one -1004 in a week).
+                // After a few in a row the next read waits, so a link that stays dead costs seconds, not a storm.
+                let (report, wait) = readFailures.fail()
+                if report { Diagnostics.shared.failure("remux", "read offset=\(offset) run=\(readFailures.count)", error) }
+                let until = Date().addingTimeInterval(wait)
+                while Date() < until, !interrupted { Thread.sleep(forTimeInterval: 0.1) }
             }
             return result.error == nil ? 0 : -1
         }
+        if let run = readFailures.succeed() { Diagnostics.shared.record(.info, "remux", "reads again after \(run) failed") }
         let count = min(size, data.count)
         data.copyBytes(to: buffer, count: count)
         return Int32(count)
@@ -599,6 +616,7 @@ final class RemuxSession: @unchecked Sendable {
                                       av1: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1),
                                       hevcEncoder: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
                                       hdr: AVPlayer.eligibleForHDRPlayback && !Remux.refusesHDR && !Remux.screenCaptured)
+        device.dolbyVision = device.hdr && !Remux.refusesDolbyVision
         device.bitmapSubtitles = tvm_bitmap_available("hdmv_pgs_subtitle") != 0
         #if !os(macOS)
         device.deinterlace = true

@@ -98,12 +98,17 @@ struct NovelChapterList: View {
     let current: Int?
     var colors: NovelListColors = .standard
     let open: (Int) -> Void
+    /// Saves the chapters in `indexes` for offline reading (#1816); nil where the app does not offer it.
+    var download: ((_ indexes: [Int]) async -> Void)? = nil
 
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
     @State private var newestFirst = false
     @State private var scrolled = false
+    @State private var downloading = false
+    /// How many of the book's chapters are saved for reading offline.
+    @State private var savedCount = 0
     /// Where the list is and whether it moves, for the fast-scroll handle (#1199). Only the handle reads it: kept as
     /// state of this view, every frame of a scroll ran this body again, and with thousands of chapters dragging the
     /// handle stuttered (#1989).
@@ -137,11 +142,16 @@ struct NovelChapterList: View {
     }
 
     var body: some View {
-        #if os(tvOS)
-        tvBody
-        #else
-        listBody
-        #endif
+        Group {
+            #if os(tvOS)
+            tvBody
+            #else
+            listBody
+            #endif
+        }
+        .task(id: chapters.count) {
+            if download != nil { savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters) }
+        }
     }
 
     #if os(tvOS)
@@ -236,53 +246,92 @@ struct NovelChapterList: View {
 
     private var listBody: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if query.isEmpty { header(proxy) }
-                    let shown = shown
-                    if shown.isEmpty, !query.isEmpty {
-                        VStack(spacing: 6) { Image(systemName: "magnifyingglass"); Text(query).font(.footnote) }.foregroundStyle(.secondary).padding(.top, 40)
-                    }
-                    ForEach(shown) { section in
-                        if let title = section.title { volume(title) }
-                        ForEach(section.rows) { row in
-                            Button { open(row.index) } label: { label(row) }
-                                .novelChapterButton()
-                                .id(row.index)
-                        }
-                    }
-                }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, 30)
-                .frame(maxWidth: 820).frame(maxWidth: .infinity)
-                #if os(iOS)
-                .modifier(NovelContentFrameProbe())
-                #endif
+            #if os(macOS)
+            // Inline search instead of .searchable: in the reader's sheet on macOS 15, .searchable inside a
+            // NavigationStack sheet triggered an AppKit constraint-update loop (#2138, #2331).
+            VStack(spacing: 0) {
+                macSearchBar
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.top, 4).padding(.bottom, 8)
+                chapterScroll(proxy)
             }
-            .catalogSearchable(text: $query, prompt: L10n.text("Search Chapters"))
-            #if os(iOS)
-            .modifier(NovelScrollTracking(scroll: scroll))
-            // The handle is the list's scroll bar: with the system's as well there were two (#1927).
-            .scrollIndicators(count >= NovelChapterScrubber.minimumRows ? .hidden : .automatic)
-            .overlay(alignment: .trailing) {
-                if count >= NovelChapterScrubber.minimumRows {
-                    NovelChapterScrubber(rows: shown.flatMap(\.rows), scroll: scroll, colors: colors) { index in
-                        proxy.scrollTo(index, anchor: .top)
-                    }
-                }
-            }
+            #else
+            chapterScroll(proxy)
             #endif
-            .task(id: chapters.count) {
-                sections = NovelChapterNumbers.sections(chapters)
-                longestNumber = NovelChapterNumbers.longestNumber(sections)
-                guard !scrolled, let current else { return }
-                scrolled = true
-                await Task.yield()
-                proxy.scrollTo(current, anchor: .center)
-            }
         }
         .foregroundStyle(colors.text)
     }
+
+    private func chapterScroll(_ proxy: ScrollViewProxy) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if query.isEmpty { header(proxy) }
+                let shown = shown
+                if shown.isEmpty, !query.isEmpty {
+                    compatSearchUnavailable(text: query).padding(.top, 40)
+                }
+                ForEach(shown) { section in
+                    if let title = section.title { volume(title) }
+                    ForEach(section.rows) { row in
+                        Button { open(row.index) } label: { label(row) }
+                            .novelChapterButton()
+                            .id(row.index)
+                    }
+                }
+            }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.bottom, 30)
+            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+            #if os(iOS)
+            .modifier(NovelContentFrameProbe())
+            #endif
+        }
+        #if !os(macOS)
+        .catalogSearchable(text: $query, prompt: L10n.text("Search Chapters"))
+        #endif
+        #if os(iOS)
+        .modifier(NovelScrollTracking(scroll: scroll))
+        // The handle is the list's scroll bar: with the system's as well there were two (#1927).
+        .scrollIndicators(count >= NovelChapterScrubber.minimumRows ? .hidden : .automatic)
+        .overlay(alignment: .trailing) {
+            if count >= NovelChapterScrubber.minimumRows {
+                NovelChapterScrubber(rows: shown.flatMap(\.rows), scroll: scroll, colors: colors) { index in
+                    proxy.scrollTo(index, anchor: .top)
+                }
+            }
+        }
+        #endif
+        .task(id: chapters.count) {
+            sections = NovelChapterNumbers.sections(chapters)
+            longestNumber = NovelChapterNumbers.longestNumber(sections)
+            guard !scrolled, let current else { return }
+            scrolled = true
+            await Task.yield()
+            proxy.scrollTo(current, anchor: .center)
+        }
+    }
+
+    #if os(macOS)
+    private var macSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline)
+                .foregroundStyle(colors.text.opacity(0.5))
+            TextField(L10n.text("Search Chapters"), text: $query)
+                .textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(colors.text.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Clear"))
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(colors.text.opacity(0.07), in: Capsule())
+    }
+    #endif
 
     // MARK: Parts
 
@@ -307,6 +356,14 @@ struct NovelChapterList: View {
                     withAnimation(.smooth) { newestFirst.toggle() }
                 }
                 .accessibilityHint(L10n.text("Reverse Order"))
+                if let download {
+                    pill(downloading ? L10n.text("Downloading…") : savedCount > 0 ? L10n.text("Offline: %lld", savedCount) : L10n.text("Download Offline"),
+                         symbol: savedCount > 0 && !downloading ? "checkmark.icloud" : "arrow.down.icloud") {
+                        downloadChapters(download)
+                    }
+                    .disabled(downloading)
+                    .accessibilityHint(L10n.text("Save Chapters for Offline Reading"))
+                }
                 Spacer(minLength: 0)
                 if let current, chapters.indices.contains(current) {
                     pill(L10n.text("Current Chapter"), symbol: "book") {
@@ -326,6 +383,21 @@ struct NovelChapterList: View {
         #else
         CGSize(width: 60, height: 80)
         #endif
+    }
+
+    /// Saves the next 50 chapters from the one being read for offline reading (#1816), the already-saved ones skipped,
+    /// then counts again what is saved.
+    private func downloadChapters(_ download: @escaping ([Int]) async -> Void) {
+        guard !downloading else { return }
+        let start = max(0, current ?? 0)
+        let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume }.prefix(50))
+        guard !indexes.isEmpty else { return }
+        downloading = true
+        Task {
+            await download(indexes)
+            savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters)
+            downloading = false
+        }
     }
 
     private func pill(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {

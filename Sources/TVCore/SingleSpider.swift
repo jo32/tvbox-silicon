@@ -28,7 +28,11 @@ extension Subscription {
     /// it: type 3, with the script's address as its api. Nil when `data` is neither.
     static func singleSpider(_ data: Data, origin: URL) -> Subscription? {
         let runtime: SourceRuntime
-        if Site.sniffedRuntime(data) == .python { runtime = .python }
+        // A file named `.py` is a Python spider, whatever it imports: a script that declares a bare
+        // `class Spider:` never imports base.spider, so its content says nothing, but the host runs it all the
+        // same (#2156).
+        if origin.pathExtension.lowercased() == "py", !data.starts(with: Data("PK".utf8)) { runtime = .python }
+        else if Site.sniffedRuntime(data) == .python { runtime = .python }
         else if Site.isJavaScriptSpider(data) { runtime = .javascript }
         else { return nil }
         let file = origin.deletingPathExtension().lastPathComponent
@@ -88,6 +92,21 @@ public enum ImportedFiles {
     }
 
     public static func isImported(_ address: String) -> Bool { URL(string: address)?.host()?.lowercased() == host }
+
+    /// The names of the files here, sorted (the assistant's script tools, App/Agent/Tools).
+    public static func names() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names.filter { !$0.hasPrefix(".") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// The copy named `name`, straight in the folder; nil for a name that would reach outside it.
+    public static func file(named name: String) -> URL? {
+        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains("\\") else { return nil }
+        return directory.appending(path: name)
+    }
+
+    /// The address a subscription or source uses for the copy named `name`.
+    public static func address(named name: String) -> URL { address(name) }
 
     static func address(_ name: String) -> URL {
         var components = URLComponents()

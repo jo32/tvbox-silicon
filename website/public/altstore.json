@@ -19,6 +19,36 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.34",
+          "buildVersion": "72",
+          "date": "2026-11-29",
+          "localizedDescription": "• 助手\n• 声音、画面和 AirPlay 修复\n• 任何屏幕都能播放杜比视界\n• 倍速播放更流畅\n• 豆瓣评分和收藏电影\n• 小说离线阅读等改进\n• 播放器细节\n• 其他修复\n\n• Assistant\n• Sound, picture and AirPlay fixes\n• Dolby Vision on any screen\n• Smoother fast playback\n• Douban ratings and favorite movies\n• Novels offline, and more\n• Player touches\n• Other fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-ios.ipa",
+          "size": 188599314,
+          "sha256": "83dbe22d4a7c92fbb72fc0f0a4fb6fbb5a4ed98533b7fc2d1a94f20082c54e03",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.33",
+          "buildVersion": "71",
+          "date": "2026-11-28",
+          "localizedDescription": "• 在线查找片头片尾时间\n• 更整洁的 iPhone 和 iPad 播放器\n• 播放更能自我恢复\n• 记住音轨语言\n• 画中画修复\n• 更多设置\n• 音乐、小说和网盘\n• 其他修复\n\n• Intro and outro times found online\n• A tidier iPhone and iPad player\n• Playback that recovers\n• Audio language remembered\n• Picture in Picture fixes\n• More settings\n• Music, novels and cloud files\n• Other fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-ios.ipa",
+          "size": 187331317,
+          "sha256": "e54d75b14ff2d380edd4cb4afc5b1b28b167ecb3dec96d160d24f33e5f5ed8d4",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.32",
+          "buildVersion": "70",
+          "date": "2026-11-27",
+          "localizedDescription": "• 大网盘文件拖动更顺滑\n• 更多链接能播放\n• 直播回看更好用，节目单更准\n• 字幕选择按剧记住\n• 其他修复\n\n• Smoother seeking in big drive files\n• More links play\n• Live TV replay and a better guide\n• Subtitles remembered per series\n• Other fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.32/Yingxia-1.8.32-ios.ipa",
+          "size": 187033358,
+          "sha256": "520cbcd3f19f47a29ec095a7d47f14241afa6573ae91f0771e476034756d4dfc",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.31",
           "buildVersion": "69",
           "date": "2026-11-25",
@@ -36,36 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.30/Yingxia-1.8.30-ios.ipa",
           "size": 186083388,
           "sha256": "84614b6ee8d5f3d5b9af3f82070de935e7973e297a20126012a9d39855ab3f95",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.29",
-          "buildVersion": "67",
-          "date": "2026-11-24",
-          "localizedDescription": "• 字幕更稳、更好找\n• 用拼音找歌手\n• iPad 键盘控制播放\n• 积分马上到账\n• 其他修复\n\n• Subtitles that stay and are easy to find\n• Find singers by pinyin\n• Keyboard controls on iPad\n• Points show up right away\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.29/Yingxia-1.8.29-ios.ipa",
-          "size": 185759887,
-          "sha256": "0b2791b65e51a3cf696808f626fa170ef928731a76ef8d81e0798f28f2ae2c98",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.28",
-          "buildVersion": "66",
-          "date": "2026-11-22",
-          "localizedDescription": "• 画中画里继续看\n• 播放更顺，手机更凉\n• 跳过片头片尾，一找就到\n• 家里每个人都有自己的用户\n• 投屏到电视\n• 网盘影片以海报显示\n• 小说随心读，还能听书\n• 弹幕随你调\n• 漫画双页，音乐不断\n• 其他修复\n\n• Keep watching in Picture in Picture\n• Smoother, cooler playback\n• Skip intro and outro, easy to find\n• Profiles for everyone at home\n• Cast to your TV\n• Posters for your drive's films\n• Novels your way, and audiobooks\n• Danmaku your way\n• Manga spreads, music that keeps going\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.28/Yingxia-1.8.28-ios.ipa",
-          "size": 185712074,
-          "sha256": "3fef22ae1bdcb1ba1209c8aa5d6f4c11dada494775647e3759304807667f3782",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.27",
-          "buildVersion": "65",
-          "date": "2026-11-21",
-          "localizedDescription": "• 映匣账号\n• 帮映匣变好，赚积分\n• 视频里的广告更少了\n• “正在播放”全屏显示\n• 其他修复\n\n• A Yingxia account\n• Points for helping Yingxia\n• Fewer ads in videos\n• Now Playing fills the screen\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.27/Yingxia-1.8.27-ios.ipa",
-          "size": 185065395,
-          "sha256": "3db7ec3168f89e87d9377f3fde59a0c3048ca8a2a61c2f4ade835980141841f5",
           "minOSVersion": "17.0"
         }
       ],

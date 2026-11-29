@@ -127,7 +127,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
     }
 
     private var overlay: AnyView {
-        AnyView(MusicTVContent(showsLyrics: showsLyrics).environment(store))
+        AnyView(MusicTVContent(showsLyrics: showsLyrics).environmentObject(store))
     }
 }
 

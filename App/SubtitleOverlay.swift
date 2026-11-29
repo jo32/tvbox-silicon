@@ -23,6 +23,8 @@ import TVCore
     var timing = SubtitleTiming() {
         didSet { if let lastAdvanced, document != nil { advance(to: lastAdvanced) } }
     }
+    /// Refreshes menu checkmarks when AVKit or automatic restoration changes the selected track.
+    var mediaSelectionChanged: () -> Void = {}
     /// Runs when one of the item's own subtitles is chosen while a file shows: the file makes way.
     var nativeChosen: () -> Void = {}
     /// ASS/SSA the app draws itself through libass (#576 M3): a chosen ASS file, or the item's own ASS track of a
@@ -104,13 +106,15 @@ import TVCore
 
     nonisolated func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
                                    nativeSampleBuffers nativeSamples: [Any], forItemTime itemTime: CMTime) {
-        let lines = SubtitleStyle.lines(strings.map(\.string))
-        // The delegate queue is the main queue (`attach`).
+        let handed = SubtitleStyle.lines(strings.map(\.string))
+        // The delegate queue is the main queue (`attach`), so the style the script comes from is at hand here.
         MainActor.assumeIsolated {
             guard let item, item.outputs.contains(where: { $0 === output }), document == nil else { return }
             // An ASS track libass draws: its plain lines stay off screen. The first lines tell which track is on.
             if !lookedForStyled { lookedForStyled = true; lookForStyledTrack() }
             if styled.trackName != nil { if !self.lines.isEmpty { self.lines = [] }; return }
+            // Converted here, once (#2725): what the schedule holds and the screen shows is already in the chosen script.
+            let lines = style.script.convert(handed)
             if delay > 0 {
                 // Held until its turn. AVPlayer repeats a cue it is still showing; `schedule` keeps the last word.
                 schedule.enqueue(lines, at: itemTime.seconds)
@@ -129,7 +133,7 @@ import TVCore
                 styled.render(at: timing.source(at: time))
                 return
             }
-            let next = SubtitleStyle.lines(document.texts(at: timing.source(at: time)))
+            let next = style.script.convert(SubtitleStyle.lines(document.texts(at: timing.source(at: time))))
             if next != lines { lines = next }
             return
         }
@@ -142,6 +146,8 @@ import TVCore
         guard delay > 0, time.isFinite else { return }
         // A seek is the schedule's to tell: it clears the line and what waited for the old place.
         lastAdvanced = time
+        // No script conversion here: the schedule only holds what `legibleOutput` enqueued, already converted once
+        // (#2725). A second pass would read Traditional text as if it needed converting again.
         if let next = schedule.lines(at: time), next != lines { lines = next }
     }
 
@@ -232,7 +238,14 @@ import TVCore
         return tracks.first { $0.position == position && (title == nil || $0.name == title) }
     }
 
-    @objc private func styleChanged() { style = SubtitleStyle.load() }
+    @objc private func styleChanged() {
+        let previous = style
+        style = SubtitleStyle.load()
+        // A file's lines can be worked out again from where the player is, so a new script (#2725) applies to the line
+        // on screen at once. AVPlayer's own lines are converted as they arrive and the schedule keeps them converted,
+        // so those change with the next cue instead of being converted a second time.
+        if style.script != previous.script, document != nil, let lastAdvanced { advance(to: lastAdvanced) }
+    }
 
     @objc private func delayChanged() {
         let next = SubtitleDelay.load()
@@ -246,6 +259,7 @@ import TVCore
     }
     /// Clears the lines once no subtitle is chosen. A newly chosen one sends its own lines, sometimes before this.
     @objc private func selectionChanged() {
+        mediaSelectionChanged()
         guard let item else { return }
         Task { [weak self, weak item] in
             guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
@@ -265,7 +279,7 @@ import TVCore
 
 /// The playing video's subtitle lines over its picture, in the chosen style.
 struct SubtitleOverlay: View {
-    let cues: SubtitleCues
+    @ObservedObject var cues: SubtitleCues
     /// The picture fills the view and is cropped, rather than fitting inside it.
     var fills = false
     /// The picture is stretched to the view's shape.
@@ -273,7 +287,9 @@ struct SubtitleOverlay: View {
     var body: some View {
         GeometryReader { proxy in
             if !cues.native, cues.styled.isActive {
-                StyledSubtitleCanvas(styled: cues.styled, picture: cues.videoRect(in: proxy.size, fills: fills, stretches: stretches), video: cues.pictureSize)
+                let picture = cues.videoRect(in: proxy.size, fills: fills, stretches: stretches)
+                StyledSubtitleCanvas(styled: cues.styled, picture: picture, visible: CGRect(origin: .zero, size: proxy.size),
+                                     style: cues.style, video: cues.pictureSize)
             }
             if !cues.native, !cues.lines.isEmpty {
                 let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
@@ -347,6 +363,102 @@ extension View {
                 .shadow(color: .black, radius: 0, x: 0, y: step).shadow(color: .black, radius: 0, x: 0, y: -step)
         case .raised: shadow(color: .black.opacity(0.85), radius: 0, x: step, y: step)
         case .depressed: shadow(color: .black.opacity(0.85), radius: 0, x: -step, y: -step)
+        }
+    }
+}
+
+/// The item's audio tracks and subtitles, for the options menu.
+@MainActor final class MediaTracks: ObservableObject {
+    struct Group {
+        let group: AVMediaSelectionGroup
+        let options: [AVMediaSelectionOption]
+        /// The menu's names for them (`TrackLabel`): the language and what else is known, not just the language.
+        let names: [AVMediaSelectionOption: String]
+        let descriptions: [TrackLabel.Option]
+        init(group: AVMediaSelectionGroup, options: [AVMediaSelectionOption], details: [String: TrackDetail]) {
+            self.group = group; self.options = options
+            descriptions = options.map { option in
+                let title = AVMetadataItem.metadataItems(from: option.commonMetadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue
+                let detail = title.flatMap { details[$0] }
+                // A file that wasn't repackaged has no details: its audio codec comes from the option itself (#2204).
+                let format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
+                return TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
+                                         title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
+            }
+            names = Dictionary(zip(options, TrackLabel.names(descriptions))) { first, _ in first }
+        }
+        func name(_ option: AVMediaSelectionOption) -> String { names[option] ?? option.displayName }
+    }
+    @Published private(set) var audio: Group?
+    @Published private(set) var legible: Group?
+    /// Bumped by a selection, so the menus show the new choice.
+    @Published private var revision = 0
+    private weak var item: AVPlayerItem?
+
+    func follow(_ item: AVPlayerItem?) {
+        self.item = item
+        audio = nil; legible = nil
+    }
+
+    static func subtitleGroup(_ item: AVPlayerItem) async -> Group? {
+        guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return nil }
+        let details = (item.asset as? AVURLAsset).map { Remux.trackDetails($0.url).subtitles } ?? [:]
+        return Group(group: group, options: group.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }, details: details)
+    }
+
+    static func audioGroup(_ item: AVPlayerItem) async -> Group? {
+        guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return nil }
+        let details = (item.asset as? AVURLAsset).map { Remux.trackDetails($0.url).audio } ?? [:]
+        return Group(group: group, options: group.options, details: details)
+    }
+
+    func load(_ item: AVPlayerItem) async {
+        let subtitles = await Self.subtitleGroup(item)
+        guard self.item === item else { return }
+        legible = subtitles
+        // AVKit's native tvOS Audio menu only shows each option's display name. The transport bar also gets
+        // our detailed, selectable Audio Tracks menu, using the same labels as iOS and macOS (#2388).
+        let audio = await Self.audioGroup(item)
+        guard self.item === item else { return }
+        self.audio = audio
+    }
+
+    func selectionChanged() { revision += 1 }
+
+    func selected(in group: Group) -> AVMediaSelectionOption? {
+        _ = revision
+        return item?.currentMediaSelection.selectedMediaOption(in: group.group)
+    }
+
+    func select(_ option: AVMediaSelectionOption?, in group: Group) {
+        item?.select(option, in: group.group)
+        revision += 1
+    }
+}
+
+/// The same explicit track choices on Mac, iPhone and iPad, including same-language renditions.
+struct EmbeddedSubtitlePicker: View {
+    let session: PlaybackSession
+    // MediaTracks 已是 ObservableObject：直接訂閱它，選軌與載入才會更新選單。
+    @ObservedObject private var mediaTracks: MediaTracks
+
+    init(session: PlaybackSession) {
+        self.session = session
+        self.mediaTracks = session.mediaTracks
+    }
+
+    var body: some View {
+        if let group = mediaTracks.legible, !group.options.isEmpty {
+            Picker(L10n.text("Subtitles"), selection: Binding(
+                get: { session.externalSubtitles.selected == nil ? mediaTracks.selected(in: group) : nil },
+                set: { session.chooseSubtitle($0, in: group.group) }
+            )) {
+                if group.group.allowsEmptySelection { Text(L10n.text("Off")).tag(AVMediaSelectionOption?.none) }
+                ForEach(group.options, id: \.self) { Text(group.name($0)).tag(Optional($0)) }
+            }
+            .pickerStyle(.inline)
+        } else if session.externalSubtitles.selected != nil {
+            Button(L10n.text("Off")) { session.externalSubtitles.select(nil) }
         }
     }
 }

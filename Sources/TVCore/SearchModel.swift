@@ -12,6 +12,9 @@ import Foundation
     @Published public var total = 0
     @Published public var keyword = ""
     @Published public var stopped = false
+    /// A single bounded notice also covers answers omitted because even their error would exceed the budget.
+    @Published public private(set) var resultLimitMessage: String?
+    private var omittedSources = Set<String>()
     /// Sources this search left out because they are failing (`SourceHealth.paused`); a retry asks them.
     @Published public private(set) var paused: [Site] = []
     /// Keys of the sources this search asks: searchable, not hidden by the viewer, not paused.
@@ -27,6 +30,8 @@ import Foundation
     @Published public private(set) var loadingMore = false
     /// The next page to ask each source for; `Int.max` once a source has no more.
     @Published private var nextPage: [String: Int] = [:]
+    /// Next pages that failed in a row, per source: one more try, then the source is done for this search.
+    private var pageFailures: [String: Int] = [:]
     @Published private(set) var moreTask: Task<Void, Never>?
     @Published private var pageGeneration = UUID()
     @Published private var resultsVisible = true
@@ -41,10 +46,11 @@ import Foundation
     private let http: HTTPClient
     private struct Cached {
         let results: [SearchSourceResult]
-        let total: Int
         let created: Date
+        let cost: SearchPayloadBudget.Cost
     }
     @Published private var cache: [String: Cached] = [:]
+    private var payloadBudget = SearchPayloadBudget()
     @Published private var subscriptionID: String?
     /// Each source's position in `SourceStrategy` order, or the viewer's own; matches are listed in this order.
     @Published private var rank: [String: Int] = [:]
@@ -54,6 +60,8 @@ import Foundation
     /// Told of each source's answer as it arrives, for a page that reads the answers once each instead of on every redraw
     /// (Discover's title page, `DiscoverSources`).
     public var onResult: (@MainActor (SearchSourceResult) -> Void)?
+    /// Progress can advance without a retained answer when its payload does not fit.
+    public var onProgress: (@MainActor () -> Void)?
     public init(http: HTTPClient = HTTPClient()) { self.http = http }
 
     public var failures: [SearchSourceResult] { results.filter { $0.error != nil } }
@@ -67,7 +75,9 @@ import Foundation
 
     /// A source's results so far: its first page, then each later page.
     public func videos(for source: String) -> [Video] {
-        (results.first { $0.id == source }?.page?.videos ?? []) + batches.filter { $0.source == source }.flatMap(\.videos)
+        var seen = Set<String>()
+        return ((results.first { $0.id == source }?.page?.videos ?? []) + batches.filter { $0.source == source }.flatMap(\.videos))
+            .filter { seen.insert($0.id).inserted }
     }
 
     /// Shows one source's results (nil: every source). The choice carries over to later searches.
@@ -82,6 +92,15 @@ import Foundation
         return candidates.contains { result in (nextPage[result.id] ?? 2) <= (result.page?.pageCount ?? 1) }
     }
 
+    /// The keyword a source is asked for (#1364): simplified, the script the sources match against, so a Traditional
+    /// name finds what their catalogues hold. `keyword` itself keeps what the viewer typed — it also fills the search
+    /// field and the history, and decides whether a repeated search is the same one. `GlobalSearch` converts the
+    /// keyword it is handed, so the first page and every later page reach a source through this. Pure, so the
+    /// off-main `GlobalSearch` can use it too.
+    nonisolated static func sourceKeyword(_ keyword: String) -> String {
+        NovelScript.simplified.convert(keyword.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// Fetches the next page of a source (nil: of every matching source that has one) and appends
     /// what is new; a source that answers nothing new is done.
     public func loadMore(_ source: String?, config: Subscription) {
@@ -90,7 +109,7 @@ import Foundation
             .filter { (nextPage[$0.id] ?? 2) <= ($0.page?.pageCount ?? 1) }
         guard !targets.isEmpty else { return }
         loadingMore = true
-        let run = runID, pageToken = pageGeneration, keyword = keyword, http = http
+        let run = runID, pageToken = pageGeneration, keyword = Self.sourceKeyword(keyword), http = http
         moreTask = Task {
             // Pagination is one queue, not a second burst of six plugin requests.
             for result in targets.prefix(6) {
@@ -99,10 +118,27 @@ import Foundation
                 let client = CatalogClient(site: result.site, origin: config.origin, http: http, jarURL: config.spiderURL)
                 let answer = try? await client.list(category: nil, query: keyword, page: page)
                 guard !Task.isCancelled, self.runID == run, self.pageGeneration == pageToken else { break }
-                let known = Set(self.videos(for: result.id).map(\.id))
-                let fresh = (answer?.videos ?? []).filter { !known.contains($0.id) }
+                // A failed page is not the end of the source: it is asked once more. The end of the list asks for
+                // more as soon as a pass ends while it is on screen, so a source that keeps failing would be asked
+                // forever: a second failure in a row ends it for this search.
+                guard let answer else {
+                    let failures = (self.pageFailures[result.id] ?? 0) + 1
+                    self.pageFailures[result.id] = failures
+                    if failures >= 2 { self.nextPage[result.id] = .max }
+                    continue
+                }
+                self.pageFailures[result.id] = nil
+                var known = Set(self.videos(for: result.id).map(\.id))
+                let fresh = answer.videos.filter { known.insert($0.id).inserted }
                 self.nextPage[result.id] = fresh.isEmpty ? Int.max : page + 1
-                if !fresh.isEmpty { self.batches.append(SearchBatch(source: result.id, page: page, videos: fresh)) }
+                if !fresh.isEmpty {
+                    guard self.payloadBudget.reserve(SearchPayloadBudget.cost(fresh)) else {
+                        self.nextPage[result.id] = .max
+                        self.resultLimitMessage = SearchPayloadBudget.message
+                        continue
+                    }
+                    self.batches.append(SearchBatch(source: result.id, page: page, videos: fresh))
+                }
             }
             if self.runID == run, self.pageGeneration == pageToken {
                 self.loadingMore = false; self.moreTask = nil
@@ -117,7 +153,9 @@ import Foundation
 
     private func clearPages() {
         cancelPages()
-        batches = []; nextPage = [:]; loadingMore = false; runID = UUID()
+        batches = []; nextPage = [:]; pageFailures = [:]; loadingMore = false; runID = UUID()
+        payloadBudget = SearchPayloadBudget()
+        resultLimitMessage = nil; omittedSources = []
     }
 
     public func stop() {
@@ -158,7 +196,8 @@ import Foundation
     }
 
     public static func eligible(_ sites: [Site], jarURL: URL?, excluding hidden: (Site) -> Bool) -> [Site] {
-        sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && !hidden($0) }
+        var seen = Set<String>()
+        return sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && !hidden($0) && seen.insert($0.id).inserted }
     }
 
     public static func visible(_ results: [SearchSourceResult], excluding hidden: (Site) -> Bool) -> [SearchSourceResult] {
@@ -185,10 +224,11 @@ import Foundation
         selectedSource = sites.contains { $0.id == preferred } ? preferred : nil; scrollID = nil
         rank = Dictionary(arrange(eligible, config: config, failing: failing(config)).enumerated().map { ($1.id, $0) }) { first, _ in first }
         total = sites.count
-        if let hit = cache[value], Date().timeIntervalSince(hit.created) < 300 {
-            results = Self.visible(hit.results, excluding: hidden)
-            total = sites.count
+        if let hit = cache[value], Date().timeIntervalSince(hit.created) < 300,
+           hit.results.count == total, Set(hit.results.map(\.id)) == asking {
+            results = hit.results
             completed = results.count
+            for result in results { _ = payloadBudget.reserve(SearchPayloadBudget.cost(result)) }
             stopped = false
             return
         }
@@ -196,8 +236,8 @@ import Foundation
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
-        guard !busy, !keyword.isEmpty else { return }
-        let finished = Set(results.map(\.id))
+        guard !busy, !keyword.isEmpty, retryFailures || completed < total else { return }
+        let finished = Set(results.map(\.id)).union(omittedSources)
         let failed = Set(failures.map(\.id))
         // A retry also asks the sources paused for failing: the viewer asked for them.
         let held = Set(paused.map(\.id))
@@ -205,7 +245,8 @@ import Foundation
             retryFailures ? failed.contains($0.id) || held.contains($0.id) : !finished.contains($0.id) && !held.contains($0.id)
         }
         if retryFailures {
-            results.removeAll { failed.contains($0.id) }; completed = results.count
+            results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
+            rebuildPayloadBudget()
             total += paused.count; paused = []
         }
         asking.formUnion(sites.map(\.key))
@@ -242,8 +283,7 @@ import Foundation
             guard self.generation == token else { return }
             self.busy = false; self.task = nil; self.activeSources = []; self.waitingSources = []
             if self.completed == self.total {
-                self.cache[keyword] = Cached(results: self.results, total: self.total, created: Date())
-                if self.cache.count > 6, let oldest = self.cache.min(by: { $0.value.created < $1.value.created })?.key { self.cache[oldest] = nil }
+                self.cacheResults(keyword)
             }
         }
     }
@@ -263,18 +303,63 @@ import Foundation
         return { down.contains($0.id) }
     }
 
+    private func rebuildPayloadBudget() {
+        payloadBudget = SearchPayloadBudget()
+        for result in results { _ = payloadBudget.reserve(SearchPayloadBudget.cost(result)) }
+        for batch in batches { _ = payloadBudget.reserve(SearchPayloadBudget.cost(batch.videos)) }
+    }
+
+    func retain(_ result: SearchSourceResult) -> SearchSourceResult? {
+        let trimmed = SearchSourceResult(site: result.site, page: result.page.map(SearchPayloadBudget.trimmed), error: result.error)
+        if payloadBudget.reserve(SearchPayloadBudget.cost(trimmed)) { return trimmed }
+        resultLimitMessage = SearchPayloadBudget.message
+        // An error retains its Site too. It needs its own successful reservation; never smuggle an
+        // oversized source configuration (or another result after the item cap) into the failure list.
+        let failure = SearchSourceResult(site: result.site, page: nil, error: SearchPayloadBudget.message)
+        return payloadBudget.reserve(SearchPayloadBudget.cost(failure)) ? failure : nil
+    }
+
+    private func cacheResults(_ keyword: String) {
+        cache[keyword] = nil
+        guard resultLimitMessage == nil else { return }
+        let cost = results.reduce(SearchPayloadBudget.Cost(bytes: keyword.utf8.count + 32)) { $0 + SearchPayloadBudget.cost($1) }
+        guard cost.bytes <= 12 << 20, cost.items <= 12_000 else { return }
+        cache = cache.filter { Date().timeIntervalSince($0.value.created) < 300 }
+        while cache.count >= 6 || cache.values.reduce(cost.bytes, { $0 + $1.cost.bytes }) > 12 << 20 ||
+              cache.values.reduce(cost.items, { $0 + $1.cost.items }) > 12_000 {
+            guard let oldest = cache.min(by: { $0.value.created < $1.value.created })?.key else { break }
+            cache[oldest] = nil
+        }
+        cache[keyword] = Cached(results: results, created: Date(), cost: cost)
+    }
+
     private func started(_ site: Site, token: UUID) {
         guard generation == token else { return }
+        guard !activeSources.contains(where: { $0.id == site.id }), !results.contains(where: { $0.id == site.id }) else { return }
         activeSources.append(SearchSourceActivity(site: site, started: Date()))
         waitingSources.removeAll { $0.id == site.id }
     }
 
     private func receive(_ result: SearchSourceResult, token: UUID) {
         guard generation == token else { return }
+        record(result)
+    }
+
+    /// First answer wins within a run, including callbacks from a resumed source. Retrying failures
+    /// removes their old answers before dispatch, so an explicit retry can still replace them. An answer too large
+    /// to keep (`SearchPayloadBudget`) still counts as the source's answer.
+    func record(_ result: SearchSourceResult) {
+        guard !results.contains(where: { $0.id == result.id }), !omittedSources.contains(result.id) else { return }
+        let token = generation
         activeSources.removeAll { $0.id == result.id }
         completed += 1
-        results.append(result)
-        onResult?(result)
+        if let result = retain(result) {
+            results.append(result)
+            onResult?(result)
+        } else {
+            omittedSources.insert(result.id)
+        }
+        if generation == token { onProgress?() }
     }
 }
 

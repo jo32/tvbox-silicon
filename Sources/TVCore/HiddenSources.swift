@@ -3,11 +3,14 @@ import Foundation
 /// Subscription-qualified hides. The same key scheme as `PinnedSources`.
 @MainActor public final class HiddenSources: ObservableObject {
     /// In the order they were hidden, as saved and synced.
-    @Published private var keys: [String] { didSet { lookup = Set(keys) } }
+    @Published private var keys: [String] { didSet { lookup = Set(keys); sourceKeys = Set(keys.compactMap(Self.sourceComponent)) } }
     /// The same keys for `contains`, which runs for every source when the app starts and lists or searches its
     /// sources. Searching the list instead took seconds with thousands of sources hidden, long enough for iOS to
     /// kill the app as it started (report 39eb8ea19c38).
     @Published private var lookup: Set<String>
+    /// The `source` each saved key hides, for a history entry whose own key differs from the hide's
+    /// (a Cloud Files folder, below). Rebuilt with `lookup`, so it costs nothing per entry.
+    @Published private var sourceKeys: Set<String>
     /// Bumps when a source is hidden or shown, so a cached source row can be reused until then.
     @Published public private(set) var revision = 0
     private let defaults: UserDefaults
@@ -22,13 +25,39 @@ import Foundation
         let saved = defaults.stringArray(forKey: Self.storageKey) ?? []
         keys = saved
         lookup = Set(saved)
+        sourceKeys = Set(saved.compactMap(Self.sourceComponent))
+    }
+
+    public var isEmpty: Bool { lookup.isEmpty }
+
+    private func key(origin: URL, sourceKey: String) -> String {
+        EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: "")
     }
 
     private func key(_ site: Site, origin: URL) -> String {
-        EpisodeSkipSettings.scope(origin: site.origin(or: origin), source: site.sourceKey, video: "")
+        key(origin: site.origin(or: origin), sourceKey: site.sourceKey)
     }
 
-    public func contains(_ site: Site, origin: URL) -> Bool { lookup.contains(key(site, origin: origin)) }
+    /// The `source` a saved scope key hides: a scope is `[origin, source, video]` as JSON.
+    private static func sourceComponent(of scope: String) -> String? {
+        guard let data = scope.data(using: .utf8),
+              let parts = try? JSONDecoder().decode([String].self, from: data), parts.count == 3 else { return nil }
+        return parts[1]
+    }
+
+    public func contains(_ site: Site, origin: URL) -> Bool {
+        !lookup.isEmpty && lookup.contains(key(site, origin: origin))
+    }
+
+    public func contains(_ context: PlaybackHistoryContext) -> Bool {
+        guard !lookup.isEmpty else { return false }
+        if lookup.contains(key(origin: context.origin, sourceKey: context.sourceKey)) { return true }
+        // Cloud Files history keeps one sourceKey for every drive, while each drive hides under its own site key,
+        // so the exact match above never fires for a watched folder: match the entry to its drive's hide instead
+        // (#2360). A drive's key is unique to it, so no other subscription's source can match by mistake.
+        return context.sourceKey == CloudFiles.sourceKey &&
+            sourceKeys.contains(CloudFilesSource.keyPrefix + context.episodeFlag)
+    }
 
     public func toggle(_ site: Site, origin: URL) {
         let key = key(site, origin: origin)
