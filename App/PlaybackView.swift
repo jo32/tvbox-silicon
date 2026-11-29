@@ -2172,6 +2172,32 @@ import IOKit.pwr_mgt
         return false
     }
 
+    /// A video AVFoundation took for a sound file: an MP4 behind a `.mp3` name or an audio/mpeg type lists its sound
+    /// track alone, and its sound played over a black screen with nothing failing (#2210). Once such an item is ready
+    /// with sound and no picture, its first bytes are read (`ContainerRescue.hiddenVideoType`); a video opens again,
+    /// AVPlayer told what it is, where it was. A real sound file plays on.
+    private func checkHiddenVideo(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
+        guard !isLive, ["http", "https"].contains(url.scheme?.lowercased() ?? ""), MediaTypeHint.mimeType(for: url) == nil else { return }
+        Task { [weak self] in
+            guard let tracks = try? await item.asset.load(.tracks), tracks.contains(where: { $0.mediaType == .audio }),
+                  !tracks.contains(where: { $0.mediaType == .video }) else { return }
+            guard let self, self.generation == active, self.item === item else { return }
+            guard let type = await ContainerRescue.hiddenVideoType(for: url, headers: channel.headers),
+                  self.generation == active, self.item === item else { return }
+            Diagnostics.shared.record(.warning, "player", "video opened as sound; opening again as \(type) host=\(url.host() ?? "-")")
+            MediaTypeHint.set(type, for: url)
+            self.retrying(via: "container")
+            let position = self.player.currentTime().seconds
+            self.player.pause(); self.loading = true; self.showsPicture = false; self.pictureReadiness.reset()
+            if self.pendingResume == nil, item.duration.isNumeric, position.isFinite, position > 1 {
+                self.pendingResume = position
+                self.exactResume = true
+            }
+            self.detachItem(); self.observation = nil
+            self.configure(channel, url: url, generation: active)
+        }
+    }
+
     private func repackageSegments(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
         Diagnostics.shared.record(.warning, "player", "hls plays no picture; repackaging host=\(url.host() ?? "-")")
         repackagingSegments = true; checkingSegmentsActive = false
@@ -2372,6 +2398,7 @@ import IOKit.pwr_mgt
                         await self.followSound(sound, item: item, channel: channel, url: url, generation: activeGeneration)
                     }
                     self.checkSegmentedPicture(item, channel: channel, url: url, generation: activeGeneration)
+                    self.checkHiddenVideo(item, channel: channel, url: url, generation: activeGeneration)
                     if self.repackagedForPicture { self.watchRepackagedPicture(item, channel: channel, url: url, generation: activeGeneration) }
                 }
                 if status == .failed {
