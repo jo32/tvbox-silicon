@@ -148,7 +148,7 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
-                #if !os(tvOS)
+                #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
                 #if DEBUG
@@ -178,8 +178,11 @@ struct SitesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
                     Menu {
+                        #if os(iOS)
+                        // The Mac adds subscriptions in Settings, which has no sheet for it.
                         Button { addingSubscription = true } label: { Label(L10n.text("Add Subscription"), systemImage: "plus") }
                             .accessibilityIdentifier("sources.edit.add")
+                        #endif
                         Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), systemImage: "eye.slash") }
                             .accessibilityIdentifier("sources.edit.hidden")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
