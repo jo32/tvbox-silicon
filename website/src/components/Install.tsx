@@ -578,7 +578,8 @@ function useSlots(on: boolean) {
   const reload = useCallback((answer?: any) => {
     const take = (value: any) => { if (typeof value?.left === "number") setSlots({ left: value.left, total: value.total, opens: value.opens }); };
     if (typeof answer?.left === "number") return take(answer);
-    fetch(TF_SLOTS)
+    // no-store: right after a hold or Give the place back, a cached count (max-age 30) would be out of date.
+    fetch(TF_SLOTS, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then(take)
       .catch(() => {});
