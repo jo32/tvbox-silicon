@@ -48,6 +48,11 @@ import UniformTypeIdentifiers
     func selected(in slot: Slot) -> String? { slot == .primary ? selected : secondarySelected }
     func document(in slot: Slot) -> SubtitleDocument? { entries.first { $0.id == selected(in: slot) }?.document }
     func timing(in slot: Slot) -> SubtitleTiming { slot == .primary ? timing : secondaryTiming }
+    /// The files a slot's menu lists. A source file that became a track of the stream is AVPlayer's own subtitle
+    /// now, and the secondary menu offers it with the stream's tracks, so it is listed only while it shows there.
+    func entries(in slot: Slot) -> [Entry] {
+        entries.filter { !isStreamed($0) || (slot == .secondary && $0.id == secondarySelected) }
+    }
 
     /// Searching the viewer's subtitle sources (#576 M2).
     enum OnlineState: Equatable { case idle, noSources, searching, done }
@@ -85,7 +90,8 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var generation = UUID()
     /// A late download may populate the shared list, but only the latest choice may select it in a slot.
     @ObservationIgnored private var selectionRevisions: [Slot: UUID] = [:]
-    @ObservationIgnored private var streamedSources: Set<URL> = []
+    /// Source files the repackager made tracks of; observed, so the menus drop them when the stream takes them.
+    private var streamedSources: Set<URL> = []
     /// At most this many of a source's files, three at a time.
     static let limit = 8, concurrent = 3
 
@@ -124,7 +130,9 @@ import UniformTypeIdentifiers
                 self.offer(SubtitleMatch.candidates(found, video: video), automatic: true)
             }
         }
-        let wanted = SubtitleMatch.candidates(channel.subtitles, video: video).prefix(Self.limit)
+        // Files already tracks of the stream are AVPlayer's, and the secondary menu offers them as those tracks:
+        // downloading them again would only list them twice.
+        let wanted = SubtitleMatch.candidates(channel.subtitles, video: video).filter { !included.contains($0.url) }.prefix(Self.limit)
         guard !wanted.isEmpty else { return }
         entries = wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0, sourceURL: $0.url) }
         Diagnostics.shared.record(.info, "subtitles", "external files=\(wanted.count) of=\(channel.subtitles.count) in-stream=\(included.count)")
@@ -515,9 +523,10 @@ struct ExternalSubtitleMenu: View {
 
     var body: some View {
         let timing = subtitles.timing(in: slot)
-        if !subtitles.entries.isEmpty {
+        let entries = subtitles.entries(in: slot)
+        if !entries.isEmpty {
             Section(L10n.text("Subtitle Files")) {
-                ForEach(subtitles.entries) { entry in
+                ForEach(entries) { entry in
                     switch entry.state {
                     case .ready:
                         Toggle(entry.title, isOn: Binding(get: { subtitles.selected(in: slot) == entry.id }, set: { subtitles.select($0 ? entry.id : nil, in: slot) }))

@@ -1352,7 +1352,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     }
 
     private static func subtitleFileChoices(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot) -> [UIMenuElement] {
-        external.entries.map { entry in
+        external.entries(in: slot).map { entry in
             switch entry.state {
             case .ready:
                 return UIAction(title: entry.title, state: external.selected(in: slot) == entry.id ? .on : .off) { _ in external.select(entry.id, in: slot) }
