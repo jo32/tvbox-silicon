@@ -3005,7 +3005,9 @@ struct PlaybackInfoPanel: View {
 
     var body: some View {
         let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
-                    Row(id: "speedometer", text: info.network() ?? "")].filter { !$0.text.isEmpty }
+                    Row(id: "speedometer", text: info.network() ?? ""),
+                    // A reminder that this play won't be in the history (#3021).
+                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
@@ -3061,7 +3063,7 @@ struct PlaybackBadges: View {
 
     var body: some View {
         content
-            .opacity(badges.isEmpty ? 0 : 1)
+            .opacity(badges.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: badges)
             .task(id: active) {
                 while active && !Task.isCancelled {
@@ -3088,9 +3090,15 @@ struct PlaybackBadges: View {
     }
 
     private var tags: some View {
-        HStack(spacing: Metrics.spacing) { ForEach(badges, id: \.self) { Text($0) } }
-            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-            .shadow(color: .black.opacity(0.6), radius: 3)
+        HStack(spacing: Metrics.spacing) {
+            // First, while incognito is on: this play isn't remembered (#3021).
+            if Incognito.shared.isOn {
+                Label(AppSection.incognito.title, systemImage: "eye.slash").accessibilityIdentifier("player.incognito")
+            }
+            ForEach(badges, id: \.self) { Text($0) }
+        }
+        .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+        .shadow(color: .black.opacity(0.6), radius: 3)
     }
 
     private enum Metrics {

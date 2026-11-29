@@ -166,6 +166,8 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     public private(set) var resumePoint: MusicResumePoint?
     private let file: URL?
     private var saveTask: Task<Void, Never>?
+    /// While it is on, nothing joins Recently Played and Continue Playing keeps its place (#3021).
+    @ObservationIgnored public var incognito = Incognito.shared
 
     private struct Saved: Codable {
         var history: [MusicHistoryEntry]
@@ -190,6 +192,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
+        guard incognito.remembers else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -209,7 +212,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
-        guard point != resumePoint else { return }
+        guard incognito.remembers, point != resumePoint else { return }
         resumePoint = point
         scheduleSave()
     }
