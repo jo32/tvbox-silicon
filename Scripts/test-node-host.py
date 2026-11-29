@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the embedded Node host against local HTTP/HTTPS sites (no external network)."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -120,11 +121,31 @@ exports.start = async () => {
   server.listen();
 };
 ''')
+    # Bundles that take a second to answer a search, with a media route that streams for two seconds. The host runs with
+    # YINGXIA_NODE_WORKERS=2: only two bundles' workers run at a time (#2956).
+    for name in ('slow1', 'slow2', 'slow3'):
+        (job / name).mkdir()
+        (job / name / 'index.js').write_text('''
+exports.start = async () => {
+  const server = globalThis.catServerFactory(async (req, res) => {
+    for await (const ignored of req) {}
+    if (req.url.endsWith('/init')) { res.end('{}'); return; }
+    if (req.url === '/stream') {
+      for (let i = 0; i < 20; i++) { res.write('x'); await new Promise(resolve => setTimeout(resolve, 100)); }
+      res.end(); return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    res.writeHead(200, {'content-type': 'application/json'});
+    res.end(JSON.stringify({list: [{vod_id: 'slow', vod_name: String(server.address().port)}]}));
+  });
+  server.listen();
+};
+''')
     control = job / 'control.json'
     with (job / 'host.log').open('w') as log:
         process = subprocess.Popen([node, str(job / 'runner.mjs'), str(root / 'Runtime/NodeHost/main.mjs'),
                                     str(control), str(job / 'relisten')], stdout=log, stderr=log,
-                                   env={**os.environ, 'YINGXIA_NODE_HEAP_MB': '64'})
+                                   env={**os.environ, 'YINGXIA_NODE_HEAP_MB': '64', 'YINGXIA_NODE_WORKERS': '2'})
         try:
             deadline = time.monotonic() + 10
             while not control.exists():
@@ -178,9 +199,30 @@ exports.start = async () => {
             assert send({'restartBehind': proxy, 'olderThan': 0}) == {'result': True}
             assert links()[0] == '1', 'the restarted bundle kept its state'
             assert process.poll() is None, (job / 'host.log').read_text()
+            # Each worker reserves address space of its own, and on iPhone and Apple TV the app ran out of it with a
+            # worker for every bundle (#2956). A third bundle waits for one of two busy workers to finish, then ends it.
+            def slow(name):
+                envelope = call(job / name / 'index.js', f'/spider/{name}/3')
+                assert 'error' not in envelope, envelope
+                return int(json.loads(envelope['result'])['list'][0]['vod_name'])
+            started = time.monotonic()
+            with ThreadPoolExecutor(3) as pool:
+                list(pool.map(slow, ('slow1', 'slow2', 'slow3')))
+            assert time.monotonic() - started >= 1.9, 'a third worker started while two were busy'
+            text = (job / 'host.log').read_text()
+            assert 'CATPAW_IDLE_END' in text, text
+            assert 'starting one more' not in text, text
+            # A worker streaming through its media proxy is never ended for another bundle; an idle one is.
+            port = slow('slow1')
+            stream = urllib.request.urlopen(f'http://127.0.0.1:{port}/stream', timeout=30)
+            slow('slow2')
+            slow('slow3')
+            assert stream.read() == b'x' * 20
+            assert slow('slow1') == port, 'the streaming bundle was ended'
+            assert process.poll() is None, (job / 'host.log').read_text()
         finally:
             process.terminate()
             process.wait(timeout=5)
 print('Embedded Node host checks passed: HTTP and HTTPS source requests reuse upstream connections; '
       'a bundle that runs out of memory ends alone and starts again; logging never ends a bundle; '
-      'a refused media proxy restarts the bundle behind it.')
+      'a refused media proxy restarts the bundle behind it; two workers run at a time, never ending a busy one.')
