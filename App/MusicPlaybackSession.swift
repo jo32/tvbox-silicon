@@ -339,13 +339,22 @@ typealias MusicTrack = TVCore.MusicTrack
         // The list that plays, or the one just added, again: nothing to add (#1896). Say so, so the
         // button doesn't look dead (#2136).
         if MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks) {
-            notice = L10n.text("Already in Up Next")
+            flash(L10n.text("Already in Up Next"))
             return
         }
         queue.append(tracks)
         self.queue = queue
         unshuffled?.append(contentsOf: tracks)
-        notice = tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count)
+        flash(tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count))
+    }
+
+    /// A notice that only confirms a tap: shown for a few seconds, not until the next song (#2136).
+    private func flash(_ text: String) {
+        notice = text
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if let self, self.notice == text { self.notice = nil }
+        }
     }
 
     /// Whether `tracks` are already the tail of the queue, so adding them again would change nothing (#1896, #2136).
