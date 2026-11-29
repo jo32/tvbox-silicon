@@ -1,7 +1,9 @@
 import SwiftUI
 import ImageIO
-import CoreImage
 import TVCore
+#if os(macOS)
+import AppKit
+#endif
 
 extension View {
     /// `endsWhenIdle`: on iPhone and iPad, search mode ends when the page is scrolled or the keyboard goes away with nothing
@@ -18,7 +20,7 @@ extension View {
             searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
         }
         #else
-        searchable(text: text, prompt: Text(prompt))
+        pageSearchable(text: text, prompt: prompt)
         #endif
     }
 }
@@ -168,25 +170,38 @@ extension View {
 
     #if os(macOS)
     /// A page whose artwork runs under the window toolbar: the toolbar draws no backing and, on macOS 26, the scroll
-    /// edge is soft, so the art fades under the toolbar instead of stopping at a solid band.
-    @ViewBuilder func artUnderToolbar() -> some View {
+    /// edge is soft, so the art fades under the toolbar instead of stopping at a solid band. `scheme` keeps the detail
+    /// toolbar's controls (back button, actions and title) legible over the artwork when the page's appearance differs
+    /// from the window's (e.g. a dark video page in Light Mode, #2292).
+    @ViewBuilder func artUnderToolbar(_ scheme: ColorScheme = .dark) -> some View {
+        let base = background { DetailToolbarAppearance(scheme: scheme) }
         if #available(macOS 26, *) {
-            toolbarBackgroundVisibility(.hidden, for: .windowToolbar).scrollEdgeEffectStyle(.soft, for: .top)
+            base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar).scrollEdgeEffectStyle(.soft, for: .top)
         } else {
-            toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+    }
+
+    /// A page with no toolbar band, as Discover: the toolbar's buttons float over the page, which fades under them.
+    func bandlessToolbar() -> some View { heroUnderToolbar(false) }
+
+    /// Scroll views in it keep what scrolls under the window toolbar's items from showing through them: a hard edge on
+    /// macOS 26, where the pages draw no toolbar band (`bandlessToolbar`). macOS 15's toolbar keeps its band.
+    @ViewBuilder func hardToolbarEdge() -> some View {
+        if #available(macOS 26, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
     }
 
     /// A page whose hero runs up to the window's top edge, as in the TV app: while the hero is under the toolbar the
     /// toolbar draws nothing over it, neither a backing nor the scroll edge's blur. Once the page scrolls past the hero
     /// the soft edge comes back, so rows don't run sharp under the toolbar's buttons.
-    @ViewBuilder func heroUnderToolbar(_ underHero: Bool) -> some View {
+    @ViewBuilder func heroUnderToolbar(_ underHero: Bool, scheme: ColorScheme? = nil) -> some View {
+        let base = background { DetailToolbarAppearance(scheme: underHero ? scheme : nil) }
         if #available(macOS 26, *) {
-            toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 .scrollEdgeEffectHidden(underHero, for: .top)
         } else {
-            toolbarBackgroundVisibility(underHero ? .hidden : .automatic, for: .windowToolbar)
+            base.toolbarBackgroundVisibility(underHero ? .hidden : .automatic, for: .windowToolbar)
         }
     }
     #endif
@@ -232,7 +247,11 @@ extension View {
     #if !os(tvOS)
     /// `searchFocused`; before iOS 18 a search field can't be focused from code, so it keeps the viewer's focus.
     @ViewBuilder func searchFieldFocused(_ focused: FocusState<Bool>.Binding) -> some View {
+        #if os(macOS)
+        environment(\.pageSearchFocus, focused)
+        #else
         if #available(iOS 18, *) { searchFocused(focused) } else { self }
+        #endif
     }
     #endif
 
@@ -256,6 +275,220 @@ extension View {
         }
     }
 }
+
+#if os(macOS)
+/// Matches the detail column's window-toolbar controls to a page whose artwork runs under the toolbar (#2292).
+/// On macOS 15, toolbar buttons (the NavigationStack back chevron and action icons) have no glass platter behind them:
+/// over a dark detail hero in Light Mode, Aqua drew a near-black `<` directly on black. Setting the appearance on
+/// detail-column toolbar items and the title view keeps them legible without turning the light sidebar's toggle button
+/// white. On macOS 26+, Liquid Glass buttons keep their own platters (overriding only the icon made white-on-white),
+/// while the bare title text still follows the page's scheme.
+private struct DetailToolbarAppearance: NSViewRepresentable {
+    let scheme: ColorScheme?
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {
+        // Mixed themes paint their own opaque band under the toolbar in the window's appearance (ThemedTitleBand).
+        let effective = ColorThemes.shared.current.palette.regions?.titleBar == nil ? scheme : nil
+        view.setScheme(effective)
+    }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.detach() }
+
+    final class Anchor: NSView {
+        private var scheme: ColorScheme?
+        private weak var trackedWindow: NSWindow?
+        private var lastDetailRange: ClosedRange<CGFloat>?
+
+        func setScheme(_ newScheme: ColorScheme?) {
+            let changed = scheme != newScheme
+            scheme = newScheme
+            guard let window else { return }
+            trackedWindow = window
+            let controller = ToolbarAppearanceController.forWindow(window)
+            controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
+            if changed || newScheme != nil { controller.scheduleSync() }
+        }
+
+        func detach() {
+            if let window = trackedWindow ?? self.window {
+                ToolbarAppearanceController.forWindow(window).remove(token: ObjectIdentifier(self))
+            }
+            trackedWindow = nil
+            lastDetailRange = nil
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { detach() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            trackedWindow = window
+            lastDetailRange = nil
+            let controller = ToolbarAppearanceController.forWindow(window)
+            controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
+            controller.scheduleSync()
+        }
+
+        override func layout() {
+            super.layout()
+            guard let window, scheme != nil, bounds.width > 0 else { return }
+            let controller = ToolbarAppearanceController.forWindow(window)
+            guard let toolbarView = controller.toolbarView(in: window) else { return }
+            let rect = convert(bounds, to: toolbarView)
+            if let last = lastDetailRange, abs(last.lowerBound - rect.minX) <= 0.5, abs(last.upperBound - rect.maxX) <= 0.5 {
+                return
+            }
+            lastDetailRange = rect.minX...rect.maxX
+            controller.sync()
+            controller.scheduleSync()
+        }
+    }
+}
+
+@MainActor private final class ToolbarAppearanceController {
+    private struct Entry {
+        let token: ObjectIdentifier
+        weak var anchor: NSView?
+        var scheme: ColorScheme?
+    }
+    private struct WeakView {
+        weak var view: NSView?
+    }
+
+    private static let table = NSMapTable<NSWindow, ToolbarAppearanceController>.weakToStrongObjects()
+    private weak var window: NSWindow?
+    private var entries: [Entry] = []
+    private var styled: [WeakView] = []
+    private var pendingSync = false
+
+    private init(window: NSWindow) { self.window = window }
+
+    static func forWindow(_ window: NSWindow) -> ToolbarAppearanceController {
+        if let existing = table.object(forKey: window) { return existing }
+        let controller = ToolbarAppearanceController(window: window)
+        table.setObject(controller, forKey: window)
+        return controller
+    }
+
+    func update(token: ObjectIdentifier, anchor: NSView, scheme: ColorScheme?) {
+        entries.removeAll { $0.anchor == nil }
+        if let index = entries.firstIndex(where: { $0.token == token }) {
+            entries[index].anchor = anchor
+            entries[index].scheme = scheme
+        } else {
+            entries.append(Entry(token: token, anchor: anchor, scheme: scheme))
+        }
+        sync()
+    }
+
+    func remove(token: ObjectIdentifier) {
+        entries.removeAll { $0.token == token || $0.anchor == nil }
+        sync()
+    }
+
+    func scheduleSync() {
+        guard !pendingSync else { return }
+        pendingSync = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pendingSync = false
+            self.sync()
+        }
+    }
+
+    func toolbarView(in window: NSWindow) -> NSView? {
+        window.contentView?.superview.flatMap(Self.findToolbarView)
+    }
+
+    func sync() {
+        entries.removeAll { $0.anchor == nil }
+        guard let window, let active = entries.last, let scheme = active.scheme, let anchor = active.anchor,
+              let toolbarView = toolbarView(in: window) else {
+            resetStyled()
+            return
+        }
+        let appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        let detailRect = anchor.bounds.width > 0 ? anchor.convert(anchor.bounds, to: toolbarView) : nil
+        var targets: [NSView] = []
+
+        func inDetail(_ view: NSView) -> Bool {
+            guard let detailRect else { return false }
+            let rect = view.convert(view.bounds, to: toolbarView)
+            return rect.width > 0 && rect.midX >= detailRect.minX - 8 && rect.midX <= detailRect.maxX + 8
+        }
+
+        // Title text sits directly over the page on every macOS version (no glass platter behind it).
+        Self.walk(toolbarView.superview ?? toolbarView) { view in
+            if NSStringFromClass(type(of: view)) == "NSToolbarTitleView" {
+                targets.append(view)
+            }
+        }
+
+        // Before macOS 26 (no Liquid Glass platters), toolbar buttons draw bare glyphs directly over the artwork.
+        if #unavailable(macOS 26) {
+            Self.walk(toolbarView) { view in
+                if NSStringFromClass(type(of: view)) == "NSToolbarItemViewer", inDetail(view) {
+                    targets.append(view)
+                }
+            }
+            if let items = window.toolbar?.items {
+                var pastSeparator = false
+                for item in items {
+                    if item is NSTrackingSeparatorToolbarItem || item.itemIdentifier.rawValue.contains("splitViewSeparator") {
+                        pastSeparator = true
+                        continue
+                    }
+                    guard let itemView = item.view else { continue }
+                    if pastSeparator || inDetail(itemView) {
+                        if let viewer = Self.itemViewer(containing: itemView) { targets.append(viewer) }
+                        targets.append(itemView)
+                    }
+                }
+            }
+        }
+
+        let targetIDs = Set(targets.map(ObjectIdentifier.init))
+        for entry in styled {
+            if let view = entry.view, !targetIDs.contains(ObjectIdentifier(view)) {
+                view.appearance = nil
+            }
+        }
+        var seen = Set<ObjectIdentifier>()
+        styled = []
+        for view in targets where seen.insert(ObjectIdentifier(view)).inserted {
+            if view.appearance != appearance { view.appearance = appearance }
+            styled.append(WeakView(view: view))
+        }
+    }
+
+    private func resetStyled() {
+        for entry in styled { entry.view?.appearance = nil }
+        styled = []
+    }
+
+    private static func findToolbarView(in view: NSView) -> NSView? {
+        if NSStringFromClass(type(of: view)) == "NSToolbarView" { return view }
+        for subview in view.subviews { if let found = findToolbarView(in: subview) { return found } }
+        return nil
+    }
+
+    private static func itemViewer(containing view: NSView) -> NSView? {
+        var current = view.superview
+        while let candidate = current {
+            if NSStringFromClass(type(of: candidate)) == "NSToolbarItemViewer" { return candidate }
+            current = candidate.superview
+        }
+        return nil
+    }
+
+    private static func walk(_ view: NSView, visit: (NSView) -> Void) {
+        visit(view)
+        for subview in view.subviews { walk(subview, visit: visit) }
+    }
+}
+#endif
 
 extension Color {
     /// `mix(with:by:)`; before iOS 18 and tvOS 18 a plain blend in sRGB.
@@ -786,16 +1019,19 @@ struct Chip: View {
     var dot: Color? = nil
     /// A small line under the title, such as an episode's file (4K · 5.2G).
     var subtitle: String? = nil
+    /// Finished, such as a comic chapter read to the end: a small checkmark, and a dimmed title unless selected.
+    var read = false
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
     var body: some View {
         let button = Button { if drag?.active != true { action() } } label: {
             HStack(spacing: 5) {
                 if mark { BilibiliGlyph(size: 22).foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(BilibiliMark.blue)) }
+                if read { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
                 if let subtitle {
                     VStack(spacing: 0) { Text(title).lineLimit(1); EpisodeFileDetail(text: subtitle) }
                 } else {
-                    Text(title).lineLimit(1)
+                    Text(title).lineLimit(1).opacity(read && !selected ? 0.6 : 1)
                 }
                 if let dot { Image(systemName: "circle.fill").font(.system(size: 12)).foregroundStyle(dot) }
             }.padding(.horizontal, 4).frame(maxWidth: fill ? .infinity : nil)
@@ -858,12 +1094,24 @@ struct SectionHeader: View {
 enum PosterPalette {
     static func average(_ url: URL, headers: [String: String] = [:]) async -> Color? {
         guard let bitmap = try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers)) else { return nil }
-        let image = CIImage(cgImage: bitmap.image)
-        guard let output = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: image, kCIInputExtentKey: CIVector(cgRect: image.extent)])?.outputImage else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        CIContext(options: [.workingColorSpace: NSNull()]).render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-                                                               format: .RGBA8, colorSpace: nil)
-        return Color(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255)
+        // Drawn on the CPU with Core Graphics, never a Metal CIContext: MusicNowPlayingScreen runs this
+        // when the song changes in the background, where Metal GPU work terminates an iOS app (#2531).
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .high
+            context.draw(bitmap.image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        var red = 0, green = 0, blue = 0
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            red += Int(pixels[index]); green += Int(pixels[index + 1]); blue += Int(pixels[index + 2])
+        }
+        let scale = Double(side * side * 255)
+        return Color(red: Double(red) / scale, green: Double(green) / scale, blue: Double(blue) / scale)
     }
 
     #if os(macOS)
@@ -987,9 +1235,18 @@ struct PosterImage: View {
         .task(id: resource) {
             bitmap = nil
             guard let resource else { return }
-            if let image = try? await PosterLoader.shared.load(resource), !Task.isCancelled {
+            // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
+            // screen before its source was ready. Ask again after a moment, once, instead of leaving the
+            // placeholder until the viewer scrolls away and back (#1432).
+            for attempt in 0...1 {
+                if attempt > 0 {
+                    try? await Task.sleep(for: .seconds(2))
+                    if Task.isCancelled { return }
+                }
+                guard let image = try? await PosterLoader.shared.load(resource), !Task.isCancelled else { continue }
                 bitmap = image
                 aspect?.wrappedValue = CGFloat(image.image.width) / CGFloat(max(image.image.height, 1))
+                return
             }
         }
     }
@@ -1548,3 +1805,102 @@ extension Color {
         #endif
     }
 }
+
+extension View {
+    /// A page's search field. iPhone, iPad and Apple TV: the system's (`searchable`). Mac: `PageSearchField`, an item of
+    /// the page's own toolbar. The system's always goes to the window's trailing end, whatever placement it is given,
+    /// and that is over the assistant's panel when it is open.
+    @ViewBuilder func pageSearchable(text: Binding<String>, isPresented: Binding<Bool>? = nil, placement: SearchFieldPlacement = .automatic,
+                                     prompt: String) -> some View {
+        #if os(macOS)
+        toolbar {
+            ToolbarItem(placement: .primaryAction) { PageSearchField(text: text, prompt: prompt, presented: isPresented) }
+        }
+        #elseif os(tvOS)
+        // tvOS has no `isPresented` form.
+        searchable(text: text, placement: placement, prompt: Text(prompt))
+        #else
+        if let isPresented {
+            searchable(text: text, isPresented: isPresented, placement: placement, prompt: Text(prompt))
+        } else {
+            searchable(text: text, placement: placement, prompt: Text(prompt))
+        }
+        #endif
+    }
+
+    /// Return in the page's search field: `onSubmit(of: .search)`, and on the Mac `PageSearchField`'s Return.
+    func onSearchSubmit(_ action: @escaping () -> Void) -> some View {
+        onSubmit(of: .search, action).environment(\.pageSearchSubmit, action)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var pageSearchSubmit: (() -> Void)? = nil
+    #if os(macOS)
+    @Entry var pageSearchFocus: FocusState<Bool>.Binding? = nil
+    #endif
+}
+
+#if os(macOS)
+/// The Mac's search field for a page, at the trailing end of the page's part of the title bar. Return submits
+/// (`onSearchSubmit`), Escape clears it and then leaves it, ⌘F goes to it.
+private struct PageSearchField: View {
+    @Binding var text: String
+    let prompt: String
+    /// Set while the field has the keyboard, as `searchable`'s `isPresented`; setting it false leaves the field.
+    var presented: Binding<Bool>?
+    @Environment(\.pageSearchSubmit) private var submit
+    @Environment(\.pageSearchFocus) private var pageFocus
+    @FocusState private var ownFocus: Bool
+    private var focus: FocusState<Bool>.Binding { pageFocus ?? $ownFocus }
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .focused(focus)
+                .onSubmit { submit?() }
+                .onExitCommand { if text.isEmpty { focus.wrappedValue = false } else { text = "" } }
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityLabel(L10n.text("Clear Search"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 220, height: 28)
+        .modifier(PageSearchFieldPlate())
+        .background {
+            Button("") { focus.wrappedValue = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+        .onChange(of: focus.wrappedValue) { _, focused in if presented?.wrappedValue != focused { presented?.wrappedValue = focused } }
+        .onChange(of: presented?.wrappedValue) { _, shown in if let shown, shown != focus.wrappedValue { focus.wrappedValue = shown } }
+    }
+}
+
+/// macOS 26 draws the toolbar item's glass capsule around the field; before, a plain rounded plate.
+private struct PageSearchFieldPlate: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content
+        } else {
+            content.background(.quaternary, in: Capsule())
+        }
+    }
+}
+#endif
+
+#if !os(tvOS)
+extension ToolbarContent {
+    /// A toolbar item without OS 26's shared glass capsule, e.g. a title among buttons. Before OS 26 items have none.
+    @ToolbarContentBuilder func withoutGlassCapsule() -> some ToolbarContent {
+        if #available(macOS 26, iOS 26, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
+    }
+}
+#endif

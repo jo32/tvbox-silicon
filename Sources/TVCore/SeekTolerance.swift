@@ -28,6 +28,11 @@ public enum SeekTolerance {
         guard seconds.isFinite else { return 0 }
         return min(widest, abs(seconds) / 4)
     }
+
+    /// How early a resume seek may land before its target: up to 10 s for a saved history position (so AVPlayer opens
+    /// straight on the preceding keyframe), or exact (`0`) when handing off mid-playback after repackaging so audio
+    /// already heard isn't repeated (#2032, #1680, #2454).
+    public static func resumeBefore(exact: Bool) -> Double { exact ? 0 : 10 }
 }
 
 /// After a jump, playing again once a few seconds are in, rather than when AVPlayer predicts the download will keep up
@@ -62,5 +67,20 @@ public enum SeekResume {
     public static func shouldPlay(ahead: Double, remaining: Double) -> Bool {
         guard ahead.isFinite, ahead > 0 else { return false }
         return ahead >= Self.ahead || (remaining.isFinite && ahead >= remaining - 0.25)
+    }
+
+    /// When to ask AVPlayer to play again. A player that went on waiting after being asked (its network failing, say)
+    /// was asked five times a second for the rest of the window with the same seconds loaded: up to 49 times in ten
+    /// seconds on an iPhone that was running hot (#2658). Now once, then again only when something changed: the
+    /// playhead moved, a second more is loaded, or two seconds went by.
+    public struct Nudge: Sendable {
+        private var last: (position: Double, ahead: Double, at: TimeInterval)?
+        public init() {}
+
+        public mutating func shouldPlay(position: Double, ahead: Double, now: TimeInterval) -> Bool {
+            if let last, abs(position - last.position) < 0.5, ahead < last.ahead + 1, now - last.at < 2 { return false }
+            last = (position, ahead, now)
+            return true
+        }
     }
 }

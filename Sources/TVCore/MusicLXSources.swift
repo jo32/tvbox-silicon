@@ -212,10 +212,37 @@ public final class LXSourceLibrary: @unchecked Sendable {
         }
     }
 
+    /// Asked first from the next song on (#1537): sources are asked in the list's order.
+    public func moveToTop(_ id: String) {
+        update { list in
+            guard let index = list.firstIndex(where: { $0.id == id }), index > 0 else { return }
+            list.insert(list.remove(at: index), at: 0)
+        }
+    }
+
     public func remove(_ id: String) {
         update { $0.removeAll { $0.id == id } }
         try? FileManager.default.removeItem(at: file(id))
         Task { await LXSourceRuntime.shared.close(id) }
+    }
+
+    /// Fetches the source's script again from its address and replaces it in place (#1436): the version, the catalogs
+    /// it covers, and the runtime all come from the newer text. A source with no address (imported from a file) has
+    /// nothing to fetch, so it cannot be updated. `changed` is false when the address still serves the same text.
+    @discardableResult
+    public func update(_ id: String, runtime: LXSourceRuntime = .shared,
+                       transport: MusicTransport = URLSessionMusicTransport()) async throws -> (source: LXSource, changed: Bool) {
+        guard let source = sources.first(where: { $0.id == id }), let origin = source.origin else {
+            throw TVError.unsupported(L10n.text("This source was imported from a file, so there is no address to update it from."))
+        }
+        let script = try await Self.download(origin, transport: transport)
+        // The same text: nothing to do (and a source switched off stays off).
+        guard (try? Data(contentsOf: file(id))) != Data(script.utf8) else { return (source, false) }
+        // `add` with the same origin replaces the entry in place, re-runs it, and rewrites the file. A newer text that
+        // fails to start throws and leaves the old copy in place.
+        var updated = try await add(script: script, origin: origin, runtime: runtime)
+        if !source.enabled, updated.enabled { setEnabled(id, false); updated.enabled = false }
+        return (updated, true)
     }
 
     /// The script, fetched again from its origin when the system cleared the copy.

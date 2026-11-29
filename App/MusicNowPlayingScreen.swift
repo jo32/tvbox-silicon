@@ -12,7 +12,6 @@ import TVCore
 struct MusicNowPlayingScreen: View {
     enum Panel: Hashable { case lyrics, queue }
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @State private var panel: Panel?
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
@@ -64,7 +63,10 @@ struct MusicNowPlayingScreen: View {
                 _ = await PosterPalette.image(next)
             }
         }
-        .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
+        // Closed through what presents it, not `dismiss`: on iOS 17 the sheet's dismiss action came back changed on
+        // every update, so this page was read again without end, frozen with its memory climbing until the system
+        // stopped the app (#1813, #1215).
+        .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
@@ -89,6 +91,12 @@ struct MusicNowPlayingScreen: View {
         if #available(iOS 26, *) { UIDevice.current.userInterfaceIdiom == .phone } else { false }
     }()
     static let zoomSource = "music.nowPlaying"
+
+    /// The speeds an audiobook offers, as the video player's (#2540).
+    private static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    private static func speedLabel(_ speed: Double) -> String {
+        speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
 
     /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it.
     private var grabber: some View {
@@ -120,9 +128,13 @@ struct MusicNowPlayingScreen: View {
                 Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let track = music.track {
+                FavoriteHeartButton(item: .music(track), name: track.title)
+            }
             Menu {
                 if let track = music.track {
                     FavoriteMenuButton(item: .music(track), name: track.title)
+                MusicPlaylistMenu(tracks: [track])
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -132,6 +144,15 @@ struct MusicNowPlayingScreen: View {
                 }
                 // A book's intro and outro, for all its chapters (#1486); never a song's.
                 if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
+                // An audiobook's chapters play faster or slower (#2540); songs have no speed.
+                if music.isAudiobook {
+                    Menu(L10n.text("Playback Speed")) {
+                        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                            ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                }
                 if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }

@@ -57,3 +57,29 @@ public struct PlaybackPlan: Sendable {
         self.subtitles = subtitles
     }
 }
+
+/// The quality last picked for a source, so playback stops asking every time (#2609). Keyed by the source, since
+/// one source's "1080P" is another's "原画". Only remembered once it actually plays, so a quality that fails to
+/// resolve never becomes the default.
+public enum RememberedQuality {
+    private static func key(for site: String) -> String { "playback.quality." + site }
+
+    public static func remembered(for site: String, defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: key(for: site))
+    }
+
+    public static func remember(_ name: String, for site: String, defaults: UserDefaults = .standard) {
+        defaults.set(name, forKey: key(for: site))
+    }
+
+    public static func forget(for site: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(for: site))
+    }
+
+    /// The plan's choice named like the remembered quality, when the source still offers it (#2806). Only a plan with a
+    /// real choice has one: a single choice is the episode's only quality.
+    public static func choice(in plan: PlaybackPlan, for site: String, defaults: UserDefaults = .standard) -> PlaybackChoice? {
+        guard plan.choices.count > 1, let name = remembered(for: site, defaults: defaults) else { return nil }
+        return plan.choices.first { $0.name == name }
+    }
+}

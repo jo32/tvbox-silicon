@@ -374,8 +374,20 @@ struct AccountView: View {
 
     @ViewBuilder private func feedbackSection(_ account: Account) -> some View {
         if !account.feedback.issues.isEmpty {
-            SettingsGroup(title: L10n.text("Your Feedback")) {
-                ForEach(account.feedback.issues) { issue in
+            // One summary row: the list of messages opens on its own page, so a member with many
+            // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
+            SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
+                            subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
+                feedbackPage(account.feedback)
+            }
+        }
+    }
+
+    private func feedbackPage(_ feedback: Account.Feedback) -> some View {
+        SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
+                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used)) {
+            SettingsGroup {
+                ForEach(feedback.issues) { issue in
                     issueRow(issue)
                 }
             }
@@ -422,7 +434,9 @@ struct AccountView: View {
             StatusPill(text: "+\(points.formatted())", tint: Color(red: 0.75, green: 0.5, blue: 1))
         }
         #if os(tvOS)
-        label
+        // A page with nothing focusable strands the remote and Back leaves the app: make the row
+        // focusable, as the Licenses and How Points Work pages do (TVReadingRowStyle).
+        Button {} label: { label }.buttonStyle(TVReadingRowStyle())
         #else
         if let url = URL(string: "https://github.com/jo32/tvbox-silicon/pull/\(pull.number)") {
             Link(destination: url) { label.contentShape(Rectangle()) }.buttonStyle(.plain)
@@ -441,7 +455,9 @@ struct AccountView: View {
             StatusPill(text: statusText(issue.status), tint: statusTint(issue.status))
         }
         #if os(tvOS)
-        label
+        // A page with nothing focusable strands the remote and Back leaves the app: make the row
+        // focusable, as the Licenses and How Points Work pages do (TVReadingRowStyle).
+        Button {} label: { label }.buttonStyle(TVReadingRowStyle())
         #else
         if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") {
             Link(destination: url) { label.contentShape(Rectangle()) }.buttonStyle(.plain)

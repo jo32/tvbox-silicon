@@ -128,6 +128,27 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     #expect(library.sources.isEmpty)
 }
 
+/// Some published sources (野草, 小花) compare the MD5 of their own text, `currentScriptInfo.rawScript`, with
+/// their server's before they send `inited`; with no text they never start.
+@Test func lxSourceReadsItsOwnText() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let script = """
+    /*!
+     * @name 自校验音源
+     * @version 1
+     */
+    const { rawScript } = globalThis.lx.currentScriptInfo;
+    setTimeout(() => {
+        if (!rawScript.trim().startsWith('/*!') || !rawScript.includes('const { rawScript }')) throw new Error('服务器异常');
+        globalThis.lx.on('request', async () => 'https://a.example/1.mp3');
+        globalThis.lx.send('inited', { sources: { tx: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } });
+    }, 0);
+    """
+    let source = try await library.add(script: script, origin: nil, runtime: LXSourceRuntime())
+    #expect(source.sources == ["tx": ["128k"]] && source.info.name == "自校验音源")
+}
+
 @Test func lxChannelComesAfterTheSubscriptionsChannels() {
     struct Stub: MusicStreamProvider {
         let id: MusicProviderID; let platforms: Set<MusicPlatform>
@@ -189,6 +210,25 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     guard case .subscription = try await HTTPClient().subscriptionImport(spiderAddress) else { Issue.record("not a subscription"); return }
 }
 
+/// #1537: a source moved to the top is asked first from then on, and the order is kept.
+@Test func lxSourceMovedToTopIsAskedFirst() async throws {
+    let (library, folder, defaults) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime()
+    let first = try await library.add(script: fakeSource, origin: nil, runtime: runtime)
+    let second = try await library.add(script: fakeSource + "\n// second\n", origin: nil, runtime: runtime)
+    let third = try await library.add(script: fakeSource + "\n// third\n", origin: nil, runtime: runtime)
+    library.moveToTop(third.id)
+    #expect(library.sources.map(\.id) == [third.id, first.id, second.id])
+    library.moveToTop(third.id)
+    #expect(library.sources.map(\.id) == [third.id, first.id, second.id])
+    library.moveToTop("missing")
+    #expect(library.sources.count == 3)
+    let provider = try #require(LXMusicProvider(sources: library.enabled, library: library, runtime: runtime, health: MusicHealth(file: nil)))
+    #expect(await provider.ordered(for: .qq).map(\.id) == [third.id, first.id, second.id])
+    #expect(LXSourceLibrary(folder: folder, defaults: defaults).sources.map(\.id) == [third.id, first.id, second.id])
+}
+
 @Test func lxSourceAddedAgainKeepsOneEntry() async throws {
     let (library, folder, _) = try temporaryLibrary()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -209,4 +249,31 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     // Another script from a file is another source.
     let other = try await library.add(script: fakeSource + "\n// other\n", origin: nil, runtime: runtime)
     #expect(other.id != first.id && library.sources.map(\.id) == [first.id, other.id])
+}
+
+/// Answers every request with one script, as an LX source's address would.
+private struct ScriptTransport: MusicTransport {
+    let script: String
+    func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
+        MusicHTTPResponse(status: 200, body: Data(script.utf8))
+    }
+}
+
+/// #1436: Update fetches the script again from its address and replaces it in place; the same text changes nothing
+/// (a source switched off stays off), and a source from a file has no address to update from.
+@Test func lxSourceUpdatesFromItsAddress() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime()
+    let address = try #require(URL(string: "https://example.com/lx.js"))
+    let first = try await library.add(script: fakeSource, origin: address, runtime: runtime)
+    library.setEnabled(first.id, false)
+    let same = try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: fakeSource))
+    #expect(!same.changed && same.source.id == first.id && library.sources.first?.enabled == false)
+    let newer = fakeSource.replacingOccurrences(of: "v1.2.3", with: "v1.3.0")
+    let updated = try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: newer))
+    #expect(updated.changed && updated.source.id == first.id && updated.source.info.version == "v1.3.0")
+    #expect(library.sources.map(\.id) == [first.id] && library.sources.first?.enabled == false)
+    let file = try await library.add(script: fakeSource + "\n// file\n", origin: nil, runtime: runtime)
+    await #expect(throws: TVError.self) { try await library.update(file.id, runtime: runtime, transport: ScriptTransport(script: newer)) }
 }

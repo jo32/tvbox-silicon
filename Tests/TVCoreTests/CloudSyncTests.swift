@@ -15,12 +15,14 @@ import Testing
     var names: [String: String]
     var others: [String: String]
     let defaults: UserDefaults
+    let directory: URL
     let sync: CloudSync
-    init(_ cloud: MemoryCloud, names: [String: String] = [:]) {
+    init(_ cloud: MemoryCloud, names: [String: String] = [:], directory: URL? = nil, defaults: UserDefaults? = nil) {
         self.names = names
         others = [:]
-        defaults = UserDefaults(suiteName: "cloudsync." + UUID().uuidString)!
-        sync = CloudSync(cloud: cloud, directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), defaults: defaults)
+        self.defaults = defaults ?? UserDefaults(suiteName: "cloudsync." + UUID().uuidString)!
+        self.directory = directory ?? FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        sync = CloudSync(cloud: cloud, directory: self.directory, defaults: self.defaults)
         sync.register("names", current: { [unowned self] in self.names },
                       apply: { [unowned self] in self.names = Dictionary(uniqueKeysWithValues: $0.map { ($0.id, $0.value) }) })
         sync.register("others", current: { [unowned self] in self.others },
@@ -70,6 +72,106 @@ import Testing
     #expect(mac.names == ["a": "Renamed"])
 }
 
+/// A player's history and sync ledger are separate: going offline can delay a saved position's upload.
+@MainActor private final class HistoryDevice {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let history: PlaybackHistory
+    let sync: CloudSync
+    private let suite = "history-sync." + UUID().uuidString
+
+    init(_ cloud: MemoryCloud) {
+        history = PlaybackHistory(file: directory.appending(path: "history.json"))
+        sync = CloudSync(cloud: cloud, directory: directory.appending(path: "sync"), defaults: UserDefaults(suiteName: suite)!)
+        let history = history
+        sync.register("history", modifiedAt: { $0.updatedAt }, current: { Dictionary(uniqueKeysWithValues: history.entries.map { ($0.id, $0) }) },
+                      apply: { history.adopt($0.map(\.value)) })
+    }
+
+    func record(_ episode: String, position: Double = 60, at date: Date) {
+        let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source", sourceName: "Source",
+                                             videoID: "series", videoName: "Series", episodeID: episode, episodeName: "Episode " + episode, episodeFlag: "line")
+        history.record(context, position: position, duration: 1800, now: date)
+    }
+
+    func clean() {
+        try? FileManager.default.removeItem(at: directory)
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+}
+
+@Test @MainActor func aDelayedHistoryUploadDoesNotReplaceMoreRecentViewing() {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 4_000_000)
+    let mac = HistoryDevice(cloud), phone = HistoryDevice(cloud)
+    defer { mac.clean(); phone.clean() }
+    mac.record("17", at: start)
+    // The Mac's upload is delayed until after the phone has watched and uploaded episode 18.
+    phone.record("18", at: start.addingTimeInterval(60))
+    phone.sync.flush(now: start.addingTimeInterval(90))
+    mac.sync.flush(now: start.addingTimeInterval(120))
+    phone.sync.flush(now: start.addingTimeInterval(150))
+    #expect(mac.history.entries.first?.context.episodeID == "18")
+    #expect(phone.history.entries.first?.context.episodeID == "18")
+    #expect(PlaybackHistory(file: phone.directory.appending(path: "history.json")).entries.first?.context.episodeID == "18")
+}
+
+@Test @MainActor func deliberatelyRewatchingAnEarlierEpisodeStillSyncsWithAClockBehind() {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 4_000_000)
+    let mac = HistoryDevice(cloud), phone = HistoryDevice(cloud)
+    defer { mac.clean(); phone.clean() }
+    phone.record("18", at: start)
+    phone.sync.flush(now: start)
+    mac.sync.flush(now: start)
+    // Having seen episode 18, the viewer deliberately goes back on a device whose clock is behind.
+    mac.record("17", at: start.addingTimeInterval(-60))
+    mac.sync.flush(now: start.addingTimeInterval(30))
+    phone.sync.flush(now: start.addingTimeInterval(60))
+    #expect(phone.history.entries.first?.context.episodeID == "17")
+    #expect((phone.history.entries.first?.updatedAt ?? .distantPast) > start)
+    // Rewinding within the same episode is also a new viewing event, not a maximum-position merge.
+    phone.record("17", position: 20, at: start.addingTimeInterval(90))
+    phone.sync.flush(now: start.addingTimeInterval(120))
+    mac.sync.flush(now: start.addingTimeInterval(150))
+    #expect(mac.history.entries.first?.position == 20)
+}
+
+@Test @MainActor func oldUploadTimeStampsDoNotMakeStaleHistoryNewer() throws {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 4_000_000)
+    let mac = HistoryDevice(cloud), phone = HistoryDevice(cloud)
+    defer { mac.clean(); phone.clean() }
+    mac.record("17", at: start)
+    phone.record("18", at: start.addingTimeInterval(60))
+    phone.sync.flush(now: start.addingTimeInterval(90))
+    // An old app version stamped its delayed upload at upload time rather than viewing time.
+    let old = mac.history.entries[0]
+    var legacy = CloudSyncLedger<PlaybackHistoryEntry>()
+    legacy.note([old.id: old], now: start.addingTimeInterval(120))
+    cloud.values["sync.history"] = try #require(CloudSync.encode(legacy))
+    phone.sync.flush(now: start.addingTimeInterval(150))
+    mac.sync.flush(now: start.addingTimeInterval(180))
+    #expect(phone.history.entries.first?.context.episodeID == "18")
+    #expect(mac.history.entries.first?.context.episodeID == "18")
+}
+
+@Test @MainActor func delayedHistoryDoesNotResurrectARemovedShow() {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 4_000_000)
+    let mac = HistoryDevice(cloud), phone = HistoryDevice(cloud)
+    defer { mac.clean(); phone.clean() }
+    mac.record("17", at: start)
+    phone.record("18", at: start.addingTimeInterval(60))
+    phone.sync.flush(now: start.addingTimeInterval(90))
+    phone.history.clear()
+    phone.sync.flush(now: start.addingTimeInterval(120))
+    mac.sync.flush(now: start.addingTimeInterval(150))
+    phone.sync.flush(now: start.addingTimeInterval(180))
+    #expect(mac.history.entries.isEmpty)
+    #expect(phone.history.entries.isEmpty)
+    // Deliberate playback after the deletion is still allowed to add the show again.
+    mac.record("17", at: start.addingTimeInterval(200))
+    mac.sync.flush(now: start.addingTimeInterval(230))
+    phone.sync.flush(now: start.addingTimeInterval(260))
+    #expect(phone.history.entries.first?.context.episodeID == "17")
+}
+
 @Test func aLocalEditIsStampedAfterWhatItReplacesEvenWithAClockBehind() {
     let ahead = Date(timeIntervalSince1970: 2_000_000)
     var ledger = CloudSyncLedger<String>()
@@ -98,6 +200,104 @@ import Testing
     #expect(cloud.values.isEmpty)
     phone.sync.setEnabled(true)
     #expect(cloud.values["sync.names"] != nil)
+}
+
+/// Removing items while iCloud sync is off must not delete the cloud copy when sync is turned back on (#2446).
+@Test @MainActor func turningOffAndBackOnRestoresCloudItemsInsteadOfDeletingThem() {
+    let cloud = MemoryCloud(), start = Date().addingTimeInterval(-60)
+    let mac = Device(cloud, names: ["a": "Alpha", "b": "Beta"]), phone = Device(cloud)
+    mac.sync.flush(now: start)
+    phone.sync.flush(now: start.addingTimeInterval(1))
+    mac.sync.setEnabled(false)
+    // Local removal and addition while sync is off; another device edits a synced item meanwhile.
+    mac.names["a"] = nil
+    mac.names["c"] = "Charlie"
+    phone.names["b"] = "Beta 2"
+    phone.sync.flush(now: start.addingTimeInterval(10))
+    mac.sync.setEnabled(true)
+    phone.sync.flush(now: start.addingTimeInterval(20))
+    #expect(mac.names == ["a": "Alpha", "b": "Beta 2", "c": "Charlie"])
+    #expect(phone.names == mac.names)
+}
+
+/// Turning sync off, clearing local data, restarting the app, and turning sync back on still restores iCloud (#2446).
+@Test @MainActor func turningOffClearingRestartingAndTurningBackOnRestoresCloudBackup() {
+    let cloud = MemoryCloud()
+    let first = Device(cloud, names: ["a": "Alpha", "b": "Beta"])
+    first.sync.flush()
+    first.sync.setEnabled(false)
+    // App restarts with sync still off and an empty local store, then the viewer turns sync back on.
+    let reopened = Device(cloud, names: [:], directory: first.directory, defaults: first.defaults)
+    reopened.sync.start()
+    #expect(reopened.names.isEmpty)
+    reopened.sync.setEnabled(true)
+    #expect(reopened.names == ["a": "Alpha", "b": "Beta"])
+    let ledger = CloudSync.decode(CloudSyncLedger<String>.self, from: cloud.values["sync.names"] ?? Data())
+    #expect(ledger?.values == ["a": "Alpha", "b": "Beta"])
+}
+
+/// If iCloud has not delivered its copy yet when sync turns back on with an empty local store, nothing is pushed
+/// and the later initial sync restores the cloud backup instead of deleting it (#2446).
+@Test @MainActor func turningBackOnBeforeInitialSyncDoesNotDeleteCloudBackup() {
+    let cloud = MemoryCloud()
+    let mac = Device(cloud, names: ["a": "Alpha"])
+    mac.sync.flush()
+    let backup = cloud.values
+    mac.sync.setEnabled(false)
+    mac.names = [:]
+    cloud.values = [:]
+    mac.sync.setEnabled(true)
+    #expect(cloud.values.isEmpty)
+    cloud.values = backup
+    mac.sync.receive(reason: NSUbiquitousKeyValueStoreInitialSyncChange, keys: nil)
+    #expect(mac.names == ["a": "Alpha"])
+    let ledger = CloudSync.decode(CloudSyncLedger<String>.self, from: cloud.values["sync.names"] ?? Data())
+    #expect(ledger?.values == ["a": "Alpha"])
+}
+
+/// A deletion made on another device while this device had sync off still applies when sync turns back on (#2446).
+@Test @MainActor func remoteDeletionsWhileTurnedOffStillApplyWhenTurnedBackOn() {
+    let cloud = MemoryCloud(), start = Date().addingTimeInterval(-60)
+    let mac = Device(cloud, names: ["a": "Alpha", "b": "Beta"]), phone = Device(cloud)
+    mac.sync.flush(now: start)
+    phone.sync.flush(now: start.addingTimeInterval(1))
+    mac.sync.setEnabled(false)
+    phone.names["b"] = nil
+    phone.sync.flush(now: start.addingTimeInterval(10))
+    mac.sync.setEnabled(true)
+    #expect(mac.names == ["a": "Alpha"])
+    phone.sync.flush(now: start.addingTimeInterval(20))
+    #expect(phone.names == ["a": "Alpha"])
+}
+
+/// An unreadable cloud copy is left alone on a normal flush instead of being treated as empty and overwritten.
+@Test @MainActor func unreadableCloudCopyIsNotOverwrittenOnFlush() {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud, names: ["a": "Alpha"])
+    phone.sync.flush()
+    let unreadable = Data("future format".utf8)
+    cloud.values["sync.names"] = unreadable
+    phone.names["a"] = "Changed"
+    phone.sync.flush()
+    #expect(cloud.values["sync.names"] == unreadable)
+}
+
+/// Clearing a ledger on an account change with an empty store persists to disk, so restarting never pushes old removals.
+@Test @MainActor func accountChangeToEmptyStoreSavesClearedLedgerAcrossRestarts() {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 5_200_000)
+    let first = Device(cloud, names: ["a": "Alpha"])
+    first.sync.flush(now: start)
+    first.names = [:]
+    cloud.values = [:]
+    first.sync.receive(reason: NSUbiquitousKeyValueStoreAccountChange, keys: nil)
+    // Another device later writes to iCloud, and this device restarts from its saved ledger directory.
+    let phone = Device(cloud, names: ["a": "Alpha"])
+    phone.sync.flush(now: start.addingTimeInterval(10))
+    let reopened = Device(cloud, names: [:], directory: first.directory, defaults: first.defaults)
+    reopened.sync.flush(now: start.addingTimeInterval(20))
+    #expect(reopened.names == ["a": "Alpha"])
+    let ledger = CloudSync.decode(CloudSyncLedger<String>.self, from: cloud.values["sync.names"] ?? Data())
+    #expect(ledger?.values == ["a": "Alpha"])
 }
 
 /// Another profile than the main one is open (#1456): its library neither goes up nor takes the cloud's, and the main
@@ -154,6 +354,27 @@ import Testing
     #expect(tv.names == ["a": "Alpha"])
     let ledger = CloudSync.decode(CloudSyncLedger<String>.self, from: cloud.values["sync.names"] ?? Data())
     #expect(ledger?.records["a"]?.value == "Alpha")
+}
+
+/// The second account's copy is left as it is while this build cannot read it: the old account's items stay on
+/// the device instead of being pushed over it, and are replaced once its own copy can be read (#2347).
+@Test @MainActor func anotherICloudAccountWithAnUnreadableCopyIsNotOverwritten() {
+    let cloud = MemoryCloud()
+    let tv = Device(cloud, names: ["a": "Alpha"])
+    tv.sync.flush(now: Date(timeIntervalSince1970: 1_000_000))
+    let unreadable = Data("not a ledger".utf8)
+    cloud.values["sync.names"] = unreadable
+    tv.sync.receive(reason: NSUbiquitousKeyValueStoreAccountChange, keys: nil)
+    #expect(cloud.values["sync.names"] == unreadable)
+    #expect(tv.names == ["a": "Alpha"])
+    // Another device of the second account writes a copy this build can read.
+    cloud.values = [:]
+    let phone = Device(cloud, names: ["b": "Beta"])
+    phone.sync.flush(now: Date(timeIntervalSince1970: 1_000_100))
+    tv.sync.flush(now: Date(timeIntervalSince1970: 1_000_200))
+    #expect(tv.names == ["b": "Beta"])
+    let ledger = CloudSync.decode(CloudSyncLedger<String>.self, from: cloud.values["sync.names"] ?? Data())
+    #expect(ledger?.records["a"] == nil)
 }
 
 /// Coming back to the front asks iCloud for what changed while the app was away; what it brings, another

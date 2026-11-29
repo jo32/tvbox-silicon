@@ -111,6 +111,19 @@ private struct FakeLyrics: MusicLyricsSource {
     #expect(MusicQueue(tracks: tracks, start: 99).current == tracks[3])
 }
 
+/// #1896: adding the playlist that plays, or the one just added, to Up Next again adds nothing; other lists, the same
+/// list after other songs, and a single song again still go in.
+@Test func upNextSkipsTheListThatAlreadyEndsTheQueue() {
+    let list = (1...3).map { song("S\($0)", "\($0)") }
+    let other = (4...5).map { song("S\($0)", "\($0)") }
+    #expect(MusicQueue.ends(list, with: list))
+    #expect(MusicQueue.ends(other + list, with: list))
+    #expect(!MusicQueue.ends(list + other, with: list))
+    #expect(!MusicQueue.ends(list, with: other))
+    #expect(!MusicQueue.ends(list, with: [list[2]]))
+    #expect(!MusicQueue.ends([list[2]], with: list))
+}
+
 @MainActor @Test func historyAndResumePointSurviveRelaunch() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
     defer { try? FileManager.default.removeItem(at: file) }
@@ -138,6 +151,33 @@ private struct FakeLyrics: MusicLyricsSource {
     #expect(reopened.history.isEmpty && reopened.resumePoint == nil)
     reopened.flush()
     #expect(MusicLibrary(file: file).resumePoint == nil)
+}
+
+@MainActor @Test func shuffleStateSurvivesRelaunch() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let library = MusicLibrary(file: file)
+    let a = song("A", "a"), b = song("B", "b"), c = song("C", "c")
+    // Playing shuffled: the queue is [b, c, a] while the original order was [a, b, c] (#1728).
+    let point = MusicResumePoint(queue: MusicQueue(tracks: [b, c, a], start: 0, source: "Album"), position: 12.5, savedAt: Date(timeIntervalSince1970: 4), shuffled: true, unshuffled: [a, b, c])
+    library.saveResumePoint(point)
+    library.flush()
+    let reopened = MusicLibrary(file: file)
+    #expect(reopened.resumePoint == point)
+    #expect(reopened.resumePoint?.shuffled == true && reopened.resumePoint?.unshuffled == [a, b, c])
+    #expect(reopened.resumePoint?.queue.current == b)
+}
+
+@Test func resumePointWithoutShuffleDecodesAsNotShuffled() throws {
+    // Points saved before #1728 have no `shuffled`/`unshuffled` keys; they must still load.
+    let a = song("A", "a"), b = song("B", "b")
+    let point = MusicResumePoint(queue: MusicQueue(tracks: [b, a], start: 0, source: "Album"), position: 10, savedAt: Date(timeIntervalSince1970: 4), shuffled: true, unshuffled: [a, b])
+    let data = try JSONEncoder().encode(point)
+    var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    json.removeValue(forKey: "shuffled"); json.removeValue(forKey: "unshuffled")
+    let decoded = try JSONDecoder().decode(MusicResumePoint.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded.shuffled == false && decoded.unshuffled == nil)
+    #expect(decoded.queue == point.queue && decoded.position == point.position)
 }
 
 private struct FakeCollections: MusicCatalogSource, MusicCollectionSource {
@@ -310,4 +350,19 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(!last.skipsAfterFailure(.noResource, consecutive: 3, channelsAsked: true, wraps: true))
     #expect(!MusicQueue(tracks: [tracks[0]]).skipsAfterFailure(consecutive: 0, wraps: true))
     #expect(MusicRepeatMode.off.next == .all && MusicRepeatMode.all.next == .one && MusicRepeatMode.one.next == .off)
+}
+
+// MARK: - Searching Liked Songs (#1854)
+
+@Test func likedSongsMatchEveryWordInTheTitleArtistsOrAlbum() {
+    let song = MusicTrack(platform: .qq, songID: "1", title: "晴天", artists: ["周杰伦", "Guest"], album: "叶惠美")
+    #expect(song.matches("晴天"))
+    #expect(song.matches("周杰伦 晴天"))
+    #expect(song.matches("guest"))
+    #expect(song.matches("叶惠美"))
+    #expect(song.matches("  "))
+    #expect(!song.matches("晴天 稻香"))
+    let latin = MusicTrack(platform: .netease, songID: "2", title: "Bohemian Rhapsody", artists: ["Queen"])
+    #expect(latin.matches("QUEEN rhap"))
+    #expect(latin.matches("Ｑｕｅｅｎ"))
 }

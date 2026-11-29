@@ -111,11 +111,17 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(favorites.contains(.live(renamed)))
 }
 
-@Test func historyFavoriteIsTheEpisodeOrTheCloudFile() {
+@Test func historyFavoriteIsTheVideoOrTheCloudFile() {
     var context = PlaybackHistoryContext(origin: origin, sourceKey: "src", sourceName: "Source", videoID: "show", videoName: "Show", poster: nil, episodeID: "0-0", episodeName: "第1集", episodeFlag: "m3u8")
     let entry = PlaybackHistoryEntry(context: context, position: 12, duration: 0, updatedAt: Date())
     let item = entry.favoriteItem()
-    #expect(item.matches(.episode(episode("show", flag: "m3u8", name: "第1集", episodeID: "9-9"))))
+    #expect(item.matches(.video(video("show", origin: origin))))
+    // Moving on to another episode or line of the same show keeps matching the same video favorite.
+    let later = PlaybackHistoryEntry(
+        context: PlaybackHistoryContext(origin: origin, sourceKey: "src", sourceName: "Source", videoID: "show", videoName: "Show", poster: nil, episodeID: "1-4", episodeName: "第5集", episodeFlag: "other"),
+        position: 30, duration: 100, updatedAt: Date()
+    )
+    #expect(later.favoriteItem().matches(item))
     context = PlaybackHistoryContext(origin: URL(string: "tvbox-files://quark")!, sourceKey: CloudFiles.sourceKey, sourceName: "Quark", videoID: "folder", videoName: "Folder", poster: nil, episodeID: "file", episodeName: "a.mp4", episodeFlag: "quark")
     let cloud = PlaybackHistoryEntry(context: context, position: 1, duration: 0, updatedAt: Date()).favoriteItem()
     #expect(cloud.kind == .cloud)
@@ -185,4 +191,30 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     let withoutHeaders = try #require(bare.listingVideo())
     #expect(withoutHeaders.poster == plain.url)
     #expect(withoutHeaders.posterHeaders.isEmpty)
+}
+
+/// Liked albums and playlists (#720) keep their own list, newest first, and survive a relaunch. The favorites
+/// document stays as it was, so an older build still reads it.
+@Test @MainActor func likedAlbumsAndPlaylistsAreKeptApartFromTheFavoritesDocument() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let album = MusicCollection(kind: .album, platform: .qq, collectionID: "a1", title: "Album", subtitle: "Artist")
+    let playlist = MusicCollection(kind: .playlist, platform: .netease, collectionID: "p1", title: "Playlist")
+    let favorites = Favorites(defaults: defaults)
+    favorites.toggle(.live(channel("News")))
+    favorites.toggle(album)
+    favorites.toggle(playlist)
+    #expect(favorites.musicCollections.map(\.id) == [playlist.id, album.id])
+    #expect(favorites.contains(album))
+
+    let reopened = Favorites(defaults: defaults)
+    #expect(reopened.musicCollections.map(\.id) == [playlist.id, album.id])
+    #expect(reopened.items.count == 1)
+    let document = try JSONDecoder().decode(FavoriteDocument.self, from: try #require(defaults.data(forKey: "favorites")))
+    #expect(document.items.count == 1)
+
+    reopened.toggle(album)
+    #expect(Favorites(defaults: defaults).musicCollections.map(\.id) == [playlist.id])
+    #expect(!Favorites(defaults: defaults).contains(album))
 }
