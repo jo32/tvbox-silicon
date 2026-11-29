@@ -11,19 +11,13 @@ actor Pan115Files {
     /// Files per listing request; 115 serves at most 1,150.
     static let pageSize = 1000
 
-    private let session: URLSession
     private let account: @Sendable () -> String
-    /// The saved cookie the jar was built from; signing in again starts a new jar.
+    /// The saved cookie the client was built from; signing in again starts a new jar.
     private var signedIn = ""
-    private var jar = CookieJar()
+    private var http: CookieRedirectClient
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).pan115Cookie ?? "" }
     }
 
@@ -92,26 +86,24 @@ actor Pan115Files {
     }
 
     /// The CDN wants the account's cookies, with those the link's answer set, and the User-Agent that asked.
-    private var cdnHeaders: [String: String] { ["Cookie": jar.header, "User-Agent": Self.userAgent] }
+    private var cdnHeaders: [String: String] { ["Cookie": http.cookieHeader, "User-Agent": Self.userAgent] }
 
     private func call(_ url: URL, form: [String: String]? = nil) async throws -> [String: Any] {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
-        if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
-        var request = URLRequest(url: url)
-        request.setValue(jar.header, forHTTPHeaderField: "Cookie")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        if saved != signedIn { signedIn = saved; http.reset(cookie: saved) }
+        var body: Data?
         if let form {
-            request.httpMethod = "POST"
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
-            request.httpBody = Data(form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.value)" }
+            body = Data(form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.value)" }
                 .joined(separator: "&").utf8)
         }
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse { jar.update(http) }
+        let (data, response) = try await http.send(url, method: body == nil ? "GET" : "POST", body: body,
+                                                  headers: ["User-Agent": Self.userAgent],
+                                                  contentType: body == nil ? nil : "application/x-www-form-urlencoded",
+                                                  label: "pan115")
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let status = response.statusCode
         if answer["state"] as? Bool == true, (200..<300).contains(status) { return answer }
         let message = (answer["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? answer["msg"] as? String ?? ""
         let code = Self.number(answer["errno"]) ?? Self.number(answer["errNo"]) ?? -1

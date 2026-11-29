@@ -22,19 +22,14 @@ actor TianyiFiles {
 
     struct Session: Equatable { let key: String; let secret: String }
 
-    private let session: URLSession
+    private var http: CookieRedirectClient
     private let account: @Sendable () -> String
     /// The token the session was made from; signing in again makes a new one.
     private var signedIn = ""
     private var current: Session?
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).tianyiToken ?? "" }
     }
 
@@ -100,7 +95,7 @@ actor TianyiFiles {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
         let headers = ["User-Agent": Self.userAgent]
-        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, session: session)
+        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, client: http)
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
     }
 
@@ -115,14 +110,12 @@ actor TianyiFiles {
     // MARK: Requests
 
     private func call(_ path: String, _ query: [(String, String)], retried: Bool = false) async throws -> [String: Any] {
-        let session = try await signedInSession()
-        let url = Self.address(path, query)
-        var request = URLRequest(url: url)
-        for (field, value) in Self.sessionHeaders(session, method: "GET", path: path, date: Date()) { request.setValue(value, forHTTPHeaderField: field) }
-        request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Accept")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await self.session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let signed = try await signedInSession()
+        var headers = Self.sessionHeaders(signed, method: "GET", path: path, date: Date())
+        headers["Accept"] = "application/json;charset=UTF-8"
+        headers["User-Agent"] = Self.userAgent
+        let (data, response) = try await http.send(Self.address(path, query), headers: headers, label: "tianyi")
+        let status = response.statusCode
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let body = String(decoding: data.prefix(400), as: UTF8.self)
         // An expired session: make a new one from the saved token, once.
@@ -146,7 +139,7 @@ actor TianyiFiles {
         if token != signedIn { signedIn = token; current = nil }
         if let current { return current }
         let made: Session
-        do { made = try await Self.session(for: token, using: session) } catch {
+        do { made = try await Self.session(for: token, using: http) } catch {
             Diagnostics.shared.failure("files", "tianyi session", error)
             throw CloudFilesError.signInRequired(name)
         }
@@ -155,14 +148,20 @@ actor TianyiFiles {
     }
 
     /// The session key and secret for an access token (`loginFamilyMerge.action`).
-    static func session(for token: String, using session: URLSession) async throws -> Session {
+    static func session(for token: String, using client: CookieRedirectClient) async throws -> Session {
         let path = "/family/manage/loginFamilyMerge.action"
-        let (data, _) = try await session.data(for: appRequest(path, [("e189AccessToken", token)]))
+        var client = client
+        let (data, _) = try await client.send(appRequest(path, [("e189AccessToken", token)]), label: "tianyi")
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let key = answer["sessionKey"] as? String, let secret = answer["sessionSecret"] as? String, !key.isEmpty, !secret.isEmpty else {
             throw TVError.unsupported(failure(answer) ?? "no session")
         }
         return Session(key: key, secret: secret)
+    }
+
+    /// QR sign-in validates the token with a plain session; keep that call site source-compatible.
+    static func session(for token: String, using session: URLSession) async throws -> Session {
+        try await session(for: token, using: CookieRedirectClient(session: session))
     }
 
     /// A request signed with the app's key, before there is a session: the sign-in code and the session itself.
@@ -232,16 +231,16 @@ actor TianyiFiles {
 /// A drive's download link followed to where the bytes are: the address after its redirects and the file's length,
 /// from a one-byte range request. A link may instead answer with JSON naming the address (`redirect_url`).
 enum CloudDriveLink {
-    static func resolve(_ url: URL, headers: [String: String], session: URLSession, hops: Int = 0) async throws -> (URL, Int) {
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw TVError.invalidURL }
+    static func resolve(_ url: URL, headers: [String: String], client: CookieRedirectClient, hops: Int = 0) async throws -> (URL, Int) {
+        var fields = headers
+        fields["Range"] = "bytes=0-0"
+        var client = client
+        let (data, response) = try await client.send(url, headers: fields, label: "cloud")
+        let http = response
         if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json"), hops < 2,
            let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            let next = ((answer["data"] as? [String: Any])?["redirect_url"] as? String).flatMap(URL.init(string:)) {
-            return try await resolve(next, headers: headers, session: session, hops: hops + 1)
+            return try await resolve(next, headers: headers, client: client, hops: hops + 1)
         }
         guard (200..<300).contains(http.statusCode) else { throw TVError.http(http.statusCode) }
         let final = http.url ?? url

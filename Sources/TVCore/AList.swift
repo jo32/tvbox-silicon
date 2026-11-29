@@ -170,17 +170,13 @@ public enum AListServers {
 /// token `/api/auth/login` gives. Tokens and folder passwords last as long as the app runs.
 public actor AList {
     public static let shared = AList()
-    private let session: URLSession
+    private var http: CookieRedirectClient
     private var tokens: [String: String] = [:]
     /// Folder passwords entered while browsing, by server and folder; subfolders use them too.
     private var passwords: [String: [String: String]] = [:]
 
     init(session: URLSession? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
     }
 
     /// The AList server at `url`, or nil when nothing there answers like one. The API may be served
@@ -297,9 +293,9 @@ public actor AList {
         request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
         if let token = tokens[server.id] { request.setValue(token, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await http.send(request, label: "alist")
         guard let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
+            throw TVError.http(response.statusCode)
         }
         let code = answer["code"] as? Int ?? 0, message = answer["message"] as? String ?? ""
         if code == 200 { return answer["data"] as? [String: Any] ?? [:] }
@@ -319,7 +315,7 @@ public actor AList {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["username": server.username, "password": server.password])
-        let (data, _) = try await session.data(for: request)
+        let (data, _) = try await http.send(request, label: "alist")
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard answer?["code"] as? Int == 200, let token = (answer?["data"] as? [String: Any])?["token"] as? String, !token.isEmpty else {
             Diagnostics.shared.record(.warning, "files", "alist login code=\(answer?["code"] ?? "-") \(answer?["message"] ?? "")")

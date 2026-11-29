@@ -10,20 +10,14 @@ actor QuarkFiles {
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
     let service: Service
-    private let session: URLSession
     private let account: @Sendable () -> String
-    /// The saved cookie the jar was built from; signing in again starts a new jar.
+    /// The saved cookie the client was built from; signing in again starts a new jar.
     private var signedIn = ""
-    private var jar = CookieJar()
+    private var http: CookieRedirectClient
 
     init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
         self.service = service
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.account = account ?? {
             let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
             return service == .quark ? accounts.quarkCookie : accounts.ucCookie
@@ -111,25 +105,19 @@ actor QuarkFiles {
                                     name: (name as NSString).deletingPathExtension + (best.playlist ? ".m3u8" : ".mp4")), best.playlist)
     }
 
-    private var cdnHeaders: [String: String] { ["Cookie": jar.header, "User-Agent": Self.userAgent, "Referer": referer] }
+    private var cdnHeaders: [String: String] { ["Cookie": http.cookieHeader, "User-Agent": Self.userAgent, "Referer": referer] }
 
     private func call(_ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
-        if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
-        var request = URLRequest(url: URL(string: api + path)!)
-        request.setValue(jar.header, forHTTPHeaderField: "Cookie")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue(referer, forHTTPHeaderField: "Referer")
-        if let body {
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse { jar.update(http) }
+        if saved != signedIn { signedIn = saved; http.reset(cookie: saved) }
+        let payload = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+        let (data, response) = try await http.send(URL(string: api + path)!, method: payload == nil ? "GET" : "POST",
+                                                  body: payload, headers: ["User-Agent": Self.userAgent, "Referer": referer],
+                                                  contentType: payload == nil ? nil : "application/json",
+                                                  label: service == .quark ? "quark" : "uc")
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let status = response.statusCode
         if (answer["code"] as? Int) == 0, (200..<300).contains(status) { return answer }
         let message = answer["message"] as? String ?? ""
         Diagnostics.shared.record(.warning, "files", "\(service) \(path.prefix(while: { $0 != "?" })) status=\(status) code=\(answer["code"] ?? "-") \(message)")
@@ -138,29 +126,5 @@ actor QuarkFiles {
         }
         if !message.isEmpty { throw TVError.unsupported(L10n.text("%@ says: %@", name, message)) }
         throw TVError.http(status)
-    }
-}
-
-/// Cookies as one `Cookie` header, kept up to date with what responses set.
-struct CookieJar: Sendable {
-    private var names: [String] = []
-    private var values: [String: String] = [:]
-    init(_ header: String = "") {
-        for part in header.split(separator: ";") {
-            let pair = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            if pair.count == 2, !pair[0].isEmpty { set(pair[0], pair[1]) }
-        }
-    }
-    var header: String { names.map { "\($0)=\(values[$0]!)" }.joined(separator: "; ") }
-    subscript(name: String) -> String? { values[name] }
-    mutating func set(_ name: String, _ value: String) {
-        if values[name] == nil { names.append(name) }
-        values[name] = value
-    }
-    mutating func update(_ response: HTTPURLResponse) {
-        guard let url = response.url else { return }
-        var fields: [String: String] = [:]
-        for (key, value) in response.allHeaderFields { if let key = key as? String, let value = value as? String { fields[key] = value } }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) { set(cookie.name, cookie.value) }
     }
 }

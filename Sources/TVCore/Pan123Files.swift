@@ -9,16 +9,11 @@ actor Pan123Files {
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     static let pageSize = 100
 
-    private let session: URLSession
+    private var http: CookieRedirectClient
     private let account: @Sendable () -> String
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).pan123Token ?? "" }
     }
 
@@ -88,7 +83,7 @@ actor Pan123Files {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
         let headers = ["Referer": referer, "User-Agent": Self.userAgent]
-        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, session: session)
+        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, client: http)
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
     }
 
@@ -112,15 +107,12 @@ actor Pan123Files {
         var components = URLComponents(string: Self.api + path)!
         let sign = Self.sign(path: components.path, time: Date(), random: Int.random(in: 0..<10_000_000))
         components.queryItems = (query + [sign]).map { URLQueryItem(name: $0.0, value: $0.1) }
-        var request = URLRequest(url: components.url!)
-        for (field, value) in Self.headers(token: token) { request.setValue(value, forHTTPHeaderField: field) }
-        if let body {
-            request.httpMethod = "POST"
-            request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let payload = try body.map { try JSONSerialization.data(withJSONObject: $0) }
+        let (data, response) = try await http.send(components.url!, method: payload == nil ? "GET" : "POST",
+                                                  body: payload, headers: Self.headers(token: token),
+                                                  contentType: payload == nil ? nil : "application/json;charset=UTF-8",
+                                                  label: "pan123")
+        let status = response.statusCode
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let code = Self.number(answer["code"]) ?? -1
         if code == 0, (200..<300).contains(status) { return answer }

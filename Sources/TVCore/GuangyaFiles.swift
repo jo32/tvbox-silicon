@@ -15,19 +15,14 @@ actor GuangyaFiles {
     /// Files per listing request.
     static let pageSize = 100
 
-    private let session: URLSession
+    private var http: CookieRedirectClient
     private let load: @Sendable () -> GuangyaAccount?
     /// Saves refreshed tokens in place of the sign-in whose refresh token is given.
     private let store: @Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void
 
     init(session: URLSession? = nil, load: (@Sendable () -> GuangyaAccount?)? = nil,
          store: (@Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).guangya }
         self.store = store ?? { replacing, account in
             var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
@@ -86,17 +81,14 @@ actor GuangyaFiles {
 
     /// The file's length, from the link's answer to its first byte: the listing that had it isn't at hand here.
     private func length(_ url: URL, headers: [String: String]) async throws -> Int {
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (_, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
-        }
-        if let total = Self.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
+        var fields = headers
+        fields["Range"] = "bytes=0-0"
+        let (_, response) = try await http.send(url, headers: fields, label: "guangya")
+        guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
+        if let total = Self.total(response.value(forHTTPHeaderField: "Content-Range")) { return total }
         // A link that ignores the range sends the whole file; its length is the file's.
-        guard http.statusCode == 200, http.expectedContentLength > 0 else { throw TVError.http(http.statusCode) }
-        return Int(http.expectedContentLength)
+        guard response.statusCode == 200, response.expectedContentLength > 0 else { throw TVError.http(response.statusCode) }
+        return Int(response.expectedContentLength)
     }
 
     /// The total in `Content-Range: bytes 0-0/12345`.
@@ -124,8 +116,8 @@ actor GuangyaFiles {
     private func send(_ path: String, _ body: [String: Any], _ account: GuangyaAccount) async throws -> ([String: Any], Int) {
         var request = Self.request(URL(string: Self.api + path)!, body: body)
         request.setValue("Bearer " + account.accessToken, forHTTPHeaderField: "Authorization")
-        let (data, response) = try await session.data(for: request)
-        return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let (data, response) = try await http.send(request, label: "guangya")
+        return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], response.statusCode)
     }
 
     /// The drive answers `{"code": 0, "msg": "success", "data": …}`; a failure has another code and its reason.
@@ -143,7 +135,7 @@ actor GuangyaFiles {
     /// New tokens for the saved refresh token, saved for the next request.
     private func refresh(_ account: GuangyaAccount) async throws -> GuangyaAccount {
         let answer: [String: Any]
-        do { answer = try await Self.token(session: session, ["grant_type": "refresh_token", "refresh_token": account.refreshToken]) }
+        do { answer = try await Self.token(session: http.session, ["grant_type": "refresh_token", "refresh_token": account.refreshToken]) }
         catch let failure as GuangyaTokenError {
             Diagnostics.shared.record(.warning, "files", "guangya refresh failed: \(failure.code)")
             throw CloudFilesError.signInRequired(name)
@@ -158,7 +150,8 @@ actor GuangyaFiles {
     /// sign-in code waits).
     static func token(session: URLSession = .shared, _ fields: [String: String]) async throws -> [String: Any] {
         let request = request(URL(string: accountAPI + "/v1/auth/token")!, body: fields.merging(["client_id": clientID]) { $1 })
-        let (data, _) = try await session.data(for: request)
+        var client = CookieRedirectClient(session: session)
+        let (data, _) = try await client.send(request, label: "guangya")
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let access = answer["access_token"] as? String, !access.isEmpty { return answer }
         throw GuangyaTokenError(code: answer["error"] as? String ?? "")

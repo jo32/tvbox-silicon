@@ -20,21 +20,15 @@ actor BaiduFiles {
     /// The longest an account without a membership is asked to wait before the copy plays (`adTime`).
     static let longestWait = 30
 
-    private let session: URLSession
     private let account: @Sendable () -> String
     private let wait: @Sendable (Int) async throws -> Void
-    /// The saved cookie the jar was built from; signing in again starts a new jar.
+    /// The saved cookie the client was built from; signing in again starts a new jar.
     private var signedIn = ""
-    private var jar = CookieJar()
+    private var http: CookieRedirectClient
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Int) async throws -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.http = CookieRedirectClient(session: session ?? CookieRedirectClient.makeSession())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).baiduCookie ?? "" }
         self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
     }
@@ -130,7 +124,7 @@ actor BaiduFiles {
               let url = URL(string: address), let size = Self.number(item["size"]), size > 0 else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: url, headers: ["Cookie": jar.header, "User-Agent": Self.downloadAgent], length: Int(size), name: name)
+        return CloudStreams.Source(url: url, headers: ["Cookie": http.cookieHeader, "User-Agent": Self.downloadAgent], length: Int(size), name: name)
     }
 
     static func isPlaylist(_ data: Data) -> Bool {
@@ -154,7 +148,7 @@ actor BaiduFiles {
     }
 
     /// The API and its CDN want the account's cookies, a browser's User-Agent and the drive's page as referrer.
-    private var headers: [String: String] { ["Cookie": jar.header, "User-Agent": Self.userAgent, "Referer": "https://pan.baidu.com/disk/home"] }
+    private var headers: [String: String] { ["User-Agent": Self.userAgent, "Referer": "https://pan.baidu.com/disk/home"] }
 
     /// `path` of the web API with `query` and the parameters every call of the web app carries.
     private func address(_ path: String, _ query: [(String, String)], web: String = "1") -> URL {
@@ -178,21 +172,12 @@ actor BaiduFiles {
                       referer: String? = nil, extraHeaders: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         guard saved.contains("BDUSS") else { throw CloudFilesError.signInRequired(name) }
-        if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
-        var request = URLRequest(url: url)
-        request.httpMethod = method
+        if saved != signedIn { signedIn = saved; http.reset(cookie: saved) }
         var fields = headers
-        if let referer = referer { fields["Referer"] = referer }
+        if let referer { fields["Referer"] = referer }
         for (key, value) in extraHeaders { fields[key] = value }
-        for (field, value) in fields { request.setValue(value, forHTTPHeaderField: field) }
-        if let body = body {
-            request.httpBody = body.data(using: .utf8)
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        }
-        let (data, response) = try await session.data(for: request)
-        let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
-        jar.update(http)
-        return (data, http)
+        return try await http.send(url, method: method, body: body?.data(using: .utf8), headers: fields,
+                                   contentType: body == nil ? nil : "application/x-www-form-urlencoded", label: "baidu")
     }
 
     private func json(_ path: String, _ query: [(String, String)], web: String = "1") async throws -> [String: Any] {
@@ -238,7 +223,7 @@ actor BaiduFiles {
             let randsk = try await verify(link, surl: page.surl)
             sekey = randsk.removingPercentEncoding ?? randsk
             html = try await loadSharePage(link).html
-        } else if let saved = jar["BDCLND"] {
+        } else if let saved = http["BDCLND"] {
             sekey = saved.removingPercentEncoding ?? saved
         }
         if shareID == nil { shareID = Self.shareValue("shareid", in: html) }
@@ -259,40 +244,38 @@ actor BaiduFiles {
         // Transfers land in a fixed folder; reuse a copy saved from an earlier tap.
         let destination = "/我的资源"
         let target = "\(destination)/\(video.name)"
-        if let existing = try? await list(destination), existing.contains(where: { !$0.isFolder && $0.name == video.name }) {
-            Diagnostics.shared.record(.info, "files", "baidu share: reusing the saved copy")
+m
+a
+i
+n
             return (target, video.name)
         }
 
         let saved = try await transfer(video: video, shareID: sid, shareUK: uk, sekey: sekey, to: destination)
-        Diagnostics.shared.record(.info, "files", "baidu share: saved to the drive")
+m
+a
+i
+n
         return (saved.isEmpty ? target : saved, video.name)
     }
 
     /// The share page, loaded through the account's cookies. Baidu redirects `/s/<code>?pwd=…` to
     /// `/share/init`; the final URL and the page may carry the ids and the embedded file list.
     private func loadSharePage(_ link: BaiduShareLink) async throws -> (html: String, surl: String) {
-        var components = URLComponents()
-        components.scheme = "https"; components.host = "pan.baidu.com"; components.path = "/s/" + link.code
-        components.queryItems = [URLQueryItem(name: "pwd", value: link.password)]
-        guard let page = components.url else { throw TVError.invalidURL }
-        let (data, response) = try await send(page, referer: page.absoluteString)
-        let html = String(data: data, encoding: .utf8) ?? ""
-        // The redirect's `surl` is the page's to say, but it only goes back into Baidu's own addresses when it looks
-        // like one; anything else keeps the code's own.
-        let redirected = response.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "surl" }?.value }
-        return (html, redirected.flatMap { BaiduShareLink.isToken($0) ? $0 : nil } ?? link.surl)
+m
+a
+i
+n
     }
 
     /// POST the extraction code. Baidu returns `randsk` and sets BDCLND; the drive's own pages then
     /// read the share's files. errno 105 means a captcha is needed, which can't be solved in the app.
     private func verify(_ link: BaiduShareLink, surl: String) async throws -> String {
         let stamp = Int64(Date().timeIntervalSince1970 * 1000)
-        guard let url = URL(string: "https://pan.baidu.com/share/verify?" + Self.query([("t", "\(stamp)"), ("bioc", "1"), ("surl", surl)])) else {
-            throw TVError.invalidURL
-        }
-        let body = form([("pwd", link.password), ("vcode", ""), ("vcode_str", "")])
-        let referer = "https://pan.baidu.com/share/init?" + Self.query([("surl", surl), ("pwd", link.password)])
+m
+a
+i
+n
         let (data, _) = try await send(url, method: "POST", body: body, referer: referer,
                                        extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
@@ -312,8 +295,10 @@ actor BaiduFiles {
                                              ("shareid", shareID), ("order", "name"), ("desc", "0"),
                                              ("showempty", "0"), ("view_mode", "1"), ("web", "1"),
                                              ("dir", folder), ("page", "\(page)"), ("num", "1000")]
-            guard let url = URL(string: "https://pan.baidu.com/share/list?" + Self.query(query)) else { throw TVError.invalidURL }
-            let (data, _) = try await send(url, extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
+m
+a
+i
+n
             let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             let code = Self.number(answer["errno"]) ?? -1
             guard code == 0 else {
@@ -336,7 +321,10 @@ actor BaiduFiles {
     private func transfer(video: SharedVideo, shareID: String, shareUK: String, sekey: String, to folder: String) async throws -> String {
         let params: [(String, String)] = [("ondup", "newcopy"), ("async", "1"), ("shareid", shareID),
                                           ("from", shareUK), ("sekey", sekey)]
-        guard let url = URL(string: "https://pan.baidu.com/share/transfer?" + Self.query(params)) else { throw TVError.invalidURL }
+m
+a
+i
+n
         let body = form([("fsidlist", "[\(video.fsID)]"), ("path", folder),
                          ("type", folder == "/我的资源" ? "1" : "")])
         let (data, _) = try await send(url, method: "POST", body: body, extraHeaders: ["X-Requested-With": "XMLHttpRequest"])
@@ -435,16 +423,9 @@ struct BaiduShareLink {
         let host = url.host()?.lowercased() ?? ""
         guard host == "pan.baidu.com" || host == "yun.baidu.com" || host.hasSuffix(".pan.baidu.com") else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
-        guard parts.count >= 2, parts[0] == "s", Self.isToken(parts[1]) else { return nil }
-        let password = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "pwd" }?.value ?? ""
-        // A channel's post is anyone's text: only codes shaped like Baidu's go into its addresses.
-        guard password.isEmpty || (password.count <= 16 && Self.isToken(password)) else { return nil }
-        code = parts[1]
-        self.password = password
-    }
-
-    /// Letters, digits, `-` and `_`, as Baidu's share codes and extraction codes are.
-    static func isToken(_ text: String) -> Bool {
-        !text.isEmpty && text.count <= 64 && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
+m
+a
+i
+n
     }
 }
