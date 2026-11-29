@@ -78,6 +78,13 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         return "\(name) \(number)"
     }
 
+    /// The playlists a backup restored, in their order (#3049).
+    public func restore(_ playlists: [MusicPlaylist]) {
+        var seen = Set<String>()
+        self.playlists = playlists.filter { seen.insert($0.id).inserted }
+        save()
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(playlists) { defaults.set(data, forKey: Self.storageKey) }
     }

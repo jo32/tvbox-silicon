@@ -132,6 +132,25 @@ import TVCore
         if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
     }
 
+    /// The favorites and Continue Reading a backup restored. Unlike synced ones they go up to iCloud as changes made here.
+    func restoreShelf(favorites backupFavorites: [MangaLibrary.Favorite], history backupHistory: [MangaLibrary.Progress], mode: BackupMode) {
+        let nextFavorites = BackupShelves.comics(favorites, backupFavorites, mode: mode)
+        let nextHistory = BackupShelves.comics(history, backupHistory, mode: mode)
+        if nextFavorites != favorites {
+            favorites = nextFavorites
+            MangaLibrary.save(favorites, as: "favorites.json")
+            updates.keep(Set(favorites.map(\.id)))
+            MangaLibrary.save(updates, as: "updates.json")
+            NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
+        }
+        if nextHistory != history {
+            history = nextHistory
+            MangaLibrary.save(history, as: "history.json")
+            NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        }
+        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
+    }
+
     /// Chapters finished, by comic: read to the end, or marked by hand.
     private(set) var readChapters: MangaLibrary.ReadChapters = MangaLibrary.load("read.json", as: MangaLibrary.ReadChapters.self) ?? MangaLibrary.ReadChapters()
 
