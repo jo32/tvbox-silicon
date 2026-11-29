@@ -243,8 +243,11 @@ struct RootView: View {
             #endif
             #if os(iOS)
             .minimizesTabBarOnScroll(collapsesTabBar)
-            .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { _, now in
+            .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
                 followsSizeClasses(now)
+                // Unfolding iPhone Duo moves the app to the inner display; UIKit can keep the outer screen's
+                // orientation there until a relaunch, with or without a player open. Ask it to re-evaluate (#3094).
+                if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
