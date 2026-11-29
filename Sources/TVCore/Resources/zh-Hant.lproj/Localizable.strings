@@ -2693,3 +2693,10 @@
 "Looking for “%@” in Discover…" = "正在「探索」中查找「%@」…";
 "Looked for “%@” in Discover" = "在「探索」中查找了「%@」";
 "Couldn’t open “%@”." = "無法打開「%@」。";
+"All Sources Paused" = "來源已全部暫停";
+"All sources are paused after repeated failures, so nothing was searched." = "所有來源多次失敗後已暫停，所以這次沒有搜尋。";
+"Already sent as issue #%lld." = "這則意見已提交為問題 #%lld。";
+"Already sent as issue #%lld on GitHub." = "這則意見已是 GitHub 上的問題 #%lld。";
+"Already in Up Next" = "已在待播清單中";
+"Added 1 song to Up Next" = "已將 1 首歌曲加入待播清單";
+"Added %lld songs to Up Next" = "已將 %lld 首歌曲加入待播清單";
