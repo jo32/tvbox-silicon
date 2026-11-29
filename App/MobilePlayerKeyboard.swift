@@ -147,7 +147,8 @@ struct MobilePlayerKeyboard: ViewModifier {
                 guard input.charactersIgnoringModifiers.lowercased() == "m" else { return false }
                 key = .mute
             }
-            guard configuration?.canPlay == true else { return false }
+            // Mute and volume keys do not play media: keep them working while loading or after an error (#2849).
+            guard key == .mute || key == .up || key == .down || configuration?.canPlay == true else { return false }
             guard (key != .left && key != .right) || configuration?.canSeek == true else { return false }
             let phase: PlaybackKeyboard.Phase
             if released {
