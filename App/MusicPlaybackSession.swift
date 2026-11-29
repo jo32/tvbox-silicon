@@ -41,7 +41,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private(set) var attempts: [MusicAttempt] = []
     /// Diagnostics for the last failure; never holds addresses.
     private(set) var failureDetail: String?
-    /// A song that was skipped, and why; cleared when the next one plays.
+    /// A short status — a song skipped and why, or songs just added to Up Next; cleared when the next one plays.
     private(set) var notice: String?
     private(set) var position: Double = 0
     private(set) var duration: Double?
@@ -336,11 +336,31 @@ typealias MusicTrack = TVCore.MusicTrack
     func addToUpNext(_ tracks: [MusicTrack]) {
         guard !tracks.isEmpty else { return }
         guard var queue else { play(MusicQueue(tracks: tracks)); return }
-        // The list that plays, or the one just added, again: nothing to add (#1896). Shuffled, its order is `unshuffled`.
-        if MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks) { return }
+        // The list that plays, or the one just added, again: nothing to add (#1896). Say so, so the
+        // button doesn't look dead (#2136).
+        if MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks) {
+            flash(L10n.text("Already in Up Next"))
+            return
+        }
         queue.append(tracks)
         self.queue = queue
         unshuffled?.append(contentsOf: tracks)
+        flash(tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count))
+    }
+
+    /// A notice that only confirms a tap: shown for a few seconds, not until the next song (#2136).
+    private func flash(_ text: String) {
+        notice = text
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if let self, self.notice == text { self.notice = nil }
+        }
+    }
+
+    /// Whether `tracks` are already the tail of the queue, so adding them again would change nothing (#1896, #2136).
+    func isUpNextTail(_ tracks: [MusicTrack]) -> Bool {
+        guard !tracks.isEmpty, let queue else { return false }
+        return MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks)
     }
 
     /// Back to the start of the song once a few seconds played, otherwise to the song before.
