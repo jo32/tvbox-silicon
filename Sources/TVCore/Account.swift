@@ -131,6 +131,13 @@ public struct Account: Codable, Sendable, Equatable {
     public var points: Points?
     public var pullRequests: [PullRequest]?
     public var telegramBot: String?
+    /// Paid for Pro, and whether Settings › Supporters lists them; nil from a server from before the list.
+    public var supporter: SupporterStatus?
+
+    public struct SupporterStatus: Codable, Sendable, Equatable {
+        public var paid: Bool
+        public var shown: Bool
+    }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
     /// The name, or how they signed in.
@@ -194,9 +201,10 @@ public enum AccountService {
     private struct SignInBody: Decodable { let token: String?; let account: Account }
     private struct RedeemBody: Decodable { let days: Int?; let account: Account }
     private struct DayBody: Decodable { let counted: Bool; let account: Account }
+    private struct SupporterBody: Decodable { let account: Account }
     private struct ErrorBody: Decodable { let error: String }
 
-    private static func call(_ path: String, method: String = "POST", body: [String: String]? = nil, token: String? = nil,
+    private static func call(_ path: String, method: String = "POST", body: [String: String]? = nil, json: Data? = nil, token: String? = nil,
                              session: URLSession = .shared) async throws -> (Data, Int) {
         var request = URLRequest(url: base.appending(path: path), timeoutInterval: 20)
         request.httpMethod = method
@@ -204,6 +212,9 @@ public enum AccountService {
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
+        } else if let json {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = json
         }
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(for: request) } catch { throw Failure.failed }
@@ -282,6 +293,12 @@ public enum AccountService {
         case 503: throw Failure.unavailable
         default: throw Failure.failed
         }
+    }
+
+    /// Lists the account under Settings › Supporters, or takes it off.
+    public static func setSupporterShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/supporter", json: try JSONEncoder().encode(["shown": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 
     public static func signOut(token: String) async {
