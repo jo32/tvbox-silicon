@@ -173,6 +173,20 @@ import TVCore
         }
     }
 
+    /// Settings › Account's switch for the Supporters list.
+    func setSupporterShown(_ shown: Bool) async throws {
+        guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }
+        busy = true
+        defer { busy = false }
+        do {
+            keep(try await AccountService.setSupporterShown(shown, token: token))
+        } catch AccountService.Failure.signedOut {
+            signedOutLocally()
+            throw AccountService.Failure.signedOut
+        }
+        SupporterList.shared.forget()
+    }
+
     func signOut() async {
         if let token = AccountKeychain.token() { await AccountService.signOut(token: token) }
         signedOutLocally()

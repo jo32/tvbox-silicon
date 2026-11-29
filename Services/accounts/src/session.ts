@@ -114,6 +114,7 @@ export async function erase(env: Env, userID: string) {
     env.DB.prepare("DELETE FROM active_days WHERE user_id = ?").bind(userID),
     env.DB.prepare("DELETE FROM point_adjustments WHERE user_id = ?").bind(userID),
     env.DB.prepare("DELETE FROM github_logins WHERE user_id = ?").bind(userID),
+    env.DB.prepare("DELETE FROM supporters_hidden WHERE user_id = ?").bind(userID),
     env.DB.prepare("UPDATE pull_requests SET user_id = NULL, how = '' WHERE user_id = ?").bind(userID),
     // Grants stay under a name that no longer leads to anyone: a code's uses are counted from them, and an
     // adopted issue's reward is given once, so deleting and signing in again can't reuse either.
