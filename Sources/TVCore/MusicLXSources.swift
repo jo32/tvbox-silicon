@@ -114,9 +114,14 @@ public struct LXSource: Codable, Identifiable, Hashable, Sendable {
     public var origin: URL?
     public var enabled: Bool
     public var added: Date
+    /// The script's SHA-256, which names a source imported from a file across devices (iCloud sync): the same file
+    /// imported on two devices is one source. Nil for sources added before it was kept; their file is read instead.
+    public var checksum: String?
 
-    public init(id: String = UUID().uuidString, info: LXSourceInfo, sources: [String: [String]], origin: URL?, enabled: Bool = true, added: Date = Date()) {
+    public init(id: String = UUID().uuidString, info: LXSourceInfo, sources: [String: [String]], origin: URL?, enabled: Bool = true, added: Date = Date(),
+                checksum: String? = nil) {
         self.id = id; self.info = info; self.sources = sources; self.origin = origin; self.enabled = enabled; self.added = added
+        self.checksum = checksum
     }
 
     /// The catalogs it can play, in the app's order.
@@ -180,7 +185,7 @@ public final class LXSourceLibrary: @unchecked Sendable {
         }
         let info = LXSourceInfo(script: script)
         var source = LXSource(id: previous?.id ?? UUID().uuidString, info: info, sources: [:], origin: origin ?? previous?.origin,
-                              added: previous?.added ?? Date())
+                              added: previous?.added ?? Date(), checksum: PluginChecksum.sha256(Data(script.utf8)))
         if let previous { await runtime.close(previous.id) }
         let declared = try await runtime.start(source, script: script)
         source.sources = declared.filter { LXSourceKey.platform($0.key) != nil }
@@ -266,9 +271,9 @@ public final class LXSourceLibrary: @unchecked Sendable {
         return text
     }
 
-    private func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
+    func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
 
-    private func update(_ change: (inout [LXSource]) -> Void) {
+    func update(_ change: (inout [LXSource]) -> Void) {
         lock.withLock {
             var list = cached ?? defaults.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode([LXSource].self, from: $0) } ?? []
             change(&list)

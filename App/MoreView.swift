@@ -29,9 +29,9 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .messages, .settings])
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
     /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
-    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .settings]
+    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     var bar: [AppSection]
     var more: [AppSection]
 
@@ -95,6 +95,7 @@ extension AppSection {
         case .messages: Color(red: 1.0, green: 0.60, blue: 0.20)
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
+        case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
         }
     }
 }
@@ -202,40 +203,56 @@ private struct MoreTile: View {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).map { L10n.text("Version %@", $0) }
     }
     var body: some View {
-        NavigationLink(value: section) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 8) {
-                    SectionGlyph(section: section, size: 38)
-                    Spacer(minLength: 0)
-                    if badge {
-                        NewBadge()
-                    } else if section == .settings, wide, let version {
-                        Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
-                            .foregroundStyle(.secondary).lineLimit(1)
-                    } else if let count {
-                        Text(count, format: .number)
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
-                            .monospacedDigit().lineLimit(1)
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText())
-                    }
-                }
-                Spacer(minLength: 0)
-                Text(section.title)
-                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [section.glyphTint.opacity(0.24), section.glyphTint.opacity(0.03)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .contentPanel(cornerRadius: 22)
-            .contentShape(.rect(cornerRadius: 22))
+        if section == .incognito {
+            // A switch, not a page (#3021): a tap anywhere on the tile turns incognito on or off.
+            let on = Incognito.shared.isOn
+            Button { withAnimation(.smooth) { Incognito.shared.toggle() } } label: { tile(switchedOn: on) }
+                .buttonStyle(LiftButtonStyle())
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityValue(L10n.text(on ? "On" : "Off"))
+                .accessibilityIdentifier("more.incognito")
+        } else {
+            NavigationLink(value: section) { tile(switchedOn: nil) }
+                .buttonStyle(LiftButtonStyle())
         }
-        .buttonStyle(LiftButtonStyle())
+    }
+
+    private func tile(switchedOn: Bool?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 8) {
+                SectionGlyph(section: section, size: 38)
+                Spacer(minLength: 0)
+                if let switchedOn {
+                    // Shows the state; the tile is the button.
+                    Toggle("", isOn: .constant(switchedOn)).labelsHidden()
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                } else if badge {
+                    NewBadge()
+                } else if section == .settings, wide, let version {
+                    Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(.secondary).lineLimit(1)
+                } else if let count {
+                    Text(count, format: .number)
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .monospacedDigit().lineLimit(1)
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                }
+            }
+            Spacer(minLength: 0)
+            Text(section.title)
+                .font(.body.weight(.semibold)).foregroundStyle(.primary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(LinearGradient(colors: [section.glyphTint.opacity(0.24), section.glyphTint.opacity(0.03)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .contentPanel(cornerRadius: 22)
+        .contentShape(.rect(cornerRadius: 22))
     }
 }
 

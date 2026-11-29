@@ -92,3 +92,21 @@ The spider libraries are pinned in `Runtime/PythonHost/requirements.txt`. Each o
 ## Mac detail aurora (ColorfulX)
 
 [ColorfulX](https://github.com/Lakr233/ColorfulX) 6.2.1 (MIT) draws the aurora backdrop on the Mac detail page (`App/DetailAurora.swift`). It brings in three packages by the same author, all MIT: ColorVector 2.0.0, DisplayLink 3.0.1 and SpringInterpolation 3.0.1. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
+
+## Rating logos
+
+The rating badges (`App/RatingBadges.swift`) show each site's own mark next to its score, to say where the score
+comes from. The marks are SVGs in `App/Assets.xcassets/Ratings`, bundled with the app and never fetched. They were
+flattened for the asset catalog (`<use>` references and CSS classes written out as plain shapes and attributes,
+metadata removed); shapes and colors are unchanged. Each mark is a trademark of its owner.
+
+| Asset | Source | Terms |
+| --- | --- | --- |
+| `RatingIMDb` | [IMDB Logo 2016.svg](https://commons.wikimedia.org/wiki/File:IMDB_Logo_2016.svg) (Wikimedia Commons) | Public domain on Commons; IMDb trademark |
+| `RatingTMDB` | TMDB's "Primary short" logo, [Logos & Attribution](https://www.themoviedb.org/about/logos-attribution) | TMDB's attribution rules |
+| `RatingTrakt` | [Trakt.tv-favicon.svg](https://commons.wikimedia.org/wiki/File:Trakt.tv-favicon.svg) (Wikimedia Commons), Trakt's mark | Public domain on Commons; Trakt trademark, shown as the attribution Trakt's API policy asks for |
+| `RatingDouban` | The [Simple Icons](https://simpleicons.org) `douban` glyph (simple-icons 13.21.0, CC0-1.0) in white on Simple Icons' Douban green (#007722), as on Douban's app icon | CC0-1.0; Douban trademark |
+| `RatingTomatoFresh`, `RatingTomatoRotten` | [Rotten Tomatoes.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes.svg), [Rotten Tomatoes rotten.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes_rotten.svg) (Wikimedia Commons, after Pentagram's 2018 icons) | Public domain on Commons; Rotten Tomatoes trademark |
+| `RatingPopcornUpright`, `RatingPopcornSpilled` | [Rotten Tomatoes positive audience.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes_positive_audience.svg), [Rotten Tomatoes negative audience.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes_negative_audience.svg) (Wikimedia Commons) | Public domain on Commons; Rotten Tomatoes trademark |
+| `RatingMetacritic` | [Metacritic logo Roundel.svg](https://commons.wikimedia.org/wiki/File:Metacritic_logo_Roundel.svg) (Wikimedia Commons) | Public domain on Commons; Metacritic trademark |
+| `RatingLetterboxd` | [Letterboxd-Logo-H-Pos-RGB.svg](https://commons.wikimedia.org/wiki/File:Letterboxd-Logo-H-Pos-RGB.svg) (Wikimedia Commons), cropped to its three dots | Public domain on Commons; Letterboxd trademark |

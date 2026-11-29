@@ -205,6 +205,8 @@ import TVCore
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
     @ObservationIgnored private var alistServersObserver: NSObjectProtocol?
+    /// Changes to music, comic, book and live sources and the comic and book shelves, which iCloud sync uploads.
+    @ObservationIgnored private var sourceSyncObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var livePluginsObserver: NSObjectProtocol?
     /// The installed live plugins' platforms, shown in Live TV even without a subscription.
     private(set) var livePluginPlatforms = LivePlugins.shared.platforms
@@ -940,6 +942,45 @@ import TVCore
                 MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }
             }
         }
+        setUpSourceSync(sync)
+    }
+    /// What people collect by hand besides video subscriptions (#3023, #3014, #2983, #2165): music sources and extensions,
+    /// comic sources and repositories, book source lists and switches, live plugins, the comic favorites and Continue
+    /// Reading, and the bookshelf with its reading places. Reading places wait longer between writes, like Continue Watching.
+    private func setUpSourceSync(_ sync: CloudSync) {
+        let lx = LXSourceLibrary.shared, extensions = MusicExtensionLibrary.shared, manga = MangaSources.shared
+        let novels = NovelSources.shared, plugins = LivePlugins.shared
+        sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
+        sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
+        sync.register("mangaRepositories", current: { manga.syncRepositories }, apply: { manga.adoptRepositories($0) })
+        sync.register("mangaSources", current: { manga.syncValues }, apply: { manga.adopt($0) })
+        sync.register("novelLists", current: { novels.syncLists }, apply: { novels.adoptLists($0) })
+        sync.register("novelSwitches", current: { novels.syncSwitches }, apply: { novels.adoptSwitches($0) })
+        sync.register("livePluginSources", current: { plugins.syncSources }, apply: { plugins.adoptSources($0) })
+        sync.register("livePlugins", current: { plugins.syncInstalled }, apply: { plugins.adoptInstalled($0) })
+        sync.register("mangaFavorites", current: { MangaLibrary.syncValues(MangaStore.shared.favorites) },
+                      apply: { MangaStore.shared.adoptFavorites($0) })
+        sync.register("mangaHistory", delay: .seconds(30), modifiedAt: { $0.updated }, current: { MangaLibrary.syncValues(MangaStore.shared.history) },
+                      apply: { MangaStore.shared.adoptHistory($0) })
+        // A book's place orders by when it moved; its bookmarks by when they were noticed (`CloudSyncLedger.note`).
+        sync.register("novelShelf", delay: .seconds(30), movedAt: { $0.updated }, current: { NovelLibrary.syncValues(NovelStore.shared.shelf) },
+                      apply: { NovelStore.shared.adoptShelf($0) })
+        guard sourceSyncObservers.isEmpty else { return }
+        let kinds: [(Notification.Name, [String])] = [
+            (LXSourceLibrary.changed, ["musicSources"]),
+            (MusicExtensionLibrary.changed, ["musicExtensions"]),
+            (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
+            (NovelSources.savedNotification, ["novelLists", "novelSwitches"]),
+            (LivePlugins.changed, ["livePluginSources", "livePlugins"]),
+            (MangaStore.favoritesChanged, ["mangaFavorites"]),
+            (MangaStore.historyChanged, ["mangaHistory"]),
+            (NovelStore.shelfChanged, ["novelShelf"]),
+        ]
+        sourceSyncObservers = kinds.map { name, keys in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { for key in keys { self?.cloudSync?.changed(key) } }
+            }
+        }
     }
     private var syncedSubscriptions: [String: SyncedSubscription] {
         Dictionary(subscriptions.enumerated().map { ($0.element.address, SyncedSubscription(entry: $0.element, rank: $0.offset)) },
@@ -960,6 +1001,139 @@ import TVCore
         if subscriptions.contains(where: { $0.enabled && documents[$0.address] == nil }) { Task { await restoreSubscription() } }
         else { rebuildSubscription() }
     }
+    // MARK: Backup & Restore (#3020, #3057, #2918, #3049, #2914)
+
+    /// App-wide preferences a backup carries: how the app looks and plays, not caches or sign-ins.
+    static let backupSettings: [String: BackupValue.Kind] = [
+        "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
+        TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+    ]
+
+    /// The open profile's library, through the objects the app shows.
+    private var openLibrary: BackupLibrary {
+        BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
+                      followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
+                      hiddenLive: hiddenLiveSources, order: sourceOrder)
+    }
+
+    /// Another profile's library, from what it saved.
+    private func storedLibrary(_ profile: Profile) -> BackupLibrary {
+        let library = Self.library(for: profile, base: baseDefaults)
+        return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history)
+    }
+
+    /// A backup of every profile and of the sources and servers added for the whole app. The libraries are read here, on
+    /// the main actor; the script files off it.
+    func makeBackup(device: String) async -> BackupDocument {
+        var document = BackupDocument(device: device, appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+        if usesProfiles {
+            document.profiles = Profiles.shared.all.map { item in
+                if item.id == profile.id { return openLibrary.snapshot(item, subscriptions: subscriptions) }
+                let library = storedLibrary(item)
+                return library.snapshot(item, subscriptions: BackupLibrary.savedSubscriptions(library.defaults))
+            }
+        } else {
+            document.profiles = [openLibrary.snapshot(profile, subscriptions: subscriptions)]
+        }
+        document.settings = BackupSettings.read(.standard, keys: Self.backupSettings)
+        document.bookShelf = BackupShelves.books(NovelStore.shared.shelf)
+        document.comicFavorites = BackupShelves.comics(MangaStore.shared.favorites)
+        document.comicHistory = BackupShelves.comics(MangaStore.shared.history)
+        return await Task.detached(priority: .utility) { [document] in
+            var full = document
+            BackupSources.snapshot(into: &full)
+            return full
+        }.value
+    }
+
+    /// Restores a backup: each profile into the one with its id (the main profile is always here), else one with its name,
+    /// else a new one; then the app's sources and servers. The open profile's new subscriptions load before it returns.
+    func restoreBackup(_ document: BackupDocument, mode: BackupMode) async -> BackupReport {
+        var report = BackupReport()
+        Diagnostics.shared.record(.info, "backup", "restore mode=\(mode.rawValue) profiles=\(document.profiles.count) version=\(document.version)")
+        BackupSettings.write(document.settings, to: .standard, keys: Self.backupSettings, mode: mode)
+        for backup in document.profiles {
+            let target: Profile
+            if !usesProfiles {
+                // Tests and QA's isolated data hold one library.
+                guard backup.id == Profile.mainID else { continue }
+                target = profile
+            } else if let match = Profiles.shared.all.first(where: { $0.id == backup.id })
+                        ?? Profiles.shared.all.first(where: { !$0.isMain && !backup.name.isEmpty && $0.name == backup.name }) {
+                target = match
+            } else {
+                target = Profiles.shared.add(named: backup.name)
+            }
+            report.subscriptions += backup.subscriptions.count
+            report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
+            report.history += backup.history.count
+            if target.id == profile.id {
+                replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode))
+                // What the profile's preferences are now.
+                autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
+                guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
+                launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
+            } else {
+                let library = storedLibrary(target)
+                let next = library.restore(backup, subscriptions: BackupLibrary.savedSubscriptions(library.defaults), mode: mode)
+                BackupLibrary.saveSubscriptions(next, to: library.defaults)
+            }
+        }
+        refreshOtherProfileExtras()
+        // The bookshelf and comics with where reading stopped (#2165), the app's rather than a profile's.
+        NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
+        MangaStore.shared.restoreShelf(favorites: document.comicFavorites, history: document.comicHistory, mode: mode)
+        report.books = document.bookShelf.count
+        report.comics = document.summary.comics
+        await restoreSubscription()
+        await BackupSources.restore(document, mode: mode, report: &report)
+        Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count)")
+        return report
+    }
+
+    /// The open profile's subscription list after a restore: the ones it no longer lists go with their copies, as when
+    /// another device removes them.
+    private func replaceSubscriptions(with next: [SubscriptionEntry]) {
+        guard next != subscriptions else { return }
+        let kept = Set(next.map(\.address))
+        for entry in subscriptions where !kept.contains(entry.address) {
+            documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
+            try? FileManager.default.removeItem(at: file(for: entry))
+            removeImportedFile(entry.address)
+        }
+        subscriptions = next
+        saveSubscriptionList()
+        rebuildSubscription()
+    }
+
+    /// Every subscription address that can be typed in again elsewhere, with its name (#3020): video subscriptions, and
+    /// the book, comic, music and live plugin lists Add Subscription also takes. Imported files have no address to share.
+    var subscriptionListItems: [SubscriptionList.Item] {
+        func web(_ address: String) -> Bool { ["http", "https"].contains(URL(string: address)?.scheme?.lowercased() ?? "") }
+        var items = subscriptions.filter { web($0.address) }.map { SubscriptionList.Item(name: $0.name, address: $0.address) }
+        items += NovelStore.shared.lists.map { SubscriptionList.Item(name: $0.name ?? "", address: $0.address.absoluteString) }
+        items += MangaStore.shared.repositories.map { SubscriptionList.Item(name: "", address: $0.absoluteString) }
+        items += lxSources.compactMap { source in source.origin.map { SubscriptionList.Item(name: source.info.name, address: $0.absoluteString) } }
+        items += LivePlugins.shared.sources.map { SubscriptionList.Item(name: $0.name, address: $0.url.absoluteString) }
+        var seen = Set<String>()
+        return items.filter { web($0.address) && seen.insert($0.address).inserted }
+    }
+
+    /// Adds each address of a pasted or opened list that isn't here yet, as Add Subscription would. Returns how many were
+    /// added and the addresses that failed.
+    func importSubscriptionList(_ items: [SubscriptionList.Item], progress: (Int) -> Void) async -> (added: Int, failed: [String]) {
+        let known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
+        var added = 0, failed: [String] = []
+        for (index, item) in items.enumerated() {
+            progress(index)
+            guard !known.contains(item.address) else { continue }
+            await importSubscription(address: item.address, name: item.name)
+            if importError == nil { added += 1 } else { failed.append(item.name.isEmpty ? item.address : item.name) }
+        }
+        importError = nil
+        return (added, failed)
+    }
+
     /// Shows every enabled subscription that has a copy, merged in list order.
     private func rebuildSubscription(resetting: Bool = true) {
         if resetting { searchModel.reset(); recommendationModel.reset() }
@@ -996,8 +1170,11 @@ import TVCore
         guard let config = subscription else { return }
         let keyword = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
-        let old = defaults.data(forKey: "videoSearchHistory").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
-        defaults.set(try? JSONEncoder().encode(Array(([keyword] + old.filter { $0 != keyword }).prefix(20))), forKey: "videoSearchHistory")
+        // Incognito (#3021): searched, but not added to Recent Searches.
+        if Incognito.remembers {
+            let old = defaults.data(forKey: "videoSearchHistory").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+            defaults.set(try? JSONEncoder().encode(Array(([keyword] + old.filter { $0 != keyword }).prefix(20))), forKey: "videoSearchHistory")
+        }
         searchModel.search(keyword, config: config) { [hiddenSources] site in
             hiddenSources.contains(site, origin: config.origin)
         }

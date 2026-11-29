@@ -299,7 +299,7 @@ struct DiscoverSearchRow: View {
                 Text(item.name).font(.system(size: 17, weight: .bold)).lineLimit(1)
                 Text(([L10n.text(item.mediaType == .tv ? "Series" : "Movies"), item.year.map(String.init), item.genreNames.isEmpty ? nil : item.genreNames.replacingOccurrences(of: " / ", with: " · ")]).compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                CatalogRatings(item: item, starSize: 11).font(.system(size: 13)).frame(minHeight: 18)
+                CatalogRatings(item: item, size: 14).frame(minHeight: 18)
                 Text(item.overview.isEmpty ? " " : item.overview).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2).lineSpacing(2)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
         }.padding(8).frame(height: 136)
@@ -513,13 +513,15 @@ struct DiscoverSearchGroup {
             group.loadingMore = false; group.failedMore = true; groups[kind] = group
         }
     }
+    // Incognito (#3021) keeps neither searches nor titles opened from them.
     func remember(_ keyword: String) {
-        guard !keyword.isEmpty else { return }
+        guard !keyword.isEmpty, Incognito.remembers else { return }
         history.removeAll { $0.caseInsensitiveCompare(keyword) == .orderedSame }; history.insert(String(keyword.prefix(100)), at: 0)
         history = Array(history.prefix(12)); Profiles.shared.currentDefaults.set(history, forKey: "discover.search.keywords")
     }
     func clearHistory() { history = []; Profiles.shared.currentDefaults.removeObject(forKey: "discover.search.keywords") }
     func rememberOpened(_ item: TMDBCatalog.Item) {
+        guard Incognito.remembers else { return }
         opened.removeAll { $0.key == item.key }; opened.insert(item, at: 0); opened = Array(opened.prefix(12)); saveOpened()
     }
     func clearOpened() { opened = []; saveOpened() }

@@ -79,7 +79,7 @@ public final class LivePlugins: @unchecked Sendable {
         }
     }
 
-    private struct Saved: Codable {
+    struct Saved: Codable {
         var sources: [Source] = []
         var installed: [Installed] = []
     }
@@ -301,7 +301,7 @@ public final class LivePlugins: @unchecked Sendable {
         return String(format: "#%02X%02X%02X", red / count, green / count, blue / count)
     }
 
-    private func update(_ change: (inout Saved) -> Void) {
+    func update(_ change: (inout Saved) -> Void) {
         let data = lock.withLock {
             change(&saved)
             cachedPlatforms = nil
@@ -351,6 +351,54 @@ extension LivePlugins {
 
     static var previewFolder: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/LivePluginIcons", isDirectory: true)
+    }
+}
+
+/// A live plugin source as iCloud sync carries it, under its address.
+public struct SyncedLivePluginSource: Codable, Equatable, Sendable {
+    public var name: String
+    public var rank: Int
+}
+
+/// An installed live plugin as iCloud sync carries it, under its ID: where to download it and check it, never its
+/// settings or sign-ins (the plugin keeps those in its own storage on each device).
+public struct SyncedLivePlugin: Codable, Equatable, Sendable {
+    public var plugin: LivePlugins.Installed
+    public var rank: Int
+}
+
+extension LivePlugins {
+    public var syncSources: [String: SyncedLivePluginSource] {
+        var values: [String: SyncedLivePluginSource] = [:]
+        for (rank, source) in sources.enumerated() where values[source.url.absoluteString] == nil {
+            values[source.url.absoluteString] = SyncedLivePluginSource(name: source.name, rank: rank)
+        }
+        return values
+    }
+
+    public var syncInstalled: [String: SyncedLivePlugin] {
+        var values: [String: SyncedLivePlugin] = [:]
+        for (rank, plugin) in installed.enumerated() where values[plugin.pluginId] == nil { values[plugin.pluginId] = SyncedLivePlugin(plugin: plugin, rank: rank) }
+        return values
+    }
+
+    public func adoptSources(_ items: [CloudSyncItem<SyncedLivePluginSource>]) {
+        let next = SourceSync.ordered(items, rank: \.rank).compactMap { item in URL(string: item.id).map { Source(url: $0, name: item.value.name) } }
+        guard next != sources else { return }
+        update { $0.sources = next }
+    }
+
+    /// The installed plugins merged with other devices'. Files download when a plugin is first used (`files`), as
+    /// after Apple TV clears its caches; a plugin updated elsewhere drops its old files here so the new ones download.
+    public func adoptInstalled(_ items: [CloudSyncItem<SyncedLivePlugin>]) {
+        let next = SourceSync.ordered(items, rank: \.rank).map(\.value.plugin).filter { Self.validID($0.pluginId) }
+        let local = installed
+        guard next != local else { return }
+        let kept = Dictionary(next.map { ($0.pluginId, $0) }, uniquingKeysWith: { first, _ in first })
+        let stale = local.filter { old in kept[old.pluginId].map { $0.sha256 != old.sha256 || $0.version != old.version } ?? true }.map(\.pluginId)
+        update { $0.installed = next }
+        for id in stale { try? FileManager.default.removeItem(at: directory(id)) }
+        if !stale.isEmpty { Task { for id in stale { await LivePluginRuntime.shared.unload(id) } } }
     }
 }
 

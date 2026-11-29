@@ -421,8 +421,8 @@ try {
   check(/Yingxia Beta/.test(lastTelegram()) && /3 left/.test(lastTelegram()), "/tf alone explains it and shows the places left", lastTelegram());
   await hook("/tf not-an-address", tfUser(901));
   check(/isn't an email address/.test(lastTelegram()), "a non-address is refused", lastTelegram());
-  await hook("/tf someone@outlook.com", tfUser(901));
-  check(/only Apple account addresses/.test(lastTelegram()) && mails.length === 0, "only Apple and Gmail addresses are taken", lastTelegram());
+  await hook("/tf someone@example.com", tfUser(901));
+  check(/outlook\.com, live\.com, hotmail\.com, msn\.com/.test(lastTelegram()) && mails.length === 0, "the bot lists accepted Microsoft domains and sends no code to an unsupported domain", lastTelegram());
   await hook("/tf First.Last+tv@GoogleMail.com", tfUser(901));
   const code901 = codeFor("first.last+tv@googlemail.com");
   check(code901 && /We emailed a 6-digit code/.test(lastTelegram()) && mails.at(-1).from === "yingxia@getmegaportal.com" && /YingxiaTestBot/.test(mails.at(-1).text),
@@ -463,6 +463,9 @@ try {
   await hook("/tf someone@Foxmail.com", tfUser(934));
   check(/emailed a 6-digit code to someone@foxmail\.com/.test(lastTelegram()) && codeFor("someone@foxmail.com"), "Foxmail addresses are taken", lastTelegram());
 
+  await hook("/tf someone@MSN.com", tfUser(935));
+  check(codeFor("someone@msn.com"), "the bot sends a code to MSN addresses", lastTelegram());
+
   // Someone already in the team (Yingxia's own TestFlight): added to the group, and this app's invitation sent.
   await hook("/tf Old.Tester@me.com", tfUser(903));
   await hook("/tf old.tester@icloud.com", tfUser(903));
@@ -498,7 +501,7 @@ try {
   await hook("/tf", tfUser(906));
   check(/You have Pro: \/pro gets you Yingxia Pro/.test(lastTelegram()), "/tf tells Pro members about /pro", lastTelegram());
   await hook("/pro", tfUser(906));
-  check(/Pro includes Yingxia Pro on TestFlight\. Send \/pro/.test(lastTelegram()) && /changed every 90 days/.test(lastTelegram()) && !/Now:/.test(lastTelegram()),
+  check(/Pro includes Yingxia Pro on TestFlight\. Send \/pro/.test(lastTelegram()) && /change your address every 90 days/.test(lastTelegram()) && !/Now:/.test(lastTelegram()),
     "/pro alone explains it", lastTelegram());
   await hook("/pro pro.person@icloud.com", tfUser(906));
   check(/Send \/pro followed by the code/.test(lastTelegram()) && /\/pro \d{6}/.test(mails.at(-1).text), "the code is for /pro", [lastTelegram(), mails.at(-1)?.text]);
@@ -513,16 +516,16 @@ try {
   check(/Now: pr\*\*\*@icloud\.com/.test(lastTelegram()), "/pro shows the current address", lastTelegram());
   await hook("/pro Pro.Person+x@me.com", tfUser(906));
   check(/is already your Yingxia Pro address/.test(lastTelegram()), "the same mailbox again is already there", lastTelegram());
-  await hook("/pro new.person@icloud.com", tfUser(906));
-  check(/can be changed once every 90 days: from \d{4}-\d\d-\d\d/.test(lastTelegram()) && !codeFor("new.person@icloud.com"),
+  await hook("/pro new.person@hotmail.com", tfUser(906));
+  check(/can be changed once every 90 days: from \d{4}-\d\d-\d\d/.test(lastTelegram()) && !codeFor("new.person@hotmail.com"),
     "the address can't change within 90 days", lastTelegram());
   await hook("/redeem MONTH-TF2", tfUser(908));
   await hook("/pro pro.person@icloud.com", tfUser(908));
   check(/already used by another Pro account/.test(lastTelegram()), "one address belongs to one Pro account", lastTelegram());
   d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET invited = invited - 91 * 86400 WHERE app = 'pro' AND state = 'invited' AND telegram = '906'"]);
   d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET code_sent = code_sent - 120 WHERE telegram = '906'"]);
-  await hook("/pro new.person@icloud.com", tfUser(906));
-  await hook(`/pro ${codeFor("new.person@icloud.com")}`, tfUser(906));
+  await hook("/pro new.person@hotmail.com", tfUser(906));
+  await hook(`/pro ${codeFor("new.person@hotmail.com")}`, tfUser(906));
   check(/^Done\./.test(lastTelegram()) && /pr\*\*\*@icloud\.com has been removed from Yingxia Pro/.test(lastTelegram()) &&
     proRemovals().length === 1 && proRemovals()[0].body.data[0].id === proTester, "after 90 days it changes, and the old address leaves Yingxia Pro only", [lastTelegram(), proRemovals()]);
   d1("yingxia-accounts", ["--command", "UPDATE tf_invites SET code_sent = code_sent - 120 WHERE telegram = '908'"]);
@@ -534,10 +537,10 @@ try {
   const invited = (await admin("GET", "/v1/admin/tf/invites?app=beta")).json.invites;
   check(invited.length === 3 && invited.every((item) => item.tester && item.invited && item.pro === 0), "the cleanup sees the Beta invitations", invited);
   const proInvited = (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites;
-  check(proInvited.length === 1 && proInvited[0].pro === 1 && proInvited[0].tester === ascTesters.get("new.person@icloud.com"), "and the Pro ones, marked Pro", proInvited);
+  check(proInvited.length === 1 && proInvited[0].pro === 1 && proInvited[0].tester === ascTesters.get("new.person@hotmail.com"), "and the Pro ones, marked Pro", proInvited);
   const proAccounts = (await admin("GET", "/v1/admin/tf/pro-accounts")).json.accounts;
   check(proAccounts.length >= 1 && proAccounts.every((item) => "last" in item), "the cleanup sees Pro accounts and their last active day", proAccounts);
-  const removed = await admin("POST", "/v1/admin/tf/removed", { testers: ["tester-old", "tester-unknown", ascTesters.get("new.person@icloud.com")] });
+  const removed = await admin("POST", "/v1/admin/tf/removed", { testers: ["tester-old", "tester-unknown", ascTesters.get("new.person@hotmail.com")] });
   check(removed.json.removed === 1, "removed Beta testers are marked (never Pro ones)", removed.json);
   const prunedBefore = proRemovals().length;
   await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
@@ -547,7 +550,7 @@ try {
   check(proRemovals().length === prunedBefore, "nor in the 3 days after Pro ends");
   d1("yingxia-accounts", ["--command", "UPDATE users SET pro_until = strftime('%s','now') - 4 * 86400 WHERE id = (SELECT user_id FROM tf_invites WHERE app = 'pro' AND state = 'invited' AND telegram = '906')"]);
   await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
-  check(proRemovals().length === prunedBefore + 1 && proRemovals().at(-1).body.data[0].id === ascTesters.get("new.person@icloud.com") &&
+  check(proRemovals().length === prunedBefore + 1 && proRemovals().at(-1).body.data[0].id === ascTesters.get("new.person@hotmail.com") &&
     (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites.length === 0, "then the cron removes the address from Yingxia Pro", proRemovals().at(-1));
   await hook("/tf old.tester@icloud.com", tfUser(903));
   check(/removed on \d{4}-\d\d-\d\d because it wasn't used for 7 days\. You can ask again from \d{4}-\d\d-\d\d/.test(lastTelegram()), "someone removed waits 7 days to ask again", lastTelegram());
@@ -573,27 +576,27 @@ try {
   check((await tfSlots()).left === 2, "the website's count shows the held place as gone");
   const hold = held.json.hold;
   check((await web("email", { hold, email: "nope" })).json?.error === "invalid", "the page gets error codes: not an address");
-  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple, Gmail, Yahoo, QQ, Foxmail and 163 addresses");
+  check((await web("email", { hold, email: "x@outlook.com.example.com" })).json?.error === "domain", "a Microsoft domain must match in full");
   check((await web("email", { hold, email: "x@yahoo.co.jp" })).json?.error === "domain", "yahoo.com* is yahoo.com and its country domains only");
   check((await web("email", { hold, email: "x@yahoo.com.tw.evil.com" })).json?.error === "domain", "and not a longer domain");
   check((await web("email", { hold, email: "First.Last@gmail.com" })).json?.error === "invited", "a mailbox the bot already invited is refused");
-  const sent = await web("email", { hold, email: "Web.Person@iCloud.com" });
-  const webCode = codeFor("web.person@icloud.com");
-  check(sent.status === 200 && sent.json.sent === "web.person@icloud.com" && webCode && /website/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
+  const sent = await web("email", { hold, email: "Web.Person@Outlook.com" });
+  const webCode = codeFor("web.person@outlook.com");
+  check(sent.status === 200 && sent.json.sent === "web.person@outlook.com" && webCode && /website/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
     "an address gets a code by email that says to enter it on the website", [sent.json, mails.at(-1)?.text]);
-  check((await web("email", { hold, email: "web.person@icloud.com" })).json?.error === "wait", "a second code needs a minute");
+  check((await web("email", { hold, email: "web.person@outlook.com" })).json?.error === "wait", "a second code needs a minute");
   const wrong = await web("confirm", { hold, code: webCode === "000000" ? "111111" : "000000" });
   check(wrong.status === 400 && wrong.json.error === "wrong" && wrong.json.left === 4, "a wrong code says how many tries are left", wrong.json);
   const beforeWeb = ascCalls.length;
   const done = await web("confirm", { hold, code: webCode });
   const webMade = ascCalls.slice(beforeWeb).find((item) => item.method === "POST" && item.path === "/v1/betaTesters");
-  check(done.status === 200 && done.json.invited === "web.person@icloud.com" && webMade?.body.data.relationships.betaGroups.data[0].id === "b4477339-1186-4f71-9fec-e887f160af07",
+  check(done.status === 200 && done.json.invited === "web.person@outlook.com" && webMade?.body.data.relationships.betaGroups.data[0].id === "b4477339-1186-4f71-9fec-e887f160af07",
     "the right code invites the address to Yingxia Beta", [done.json, webMade]);
   check((await tfSlots()).left === 2 && (await web("confirm", { hold, code: webCode })).json?.error === "used", "the held place is now used, once");
-  check((await admin("GET", "/v1/admin/tf/invites?app=beta")).json.invites.some((item) => item.tester === ascTesters.get("web.person@icloud.com")),
+  check((await admin("GET", "/v1/admin/tf/invites?app=beta")).json.invites.some((item) => item.tester === ascTesters.get("web.person@outlook.com")),
     "the daily cleanup sees website invitations too");
   const webAgain = await web("hold");
-  check((await web("email", { hold: webAgain.json.hold, email: "Web.Person+tv@me.com" })).json?.error === "invited", "one invitation per mailbox, website or bot");
+  check((await web("email", { hold: webAgain.json.hold, email: "Web.Person+tv@outlook.com" })).json?.error === "invited", "one invitation per mailbox, website or bot");
   check((await web("release", { hold: webAgain.json.hold })).json?.released && (await tfSlots()).left === 2, "Cancel gives the place back");
   check((await web("email", { hold: webAgain.json.hold, email: "late@icloud.com" })).json?.error === "expired", "a released hold is over");
   const lapse = await web("hold");
@@ -713,8 +716,12 @@ try {
     "adding a new Telegram account just adds it", plainLink);
 
   // The stuck case: Pro redeemed in the app with Apple; /pro in the bot made an empty account for the Telegram user.
-  const stuck = await appleIn("apple-m2");
-  await call("POST", "/v1/me/redeem", { code: mergeCodes[0] }, stuck.token);
+  const stuck = (await signInCall("POST", "/v1/auth/apple", {
+    identityToken: identityToken({ sub: "apple-m2", email: "app.person@live.com" }), platform: "ios", name: "apple-m2",
+  })).json;
+  const redeemedWithLive = await call("POST", "/v1/me/redeem", { code: mergeCodes[0] }, stuck.token);
+  check(redeemedWithLive.status === 200 && redeemedWithLive.json.account.pro.active,
+    "an Apple account with a Live email can redeem Pro", redeemedWithLive.json);
   await hook("/pro", tgFrom(6002));
   check(/has no Pro/.test(lastTelegram()) && /Add Telegram/.test(lastTelegram()), "/pro without Pro says how to bring Pro from an Apple account", lastTelegram());
   const empty = await accountOf(6002);
@@ -815,38 +822,38 @@ try {
   check((await appTF("/email", { email: "x@icloud.com" }, plain.token)).json?.error === "not_pro", "and gets no code", plain.account.id);
   const tfStart = await appTF("", undefined, stuck.token);
   check(tfStart.json?.pro === true && tfStart.json.invite === null && tfStart.json.pending === null && tfStart.json.changeDays === 90 &&
-    tfStart.json.domains.includes("yahoo.com") && tfStart.json.domains.includes("foxmail.com"), "a Pro account sees the rules and the accepted domains", tfStart.json);
+    ["yahoo.com", "foxmail.com", "outlook.com", "live.com", "hotmail.com", "msn.com"].every((domain) => tfStart.json.domains.includes(domain)), "a Pro account sees the rules and the accepted domains", tfStart.json);
   check((await appTF("/email", { email: "nope" }, stuck.token)).json?.error === "invalid", "the app gets error codes: not an address");
-  check((await appTF("/email", { email: "x@outlook.com" }, stuck.token)).json?.error === "domain", "and not an accepted domain");
-  const appSent = await appTF("/email", { email: "App.Person@iCloud.com" }, stuck.token);
-  const appCode = codeFor("app.person@icloud.com");
-  check(appSent.status === 200 && appSent.json.sent === "app.person@icloud.com" && appSent.json.testflight.pending?.email === "app.person@icloud.com" &&
+  check((await appTF("/email", { email: "x@outlook.com.example.com" }, stuck.token)).json?.error === "domain", "and not an accepted domain");
+  const appSent = await appTF("/email", { email: "App.Person@Live.com" }, stuck.token);
+  const appCode = codeFor("app.person@live.com");
+  check(appSent.status === 200 && appSent.json.sent === "app.person@live.com" && appSent.json.testflight.pending?.email === "app.person@live.com" &&
     appCode && /Settings › Account › Join Yingxia Pro on TestFlight/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
     "an address gets a code by email that says to enter it in the app", [appSent.json, mails.at(-1)?.text]);
-  check((await appTF("/email", { email: "app.person@icloud.com" }, stuck.token)).json?.error === "wait", "a second code needs a minute");
+  check((await appTF("/email", { email: "app.person@live.com" }, stuck.token)).json?.error === "wait", "a second code needs a minute");
   check((await appTF("/confirm", { code: "12345" }, stuck.token)).json?.error === "wrong", "a code is 6 digits");
   const appWrong = await appTF("/confirm", { code: appCode === "000000" ? "111111" : "000000" }, stuck.token);
   check(appWrong.status === 400 && appWrong.json.error === "wrong" && appWrong.json.left === 4, "a wrong code says how many tries are left", appWrong.json);
   const appDone = await appTF("/confirm", { code: appCode }, stuck.token);
   const appMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
-  check(appDone.status === 200 && appDone.json.invited === "app.person@icloud.com" && appDone.json.previous === null &&
-    appMade?.body.data.attributes.email === "app.person@icloud.com" && appMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" &&
-    appDone.json.testflight.invite?.email === "app.person@icloud.com" && appDone.json.testflight.pending === null &&
+  check(appDone.status === 200 && appDone.json.invited === "app.person@live.com" && appDone.json.previous === null &&
+    appMade?.body.data.attributes.email === "app.person@live.com" && appMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" &&
+    appDone.json.testflight.invite?.email === "app.person@live.com" && appDone.json.testflight.pending === null &&
     appDone.json.testflight.invite.changeFrom - appDone.json.testflight.invite.invited === 90 * 86400,
     "the right code invites the address to Yingxia Pro, and says when it can change", [appDone.json, appMade]);
   check((await appTF("/confirm", { code: appCode }, stuck.token)).json?.error === "none", "a code works once");
   await hook("/pro", tgFrom(6002));
-  check(/Now: ap\*\*\*@icloud\.com/.test(lastTelegram()), "the bot's /pro shows the address set in the app (one address per account)", lastTelegram());
-  check((await appTF("/email", { email: "app.person+tv@me.com" }, stuck.token)).json?.error === "current", "the same mailbox is already the address");
+  check(/Now: ap\*\*\*@live\.com/.test(lastTelegram()), "the bot's /pro shows the address set in the app (one address per account)", lastTelegram());
+  check((await appTF("/email", { email: "app.person+tv@live.com" }, stuck.token)).json?.error === "current", "the same mailbox is already the address");
   const tooSoon = (await appTF("/email", { email: "other.app@gmail.com" }, stuck.token)).json;
   check(tooSoon?.error === "too_soon" && tooSoon.changeFrom === appDone.json.testflight.invite.changeFrom, "the address can't change within 90 days", tooSoon);
-  check((await appTF("/email", { email: "app.person@icloud.com" }, owner.token)).json?.error === "taken", "nor be another Pro account's");
+  check((await appTF("/email", { email: "app.person@live.com" }, owner.token)).json?.error === "taken", "nor be another Pro account's");
   check((await appTF("/confirm", { code: "123456" }, owner.token)).json?.error === "none", "confirming without a code");
   d1("yingxia-accounts", ["--command", `UPDATE tf_invites SET invited = invited - 91 * 86400, code_sent = code_sent - 120 WHERE telegram = 'app:${stuck.account.id}'`]);
   await appTF("/email", { email: "other.app@gmail.com" }, stuck.token);
-  const appOld = ascTesters.get("app.person@icloud.com");
+  const appOld = ascTesters.get("app.person@live.com");
   const changed = await appTF("/confirm", { code: codeFor("other.app@gmail.com") }, stuck.token);
-  check(changed.status === 200 && changed.json.previous === "app.person@icloud.com" && changed.json.testflight.invite.email === "other.app@gmail.com" &&
+  check(changed.status === 200 && changed.json.previous === "app.person@live.com" && changed.json.testflight.invite.email === "other.app@gmail.com" &&
     proRemovals().at(-1)?.body.data[0].id === appOld, "after 90 days it changes, and the old address leaves Yingxia Pro", [changed.json, proRemovals().at(-1)]);
 
   // Signing out and deleting the account.

@@ -65,6 +65,8 @@ enum QALaunch {
             server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
             if (try? await FnOS.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
         }
+        // `-qaBackupWebDAV <address> -qaBackupUser <name> -qaBackupPassword <password>` sets up backups to that server.
+        await QABackup.prepare()
         guard section != nil || page != nil || UserDefaults.standard.string(forKey: "qaPlay") != nil
                 || UserDefaults.standard.string(forKey: "qaDownload") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayLive") != nil
@@ -132,6 +134,8 @@ enum QALaunch {
         }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
+        // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
+        AppLock.shared.startQA(store)
         // `-qaOpenProfile <name>` opens that profile, adding it first if there is none by that name; `main` is the main one.
         if let name = UserDefaults.standard.string(forKey: "qaOpenProfile") {
             store.openProfile(name == "main" ? .main : Profiles.shared.all.first { $0.name == name } ?? Profiles.shared.add(named: name))
@@ -368,6 +372,13 @@ enum QALaunch {
             appIconPage
         } else if section == self.section, page == "color-theme" {
             ColorThemeSettingsView()
+        } else if section == self.section, page == "app-lock" {
+            // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
+            SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
+        } else if section == self.section, let page, page.hasPrefix("backup") || page.hasPrefix("subscriptions-") {
+            // `-qaPage backup`, `backup-webdav`, `backup-restore`, `backup-file:<path>`, `subscriptions-export|import`:
+            // Settings › Backup & Restore and its pages (App/BackupViews.swift).
+            QABackup.page(page)
         } else if section == self.section, page == "profiles" {
             // `-qaPage profiles`: Settings › Profiles (#1456).
             ProfilesView()
@@ -379,6 +390,11 @@ enum QALaunch {
             #if !os(tvOS)
             ProTestFlightView()
             #endif
+        } else if section == self.section, page == "trakt" {
+            // `-qaPage trakt`: Settings › Trakt (#2957), against a local server with `-qaTrakt http://127.0.0.1:<port>` and a
+            // build with TRAKT_CLIENT_ID set; `-qaTraktSignIn 1` opens the sign-in sheet.
+            // `-qaTraktItem movie:<tmdb id>` makes a played video count as that movie, for scrobbles without a TMDB match.
+            TraktAccountView()
         } else if section == self.section, page == "points" {
             // `-qaPage points`: How Points Work.
             PointsGuideView()
@@ -553,7 +569,8 @@ enum QALaunch {
 
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "licenses", "app-icon", "color-theme", "profiles", "account", "pro-testflight", "points", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

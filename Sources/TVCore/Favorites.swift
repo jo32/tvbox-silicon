@@ -244,6 +244,16 @@ struct FavoriteDocument: Codable {
         onChange?()
     }
 
+    /// The lists a backup restored, in their order (#3049).
+    public func restore(_ items: [FavoriteItem], collections: [MusicCollection]) {
+        var seen = Set<String>(), seenCollections = Set<String>()
+        self.items = items.filter { seen.insert($0.key).inserted }
+        musicCollections = collections.filter { seenCollections.insert($0.id).inserted }
+        persist()
+        if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+        onChange?()
+    }
+
     public func items(_ kind: FavoriteKind) -> [FavoriteItem] { items.filter { $0.kind == kind } }
 
     /// The kinds that have favorites, in the Favorites page's section order: what its filter offers.

@@ -53,8 +53,9 @@ public actor MangaRuntime {
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
         let task = Task { () throws -> Session in
-            let code = try MangaSources.shared.code(key)
-            return try await Self.start(key: key, code: code, revision: installed.revision)
+            let code = try await MangaSources.shared.fetchedCode(key)
+            // Fetching a synced source's script records its revision.
+            return try await Self.start(key: key, code: code, revision: MangaSources.shared.installed(key)?.revision ?? installed.revision)
         }
         starting[key] = task
         defer { starting[key] = nil }

@@ -32,10 +32,23 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
 
     /// Stamps changes when they are noticed, unless the value already records when it changed (playback history).
     /// That date must survive delayed uploads; otherwise an idle/offline device's old position can win on reconnect.
-    @discardableResult public mutating func note(_ current: [String: Value], now: Date, modifiedAt: ((Value) -> Date)? = nil) -> Bool {
+    /// `movedAt`, for a reading place, is when the place last moved: a value that moved since its last stamp takes that
+    /// date, so the place read last wins even when it is noticed late; any other edit (a bookmark) is stamped when noticed.
+    @discardableResult public mutating func note(_ current: [String: Value], now: Date, modifiedAt: ((Value) -> Date)? = nil,
+                                                 movedAt: ((Value) -> Date)? = nil) -> Bool {
         var changed = false
         for (id, value) in current where records[id]?.value != value {
-            records[id] = CloudSyncRecord(value: value, stamp: modifiedAt?(value) ?? Self.after(records[id]?.stamp, now))
+            let previous = records[id]?.stamp
+            let stamp: Date
+            if let modifiedAt {
+                stamp = modifiedAt(value)
+            } else if let movedAt {
+                let moved = movedAt(value)
+                stamp = previous.map { moved > $0 ? moved : Self.after($0, now) } ?? moved
+            } else {
+                stamp = Self.after(previous, now)
+            }
+            records[id] = CloudSyncRecord(value: value, stamp: stamp)
             changed = true
         }
         for (id, record) in records where record.value != nil && current[id] == nil {
@@ -73,11 +86,24 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     @discardableResult public mutating func merge(_ other: Self) -> Bool {
         var changed = false
         for (id, theirs) in other.records {
-            if let mine = records[id], mine.stamp >= theirs.stamp { continue }
+            if let mine = records[id] {
+                if mine.stamp > theirs.stamp { continue }
+                // Two devices that stamped different values alike would each keep their own and send it back forever;
+                // both pick the same one instead.
+                if mine.stamp == theirs.stamp, mine.value == theirs.value || !Self.precedes(mine.value, theirs.value) { continue }
+            }
             if records[id]?.value != theirs.value { changed = true }
             records[id] = theirs
         }
         return changed
+    }
+
+    /// An order every device agrees on, for values stamped alike: by their JSON.
+    private static func precedes(_ a: Value?, _ b: Value?) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let x = try? encoder.encode(a), let y = try? encoder.encode(b) else { return false }
+        return x.lexicographicallyPrecedes(y)
     }
 
     /// Forgets removals older than `date`; every device has long since seen them.
@@ -115,6 +141,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     let file: URL
     let delay: Duration
     let modifiedAt: ((Value) -> Date)?
+    let movedAt: ((Value) -> Date)?
     let current: @MainActor () -> [String: Value]
     let apply: @MainActor ([CloudSyncItem<Value>]) -> Void
     var ledger: CloudSyncLedger<Value>
@@ -124,10 +151,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// Set by `rejoin()`: the next flush restores cloud items absent locally instead of stamping them removed.
     var rejoining = false
 
-    init(key: String, file: URL, delay: Duration, modifiedAt: ((Value) -> Date)?, current: @escaping @MainActor () -> [String: Value],
+    init(key: String, file: URL, delay: Duration, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?, current: @escaping @MainActor () -> [String: Value],
          apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         self.key = key; self.file = file; self.delay = delay; self.current = current; self.apply = apply
-        self.modifiedAt = modifiedAt
+        self.modifiedAt = modifiedAt; self.movedAt = movedAt
         ledger = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: $0) } ?? CloudSyncLedger()
     }
 
@@ -149,7 +176,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         let forgot = rejoining && ledger.forgetMissing(local)
         rejoining = false
         let restamped = ledger.useModificationDates(modifiedAt)
-        let noted = ledger.note(local, now: now, modifiedAt: modifiedAt)
+        let noted = ledger.note(local, now: now, modifiedAt: modifiedAt, movedAt: movedAt)
         remote.useModificationDates(modifiedAt)
         remote.prune(before: cutoff)
         let incoming = ledger.merge(remote)
@@ -173,7 +200,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             // emptying them.
             let hadRecords = !ledger.records.isEmpty
             ledger = CloudSyncLedger()
-            let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt)
+            let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt)
             if hadRecords || noted { save() }
             if noted { push(cloud) }
             return true
@@ -206,9 +233,11 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     }
 }
 
-/// Keeps favorites, Continue Watching, subscriptions and source choices the same on every device signed
-/// in to the same iCloud account, through iCloud key-value storage (1 MB in all, which works on Apple TV
-/// too). Stores report changes with `changed(_:)`; a pause gathers a burst of them into one write.
+/// Keeps favorites, Continue Watching, subscriptions and source choices — and the music, comic, book and live sources
+/// people add, with the comic and book shelves (SourceSync.swift) — the same on every device signed in to the same
+/// iCloud account, Yingxia Beta and Pro included (one key-value store for every app), through iCloud key-value storage
+/// (1 MB in all, which works on Apple TV too). Stores report changes with `changed(_:)`; a pause gathers a burst of them
+/// into one write.
 @MainActor public final class CloudSync {
     nonisolated public static let enabledKey = "iCloudSync.enabled"
     /// iCloud allows 1 MB per app; every kind together has to fit.
@@ -249,14 +278,17 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
 
     /// `current` is what this device holds now, by id; `apply` replaces it with the merged result.
     /// `delay` batches changes before upload. `modifiedAt`, when supplied, orders values by their actual change
-    /// date instead of upload time; it also reads that date from older versions' ledger records.
+    /// date instead of upload time; it also reads that date from older versions' ledger records. `movedAt` orders a
+    /// reading place by when it moved and its other edits by when they were noticed (see `CloudSyncLedger.note`).
     public func register<Value: Codable & Equatable & Sendable>(_ key: String, delay: Duration = .seconds(3),
                                                                 modifiedAt: ((Value) -> Date)? = nil,
+                                                                movedAt: ((Value) -> Date)? = nil,
                                                                 current: @escaping @MainActor () -> [String: Value],
                                                                 apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         let cloudKey = "sync." + key
         if channels[cloudKey] == nil { order.append(cloudKey) }
-        channels[cloudKey] = SyncChannel(key: cloudKey, file: directory.appending(path: key + ".json"), delay: delay, modifiedAt: modifiedAt, current: current, apply: apply)
+        channels[cloudKey] = SyncChannel(key: cloudKey, file: directory.appending(path: key + ".json"), delay: delay, modifiedAt: modifiedAt,
+                                         movedAt: movedAt, current: current, apply: apply)
     }
 
     /// Listens for other devices' changes and merges everything once.
