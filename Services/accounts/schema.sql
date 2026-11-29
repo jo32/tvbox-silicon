@@ -213,6 +213,12 @@ CREATE TABLE IF NOT EXISTS purchases (
 );
 CREATE INDEX IF NOT EXISTS purchases_telegram ON purchases(telegram, created);
 
+-- People who paid for Pro but asked not to be listed under Settings › Supporters (src/supporters.ts). Listed by default.
+CREATE TABLE IF NOT EXISTS supporters_hidden (
+  user_id TEXT PRIMARY KEY,
+  at INTEGER NOT NULL           -- unix seconds
+);
+
 CREATE TABLE IF NOT EXISTS tf_holds (
   id TEXT PRIMARY KEY,
   day INTEGER NOT NULL,         -- the tf_slots day the place came from

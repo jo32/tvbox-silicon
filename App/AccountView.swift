@@ -30,6 +30,7 @@ struct AccountView: View {
                 #endif
                 feedbackSection(account)
                 contributeSection(account)
+                if accounts.proAvailable, account.supporter?.paid == true { supporterSection(account) }
                 if accounts.telegramLogin != nil { telegramSection } else { methodsSection(account) }
                 endSection
             } else {
@@ -264,6 +265,30 @@ struct AccountView: View {
             } catch {
                 show(error)
             }
+        }
+    }
+
+    /// Paid for Pro: listed under Settings › Supporters unless they turn it off.
+    @ViewBuilder private func supporterSection(_ account: Account) -> some View {
+        let shown = Binding(get: { account.supporter?.shown ?? true }, set: { on in setSupporterShown(on) })
+        SettingsGroup(title: L10n.text("Supporters"),
+                      footer: L10n.text("Your name and Telegram picture appear in Settings › Supporters, for everyone who uses Yingxia.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Show Me in Supporters"), isOn: shown)
+            #else
+            Toggle(isOn: shown) {
+                Label { Text(L10n.text("Show Me in Supporters")) } icon: { SettingsIcon(symbol: "heart.fill", tint: MemberCard.goldGlow) }
+            }
+            .disabled(accounts.busy)
+            #endif
+        }
+    }
+
+    private func setSupporterShown(_ shown: Bool) {
+        error = nil
+        notice = nil
+        Task {
+            do { try await accounts.setSupporterShown(shown) } catch { show(error) }
         }
     }
 

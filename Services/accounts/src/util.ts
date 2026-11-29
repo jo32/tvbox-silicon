@@ -58,6 +58,7 @@ export interface Env {
   APPLE_PRIVATE_KEY?: string; // its .p8, PEM
   ASC_KEY_ID?: string; // App Store Connect API key (App Manager or Admin): invites TestFlight testers
   ASC_PRIVATE_KEY?: string; // its .p8, PEM
+  TELEGRAM_USERPIC?: string; // where Telegram's public profile pictures are (src/supporters.ts); tests use a stand-in
   // Local tests only (.dev.vars): stand-ins for Apple and GitHub.
   APPLE_API?: string;
   GITHUB_API?: string;
