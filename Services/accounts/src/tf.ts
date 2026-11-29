@@ -8,7 +8,7 @@
 //     TF_PRO_CHANGE_DAYS after it was invited (the old address leaves Yingxia Pro). When Pro ends (TF_PRO_GRACE_DAYS
 //     later), or the account is deleted, the cron removes the address from Yingxia Pro (prunePro).
 //
-//   /tf name@icloud.com   checks the address (an Apple account, Gmail or Yahoo) and emails it a code; /pro the same
+//   /tf name@icloud.com   checks the address (an Apple account, Gmail, Yahoo or QQ Mail) and emails it a code; /pro the same
 //   /tf 123456            confirms the code (also /pro 123456) and has App Store Connect invite the address
 //
 // Beta: one invitation per mailbox and per Telegram account, and each Telegram account uses one address only (the
@@ -195,14 +195,14 @@ async function usage(env: Env, from: any, user: User, app: App) {
         `\n当前：${mask(current.email)}，${date(current.invited!)} 发出邀请，${date(current.invited! + changeDays(env) * DAY)} 起可以更换。`)
       : "";
     return say(from,
-      `Pro includes Yingxia Pro on TestFlight. Send /pro with your Apple account (iCloud, me.com, mac.com), Gmail or Yahoo address, for example /pro name@icloud.com. You'll get a code by email to confirm it's yours. One address per Pro account; it can be changed every ${changeDays(env)} days.${change}`,
-      `Pro 会员可以加入映匣 Pro 的 TestFlight。发送 /pro 加上你的 Apple 账号邮箱（iCloud、me.com、mac.com）、Gmail 或 Yahoo 邮箱，例如 /pro name@icloud.com。我们会给这个邮箱发验证码，确认是你本人。每个 Pro 账号绑定一个邮箱，每 ${changeDays(env)} 天可以换一次。${change}`);
+      `Pro includes Yingxia Pro on TestFlight. Send /pro with your Apple account (iCloud, me.com, mac.com), Gmail, Yahoo or QQ Mail address, for example /pro name@icloud.com. You'll get a code by email to confirm it's yours. One address per Pro account; it can be changed every ${changeDays(env)} days.${change}`,
+      `Pro 会员可以加入映匣 Pro 的 TestFlight。发送 /pro 加上你的 Apple 账号邮箱（iCloud、me.com、mac.com）、Gmail、Yahoo 或 QQ 邮箱，例如 /pro name@icloud.com。我们会给这个邮箱发验证码，确认是你本人。每个 Pro 账号绑定一个邮箱，每 ${changeDays(env)} 天可以换一次。${change}`);
   }
   const places = await slots(env);
   const pro = isPro(user) ? say(from, "\nYou have Pro: /pro gets you Yingxia Pro instead, no place needed.", "\n你是 Pro 会员：发送 /pro 加入映匣 Pro，不占名额。") : "";
   return say(from,
-    `Get a TestFlight invitation to Yingxia Beta: send /tf with your Apple account (iCloud, me.com, mac.com), Gmail or Yahoo address, for example /tf name@icloud.com. You'll get a code by email to confirm it's yours.\n${places.total} places open every day at ${hour(env)} (UTC+8); ${places.left} left now.${pro}`,
-    `申请映匣 Beta 的 TestFlight 邀请：发送 /tf 加上你的 Apple 账号邮箱（iCloud、me.com、mac.com）、Gmail 或 Yahoo 邮箱，例如 /tf name@icloud.com。我们会给这个邮箱发验证码，确认是你本人。\n每天 ${hour(env)}（北京时间）开放 ${places.total} 个名额，现在还剩 ${places.left} 个。${pro}`);
+    `Get a TestFlight invitation to Yingxia Beta: send /tf with your Apple account (iCloud, me.com, mac.com), Gmail, Yahoo or QQ Mail address, for example /tf name@icloud.com. You'll get a code by email to confirm it's yours.\n${places.total} places open every day at ${hour(env)} (UTC+8); ${places.left} left now.${pro}`,
+    `申请映匣 Beta 的 TestFlight 邀请：发送 /tf 加上你的 Apple 账号邮箱（iCloud、me.com、mac.com）、Gmail、Yahoo 或 QQ 邮箱，例如 /tf name@icloud.com。我们会给这个邮箱发验证码，确认是你本人。\n每天 ${hour(env)}（北京时间）开放 ${places.total} 个名额，现在还剩 ${places.left} 个。${pro}`);
 }
 
 // Cloudflare Email Sending; tests post the message to EMAIL_API instead.
@@ -228,8 +228,8 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
       `这不是邮箱地址。请发送 ${command} 加上你的邮箱，例如 ${command} name@icloud.com。`);
   }
   if (box === "domain") {
-    return say(from, "For now only Apple account addresses (icloud.com, me.com, mac.com), Gmail and yahoo.com are supported.",
-      "目前只支持 Apple 账号邮箱（icloud.com、me.com、mac.com）、Gmail 和 yahoo.com 邮箱。");
+    return say(from, "For now only Apple account addresses (icloud.com, me.com, mac.com), Gmail, yahoo.com and qq.com are supported.",
+      "目前只支持 Apple 账号邮箱（icloud.com、me.com、mac.com）、Gmail、yahoo.com 和 qq.com 邮箱。");
   }
   const telegram = String(from.id);
   if (app === "pro") {
