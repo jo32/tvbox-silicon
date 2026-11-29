@@ -888,6 +888,11 @@ struct FormSettingsView: View {
             Section {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
                     .settingsAnchor(.profiles)
+                // Every profile and the sources added for the whole app, in a file or on a WebDAV server (#3049, #3057).
+                FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
+                         value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                    .accessibilityIdentifier("settings.backup")
+                    .settingsAnchor(.backup)
             }
             #if os(macOS)
             // On iPhone and iPad it is in Privacy, with the other switches about who sees what.
@@ -1444,6 +1449,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case sourceSignIn(String)
     case cloudDrive
     case profiles
+    case backup
     case iCloudSync
     case trakt
     case watchNow
@@ -1507,7 +1513,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions,
-            .addSubscription, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles,
+            .addSubscription, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
@@ -1761,6 +1767,8 @@ private extension FormSettingsView {
 
         add(.profiles, title: L10n.text("Profiles"), section: secGeneral, subtitle: store.profile.title,
             keywords: ["profile", "user", "switch", "多用户", "档案", "切换"])
+        add(.backup, title: L10n.text("Backup & Restore"), section: secGeneral, subtitle: BackupNote.contents,
+            keywords: ["backup", "restore", "export", "import", "webdav", "jianguoyun", "备份", "恢复", "导出", "导入", "坚果云", "迁移", "バックアップ"])
 
         if store.profile.isMain {
             add(.iCloudSync, title: L10n.text("iCloud Sync"), section: secGeneral, subtitle: SettingsNote.iCloud,
@@ -2924,6 +2932,10 @@ struct TVSettingsView: View {
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
+                // By WebDAV: Apple TV has no Files app (#3049, #3057).
+                TVSettingsLink(title: L10n.text("Backup & Restore"), value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) {
+                    BackupSettingsView()
+                }
             }
             AppLockSettingsSection()
             // Only the main profile's library syncs (#1456).
