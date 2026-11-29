@@ -40,61 +40,57 @@ enum DiscoverFollowing {
     #endif
 }
 
-/// The page's Follow Show button, beside Search Sources.
+/// The page's Follow Show button, beside Search Sources: a round icon as big as the trailer's, with the TV's symbols,
+/// so the source button keeps its words on one line on the smallest iPhone in every language. Followed, it fills white.
 struct DiscoverFollowButton: View {
     @Environment(Store.self) private var store
     let item: TMDBCatalog.Item
     var body: some View {
         let following = store.followedShows.contains(item.id)
-        Button { DiscoverFollowing.toggle(item, in: store) } label: {
-            // Words and a fill, not just a badge on the icon: whether the series is followed reads at a glance.
-            let label = HStack(spacing: 5) {
-                Image(systemName: following ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
-                Text(L10n.text(following ? "Following Show" : "Follow Show")).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-            }
-            .fixedSize()
-            .padding(.horizontal, 16)
-            .frame(height: 54)
-            if following {
-                label.foregroundStyle(.black).background(Capsule().fill(.white))
-            } else {
-                label.glassSurface(.regular, in: Capsule())
-            }
+        DiscoverRoundToggle(on: following, symbol: following ? "calendar.badge.checkmark" : "calendar.badge.plus") {
+            DiscoverFollowing.toggle(item, in: store)
         }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: following)
         .help(L10n.text(following ? "Unfollow Show" : "Follow Show"))
-        .accessibilityLabel(L10n.text(following ? "Unfollow Show" : "Follow Show"))
+        .accessibilityLabel(L10n.text(following ? "Following Show" : "Follow Show"))
+        .accessibilityHint(L10n.text(following ? "Removes it from My Shows." : "Adds it to My Shows."))
         .accessibilityIdentifier("discover.detail.follow")
     }
 }
 
-/// The page's Favorite Movie button (#2782), the same capsule as Follow Show: a movie is favorited as the TMDB title
+/// The page's Favorite Movie button (#2782), the same round icon as Follow Show: a movie is favorited as the TMDB title
 /// itself, without looking for a source to play it from.
 struct DiscoverFavoriteButton: View {
     @Environment(Store.self) private var store
     let item: TMDBCatalog.Item
     var body: some View {
         let favorited = store.followedTitles.contains(item.id)
-        Button { DiscoverFollowing.toggleFavorite(item, in: store) } label: {
-            let label = HStack(spacing: 5) {
-                Image(systemName: favorited ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
-                Text(L10n.text(favorited ? "Favorited" : "Favorite")).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-            }
-            .fixedSize()
-            .padding(.horizontal, 16)
-            .frame(height: 54)
-            if favorited {
-                label.foregroundStyle(.black).background(Capsule().fill(.white))
+        DiscoverRoundToggle(on: favorited, symbol: favorited ? "star.fill" : "star") {
+            DiscoverFollowing.toggleFavorite(item, in: store)
+        }
+        .help(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
+        .accessibilityLabel(L10n.text(favorited ? "Favorited" : "Favorite"))
+        .accessibilityHint(L10n.text(favorited ? "Removes it from Favorites." : "Adds it to Favorites."))
+        .accessibilityIdentifier("discover.detail.favorite")
+    }
+}
+
+/// A 54-point round button beside the trailer's: glass while off, white with a black symbol while on.
+private struct DiscoverRoundToggle: View {
+    let on: Bool
+    let symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            let icon = Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                .contentTransition(.symbolEffect(.replace))
+            if on {
+                icon.foregroundStyle(.black).background(Circle().fill(.white))
             } else {
-                label.glassSurface(.regular, in: Capsule())
+                icon.glassSurface(.regular, in: Circle())
             }
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: favorited)
-        .help(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
-        .accessibilityLabel(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
-        .accessibilityIdentifier("discover.detail.favorite")
+        .sensoryFeedback(.selection, trigger: on)
     }
 }
 
@@ -367,7 +363,7 @@ struct DiscoverAirCalendarCard: View {
                     Text(show.overview).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
                 }
                 Spacer(minLength: 4)
-                CatalogRatings(item: show).font(.system(size: 13, design: .rounded))
+                CatalogRatings(item: show, size: 13)
                 Text(L10n.text("%@ of %@ aired", String(schedule.aired(today: today)), String(schedule.total)))
                     .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6))
                     .monospacedDigit().lineLimit(1)
