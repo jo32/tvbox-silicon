@@ -5,6 +5,8 @@
 // Finish a Telegram sign-in the app started: curl -X POST 127.0.0.1:8790/v1/telegram/webhook -H 'x-telegram-bot-api-secret-token: hook-secret'
 //   -H 'content-type: application/json' -d '{"message":{"from":{"id":5,"first_name":"QA"},"chat":{"id":5,"type":"private"},"text":"/start <code>"}}'
 // (the code is in the app's QR link; GET 127.0.0.1:8799/logins lists the open ones).
+// Join Yingxia Pro on TestFlight: the emailed codes are at GET 127.0.0.1:8799/mails; App Store Connect is a stand-in.
+// QA_PORTS=server,apple,telegram,github,list,mail,asc moves the ports when others hold them (the M5 is shared).
 
 import { createServer } from "node:http";
 import { generateKeyPairSync, createSign } from "node:crypto";
@@ -12,7 +14,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 
 const WRANGLER = process.env.WRANGLER;
-const PORT = 8790, APPLE = 8791, TELEGRAM = 8792, GITHUB = 8793;
+const [PORT, APPLE, TELEGRAM, GITHUB, LIST, MAIL, ASC] = (process.env.QA_PORTS ?? "8790,8791,8792,8793,8799,18784,18785").split(",").map(Number);
 const BASE = `http://127.0.0.1:${PORT}`;
 const STATE = "test/.qa-state";
 
@@ -37,6 +39,19 @@ createServer((request, response) => {
   if (single) return response.end(JSON.stringify(issues.find((issue) => issue.number === Number(single[1])) ?? {}));
   response.end(JSON.stringify(issues));
 }).listen(GITHUB);
+const mails = [];
+createServer(async (request, response) => { mails.push(JSON.parse(await read(request))); response.end("{}"); }).listen(MAIL);
+const ascKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
+let testers = 0;
+createServer(async (request, response) => {
+  await read(request);
+  if (request.method === "POST" && request.url === "/v1/betaTesters") {
+    response.statusCode = 201;
+    return response.end(JSON.stringify({ data: { type: "betaTesters", id: `qa-tester-${++testers}` } }));
+  }
+  response.statusCode = request.method === "DELETE" ? 204 : 404;
+  response.end();
+}).listen(ASC);
 
 rmSync(STATE, { recursive: true, force: true });
 mkdirSync(STATE, { recursive: true });
@@ -45,6 +60,8 @@ writeFileSync(".dev.vars", [
   `APPLE_API=http://127.0.0.1:${APPLE}`, `TELEGRAM_API=http://127.0.0.1:${TELEGRAM}`, `GITHUB_API=http://127.0.0.1:${GITHUB}`,
   "ADMIN_TOKEN=admin-secret", "TELEGRAM_WEBHOOK_SECRET=hook-secret", "TELEGRAM_BOT=yingxia_sup_bot",
   `ENTITLEMENT_KEY=${entitlement}`, "REWARD_DAYS=0",
+  `EMAIL_API=http://127.0.0.1:${MAIL}`, `ASC_API=http://127.0.0.1:${ASC}`, "ASC_KEY_ID=QAKEY",
+  `ASC_PRIVATE_KEY=${ascKey.privateKey.export({ format: "pem", type: "pkcs8" }).replace(/\n/g, "")}`,
 ].join("\n") + "\n");
 const d1 = (database, args) => execFileSync(WRANGLER, ["d1", "execute", database, "--local", "--persist-to", STATE, ...args], { stdio: "pipe" });
 d1("yingxia-accounts", ["--file", "schema.sql"]);
@@ -60,7 +77,17 @@ for (let i = 0; i < 60; i++) {
   try { if ((await fetch(`${BASE}/v1/health`)).ok) break; } catch {}
   await new Promise((resolve) => setTimeout(resolve, 500));
 }
-const post = async (path, data, token) => (await fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token ?? ""}` }, body: JSON.stringify(data) })).json();
+// Retried: wrangler dev may restart for a moment after `d1 execute` writes its state.
+const post = async (path, data, token) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await (await fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token ?? ""}` }, body: JSON.stringify(data) })).json();
+    } catch (problem) {
+      if (i === 20) throw problem;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+};
 const signIn = await post("/v1/auth/apple", { identityToken, install: INSTALL, platform: "ios", name: "Jo QA" });
 const codes = await post("/v1/admin/codes", { count: 2, days: 30, batch: "qa" }, "admin-secret");
 await post("/v1/me/redeem", { code: codes.codes[0].code }, signIn.token);
@@ -70,6 +97,7 @@ d1("yingxia-accounts", ["--command", `INSERT INTO pull_requests (number, author,
 const fresh = await post("/v1/auth/apple", { identityToken: `${b64({ alg: "RS256", kid: "qa" })}.x.y` });
 console.log(JSON.stringify({ token: signIn.token, unusedCode: codes.codes[1].code, account: signIn.account.feedback, fresh: fresh.error }));
 createServer(async (request, response) => {
+  if (request.url === "/mails") return response.end(JSON.stringify(mails.map((mail) => ({ to: mail.to, code: /\b(\d{6})\b/.exec(mail.text)?.[1] }))));
   const rows = execFileSync(WRANGLER, ["d1", "execute", "yingxia-accounts", "--local", "--persist-to", STATE, "--json", "--command", "SELECT code FROM telegram_logins WHERE user_id IS NULL"]).toString();
   response.end(rows);
-}).listen(8799);
+}).listen(LIST);
