@@ -1530,6 +1530,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     }
 }
 
+#if os(iOS)
+// PlaybackSettingsView and openRoute exist only on iPhone and iPad.
 /// The subpage a search result must open before its row can be scrolled to (#3098).
 private enum SettingsSubpage {
     case playback
@@ -1548,6 +1550,7 @@ private extension SettingsSearchTarget {
         return nil
     }
 }
+#endif
 
 /// A Settings row's anchor by the name of its search target (`"playOn"`, `"iCloudSync"`), for the assistant's
 /// `settings_open` (App/Agent/Tools/SettingsCatalog.swift); nil for a name with no row.
@@ -1720,9 +1723,11 @@ private extension FormSettingsView {
         jumpRequest = request
         // A row on a pushed page isn't in this form's scroll view. Open that page and carry the request
         // explicitly: a pushed route is built outside this form's environment tree (#3098).
+        #if os(iOS)
         if let subpage = target.subpage {
             openRoute?(Route { AnyView(subpage.page.environment(\.settingsJumpRequest, request)) })
         }
+        #endif
     }
 
     var searchItems: [SettingsSearchItem<SettingsSearchTarget>] {
