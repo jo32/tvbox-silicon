@@ -103,7 +103,7 @@ public enum AListServers {
             result.append(server)
         }
         try save(saved)
-        onChange?()
+        NotificationCenter.default.post(name: changed, object: nil)
         return result
     }
 
@@ -112,12 +112,12 @@ public enum AListServers {
         guard let index = saved.firstIndex(where: { $0.id == server.id }) else { return }
         saved[index] = server
         try save(saved)
-        onChange?()
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     public static func remove(_ id: String) throws {
         try save(load().filter { $0.id != id })
-        onChange?()
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     /// What iCloud sync carries for a server: where it lives and how browsing starts — never the passwords
@@ -136,8 +136,8 @@ public enum AListServers {
         }
     }
 
-    /// Called when the viewer adds, edits or removes a server, so iCloud sync uploads the change.
-    public static var onChange: (() -> Void)?
+    /// Posted when the viewer adds, edits or removes a server, so iCloud sync uploads the change.
+    public static let changed = Notification.Name("AListServersChanged")
 
     /// Every server by its id, as iCloud sync compares them.
     public static var syncValues: [String: SyncedAListServer] {
