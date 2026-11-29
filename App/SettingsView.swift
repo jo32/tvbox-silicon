@@ -889,6 +889,10 @@ struct FormSettingsView: View {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
                     .settingsAnchor(.profiles)
             }
+            #if os(macOS)
+            // On iPhone and iPad it is in Privacy, with the other switches about who sees what.
+            AppLockSettingsSection()
+            #endif
 
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
@@ -1835,7 +1839,7 @@ private extension FormSettingsView {
             keywords: ["log", "diagnostic", "debug", "日志", "诊断"])
         #if os(iOS)
         add(.privacy, title: L10n.text("Privacy"), section: secAdvanced,
-            keywords: ["privacy", "error", "tmdb", "隐私", "报错", "刮削"])
+            keywords: ["privacy", "error", "tmdb", "lock", "passcode", "face id", "touch id", "隐私", "报错", "刮削", "应用锁", "密码", "面容"])
         #else
         add(.errorReports, title: L10n.text("Send Error Reports"), section: secAdvanced, subtitle: errorReportsNote,
             keywords: ["error", "crash", "report", "privacy", "错误报告", "崩溃", "隐私"])
@@ -2107,6 +2111,7 @@ struct PrivacySettingsView: View {
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     var body: some View {
         SettingsPage(title: L10n.text("Privacy"), symbol: "hand.raised.fill") {
+            AppLockSettingsSection()
             SettingsGroup(footer: SettingsNote.errorReports) {
                 Toggle(isOn: $sendsErrorReports) {
                     FormLabel(symbol: "ladybug.fill", tint: .red, title: L10n.text("Send Error Reports"))
@@ -2907,6 +2912,7 @@ struct TVSettingsView: View {
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
             }
+            AppLockSettingsSection()
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
                 TVSettingsSection(footer: L10n.text("Keeps favorites, Continue Watching, subscriptions, and the sources you pinned, hid or ordered the same on your devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")) {
@@ -3692,6 +3698,8 @@ enum MacLanguage {
 struct ProfilesView: View {
     @Environment(Store.self) private var store
     @State private var profiles = Profiles.shared
+    /// Profile Lock (#3000): a locked profile asks for the app passcode, Face ID or Touch ID before it opens.
+    @State private var lock = AppLock.shared
     @State private var adding = false
     @State private var renaming: Profile?
     @State private var removing: Profile?
@@ -3699,13 +3707,18 @@ struct ProfilesView: View {
 
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2") {
-            SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.")) {
+            SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.") + "\n\n" + lockNote) {
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {
                             Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), systemImage: "pencil") }
+                            if lock.settings.isLocked(profile) {
+                                Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
+                            } else {
+                                Button { Task { await setLocked(true, profile) } } label: { Label(L10n.text("Lock This Profile"), systemImage: "lock") }
+                            }
                             if !profile.isMain {
-                                Button(role: .destructive) { removing = profile } label: { Label(L10n.text("Delete Profile"), systemImage: "trash") }
+                                Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), systemImage: "trash") }
                                     .disabled(profile.id == store.profile.id)
                             }
                         }
@@ -3733,22 +3746,57 @@ struct ProfilesView: View {
         }
         .alert(L10n.text("Delete “%@”?", removing?.title ?? ""), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button(L10n.text("Cancel"), role: .cancel) {}
-            Button(L10n.text("Delete Profile"), role: .destructive) { if let removing { profiles.remove(removing); store.profileRemoved() } }
+            Button(L10n.text("Delete Profile"), role: .destructive) {
+                if let removing { profiles.remove(removing); lock.settings.setLocked(false, profile: removing); store.profileRemoved() }
+            }
         } message: {
             Text(L10n.text("Its subscriptions, favorites, Continue Watching and search history are deleted from this device."))
         }
     }
 
-    /// Selecting a row opens that profile; the open one has the checkmark.
+    /// How to lock a profile: from its menu, as for renaming.
+    private var lockNote: String {
+        #if os(tvOS)
+        L10n.text("To lock a profile with the app passcode, press and hold it and choose Lock This Profile.")
+        #elseif os(macOS)
+        L10n.text("To lock a profile with the app passcode, Control-click it and choose Lock This Profile.")
+        #else
+        L10n.text("To lock a profile with the app passcode, touch and hold it and choose Lock This Profile.")
+        #endif
+    }
+
+    /// Locking needs a passcode (set here the first time); unlocking needs the passcode, Face ID or Touch ID.
+    private func setLocked(_ locked: Bool, _ profile: Profile) async {
+        if locked, !lock.settings.hasPasscode {
+            guard await lock.createPasscode() else { return }
+        }
+        if !locked {
+            guard await lock.confirmOwner(L10n.text("Remove Profile Lock")) else { return }
+        }
+        lock.settings.setLocked(locked, profile: profile)
+    }
+
+    /// A locked profile is only deleted by its owner.
+    private func askToRemove(_ profile: Profile) async {
+        if lock.settings.isLocked(profile) {
+            guard await lock.confirmOwner(L10n.text("Delete Profile")) else { return }
+        }
+        removing = profile
+    }
+
+    /// Selecting a row opens that profile (a locked one asks first); the open one has the checkmark.
     private func row(_ profile: Profile) -> some View {
         let open = profile.id == store.profile.id
-        return Button { store.openProfile(profile) } label: {
+        let locked = lock.settings.isLocked(profile)
+        return Button { Task { await lock.open(profile, in: store) } } label: {
             #if os(tvOS)
             TVSettingsRowLabel(title: profile.title) {
+                if locked { Image(systemName: "lock.fill").font(.system(size: 24)).foregroundStyle(.secondary) }
                 Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)).opacity(open ? 1 : 0)
             }
             #else
             LabeledContent {
+                if locked { Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(.secondary).accessibilityLabel(L10n.text("Locked")) }
                 if open { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(systemAccent) }
             } label: {
                 FormLabel(symbol: profile.isMain ? "person.crop.circle.fill" : "person.crop.circle", tint: profile.isMain ? .blue : .teal, title: profile.title)

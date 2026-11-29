@@ -76,6 +76,8 @@
 	<array>
 		<string>_yingxia._tcp</string>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlocks Yingxia and its locked profiles.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to the local media and subscription services you configure, and find Yingxia on your other devices.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

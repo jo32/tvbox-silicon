@@ -43,6 +43,8 @@ import TVCore
             RootView()
                 // Opening another profile starts every page again, so none of the last profile's stays on screen (#1456).
                 .id(store.profile.id)
+                // App Lock and Profile Lock (#2978, #3000): outside the id, so the lock outlasts a profile switch.
+                .appLock(store)
                 #if !os(tvOS)
                 // tvOS draws plain buttons and section links in the tint, so it keeps the neutral default.
                 .modifier(ThemeTint())
