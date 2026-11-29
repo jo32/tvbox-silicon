@@ -704,6 +704,8 @@ struct DiscoverFavoriteTile: View {
             }.lineLimit(1).cardCaption()
         }.frame(width: width)
         #else
+        // `width` has to be applied here, not only at the call site (#2782): a card that leaves it out gives the
+        // cover nothing to size itself against, and the whole poster collapses to a sliver.
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
                 .overlay { PosterImage(url: title.poster) }
@@ -716,6 +718,7 @@ struct DiscoverFavoriteTile: View {
                     .foregroundStyle(.primary.opacity(0.56))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
+        .frame(width: width)
         .accessibilityElement(children: .combine)
         #endif
     }
