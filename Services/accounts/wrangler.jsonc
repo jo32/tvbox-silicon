@@ -35,12 +35,15 @@
     // The admin pages' origins, comma-separated (CORS for /v1/admin/*).
     "ADMIN_ORIGINS": "",
     // TestFlight invitations through the bot's /tf (src/tf.ts): TF_DAILY places in Yingxia Beta open every day at
-    // TF_OPEN_HOUR (UTC+8); lifetime Pro people get Yingxia Pro. Accepted mail domains; days before someone the cleanup
-    // removed may ask again; the apps and their external groups ("Cloud Drive Browsing"); the codes' sender.
+    // TF_OPEN_HOUR (UTC+8); Pro members get Yingxia Pro with /pro, one address per account, changeable every
+    // TF_PRO_CHANGE_DAYS and removed TF_PRO_GRACE_DAYS after Pro ends. Accepted mail domains; days before someone the
+    // cleanup removed may ask again; the apps and their external groups ("Cloud Drive Browsing"); the codes' sender.
     "TF_DAILY": "100",
     "TF_OPEN_HOUR": "20",
     "TF_DOMAINS": "icloud.com,me.com,mac.com,gmail.com,googlemail.com",
     "TF_AGAIN_DAYS": "7",
+    "TF_PRO_CHANGE_DAYS": "90",
+    "TF_PRO_GRACE_DAYS": "3",
     "TF_BETA_APP": "6838344462",
     "TF_BETA_GROUP": "b4477339-1186-4f71-9fec-e887f160af07",
     "TF_PRO_APP": "6838347717",

@@ -10,7 +10,7 @@ import { entitlement, isPro, redeem } from "./pro";
 import { pullRequestsOf, syncPullRequests } from "./prs";
 import { addIdentity, authenticate, bearer, display, erase, identities, session, User, userFor } from "./session";
 import { cleanLogins, loginResult, startLogin, telegramFeedback, webhook } from "./telegram";
-import { cleanInvites, slotsRoute } from "./tf";
+import { cleanInvites, prunePro, slotsRoute } from "./tf";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
 
 // What the app shows on Settings › Account, and keeps (the entitlement) to know it is Pro offline.
@@ -207,6 +207,8 @@ export default {
     await cleanInstallDays(env);
     await cleanLogins(env);
     await cleanInvites(env);
+    // Yingxia Pro testers whose Pro ended; App Store Connect trouble must not stop the rest.
+    await prunePro(env).catch((problem) => console.error(`tf pro prune: ${problem}`));
     await env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now()).run();
   },
 } satisfies ExportedHandler<Env>;

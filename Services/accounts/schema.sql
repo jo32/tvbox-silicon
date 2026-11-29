@@ -157,9 +157,10 @@ CREATE TABLE IF NOT EXISTS tf_slots (
   used INTEGER NOT NULL DEFAULT 0
 );
 
--- An invitation someone asked for with /tf in the bot: pending while the emailed code is unconfirmed, then invited.
--- Lifetime Pro people get Yingxia Pro (no place needed), everyone else Yingxia Beta. The daily cleanup reports
--- removed testers (state removed); they may ask again TF_AGAIN_DAYS later.
+-- An invitation someone asked for in the bot: pending while the emailed code is unconfirmed, then invited. /tf is
+-- Yingxia Beta (a place a day); the daily cleanup reports removed testers (state removed), who may ask again
+-- TF_AGAIN_DAYS later. /pro is Yingxia Pro, one address per Pro account (user_id); a changed address, or one whose Pro
+-- ended, is leaving until App Store Connect has removed it, then removed.
 CREATE TABLE IF NOT EXISTS tf_invites (
   id TEXT PRIMARY KEY,
   app TEXT NOT NULL,            -- beta or pro
@@ -170,7 +171,7 @@ CREATE TABLE IF NOT EXISTS tf_invites (
   code_hash TEXT,               -- sha256(id + code) until confirmed
   code_sent INTEGER NOT NULL,   -- unix seconds
   tries INTEGER NOT NULL DEFAULT 0,
-  state TEXT NOT NULL,          -- pending, replaced, invited, removed
+  state TEXT NOT NULL,          -- pending, replaced, invited, leaving (Pro), removed
   invited INTEGER,
   tester TEXT,                  -- App Store Connect betaTester ID
   removed INTEGER,
@@ -179,4 +180,5 @@ CREATE TABLE IF NOT EXISTS tf_invites (
 CREATE INDEX IF NOT EXISTS tf_invites_canonical ON tf_invites(canonical, app);
 CREATE INDEX IF NOT EXISTS tf_invites_telegram ON tf_invites(telegram, app);
 CREATE INDEX IF NOT EXISTS tf_invites_tester ON tf_invites(tester);
+CREATE INDEX IF NOT EXISTS tf_invites_user ON tf_invites(user_id, app);
 CREATE INDEX IF NOT EXISTS tf_invites_sent ON tf_invites(code_sent);
