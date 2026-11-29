@@ -50,6 +50,8 @@ test("catalog keeps movie and series identities distinct and rejects unsupported
   assert.deepEqual(items.map((item) => `${item.mediaType}:${item.id}`), ["movie:7", "tv:7"]);
   assert.equal(items[0].rating, 8.2);
   assert.equal(items[1].rating, null);
+  assert.equal(items[0].votes, 10);
+  assert.equal(items[1].votes, null);
   assert.equal(items[1].year, 2025);
   assert.equal(items[0].poster, "https://images.tmdb.org/t/p/w500/a.jpg");
   assert.equal(catalogItems({ results: [{ id: 1, title: "Movie" }] }, "movie")[0].mediaType, "movie");

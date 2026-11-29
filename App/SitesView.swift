@@ -2945,8 +2945,12 @@ struct VideoDetailView: View {
            let resolved = tmdb.douban?.season, resolved != season { return nil }
         return tmdb.douban
     }
+    /// TMDB's facts (year, genres, length); the scores show beside them as badges (`ratingValues`).
     private var ratingFacts: String {
-        tmdb.details?.facts(douban: doubanRating) ?? doubanRating?.caption ?? ""
+        tmdb.details?.facts ?? ""
+    }
+    private var ratingValues: [RatingValue] {
+        tmdb.details?.ratingValues(douban: doubanRating) ?? doubanRating.map { [RatingValue.douban($0)] } ?? []
     }
     @ViewBuilder private var tmdbExtras: some View {
         if let details = tmdb.details {
@@ -2987,7 +2991,9 @@ struct VideoDetailView: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 hero
-                if !ratingFacts.isEmpty { Text(ratingFacts).foregroundStyle(.secondary) }
+                if !ratingFacts.isEmpty || !ratingValues.isEmpty {
+                    FactsLine(values: ratingValues, size: 15) { Text(ratingFacts).foregroundStyle(.secondary) }
+                }
             }.transition(.opacity)
         }
     }
@@ -3165,8 +3171,10 @@ struct VideoDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(video.name).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                             if !video.remarks.isEmpty { Text(video.remarks).font(.subheadline).foregroundStyle(.secondary) }
-                            if case let facts = ratingFacts, !facts.isEmpty {
-                                Text(facts).font(.subheadline).foregroundStyle(.secondary).transition(.opacity)
+                            if !ratingFacts.isEmpty || !ratingValues.isEmpty {
+                                FactsLine(values: ratingValues, size: 15) {
+                                    Text(ratingFacts).font(.subheadline).foregroundStyle(.secondary)
+                                }.transition(.opacity)
                             }
                             Spacer(minLength: 0)
                             playControl
@@ -3689,6 +3697,7 @@ struct VideoDetailView: View {
                     if !watchFacts.isEmpty {
                         Text(watchFacts).font(.footnote).foregroundStyle(.secondary).lineLimit(2).contentTransition(.opacity)
                     }
+                    if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
                 }
                 sourceExtras
                 if detail?.episodes.isEmpty == false { watchPlates }
@@ -4752,7 +4761,9 @@ extension VideoDetailView {
             .frame(maxWidth: 1200, alignment: .leading)
             VStack(alignment: .leading, spacing: 12) {
                 HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? currentVideo().name)
-                Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 28, weight: .medium)).lineLimit(1).opacity(0.7)
+                FactsLine(values: ratingValues, size: 28) {
+                    Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 28, weight: .medium)).opacity(0.7)
+                }
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 26).italic()).lineLimit(1).opacity(0.6)
                 }
@@ -4813,7 +4824,9 @@ extension VideoDetailView {
                             frosted: true)
             VStack(alignment: .leading, spacing: 24) {
                 Text(tmdb.details?.name ?? currentVideo().name).font(.system(size: 52, weight: .bold)).lineLimit(2)
-                if !heroFacts.isEmpty { Text(heroFacts).font(.system(size: 26)).opacity(0.6) }
+                if !heroFacts.isEmpty || !ratingValues.isEmpty {
+                    FactsLine(values: ratingValues, size: 26) { Text(heroFacts).font(.system(size: 26)).opacity(0.6) }
+                }
                 Text(detail.map(synopsisText) ?? "").font(.system(size: 30)).lineSpacing(6).lineLimit(16)
             }
             .frame(maxWidth: 1300, alignment: .leading)
@@ -5091,7 +5104,9 @@ extension VideoDetailView {
                 HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? currentVideo().name,
                              fontSize: 40, logoHeight: 96, logoMaxWidth: 420, textMaxWidth: 760)
                 // A line kept while the facts load, so the hero doesn't move when they come in.
-                Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75)
+                FactsLine(values: ratingValues, size: 15) {
+                    Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 14, weight: .medium)).opacity(0.75)
+                }
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 14).italic()).lineLimit(1).opacity(0.6)
                 }

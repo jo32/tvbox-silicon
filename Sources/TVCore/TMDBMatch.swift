@@ -222,6 +222,8 @@ public enum TMDBMatch {
         /// Every other name TMDB lists for the work, for matching sources that list it under one of them (#2608).
         /// Absent in details saved before it was added. A `var`: a `let` with a default value is never decoded.
         public var otherNames: [String]? = nil
+        /// Other sites' scores (IMDb, Trakt, Rotten Tomatoes…), when the Worker has them. Absent in older caches.
+        public var ratings: ExternalRatings? = nil
     }
 
     public struct Match: Codable, Hashable, Sendable {
