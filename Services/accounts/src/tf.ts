@@ -4,7 +4,8 @@
 //     and the website shows what's left (GET /v1/tf/slots). The daily cleanup on the M5 (build/tfprune/tfdaily.py)
 //     removes Beta testers who stopped using it and reports them here (POST /v1/admin/tf/removed); they may ask again
 //     TF_AGAIN_DAYS later.
-//   - /pro → Yingxia Pro: for anyone with Pro, no daily limit. One address per Pro account at a time; it can be changed
+//   - /pro → Yingxia Pro (also in the app, src/tfapp.ts, with the same core: proBlock, emailCode, checkCode, invitePro):
+//     for anyone with Pro, no daily limit. One address per Pro account at a time; it can be changed
 //     TF_PRO_CHANGE_DAYS after it was invited (the old address leaves Yingxia Pro). When Pro ends (TF_PRO_GRACE_DAYS
 //     later), or the account is deleted, the cron removes the address from Yingxia Pro (prunePro).
 //
@@ -28,7 +29,7 @@ export const CODE_GAP = 60; // seconds between two codes for one person
 export const CODES_PER_DAY = 5; // per Telegram account, and per mailbox
 export const EMAILS_PER_DAY = 1000; // everyone together: a cap on what the codes can cost
 
-interface Invite {
+export interface Invite {
   id: string;
   app: App;
   telegram: string;
@@ -49,7 +50,7 @@ const shift = (env: Env) => (8 - number(env.TF_OPEN_HOUR, 20)) * 3600;
 export const slotDay = (env: Env, time = now()) => Math.floor((time + shift(env)) / DAY);
 const opens = (env: Env, day: number) => (day + 1) * DAY - shift(env);
 const hour = (env: Env) => `${String(number(env.TF_OPEN_HOUR, 20)).padStart(2, "0")}:00`;
-const changeDays = (env: Env) => number(env.TF_PRO_CHANGE_DAYS, 90);
+export const changeDays = (env: Env) => number(env.TF_PRO_CHANGE_DAYS, 90);
 
 // Places held on the website (src/tfweb.ts) that ran out go back. Each one only once, even when two requests race.
 export async function releaseHolds(env: Env) {
@@ -147,32 +148,48 @@ const otherAddressText = (from: any, email: string) =>
     `This Telegram account already used ${email} for Yingxia Beta, and each Telegram account can use only one address. Send /tf ${email} to get a new code for it.`,
     `这个 Telegram 账号已经用 ${email} 申请过映匣 Beta，每个 Telegram 账号只能用一个邮箱。发送 /tf ${email} 可以给这个邮箱重新获取验证码。`);
 
-// Pro: the account's current Yingxia Pro address, and what stops `canonical` from being invited for it now.
-const proInvite = (env: Env, user: User) =>
+// Pro: the account's current Yingxia Pro address, and what stops `canonical` from being invited for it now. Shared by
+// the bot's /pro and the app's Join Yingxia Pro on TestFlight (src/tfapp.ts).
+export const proInvite = (env: Env, user: User) =>
   env.DB.prepare("SELECT * FROM tf_invites WHERE app = 'pro' AND user_id = ? AND state = 'invited' ORDER BY invited DESC LIMIT 1")
     .bind(user.id).first<Invite>();
+export const proChangeFrom = (env: Env, invite: Invite) => (invite.invited ?? now()) + changeDays(env) * DAY;
 
-async function proBlock(env: Env, from: any, user: User, canonical: string): Promise<string | null> {
-  if (!isPro(user)) return notProText(from);
+export type ProBlock =
+  | { reason: "not_pro" }
+  | { reason: "current"; invite: Invite } // this mailbox is already the account's address
+  | { reason: "too_soon"; invite: Invite; next: number } // the address can't change before `next`
+  | { reason: "taken" }; // another Pro account has this mailbox
+
+export async function proBlock(env: Env, user: User, canonical: string): Promise<ProBlock | null> {
+  if (!isPro(user)) return { reason: "not_pro" };
   const current = await proInvite(env, user);
-  if (current && current.canonical === canonical) {
-    return say(from,
-      `${mask(current.email)} is already your Yingxia Pro address. Look for Apple's TestFlight email there (check the spam folder too), or open the TestFlight app on that Apple account.`,
-      `${mask(current.email)} 已经是你的映匣 Pro 邮箱了。请在这个邮箱里找 Apple 发来的 TestFlight 邮件（也看看垃圾邮件），或者在登录这个 Apple 账号的设备上打开 TestFlight。`);
-  }
+  if (current && current.canonical === canonical) return { reason: "current", invite: current };
   if (current) {
-    const next = (current.invited ?? now()) + changeDays(env) * DAY;
-    if (next > now()) {
-      return say(from,
-        `Your Yingxia Pro address is ${mask(current.email)}, invited on ${date(current.invited!)}. It can be changed once every ${changeDays(env)} days: from ${date(next)}.`,
-        `你的映匣 Pro 邮箱是 ${mask(current.email)}，${date(current.invited!)} 发出邀请。每 ${changeDays(env)} 天可以换一次，${date(next)} 起可以更换。`);
-    }
+    const next = proChangeFrom(env, current);
+    if (next > now()) return { reason: "too_soon", invite: current, next };
   }
   const taken = await env.DB.prepare(
     "SELECT 1 FROM tf_invites WHERE app = 'pro' AND canonical = ? AND state IN ('invited', 'leaving') AND user_id IS NOT ? LIMIT 1")
     .bind(canonical, user.id).first();
-  if (taken) return say(from, "This address is already used by another Pro account.", "这个邮箱已经被另一个 Pro 账号使用了。");
-  return null;
+  return taken ? { reason: "taken" } : null;
+}
+
+function proBlockText(env: Env, from: any, block: ProBlock) {
+  switch (block.reason) {
+    case "not_pro":
+      return notProText(from);
+    case "current":
+      return say(from,
+        `${mask(block.invite.email)} is already your Yingxia Pro address. Look for Apple's TestFlight email there (check the spam folder too), or open the TestFlight app on that Apple account.`,
+        `${mask(block.invite.email)} 已经是你的映匣 Pro 邮箱了。请在这个邮箱里找 Apple 发来的 TestFlight 邮件（也看看垃圾邮件），或者在登录这个 Apple 账号的设备上打开 TestFlight。`);
+    case "too_soon":
+      return say(from,
+        `Your Yingxia Pro address is ${mask(block.invite.email)}, invited on ${date(block.invite.invited!)}. It can be changed once every ${changeDays(env)} days: from ${date(block.next)}.`,
+        `你的映匣 Pro 邮箱是 ${mask(block.invite.email)}，${date(block.invite.invited!)} 发出邀请。每 ${changeDays(env)} 天可以换一次，${date(block.next)} 起可以更换。`);
+    case "taken":
+      return say(from, "This address is already used by another Pro account.", "这个邮箱已经被另一个 Pro 账号使用了。");
+  }
 }
 
 const notProText = (from: any) =>
@@ -219,6 +236,46 @@ export function sixDigits() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
 }
 
+// Emails a code for `box` and keeps it as a pending invitation of `key`: the Telegram ID in the bot, app:<account> in
+// the app (src/tfapp.ts). `letter` writes the email's text around the code. The limits are per key and per mailbox.
+export type Sent = "sent" | "wait" | "too_many" | "unavailable" | "failed";
+const SENT_TEXT: Record<Exclude<Sent, "sent">, [string, string]> = {
+  wait: ["A code was just sent. Wait a minute before asking for another.", "刚刚已经发过验证码了，请等一分钟再重新获取。"],
+  too_many: ["Too many codes today. Try again tomorrow.", "今天获取验证码的次数太多了，明天再试。"],
+  unavailable: ["Codes can't be sent right now. Try again later.", "暂时无法发送验证码，请稍后再试。"],
+  failed: ["The email couldn't be sent. Check the address, or try again later.", "邮件发送失败。请检查邮箱地址，或稍后再试。"],
+};
+
+export async function emailCode(env: Env, key: string, user: User, app: App, box: { email: string; canonical: string },
+  letter: (code: string) => string): Promise<Sent> {
+  const time = now();
+  const recent = await env.DB.prepare(
+    `SELECT COUNT(*) AS everyone, MAX(CASE WHEN telegram = ? THEN code_sent END) AS last,
+       SUM(CASE WHEN telegram = ? THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN canonical = ? THEN 1 ELSE 0 END) AS box
+     FROM tf_invites WHERE code_sent > ?`)
+    .bind(key, key, box.canonical, time - DAY).first<{ everyone: number; last: number | null; mine: number | null; box: number | null }>();
+  if (recent?.last && recent.last > time - CODE_GAP) return "wait";
+  if ((recent?.mine ?? 0) >= CODES_PER_DAY || (recent?.box ?? 0) >= CODES_PER_DAY) return "too_many";
+  if ((recent?.everyone ?? 0) >= EMAILS_PER_DAY || !(env.EMAIL || env.EMAIL_API)) return "unavailable";
+  const id = "tf_" + randomText(16);
+  const code = sixDigits();
+  try {
+    await sendMail(env, { to: box.email, from: env.TF_FROM, subject: `映匣验证码 ${code} · Yingxia code ${code}`, text: letter(code) });
+  } catch (problem) {
+    console.error(`tf email: ${(problem as any)?.code ?? ""} ${problem}`);
+    return "failed";
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE tf_invites SET state = 'replaced', code_hash = NULL WHERE telegram = ? AND state = 'pending'").bind(key),
+    env.DB.prepare("INSERT INTO tf_invites (id, app, telegram, user_id, email, canonical, code_hash, code_sent, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')")
+      .bind(id, app, key, user.id, box.email, box.canonical, await sha256(id + code), time),
+    ...(app === "beta"
+      ? [env.DB.prepare("INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound) VALUES (?, 'beta', ?, ?, ?)").bind(key, box.email, box.canonical, time)]
+      : []),
+  ]);
+  return "sent";
+}
+
 // /tf <address> or /pro <address>: emails a code.
 async function ask(env: Env, from: any, user: User, app: App, input: string): Promise<string> {
   const command = COMMAND[app];
@@ -233,8 +290,8 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
   }
   const telegram = String(from.id);
   if (app === "pro") {
-    const blocked = await proBlock(env, from, user, box.canonical);
-    if (blocked) return blocked;
+    const blocked = await proBlock(env, user, box.canonical);
+    if (blocked) return proBlockText(env, from, blocked);
   } else {
     const held = await blocking(env, box.canonical, telegram);
     if (held) return heldText(env, from, held);
@@ -243,115 +300,108 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
     const places = await slots(env);
     if (!places.left) return fullText(env, from, places.total, places.opens);
   }
-  const time = now();
-  const recent = await env.DB.prepare(
-    `SELECT COUNT(*) AS everyone, MAX(CASE WHEN telegram = ? THEN code_sent END) AS last,
-       SUM(CASE WHEN telegram = ? THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN canonical = ? THEN 1 ELSE 0 END) AS box
-     FROM tf_invites WHERE code_sent > ?`)
-    .bind(telegram, telegram, box.canonical, time - DAY).first<{ everyone: number; last: number | null; mine: number | null; box: number | null }>();
-  if (recent?.last && recent.last > time - CODE_GAP) {
-    return say(from, "A code was just sent. Wait a minute before asking for another.", "刚刚已经发过验证码了，请等一分钟再重新获取。");
-  }
-  if ((recent?.mine ?? 0) >= CODES_PER_DAY || (recent?.box ?? 0) >= CODES_PER_DAY) {
-    return say(from, "Too many codes today. Try again tomorrow.", "今天获取验证码的次数太多了，明天再试。");
-  }
-  if ((recent?.everyone ?? 0) >= EMAILS_PER_DAY || !(env.EMAIL || env.EMAIL_API)) {
-    return say(from, "Codes can't be sent right now. Try again later.", "暂时无法发送验证码，请稍后再试。");
-  }
-  const id = "tf_" + randomText(16);
-  const code = sixDigits();
   const [en, cn] = NAME[app];
-  try {
-    await sendMail(env, {
-      to: box.email,
-      from: env.TF_FROM,
-      subject: `映匣验证码 ${code} · Yingxia code ${code}`,
-      text:
-        `你的验证码是 ${code}，${CODE_MINUTES} 分钟内有效。\n请在 Telegram 里给 @${env.TELEGRAM_BOT} 发送：${command} ${code}\n` +
-        `确认后，Apple 会把${cn}的 TestFlight 邀请发到这个邮箱。如果不是你本人申请的，忽略这封邮件即可。\n\n` +
-        `Your code is ${code}, valid for ${CODE_MINUTES} minutes.\nSend this to @${env.TELEGRAM_BOT} on Telegram: ${command} ${code}\n` +
-        `Apple will then email a TestFlight invitation to ${en} to this address. If you didn't ask for this, ignore this email.\n`,
-    });
-  } catch (problem) {
-    console.error(`tf email: ${(problem as any)?.code ?? ""} ${problem}`);
-    return say(from, "The email couldn't be sent. Check the address, or try again later.", "邮件发送失败。请检查邮箱地址，或稍后再试。");
-  }
-  await env.DB.batch([
-    env.DB.prepare("UPDATE tf_invites SET state = 'replaced', code_hash = NULL WHERE telegram = ? AND state = 'pending'").bind(telegram),
-    env.DB.prepare("INSERT INTO tf_invites (id, app, telegram, user_id, email, canonical, code_hash, code_sent, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')")
-      .bind(id, app, telegram, user.id, box.email, box.canonical, await sha256(id + code), time),
-    ...(app === "beta"
-      ? [env.DB.prepare("INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound) VALUES (?, 'beta', ?, ?, ?)").bind(telegram, box.email, box.canonical, time)]
-      : []),
-  ]);
+  const sent = await emailCode(env, telegram, user, app, box, (code) =>
+    `你的验证码是 ${code}，${CODE_MINUTES} 分钟内有效。\n请在 Telegram 里给 @${env.TELEGRAM_BOT} 发送：${command} ${code}\n` +
+    `确认后，Apple 会把${cn}的 TestFlight 邀请发到这个邮箱。如果不是你本人申请的，忽略这封邮件即可。\n\n` +
+    `Your code is ${code}, valid for ${CODE_MINUTES} minutes.\nSend this to @${env.TELEGRAM_BOT} on Telegram: ${command} ${code}\n` +
+    `Apple will then email a TestFlight invitation to ${en} to this address. If you didn't ask for this, ignore this email.\n`);
+  if (sent !== "sent") return say(from, ...SENT_TEXT[sent]);
   return say(from,
     `We emailed a 6-digit code to ${box.email}. Send ${command} followed by the code within ${CODE_MINUTES} minutes, for example ${command} 123456. (Not there? Check the spam folder.)`,
     `验证码已发到 ${box.email}。请在 ${CODE_MINUTES} 分钟内发送 ${command} 加上 6 位验证码，例如 ${command} 123456。（没收到的话看看垃圾邮件。）`);
 }
 
+// The newest pending code of `key` (as in emailCode), checked: its invitation, "none" (no code, or it ran out), or
+// the tries left after a wrong one.
+export async function checkCode(env: Env, key: string, code: string): Promise<Invite | "none" | { wrong: number; app: App }> {
+  const row = await env.DB.prepare("SELECT * FROM tf_invites WHERE telegram = ? AND state = 'pending' ORDER BY code_sent DESC LIMIT 1")
+    .bind(key).first<Invite>();
+  if (!row || row.code_sent < now() - CODE_MINUTES * 60 || row.tries >= CODE_TRIES) return "none";
+  if (!same(await sha256(row.id + code), row.code_hash ?? "")) {
+    await env.DB.prepare("UPDATE tf_invites SET tries = tries + 1 WHERE id = ?").bind(row.id).run();
+    return { wrong: CODE_TRIES - row.tries - 1, app: row.app };
+  }
+  return row;
+}
+
+const dropCode = (env: Env, id: string) => env.DB.prepare("UPDATE tf_invites SET state = 'replaced', code_hash = NULL WHERE id = ?").bind(id).run();
+
+// Pro: invites the confirmed address of `row` to Yingxia Pro for `user`; the account's previous address leaves it (the
+// cron retries if Apple fails). "failed": App Store Connect didn't take it, and the code still works.
+export async function invitePro(env: Env, user: User, row: Invite): Promise<ProBlock | "failed" | { previous: Invite | null }> {
+  const blocked = await proBlock(env, user, row.canonical);
+  if (blocked) { await dropCode(env, row.id); return blocked; }
+  const previous = await proInvite(env, user);
+  let tester: string;
+  try {
+    tester = await invite(env, "pro", row.email);
+  } catch (problem) {
+    console.error(`tf invite: ${problem}`);
+    return "failed";
+  }
+  await env.DB.prepare("UPDATE tf_invites SET state = 'invited', invited = ?, tester = ?, code_hash = NULL, slot_day = NULL, user_id = ? WHERE id = ?")
+    .bind(now(), tester, user.id, row.id).run();
+  if (previous && previous.tester !== tester) {
+    await env.DB.prepare("UPDATE tf_invites SET state = 'leaving' WHERE id = ?").bind(previous.id).run();
+    await removePro(env, previous.id, previous.tester);
+  } else if (previous) {
+    await env.DB.prepare("UPDATE tf_invites SET state = 'replaced' WHERE id = ?").bind(previous.id).run();
+  }
+  return { previous };
+}
+
+const notSentText = (from: any, app: App, code: string) =>
+  say(from, `The invitation couldn't be sent right now. Your code still works for ${CODE_MINUTES} minutes from when it was sent: send ${COMMAND[app]} ${code} again in a little while.`,
+    `暂时无法发送邀请。验证码在发出后 ${CODE_MINUTES} 分钟内仍然有效，请稍后再发送一次 ${COMMAND[app]} ${code}。`);
+
 // <command> <code>: confirms the address and invites it. The code knows which app it was for.
 async function confirm(env: Env, from: any, user: User, code: string): Promise<string> {
   const telegram = String(from.id);
-  const row = await env.DB.prepare("SELECT * FROM tf_invites WHERE telegram = ? AND state = 'pending' ORDER BY code_sent DESC LIMIT 1")
-    .bind(telegram).first<Invite>();
-  if (!row || row.code_sent < now() - CODE_MINUTES * 60 || row.tries >= CODE_TRIES) {
+  const row = await checkCode(env, telegram, code);
+  if (row === "none") {
     return say(from, "No valid code. Send /tf (or /pro) with your email address to get a new one.", "没有有效的验证码。请发送 /tf（或 /pro）加上你的邮箱，重新获取。");
   }
-  if (!same(await sha256(row.id + code), row.code_hash ?? "")) {
-    await env.DB.prepare("UPDATE tf_invites SET tries = tries + 1 WHERE id = ?").bind(row.id).run();
-    const left = CODE_TRIES - row.tries - 1;
+  if ("wrong" in row) {
+    const left = row.wrong;
     return left > 0
       ? say(from, `That code isn't right. ${left} ${left === 1 ? "try" : "tries"} left.`, `验证码不对，还可以试 ${left} 次。`)
       : say(from, `That code isn't right. Send ${COMMAND[row.app]} with your email address to get a new one.`, `验证码不对。请发送 ${COMMAND[row.app]} 加上你的邮箱，重新获取。`);
   }
   const app = row.app;
-  const drop = () => env.DB.prepare("UPDATE tf_invites SET state = 'replaced', code_hash = NULL WHERE id = ?").bind(row.id).run();
-  let previous: Invite | null = null;
-  if (app === "pro") {
-    const blocked = await proBlock(env, from, user, row.canonical);
-    if (blocked) { await drop(); return blocked; }
-    previous = await proInvite(env, user);
-  } else {
-    const held = await blocking(env, row.canonical, telegram);
-    if (held) { await drop(); return heldText(env, from, held); }
-    const bound = await boundTo(env, telegram);
-    if (bound && bound.canonical !== row.canonical) { await drop(); return otherAddressText(from, bound.email); }
-  }
-  const day = slotDay(env);
-  if (app === "beta" && !(await takeSlot(env, day))) {
-    const places = await slots(env);
-    return fullText(env, from, places.total, places.opens);
-  }
-  let tester: string;
-  try {
-    tester = await invite(env, app, row.email);
-  } catch (problem) {
-    console.error(`tf invite: ${problem}`);
-    if (app === "beta") await giveBack(env, day);
-    return say(from, `The invitation couldn't be sent right now. Your code still works for ${CODE_MINUTES} minutes from when it was sent: send ${COMMAND[app]} ${code} again in a little while.`,
-      `暂时无法发送邀请。验证码在发出后 ${CODE_MINUTES} 分钟内仍然有效，请稍后再发送一次 ${COMMAND[app]} ${code}。`);
-  }
-  const time = now();
-  await env.DB.prepare("UPDATE tf_invites SET state = 'invited', invited = ?, tester = ?, code_hash = NULL, slot_day = ?, user_id = ? WHERE id = ?")
-    .bind(time, tester, app === "beta" ? day : null, user.id, row.id).run();
   const [en, cn] = NAME[app];
   let after = ["", ""];
-  if (app === "beta") {
+  if (app === "pro") {
+    const done = await invitePro(env, user, row);
+    if (done === "failed") return notSentText(from, app, code);
+    if ("reason" in done) return proBlockText(env, from, done);
+    const next = date(now() + changeDays(env) * DAY);
+    after = done.previous
+      ? [`\n${mask(done.previous.email)} has been removed from Yingxia Pro. You can change the address again from ${next}.`,
+         `\n${mask(done.previous.email)} 已从映匣 Pro 移除。${next} 起可以再次更换邮箱。`]
+      : [`\nThis address stays with your Pro account; you can change it from ${next}.`, `\n这个邮箱绑定你的 Pro 账号，${next} 起可以更换。`];
+  } else {
+    const held = await blocking(env, row.canonical, telegram);
+    if (held) { await dropCode(env, row.id); return heldText(env, from, held); }
+    const bound = await boundTo(env, telegram);
+    if (bound && bound.canonical !== row.canonical) { await dropCode(env, row.id); return otherAddressText(from, bound.email); }
+    const day = slotDay(env);
+    if (!(await takeSlot(env, day))) {
+      const places = await slots(env);
+      return fullText(env, from, places.total, places.opens);
+    }
+    let tester: string;
+    try {
+      tester = await invite(env, app, row.email);
+    } catch (problem) {
+      console.error(`tf invite: ${problem}`);
+      await giveBack(env, day);
+      return notSentText(from, app, code);
+    }
+    await env.DB.prepare("UPDATE tf_invites SET state = 'invited', invited = ?, tester = ?, code_hash = NULL, slot_day = ?, user_id = ? WHERE id = ?")
+      .bind(now(), tester, day, user.id, row.id).run();
     after = ["\nPlaces are limited: every day, testers who haven't opened Yingxia Beta for 7 days are removed to make room for others.",
       "\n名额有限：每天会移除 7 天没有打开映匣 Beta 的测试者，把名额留给别人。"];
-  } else {
-    // The old address leaves Yingxia Pro now (the cron retries if Apple fails).
-    if (previous && previous.tester !== tester) {
-      await env.DB.prepare("UPDATE tf_invites SET state = 'leaving' WHERE id = ?").bind(previous.id).run();
-      await removePro(env, previous.id, previous.tester);
-    } else if (previous) {
-      await env.DB.prepare("UPDATE tf_invites SET state = 'replaced' WHERE id = ?").bind(previous.id).run();
-    }
-    const next = date(time + changeDays(env) * DAY);
-    after = previous
-      ? [`\n${mask(previous.email)} has been removed from Yingxia Pro. You can change the address again from ${next}.`,
-         `\n${mask(previous.email)} 已从映匣 Pro 移除。${next} 起可以再次更换邮箱。`]
-      : [`\nThis address stays with your Pro account; you can change it from ${next}.`, `\n这个邮箱绑定你的 Pro 账号，${next} 起可以更换。`];
   }
   return say(from,
     `Done. Apple will email a TestFlight invitation to ${en} to ${row.email} (if the current build is still in review, once it's approved). Open it on your iPhone or iPad and install TestFlight if asked.${after[0]}`,

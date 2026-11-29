@@ -144,6 +144,31 @@ public struct Account: Codable, Sendable, Equatable {
     public var displayName: String { name.isEmpty ? identities.first?.label ?? "" : name }
 }
 
+/// Yingxia Pro on TestFlight, joined in the app (Services/accounts/src/tfapp.ts, the rules of the bot's /pro): the
+/// account's invited address, a code waiting to be entered, and the rules.
+public struct ProTestFlight: Codable, Sendable, Equatable {
+    public struct Invite: Codable, Sendable, Equatable {
+        public var email: String
+        /// Unix seconds.
+        public var invited: Double
+        /// From when another address can take its place.
+        public var changeFrom: Double
+    }
+    public struct Pending: Codable, Sendable, Equatable {
+        public var email: String
+        public var expires: Double
+    }
+    public var pro: Bool
+    public var invite: Invite?
+    public var pending: Pending?
+    public var changeDays: Int
+    /// The mail domains invitations go to (icloud.com, gmail.com, ...).
+    public var domains: [String]
+
+    /// No address yet, or the current one may be changed now.
+    public var canChange: Bool { invite.map { Date().timeIntervalSince1970 >= $0.changeFrom } ?? true }
+}
+
 /// The accounts server's routes.
 public enum AccountService {
     public static let address = URL(string: "https://yingxia-accounts.getmegaportal.com")!
@@ -162,6 +187,9 @@ public enum AccountService {
         case signedOut, rejected, identityTaken, expired, tooMany, unavailable, failed
         /// A code that didn't redeem, with the server's reason.
         case code(String)
+        /// Yingxia Pro on TestFlight refused, with the server's reason; `left`: tries after a wrong code; `changeFrom`:
+        /// when the address can change.
+        case testFlight(String, left: Int? = nil, changeFrom: Double? = nil)
 
         public var errorDescription: String? {
             switch self {
@@ -180,6 +208,29 @@ public enum AccountService {
                 case "used_up": L10n.text("This code has already been used.")
                 case "already_redeemed": L10n.text("You've already redeemed this code.")
                 default: L10n.text("Couldn't redeem this code.")
+                }
+            case .testFlight(let reason, let left, let changeFrom):
+                switch reason {
+                case "invalid": L10n.text("That isn't an email address.")
+                case "domain": L10n.text("Invitations can't go to this mail service. Use one of the addresses listed below.")
+                case "not_pro": L10n.text("Yingxia Pro on TestFlight is for Pro members.")
+                case "current": L10n.text("This is already your Yingxia Pro address.")
+                case "too_soon":
+                    L10n.text("Your address can be changed from %@.",
+                              Date(timeIntervalSince1970: changeFrom ?? 0).formatted(date: .abbreviated, time: .omitted))
+                case "taken": L10n.text("This address is already used by another Pro account.")
+                case "wait": L10n.text("A code was just sent. Wait a minute before asking for another.")
+                case "too_many": L10n.text("Too many codes today. Try again tomorrow.")
+                case "unavailable": L10n.text("Codes can't be sent right now. Try again later.")
+                case "failed": L10n.text("The email couldn't be sent. Check the address, or try again later.")
+                case "none": L10n.text("This code is no longer valid. Ask for a new one.")
+                case "wrong":
+                    if let left, left > 0 { L10n.text("That code isn't right. Tries left: %lld.", left) }
+                    else if left == 0 { L10n.text("That code isn't right. Ask for a new one.") }
+                    else { L10n.text("Enter the 6-digit code from the email.") }
+                case "tries": L10n.text("Too many tries. Wait a minute and try again.")
+                case "not_sent": L10n.text("The invitation couldn't be sent right now. Try the same code again in a little while.")
+                default: L10n.text("Couldn't reach the server. Please try again.")
                 }
             }
         }
@@ -299,6 +350,48 @@ public enum AccountService {
     public static func setSupporterShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/supporter", json: try JSONEncoder().encode(["shown": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    // Yingxia Pro on TestFlight (Services/accounts/src/tfapp.ts).
+    private struct TestFlightError: Decodable { let error: String; let left: Int?; let changeFrom: Double? }
+    private struct TestFlightSent: Decodable { let testflight: ProTestFlight }
+    private struct TestFlightDone: Decodable { let invited: String; let previous: String?; let testflight: ProTestFlight }
+
+    private static func testFlightCall(_ path: String, body: [String: String]?, token: String) async throws -> Data {
+        var request = URLRequest(url: base.appending(path: path), timeoutInterval: 30)
+        request.httpMethod = body == nil ? "GET" : "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(status) { return data }
+        if status == 401 { throw Failure.signedOut }
+        if let refusal = try? JSONDecoder().decode(TestFlightError.self, from: data) {
+            throw Failure.testFlight(refusal.error, left: refusal.left, changeFrom: refusal.changeFrom)
+        }
+        throw status == 503 ? Failure.unavailable : Failure.failed
+    }
+
+    /// The account's Yingxia Pro address, a code waiting, and the rules.
+    public static func proTestFlight(token: String) async throws -> ProTestFlight {
+        try JSONDecoder().decode(ProTestFlight.self, from: try await testFlightCall("v1/me/testflight", body: nil, token: token))
+    }
+
+    /// Emails a 6-digit code to `email`.
+    public static func sendTestFlightCode(email: String, token: String) async throws -> ProTestFlight {
+        let data = try await testFlightCall("v1/me/testflight/email", body: ["email": email], token: token)
+        return try JSONDecoder().decode(TestFlightSent.self, from: data).testflight
+    }
+
+    /// Confirms the emailed code: App Store Connect invites the address. `previous`: the address it replaced.
+    public static func confirmTestFlight(code: String, token: String) async throws -> (invited: String, previous: String?, status: ProTestFlight) {
+        let data = try await testFlightCall("v1/me/testflight/confirm", body: ["code": code], token: token)
+        let done = try JSONDecoder().decode(TestFlightDone.self, from: data)
+        return (done.invited, done.previous, done.testflight)
     }
 
     public static func signOut(token: String) async {

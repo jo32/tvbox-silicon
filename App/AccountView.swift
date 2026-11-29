@@ -21,6 +21,10 @@ struct AccountView: View {
                 cardSection(account)
                 messages
                 if accounts.proAvailable, !accounts.isLifetime { redeemSection(account) }
+                #if !os(tvOS)
+                // Not on Apple TV: TestFlight invitations are opened on iPhone, iPad or Mac.
+                if accounts.proAvailable, accounts.isPro { testFlightSection }
+                #endif
                 earnSection(account)
                 // Without the tiles (a server from before points; Apple TV lists rules as rows), a row of its own.
                 #if os(tvOS)
@@ -267,6 +271,16 @@ struct AccountView: View {
             }
         }
     }
+
+    #if !os(tvOS)
+    /// Pro members: Yingxia Pro on TestFlight by email invitation, as the Telegram bot's /pro gives it.
+    private var testFlightSection: some View {
+        SettingsGroup {
+            SettingsLinkRow(symbol: "airplane", tint: MemberCard.goldGlow, title: L10n.text("Join Yingxia Pro on TestFlight"),
+                            subtitle: L10n.text("The Pro edition, invited by email")) { ProTestFlightView() }
+        }
+    }
+    #endif
 
     /// Paid for Pro: listed under Settings › Supporters unless they turn it off.
     @ViewBuilder private func supporterSection(_ account: Account) -> some View {
