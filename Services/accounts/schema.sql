@@ -148,3 +148,78 @@ CREATE TABLE IF NOT EXISTS point_adjustments (
   at INTEGER NOT NULL           -- unix seconds
 );
 CREATE INDEX IF NOT EXISTS point_adjustments_user ON point_adjustments(user_id);
+
+-- TestFlight places (src/tf.ts). Each day at TF_OPEN_HOUR (UTC+8) TF_DAILY places in Yingxia Beta open; unused ones
+-- don't carry over. `day` counts days since 1970 from that hour.
+CREATE TABLE IF NOT EXISTS tf_slots (
+  day INTEGER PRIMARY KEY,
+  total INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0
+);
+
+-- An invitation someone asked for in the bot: pending while the emailed code is unconfirmed, then invited. /tf is
+-- Yingxia Beta (a place a day); the daily cleanup reports removed testers (state removed), who may ask again
+-- TF_AGAIN_DAYS later. /pro is Yingxia Pro, one address per Pro account (user_id); a changed address, or one whose Pro
+-- ended, is leaving until App Store Connect has removed it, then removed.
+CREATE TABLE IF NOT EXISTS tf_invites (
+  id TEXT PRIMARY KEY,
+  app TEXT NOT NULL,            -- beta or pro
+  telegram TEXT NOT NULL,       -- Telegram user ID
+  user_id TEXT,                 -- their Yingxia account
+  email TEXT NOT NULL,          -- as typed, lower case: Apple sends the invitation here
+  canonical TEXT NOT NULL,      -- one spelling per mailbox: +tags dropped, Gmail dots dropped, me.com/mac.com as icloud.com
+  code_hash TEXT,               -- sha256(id + code) until confirmed
+  code_sent INTEGER NOT NULL,   -- unix seconds
+  tries INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL,          -- pending, replaced, invited, leaving (Pro), removed
+  invited INTEGER,
+  tester TEXT,                  -- App Store Connect betaTester ID
+  removed INTEGER,
+  slot_day INTEGER
+);
+CREATE INDEX IF NOT EXISTS tf_invites_canonical ON tf_invites(canonical, app);
+CREATE INDEX IF NOT EXISTS tf_invites_telegram ON tf_invites(telegram, app);
+CREATE INDEX IF NOT EXISTS tf_invites_tester ON tf_invites(tester);
+CREATE INDEX IF NOT EXISTS tf_invites_user ON tf_invites(user_id, app);
+CREATE INDEX IF NOT EXISTS tf_invites_sent ON tf_invites(code_sent);
+
+-- A Yingxia Beta place held on the website (src/tfweb.ts) for TF_HOLD_MINUTES while the person enters and confirms an
+-- address. It counts in tf_slots.used from the start; held, then used (invited) or released (ran out or cancelled:
+-- the place goes back). Its invitation is the tf_invites row with telegram = 'web:' || id.
+-- /tf: the one address each Telegram account may use for Yingxia Beta, set by the first code it asked for (an address
+-- it was invited with wins for accounts from before this table).
+CREATE TABLE IF NOT EXISTS tf_telegram (
+  telegram TEXT NOT NULL,
+  app TEXT NOT NULL,            -- beta
+  email TEXT NOT NULL,
+  canonical TEXT NOT NULL,
+  bound INTEGER NOT NULL,       -- unix seconds
+  PRIMARY KEY (telegram, app)
+);
+INSERT OR IGNORE INTO tf_telegram (telegram, app, email, canonical, bound)
+  SELECT telegram, 'beta', email, canonical, code_sent FROM tf_invites WHERE app = 'beta' AND telegram NOT LIKE 'web:%'
+  ORDER BY state IN ('invited', 'removed') DESC, code_sent;
+
+-- Yingxia Pro bought in the Telegram bot with Telegram Stars (src/store.ts): one lifetime code per payment.
+CREATE TABLE IF NOT EXISTS purchases (
+  charge TEXT PRIMARY KEY,      -- telegram_payment_charge_id (needed for a refund)
+  telegram TEXT NOT NULL,       -- the buyer's Telegram user ID
+  product TEXT NOT NULL,        -- pro-lifetime
+  stars INTEGER NOT NULL,
+  code_id TEXT NOT NULL,
+  code TEXT NOT NULL,           -- the code itself, so /paysupport can show it again
+  created INTEGER NOT NULL,
+  refunded INTEGER              -- unix seconds; its code is revoked then
+);
+CREATE INDEX IF NOT EXISTS purchases_telegram ON purchases(telegram, created);
+
+CREATE TABLE IF NOT EXISTS tf_holds (
+  id TEXT PRIMARY KEY,
+  day INTEGER NOT NULL,         -- the tf_slots day the place came from
+  network TEXT NOT NULL,        -- sha256 of the visitor IP address, for the per-network limits
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  state TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tf_holds_state ON tf_holds(state, expires);
+CREATE INDEX IF NOT EXISTS tf_holds_network ON tf_holds(network, created);
