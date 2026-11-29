@@ -2,3 +2,4 @@
 "CFBundleName" = "映匣";
 "NSLocalNetworkUsageDescription" = "连接你配置的局域网媒体和订阅服务，并找到你其他设备上的映匣。";
 "NSPhotoLibraryAddUsageDescription" = "将你从视频中截取的画面和登录二维码存入照片。";
+"NSFaceIDUsageDescription" = "用于解锁映匣和已上锁的用户。";
