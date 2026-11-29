@@ -3587,11 +3587,17 @@ struct ProfilesView: View {
         }
         .alert(L10n.text("Add Profile"), isPresented: $adding) {
             TextField(L10n.text("Name"), text: $name)
+                .onChange(of: name) { _, newValue in
+                    if newValue.count > Profiles.maxNameLength { name = String(newValue.prefix(Profiles.maxNameLength)) }
+                }
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Add")) { profiles.add(named: name) }
         }
         .alert(L10n.text("Rename Profile"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(L10n.text("Name"), text: $name)
+                .onChange(of: name) { _, newValue in
+                    if newValue.count > Profiles.maxNameLength { name = String(newValue.prefix(Profiles.maxNameLength)) }
+                }
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Save")) { if let renaming { profiles.rename(renaming, to: name); store.profileRenamed() } }
         }
