@@ -227,6 +227,8 @@ import TVCore
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
     func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil) {
+        // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
+        guard Incognito.remembers else { return }
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
@@ -267,7 +269,33 @@ import TVCore
         saveShelf()
     }
 
-    private func saveShelf() { NovelLibrary.save(shelf, as: "shelf.json") }
+    private func saveShelf() {
+        NovelLibrary.save(shelf, as: "shelf.json")
+        NotificationCenter.default.post(name: Self.shelfChanged, object: nil)
+    }
+
+    // MARK: iCloud sync (#2165)
+
+    /// Posted when the shelf, a reading place or a bookmark changes, so iCloud sync uploads it.
+    static let shelfChanged = Notification.Name("NovelShelfChanged")
+
+    /// The shelf as other devices left it: books they added or took off, and where they stopped reading.
+    func adoptShelf(_ items: [CloudSyncItem<NovelLibrary.ShelfBook>]) {
+        let (next, removed) = NovelLibrary.adopt(items, into: shelf)
+        guard next != shelf else { return }
+        shelf = next
+        NovelLibrary.save(shelf, as: "shelf.json")
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
+
+    /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
+    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], mode: BackupMode) {
+        let (next, removed) = BackupShelves.books(shelf, backup, mode: mode)
+        guard next != shelf else { return }
+        shelf = next
+        saveShelf()
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
 }
 
 enum NovelChapterTitle {

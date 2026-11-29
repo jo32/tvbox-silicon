@@ -41,14 +41,19 @@ import TVCore
             let text = note.userInfo?["text"] as? String
             MainActor.assumeIsolated { MangaStore.shared.notice = text }
         }
+        // Sources another device installed or removed (iCloud sync).
+        NotificationCenter.default.addObserver(forName: MangaSources.changed, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MangaStore.shared.reloadSources() }
+        }
         if selectedSource == nil || !sources.contains(where: { $0.key == selectedSource }) { selectedSource = sources.first?.key }
     }
 
     var currentSource: MangaInstalledSource? { sources.first { $0.key == selectedSource } ?? sources.first }
 
     func reloadSources() {
-        sources = MangaSources.shared.installed
-        repositories = MangaSources.shared.repositories
+        let installed = MangaSources.shared.installed, listed = MangaSources.shared.repositories
+        if sources != installed { sources = installed }
+        if repositories != listed { repositories = listed }
         if selectedSource == nil || !sources.contains(where: { $0.key == selectedSource }) { selectedSource = sources.first?.key }
     }
 
@@ -61,34 +66,89 @@ import TVCore
         if isFavorite(comic) { favorites.removeAll { $0.id == comic.identity } }
         else { favorites.insert(MangaLibrary.Favorite(comic: comic), at: 0) }
         MangaLibrary.save(favorites, as: "favorites.json")
+        NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
     }
 
     func progress(_ comic: MangaComic) -> MangaLibrary.Progress? { history.first { $0.id == comic.identity } }
     func record(_ progress: MangaLibrary.Progress) {
+        // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
+        guard Incognito.remembers else { return }
         history.removeAll { $0.id == progress.id }
         history.insert(progress, at: 0)
-        if history.count > 300 {
-            history.removeLast(history.count - 300)
+        if history.count > MangaLibrary.historyLimit {
+            history.removeLast(history.count - MangaLibrary.historyLimit)
             // Read marks go with the comics that fell out of the history, unless they're favorites.
             if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
         }
         MangaLibrary.save(history, as: "history.json")
         // A favorite's cover and title follow what the source last showed.
-        if let index = favorites.firstIndex(where: { $0.id == progress.id }) { favorites[index].comic = progress.comic; MangaLibrary.save(favorites, as: "favorites.json") }
+        if let index = favorites.firstIndex(where: { $0.id == progress.id }), favorites[index].comic != progress.comic {
+            favorites[index].comic = progress.comic
+            MangaLibrary.save(favorites, as: "favorites.json")
+            NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
+        }
+        NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         // The reader lists the chapters: what came out is seen.
         saw(progress.chapterCount, of: progress.comic)
     }
     func forget(_ progress: MangaLibrary.Progress) {
         history.removeAll { $0.id == progress.id }
         MangaLibrary.save(history, as: "history.json")
+        NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         // Removing a comic from the history removes what was read of it too.
         if readChapters.forget(progress.id) { MangaLibrary.save(readChapters, as: "read.json") }
     }
     func clearHistory() {
         history = []
         MangaLibrary.save(history, as: "history.json")
+        NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         readChapters = MangaLibrary.ReadChapters()
         MangaLibrary.save(readChapters, as: "read.json")
+    }
+
+    // MARK: iCloud sync (#2983)
+
+    /// Posted when the viewer changes the favorites or Continue Reading, so iCloud sync uploads it.
+    static let favoritesChanged = Notification.Name("MangaFavoritesChanged")
+    static let historyChanged = Notification.Name("MangaHistoryChanged")
+
+    /// Favorites another device added or removed.
+    func adoptFavorites(_ items: [CloudSyncItem<MangaLibrary.Favorite>]) {
+        let next = MangaLibrary.adopt(items, into: favorites)
+        guard next != favorites else { return }
+        favorites = next
+        MangaLibrary.save(favorites, as: "favorites.json")
+        updates.keep(Set(favorites.map(\.id)))
+        MangaLibrary.save(updates, as: "updates.json")
+    }
+
+    /// Where reading stopped on other devices. A comic dropped from Continue Reading there drops its read marks here, as
+    /// `forget` does.
+    func adoptHistory(_ items: [CloudSyncItem<MangaLibrary.Progress>]) {
+        let next = MangaLibrary.adopt(items, into: history)
+        guard next != history else { return }
+        history = next
+        MangaLibrary.save(history, as: "history.json")
+        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
+    }
+
+    /// The favorites and Continue Reading a backup restored. Unlike synced ones they go up to iCloud as changes made here.
+    func restoreShelf(favorites backupFavorites: [MangaLibrary.Favorite], history backupHistory: [MangaLibrary.Progress], mode: BackupMode) {
+        let nextFavorites = BackupShelves.comics(favorites, backupFavorites, mode: mode)
+        let nextHistory = BackupShelves.comics(history, backupHistory, mode: mode)
+        if nextFavorites != favorites {
+            favorites = nextFavorites
+            MangaLibrary.save(favorites, as: "favorites.json")
+            updates.keep(Set(favorites.map(\.id)))
+            MangaLibrary.save(updates, as: "updates.json")
+            NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
+        }
+        if nextHistory != history {
+            history = nextHistory
+            MangaLibrary.save(history, as: "history.json")
+            NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        }
+        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
     }
 
     /// Chapters finished, by comic: read to the end, or marked by hand.

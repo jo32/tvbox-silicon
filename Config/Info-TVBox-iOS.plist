@@ -76,6 +76,8 @@
 	<array>
 		<string>_yingxia._tcp</string>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlocks Yingxia and its locked profiles.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to the local media and subscription services you configure, and find Yingxia on your other devices.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -120,5 +122,7 @@
 	<string>$(ACCOUNTS_SERVER)</string>
 	<key>YingxiaAppleSignIn</key>
 	<string>$(APPLE_SIGN_IN)</string>
+	<key>YingxiaTraktClientID</key>
+	<string>$(TRAKT_CLIENT_ID)</string>
 </dict>
 </plist>

@@ -107,6 +107,12 @@ Physical iPhone, iPad and Apple TV builds need your own signing team in Xcode. T
 | `website/` | The [yingxia.getmegaportal.com](https://yingxia.getmegaportal.com) site, plus `releases.json`, the Mac appcasts and the AltStore source |
 | `Docs/` | Install guide, developer guide, runtime status, third-party notices |
 
+## Privacy when using Trakt
+
+Yingxia uses Trakt but is not endorsed or certified by Trakt.
+
+When you connect an account in Settings → Trakt, Yingxia sends the matched title's TMDB ID, episode number when applicable, and playback progress to Trakt so it can record your watch history. Trakt sign-in tokens stay in the Keychain on your device until you sign out. Choose **Sign Out** in Trakt settings to disconnect and remove those tokens. You can manage or delete activity already sent from your Trakt account. See [Yingxia's Privacy Policy](https://yingxia.getmegaportal.com/privacy/) for the rest of the app.
+
 ## 🙏 Acknowledgements
 
 Yingxia stands on the shoulders of [FongMi/TV](https://github.com/FongMi/TV) (reference implementation), [DexLoom](https://github.com/speedyfriend433/DexLoom), [unidbg](https://github.com/zhkl0228/unidbg), [Unicorn](https://github.com/unicorn-engine/unicorn), [dex2jar](https://github.com/ThexXTURBOXx/dex2jar), [QuickJS-ng](https://github.com/quickjs-ng/quickjs) and others. Licenses and details are in [THIRD_PARTY_NOTICES](Docs/THIRD_PARTY_NOTICES.md).

@@ -40,7 +40,7 @@
     // cleanup removed may ask again; the apps and their external groups ("Cloud Drive Browsing"); the codes' sender.
     "TF_DAILY": "100",
     "TF_OPEN_HOUR": "20",
-    "TF_DOMAINS": "icloud.com,me.com,mac.com,gmail.com,googlemail.com,yahoo.com*,qq.com,163.com,foxmail.com",
+    "TF_DOMAINS": "icloud.com,me.com,mac.com,gmail.com,googlemail.com,yahoo.com*,qq.com,163.com,foxmail.com,outlook.com,live.com,hotmail.com,msn.com",
     "TF_AGAIN_DAYS": "7",
     "TF_PRO_CHANGE_DAYS": "90",
     "TF_PRO_GRACE_DAYS": "3",

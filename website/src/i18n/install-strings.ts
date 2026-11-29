@@ -171,7 +171,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       steps: {
         ios: [
           { t: "Get TestFlight", b: "Install TestFlight, Apple's free app for beta apps, from the App Store on your iPhone or iPad." },
-          { t: "Get an invitation", b: "Tap Get an invitation to hold one of today's places for 10 minutes, enter your iCloud, Gmail, Yahoo, QQ Mail or 163 Mail address, then the 6-digit code we email you. 100 places open every day at 20:00 (UTC+8)." },
+          { t: "Get an invitation", b: "Tap Get an invitation to hold one of today's places for 10 minutes, enter a supported email address, then the 6-digit code we email you. 100 places open every day at 20:00 (UTC+8)." },
           { t: "Accept and install", b: "Apple emails you an invitation to Yingxia Beta. Open it on your iPhone or iPad, tap Accept in TestFlight, then Install." },
         ],
         tv: [
@@ -192,14 +192,14 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ifdian: "Buy on ifdian",
         pay: "WeChat Pay or Alipay",
         stars: "Pay with Telegram Stars",
-        after: "After paying on ifdian, send your order number to @yingxia_sup_bot and it replies with your code. Then send /redeem with the code, and /pro with your Apple account address.",
+        after: "After paying on ifdian, send your order number to @yingxia_sup_bot to get your code. Send /redeem with the code, then /pro with a supported email address.",
       },
       slots: { left: "places left today", full: "Today's places are taken. New ones open at 20:00 (UTC+8).", bot: "Open the bot", ask: "Get an invitation" },
       claim: {
         get: "Get an invitation",
         held: "Place held for you",
-        email: "Your iCloud, Gmail, Yahoo, QQ Mail or 163 Mail address",
-        hint: "iCloud, me.com, mac.com, Gmail, yahoo.com, qq.com, foxmail.com or 163.com. We'll email you a 6-digit code to check it's yours.",
+        email: "Your email address",
+        hint: "iCloud, me.com, mac.com, Gmail, Yahoo, QQ Mail, Foxmail, 163 Mail, outlook.com, live.com, hotmail.com, and msn.com. We'll email you a 6-digit code to check it's yours.",
         send: "Send code",
         cancel: "Give the place back",
         sent: "We emailed a 6-digit code to",
@@ -216,7 +216,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         pro: "Pro members: send /pro to the bot for Yingxia Pro, no place needed.",
         err: {
           invalid: "That isn't an email address.",
-          domain: "For now only Apple account addresses (iCloud, me.com, mac.com), Gmail, yahoo.com, qq.com, foxmail.com and 163.com work.",
+          domain: "Use an address from iCloud, me.com, mac.com, Gmail, Yahoo, QQ Mail, Foxmail, 163 Mail, outlook.com, live.com, hotmail.com, or msn.com.",
           invited: "This address already has an invitation to Yingxia Beta. Look for Apple's email there (check spam too), or open TestFlight.",
           removed: "This address was removed for not using Yingxia Beta for 7 days. It can ask again from {date}.",
           wait: "A code was just sent. Wait a minute before asking again.",
@@ -332,7 +332,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       steps: {
         ios: [
           { t: "TestFlight を入手", b: "iPhone または iPad の App Store から、Apple の無料ベータ版アプリ TestFlight をインストールします。" },
-          { t: "招待を受け取る", b: "「招待を受け取る」で今日の枠を 10 分間確保し、iCloud、Gmail、Yahoo、QQ メール、163 メールのいずれかのアドレスと、メールで届く 6 桁のコードを入力します。毎日 20:00（UTC+8）に 100 枠が開きます。" },
+          { t: "招待を受け取る", b: "「招待を受け取る」で今日の枠を 10 分間確保し、対応しているメールアドレスと、メールで届く 6 桁のコードを入力します。毎日 20:00（UTC+8）に 100 枠が開きます。" },
           { t: "承認してインストール", b: "Apple から Yingxia Beta への招待メールが届きます。iPhone または iPad で開き、TestFlight で「承認」、続いて「インストール」をタップします。" },
         ],
         tv: [
@@ -353,14 +353,14 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ifdian: "愛発電（ifdian）で購入",
         pay: "WeChat Pay・Alipay",
         stars: "Telegram Stars で支払う",
-        after: "愛発電で支払ったら、注文番号を @yingxia_sup_bot に送るとコードが届きます。続けて /redeem とコード、/pro と Apple アカウントのアドレスを送ってください。",
+        after: "愛発電で支払ったら、注文番号を @yingxia_sup_bot に送るとコードが届きます。続けて /redeem とコード、/pro と対応しているメールアドレスを送ってください。",
       },
       slots: { left: "今日の残り枠", full: "今日の枠はすべて埋まりました。次の枠は 20:00（UTC+8）に開きます。", bot: "ボットを開く", ask: "招待を受け取る" },
       claim: {
         get: "招待を受け取る",
         held: "枠を確保中",
-        email: "iCloud・Gmail・Yahoo・QQ メール・163 メールのアドレス",
-        hint: "iCloud、me.com、mac.com、Gmail、yahoo.com、qq.com、foxmail.com、163.com が使えます。本人確認のため 6 桁のコードをメールで送ります。",
+        email: "メールアドレス",
+        hint: "iCloud、me.com、mac.com、Gmail、Yahoo、QQ メール、Foxmail、163 メール、outlook.com、live.com、hotmail.com、msn.com が使えます。本人確認のため 6 桁のコードをメールで送ります。",
         send: "コードを送信",
         cancel: "この枠を手放す",
         sent: "6 桁のコードを送りました：",
@@ -377,7 +377,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         pro: "Pro 会員はボットに /pro を送ると Yingxia Pro に参加できます（枠は使いません）。",
         err: {
           invalid: "メールアドレスではありません。",
-          domain: "今のところ Apple アカウントのアドレス（iCloud、me.com、mac.com）、Gmail、yahoo.com、qq.com、foxmail.com、163.com だけです。",
+          domain: "iCloud、me.com、mac.com、Gmail、Yahoo、QQ メール、Foxmail、163 メール、outlook.com、live.com、hotmail.com、msn.com のアドレスを使ってください。",
           invited: "このアドレスにはすでに Yingxia Beta の招待が届いています。Apple からのメール（迷惑メールも）を確認するか、TestFlight を開いてください。",
           removed: "このアドレスは Yingxia Beta を 7 日間使わなかったため外されました。{date} から再申請できます。",
           wait: "コードを送ったばかりです。1 分待ってからお試しください。",
@@ -493,7 +493,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       steps: {
         ios: [
           { t: "TestFlight 받기", b: "iPhone 또는 iPad의 App Store에서 Apple의 무료 베타 앱인 TestFlight를 설치하세요." },
-          { t: "초대 받기", b: "‘초대 받기’를 눌러 오늘 자리를 10분 동안 잡아 두고, iCloud, Gmail, Yahoo, QQ 메일 또는 163 메일 주소와 이메일로 받은 6자리 코드를 입력하세요. 매일 20:00(UTC+8)에 100자리가 열립니다." },
+          { t: "초대 받기", b: "‘초대 받기’를 눌러 오늘 자리를 10분 동안 잡아 두고, 지원되는 이메일 주소와 이메일로 받은 6자리 코드를 입력하세요. 매일 20:00(UTC+8)에 100자리가 열립니다." },
           { t: "수락하고 설치하기", b: "Apple이 Yingxia Beta 초대 이메일을 보냅니다. iPhone 또는 iPad에서 열고 TestFlight에서 수락을 탭한 다음 설치를 탭하세요." },
         ],
         tv: [
@@ -514,14 +514,14 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ifdian: "ifdian(爱发电)에서 구매",
         pay: "WeChat Pay·Alipay",
         stars: "Telegram Stars로 결제",
-        after: "ifdian에서 결제한 뒤 주문 번호를 @yingxia_sup_bot에 보내면 코드를 받습니다. 이어서 /redeem과 코드, /pro와 Apple 계정 주소를 보내세요.",
+        after: "ifdian에서 결제한 뒤 주문 번호를 @yingxia_sup_bot에 보내면 코드를 받습니다. 이어서 /redeem과 코드, /pro와 지원되는 이메일 주소를 보내세요.",
       },
       slots: { left: "오늘 남은 자리", full: "오늘 자리는 모두 찼습니다. 다음 자리는 20:00(UTC+8)에 열립니다.", bot: "봇 열기", ask: "초대 받기" },
       claim: {
         get: "초대 받기",
         held: "자리를 잡아 두었습니다",
-        email: "Apple 계정, Gmail, Yahoo, QQ 메일 또는 163 메일 주소",
-        hint: "iCloud, me.com, mac.com, Gmail, yahoo.com, qq.com, foxmail.com, 163.com을 쓸 수 있습니다. 본인 확인을 위해 6자리 코드를 이메일로 보냅니다.",
+        email: "이메일 주소",
+        hint: "iCloud, me.com, mac.com, Gmail, Yahoo, QQ 메일, Foxmail, 163 메일, outlook.com, live.com, hotmail.com, msn.com을 쓸 수 있습니다. 본인 확인을 위해 6자리 코드를 이메일로 보냅니다.",
         send: "코드 보내기",
         cancel: "이 자리 반납하기",
         sent: "6자리 코드를 보낸 주소:",
@@ -538,7 +538,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         pro: "Pro 회원은 봇에 /pro를 보내 Yingxia Pro에 참여할 수 있습니다(자리를 쓰지 않음).",
         err: {
           invalid: "이메일 주소가 아닙니다.",
-          domain: "지금은 Apple 계정 주소(iCloud, me.com, mac.com), Gmail, yahoo.com, qq.com, foxmail.com, 163.com만 됩니다.",
+          domain: "iCloud, me.com, mac.com, Gmail, Yahoo, QQ 메일, Foxmail, 163 메일, outlook.com, live.com, hotmail.com, msn.com 주소를 사용하세요.",
           invited: "이 주소는 이미 Yingxia Beta 초대를 받았습니다. Apple 메일(스팸함도)을 확인하거나 TestFlight를 여세요.",
           removed: "이 주소는 7일 동안 Yingxia Beta를 쓰지 않아 제외되었습니다. {date}부터 다시 신청할 수 있습니다.",
           wait: "방금 코드를 보냈습니다. 1분 뒤에 다시 시도하세요.",
@@ -654,7 +654,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       steps: {
         ios: [
           { t: "取得 TestFlight", b: "在 iPhone 或 iPad 的 App Store 安裝 Apple 免費的測試版 App：TestFlight。" },
-          { t: "取得邀請", b: "點「取得邀請」為你保留今天的一個名額 10 分鐘，輸入 iCloud、Gmail、Yahoo、QQ 或 163 郵箱地址，再輸入郵件裡的 6 位數驗證碼。每天 20:00（UTC+8）開放 100 個名額。" },
+          { t: "取得邀請", b: "點「取得邀請」為你保留今天的一個名額 10 分鐘，輸入支援的電子郵件地址，再輸入郵件裡的 6 位數驗證碼。每天 20:00（UTC+8）開放 100 個名額。" },
           { t: "接受並安裝", b: "Apple 會寄來映匣 Beta 的邀請。在 iPhone 或 iPad 上打開，在 TestFlight 點「接受」，再點「安裝」。" },
         ],
         tv: [
@@ -675,14 +675,14 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ifdian: "在愛發電購買",
         pay: "微信支付、支付寶",
         stars: "用 Telegram Stars 付款",
-        after: "在愛發電付款後，把訂單號發給 @yingxia_sup_bot，機器人會回覆兌換碼。再發送 /redeem 加兌換碼，然後發送 /pro 加你的 Apple 帳號郵箱。",
+        after: "在愛發電付款後，把訂單號發給 @yingxia_sup_bot，機器人會回覆兌換碼。再發送 /redeem 加兌換碼，然後發送 /pro 加上支援的電子郵件地址。",
       },
       slots: { left: "今天剩餘名額", full: "今天的名額已經發完，下一批在 20:00（UTC+8）開放。", bot: "打開機器人", ask: "取得邀請" },
       claim: {
         get: "取得邀請",
         held: "名額已為你保留",
-        email: "你的 Apple 帳號、Gmail、Yahoo、QQ 或 163 郵箱地址",
-        hint: "支援 iCloud、me.com、mac.com、Gmail、yahoo.com、qq.com、foxmail.com 和 163.com。我們會寄一組 6 位數驗證碼，確認信箱是你的。",
+        email: "你的電子郵件地址",
+        hint: "支援 iCloud、me.com、mac.com、Gmail、Yahoo、QQ 郵箱、Foxmail、163 郵箱、outlook.com、live.com、hotmail.com 和 msn.com。我們會寄一組 6 位數驗證碼，確認信箱是你的。",
         send: "寄送驗證碼",
         cancel: "放棄這個名額",
         sent: "驗證碼已寄到",
@@ -699,7 +699,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         pro: "Pro 會員：給機器人發 /pro 加入映匣 Pro，不佔名額。",
         err: {
           invalid: "這不是信箱地址。",
-          domain: "目前只支援 Apple 帳號信箱（iCloud、me.com、mac.com）、Gmail、yahoo.com、qq.com、foxmail.com 和 163.com。",
+          domain: "請使用 iCloud、me.com、mac.com、Gmail、Yahoo、QQ 郵箱、Foxmail、163 郵箱、outlook.com、live.com、hotmail.com 或 msn.com 的地址。",
           invited: "這個地址已經收到映匣 Beta 的邀請。請在信箱裡找 Apple 的郵件（也看看垃圾郵件），或打開 TestFlight。",
           removed: "這個地址因 7 天沒有使用映匣 Beta 被移除，{date} 起可以重新申請。",
           wait: "剛寄出驗證碼，請等一分鐘再試。",

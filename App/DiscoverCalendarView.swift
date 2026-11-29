@@ -214,10 +214,17 @@ enum DiscoverAiring {
 
     /// The line under a cover: the time and episode, else the network, else the rating.
     static func caption(_ item: TMDBCalendar.Item) -> String {
-        let parts = [time(item), item.episode.map { L10n.text("Episode %@", String($0)) }].compactMap { $0 }
-        if !parts.isEmpty { return parts.joined(separator: " · ") }
-        if let network = item.network ?? item.links.first?.name { return network }
+        let facts = facts(item)
+        if !facts.isEmpty { return facts.joined(separator: " · ") }
         return item.rating.map { "★ " + $0.formatted(.number.precision(.fractionLength(1))) } ?? " "
+    }
+
+    /// When and which episode, else the network: the caption before a TMDB title's score badges, which stand in for
+    /// the caption's own ★ score.
+    static func facts(_ item: TMDBCalendar.Item) -> [String] {
+        let parts = [time(item), item.episode.map { L10n.text("Episode %@", String($0)) }].compactMap { $0 }
+        if !parts.isEmpty { return parts }
+        return (item.network ?? item.links.first?.name).map { [$0] } ?? []
     }
 
     /// The page an airing title opens: its TMDB detail page, or for an anime TMDB's list doesn't name, the TMDB title
@@ -230,7 +237,8 @@ enum DiscoverAiring {
     /// A title for the TV's native shelf.
     static func entry(_ item: TMDBCalendar.Item, next: Bool, tmdbScores: Bool) -> DiscoverTVNativeShelf.Entry {
         let work = tmdbScores ? item.tmdb.map(item.catalogItem) : nil
-        let detail = work.map { $0.rating.map(CatalogRatings.tmdbCaption) ?? "" } ?? caption(item)
+        // With TMDB's work its scores follow the caption, as badges (`Entry.ratingItem`).
+        let detail = work == nil ? caption(item) : facts(item).joined(separator: " · ")
         return DiscoverTVNativeShelf.Entry(key: item.id, title: item.title, detail: detail, image: item.cover,
                                            highlight: next, ratingItem: work)
     }
@@ -288,11 +296,15 @@ struct DiscoverAiringTile: View {
 
     @ViewBuilder private var caption: some View {
         if tmdbScores, let work = item.tmdb {
-            #if os(tvOS)
-            CatalogRatings(item: item.catalogItem(work)).frame(minHeight: DiscoverLayout.secondary + 2)
-            #else
-            CatalogRatings(item: item.catalogItem(work), stacked: true).frame(minHeight: 26)
-            #endif
+            // When and which episode, then the scores, on the one line Discover's cards share: the episode gives way first.
+            CatalogRatings(item: item.catalogItem(work), size: DiscoverLayout.secondary, compact: true,
+                           facts: DiscoverAiring.facts(item),
+                           factsColor: next ? Brand.accent : .primary.opacity(0.56))
+                #if os(tvOS)
+                .frame(minHeight: DiscoverLayout.secondary + 4)
+                #else
+                .frame(height: DiscoverLayout.secondary + 4)
+                #endif
         } else {
             Text(DiscoverAiring.caption(item))
         }
@@ -476,6 +488,6 @@ extension TMDBCalendar.Item {
     /// Enough of a catalog card for the detail page, which loads the rest itself.
     func catalogItem(_ work: TMDBCalendar.Work) -> TMDBCatalog.Item {
         TMDBCatalog.Item(id: work.id, mediaType: work.type, name: title, originalName: originalTitle, year: nil, overview: overview ?? "",
-                         poster: cover, backdrop: nil, rating: rating, genreIDs: [])
+                         poster: cover, backdrop: nil, rating: rating, genreIDs: [], ratings: ratings)
     }
 }

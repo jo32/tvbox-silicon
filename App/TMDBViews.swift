@@ -120,48 +120,41 @@ private actor CatalogRatingLookups {
     }
 }
 
-/// Both providers are labeled so a score can be read on its own or in a compact card.
+/// A title's scores as logo badges on one line (`RatingBadgeRow`): TMDB's and the other sites' that came with the
+/// catalog (`ExternalRatings`), and Douban's from the device.
 struct CatalogRatings: View {
     let item: TMDBCatalog.Item
-    var stacked = false
-    var starSize: CGFloat?
+    /// The logos' height.
+    var size: CGFloat = 13
+    /// Poster cards: Douban, then IMDb (else TMDB), then Trakt, two at most.
+    var compact = false
+    var onPicture = false
+    /// A card's facts (year, genres) on the same line before the badges (`CardFactsLine`), shown even without scores.
+    var facts: [String]? = nil
+    var firstFactOnly = false
+    var factsColor = Color.primary.opacity(0.56)
     @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
 
     var body: some View {
         let title = CatalogRatingTitle(item)
         let douban = result?.0 == title ? result?.1 : nil
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            if let tmdb = item.rating, tmdb > 0 {
-                HStack(spacing: 4) {
-                    if let starSize {
-                        HStack(spacing: 1) {
-                            ForEach(0..<5) { index in
-                                let fill = tmdb / 2 - Double(index)
-                                Image(systemName: fill >= 1 ? "star.fill" : fill > 0 ? "star.leadinghalf.filled" : "star")
-                                    .font(.system(size: starSize))
-                                    .foregroundStyle(fill > 0 ? Color.yellow : .secondary)
-                            }
-                        }
-                    }
-                    Text(Self.tmdbCaption(tmdb)).foregroundStyle(.yellow)
+        let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
+            : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
+        // The clear spot is there when no score is yet, so the task below still runs and finds Douban's.
+        ZStack(alignment: .leading) {
+            Color.clear.frame(width: 0, height: 0)
+            Group {
+                if let facts {
+                    CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
+                                  factsColor: factsColor)
+                } else {
+                    RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.tmdbCaption(tmdb))
             }
-            if let douban {
-                Text(douban.caption).fontWeight(.semibold)
-                    .accessibilityIdentifier("rating.douban.\(item.key)")
-            }
+            .accessibilityIdentifier("rating.\(item.key)")
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
         // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
         .task(id: title) { result = title.cachedDoubanScore().map { (title, $0) } }
-    }
-
-    nonisolated static func tmdbCaption(_ score: Double) -> String {
-        "TMDB \(score.formatted(.number.precision(.fractionLength(1))))"
     }
 }
 
@@ -185,8 +178,8 @@ struct CatalogRatings: View {
     private var key: String?
     private var request: TMDBMatch.Request?
 
-    /// TMDB's facts line with Douban's score after TMDB's.
-    var facts: String { details?.facts(douban: douban) ?? "" }
+    /// TMDB's facts line; the scores show as badges (`TMDBMatch.Details.ratingValues`).
+    var facts: String { details?.facts ?? "" }
 
     private func refreshDouban() {
         let tag = details.map(CatalogRatingTitle.init)
@@ -367,7 +360,8 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    func facts(douban: DoubanRating.Score?) -> String {
+    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
         if !genres.isEmpty { parts.append(genres.prefix(3).joined(separator: " / ")) }
@@ -378,8 +372,6 @@ extension TMDBMatch.Details {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
         }
-        if let rating, voteCount >= 10 { parts.append(CatalogRatings.tmdbCaption(rating)) }
-        if let douban { parts.append(douban.caption) }
         return parts.joined(separator: " · ")
     }
 
@@ -941,9 +933,10 @@ struct TMDBBanner<Actions: View>: View {
                 VStack(alignment: .leading, spacing: TMDBBannerMetrics.spacing) {
                     title(width: width)
                     let score = fetchesDouban && rating?.0 == work ? rating?.1 : suppliedDouban
-                    let facts = [details.facts(douban: score), unmatched]
+                    let facts = [details.facts, unmatched]
                         .filter { !$0.isEmpty }.joined(separator: " · ")
                     if !facts.isEmpty { Text(facts).font(TMDBBannerMetrics.factsFont).foregroundStyle(.white.opacity(0.85)).lineLimit(2) }
+                    RatingBadgeRow(values: details.ratingValues(douban: score), size: TMDBBannerMetrics.badge)
                     if !details.tagline.isEmpty {
                         Text(details.tagline).font(TMDBBannerMetrics.factsFont.italic()).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                     }
@@ -996,10 +989,12 @@ enum TMDBBannerMetrics {
     /// The facts line fits on one line at the TV's type size.
     static let textWidth: CGFloat = 1100
     static let factsFont = Font.title3
+    static let badge: CGFloat = 30
     #else
     static let inset: CGFloat = 24, spacing: CGFloat = 8, title: CGFloat = 34, logoHeight: CGFloat = 90, corner: CGFloat = 20
     static let textWidth: CGFloat = 760
     static let factsFont = Font.subheadline
+    static let badge: CGFloat = 16
     #endif
     static let backdropPixels = 2400
 }

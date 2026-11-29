@@ -33,6 +33,9 @@ settings:
     # Debug builds only: another accounts server baked in, e.g. Services/accounts/test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
     ACCOUNTS_SERVER: ''
+    # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty
+    # hides Trakt. Release scripts pass both from ~/.config/yingxia/trakt.env or the environment.
+    TRAKT_CLIENT_ID: ''
 packages:
   # Symlinks to the root Package.swift, Sources, Vendor and Tests. Xcode walks every file under a
   # local package before building, so pointing it at the repo root made it scan build/ (minutes).
@@ -72,6 +75,8 @@ targetTemplates:
         # Whether this build signs in with Apple (App/AccountStore.swift): the APPLE_SIGN_IN setting.
         YingxiaAppleSignIn: $(APPLE_SIGN_IN)
         YingxiaAccountsServer: $(ACCOUNTS_SERVER)
+        # Trakt sign-in (Sources/TVCore/Trakt.swift): the TRAKT_CLIENT_ID build setting.
+        YingxiaTraktClientID: $(TRAKT_CLIENT_ID)
 targets:
   TVBox-macOS:
     templates: [SharedApp]
@@ -191,6 +196,8 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Save Frame in the player (#1342), and Save Code to Photos, where a sign-in code can be scanned by the app on the same phone.
         NSPhotoLibraryAddUsageDescription: Adds frames you save from videos, and sign-in codes, to Photos.
+        # App Lock and Profile Lock (App/AppLock.swift) open with Face ID.
+        NSFaceIDUsageDescription: Unlocks Yingxia and its locked profiles.
         # Downloads keep going in the background as continued-processing tasks (iOS 26, App/DownloadsView.swift).
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*]
         # The video plays on a connected display (App/ExternalDisplay.swift). iOS 27 also needs the scene

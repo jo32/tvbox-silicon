@@ -54,6 +54,8 @@ export function catalogItems(body: any, fallbackType?: MediaType) {
       poster: image(item.poster_path, "w500"),
       backdrop: image(item.backdrop_path, "w1280"),
       rating: item.vote_count > 0 && typeof item.vote_average === "number" && Number.isFinite(item.vote_average) ? item.vote_average : null,
+      // The app shows TMDB's score from 10 votes.
+      votes: Number.isSafeInteger(item.vote_count) && item.vote_count >= 0 ? item.vote_count : null,
       genreIDs: Array.isArray(item.genre_ids) ? item.genre_ids.filter((id: unknown) => Number.isSafeInteger(id)) : [],
     }];
   });
