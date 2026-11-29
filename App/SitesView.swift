@@ -972,6 +972,18 @@ struct SourceOrderEditor: View {
                                 .listRowBackground(Surface())
                                 #endif
                                 .accessibilityIdentifier("sources.order.row." + site.key)
+                                // One-tap moves, as tvOS has in its dialog: dragging a long list one row at a
+                                // time is slow when a source belongs at the very top (#2912).
+                                .contextMenu {
+                                    if index > 0 {
+                                        Button(L10n.text("Move to Top")) { move(site, to: 0) }
+                                        Button(L10n.text("Move Up")) { move(site, to: index - 1) }
+                                    }
+                                    if index < sites.count - 1 {
+                                        Button(L10n.text("Move Down")) { move(site, to: index + 2) }
+                                        Button(L10n.text("Move to Bottom")) { move(site, to: sites.count) }
+                                    }
+                                }
                         }
                         .onMove { sites.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
@@ -1011,13 +1023,15 @@ struct SourceOrderEditor: View {
         #endif
     }
 
-    #if os(tvOS)
+    /// Move one source to an offset, reusing the tvOS dialog's logic. tvOS saves each move at once; elsewhere
+    /// the editor saves on Done, so Cancel can still drop the moves (#2912).
     private func move(_ site: Site, to offset: Int) {
         guard let index = sites.firstIndex(where: { $0.id == site.id }) else { return }
         withAnimation(.smooth) { sites.move(fromOffsets: [index], toOffset: offset) }
+        #if os(tvOS)
         save()
+        #endif
     }
-    #endif
 }
 
 /// Opens `HiddenSourcesEditor`, under the search order on the sources page.
