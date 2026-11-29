@@ -2803,6 +2803,7 @@
 "Sign in to keep what you watch on Trakt." = "登录后，你看过的内容会记录到 Trakt。";
 "Movies and episodes that matched TMDB are checked in on Trakt as they play, and marked watched once you've seen most of one. Nothing is sent while Incognito is on." = "已匹配到 TMDB 的电影和剧集会在播放时同步到 Trakt，看完大部分后标记为已看。无痕模式开启时不会发送任何内容。";
 "Trakt keeps a list of what you've watched across your apps and devices. Sign-in details stay on this device." = "Trakt 会在你的各个应用和设备间记录你看过的内容。登录信息只保存在此设备上。";
+"Yingxia uses Trakt but is not endorsed or certified by Trakt." = "映匣使用 Trakt，但未获得 Trakt 的背书或认证。";
 "Sign In to Trakt" = "登录 Trakt";
 "On your phone or computer, go to %@ and enter this code. Or scan the QR code with your phone's camera." = "在手机或电脑上打开 %@ 并输入此代码，或用手机相机扫描二维码。";
 "QR code of %@" = "%@ 的二维码";

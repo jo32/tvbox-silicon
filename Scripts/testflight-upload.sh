@@ -40,10 +40,10 @@ case $ICLOUD$APPLE_SIGN_IN in
   *) echo "ICLOUD and APPLE_SIGN_IN must be 1 or 0: $ICLOUD $APPLE_SIGN_IN" >&2; exit 1 ;;
 esac
 APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || echo NO)
-# Settings › Trakt: the Trakt app's ID and secret from the environment, else from ~/.config/yingxia/trakt.env
-# (TRAKT_CLIENT_ID=... and TRAKT_CLIENT_SECRET=... lines). Without them the builds have no Trakt.
+# Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
+# (TRAKT_CLIENT_ID=...). Without it the builds have no Trakt.
 if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
-TRAKT_SETTINGS=(TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}" TRAKT_CLIENT_SECRET="${TRAKT_CLIENT_SECRET:-}")
+TRAKT_SETTINGS=(TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}")
 echo "== Trakt: $([ -n "${TRAKT_CLIENT_ID:-}" ] && echo on || echo 'off (no TRAKT_CLIENT_ID)')"
 
 TEAM=WWNM49L69R

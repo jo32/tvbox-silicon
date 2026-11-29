@@ -2803,6 +2803,7 @@
 "Sign in to keep what you watch on Trakt." = "サインインすると、観たものが Trakt に記録されます。";
 "Movies and episodes that matched TMDB are checked in on Trakt as they play, and marked watched once you've seen most of one. Nothing is sent while Incognito is on." = "TMDB と照合できた映画やエピソードは、再生中に Trakt にチェックインされ、ほとんど観終わると視聴済みになります。シークレットモード中は何も送信しません。";
 "Trakt keeps a list of what you've watched across your apps and devices. Sign-in details stay on this device." = "Trakt は、アプリやデバイスをまたいで観たものを記録します。サインイン情報はこのデバイスにのみ保存されます。";
+"Yingxia uses Trakt but is not endorsed or certified by Trakt." = "Yingxia は Trakt を使用していますが、Trakt の推奨や認定を受けていません。";
 "Sign In to Trakt" = "Trakt にサインイン";
 "On your phone or computer, go to %@ and enter this code. Or scan the QR code with your phone's camera." = "スマートフォンかコンピュータで %@ を開いてこのコードを入力するか、スマートフォンのカメラで QR コードを読み取ってください。";
 "QR code of %@" = "%@ の QR コード";
