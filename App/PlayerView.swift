@@ -2954,6 +2954,8 @@ extension Store {
         return TMDBMatchStore.key(source: client.site.key, video: context.videoID)
     }
     session.skipDefaults = store.playbackDefaults
+    // Trakt check-ins (#2957) belong to the main profile, the one whose library syncs (#1456).
+    session.scrobblesToTrakt = store.profile.isMain
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel) }

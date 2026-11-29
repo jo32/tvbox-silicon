@@ -2796,3 +2796,18 @@
 "To lock a profile with the app passcode, Control-click it and choose Lock This Profile." = "要用 App 密碼鎖定某個使用者，請按住 Control 鍵點按它並選擇「鎖定此使用者」。";
 "To lock a profile with the app passcode, touch and hold it and choose Lock This Profile." = "要用 App 密碼鎖定某個使用者，請長按它並選擇「鎖定此使用者」。";
 "The passcode can't be read right now. Try again in a moment." = "暫時無法讀取密碼，請稍後再試。";
+
+/* Trakt (#2957) */
+"Trakt" = "Trakt";
+"Signed in to Trakt" = "已登入 Trakt";
+"Sign in to keep what you watch on Trakt." = "登入後，你看過的內容會記錄到 Trakt。";
+"Movies and episodes that matched TMDB are checked in on Trakt as they play, and marked watched once you've seen most of one. Nothing is sent while Incognito is on." = "已比對到 TMDB 的電影和劇集會在播放時同步到 Trakt，看完大部分後標記為已看。無痕模式開啟時不會傳送任何內容。";
+"Trakt keeps a list of what you've watched across your apps and devices. Sign-in details stay on this device." = "Trakt 會在你的各個 App 和裝置間記錄你看過的內容。登入資訊只保存在此裝置上。";
+"Sign In to Trakt" = "登入 Trakt";
+"On your phone or computer, go to %@ and enter this code. Or scan the QR code with your phone's camera." = "在手機或電腦上前往 %@ 並輸入此代碼，或用手機相機掃描 QR 碼。";
+"QR code of %@" = "%@ 的 QR 碼";
+"Waiting for you to approve on Trakt…" = "等待你在 Trakt 上核准…";
+"The sign-in was declined on Trakt." = "已在 Trakt 上拒絕此次登入。";
+"This code can't be used any more." = "此代碼已無法使用。";
+"Not signed in to Trakt." = "未登入 Trakt。";
+"Trakt didn't answer (%lld). Try again later." = "Trakt 沒有回應（%lld），請稍後再試。";
