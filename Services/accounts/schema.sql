@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS tf_slots (
 CREATE TABLE IF NOT EXISTS tf_invites (
   id TEXT PRIMARY KEY,
   app TEXT NOT NULL,            -- beta or pro
-  telegram TEXT NOT NULL,       -- Telegram user ID
+  telegram TEXT NOT NULL,       -- Telegram user ID; web:<hold> from the website (src/tfweb.ts), app:<account> from the app (src/tfapp.ts)
   user_id TEXT,                 -- their Yingxia account
   email TEXT NOT NULL,          -- as typed, lower case: Apple sends the invitation here
   canonical TEXT NOT NULL,      -- one spelling per mailbox: +tags dropped, Gmail dots dropped, me.com/mac.com as icloud.com
