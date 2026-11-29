@@ -56,6 +56,8 @@ export interface InstallCopy {
     app: string;
     steps: Record<Sideload, Step[]>;
     keep: { t: string; b: string; days: string; daysLabel: string; devices: string; devicesLabel: string };
+    /** iPhone and iPad: Yingxia Pro, a lifetime code sold on ifdian (爱发电) and for Telegram Stars in the bot. */
+    pro: { tag: string; t: string; b: string; life: string; lifeLabel: string; wait: string; waitLabel: string; ifdian: string; pay: string; stars: string; after: string };
     /** iPhone and iPad: the public link is full, so Yingxia Beta's daily places are claimed on the page.
      * `ask` is the button under the title. */
     slots: { left: string; full: string; bot: string; ask: string };
@@ -179,6 +181,19 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ],
       },
       keep: { t: "Updates come to you", b: "TestFlight tells you when a new build is out. Turn on Automatic Updates and it installs the new build for you, well before the old one expires.", days: "90 days", daysLabel: "Each beta build", devices: "30", devicesLabel: "Devices per Apple Account" },
+      pro: {
+        tag: "Yingxia Pro",
+        t: "Skip the daily wait with Pro.",
+        b: "Yingxia Pro is a lifetime redeem code. Pro members can join Yingxia Pro, their own TestFlight app, at any time: no daily places, no waiting for 20:00. Each code works once, so you can also give one as a gift.",
+        life: "Lifetime",
+        lifeLabel: "One payment, no renewals",
+        wait: "No wait",
+        waitLabel: "Your own TestFlight app",
+        ifdian: "Buy on ifdian",
+        pay: "WeChat Pay or Alipay",
+        stars: "Pay with Telegram Stars",
+        after: "After paying on ifdian, send your order number to @yingxia_sup_bot and it replies with your code. Then send /redeem with the code, and /pro with your Apple account address.",
+      },
       slots: { left: "places left today", full: "Today's places are taken. New ones open at 20:00 (UTC+8).", bot: "Open the bot", ask: "Get an invitation" },
       claim: {
         get: "Get an invitation",
@@ -327,6 +342,19 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ],
       },
       keep: { t: "アップデートは自動で", b: "新しいビルドが出ると TestFlight が知らせてくれます。自動アップデートをオンにすれば、古いビルドの期限が切れる前に新しいビルドが自動でインストールされます。", days: "90 日", daysLabel: "各ベータビルドの有効期間", devices: "30", devicesLabel: "Apple アカウントあたりのデバイス数" },
+      pro: {
+        tag: "Yingxia Pro",
+        t: "Pro なら待たずに。",
+        b: "Yingxia Pro は買い切りの引き換えコードです。Pro 会員は専用の TestFlight アプリ「Yingxia Pro」にいつでも参加でき、毎日の枠も 20:00 を待つ必要もありません。コードは 1 回限りなので、プレゼントにもできます。",
+        life: "買い切り",
+        lifeLabel: "一度の支払い、更新なし",
+        wait: "待たずに",
+        waitLabel: "専用の TestFlight アプリ",
+        ifdian: "愛発電（ifdian）で購入",
+        pay: "WeChat Pay・Alipay",
+        stars: "Telegram Stars で支払う",
+        after: "愛発電で支払ったら、注文番号を @yingxia_sup_bot に送るとコードが届きます。続けて /redeem とコード、/pro と Apple アカウントのアドレスを送ってください。",
+      },
       slots: { left: "今日の残り枠", full: "今日の枠はすべて埋まりました。次の枠は 20:00（UTC+8）に開きます。", bot: "ボットを開く", ask: "招待を受け取る" },
       claim: {
         get: "招待を受け取る",
@@ -475,6 +503,19 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ],
       },
       keep: { t: "업데이트는 자동으로", b: "새 빌드가 나오면 TestFlight가 알려 줍니다. 자동 업데이트를 켜 두면 이전 빌드가 만료되기 전에 새 빌드를 알아서 설치합니다.", days: "90일", daysLabel: "베타 빌드별 사용 기간", devices: "30", devicesLabel: "Apple 계정당 기기 수" },
+      pro: {
+        tag: "Yingxia Pro",
+        t: "Pro로 매일 기다릴 필요 없이.",
+        b: "Yingxia Pro는 평생 쓰는 교환 코드입니다. Pro 회원은 전용 TestFlight 앱 Yingxia Pro에 언제든 참여할 수 있어, 매일 자리를 잡거나 20:00을 기다릴 필요가 없습니다. 코드는 한 번만 쓸 수 있어 선물로도 줄 수 있습니다.",
+        life: "평생",
+        lifeLabel: "한 번 결제, 갱신 없음",
+        wait: "대기 없음",
+        waitLabel: "전용 TestFlight 앱",
+        ifdian: "ifdian(爱发电)에서 구매",
+        pay: "WeChat Pay·Alipay",
+        stars: "Telegram Stars로 결제",
+        after: "ifdian에서 결제한 뒤 주문 번호를 @yingxia_sup_bot에 보내면 코드를 받습니다. 이어서 /redeem과 코드, /pro와 Apple 계정 주소를 보내세요.",
+      },
       slots: { left: "오늘 남은 자리", full: "오늘 자리는 모두 찼습니다. 다음 자리는 20:00(UTC+8)에 열립니다.", bot: "봇 열기", ask: "초대 받기" },
       claim: {
         get: "초대 받기",
@@ -623,6 +664,19 @@ export const INSTALL: Record<Lang, InstallCopy> = {
         ],
       },
       keep: { t: "自動保持最新", b: "有新版本時 TestFlight 會通知你；開啟自動更新後，會在舊版本到期前自動安裝新版本。", days: "90 天", daysLabel: "每個測試版本的可用期限", devices: "30", devicesLabel: "每個 Apple 帳號可安裝的裝置數" },
+      pro: {
+        tag: "映匣 Pro",
+        t: "升級 Pro，不用每天搶名額。",
+        b: "映匣 Pro 是終身兌換碼。Pro 會員可以隨時加入專屬的 TestFlight App「映匣 Pro」：不佔每日名額，也不用等到 20:00。兌換碼只能用一次，也可以送人。",
+        life: "終身",
+        lifeLabel: "一次付款，無需續費",
+        wait: "免排隊",
+        waitLabel: "專屬的 TestFlight App",
+        ifdian: "在愛發電購買",
+        pay: "微信支付、支付寶",
+        stars: "用 Telegram Stars 付款",
+        after: "在愛發電付款後，把訂單號發給 @yingxia_sup_bot，機器人會回覆兌換碼。再發送 /redeem 加兌換碼，然後發送 /pro 加你的 Apple 帳號郵箱。",
+      },
       slots: { left: "今天剩餘名額", full: "今天的名額已經發完，下一批在 20:00（UTC+8）開放。", bot: "打開機器人", ask: "取得邀請" },
       claim: {
         get: "取得邀請",

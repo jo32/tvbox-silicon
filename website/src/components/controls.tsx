@@ -38,6 +38,8 @@ export const TESTFLIGHT = {
 export const TF_API: string = import.meta.env.VITE_TF_API ?? "https://yingxia-accounts.getmegaportal.com";
 export const TF_SLOTS = `${TF_API}/v1/tf/slots`;
 export const BOT = "https://t.me/yingxia_sup_bot";
+/** Yingxia Pro on ifdian (爱发电); the bot's /afdian turns an order number into the code. */
+export const IFDIAN_PRO = "https://ifdian.net/item/77839384ebd111f1b36552540025c377";
 
 /** Apple's TestFlight app on the App Store (the same listing for iPhone, iPad and Apple TV). */
 export const TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664";
