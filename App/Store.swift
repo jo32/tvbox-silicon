@@ -203,6 +203,8 @@ import TVCore
     /// Not observed: views fill these while drawing, and a write would draw every reader again.
     @ObservationIgnored private var siteListStamp = ""
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
+    /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
+    @ObservationIgnored private var alistServersObserver: NSObjectProtocol?
     @ObservationIgnored private var livePluginsObserver: NSObjectProtocol?
     /// The installed live plugins' platforms, shown in Live TV even without a subscription.
     private(set) var livePluginPlatforms = LivePlugins.shared.platforms
@@ -933,7 +935,11 @@ import TVCore
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
-        AListServers.onChange = { sync.changed("alistServers") }
+        if alistServersObserver == nil {
+            alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }
+            }
+        }
     }
     private var syncedSubscriptions: [String: SyncedSubscription] {
         Dictionary(subscriptions.enumerated().map { ($0.element.address, SyncedSubscription(entry: $0.element, rank: $0.offset)) },
