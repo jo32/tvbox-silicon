@@ -103,6 +103,7 @@ public enum AListServers {
             result.append(server)
         }
         try save(saved)
+        NotificationCenter.default.post(name: changed, object: nil)
         return result
     }
 
@@ -111,10 +112,57 @@ public enum AListServers {
         guard let index = saved.firstIndex(where: { $0.id == server.id }) else { return }
         saved[index] = server
         try save(saved)
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     public static func remove(_ id: String) throws {
         try save(load().filter { $0.id != id })
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// What iCloud sync carries for a server: where it lives and how browsing starts — never the passwords
+    /// (#2884). A server adopted from another device needs its password entered again there; the local file
+    /// stays the only place passwords live.
+    public struct SyncedAListServer: Codable, Hashable, Sendable {
+        public var id: String
+        public var name: String
+        public var address: String
+        public var root: String
+        public var username: String
+        public var kind: AListServer.Kind?
+        public init(_ server: AListServer) {
+            id = server.id; name = server.name; address = server.address; root = server.root
+            username = server.username; kind = server.kind
+        }
+    }
+
+    /// Posted when the viewer adds, edits or removes a server, so iCloud sync uploads the change.
+    public static let changed = Notification.Name("AListServersChanged")
+
+    /// Every server by its id, as iCloud sync compares them.
+    public static var syncValues: [String: SyncedAListServer] {
+        Dictionary(load().map { ($0.id, SyncedAListServer($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The list merged with other devices': servers they added arrive with empty passwords, servers they
+    /// removed go away, and a server edited there keeps this device's password.
+    public static func adopt(_ synced: [CloudSyncItem<SyncedAListServer>]) {
+        let local = load()
+        var next = local
+        for item in synced {
+            let value = item.value
+            if let index = next.firstIndex(where: { $0.id == value.id }) {
+                next[index].name = value.name; next[index].address = value.address; next[index].root = value.root
+                next[index].username = value.username; next[index].kind = value.kind
+            } else {
+                next.append(AListServer(id: value.id, name: value.name, address: value.address, root: value.root,
+                                        username: value.username, kind: value.kind))
+            }
+        }
+        let kept = Set(synced.map(\.id))
+        next = next.filter { kept.contains($0.id) }
+        guard next != local else { return }
+        try? save(next)
     }
 }
 
