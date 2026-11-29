@@ -535,8 +535,18 @@ final class NVASession: @unchecked Sendable {
     func empty() { write([0xc0, 0x00] + next()) }
     func reply(_ object: [String: Any]) { let body = json(object); write([0xc0, 0x01] + next() + length(body.count) + body) }
     func command(_ action: String, _ object: [String: Any]) {
-        let body = json(object), name = Array("Command".utf8), verb = Array(action.utf8)
-        write([0xe0, 0x03] + next() + [0x01, UInt8(name.count)] + name + [UInt8(verb.count)] + verb + length(body.count) + body)
+        let body: [UInt8] = json(object)
+        let name: [UInt8] = Array("Command".utf8)
+        let verb: [UInt8] = Array(action.utf8)
+        var frame: [UInt8] = [0xe0, 0x03]
+        frame.append(contentsOf: next())
+        frame.append(contentsOf: [0x01, UInt8(name.count)])
+        frame.append(contentsOf: name)
+        frame.append(UInt8(verb.count))
+        frame.append(contentsOf: verb)
+        frame.append(contentsOf: length(body.count))
+        frame.append(contentsOf: body)
+        write(frame)
     }
 }
 #endif

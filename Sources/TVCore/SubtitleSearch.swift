@@ -72,19 +72,17 @@ public actor SubtitleSearch {
     /// is the time limit for each source and for the whole search, in place of the policy's.
     public nonisolated func search(_ hint: SubtitleHint, sources: [SubtitleSearchSource], within seconds: Double? = nil) -> AsyncStream<SubtitleSearchProgress> {
         AsyncStream { continuation in
-            let task = Task { await self.run(hint, sources: sources, within: seconds) { continuation.yield($0) }; continuation.finish() }
+            let task = Task { _ = await self.run(hint, sources: sources, within: seconds) { continuation.yield($0) }; continuation.finish() }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
     /// The search, all at once (for tests and callers that don't show progress).
     public func results(_ hint: SubtitleHint, sources: [SubtitleSearchSource], within seconds: Double? = nil) async -> SubtitleSearchProgress {
-        var last = SubtitleSearchProgress()
-        await run(hint, sources: sources, within: seconds) { last = $0 }
-        return last
+        await run(hint, sources: sources, within: seconds) { _ in }
     }
 
-    private func run(_ hint: SubtitleHint, sources: [SubtitleSearchSource], within limit: Double?, report: (SubtitleSearchProgress) -> Void) async {
+    private func run(_ hint: SubtitleHint, sources: [SubtitleSearchSource], within limit: Double?, report: @Sendable (SubtitleSearchProgress) -> Void) async -> SubtitleSearchProgress {
         var policy = self.policy
         if let limit { policy.perSource = limit; policy.total = limit }
         var progress = SubtitleSearchProgress()
@@ -110,7 +108,7 @@ public actor SubtitleSearch {
         progress.candidates = rank(found, sources: sources, hint: hint)
         progress.finished = waiting.isEmpty
         report(progress)
-        guard !waiting.isEmpty else { return }
+        guard !waiting.isEmpty else { return progress }
 
         let deadline = ContinuousClock.now + .seconds(policy.total)
         let limits = policy
@@ -162,6 +160,7 @@ public actor SubtitleSearch {
             progress.finished = true
             report(progress)
         }
+        return progress
     }
 
     /// The chosen result as a document: from the cache, or resolved and downloaded. A signed address that has

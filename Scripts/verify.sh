@@ -45,6 +45,21 @@ mkdir -p build
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
 
+# Resolve each DerivedData workspace before starting parallel builds. Cold SwiftPM workspaces otherwise race
+# to populate the shared binary-artifact cache (for example Sparkle), failing with 'already exists'.
+platforms=('macOS|platform=macOS|mac' 'iOS|generic/platform=iOS|ios' 'tvOS|generic/platform=tvOS|tv')
+for entry in "${platforms[@]}"; do
+  IFS='|' read -r platform destination folder <<< "$entry"
+  echo "Resolving $platform packages (build/verify-$folder-packages.log)"
+  if ! xcodebuild -resolvePackageDependencies -project TVBox.xcodeproj -scheme "TVBox-$platform" \
+    -destination "$destination" -derivedDataPath "build/Verify-$folder" \
+    > "build/verify-$folder-packages.log" 2>&1; then
+    echo "$platform package resolution failed (build/verify-$folder-packages.log):"
+    tail -40 "build/verify-$folder-packages.log"
+    exit 1
+  fi
+done
+
 # The three app builds run side by side, each with its own DerivedData. Run deadline-sensitive tests afterward
 # so compilation does not starve their local servers and trigger retries or timeouts.
 builds=()
@@ -52,11 +67,11 @@ stop_builds() {
   for build in "${builds[@]+"${builds[@]}"}"; do kill "${build%%|*}" 2>/dev/null || true; done
 }
 trap stop_builds EXIT
-for entry in 'macOS|platform=macOS|mac' 'iOS|generic/platform=iOS|ios' 'tvOS|generic/platform=tvOS|tv'; do
+for entry in "${platforms[@]}"; do
   IFS='|' read -r platform destination folder <<< "$entry"
   xcodebuild -project TVBox.xcodeproj -scheme "TVBox-$platform" \
     -destination "$destination" -derivedDataPath "build/Verify-$folder" \
-    CODE_SIGNING_ALLOWED=NO build > "build/verify-$folder.log" 2>&1 &
+    -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO build > "build/verify-$folder.log" 2>&1 &
   builds+=("$!|$platform|$folder")
 done
 
