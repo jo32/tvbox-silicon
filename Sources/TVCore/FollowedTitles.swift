@@ -89,6 +89,14 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
         persist()
     }
 
+    /// The list a backup restored, in its order (#3049).
+    public func restore(_ titles: [FollowedTitle]) {
+        var seen = Set<Int>()
+        self.titles = titles.filter { seen.insert($0.id).inserted }
+        persist()
+        onChange?()
+    }
+
     private func persist() {
         defaults.set(try? JSONEncoder().encode(titles), forKey: Self.storageKey)
     }
