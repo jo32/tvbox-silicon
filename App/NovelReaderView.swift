@@ -69,9 +69,6 @@ struct NovelPageKey: Equatable {
     /// Heights measured as lines draw, for turning a screen at a time; not observed.
     @ObservationIgnored var heights: [String: CGFloat] = [:]
     @ObservationIgnored private var saved = Date.distantPast
-    /// Chapters actually visited this session. Once the reader moves past one, its offline copy is dropped;
-    /// jumping straight to a late chapter never counts the skipped ones as read.
-    @ObservationIgnored private var readChapters: Set<Int> = []
 
     init(_ reading: NovelReading) {
         book = reading.book
@@ -304,21 +301,6 @@ struct NovelPageKey: Equatable {
 
     func save(force: Bool = false) {
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
-        // Offline copies follow the reader: a chapter that has been read gives its saved text back, while the
-        // unread ones keep theirs. Only chapters actually visited count, so jumping to a late chapter from the
-        // contents never drops the ones that were skipped.
-        let here = currentChapter
-        let done = readChapters.filter { $0 < here }
-        if !done.isEmpty {
-            readChapters.subtract(done)
-            let book = self.book, chapters = self.chapters
-            Task {
-                for index in done where chapters.indices.contains(index) {
-                    await NovelBooks.shared.removeContent(book, chapters[index])
-                }
-            }
-        }
-        readChapters.insert(here)
         if pagesLayout {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
             saved = Date()
