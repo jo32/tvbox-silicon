@@ -356,12 +356,21 @@ struct DiscoverDetailView: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("rating.douban.\(item.key)")
+                #if !os(tvOS)
+                // A score matched to the wrong title can still be put right, from the score itself (#2898).
+                .contextMenu { Button(L10n.text("Match Douban Title"), systemImage: "link") { editingDouban = true } }
+                #endif
             }
             #if !os(tvOS)
-            // Not on Apple TV: a focusable button in the ratings line, for typing a Douban link with the Siri Remote.
-            Button { editingDouban = true } label: { Image(systemName: "link") }
-                .accessibilityLabel(L10n.text("Match Douban Title"))
-                .accessibilityIdentifier("discover.douban.match")
+            // A bare link glyph right after the score reads as a link to Douban, but it opens the manual
+            // matcher (#2898). Show it only while the score still needs to be matched: once a score is
+            // shown keep the button for a match the viewer made, so it can still be changed; an automatic match is
+            // corrected from the score's context menu.
+            if doubanScore == nil || DoubanRating.chosenSubject(for: doubanChoiceKey) != nil {
+                Button { editingDouban = true } label: { Image(systemName: "link") }
+                    .accessibilityLabel(L10n.text("Match Douban Title"))
+                    .accessibilityIdentifier("discover.douban.match")
+            }
             #endif
         }
         .font(.system(size: scoreSize, design: .rounded))
