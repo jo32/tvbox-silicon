@@ -4320,7 +4320,8 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
     static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
 
     final class Controller: UIViewController {
-        /// The bar being held, weak: the page comes and goes, the tab controller stays.
+        /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
+        /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
 
         override func viewDidAppear(_ animated: Bool) {
@@ -4340,9 +4341,12 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         }
 
         private func hold() {
-            guard let tab = tabBarController?.tabBar else { return }
+            // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
+            // hiding must not be fought with the flag.
+            if #available(iOS 26, *) { return }
+            guard let tab = tabBarController?.tabBar, !tab.isHidden else { return }
             bar = tab
-            if !tab.isHidden { tab.isHidden = true }
+            tab.isHidden = true
         }
 
         /// Other pages get their bar back.
