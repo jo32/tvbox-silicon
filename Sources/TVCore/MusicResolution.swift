@@ -284,6 +284,9 @@ public struct MusicResolver: Sendable {
     let companions: MusicCompanionFinder?
     /// For one selection, resolution and probing together.
     var budget: TimeInterval = 15
+    /// How long the song's own channels have before the other catalogs are searched for it: most answer well within
+    /// it, and a search for every song played or prepared is more than the catalogs allow (#2662).
+    var lookupDelay: TimeInterval = 2.5
     var parallel = 2
     /// The order to ask in: the subscription's, then the listener's LX Music sources.
     let routes: MusicRoutes
@@ -294,10 +297,11 @@ public struct MusicResolver: Sendable {
     public var hasChannels: Bool { !providers.isEmpty }
 
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
-                companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15) {
+                companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5) {
         self.routes = routes
         self.providers = Dictionary(providers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.prober = prober; self.health = health; self.companions = companions; self.budget = budget
+        self.lookupDelay = lookupDelay
     }
 
     /// The providers the viewer left on.
@@ -345,15 +349,23 @@ public struct MusicResolver: Sendable {
         }
         var attempts: [MusicAttempt] = [], found: [Found] = [], order = 0
         // A song from an album or a playlist lists one catalog, so only that catalog's channels can play it. The same
-        // recording in the other catalogs is looked for from the start, alongside them: looked for once they had all
-        // failed, there was no time left when they failed by timing out, and every song of a QQ Music or NetEase album
-        // was skipped in turn (#2505). Used only when the song's own channels find nothing.
+        // recording in the other catalogs is looked for alongside them once they have had `lookupDelay` without an
+        // answer, or at once when none is left to ask: looked for only after they had all failed, there was no time
+        // left when they failed by timing out, and every song of a QQ Music or NetEase album was skipped in turn
+        // (#2505). A channel that answers first cancels it before it asks any catalog. Used only when the song's own
+        // channels find nothing.
         var current = track
-        let looked = MusicLookupDone()
+        let looked = MusicLookupGate(), delay = lookupDelay
         let wider: Task<MusicTrack?, Never>? = companions.map { finder in
-            let timeout = min(6, budget - 1.5)
-            return Task {
-                defer { looked.mark() }
+            Task {
+                defer { looked.markDone() }
+                let due = Date().addingTimeInterval(delay)
+                while !looked.isOpen, Date() < due {
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+                }
+                // Inside the budget, however late it starts (#2531).
+                let timeout = min(6, deadline.timeIntervalSinceNow - 1.5)
+                guard !Task.isCancelled, timeout >= 0.5 else { return nil }
                 return await finder.find(track, timeout: timeout)
             }
         }
@@ -397,6 +409,7 @@ public struct MusicResolver: Sendable {
             // The lookup stays inside the budget, so a failing song never outruns iOS's background grace (#2531).
             if !widened, !Task.isCancelled, let wider, queue.isEmpty || looked.isDone {
                 widened = true
+                looked.open()
                 if let more = await wider.value, more.ids.count > current.ids.count {
                     current = more
                     (queue, cooling) = await pending(for: more, asked: Set(attempts.map(\.candidate.id)).union(excluding))
@@ -571,11 +584,14 @@ public struct MusicResolver: Sendable {
     }
 }
 
-/// Whether a lookup running beside the channels has finished, read without waiting for it.
-final class MusicLookupDone: @unchecked Sendable {
+/// A lookup running beside the channels: told to start before its delay is up, and whether it has finished, both
+/// read without waiting for it.
+final class MusicLookupGate: @unchecked Sendable {
     private let lock = NSLock()
-    private var done = false
-    func mark() { lock.withLock { done = true } }
+    private var opened = false, done = false
+    func open() { lock.withLock { opened = true } }
+    var isOpen: Bool { lock.withLock { opened } }
+    func markDone() { lock.withLock { done = true } }
     var isDone: Bool { lock.withLock { done } }
 }
 
