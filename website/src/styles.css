@@ -273,16 +273,39 @@ h1, h2, h3, h4, p { margin: 0; }
 .tf-here { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--muted); }
 .tf-actions { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
 :lang(ja) .tf-steps h4, :lang(ko) .tf-steps h4, :lang(zh-Hant) .tf-steps h4 { letter-spacing: 0; }
-/* iPhone & iPad: today's Yingxia Beta places where the QR code would be. */
-.tf-slots-count { min-width: 232px; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .tf-slots-n { font-size: 88px; font-weight: 700; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .tf-slots-of { margin-top: 8px; font-size: 17px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tf-slots-label { margin-top: 12px; font-size: 17px; font-weight: 600; }
-.tf-slots-full { margin-top: 4px; font-size: 15px; line-height: 1.5; font-weight: 500; color: #b64400; }
-.tf-slots-cmd { font: 500 15px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 10px 14px; border-radius: 12px; background: #fff; color: #1d1d1f; }
+/* iPhone & iPad: the claim card (Get an invitation → address → code → done), on a raised white tile like the QR. */
+.tf-claim { width: 340px; min-height: 380px; padding: 36px 28px 28px; border-radius: 28px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.08); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+button.btn-blue { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+button.btn-blue:disabled { background: #d2d2d7; cursor: default; }
+.tf-claim-go { margin-top: 28px; }
+.tf-claim-note { margin-top: 16px; font-size: 14px; line-height: 1.45; color: #b64400; text-wrap: pretty; }
+.tf-claim-timer { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: #e8f2fd; color: #0066cc; font-size: 14px; font-weight: 500; }
+.tf-claim-timer b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tf-claim-form { width: 100%; margin-top: 24px; display: flex; flex-direction: column; text-align: left; }
+.tf-claim-form label { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.tf-claim-form input { width: 100%; padding: 12px 14px; border: 1px solid #d2d2d7; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 17px; outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.tf-claim-form input:focus { border-color: #0071e3; box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.16); }
+.tf-claim-form input.tf-claim-code { text-align: center; font-size: 28px; font-weight: 600; letter-spacing: 0.32em; padding-left: calc(14px + 0.32em); font-variant-numeric: tabular-nums; }
+.tf-claim-sent { margin-bottom: 12px; font-size: 14px; line-height: 1.45; color: var(--muted); text-align: center; }
+.tf-claim-sent b { display: block; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.tf-claim-hint { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+.tf-claim-done .tf-claim-hint { font-size: 15px; overflow-wrap: anywhere; }
+.tf-claim-err { margin-top: 10px; font-size: 14px; line-height: 1.45; color: #c9341c; text-wrap: pretty; }
+.tf-claim-form .btn-blue { margin-top: 20px; text-align: center; }
+.tf-claim-link { margin-top: 12px; padding: 4px 6px; border: 0; background: none; color: #0066cc; font: inherit; font-size: 14px; cursor: pointer; align-self: center; }
+.tf-claim-link:hover { text-decoration: underline; }
+.tf-claim-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 12px; }
+.tf-claim-ok { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #1d9d4b; color: #fff; font-size: 28px; }
+.tf-claim-ok .sf { fill: currentColor; }
+.tf-claim-title { margin-top: 20px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.tf-pro { margin-top: 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 @media (max-width: 860px) {
   .tf-panel { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 20px 32px; border-radius: 28px; }
   .tf-code { width: 200px; height: 200px; }
+  .tf-claim { width: 100%; max-width: 380px; min-height: 0; margin: 0 auto; padding: 32px 22px 24px; }
 }
 
 /* Motion */
