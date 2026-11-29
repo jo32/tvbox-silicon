@@ -228,10 +228,14 @@ import TVCore
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
-        favorites.items.filter { item in
+        // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
+        guard let config = subscription else { return favorites.items }
+        // One lookup set per call, not a CatalogClient per favorite: the pages read this several times per update.
+        let present = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
+        return favorites.items.filter { item in
             switch item {
-            case .video(let video): catalogClient(for: video) != nil
-            case .episode(let episode): catalogClient(for: episode.video) != nil
+            case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
+            case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
             default: true
             }
         }
