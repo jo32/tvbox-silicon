@@ -38,6 +38,7 @@ struct SitesView: View {
     #endif
     @State private var arranging = false
     @State private var choosingHidden = false
+    @State private var addingSubscription = false
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
@@ -67,6 +68,10 @@ struct SitesView: View {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
+                                // Adding a subscription lived only in Settings; offer it here too (#2694).
+                                Button { openAddSubscription() } label: { TVSettingsRowLabel(title: L10n.text("Add Subscription"), chevron: true) }
+                                    .glassRow()
+                                    .accessibilityIdentifier("sources.add.open")
                             }.tvFocusSection()
                         }
                         #else
@@ -143,6 +148,9 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
+                #if !os(tvOS)
+                .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
+                #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
                 .task {
@@ -170,6 +178,8 @@ struct SitesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
                     Menu {
+                        Button { addingSubscription = true } label: { Label(L10n.text("Add Subscription"), systemImage: "plus") }
+                            .accessibilityIdentifier("sources.edit.add")
                         Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), systemImage: "eye.slash") }
                             .accessibilityIdentifier("sources.edit.hidden")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
@@ -206,6 +216,14 @@ struct SitesView: View {
         }
         if let openRoute { openRoute(route) } else { openedSubscription = route }
     }
+
+    #if os(tvOS)
+    /// The Add Subscription page, opened from the Sources page without going to Settings (#2694).
+    private func openAddSubscription() {
+        let route = Route { AnyView(TVAddSubscriptionPage()) }
+        if let openRoute { openRoute(route) } else { openedSubscription = route }
+    }
+    #endif
 
     #if os(tvOS)
     private func shown(_ groups: [SourceGroup]) -> [SourceGroup] { groups }
