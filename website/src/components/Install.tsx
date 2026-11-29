@@ -2,7 +2,7 @@ import { SFSymbol } from "./SFSymbol";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { INSTALL, type InstallCopy, type Mode, type Platform, type Sideload } from "../i18n/install-strings";
-import { AGENTS, BOT, CIDER, DOWNLOADS, ILOADER, IMPACTOR, INSTALL_GUIDE, INSTALL_SKILL, MAC_INTEL_DOWNLOAD, SIDELOADLY, TESTFLIGHT, TESTFLIGHT_APP, TF_API, TF_SLOTS } from "./controls";
+import { AGENTS, BOT, CIDER, IFDIAN_PRO, DOWNLOADS, ILOADER, IMPACTOR, INSTALL_GUIDE, INSTALL_SKILL, MAC_INTEL_DOWNLOAD, SIDELOADLY, TESTFLIGHT, TESTFLIGHT_APP, TF_API, TF_SLOTS } from "./controls";
 import { AppleTVIcon, IPhoneIPadIcon, MacIcon } from "./icons-devices";
 import { Reveal } from "./Reveal";
 
@@ -240,6 +240,33 @@ export function Install() {
               </div>
             </div>
             <p className="keep-body">{copy.tf.keep.b}</p>
+          </div>
+        )}
+        {testflight && platform === "ios" && (
+          <div className="keep pro" id="pro">
+            <p className="pro-tag">{copy.tf.pro.tag}</p>
+            <h3 className="how-title">{copy.tf.pro.t}</h3>
+            <div className="keep-stats">
+              <div className="stat">
+                <span className="stat-value">{copy.tf.pro.life}</span>
+                <span className="stat-label">{copy.tf.pro.lifeLabel}</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{copy.tf.pro.wait}</span>
+                <span className="stat-label">{copy.tf.pro.waitLabel}</span>
+              </div>
+            </div>
+            <p className="keep-body">{copy.tf.pro.b}</p>
+            <div className="pro-buy">
+              <span className="pro-ifdian">
+                <a className="btn-blue" href={IFDIAN_PRO} target="_blank" rel="noreferrer">{copy.tf.pro.ifdian}</a>
+                <span className="pro-pay">{copy.tf.pro.pay}</span>
+              </span>
+              <a className="link-blue" href={BOT} target="_blank" rel="noreferrer">
+                {copy.tf.pro.stars} <SFSymbol name="chevron.right" />
+              </a>
+            </div>
+            <p className="pro-after">{copy.tf.pro.after}</p>
           </div>
         )}
         {sideload && !testflight && (

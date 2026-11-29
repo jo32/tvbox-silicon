@@ -210,6 +210,17 @@ h1, h2, h3, h4, p { margin: 0; }
 .stat-label { font-size: 15px; color: var(--muted); }
 .keep-body { max-width: 38em; margin: 32px auto 0; font-size: 17px; color: var(--muted); text-wrap: pretty; }
 .keep .link-blue { display: inline-block; margin-top: 18px; }
+/* Yingxia Pro, under TestFlight on the iPhone & iPad tab: ifdian is the main way to pay, Telegram Stars the other. */
+.keep.pro { margin-top: 24px; }
+/* Words like 買い切り must not break; on a phone the second stat goes under the first. */
+.keep.pro .keep-stats { flex-wrap: wrap; row-gap: 28px; }
+.keep.pro .stat-value { white-space: nowrap; font-size: clamp(40px, 7vw, 80px); }
+.pro-tag { font-size: 15px; font-weight: 600; color: #b07a12; margin-bottom: 8px; }
+.pro-buy { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px 32px; margin-top: 32px; }
+.pro-ifdian { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.keep .pro-buy .link-blue { margin-top: 11px; }
+.pro-pay { font-size: 13px; color: var(--muted); }
+.pro-after { max-width: 34em; margin: 28px auto 0; padding-top: 24px; border-top: 1px solid #d2d2d7; font-size: 14px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 
 /* Install mode switcher: a segmented control under the Download button; TestFlight is recommended. */
 .modes-wrap { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
