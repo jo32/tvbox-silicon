@@ -15,14 +15,14 @@ export function SoonPill({ small = false }: { small?: boolean }) {
 }
 
 /** The current Mac release on download.getmegaportal.com (R2 bucket megaportal-downloads): Apple silicon, and Intel. */
-export const MAC_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-macos-arm64.dmg";
-export const MAC_INTEL_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-macos-x86_64.dmg";
+export const MAC_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-macos-arm64.dmg";
+export const MAC_INTEL_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-macos-x86_64.dmg";
 
 /** iPhone/iPad and Apple TV IPAs for sideloading, next to the Mac release. */
 export const DOWNLOADS = {
   mac: MAC_DOWNLOAD,
-  ios: "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-ios.ipa",
-  tv: "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-tvos.ipa",
+  ios: "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-ios.ipa",
+  tv: "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-tvos.ipa",
 } as const;
 
 /** Public TestFlight invites (external testing), the recommended install for iPhone, iPad and Apple TV.
@@ -31,6 +31,15 @@ export const TESTFLIGHT = {
   ios: "https://testflight.apple.com/join/dU6UNbzp",
   tv: "https://testflight.apple.com/join/SSgWEwSr",
 } as const;
+
+/** Yingxia Beta's places: the public beta above is full, so new testers claim one of the day's places on the page
+ * (or ask the bot with /tf <email>). The accounts Worker (Services/accounts) counts them and sends the invitations;
+ * VITE_TF_API points a QA build at another one. */
+export const TF_API: string = import.meta.env.VITE_TF_API ?? "https://yingxia-accounts.getmegaportal.com";
+export const TF_SLOTS = `${TF_API}/v1/tf/slots`;
+export const BOT = "https://t.me/yingxia_sup_bot";
+/** Yingxia Pro on ifdian (爱发电); the bot's /afdian turns an order number into the code. */
+export const IFDIAN_PRO = "https://ifdian.net/item/77839384ebd111f1b36552540025c377";
 
 /** Apple's TestFlight app on the App Store (the same listing for iPhone, iPad and Apple TV). */
 export const TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664";

@@ -38,6 +38,7 @@ struct SitesView: View {
     #endif
     @State private var arranging = false
     @State private var choosingHidden = false
+    @State private var addingSubscription = false
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
@@ -67,6 +68,10 @@ struct SitesView: View {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
+                                // Adding a subscription lived only in Settings; offer it here too (#2694).
+                                Button { openAddSubscription() } label: { TVSettingsRowLabel(title: L10n.text("Add Subscription"), chevron: true) }
+                                    .glassRow()
+                                    .accessibilityIdentifier("sources.add.open")
                             }.tvFocusSection()
                         }
                         #else
@@ -143,6 +148,9 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
+                #if os(iOS)
+                .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
+                #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
                 .task {
@@ -170,6 +178,11 @@ struct SitesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
                     Menu {
+                        #if os(iOS)
+                        // The Mac adds subscriptions in Settings, which has no sheet for it.
+                        Button { addingSubscription = true } label: { Label(L10n.text("Add Subscription"), systemImage: "plus") }
+                            .accessibilityIdentifier("sources.edit.add")
+                        #endif
                         Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), systemImage: "eye.slash") }
                             .accessibilityIdentifier("sources.edit.hidden")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
@@ -206,6 +219,14 @@ struct SitesView: View {
         }
         if let openRoute { openRoute(route) } else { openedSubscription = route }
     }
+
+    #if os(tvOS)
+    /// The Add Subscription page, opened from the Sources page without going to Settings (#2694).
+    private func openAddSubscription() {
+        let route = Route { AnyView(TVAddSubscriptionPage()) }
+        if let openRoute { openRoute(route) } else { openedSubscription = route }
+    }
+    #endif
 
     #if os(tvOS)
     private func shown(_ groups: [SourceGroup]) -> [SourceGroup] { groups }
@@ -972,6 +993,18 @@ struct SourceOrderEditor: View {
                                 .listRowBackground(Surface())
                                 #endif
                                 .accessibilityIdentifier("sources.order.row." + site.key)
+                                // One-tap moves, as tvOS has in its dialog: dragging a long list one row at a
+                                // time is slow when a source belongs at the very top (#2912).
+                                .contextMenu {
+                                    if index > 0 {
+                                        Button(L10n.text("Move to Top")) { move(site, to: 0) }
+                                        Button(L10n.text("Move Up")) { move(site, to: index - 1) }
+                                    }
+                                    if index < sites.count - 1 {
+                                        Button(L10n.text("Move Down")) { move(site, to: index + 2) }
+                                        Button(L10n.text("Move to Bottom")) { move(site, to: sites.count) }
+                                    }
+                                }
                         }
                         .onMove { sites.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
@@ -1011,13 +1044,15 @@ struct SourceOrderEditor: View {
         #endif
     }
 
-    #if os(tvOS)
+    /// Move one source to an offset, reusing the tvOS dialog's logic. tvOS saves each move at once; elsewhere
+    /// the editor saves on Done, so Cancel can still drop the moves (#2912).
     private func move(_ site: Site, to offset: Int) {
         guard let index = sites.firstIndex(where: { $0.id == site.id }) else { return }
         withAnimation(.smooth) { sites.move(fromOffsets: [index], toOffset: offset) }
+        #if os(tvOS)
         save()
+        #endif
     }
-    #endif
 }
 
 /// Opens `HiddenSourcesEditor`, under the search order on the sources page.
@@ -3367,6 +3402,7 @@ struct VideoDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: { dismiss() }) }
         .toolbar(.hidden, for: .tabBar)
+        .background { HoldTabBarHidden() }
         .onAppear {
             store.watchPageScopes.formUnion(watchScopes)
             PlayerOrientation.holdPortrait(true)
@@ -4289,6 +4325,55 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
         /// Only the edge's swipe comes first; the one from anywhere must not hold up the page's own scrolling.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             enabled && (gestureRecognizer === recognizer || gestureRecognizer === edgeSwipe) && other is UIPanGestureRecognizer
+        }
+    }
+}
+
+/// Holds down the tab bar a page has hidden, at the bar's own controller. The watch page hides the bar with a
+/// toolbar modifier, but iOS 17 and 18 let a pushed page's hide go when the scene turns: turning the phone
+/// sideways for Full Screen (the page's own `PlayerOrientation` request) brought the main tab bar back over the
+/// picture, and it stayed after turning upright again (#2941). The toolbar modifier stays: it is what lifts the
+/// page's safe area above where the bar sits. The flag is what the turn cannot undo; the bar is handed back when
+/// the page goes.
+struct HoldTabBarHidden: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
+
+    final class Controller: UIViewController {
+        /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
+        /// is never handed back from here, so the next page's own hide stands.
+        private weak var bar: UITabBar?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            hold()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            // A turn shows the bar again before SwiftUI notices; every layout holds it down.
+            hold()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            handBack()
+        }
+
+        private func hold() {
+            // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
+            // hiding must not be fought with the flag.
+            if #available(iOS 26, *) { return }
+            guard let tab = tabBarController?.tabBar, !tab.isHidden else { return }
+            bar = tab
+            tab.isHidden = true
+        }
+
+        /// Other pages get their bar back.
+        func handBack() {
+            if let bar, bar.isHidden { bar.isHidden = false }
+            bar = nil
         }
     }
 }
