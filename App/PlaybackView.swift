@@ -144,6 +144,12 @@ import IOKit.pwr_mgt
     private(set) var chapters: [PlaybackChapter] = []
     /// The Bilibili part playing, whose progress goes back to the signed-in account.
     private var bilibiliPart: BilibiliAPI.Part?
+    /// Trakt (#2957): where the playing video is on TMDB (nil for a live stream or a video with no match key), and the
+    /// scrobbles its plays, pauses and stop have sent. Only the main profile checks in (`scrobblesToTrakt`), as only its
+    /// library syncs.
+    @ObservationIgnored private var traktPlayback: TraktPlayback?
+    @ObservationIgnored private var traktSession = TraktScrobbleSession()
+    @ObservationIgnored var scrobblesToTrakt = false
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
     func skipSourceSegment() {
@@ -2491,14 +2497,14 @@ import IOKit.pwr_mgt
                 guard let self, self.generation == activeGeneration else { return }
                 // Sleep Timer, End of Episode: stop here; a queued next episode waits for Play.
                 if SleepTimer.shared.endsWithItem {
-                    self.saveHistory(completed: true)
+                    self.saveHistory(completed: true); self.scrobble(.ended)
                     _ = SleepTimer.shared.itemEnded()
                     return
                 }
-                if self.sleepFadeRevision != nil { self.saveHistory(completed: true); return }
+                if self.sleepFadeRevision != nil { self.saveHistory(completed: true); self.scrobble(.ended); return }
                 // The queue plays the next episode by itself; `queueMoved` takes over from here.
                 if self.upcoming != nil { return }
-                self.saveHistory(completed: true)
+                self.saveHistory(completed: true); self.scrobble(.ended)
                 if self.looping {
                     self.skipPass = EpisodeSkipPass()
                     self.player.seek(to: .zero); self.player.play()
@@ -2520,7 +2526,8 @@ import IOKit.pwr_mgt
                 #if os(macOS)
                 self.displayAwake.hold(!paused)
                 #endif
-                if paused { self.clearBoost(); self.saveHistory() }
+                if paused { self.clearBoost(); self.saveHistory(); self.scrobble(.paused) }
+                if playing { self.scrobble(.playing) }
                 // A queued episode the queue moved to plays under the picture already on screen.
                 if playing, self.showsPicture { self.countPlay(.started) }
                 if playing, !self.showsPicture {
@@ -2704,6 +2711,8 @@ import IOKit.pwr_mgt
             Task { await BilibiliHeartbeat.shared.report(part, seconds: seconds, final: true) }
         }
         saveHistory()
+        scrobble(.closed)
+        traktPlayback = nil; traktSession = TraktScrobbleSession()
         discardUpcoming()
         upcomingAttempted = false; skipsToUpcoming = false; advanced = nil
         upcomingEpisode = nil; onAdvance = nil; playsOn = { false }; clearBoost()
@@ -2777,6 +2786,33 @@ import IOKit.pwr_mgt
         if let part = bilibiliPart { Task { await BilibiliHeartbeat.shared.report(part, seconds: time, final: completed) } }
     }
 
+    /// Tells Trakt the video started, paused or stopped: at these player events only, never on a timer (#2957). The
+    /// scrobbler sends it off the main thread and asks Incognito first. `item` is the episode's own, which the queue may
+    /// already have moved past.
+    private func scrobble(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        guard scrobblesToTrakt, Trakt.isAvailable, let playback = traktPlayback,
+              let item = item ?? self.item, item.status == .readyToPlay else { return }
+        let length = item.duration.seconds
+        // Before the resume seek lands, where it is going is where the viewer is.
+        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
+        guard let progress = TraktScrobble.progress(position: time, duration: length),
+              let action = traktSession.next(event, progress: progress) else { return }
+        TraktScrobbler.shared.report(action, playback, progress: progress)
+    }
+
+    /// The video's TMDB match key, as the online intro and outro lookup uses it. Debug builds: `-qaTraktItem movie:603`
+    /// (or `episode:<show>:<season>:<episode>`) stands in for a match, for QA against a local Trakt (`-qaTrakt`).
+    private static func traktPlayback(_ channel: Channel, key: String?) -> TraktPlayback? {
+        let episode = channel.historyContext?.episodeName ?? channel.name
+        #if DEBUG
+        if let spec = UserDefaults.standard.string(forKey: "qaTraktItem"), let item = TraktScrobble.Item(spec: spec) {
+            return TraktPlayback(matchKey: key ?? "qa", episodeName: episode, item: item)
+        }
+        #endif
+        guard let key else { return nil }
+        return TraktPlayback(matchKey: key, episodeName: episode)
+    }
+
     /// Per-episode state: where its history goes, where it resumes, the intro and outro to skip, its danmaku.
     /// `live` is a live room: it always plays at 1×.
     private func begin(_ channel: Channel, live: Bool) {
@@ -2808,6 +2844,8 @@ import IOKit.pwr_mgt
         onlineSkipStatus = looksUpSkipsOnline && !live ? .waiting : .off
         sourceSkips = channel.skips; skipOffer = nil; skippedSource = []; chapters = []
         bilibiliPart = channel.bilibiliPart
+        traktSession = TraktScrobbleSession()
+        traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
         position = 0; duration = 0
         upcomingAttempted = false
         // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can
@@ -3257,6 +3295,7 @@ extension PlaybackSession {
     fileprivate func queueMoved() {
         guard let upcoming, player.currentItem === upcoming.item else { return }
         saveHistory(completed: !skipsToUpcoming, item: item)
+        scrobble(skipsToUpcoming ? .closed : .ended, item: item)
         skipsToUpcoming = false
         let channel = upcoming.channel
         Diagnostics.shared.record(.info, "player", "advance name=\(channel.name) ready=\(upcoming.item.status == .readyToPlay) route=\(Self.audioRoute())")
