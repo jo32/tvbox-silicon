@@ -6,7 +6,8 @@
 
 import { earnsSentPoint, Points, points, Rules, rules } from "./points";
 import { isPro, redeem, RedeemFailure } from "./pro";
-import { addIdentity, display, Identity, User, userFor } from "./session";
+import { linkTelegram } from "./merge";
+import { display, Identity, User, userFor } from "./session";
 import { proCommand, tfCommand } from "./tf";
 import { base64url, bytes, DAY, Env, now, same, say } from "./util";
 
@@ -94,17 +95,24 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
     if (!login || login.created < now() - LOGIN_SECONDS) {
       return answer(say(from, "This sign-in link has expired. Start again in the app.", "此登录链接已过期，请在 App 中重新开始。"));
     }
-    let user: User | null;
     if (login.link_user) {
-      user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(login.link_user).first<User>();
-      if (!user || !(await addIdentity(env, user, identity(from)))) {
+      // Adding Telegram to the account signed in in the app. An account the bot made for this Telegram user (by
+      // /redeem, /me, /tf or /pro) is merged into it (src/merge.ts); one that is a real account of its own is not.
+      const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(login.link_user).first<User>();
+      const linked = user ? await linkTelegram(env, user, identity(from)) : "refused";
+      if (!user || linked === "refused") {
         return answer(say(from,
-          "This Telegram account already belongs to another Yingxia account. Sign out in the app and sign in with Telegram instead.",
-          "此 Telegram 账号已关联另一个映匣账户。请在 App 中退出登录，再使用 Telegram 登录。"));
+          "This Telegram account already belongs to another Yingxia account. Sign out in the app and sign in with Telegram instead. To join the two accounts into one, contact an admin of the Yingxia Telegram group.",
+          "此 Telegram 账号已关联另一个映匣账户。请在 App 中退出登录，再使用 Telegram 登录。如需把两个账户合并为一个，请联系映匣 Telegram 群的管理员。"));
       }
-    } else {
-      user = await telegramUser(env, from);
+      await env.DB.prepare("UPDATE telegram_logins SET user_id = ? WHERE code = ?").bind(user.id, argument).run();
+      return answer(linked === "merged"
+        ? say(from,
+          "Telegram has been added to your Yingxia account. What this Telegram account had in Yingxia (Pro, points, a Yingxia Pro TestFlight address) was carried over. Go back to the app.",
+          "Telegram 已添加到你的映匣账户，这个 Telegram 账号原有的 Pro、积分和映匣 Pro 的 TestFlight 邮箱都已转入。请返回 App。")
+        : say(from, "Telegram has been added to your Yingxia account. Go back to the app.", "Telegram 已添加到你的映匣账户，请返回 App。"));
     }
+    const user = await telegramUser(env, from);
     await env.DB.prepare("UPDATE telegram_logins SET user_id = ? WHERE code = ?").bind(user.id, argument).run();
     return answer(say(from, "You're signed in to Yingxia. Go back to the app.", "你已登录映匣，请返回 App。"));
   }

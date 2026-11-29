@@ -127,10 +127,21 @@ Every call sends `Authorization: Bearer <ADMIN_TOKEN>`. Browsers may call it fro
 | `POST /v1/admin/users/<id>/pro` | `{days: 30}` adds days, `{days: null}` = lifetime, `{until: 0}` ends Pro, `{until: t}` sets the end. Optional `note`. | the person, as above |
 | `DELETE /v1/admin/users/<id>` | | `{deleted}` |
 | `POST /v1/admin/users/<id>/points` | `{points: n, note}`; negative takes away | the person, as above, with `points` and `adjustments` |
+| `POST /v1/admin/users/<id>/merge` | `{from: "u_…"}`: moves that account into `<id>` and deletes it (see below) | the person, as above, plus `merged` (the deleted ID) |
 | `GET /v1/admin/pull-requests` | `?unmatched=1` (nobody's yet), `&limit&offset` | `{pullRequests: [{number, author, title, merged, claim, user, name, how, excluded}]}` |
 | `POST /v1/admin/pull-requests/<n>` | `{user: "u_…"}` (also remembers its author), `{user: null}`, `{excluded: true}`, or `{auto: true}` to match by its description again | the pull request |
 | `GET /v1/admin/purchases` | `?limit=50&offset=0` | `{purchases: [{charge, telegram, product, stars, codeId, hint, used, created, refunded}], sold, stars}` (sold and stars leave out refunds) |
 | `GET /v1/admin/stats` | | `{users, pro, newThisWeek, codes, redeemed, feedback, adopted, pullRequests, pullRequestsUnmatched, activeToday}` |
+
+Merging accounts (`src/merge.ts`): the bot's `/redeem`, `/me`, `/tf` and `/pro` make an account for any Telegram user
+it hasn't seen, so someone who used the bot before signing in to the app with Apple has two. When they add Telegram
+in the app (Settings › Account › Add Telegram), the bot-made account is merged into the signed-in one: sign-ins and
+sessions, Pro (the later end is kept; grants move), points (feedback, days, admin points, pull requests and GitHub
+logins), Yingxia Pro TestFlight invitations and the Supporters opt-out. When both have a Yingxia Pro address, the newer
+stays and the older leaves Yingxia Pro with the next cron run. The merge is refused, and the bot tells the person to contact
+an admin of the Yingxia Telegram group, when the other account also has Apple, or when both have Pro from different
+grants. The admin merge above does the same merge without those refusals: find the two IDs with `GET
+/v1/admin/users?q=<Telegram ID or @username>`, and add Pro days by hand if both Pro times should count.
 
 Codes are case-insensitive and ignore spaces and dashes. O reads as 0, and I and L read as 1. Generated codes look
 like `7KQ2-M9XD-4TRB-WN3H`.
@@ -152,14 +163,22 @@ curl -X POST https://yingxia-accounts.getmegaportal.com/v1/admin/codes \
 - `POST /v1/me/day`: the app is open today → `{counted, account}`. The app sends it once a day when it becomes active.
 - `POST /v1/me/redeem`: `{code}` → `{days, account}`. On a 404 or 409 the reason is `not_found`, `revoked`,
   `expired`, `used_up` or `already_redeemed`.
+- `GET /v1/me/testflight` → `{pro, invite: {email, invited, changeFrom} | null, pending: {email, expires} | null,
+  changeDays, domains}`: Settings › Account › Join Yingxia Pro on TestFlight (`src/tfapp.ts`).
+- `POST /v1/me/testflight/email`: `{email}` → `{sent, expires, testflight}`; a 6-digit code is emailed.
+- `POST /v1/me/testflight/confirm`: `{code}` → `{invited, previous, testflight}`; App Store Connect invites the address.
+  These follow `/pro`'s rules (the core is shared in `src/tf.ts`): `TF_DOMAINS`, one address per Pro account, changeable
+  `TF_PRO_CHANGE_DAYS` after it was invited, the same code limits. Refusals are `{error}`: `invalid`, `domain`,
+  `not_pro`, `current`, `too_soon` (with `changeFrom`), `taken`, `wait`, `too_many`, `unavailable`, `failed`, `none`,
+  `wrong` (with `left`), `tries`, `not_sent`. Their rows in `tf_invites` have `telegram = 'app:<account ID>'`.
 - `POST /v1/sign-out`.
 
 Every one of these needs `Authorization: Bearer <session token>`, except starting a sign-in.
 
 ## Test
 
-`test/run.sh` runs the Worker on `wrangler dev` against a throwaway local D1, with stand-ins for Apple, Telegram and
-GitHub, and checks about 60 cases end to end.
+`test/run.sh` runs the Worker on `wrangler dev` against a throwaway local D1, with stand-ins for Apple, Telegram,
+GitHub, App Store Connect, ifdian and the mail sender, and checks about 200 cases end to end.
 
 ## Selling Pro (Telegram Stars)
 
