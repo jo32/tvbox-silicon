@@ -496,10 +496,11 @@ func castRelayDoesNotIssuePlaylistRoutesAcrossReset(declaredPlaylist: Bool) asyn
 /// A download played from this device's loopback, as AirPlay gets it through the relay: the playlist comes back with
 /// its init section and segments on the relay's network address, and each of them reads as on disk.
 @Test func castRelayServesALoopbackDownloadToTheNetwork() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: "relay-airplay-\(UUID().uuidString)")
-    let folder = root.appending(path: "episode")
+    // The local server's one root, shared with the other tests that use it (see `localMediaTestRoot`).
+    let root = localMediaTestRoot, item = root.appending(path: "relay-airplay-\(UUID().uuidString)")
+    let folder = item.appending(path: "episode")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer { try? FileManager.default.removeItem(at: item) }
     let initSection = Data((0..<2_000).map { UInt8($0 % 199) }), segment = Data((0..<150_000).map { UInt8($0 % 233) })
     try initSection.write(to: folder.appending(path: "init.mp4"))
     try segment.write(to: folder.appending(path: "seg0.m4s"))

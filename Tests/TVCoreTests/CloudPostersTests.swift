@@ -86,7 +86,8 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let calls = Counter()
-        let posters = CloudPosters(cacheURL: folder.appending(path: "posters.json"), spacing: .milliseconds(80)) { query in
+        // Room enough that cancelling 20 queued cards always beats the next turn, even under a full parallel test run.
+        let posters = CloudPosters(cacheURL: folder.appending(path: "posters.json"), spacing: .seconds(2)) { query in
             await calls.add()
             return results([("tv", query, query, 2026, 1)])
         }
@@ -99,12 +100,12 @@ import Testing
         try? await Task.sleep(for: .milliseconds(15))
         for task in abandoned { task.cancel() }
         for task in abandoned { #expect(await task.value == nil) }
-        // The next visible card only waits the one real spacing interval, not 20 phantom slots (1.6s+).
+        // The next visible card only waits the one real spacing interval, not 20 phantom slots (40 s+).
         let start = ContinuousClock.now
         let found = await posters.work(for: MediaName("小欢喜", isFile: false))
         let elapsed = ContinuousClock.now - start
         #expect(found?.name == "小欢喜")
-        #expect(elapsed < .milliseconds(500))
+        #expect(elapsed < .seconds(4))
         #expect(await calls.value == 2)
     }
 

@@ -134,6 +134,10 @@ import IOKit.pwr_mgt
     }
     private(set) var skipNotice: SkipNotice?
     private var introNoticeUntil: Date?
+    /// The series whose intro skip has already been announced. Episodes of one title share a scope, so a
+    /// run of episodes says "skipped" once instead of on every change (#2977). Cleared when the viewer
+    /// undoes a skip, so the undo stays available for that episode too.
+    private var introNoticeScope: String?
     /// How long the intro's notice stays.
     private static let introNoticeLength: TimeInterval = 6
     /// The episode's chapters (Bilibili's 分段章节), for the player's Chapters menu and Apple TV's chapter markers.
@@ -156,6 +160,7 @@ import IOKit.pwr_mgt
     func undoIntroSkip() {
         guard case .introSkipped(let from) = skipNotice else { return }
         skipNotice = nil; introNoticeUntil = nil
+        introNoticeScope = nil
         Diagnostics.shared.record(.info, "player", "skip intro undone")
         jump(to: from)
     }
@@ -168,6 +173,10 @@ import IOKit.pwr_mgt
     }
 
     private func showIntroSkipped(from time: Double) {
+        // Say "skipped" once per title, not on every episode of a run (#2977). The next episode's
+        // Undo stays reachable for the one episode that was announced; later ones skip quietly.
+        if let scope = skipScope, scope == introNoticeScope { return }
+        introNoticeScope = skipScope
         skipNotice = .introSkipped(from: time)
         introNoticeUntil = Date().addingTimeInterval(Self.introNoticeLength)
     }
@@ -979,9 +988,11 @@ import IOKit.pwr_mgt
     /// A drive file AVPlayer waits on while its stream brings in nothing and nothing fails (`SilentStall`, #2109): the
     /// stream lets go of the downloads it waited on and the episode opens again where it was, as after a dropped
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
-    /// only way on before.
+    /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
+    /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
+    /// line is tried instead (#2803). Single-line streams are untouched.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme, !isLive, !savedDownload else { return false }
+        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
@@ -989,6 +1000,9 @@ import IOKit.pwr_mgt
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
             Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
+            // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
+            // Only after the reopenings are exhausted, never on the first stall.
+            if tryNextLine(after: nil) { return true }
             return false
         }
         reopenedAfterDrop = true; retrying(via: "stall")
@@ -2646,7 +2660,7 @@ import IOKit.pwr_mgt
         checkingSegmentsActive = false; repackagingSegments = false
         requestedResumePosition = nil; restoredPosition = nil
         skipScope = nil; skipSettings = EpisodeSkipSettings(); skipPass = EpisodeSkipPass()
-        skipNotice = nil; introNoticeUntil = nil
+        skipNotice = nil; introNoticeUntil = nil; introNoticeScope = nil
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = nil; remoteSkips = []; skipLookupNotBefore = .distantPast; onlineSkipStatus = .off
