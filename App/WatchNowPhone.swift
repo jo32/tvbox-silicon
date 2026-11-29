@@ -16,7 +16,13 @@ struct WatchNowPhonePage: View {
     /// The newest titles not finished yet, for the hero.
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return Array(store.playbackHistory.entries.filter { !$0.completed }.prefix(5))
+        return Array(store.visibleHistory.filter { !$0.completed }.prefix(5))
+    }
+
+    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
+    /// transparent scroll-edge appearance over the page's posters (#2254).
+    private var tabBarBackground: Visibility {
+        if #available(iOS 26, *) { .automatic } else { .visible }
     }
 
     var body: some View {
@@ -56,26 +62,35 @@ struct WatchNowPhonePage: View {
             #endif
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        #if os(macOS)
+        // As Discover: no title, and no toolbar band without a hero either.
+        .navigationTitle("")
+        #else
         // Over the hero the page has no title, as Discover; without one it keeps its name.
         .navigationTitle(entries.isEmpty ? L10n.text("Watch Now") : "")
+        #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground(tabBarBackground, for: .tabBar)
         .toolbarColorScheme(entries.isEmpty || pastHero || hero.paint == nil ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
         #if os(macOS)
-        .heroUnderToolbar(!entries.isEmpty && !pastHero)
+        .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: hero.paint.map { $0.isDark ? .dark : .light })
         #endif
     }
 
     @ViewBuilder private var rows: some View {
-        if sections.contains(.continueWatching), !store.playbackHistory.entries.isEmpty {
-            WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
-                ForEach(store.playbackHistory.entries.prefix(12)) { HistoryCard(entry: $0) }
+        if sections.contains(.continueWatching) {
+            let history = store.visibleHistory
+            if !history.isEmpty {
+                WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
+                    ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
+                }
+                .accessibilityIdentifier("home.continueWatching")
             }
-            .accessibilityIdentifier("home.continueWatching")
         }
         if sections.contains(.pinnedSources) {
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
@@ -430,8 +445,9 @@ struct WatchNowPhoneSkeletonRow: View {
     }
 }
 
-/// A favorite in the Favorites row: videos and episodes by their cover; channels, songs and drive files on a plate the
-/// same size, with their logo, artwork or symbol. Press and hold removes it.
+/// A favorite in the Favorites row: videos and episodes by their cover; a song by its square artwork across the plate,
+/// over the same artwork blurred, as Music fills a tall card; channels and drive files on a plate the same size, with
+/// their logo or symbol. Press and hold removes it.
 private struct WatchNowPhoneFavorite: View {
     @Environment(Store.self) private var store
     let item: FavoriteItem
@@ -458,7 +474,11 @@ private struct WatchNowPhoneFavorite: View {
             }
         case .music(let track):
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
-                MusicArtwork(url: track.artwork, size: 88)
+                // A small cover in the middle of a grey plate looked like a cover that failed to fill.
+                ZStack {
+                    PosterImage(url: track.artwork, symbol: "music.note").blur(radius: 20).opacity(0.9)
+                    PosterImage(url: track.artwork, symbol: "music.note").aspectRatio(1, contentMode: .fit)
+                }
             }
         case .cloud(let file):
             let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
@@ -484,6 +504,7 @@ private struct WatchNowPhoneFavorite: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
                     .aspectRatio(2.0 / 3, contentMode: .fit)
                     .overlay { art() }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 WatchNowPhoneCaption(title: title, detail: detail)
             }
             .frame(width: WatchNowPhoneCover.width)

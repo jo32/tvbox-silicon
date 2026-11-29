@@ -5,7 +5,8 @@ extension Site {
     /// TVBox's `hide: 1` keeps a search-only source out of the source lists.
     public var hidden: Bool { raw["hide"]?.int == 1 }
     public func canBrowse(jarURL: URL?) -> Bool {
-        if isCloudFiles { return true }
+        // Cloud Files and Telegram channels are answered by the app itself, not by a spider.
+        if isCloudFiles || isTelegram { return true }
         let jarURL = spider(or: jarURL)
         if native { return true }
         if runsLitePort { return true }
@@ -54,9 +55,13 @@ public enum GlobalSearch {
                               http: HTTPClient = HTTPClient(), concurrency: Int = 4,
                               onStart: @escaping @Sendable (Site) async -> Void = { _ in },
                               onResult: @escaping @Sendable (SearchSourceResult) async -> Void) async {
-        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // #1364: sources match against simplified-Chinese catalogues, so a Traditional keyword misses titles they
+        // would have returned. Convert here, not in SearchModel, whose value also fills the search field and the
+        // history; later pages (`loadMore`) use the same keyword.
+        let keyword = SearchModel.sourceKeyword(query)
         guard !keyword.isEmpty else { return }
-        let eligible = sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) }
+        var seen = Set<String>()
+        let eligible = sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && seen.insert($0.id).inserted }
         let began = ContinuousClock.now
         Diagnostics.shared.record(.info, "search", "begin sources=\(eligible.count) plugins=\(eligible.filter { !$0.native }.count) skipped=\(sites.count - eligible.count)")
         defer { Diagnostics.shared.record(.info, "search", "end elapsed=\(began.duration(to: .now)) cancelled=\(Task.isCancelled)") }

@@ -8,6 +8,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
     var id: String { rawValue }
+    /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
+    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
     var title: String { self == .downloads ? L10n.text("Offline Cache") : L10n.text(rawValue) }
     /// Where Software Update lives: Settings, or More when Settings is folded into it.
@@ -42,8 +44,8 @@ struct RootView: View {
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
-    // Untyped so it can hold both More-tab sections and Route pages.
-    @State private var morePath = NavigationPath()
+    // Untyped so it can hold both More-tab sections and Route pages, with one stable `openRoute` for its life (#272).
+    @State private var moreStack = RoutePath()
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
@@ -81,8 +83,10 @@ struct RootView: View {
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
-        // Before tvOS 27 the sidebar has no header for the Now Playing card.
-        if store.music.track != nil, !MusicSidebarNowPlaying.inSidebarHeader { return [.nowPlaying] + sections }
+        // Only in the sidebar (tvOS 26; tvOS 27 uses the sidebar header): on tvOS 17 and 18's classic top tab
+        // bar, prepending a tab when a song starts shifts every tab right by one slot and leaves the Music tab
+        // blank and blurred with nothing focusable inside it (#2583). Music's own pages keep a Now Playing button.
+        if #available(tvOS 26, *), store.music.track != nil, !MusicSidebarNowPlaying.inSidebarHeader { return [.nowPlaying] + sections }
         #endif
         return sections
         #endif
@@ -117,8 +121,13 @@ struct RootView: View {
                 // section change collapsed the sidebar while the new page was still a placeholder.
                 NavigationStack(path: $detailPath) { content(store.section).musicBar().routeDestinations() }
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
+                    // A page the assistant opened, for the section on screen.
+                    .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
                     .overlay { ThemedTitleBand() }
             }
+            // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
+            // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
+            .assistantHost()
             .onChange(of: store.section) { detailPath = NavigationPath() }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
@@ -145,7 +154,7 @@ struct RootView: View {
             #else
             // The system tab bar on every size class: iOS 26 floats it over content and
             // collapses extra sections into More, which a hand-built bar imitated poorly.
-            platformTabs
+            platformTabs.assistantHost()
             #endif
         }
         .onChange(of: store.section) { _, section in
@@ -214,10 +223,10 @@ struct RootView: View {
                 store.section = previous == .nowPlaying ? .music : previous
                 store.music.presentsPlayer = true
             }
-            // tvOS 17 and 18: a section in More opens there, whether a button or the Now Playing tab moved it in.
+            // tvOS 17 and 18: a section in More opens there, whether a button or a newly shown section moved it in.
             .onChange(of: store.section) { _, section in openInMore(section) }
             .onChange(of: tvMore) { _, more in
-                if more.isEmpty && store.section == .more { store.section = morePath.isEmpty ? .home : moreSection }
+                if more.isEmpty && store.section == .more { store.section = moreStack.path.isEmpty ? .home : moreSection }
                 else { openInMore(store.section) }
             }
             #endif
@@ -230,22 +239,23 @@ struct RootView: View {
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
-            .onChange(of: store.section) { _, section in
+            // `initial`: the launch page (#1673) can be a section under More before any change happens.
+            .onChange(of: store.section, initial: true) { _, section in
                 if phoneTabs && inMore.contains(section) {
-                    moreSection = section; morePath = NavigationPath([section])
+                    moreSection = section; moreStack.path = NavigationPath([section])
                     store.section = .more
                 }
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
                 if phoneTabs && inMore.contains(store.section) {
-                    moreSection = store.section; morePath = NavigationPath([store.section]); store.section = .more
+                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             .onChange(of: phoneTabs) { _, phone in
-                if !phone && store.section == .more { store.section = morePath.isEmpty ? .settings : moreSection }
+                if !phone && store.section == .more { store.section = moreStack.path.isEmpty ? .settings : moreSection }
                 else if phone && inMore.contains(store.section) {
-                    moreSection = store.section; morePath = NavigationPath([store.section]); store.section = .more
+                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             #endif
@@ -306,19 +316,32 @@ struct RootView: View {
 
     @ViewBuilder private func tabPage(_ item: AppSection) -> some View {
         if item == .more {
-            NavigationStack(path: $morePath) {
+            @Bindable var moreStack = moreStack
+            NavigationStack(path: $moreStack.path) {
                 content(.more).routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls() }
             }
-            .environment(\.openRoute, RouteOpener { morePath.append($0) })
-        } else { RouteStack { content(item).tvDefaultControls() } }
+            .environment(\.openRoute, moreStack.opener)
+            .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
+        } else { RouteStack(section: item) { content(item).tvDefaultControls() } }
+    }
+
+    /// The sections the More tab shows, whose pages the assistant opens on its stack.
+    private var inMoreTab: [AppSection] {
+        #if os(iOS)
+        phoneTabs ? inMore : []
+        #elseif os(tvOS)
+        tvMore
+        #else
+        []
+        #endif
     }
 
     #if os(tvOS)
     private func openInMore(_ section: AppSection) {
         guard tvMore.contains(section) else { return }
-        moreSection = section; morePath = NavigationPath([section]); store.section = .more
+        moreSection = section; moreStack.path = NavigationPath([section]); store.section = .more
     }
     #endif
 
@@ -374,6 +397,16 @@ struct RootView: View {
 struct SectionPage: View {
     let section: AppSection
     var body: some View {
+        #if os(macOS)
+        // The Mac's panel opens beside any page, so every page has the toolbar's sparkles. No page draws a toolbar band:
+        // its buttons float over the page, as on Discover. Watch Now and Discover set their own, for their heroes.
+        if section == .home || section == .discover { page.assistantEntry(section) }
+        else { page.assistantEntry(section).bandlessToolbar() }
+        #else
+        if section == .home || section == .discover { page.assistantEntry(section) } else { page }
+        #endif
+    }
+    @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
         case .discover: DiscoverView()
@@ -434,7 +467,7 @@ private struct TVMoreView: View {
 
 #if !os(macOS)
 /// What the player cover shows; the same presentation whichever channel it holds.
-private struct PlayerSlot: Identifiable {
+struct PlayerSlot: Identifiable {
     let channel: Channel
     var id: String { "player" }
 }
@@ -443,24 +476,18 @@ private struct PlayerSlot: Identifiable {
 private struct PlayerPresentation: ViewModifier {
     @Environment(Store.self) private var store
     @Binding var playing: Channel?
-    #if os(macOS)
-    @State private var playerWindow = PlayerWindowController()
-    #endif
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.onChange(of: playing, initial: true) { _, channel in
-            if let channel {
-                playerWindow.present(channel, store: store) { playing = nil }
-            } else {
-                playerWindow.close()
-            }
-        }
+        // The window follows the store itself: a library window closed while a video plays mustn't take it along (#2107).
+        content.onAppear { PlayerWindowController.shared.follow(store) }
         #else
         // One presentation while anything plays: the next episode replaces the channel inside the player.
         // Keyed by the channel, every change dismissed the player and presented a new one, so even a
         // queued episode would stop and load.
         // An iPhone watch page plays its own video at the top of the page (`VideoDetailView`).
-        content.fullScreenCover(item: Binding(get: { store.playsInWatchPage(playing) ? nil : playing.map(PlayerSlot.init) },
+        // A catalog search sheet on screen presents the player itself: a cover from here is under that sheet,
+        // and presenting over it tears the sheet down, so the viewer lands back on the page under it (#1618).
+        content.fullScreenCover(item: Binding(get: { store.playsInWatchPage(playing) || !store.catalogSearchSheets.isEmpty ? nil : playing.map(PlayerSlot.init) },
                                               set: { if $0 == nil, !store.playsInWatchPage(playing) { playing = nil } })) {
             // Handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment
             // objects, and every video stopped the app there ("No Observable object of type Store found").
@@ -628,12 +655,15 @@ extension EnvironmentValues {
 /// A tab's stack, with its own path so pages can be pushed from code (`openRoute`).
 private struct RouteStack<Root: View>: View {
     @State private var stack = RoutePath()
+    /// The tab's section, whose pages the assistant opens here (`agentPages`).
+    private let section: AppSection
     private let root: Root
-    init(@ViewBuilder root: () -> Root) { self.root = root() }
+    init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
     var body: some View {
         @Bindable var stack = stack
         NavigationStack(path: $stack.path) { root.routeDestinations() }
             .environment(\.openRoute, stack.opener)
+            .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
     }
 }
 
@@ -658,7 +688,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build() }
+        navigationDestination(for: Route.self) { $0.build().assistantPushedPage() }
         #endif
     }
 }
@@ -670,7 +700,7 @@ private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute) }
+        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute).assistantPushedPage() }
         #else
         content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
         #endif

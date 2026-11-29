@@ -10,6 +10,15 @@ public struct Category: Identifiable, Sendable {
     }
 }
 
+extension Category {
+    /// The source's own recommendations category: a TVBox source lists "推荐" among its categories, and the app
+    /// shows the home's recommendations under a chip of its own, so the source's copy would be a second chip with
+    /// the same name (#2209).
+    public var isRecommendations: Bool {
+        name == "推荐" || name == L10n.text("Recommendations")
+    }
+}
+
 /// One of a category's filters: a group of values (TVBox `{key, name, init, value: [{n, v}]}`) of which the chosen one
 /// goes to the source's category request in `extend`, under `key`.
 public struct CategoryFilter: Identifiable, Hashable, Sendable {
@@ -134,12 +143,14 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public let action: String?
     /// Directors, then actors, as the source credits them; nil when it gave none.
     public let credits: [VideoCredit]?
+    /// Optional film or TV subject supplied by the source.
+    public let doubanID: String?
     public init(id: String, name: String, poster: URL? = nil, posterHeaders: [String: String] = [:], year: String? = nil,
                 remarks: String = "", synopsis: String = "", episodes: [Episode] = [], category: String? = nil, action: String? = nil,
-                credits: [VideoCredit]? = nil) {
+                credits: [VideoCredit]? = nil, doubanID: String? = nil) {
         self.id = id; self.name = name; self.poster = poster; self.posterHeaders = posterHeaders
         self.year = year; self.remarks = remarks; self.synopsis = synopsis; self.episodes = episodes; self.category = category
-        self.action = action; self.credits = credits
+        self.action = action; self.credits = credits; self.doubanID = doubanID
     }
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
@@ -149,7 +160,8 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public func keepingPoster(_ poster: URL?, headers: [String: String]? = nil) -> Video {
         guard self.poster == nil, let poster else { return self }
         return Video(id: id, name: name, poster: poster, posterHeaders: headers ?? [:], year: year,
-                     remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action, credits: credits)
+                     remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action,
+                     credits: credits, doubanID: doubanID)
     }
     public init?(json: [String: JSONValue], origin: URL) {
         guard let id = json["vod_id"]?.string, !id.isEmpty else { return nil }
@@ -164,6 +176,8 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         action = json["action"]?.string.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let credited = VideoCredit.parse(json["vod_director"]?.string ?? "", role: .director) + VideoCredit.parse(json["vod_actor"]?.string ?? "", role: .actor)
         credits = credited.isEmpty ? nil : credited
+        doubanID = ["vod_douban_id", "douban_id", "vod_douban_url", "douban_url"].lazy
+            .compactMap { json[$0]?.string.flatMap(DoubanRating.subjectID) }.first
         let flags = (json["vod_play_from"]?.string ?? "").components(separatedBy: "$$$")
         var groups: [[Episode]] = []
         for (groupIndex, group) in (json["vod_play_url"]?.string ?? "").components(separatedBy: "$$$").enumerated() {
@@ -254,6 +268,9 @@ public struct CatalogPage: Sendable {
     public let categories: [Category]
     public let videos: [Video]
     public let pageCount: Int
+    init(videos: [Video], pageCount: Int = 1) {
+        categories = []; self.videos = videos; self.pageCount = pageCount
+    }
     public init(json: [String: JSONValue], origin: URL) {
         let filters = CategoryFilter.all(json["filters"])
         categories = (json["class"]?.array ?? []).compactMap {
@@ -327,8 +344,20 @@ public struct CatalogClient: Sendable {
             throw error
         }
     }
+    /// The source's JAR spider's answer to a query on Android TVBox's local proxy (`do=live&…`), which a
+    /// subscription's live playlists can point at (`LoopbackPlaylist`). FongMi hands these to the archive's
+    /// `Proxy.proxy`, and to the spider's own `proxy` for `do=jar`; the plugin runtime does the same.
+    func spiderProxy(_ query: String) async throws -> LoopbackPlaylist.Answer {
+        guard site.runtime == .jar, EmbeddedJarHost.available, let archive = try site.pluginURL(origin: origin, fallback: jarURL) else {
+            throw LoopbackPlaylist.needsPlugin
+        }
+        let json = try await EmbeddedJarHost.shared.request(site: site, jarURL: archive, params: ["proxy": query], http: http, configurationOrigin: origin)
+        return try LoopbackPlaylist.Answer(json)
+    }
+
     private func perform(_ params: [String: String]) async throws -> [String: JSONValue] {
         if site.isCloudFiles { return try await CloudFilesSource.request(site, params: params) }
+        if site.isTelegram { return try await TelegramSource.request(site, params: params, http: http) }
         // Yingxia's own sources run in-process on every platform, the Mac's included.
         if site.runsInProcess {
             return try await ScriptRuntime.shared.request(site: site, scriptURL: site.scriptURL(origin: origin), params: params, http: http, origin: origin)
@@ -403,8 +432,11 @@ public struct CatalogClient: Sendable {
                 throw crashed
             }
         }
-        let (data, _) = try await http.get(requestURL(params), headers: site.raw["header"]?.object?.compactMapValues(\.string) ?? [:])
-        do { return try JSONDecoder().decode([String: JSONValue].self, from: data) }
+        // A play answer is a link that may expire: never one from this device's HTTP cache (a renewal would get the
+        // expired link again).
+        let (data, _) = try await http.get(requestURL(params), headers: site.raw["header"]?.object?.compactMapValues(\.string) ?? [:],
+                                           fresh: params["play"] != nil)
+        do { return try await CatalogResponseParser.decode(data) }
         catch {
             // Dead or bot-protected sites answer with a web page; say that rather than a decoding error.
             let start = String(decoding: data.prefix(512), as: UTF8.self).lowercased()
@@ -474,7 +506,10 @@ public struct CatalogClient: Sendable {
             params["ac"] = "detail"; params["t"] = category
             params.merge(Self.filterParameters(choices, siteType: site.type)) { _, new in new }
         }
-        return CatalogPage(json: try await request(params), origin: origin)
+        var json = try await request(params)
+        // Search never shows category/filter catalogs, including filters encoded as another JSON string.
+        if !query.isEmpty { json["class"] = nil; json["filters"] = nil }
+        return CatalogPage(json: json, origin: origin)
     }
 
     /// A category's filter choices as the source reads them, leaving out empty ("全部") values: as other TVBox clients
@@ -523,7 +558,16 @@ public struct CatalogClient: Sendable {
     }
     public func playback(_ episode: Episode) async throws -> Channel {
         let plan = try await preparePlayback(episode)
-        return try await resolvePlayback(plan, choice: plan.choices[0])
+        // Keep the quality picked for this source across episodes: the next episode re-prepares its own choices,
+        // so always taking choices[0] dropped the viewer's pick (#2806).
+        guard let remembered = RememberedQuality.choice(in: plan, for: site.key), remembered.id != plan.choices[0].id else {
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
+        do { return try await resolvePlayback(plan, choice: remembered) } catch {
+            // That quality didn't play for this episode: the source's default still keeps playback going.
+            if error is CancellationError || Task.isCancelled { throw error }
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
     }
 
     static func playbackClick(site: Site, result: [String: JSONValue]?) -> String {

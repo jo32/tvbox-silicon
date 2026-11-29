@@ -55,6 +55,13 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// Puts `new` at the end.
     public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
 
+    /// `list` already ends with the songs of `new`, a list of two or more: the album or playlist playing, or one just
+    /// added. Adding it to Up Next again adds nothing, since a second tap on a list's add button queued it twice (#1896).
+    /// One song may still go in again, to hear it once more.
+    public static func ends(_ list: [MusicTrack], with new: [MusicTrack]) -> Bool {
+        new.count > 1 && list.count >= new.count && list.suffix(new.count).map(\.id) == new.map(\.id)
+    }
+
     /// After a song that would not play, move on, unless several in a row failed: then the
     /// channels are down, and skipping on would only spend requests.
     public static let failuresBeforeStopping = 3
@@ -108,12 +115,29 @@ public enum MusicRepeatMode: String, CaseIterable, Sendable {
 }
 
 /// Where listening stopped, to continue from: the queue and the second within its current song.
+/// `shuffled` records whether the queue is in shuffled order, and `unshuffled` the order to put
+/// back when shuffle is switched off. Both are absent in points saved before #1728, so they
+/// decode as not shuffled and the old point still loads.
 public struct MusicResumePoint: Codable, Equatable, Sendable {
     public var queue: MusicQueue
     public var position: Double
     public var savedAt: Date
-    public init(queue: MusicQueue, position: Double, savedAt: Date = Date()) {
+    public var shuffled: Bool
+    public var unshuffled: [MusicTrack]?
+    public init(queue: MusicQueue, position: Double, savedAt: Date = Date(), shuffled: Bool = false, unshuffled: [MusicTrack]? = nil) {
         self.queue = queue; self.position = position; self.savedAt = savedAt
+        self.shuffled = shuffled; self.unshuffled = unshuffled
+    }
+
+    private enum CodingKeys: String, CodingKey { case queue, position, savedAt, shuffled, unshuffled }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        queue = try container.decode(MusicQueue.self, forKey: .queue)
+        position = try container.decode(Double.self, forKey: .position)
+        savedAt = try container.decode(Date.self, forKey: .savedAt)
+        shuffled = try container.decodeIfPresent(Bool.self, forKey: .shuffled) ?? false
+        unshuffled = try container.decodeIfPresent([MusicTrack].self, forKey: .unshuffled)
     }
 }
 

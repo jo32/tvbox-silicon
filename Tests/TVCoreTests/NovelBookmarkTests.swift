@@ -38,6 +38,25 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(old.bookmarks.isEmpty && old.chapterIndex == 2 && old.book == book)
 }
 
+/// An audiobook's second is kept when the shelf is read back (#2348).
+@Test func novelShelfKeepsWhereListeningStopped() throws {
+    let book = NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "人")
+    var entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 2, chapterTitle: "第2章 相遇", position: 1)
+    entry.seconds = 634.5
+    let saved = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONEncoder().encode(entry))
+    #expect(saved.seconds == 634.5)
+}
+
+/// A shelf saved before audiobooks have no `seconds` key (#2348): it still loads, with no second to resume at.
+@Test func novelShelfWithoutASecondStillLoads() throws {
+    let book = NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "人")
+    let entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 2, chapterTitle: "第2章 相遇")
+    var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any])
+    object["seconds"] = nil
+    let old = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(old.seconds == nil && old.chapterIndex == 2 && old.book == book)
+}
+
 /// Moving to another source keeps the place and every bookmark at the same chapters there, found by title (#1450).
 @Test func novelShelfFollowsAnotherSourceWithItsBookmarks() {
     let book = NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "人")
@@ -71,4 +90,15 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(NovelLibrary.switchSource(&single, from: old, to: moved, chapters: chapters))
     #expect(single.count == 1 && single[0].book == moved)
     #expect(!NovelLibrary.switchSource(&single, from: old, to: moved, chapters: chapters))
+}
+
+/// A title alone matches a shelf book only when it can be just one: two books of that name stay apart (#2308).
+@Test func novelShelfMatchesASpellingOnlyWhenItIsTheOneBook() {
+    let shelf = [NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "张三")),
+                 NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "a", url: "https://a/2", name: "书", author: "李四"))]
+    #expect(NovelLibrary.looseIndex(shelf, for: NovelBook(sourceKey: "b", url: "https://b/1", name: "书", author: "作者：张三")) == 0)
+    #expect(NovelLibrary.looseIndex(shelf, for: NovelBook(sourceKey: "b", url: "https://b/2", name: "书", author: "")) == nil)
+    #expect(NovelLibrary.looseIndex(Array(shelf.prefix(1)), for: NovelBook(sourceKey: "b", url: "https://b/2", name: "书", author: "")) == 0)
+    let twice = [shelf[0], NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "张三著"))]
+    #expect(NovelLibrary.distinct(twice).count == (twice[0].id == twice[1].id ? 1 : 2))
 }

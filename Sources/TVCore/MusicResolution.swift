@@ -240,6 +240,38 @@ public actor MusicStreamCache {
     public func invalidate(_ id: String) { entries[id] = nil }
 }
 
+/// The next song's channel, found during the last seconds of the song playing, so the next one starts as this one
+/// ends rather than after the channels are searched again (#834). Used only for a short while: addresses expire.
+public struct MusicPreparedSelection: Sendable {
+    /// The queue's track it was found for; the selection's own track can be a wider match of it.
+    public let trackID: String
+    public let selection: MusicPlaybackSelection
+    /// The addresses found, which recovering and switching channels reuse.
+    public let cache: MusicStreamCache
+    public let preparedAt: Date
+    /// Seconds before a song's end when finding the next one starts: longer than most channel searches take.
+    public static let lead: Double = 25
+    /// How long a found channel is used without asking again, as when playback was paused near the end.
+    public static let lifetime: TimeInterval = 120
+
+    public init(trackID: String, selection: MusicPlaybackSelection, cache: MusicStreamCache, preparedAt: Date = Date()) {
+        self.trackID = trackID; self.selection = selection; self.cache = cache; self.preparedAt = preparedAt
+    }
+
+    /// Whether the song at `position` of `duration` seconds is close enough to its end.
+    public static func isDue(position: Double, duration: Double?) -> Bool {
+        guard let duration, duration > 0, position.isFinite else { return false }
+        return duration - position <= lead
+    }
+
+    /// Whether it may play `trackID` now: the same song, found recently, and its address not about to expire.
+    public func usable(for trackID: String, now: Date = Date()) -> Bool {
+        guard trackID == self.trackID, now.timeIntervalSince(preparedAt) < Self.lifetime else { return false }
+        if let expires = selection.stream.expiresAt, expires.timeIntervalSince(now) < 30 { return false }
+        return true
+    }
+}
+
 /// Picks the channel a track plays from: candidates in order (each catalog's primary provider,
 /// then fallbacks), at most two at a time, each resolved and probed. The first complete,
 /// playable lossless stream wins at once; otherwise, when the budget or the candidates run out,
@@ -357,8 +389,10 @@ public struct MusicResolver: Sendable {
         let usable = Self.usable(found, for: preference)
         var widerFailure: MusicProviderError?
         // Every channel failed: the same recording in another catalog may have one that works.
+        // Stay inside the selection budget so a failing song never outruns iOS's background grace (#2531).
         if usable.isEmpty, let companions, deadline.timeIntervalSinceNow > 2,
-           let wider = await companions.find(track), wider.ids.count > track.ids.count {
+           let wider = await companions.find(track, timeout: min(6, deadline.timeIntervalSinceNow - 1.5)),
+           wider.ids.count > track.ids.count {
             var rest = self; rest.budget = deadline.timeIntervalSinceNow
             let tried = Set(attempts.map(\.candidate.id)).union(excluding)
             do {
@@ -525,11 +559,21 @@ public struct MusicCompanionFinder: Sendable {
     let catalogs: [any MusicCatalogSource]
     public init(catalogs: [any MusicCatalogSource]) { self.catalogs = catalogs }
 
-    public func find(_ track: MusicTrack) async -> MusicTrack? {
+    public func find(_ track: MusicTrack, timeout: TimeInterval = 6) async -> MusicTrack? {
+        let missing = catalogs.filter { track.ids[$0.platform] == nil }
+        guard !missing.isEmpty, timeout > 0.5 else { return nil }
+        let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
+        let answers = await withTaskGroup(of: (Int, [MusicTrack]?).self) { group in
+            for (index, catalog) in missing.enumerated() {
+                group.addTask { (index, try? await MusicHTTP.withTimeout(timeout) { try await catalog.search(query, page: 1) }) }
+            }
+            var found: [Int: [MusicTrack]] = [:]
+            for await (index, results) in group { if let results { found[index] = results } }
+            return found
+        }
         var wider = track
-        for catalog in catalogs where track.ids[catalog.platform] == nil {
-            let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
-            guard let results = try? await MusicHTTP.withTimeout(6, { try await catalog.search(query, page: 1) }),
+        for (index, catalog) in missing.enumerated() {
+            guard let results = answers[index],
                   let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
             wider = MusicMatching.merge([[wider], [match]]).first ?? wider
             Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found: \(wider.evidence.joined(separator: ","))")
@@ -588,5 +632,12 @@ public struct MusicRecovery: Sendable {
     public static func canResume(from previous: MusicProbeResult, to next: MusicProbeResult) -> Bool {
         guard let a = previous.duration, let b = next.duration else { return false }
         return abs(a - b) <= MusicMatching.durationTolerance(max(a, b))
+    }
+
+    /// Whether another channel's stream may take over at `seconds`: before playback has started
+    /// (`seconds < 1`) there is no mid-song position to preserve, so any playable stream starts
+    /// cleanly from 0 even when a probe left its duration unknown (#2531).
+    public static func canContinue(at seconds: Double, from previous: MusicProbeResult, to next: MusicProbeResult) -> Bool {
+        seconds < 1 || canResume(from: previous, to: next)
     }
 }

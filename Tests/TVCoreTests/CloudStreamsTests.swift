@@ -29,12 +29,37 @@ struct CloudStreamsTests {
         #expect(CloudStreams.playableSampleEntries(slice) == entry("hvc1"))
     }
 
+    /// Dolby's packager writes `hev1` entries whose hvcC lists no parameter sets (they are in the stream). Tagged
+    /// `hvc1`, AVPlayer fails at once with CoreMedia error -4; left `hev1`, the player repackages the file (#769, #1644).
+    @Test func hevcWhoseSettingsAreOnlyInTheStreamStaysHev1() {
+        func be(_ value: Int) -> Data { Data([UInt8(value >> 24 & 0xff), UInt8(value >> 16 & 0xff), UInt8(value >> 8 & 0xff), UInt8(value & 0xff)]) }
+        func entry(_ tag: String, arrays: [UInt8]) -> Data {
+            let record = Data([1] + Array(repeating: 0, count: 20) + [0x0f] + arrays)
+            let hvcC = be(8 + record.count) + Data("hvcC".utf8) + record
+            return be(86 + hvcC.count) + Data(tag.utf8) + Data(repeating: 0, count: 6) + Data([0, 1]) + Data(repeating: 0, count: 70) + hvcC
+        }
+        let none: [UInt8] = [0]
+        let vpsOnly: [UInt8] = [1, 0xa0, 0, 1, 0, 2, 0x40, 0x01]
+        let complete: [UInt8] = [2, 0xa1, 0, 1, 0, 2, 0x42, 0x01, 0xa2, 0, 1, 0, 2, 0x44, 0x01]
+        for arrays in [none, vpsOnly] {
+            #expect(CloudStreams.playableSampleEntries(entry("hev1", arrays: arrays)) == entry("hev1", arrays: arrays))
+            #expect(CloudStreams.playableSampleEntries(entry("dvhe", arrays: arrays)) == entry("dvhe", arrays: arrays))
+        }
+        #expect(CloudStreams.playableSampleEntries(entry("hev1", arrays: complete)) == entry("hvc1", arrays: complete))
+        #expect(CloudStreams.playableSampleEntries(entry("dvhe", arrays: complete)) == entry("dvh1", arrays: complete))
+    }
+
     @Test func containerComesFromTheBytesNotTheName() throws {
         let mp4 = Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])
         #expect(try CloudStreams.contentType(mp4, name: "4KXIN 192.mp3") == AVFileType.mp4.rawValue)
         let quickTime = Data([0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20])
         #expect(try CloudStreams.contentType(quickTime, name: "a.mp4") == AVFileType.mov.rawValue)
         #expect(throws: TVError.self) { try CloudStreams.contentType(Data([0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]), name: "a.mp4") }
+        // A drive CDN's verification page or JSON error body is not a video (#2728).
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("<!doctype html><html>".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("<html><body>verify</body>".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("{\"error\": \"not found\"}".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data([0xEF, 0xBB, 0xBF] + Array("<head>".utf8)), name: "a.mp4") }
         #expect(try CloudStreams.contentType(Data(repeating: 0x47, count: 16), name: "a.bin") == "public.mpeg-2-transport-stream")
         #expect(try CloudStreams.contentType(Data(repeating: 1, count: 16), name: "a.mov") == AVFileType.mov.rawValue)
     }
@@ -307,6 +332,29 @@ struct CloudStreamsTests {
         await stream.clear()
     }
 
+    /// Issue #2109: a read waiting on a refresh that never answers waited with it, and the player at 0 bytes/s. A
+    /// restart lets both go, and the next read refreshes again and gets the bytes.
+    @Test func restartLetsGoOfAReadThatWaitsForever() async throws {
+        let size = CloudByteStream.chunkSize + 10
+        let (url, bytes) = try await served("hung.mp4", size: size)
+        let expired = url.deletingLastPathComponent().appending(path: "hung-expired.mp4")
+        let calls = CloudCounter()
+        let stream = CloudByteStream(source: .init(url: expired, headers: [:], length: size, name: "hung.mp4"), session: RangeServer.session, parallel: 1) {
+            calls.add(1)
+            // The first refresh hangs (a plugin's proxy that never answers).
+            if calls.value == 1 { try? await Task.sleep(for: .seconds(3600)); return nil }
+            return .init(url: url, headers: [:], length: size, name: "hung.mp4")
+        }
+        let waiting = Task { try await stream.read(at: size - 4, count: 4) }
+        while calls.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        let report = await stream.restart()
+        #expect(report.contains("renewing=true"))
+        _ = try? await waiting.value
+        #expect(try await stream.read(at: size - 4, count: 4) == bytes[(size - 4)...])
+        #expect(calls.value == 2)
+        await stream.clear()
+    }
+
     /// Issue #485: iOS took back the suspended app's sockets, so a bundle's proxy refuses connections on its old port.
     /// The stream asks where the proxy listens now and reads on from there, instead of failing every read.
     @Test func aRefusedLoopbackProxyMovesToItsNewPort() async throws {
@@ -354,6 +402,26 @@ struct CloudStreamsTests {
         #expect(await CatPawOpen.sameFile(proxied, at: RangeServer.add("direct-changed.mp4", changed), headers: [:], session: RangeServer.session) == nil)
         // An expired link.
         #expect(await CatPawOpen.sameFile(proxied, at: try #require(URL(string: "https://cloud.test/direct-expired.mp4")), headers: [:], session: RangeServer.session) == nil)
+    }
+
+    /// Issue #2175: the stream reports how many seconds of cached bytes it already holds ahead of AVPlayer's reads.
+    @Test func reportsSecondsCachedAheadOfReads() async throws {
+        let size = CloudByteStream.chunkSize * 10
+        let (url, _) = try await served("ahead-\(UUID().uuidString).mp4", size: size)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "ahead.mp4"), session: RangeServer.session) { nil }
+        // Before the duration is known, nothing is reported.
+        #expect(stream.bufferedAhead.withLock { $0 } == 0)
+        // 10 chunks over 100 s = 10 s per chunk.
+        await stream.setDuration(100)
+        _ = try await stream.read(at: 0, count: 64)
+        // Wait briefly for prefetched chunks to land in cache.
+        for _ in 0..<40 {
+            if stream.bufferedAhead.withLock({ $0 }) >= 30 { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(stream.bufferedAhead.withLock { $0 } >= 30)
+        await stream.clear()
+        #expect(stream.bufferedAhead.withLock { $0 } == 0)
     }
 }
 

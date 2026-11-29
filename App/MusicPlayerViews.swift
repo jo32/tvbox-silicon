@@ -71,6 +71,9 @@ struct MusicNowPlaying: View {
     @State private var showsLyrics = false
     @State private var showsSkip = false
     @State private var scrubbing: Double?
+    /// Where a drag began: the position it started from and the finger's x. Seeking from that position by the
+    /// finger's travel (not jumping to wherever the finger first landed) matches the video player's seek bar.
+    @State private var scrubOrigin: (position: Double, x: CGFloat)?
     #if os(tvOS)
     private let art: CGFloat = 96
     #else
@@ -269,14 +272,44 @@ struct MusicNowPlaying: View {
             #if os(tvOS)
             ProgressView(value: min(music.seekingTo ?? music.position, total), total: total).tint(Brand.accent)
             #else
-            // While dragging the thumb follows the pointer; on release it stays at the target, since
-            // the session holds its position there until the seek lands.
-            Slider(value: Binding(get: { scrubbing ?? min(music.seekingTo ?? music.position, total) }, set: { scrubbing = $0 }), in: 0...total) { editing in
-                if !editing, let target = scrubbing { music.seek(to: target); scrubbing = nil }
+            // Seek like the video player's bar: a drag starts from where the song is and follows the finger's
+            // travel, so a touch away from the thumb no longer jumps there; only a tap goes to that point.
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let value = scrubbing ?? min(music.seekingTo ?? music.position, total)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary)
+                    Capsule().fill(Brand.accent).frame(width: max(0, width * CGFloat(value / total)))
+                }
+                .frame(height: 8)
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        guard width > 0, music.duration != nil else { return }
+                        if scrubOrigin == nil {
+                            scrubOrigin = (value, g.startLocation.x)
+                        }
+                        let moved = Double((g.location.x - scrubOrigin!.x) / width) * total
+                        scrubbing = min(max(0, scrubOrigin!.position + moved), total)
+                    }
+                    .onEnded { g in
+                        let isTap = hypot(g.translation.width, g.translation.height) < 6
+                        let target = isTap ? total * Double(min(max(0, g.startLocation.x / width), 1)) : (scrubbing ?? value)
+                        scrubOrigin = nil
+                        scrubbing = nil
+                        music.seek(to: target)
+                    })
             }
-            .tint(Brand.accent)
-            .transaction { $0.animation = nil }
-            .disabled(!music.hasStream || music.duration == nil)
+            .frame(height: 22)
+            .opacity(music.hasStream && music.duration != nil ? 1 : 0.5)
+            // Nothing to seek before the song has a stream and a length, as the slider here was disabled.
+            .allowsHitTesting(music.hasStream && music.duration != nil)
+            // The slider it replaced was adjustable with VoiceOver; the bar is too, as MusicScrubber is.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("Playback Position"))
+            .accessibilityValue(MusicTime.text(scrubbing ?? min(music.seekingTo ?? music.position, total)) + " / " + MusicTime.text(total))
+            .accessibilityAdjustableAction { direction in music.skip(by: direction == .increment ? 10 : -10) }
             #endif
             Text(music.duration.map(MusicTime.text) ?? "--:--").font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
@@ -603,6 +636,10 @@ struct MusicLyricsTiming: View {
 struct MusicScrubber: View {
     @Environment(Store.self) private var store
     @State private var dragging: Double?
+    /// Where a drag began: the song's place on the bar and the finger's x. A drag moves from there by the finger's
+    /// travel, as the video player's bar does, instead of jumping to where the finger landed (#2485); a tap still
+    /// goes to its point.
+    @State private var origin: (fraction: Double, x: CGFloat)?
 
     var body: some View {
         let music = store.music
@@ -613,16 +650,31 @@ struct MusicScrubber: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.22))
-                    Capsule().fill(.white.opacity(dragging == nil ? 0.78 : 1)).frame(width: max(0, proxy.size.width * fraction))
+                    // A rectangle clipped to the track's capsule, not a capsule of its own: a capsule
+                    // narrower than the bar's height draws as a lens, so the fill's left end came out
+                    // pointed and lost the bar's rounded corner at the start of playback (#2617).
+                    Rectangle().fill(.white.opacity(dragging == nil ? 0.78 : 1))
+                        .frame(width: max(0, proxy.size.width * fraction))
                 }
                 .frame(height: dragging == nil ? 7 : 12)
+                .clipShape(Capsule())
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in if total > 0 { dragging = min(1, max(0, value.location.x / proxy.size.width)) } }
-                    .onEnded { _ in
-                        if let dragging { music.seek(to: dragging * total) }
-                        dragging = nil
+                    .onChanged { value in
+                        let width = proxy.size.width
+                        guard total > 0, width > 0 else { return }
+                        let start = origin ?? (fraction, value.startLocation.x)
+                        origin = start
+                        dragging = min(1, max(0, start.fraction + Double((value.location.x - start.x) / width)))
+                    }
+                    .onEnded { value in
+                        defer { dragging = nil; origin = nil }
+                        let width = proxy.size.width
+                        guard total > 0, width > 0 else { return }
+                        let tapped = hypot(value.translation.width, value.translation.height) < 6
+                        let target = tapped ? min(1, max(0, Double(value.startLocation.x / width))) : dragging
+                        if let target { music.seek(to: target * total) }
                     })
                 .animation(.easeOut(duration: 0.15), value: dragging == nil)
             }
@@ -689,6 +741,35 @@ struct MusicScrubber: View {
         message = nil
     }
 
+    /// Sources are asked in the list's order; this one first from the next song on (#1537).
+    func moveToTop(_ source: LXSource) {
+        LXSourceLibrary.shared.moveToTop(source.id)
+        withAnimation(.smooth) { sources = LXSourceLibrary.shared.sources }
+    }
+
+    /// A source's `origin` is the address it came from; only then can its script be fetched again (#1436).
+    func canUpdate(_ source: LXSource) -> Bool { source.origin != nil }
+
+    func update(_ source: LXSource) {
+        guard canUpdate(source), !busy else { return }
+        busy = true; message = nil; failed = false
+        Task {
+            do {
+                let result = try await LXSourceLibrary.shared.update(source.id)
+                sources = LXSourceLibrary.shared.sources
+                message = MusicLXSourcesModel.updateMessage(result)
+            } catch { report(error) }
+            busy = false
+        }
+    }
+
+    /// What an update did: a new version, or nothing because the address still serves the same script.
+    static func updateMessage(_ result: (source: LXSource, changed: Bool)) -> String {
+        result.changed ? L10n.text("Updated “%@”.", result.source.info.name) : L10n.text("“%@” is up to date.", result.source.info.name)
+    }
+
+    func isFirst(_ source: LXSource) -> Bool { sources.first?.id == source.id }
+
     static func detail(_ source: LXSource) -> String {
         ([source.info.version] + [source.platforms.map(\.name).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -721,6 +802,12 @@ struct MusicLXSourcesSection: View {
         TVSettingsSection(title: L10n.text("LX Music Sources"), footer: [model.message, MusicLXSourcesModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
             ForEach(model.sources) { source in
                 TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
+                if !model.isFirst(source) {
+                    TVSettingsAction(title: L10n.text("Move “%@” to Top", source.info.name)) { model.moveToTop(source) }
+                }
+                if model.canUpdate(source) {
+                    TVSettingsAction(title: L10n.text("Update “%@”", source.info.name)) { model.update(source) }
+                }
                 TVSettingsAction(title: L10n.text("Remove “%@”", source.info.name), destructive: true) { model.remove(source) }
             }
             // Apple TV has no files to pick: sources come from an address.
@@ -756,7 +843,17 @@ struct MusicLXSourcesSection: View {
                     }
                 }
                 .settingsSwitch()
+                .contextMenu {
+                    if !model.isFirst(source) {
+                        Button { model.moveToTop(source) } label: { Label(L10n.text("Move to Top"), systemImage: "pin") }
+                    }
+                    if model.canUpdate(source) {
+                        Button { model.update(source) } label: { Label(L10n.text("Update"), systemImage: "arrow.clockwise") }
+                    }
+                    Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                }
                 .accessibilityAction(named: L10n.text("Remove “%@”", source.info.name)) { model.remove(source) }
+                .accessibilityAction(named: L10n.text("Move to Top")) { model.moveToTop(source) }
             }
             HStack {
                 TextField(L10n.text("Source address"), text: $address)
@@ -775,7 +872,16 @@ struct MusicLXSourcesSection: View {
         } header: {
             Text(L10n.text("LX Music Sources"))
         } footer: {
-            Text(MusicLXSourcesModel.note)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(MusicLXSourcesModel.note)
+                if model.sources.count > 1 {
+                    #if os(macOS)
+                    Text(L10n.text("They are asked from the top down. Control-click one to move it to the top."))
+                    #else
+                    Text(L10n.text("They are asked from the top down. Touch and hold one to move it to the top."))
+                    #endif
+                }
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
             if case .success(let file) = result { model.add(file: file) }

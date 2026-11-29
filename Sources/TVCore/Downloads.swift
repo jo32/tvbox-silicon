@@ -34,7 +34,21 @@ extension DownloadItem {
     }
 }
 
+/// Device-local viewing progress; a completed episode starts over when opened again.
+public struct DownloadWatchProgress: Codable, Hashable, Sendable {
+    public let position: Double
+    public let duration: Double
+    public let updatedAt: Date
+    public init(position: Double, duration: Double, updatedAt: Date) {
+        self.position = position; self.duration = duration; self.updatedAt = updatedAt
+    }
+    public var completed: Bool { duration > 0 && position >= duration - 1 }
+    public var resumePosition: Double? { !completed && position >= 1 ? position : nil }
+}
+
 public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
+    /// The title and episode as the player and the progress show them, the same name only once (#2363).
+    public var displayName: String { PlaybackHistoryContext.displayName(video: title, episode: episode) }
     public enum Status: String, Codable, Sendable {
         /// Waiting for a free slot in the queue.
         case queued
@@ -68,6 +82,11 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     public internal(set) var finished: Date?
     public internal(set) var cid: String?
     public internal(set) var duration: Double?
+    /// Whether it can play before it is whole (`TransferPlan.streams`); nil until its link has been looked at.
+    public internal(set) var streams: Bool?
+
+    /// Shared download files can be watched by different local profiles. Older indexes have no checkpoints.
+    public internal(set) var watchProgress: [String: DownloadWatchProgress]?
 
     /// 0...1, by bytes where the total is known, else by pieces.
     public var fraction: Double {
@@ -78,6 +97,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     public var isActive: Bool { status == .downloading || status == .finishing }
     /// Not finished: running, waiting, paused or failed.
     public var isPending: Bool { status != .completed }
+    /// Not finished, and it can play meanwhile (#1264): what is on the device plays from there, the rest from the
+    /// source as it is needed.
+    public var playsWhileCaching: Bool { isPending && streams == true }
 
     /// One show's episodes in episode order, by name without what drive sources put around it: a size tag first
     /// ("[2.3GB]Show.S09E16.mkv" sorted before "[2.9GB]Show.S09E15.mkv", so 14 played on into 16, #1022), the share's tag
@@ -99,7 +121,23 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Addresses of downloaded episodes for the player: `tvbox-download://<id>`.
     public static let scheme = "tvbox-download"
 
-    public private(set) var items: [DownloadItem] = []
+    public private(set) var items: [DownloadItem] = [] {
+        didSet {
+            if updatingProgress {
+                let pending = items.filter(\.isPending)
+                if pending != pendingItems { pendingItems = pending }
+            } else {
+                syncBuckets()
+            }
+        }
+    }
+    /// Downloads still running, waiting, paused or failed.
+    public private(set) var pendingItems: [DownloadItem] = []
+    /// Finished downloads on this device. Updated only when completed downloads actually change, so progress ticks
+    /// don't invalidate views showing cached videos.
+    public private(set) var completedItems: [DownloadItem] = []
+    /// Whether the library has no downloads at all, so views don't observe progress ticks just to check emptiness.
+    public private(set) var isEmpty = true
     /// Bytes per second for each running download, smoothed over a few seconds.
     public private(set) var rates: [String: Double] = [:]
     /// Disk use, refreshed by `measure()`.
@@ -119,6 +157,21 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// Cache on Wi-Fi only: off Wi-Fi, downloads wait for Wi-Fi instead of spending mobile data (#2746).
+    public var wifiOnly: Bool {
+        didSet {
+            guard wifiOnly != oldValue else { return }
+            defaults.set(wifiOnly, forKey: "downloadsWifiOnly")
+            // A session's network rule is fixed when it is made, so each rule has a session of its own. Running
+            // downloads start again on the new one from where they were, as after `suspend()`. Neither session is
+            // ever invalidated: a running transfer makes a request for each piece on the session it was given, and
+            // a task made on an invalidated session raises an exception.
+            let ids = Array(running.keys)
+            for id in ids { stop(id); update(id) { $0.status = .queued } }
+            if !ids.isEmpty { save() }
+            schedule()
+        }
+    }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
@@ -126,20 +179,48 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     public let root: URL
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let anyNetwork: URLSession
+    @ObservationIgnored private let wifiNetwork: URLSession
+    /// What new transfers fetch with: the Wi-Fi Only one waits for Wi-Fi rather than use mobile data.
+    private var session: URLSession { wifiOnly ? wifiNetwork : anyNetwork }
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>, meter: DownloadMeter)] = [:]
     @ObservationIgnored private var samples: [String: (date: Date, bytes: Int64)] = [:]
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var savedAt = Date.distantPast
+    @ObservationIgnored private var indexByID: [String: Int] = [:]
+    @ObservationIgnored private var indexBySource: [SourceKey: Int] = [:]
+    @ObservationIgnored private var updatingProgress = false
 
-    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard) {
-        self.root = root; self.defaults = defaults
+    private struct SourceKey: Hashable {
+        let siteKey: String
+        let videoID: String
+        let flag: String
+        let episodeID: String
+        init(_ source: DownloadSource) {
+            siteKey = source.siteKey; videoID = source.videoID; flag = source.flag; episodeID = source.episodeID
+        }
+    }
+
+    private static func makeSession(wifiOnly: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.httpMaximumConnectionsPerHost = 8
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
-        session = URLSession(configuration: configuration)
+        // With waitsForConnectivity, a cellular ban holds the transfer until Wi-Fi appears instead of
+        // failing it; without the ban the session behaves exactly as before. A personal hotspot is mobile
+        // data too (an "expensive" network).
+        configuration.allowsCellularAccess = !wifiOnly
+        configuration.allowsExpensiveNetworkAccess = !wifiOnly
+        configuration.waitsForConnectivity = wifiOnly
+        return URLSession(configuration: configuration)
+    }
+
+    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard) {
+        self.root = root; self.defaults = defaults
+        wifiOnly = defaults.bool(forKey: "downloadsWifiOnly")
+        anyNetwork = Self.makeSession(wifiOnly: false)
+        wifiNetwork = Self.makeSession(wifiOnly: true)
         let stored = defaults.integer(forKey: "downloadsSimultaneous")
         simultaneous = stored > 0 ? min(stored, 4) : 2
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -181,8 +262,27 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         return item
     }
 
-    public func item(for source: DownloadSource) -> DownloadItem? { items.first { $0.source.key == source.key } }
-    public func item(id: String) -> DownloadItem? { items.first { $0.id == id } }
+    public func item(for source: DownloadSource) -> DownloadItem? {
+        let current = items
+        guard let index = indexBySource[SourceKey(source)], current.indices.contains(index) else { return nil }
+        return current[index]
+    }
+    public func item(id: String) -> DownloadItem? {
+        let current = items
+        guard let index = indexByID[id], current.indices.contains(index) else { return nil }
+        return current[index]
+    }
+
+    public func recordPlayback(id: String, profile: String, position: Double, duration: Double, now: Date = Date()) {
+        guard position.isFinite, position >= 1, duration.isFinite, duration >= 0,
+              let index = indexByID[id], items.indices.contains(index), items[index].status == .completed else { return }
+        let position = duration > 0 ? min(position, duration) : position
+        var checkpoints = items[index].watchProgress ?? [:]
+        if let previous = checkpoints[profile], abs(previous.position - position) < 0.25, previous.duration == duration { return }
+        checkpoints[profile] = DownloadWatchProgress(position: position, duration: duration, updatedAt: now)
+        items[index].watchProgress = checkpoints
+        save()
+    }
 
     public func pause(_ id: String) {
         guard let item = item(id: id), item.isPending, item.status != .failed else { return }
@@ -290,6 +390,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
                 $0.kind = DownloadItem.Kind(rawValue: plan.kind.rawValue)
                 $0.quality = plan.label; $0.cid = plan.cid; $0.duration = plan.duration
                 $0.expected = plan.expected
+                $0.streams = plan.streams
             }
             tick()
         case .finishing:
@@ -314,13 +415,20 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Copies running downloads' counters into their items and works out speeds.
     private func tick() {
         let now = Date()
+        var updated = items
+        var changed = false
         for (id, entry) in running {
             let value = entry.meter.snapshot
-            update(id) { item in
+            if let index = indexByID[id], updated.indices.contains(index) {
+                var item = updated[index]
                 item.received = value.received; item.completedParts = value.parts; item.totalParts = value.total
                 if item.kind == .hls, value.parts > 0, value.total > 0 {
                     item.expected = Int64(Double(value.received) / Double(value.parts) * Double(value.total))
                 } else if let expected = value.expected { item.expected = expected }
+                if item != updated[index] {
+                    updated[index] = item
+                    changed = true
+                }
             }
             if let last = samples[id], now.timeIntervalSince(last.date) > 0.5 {
                 let rate = max(0, Double(value.received - last.bytes) / now.timeIntervalSince(last.date))
@@ -328,12 +436,38 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             }
             samples[id] = (now, value.received)
         }
+        if changed {
+            updatingProgress = true
+            defer { updatingProgress = false }
+            items = updated
+        }
         if now.timeIntervalSince(savedAt) > 5 { save() }
     }
 
     private func update(_ id: String, _ change: (inout DownloadItem) -> Void) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = indexByID[id], items.indices.contains(index) else { return }
         change(&items[index])
+    }
+
+    private func syncBuckets() {
+        var byID: [String: Int] = [:]
+        var bySource: [SourceKey: Int] = [:]
+        byID.reserveCapacity(items.count)
+        bySource.reserveCapacity(items.count)
+        var pending: [DownloadItem] = []
+        var completed: [DownloadItem] = []
+        for (index, item) in items.enumerated() {
+            if byID[item.id] == nil { byID[item.id] = index }
+            let key = SourceKey(item.source)
+            if bySource[key] == nil { bySource[key] = index }
+            if item.isPending { pending.append(item) } else { completed.append(item) }
+        }
+        indexByID = byID
+        indexBySource = bySource
+        let empty = items.isEmpty
+        if empty != isEmpty { isEmpty = empty }
+        if pending != pendingItems { pendingItems = pending }
+        if completed != completedItems { completedItems = completed }
     }
 
     // MARK: Playback
@@ -352,16 +486,26 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// What the player opens for a finished download: under the episode's history entry when there is one
     /// (`DownloadItem.historyContext(in:)`), so it records progress and opens where it stopped.
     public func channel(for item: DownloadItem, context: PlaybackHistoryContext? = nil, resumePosition: Double? = nil) -> Channel {
-        Channel(name: "\(item.title) · \(item.episode)", group: L10n.text("Offline Cache"), url: URL(string: "\(Self.scheme)://\(item.id)")!,
+        Channel(name: item.displayName, group: L10n.text("Offline Cache"), url: URL(string: "\(Self.scheme)://\(item.id)")!,
                 skipScope: context?.id, historyContext: context, resumePosition: resumePosition)
     }
 
     /// The file (or, for HLS, the loopback address) that plays a `tvbox-download://` address. An HDR MKV saved
-    /// before downloads became MP4s is rewrapped first, which `progress` follows (0...1).
+    /// before downloads became MP4s is rewrapped first, which `progress` follows (0...1). An unfinished download
+    /// that `playsWhileCaching` plays from the loopback server (`DownloadStream`).
     public func playbackAddress(for url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
-        guard url.scheme == Self.scheme, let id = url.host(), let item = item(id: id), item.status == .completed, var media = item.media else {
+        guard url.scheme == Self.scheme, let id = url.host(), let item = item(id: id) else {
             throw TVError.unsupported(L10n.text("This cached video is no longer on this device."))
         }
+        if item.status != .completed {
+            // Still being fetched (#1264): the loopback server reads what is here and fetches the rest as it plays.
+            guard let address = try await DownloadStream.address(in: folder(id), root: root) else {
+                throw TVError.unsupported(L10n.text("This video can play once it has finished caching."))
+            }
+            Diagnostics.shared.record(.info, "download", "playing while caching id=\(id) kind=\(item.kind?.rawValue ?? "-") done=\(Int(item.fraction * 100))%")
+            return address
+        }
+        guard var media = item.media else { throw TVError.unsupported(L10n.text("This cached video is no longer on this device.")) }
         var file = folder(id).appending(path: media)
         guard FileManager.default.fileExists(atPath: file.path) else {
             // Deleted or moved away in Finder: stop listing it as downloaded.
@@ -401,15 +545,40 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Measures the downloads on disk and the space left on the device.
     public func measure() async {
-        forgetMissing()
-        let root = root, ids = items.map(\.id)
-        let sizes = await Task.detached { ids.map { (id: $0, size: Self.allocatedSize(root.appending(path: $0))) } }.value
-        for entry in sizes {
-            if let item = item(id: entry.id), item.status == .completed { update(entry.id) { $0.size = entry.size } }
+        let root = root
+        let snapshot = items.map { (id: $0.id, completed: $0.status == .completed, media: $0.media) }
+        let measured = await Task.detached {
+            var missing: [String] = []
+            var sizes: [String: Int64] = [:]
+            var total: Int64 = 0
+            for entry in snapshot {
+                let dir = root.appending(path: entry.id)
+                if entry.completed {
+                    guard let media = entry.media, FileManager.default.fileExists(atPath: dir.appending(path: media).path) else {
+                        missing.append(entry.id)
+                        continue
+                    }
+                }
+                let size = Self.allocatedSize(dir)
+                sizes[entry.id] = size
+                total += size
+            }
+            let values = try? root.resourceValues(forKeys: [.volumeTotalCapacityKey])
+            let usage = Usage(downloads: total, available: Self.availableCapacity(at: root),
+                              capacity: values?.volumeTotalCapacity.map(Int64.init))
+            return (missing: missing, sizes: sizes, usage: usage)
+        }.value
+        if !measured.missing.isEmpty { remove(measured.missing) }
+        var updated = items
+        var changed = false
+        for index in updated.indices where updated[index].status == .completed {
+            if let size = measured.sizes[updated[index].id], updated[index].size != size {
+                updated[index].size = size
+                changed = true
+            }
         }
-        let values = try? root.resourceValues(forKeys: [.volumeTotalCapacityKey])
-        usage = Usage(downloads: sizes.reduce(0) { $0 + $1.size }, available: Self.availableCapacity(at: root),
-                      capacity: values?.volumeTotalCapacity.map(Int64.init))
+        if changed { items = updated }
+        usage = measured.usage
     }
 
     nonisolated static func availableCapacity(at url: URL) -> Int64? {
