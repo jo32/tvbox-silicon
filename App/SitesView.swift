@@ -428,6 +428,111 @@ private struct GroupSwipe: UIViewRepresentable {
 
     }
 }
+
+/// Scrolls Arrange Sources while a source being dragged is held at the top or bottom edge (#3033). The list's own
+/// edge scrolling often never started after a quick drag: from a row partway down the list, or with the finger
+/// stopped below the last row, over the Reset bar, the list stayed where it was however long the source was held.
+/// UIKit's own scrolling, when it does start, is left alone.
+private struct ReorderAutoscroll: UIViewRepresentable {
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ anchor: Anchor, context: Context) {}
+
+    final class Anchor: UIView {
+        /// Finds the list around it. The follower stays on the list (it goes with it) after this row scrolls away.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var view = superview
+            while let current = view, !(current is UICollectionView) { view = current.superview }
+            guard let list = view as? UICollectionView,
+                  !(list.gestureRecognizers ?? []).contains(where: { $0 is Follower }) else { return }
+            list.addGestureRecognizer(Follower(list: list))
+        }
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+    }
+
+    /// Notes a touch that starts on a source row's handle, then fails at once: it never takes or holds up a touch.
+    final class Follower: UIGestureRecognizer, UIGestureRecognizerDelegate {
+        private weak var list: UICollectionView?
+        private var touch: UITouch?
+        private var link: CADisplayLink?
+        private var started: CFTimeInterval?
+        /// Since when the finger has been in the edge.
+        private var heldSince: CFTimeInterval?
+        /// Where the list was left last frame. Moved since, UIKit is scrolling it itself, and this waits.
+        private var seen: CGFloat?
+
+        init(list: UICollectionView) {
+            self.list = list
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesBegan = false
+            delaysTouchesEnded = false
+            delegate = self
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            defer { state = .failed }
+            guard link == nil, touches.count == 1, let first = touches.first, let list else { return }
+            // The sources are the list's last section, below the switch; their handles are at the trailing edge.
+            let point = first.location(in: list)
+            guard list.numberOfSections > 1, let row = list.indexPathForItem(at: point), row.section == list.numberOfSections - 1,
+                  list.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x < 64 : point.x > list.bounds.width - 64
+            else { return }
+            touch = first
+            started = nil
+            heldSince = nil
+            seen = nil
+            let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        private func stop() {
+            link?.invalidate()
+            link = nil
+            touch = nil
+        }
+
+        /// Where the finger is while a drag has it. The drag takes the touch over (it ends as cancelled), and from then
+        /// on the list's drag and drop recognizers follow the finger; none is busy once the source is dropped.
+        private func dragLocation(in list: UICollectionView) -> CGPoint? {
+            let busy = list.gestureRecognizers?.first { recognizer in
+                (recognizer.state == .began || recognizer.state == .changed) && recognizer !== list.panGestureRecognizer
+                    && recognizer !== list.pinchGestureRecognizer && !(recognizer is Follower)
+            }
+            return busy?.location(in: list)
+        }
+
+        @objc private func step(_ link: CADisplayLink) {
+            guard let list, let touch, touch.phase != .ended else { stop(); return }
+            let now = link.timestamp
+            if started == nil { started = now }
+            // Until the drag takes over the touch, there is nothing to do; a touch that never becomes one ends.
+            guard touch.phase == .cancelled else { return }
+            guard let finger = dragLocation(in: list) else {
+                if now - (started ?? now) > 1 { stop() }
+                return
+            }
+            let inset = list.adjustedContentInset, offset = list.contentOffset.y
+            defer { seen = list.contentOffset.y }
+            // UIKit scrolling the list itself: leave it be, and wait again once it stops.
+            if let seen, abs(seen - offset) > 0.5 { heldSince = nil; return }
+            let y = finger.y - offset, top = inset.top, bottom = list.bounds.height - inset.bottom, zone: CGFloat = 56
+            let depth = y > bottom - zone ? min(1, (y - (bottom - zone)) / zone) : y < top + zone ? -min(1, (top + zone - y) / zone) : 0
+            guard depth != 0 else { heldSince = nil; return }
+            // A moment in the edge first, so passing through it doesn't scroll.
+            guard let since = heldSince else { heldSince = now; return }
+            guard now - since > 0.3 else { return }
+            let lowest = -inset.top, highest = max(lowest, list.contentSize.height + inset.bottom - list.bounds.height)
+            let next = min(highest, max(lowest, offset + depth * 900 * CGFloat(link.targetTimestamp - now)))
+            guard abs(next - offset) > 0.01 else { return }
+            list.contentOffset.y = next
+        }
+    }
+}
 #endif
 
 #if !os(tvOS)
@@ -992,6 +1097,8 @@ struct SourceOrderEditor: View {
                     .accessibilityIdentifier("sources.order.toggle")
                     #if os(iOS)
                     .listRowBackground(Surface())
+                    // The first row is always there to find the list from (#3033).
+                    .background { ReorderAutoscroll() }
                     #endif
                 }
                 if store.sourceOrder.enabled {
