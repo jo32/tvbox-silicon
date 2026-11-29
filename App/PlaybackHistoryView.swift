@@ -137,6 +137,7 @@ struct PlaybackHistoryView: View {
 
     #if os(tvOS)
     @ViewBuilder private var actions: some View {
+            let all = !entries.isEmpty && selected.isSuperset(of: entries.map(\.id))
             if managing {
                 Button(L10n.text(all ? "Deselect All" : "Select all")) { selected = all ? [] : Set(entries.map(\.id)) }
                     .controlButton().accessibilityIdentifier("history.selectAll")
