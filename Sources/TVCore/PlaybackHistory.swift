@@ -76,7 +76,22 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public func episode(in episodes: [Episode]) -> Episode? {
         let matches = episodes.filter { $0.flag == episodeFlag && $0.name == episodeName }
         if let exact = matches.first(where: { $0.id == episodeID }) { return exact }
-        return matches.count == 1 ? matches.first : nil
+        if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        // Drive aggregators (CatPaw 玩偶, 花卷, 观影...) number a drive's lines by the shares that answered this time:
+        // 百度原画 with one share, 百度原画#01 and #02 once the page lists another, or once one share fails on this
+        // device or this time. The same file then sits on a line of another number (#2994, #2922). Its name, with the
+        // file's size and folder, is still unique there.
+        let line = Self.lineFamily(episodeFlag)
+        let renumbered = episodes.filter { $0.flag != episodeFlag && Self.lineFamily($0.flag) == line && $0.name == episodeName }
+        return renumbered.count == 1 ? renumbered.first : nil
+    }
+
+    /// A line's name without the share number a drive aggregator adds when a drive has more than one share
+    /// ("百度原画#02" → "百度原画", "夸克极速#1" → "夸克极速"). Other names stay as they are.
+    static func lineFamily(_ flag: String) -> Substring {
+        guard let mark = flag.lastIndex(of: "#"), mark > flag.startIndex else { return flag[...] }
+        let number = flag[flag.index(after: mark)...]
+        return !number.isEmpty && number.allSatisfy({ $0.isASCII && $0.isNumber }) ? flag[..<mark] : flag[...]
     }
 
     /// Why `episode(in:)` finds nothing, for the resume failure report. It names no episode or line, only what went

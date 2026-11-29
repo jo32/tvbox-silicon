@@ -89,7 +89,7 @@ Yingxia's own TestFlight is full, so two copies of the app take new testers by e
 
 In a private chat with the bot, `/tf name@icloud.com` (or `/pro ...`) emails a 6-digit code (30 minutes, 5 tries);
 `/tf 123456` (or `/pro 123456`) confirms it, takes a place (Beta) and has App Store Connect add the address to the app's
-external group, which makes Apple send the invitation. Only `TF_DOMAINS` are taken (Apple account addresses, Gmail, and yahoo.com plus its country domains via `yahoo.com*`). Beta: one invitation per mailbox
+external group, which makes Apple send the invitation. Only `TF_DOMAINS` are taken (Apple account addresses, Gmail, yahoo.com plus its country domains via `yahoo.com*`, qq.com and 163.com). Beta: one invitation per mailbox
 (+tags, Gmail dots and me.com/mac.com folded together) and per Telegram account, and a Telegram account uses one address only:
 the first one it asks a code for (table `tf_telegram`); it can get new codes for that one, never for another. A code needs a minute
 after the last one, at most 5 a day per person and per mailbox, 1,000 a day in all.
