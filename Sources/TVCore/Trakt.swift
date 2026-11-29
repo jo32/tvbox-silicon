@@ -5,33 +5,26 @@ import FoundationNetworking
 import Security
 
 // MARK: Trakt (#2957)
-// Signing in to Trakt with a device code (typed on trakt.tv/activate, or reached by scanning a QR code, so Apple TV needs
+// Signing in to Trakt with a device code (typed on auth.trakt.tv/activate, or reached by scanning a QR code, so Apple TV needs
 // no keyboard), and the tokens that come of it. What the player tells Trakt is in TraktScrobble.swift.
 
 public enum Trakt {
-    /// The redirect URI of apps that sign in with a device code. The flow never redirects, but the app registered on
-    /// trakt.tv and the token refresh both have to name it.
-    public static let redirectURI = "urn:ietf:wg:oauth:2.0:oob"
-    static let endpoint = URL(string: "https://api.trakt.tv/")!
+    private static let endpoint = URL(string: "https://api.trakt.tv/")!
+    private static let authEndpoint = URL(string: "https://auth.trakt.tv/")!
 
-    /// The Trakt app's ID and secret. A build without them has no Trakt at all: Settings hides the row.
+    /// The Trakt app's public Client ID. Settings hides Trakt when the build has no ID.
     public struct Credentials: Sendable, Equatable {
         public let clientID: String
-        public let clientSecret: String
 
-        public init?(clientID: String?, clientSecret: String?) {
+        public init?(clientID: String?) {
             let id = clientID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let secret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             // An unexpanded "$(TRAKT_CLIENT_ID)" is no ID either.
-            guard !id.isEmpty, !secret.isEmpty, !id.hasPrefix("$("), !secret.hasPrefix("$(") else { return nil }
+            guard !id.isEmpty, !id.hasPrefix("$(") else { return nil }
             self.clientID = id
-            self.clientSecret = secret
         }
 
-        /// Info.plist's `YingxiaTraktClientID` and `YingxiaTraktClientSecret`: the TRAKT_CLIENT_ID and
-        /// TRAKT_CLIENT_SECRET build settings (project.yml).
         public init?(info: [String: Any]?) {
-            self.init(clientID: info?["YingxiaTraktClientID"] as? String, clientSecret: info?["YingxiaTraktClientSecret"] as? String)
+            self.init(clientID: info?["YingxiaTraktClientID"] as? String)
         }
     }
 
@@ -40,13 +33,13 @@ public enum Trakt {
     public static var isAvailable: Bool { credentials != nil }
 
     /// Debug builds can point at a local server: `-qaTrakt http://127.0.0.1:8791`.
-    public static var base: URL {
+    static func base(for path: String) -> URL {
         #if DEBUG
         if let value = UserDefaults.standard.string(forKey: "qaTrakt"), let url = URL(string: value.hasSuffix("/") ? value : value + "/") {
             return url
         }
         #endif
-        return endpoint
+        return path.hasPrefix("oauth/") ? authEndpoint : endpoint
     }
 }
 

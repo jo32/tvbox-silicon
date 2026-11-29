@@ -109,6 +109,8 @@ Physical iPhone, iPad and Apple TV builds need your own signing team in Xcode. T
 
 ## 🙏 Acknowledgements
 
+Yingxia uses Trakt but is not endorsed or certified by Trakt.
+
 Yingxia stands on the shoulders of [FongMi/TV](https://github.com/FongMi/TV) (reference implementation), [DexLoom](https://github.com/speedyfriend433/DexLoom), [unidbg](https://github.com/zhkl0228/unidbg), [Unicorn](https://github.com/unicorn-engine/unicorn), [dex2jar](https://github.com/ThexXTURBOXx/dex2jar), [QuickJS-ng](https://github.com/quickjs-ng/quickjs) and others. Licenses and details are in [THIRD_PARTY_NOTICES](Docs/THIRD_PARTY_NOTICES.md).
 
 ## License
