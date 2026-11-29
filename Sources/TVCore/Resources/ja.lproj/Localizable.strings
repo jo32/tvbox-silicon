@@ -2879,3 +2879,13 @@
 "Bookshelf: %1$lld, comics: %2$lld, with where you stopped reading." = "本棚 %1$lld 冊、マンガ %2$lld 作品（読んだ位置を含む）。";
 "Add Subscriptions (%lld)" = "登録を追加（%lld）";
 "Added: %1$lld. Already here: %2$lld." = "追加：%1$lld、登録済み：%2$lld。";
+/* Rating badges: each site's name, read out before its score. */
+"IMDb" = "IMDb";
+"Rotten Tomatoes" = "ロッテン・トマト";
+"Popcornmeter" = "ポップコーンメーター";
+"Metacritic" = "Metacritic";
+"Letterboxd" = "Letterboxd";
+"Adds it to My Shows." = "「フォロー中の番組」に追加します。";
+"Removes it from My Shows." = "「フォロー中の番組」から削除します。";
+"Adds it to Favorites." = "お気に入りに追加します。";
+"Removes it from Favorites." = "お気に入りから削除します。";

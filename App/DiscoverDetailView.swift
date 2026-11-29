@@ -325,7 +325,7 @@ struct DiscoverDetailView: View {
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
-            ratings(spacing: 5, scoreSize: 12, voteSize: 11)
+            ratings(size: 15)
             if model.loading, details == nil { ProgressView().padding(10) }
         }
         .padding(.horizontal, 20).padding(.bottom, 0)
@@ -335,45 +335,32 @@ struct DiscoverDetailView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// The title's scores as logo badges on one line (`RatingBadgeRow`): Douban's (the picked season's), then the other
+    /// sites' that came with TMDB's details. A Douban score matched to the wrong title is put right from its menu (#2898).
     @ViewBuilder
-    private func ratings(spacing: CGFloat, scoreSize: CGFloat, voteSize: CGFloat) -> some View {
-        let tmdbRating = details?.rating ?? item.rating
+    private func ratings(size: CGFloat) -> some View {
         let doubanScore = displayedDoubanScore
-        HStack(spacing: 2 * spacing) {
-            if let tmdbRating {
-                HStack(spacing: spacing) {
-                    TMDBBadge()
-                    Text(tmdbRating, format: .number.precision(.fractionLength(1)))
-                    if let votes = details?.voteCount {
-                        Text("(\(votes))").font(.system(size: voteSize, design: .rounded)).opacity(0.6)
-                    }
-                }
-            }
-            if let doubanScore {
-                HStack(spacing: spacing) {
-                    Text(doubanScore.label).fontWeight(.semibold)
-                    Text(doubanScore.value, format: .number.precision(.fractionLength(1)))
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("rating.douban.\(item.key)")
+        let values = RatingValue.all(tmdb: details.map { $0.voteCount >= 10 ? $0.rating : nil } ?? item.tmdbScore, douban: doubanScore, external: details?.ratings ?? item.ratings)
+        HStack(spacing: size * 0.6) {
+            RatingBadgeRow(values: values, size: size)
+                .accessibilityIdentifier(doubanScore == nil ? "rating.\(item.key)" : "rating.douban.\(item.key)")
                 #if !os(tvOS)
-                // A score matched to the wrong title can still be put right, from the score itself (#2898).
-                .contextMenu { Button(L10n.text("Match Douban Title"), systemImage: "link") { editingDouban = true } }
+                .contextMenu {
+                    if doubanScore != nil { Button(L10n.text("Match Douban Title"), systemImage: "link") { editingDouban = true } }
+                }
                 #endif
-            }
             #if !os(tvOS)
-            // A bare link glyph right after the score reads as a link to Douban, but it opens the manual
+            // A bare link glyph right after the scores reads as a link to Douban, but it opens the manual
             // matcher (#2898). Show it only while the score still needs to be matched: once a score is
             // shown keep the button for a match the viewer made, so it can still be changed; an automatic match is
-            // corrected from the score's context menu.
+            // corrected from the scores' context menu.
             if doubanScore == nil || DoubanRating.chosenSubject(for: doubanChoiceKey) != nil {
-                Button { editingDouban = true } label: { Image(systemName: "link") }
+                Button { editingDouban = true } label: { Image(systemName: "link").font(.system(size: size * 0.85)) }
                     .accessibilityLabel(L10n.text("Match Douban Title"))
                     .accessibilityIdentifier("discover.douban.match")
             }
             #endif
         }
-        .font(.system(size: scoreSize, design: .rounded))
     }
 
     private var metadata: String {
@@ -418,10 +405,10 @@ struct DiscoverDetailView: View {
         } label: {
             VStack(spacing: 3) {
                 Label(L10n.text("Continue Playing"), systemImage: "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                Text(HistoryFormat.status(entry)).font(.system(size: 12)).opacity(0.8)
+                    .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                Text(HistoryFormat.status(entry)).font(.system(size: 12)).lineLimit(1).opacity(0.8)
             }
-            .frame(maxWidth: .infinity).frame(height: 54)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 54)
             .foregroundStyle(dark ? Color.black : Color.white)
             .background(dark ? Color.white : Color.black, in: Capsule())
         }
@@ -435,8 +422,10 @@ struct DiscoverDetailView: View {
             if store.subscription == nil { store.section = .settings }
             else { store.searchVideos(searchName) }
         } label: {
+            // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
             Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 54)
                 .foregroundStyle(dark ? Color.black : Color.white)
                 .background(dark ? Color.white : Color.black, in: Capsule())
         }.buttonStyle(.plain).accessibilityIdentifier("discover.findSources")
@@ -1463,7 +1452,7 @@ extension DiscoverDetailView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
-                    ratings(spacing: 10, scoreSize: 26, voteSize: 22)
+                    ratings(size: 28)
                     if model.loading, details == nil { ProgressView() }
                 }.frame(maxWidth: 1150, alignment: .leading)
             }
@@ -1636,7 +1625,7 @@ extension DiscoverDetailView {
                     tvLandscape(value.backdrop ?? value.poster, width: 380) {
                         Text(value.name).font(.system(size: 26, weight: .semibold)).lineLimit(1)
                         HStack(spacing: 10) {
-                            CatalogRatings(item: value)
+                            CatalogRatings(item: value, size: 22, compact: true)
                             if let year = value.year { Text(String(year)).opacity(0.6) }
                         }.font(.system(size: 22))
                         Text(value.overview).font(.system(size: 22)).lineLimit(2).opacity(0.6)

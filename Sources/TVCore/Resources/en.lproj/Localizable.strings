@@ -2879,3 +2879,13 @@
 "Bookshelf: %1$lld, comics: %2$lld, with where you stopped reading." = "Bookshelf: %1$lld, comics: %2$lld, with where you stopped reading.";
 "Add Subscriptions (%lld)" = "Add Subscriptions (%lld)";
 "Added: %1$lld. Already here: %2$lld." = "Added: %1$lld. Already here: %2$lld.";
+/* Rating badges: each site's name, read out before its score. */
+"IMDb" = "IMDb";
+"Rotten Tomatoes" = "Rotten Tomatoes";
+"Popcornmeter" = "Popcornmeter";
+"Metacritic" = "Metacritic";
+"Letterboxd" = "Letterboxd";
+"Adds it to My Shows." = "Adds it to My Shows.";
+"Removes it from My Shows." = "Removes it from My Shows.";
+"Adds it to Favorites." = "Adds it to Favorites.";
+"Removes it from Favorites." = "Removes it from Favorites.";

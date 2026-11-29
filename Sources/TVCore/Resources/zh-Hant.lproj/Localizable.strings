@@ -2879,3 +2879,13 @@
 "Bookshelf: %1$lld, comics: %2$lld, with where you stopped reading." = "書架 %1$lld 本、漫畫 %2$lld 部，含閱讀進度。";
 "Add Subscriptions (%lld)" = "加入訂閱（%lld）";
 "Added: %1$lld. Already here: %2$lld." = "已加入：%1$lld。已有：%2$lld。";
+/* Rating badges: each site's name, read out before its score. */
+"IMDb" = "IMDb";
+"Rotten Tomatoes" = "爛番茄";
+"Popcornmeter" = "爆米花指數";
+"Metacritic" = "Metacritic";
+"Letterboxd" = "Letterboxd";
+"Adds it to My Shows." = "加入追劇日曆。";
+"Removes it from My Shows." = "從追劇日曆移除。";
+"Adds it to Favorites." = "加入收藏。";
+"Removes it from Favorites." = "取消收藏。";
