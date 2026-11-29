@@ -1,6 +1,160 @@
 {
   "releases": [
     {
+      "version": "1.8.35",
+      "build": 73,
+      "date": "2026-11-30",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "lock.shield",
+          "title": {
+            "en": "App Lock and Profile Lock",
+            "zh-Hans": "应用锁和用户锁",
+            "zh-Hant": "App 鎖定和使用者鎖定",
+            "ja": "アプリロックとプロフィールロック"
+          },
+          "detail": {
+            "en": "Turn on App Lock in Settings › Privacy (in Settings on the Mac and Apple TV) and Yingxia asks for Face ID, Touch ID or a passcode when it opens, and again when you come back after the time you choose: Immediately, or after 1, 5 or 15 minutes. While it's locked, a cover hides the app, also in the app switcher; Picture in Picture and music keep playing. To lock one person's profile, touch and hold it in Settings › Profiles (hold on Apple TV, Control-click on the Mac) and choose Lock This Profile. The passcode stays on this device and never goes to iCloud.",
+            "zh-Hans": "在“设置 › 隐私”（Mac 和 Apple TV 上在“设置”里）打开“应用锁”后，打开映匣时需要面容 ID、触控 ID 或密码；离开后再回来，超过你选的时间（立即、1、5 或 15 分钟）也会再次要求。锁定时应用内容会被遮住，在应用切换器里也看不到；画中画和音乐会继续播放。要锁定某个人的用户，在“设置 › 用户”里长按它（Apple TV 上按住，Mac 上按住 Control 点按），选择“锁定此用户”。密码只保存在本设备上，不会上传到 iCloud。",
+            "zh-Hant": "在「設定 › 隱私」（Mac 和 Apple TV 上在「設定」裡）開啟「App 鎖定」後，開啟映匣時需要 Face ID、Touch ID 或密碼；離開後再回來，超過你選的時間（立即、1、5 或 15 分鐘）也會再次要求。鎖定時 App 內容會被遮住，在 App 切換器裡也看不到；子母畫面和音樂會繼續播放。要鎖定某個人的使用者，在「設定 › 使用者」裡長按它（Apple TV 上按住，Mac 上按住 Control 點按），選擇「鎖定此使用者」。密碼只儲存在本裝置上，不會上傳到 iCloud。",
+            "ja": "「設定 › プライバシー」（Mac と Apple TV では「設定」）で「アプリロック」をオンにすると、映匣を開くときに Face ID・Touch ID またはパスコードが必要になります。離れてから戻ったときも、選んだ時間（すぐに、1・5・15 分後）が過ぎていれば再び求められます。ロック中はアプリの中身が隠れ、アプリスイッチャーにも表示されません。ピクチャ・イン・ピクチャと音楽は再生を続けます。特定の人のプロフィールをロックするには、「設定 › プロフィール」でそのプロフィールを長押し（Apple TV では押したまま、Mac では Control キーを押しながらクリック）して「このプロフィールをロック」を選びます。パスコードはこのデバイスにだけ保存され、iCloud には送られません。"
+          }
+        },
+        {
+          "symbol": "eye.slash",
+          "title": {
+            "en": "Incognito",
+            "zh-Hans": "无痕模式",
+            "zh-Hant": "無痕模式",
+            "ja": "シークレットモード"
+          },
+          "detail": {
+            "en": "Turn on Incognito in More (in the sidebar on iPad, the Mac and Apple TV) and Yingxia stops remembering what you do: no new watch history, Continue Watching, resume positions, reading progress, Recently Played or recent searches, so nothing new goes to iCloud either. What you already have stays where it is. While it's on, a crossed-out eye at the top of each page (an Incognito label on Apple TV) reminds you, and its menu has Turn Off Incognito.",
+            "zh-Hans": "在“更多”（iPad、Mac 和 Apple TV 上在侧边栏）里打开“无痕模式”后，映匣不再记录你的操作：不会新增观看历史、继续观看、播放进度、阅读进度、最近播放或搜索记录，因此也不会有新内容同步到 iCloud。已有的记录保持不变。开启期间，每个页面顶部会显示一个划掉的眼睛（Apple TV 上显示“无痕模式”字样）提醒你，它的菜单里有“关闭无痕模式”。",
+            "zh-Hant": "在「更多」（iPad、Mac 和 Apple TV 上在側邊欄）裡開啟「無痕模式」後，映匣不再記錄你的操作：不會新增觀看記錄、繼續觀看、播放進度、閱讀進度、最近播放或搜尋記錄，因此也不會有新內容同步到 iCloud。已有的記錄保持不變。開啟期間，每個頁面頂部會顯示一個劃掉的眼睛（Apple TV 上顯示「無痕模式」字樣）提醒你，它的選單裡有「關閉無痕模式」。",
+            "ja": "「その他」（iPad・Mac・Apple TV ではサイドバー）で「シークレットモード」をオンにすると、映匣は操作を記録しなくなります。視聴履歴、「視聴を続ける」、再生位置、読書の進み具合、最近再生した項目、検索履歴は新しく残らず、iCloud に送られる新しいデータもありません。これまでの記録はそのままです。オンの間は各ページの上部に斜線の入った目（Apple TV では「シークレットモード」の文字）が表示され、そのメニューから「シークレットモードをオフにする」を選べます。"
+          }
+        },
+        {
+          "symbol": "externaldrive.badge.timemachine",
+          "title": {
+            "en": "Backup & Restore, with WebDAV",
+            "zh-Hans": "备份与恢复，支持 WebDAV",
+            "zh-Hant": "備份與還原，支援 WebDAV",
+            "ja": "バックアップと復元、WebDAV にも対応"
+          },
+          "detail": {
+            "en": "Settings › Backup & Restore saves your subscriptions, favorites, Continue Watching, playlists, followed shows, source order, music and book sources and reading places to a file (Export Backup…) or to a WebDAV server such as 坚果云 (Jianguoyun), with a daily Automatic Backup if you like. Restoring merges with what's on this device, or replaces it. Export Subscriptions gives you every subscription address as text, and Import Subscription List adds them on another device. Passwords and sign-ins are never included. Apple TV backs up to WebDAV.",
+            "zh-Hans": "“设置 › 备份与恢复”可以把订阅、收藏、继续观看、歌单、追剧、源的顺序、音乐和书源以及阅读进度保存成文件（导出备份…），或保存到坚果云等 WebDAV 服务器，还可以打开每天一次的“自动备份”。恢复时可以与本机内容合并，也可以替换。“导出订阅”会把所有订阅地址导出为文本，在另一台设备上用“导入订阅列表”即可添加。备份中不包含任何密码和登录信息。Apple TV 可以备份到 WebDAV。",
+            "zh-Hant": "「設定 › 備份與還原」可以把訂閱、收藏、繼續觀看、播放列表、追劇、來源順序、音樂和書源以及閱讀進度儲存成檔案（匯出備份…），或儲存到堅果雲等 WebDAV 伺服器，還可以開啟每天一次的「自動備份」。還原時可以與本機內容合併，也可以取代。「匯出訂閱」會把所有訂閱網址匯出為文字，在另一台裝置上用「匯入訂閱列表」即可加入。備份中不包含任何密碼和登入資訊。Apple TV 可以備份到 WebDAV。",
+            "ja": "「設定 › バックアップと復元」で、購読、お気に入り、「視聴を続ける」、プレイリスト、フォロー中の作品、ソースの順序、音楽ソースとブックソース、読書の進み具合をファイル（バックアップを書き出す…）か、坚果云（Jianguoyun）などの WebDAV サーバに保存できます。1 日 1 回の「自動バックアップ」も使えます。復元はこのデバイスの内容と統合するか、置き換えるかを選べます。「登録を書き出す」ですべての購読アドレスをテキストにし、別のデバイスで「登録リストを読み込む」から追加できます。パスワードやサインイン情報は含まれません。Apple TV は WebDAV にバックアップします。"
+          }
+        },
+        {
+          "symbol": "icloud",
+          "title": {
+            "en": "iCloud Sync carries more",
+            "zh-Hans": "iCloud 同步更多内容",
+            "zh-Hant": "iCloud 同步更多內容",
+            "ja": "iCloud 同期の対象が増えました"
+          },
+          "detail": {
+            "en": "iCloud Sync now also carries the sources you add yourself (LX Music sources and music extensions, comic sources, book sources and live plugins) along with your comic favorites and reading places and your bookshelf with its reading places and bookmarks, so a new iPhone, iPad or Apple TV starts with them. Yingxia, Yingxia Beta and Yingxia Pro share the same iCloud data, so moving to the Beta or Pro app brings all of it along.",
+            "zh-Hans": "iCloud 同步现在也会同步你自己添加的源（洛雪音乐自定义源和音乐扩展、漫画源、书源和直播插件），以及漫画收藏和阅读进度、书架上的书和它们的阅读进度与书签。新的 iPhone、iPad 或 Apple TV 一开始就有这些内容。映匣、映匣 Beta 和映匣 Pro 共用同一份 iCloud 数据，换到 Beta 或 Pro 版时这些内容都会一起带过去。",
+            "zh-Hant": "iCloud 同步現在也會同步你自己加入的來源（洛雪音樂自訂源和音樂擴充、漫畫源、書源和直播外掛），以及漫畫收藏和閱讀進度、書架上的書和它們的閱讀進度與書籤。新的 iPhone、iPad 或 Apple TV 一開始就有這些內容。映匣、映匣 Beta 和映匣 Pro 共用同一份 iCloud 資料，換到 Beta 或 Pro 版時這些內容都會一起帶過去。",
+            "ja": "iCloud 同期で、自分で追加したソース（LX Music カスタムソースと音楽拡張機能、コミックソース、ブックソース、ライブプラグイン）と、マンガのお気に入りと読んだ位置、本棚の本とその読んだ位置・ブックマークも同期されるようになりました。新しい iPhone・iPad・Apple TV でも最初からそろっています。映匣・映匣 Beta・映匣 Pro は同じ iCloud データを使うので、Beta 版や Pro 版に移ってもすべて引き継がれます。"
+          },
+          "platforms": [
+            "ios",
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": {
+            "en": "Two subtitles at once",
+            "zh-Hans": "同时显示两种字幕",
+            "zh-Hant": "同時顯示兩種字幕",
+            "ja": "字幕を 2 つ同時に"
+          },
+          "detail": {
+            "en": "Secondary Subtitles in the player's subtitle menu shows a second subtitle next to the first, such as Chinese and English together. It can come from the source, a file, an address or a search, has its own encoding and delay, and sits at the opposite edge from the main subtitles. Secondary subtitles don't show in Picture in Picture or over AirPlay.",
+            "zh-Hans": "在播放器的字幕菜单里选择“副字幕”，就能在主字幕之外再显示一种字幕，比如中英双语。副字幕可以来自源、文件、网址或搜索，有自己的编码和延迟设置，显示在主字幕的另一侧。画中画和 AirPlay 投屏时不显示副字幕。",
+            "zh-Hant": "在播放器的字幕選單裡選擇「副字幕」，就能在主字幕之外再顯示一種字幕，例如中英雙語。副字幕可以來自來源、檔案、網址或搜尋，有自己的編碼和延遲設定，顯示在主字幕的另一側。子母畫面和 AirPlay 投放時不顯示副字幕。",
+            "ja": "プレーヤーの字幕メニューの「第2字幕」で、メインの字幕と一緒にもう 1 つの字幕（中国語と英語など）を表示できます。ソース、ファイル、アドレス、検索から選べ、エンコードと遅延も別に設定でき、メインの字幕とは反対側に表示されます。ピクチャ・イン・ピクチャと AirPlay では第2字幕は表示されません。"
+          }
+        },
+        {
+          "symbol": "star.leadinghalf.filled",
+          "title": {
+            "en": "Ratings with their logos",
+            "zh-Hans": "带标志的评分",
+            "zh-Hant": "帶標誌的評分",
+            "ja": "ロゴ付きの評価"
+          },
+          "detail": {
+            "en": "Scores now show as badges with each site's logo, always on one line: on the Discover hero, every poster row and title pages, on Apple TV and the Mac too. Besides TMDB and Douban there are now Trakt, IMDb, Rotten Tomatoes (tomato and popcorn), Metacritic and Letterboxd scores. On iPhone, iPad and the Mac, Follow Show and Favorite on the title page are round icon buttons, so the buttons beside them stay on one line.",
+            "zh-Hans": "评分改为带各网站标志的徽章，并始终排成一行：发现页大图、每一排海报和详情页都是如此，Apple TV 和 Mac 上也一样。除了 TMDB 和豆瓣，现在还有 Trakt、IMDb、烂番茄（番茄和爆米花）、Metacritic 和 Letterboxd 的评分。在 iPhone、iPad 和 Mac 上，详情页的“追剧”和“收藏”变成了圆形图标按钮，旁边按钮的文字不再换行。",
+            "zh-Hant": "評分改為帶各網站標誌的徽章，並始終排成一行：探索頁大圖、每一排海報和詳情頁都是如此，Apple TV 和 Mac 上也一樣。除了 TMDB 和豆瓣，現在還有 Trakt、IMDb、爛番茄（番茄和爆米花）、Metacritic 和 Letterboxd 的評分。在 iPhone、iPad 和 Mac 上，詳情頁的「追劇」和「收藏」變成了圓形圖示按鈕，旁邊按鈕的文字不再換行。",
+            "ja": "評価は各サイトのロゴ付きバッジになり、常に 1 行に収まります。「見つける」のトップ、すべてのポスター列、詳細ページで、Apple TV と Mac でも同じです。TMDB と豆瓣に加えて、Trakt・IMDb・Rotten Tomatoes（トマトとポップコーン）・Metacritic・Letterboxd の評価も表示されます。iPhone・iPad・Mac では詳細ページの「フォロー」と「お気に入り」が丸いアイコンボタンになり、横のボタンの文字が 1 行に収まります。"
+          }
+        },
+        {
+          "symbol": "checkmark.circle",
+          "title": {
+            "en": "Trakt",
+            "zh-Hans": "Trakt",
+            "zh-Hant": "Trakt",
+            "ja": "Trakt"
+          },
+          "detail": {
+            "en": "Settings › Trakt: choose Sign In to Trakt and approve with the code or QR code on trakt.tv, and what you watch is added to your Trakt history. Movies and episodes that matched TMDB are checked in as they play and marked watched once you've seen most of one. Nothing is sent while Incognito is on, and the sign-in stays on this device. Yingxia uses Trakt but is not endorsed or certified by Trakt.",
+            "zh-Hans": "“设置 › Trakt”：点“登录 Trakt”，用代码或二维码在 trakt.tv 上批准，你看过的内容就会记录到 Trakt。已匹配到 TMDB 的电影和剧集会在播放时同步到 Trakt，看完大部分后标记为已看。无痕模式开启时不会发送任何内容，登录信息只保存在此设备上。映匣使用 Trakt，但未获得 Trakt 的背书或认证。",
+            "zh-Hant": "「設定 › Trakt」：點「登入 Trakt」，用代碼或 QR 碼在 trakt.tv 上批准，你看過的內容就會記錄到 Trakt。已比對到 TMDB 的電影和劇集會在播放時同步到 Trakt，看完大部分後標記為已看。無痕模式開啟時不會傳送任何內容，登入資訊只儲存在此裝置上。映匣使用 Trakt，但未獲得 Trakt 的背書或認證。",
+            "ja": "「設定 › Trakt」で「Trakt にサインイン」を選び、trakt.tv でコードか QR コードを承認すると、観たものが Trakt の履歴に記録されます。TMDB と照合できた映画やエピソードは再生中に Trakt にチェックインされ、ほとんど観終わると視聴済みになります。シークレットモード中は何も送信せず、サインイン情報はこのデバイスにだけ保存されます。Yingxia は Trakt を使用していますが、Trakt の推奨や認定を受けていません。"
+          }
+        },
+        {
+          "symbol": "person.crop.circle.badge.checkmark",
+          "title": {
+            "en": "Join Yingxia Pro on TestFlight",
+            "zh-Hans": "加入映匣 Pro 的 TestFlight",
+            "zh-Hant": "加入映匣 Pro 的 TestFlight",
+            "ja": "TestFlight で映匣 Pro に参加"
+          },
+          "detail": {
+            "en": "With Pro, Settings › Account › Join Yingxia Pro on TestFlight invites your email address to the Yingxia Pro beta, no Telegram needed: enter the address, then the 6-digit code from the email. The page shows which address is invited and when you can change it. Adding Telegram to an account now merges the account the bot made for you.",
+            "zh-Hans": "有 Pro 的用户可以在“设置 › 账号 › 加入映匣 Pro 的 TestFlight”里把自己的邮箱加入映匣 Pro 测试版，不需要 Telegram：填入邮箱，再输入邮件里的 6 位验证码即可。页面会显示已邀请的邮箱以及何时可以更换。为账号添加 Telegram 时，也会合并机器人为你创建的账号。",
+            "zh-Hant": "有 Pro 的使用者可以在「設定 › 帳號 › 加入映匣 Pro 的 TestFlight」裡把自己的電子郵件加入映匣 Pro 測試版，不需要 Telegram：填入電子郵件，再輸入郵件裡的 6 位驗證碼即可。頁面會顯示已邀請的電子郵件以及何時可以更換。為帳號加入 Telegram 時，也會合併機器人為你建立的帳號。",
+            "ja": "Pro をお持ちなら、「設定 › アカウント › TestFlight で映匣 Pro に参加」からメールアドレスを映匣 Pro のベータに招待できます。Telegram は不要で、アドレスを入力し、メールに届いた 6 桁のコードを入力するだけです。招待済みのアドレスと、変更できる日も表示されます。アカウントに Telegram を追加すると、ボットが作ったアカウントも統合されるようになりました。"
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正"
+          },
+          "detail": {
+            "en": "In the novel reader, Download Chapters lets you pick exactly which chapters to save for offline reading. A video that stalls without an error switches to another line by itself. Baidu share links play again, videos served under a sound file's name show their picture, and songs no longer end after a seek. Resume points follow renumbered drive lines, and a skipped intro is announced once per title. The Sources page has Add Subscription, Arrange Sources on iPhone has one-tap move buttons, Sources no longer turn blank after you remove a subscription, and favorites from a turned-off subscription are hidden. Search no longer hangs on slow JAR plugins or fails every source while offline, and more JAR plugins load. The player's options menu stays open while you change switches, and the tab bar no longer shows in portrait full screen. Fixed crashes on the Mac with Smooth Motion (60 fps) on some HEVC videos, while CatPaw bundles load, and in comic categories and search. On iPhone Duo, unfolding while you hold the outer screen upright no longer leaves the app sideways, and searching Settings also finds the rows on the Playback page.",
+            "zh-Hans": "小说阅读器里的“下载章节”可以选择具体要保存哪些章节以便离线阅读。视频卡住但没有报错时会自动换线路。百度分享链接可以再次播放，以音频文件名提供的视频也能显示画面，音乐拖动进度后不会再提前结束。网盘线路重新编号后播放进度仍能接上，跳过片头的提示每部作品只显示一次。“点播源”页面新增“添加订阅”，iPhone 的“调整源顺序”新增一键移动按钮，移除订阅后点播源不再变成空白，已关闭订阅的收藏会被隐藏。搜索不会再因慢的 JAR 插件卡住，离线时也不会让所有源都失败，能加载的 JAR 插件也更多了。更改开关时播放器的选项菜单会保持打开，竖屏全屏时不再显示标签栏。修复了 Mac 开启“智能补帧 (60 帧)”播放部分 HEVC 视频时、CatPaw 插件包加载时，以及漫画分类和搜索中的闪退。在 iPhone Duo 上，竖着拿外屏时展开不会再让应用保持横屏；搜索设置时也能找到“播放”页面里的选项。",
+            "zh-Hant": "小說閱讀器裡的「下載章節」可以選擇具體要儲存哪些章節以便離線閱讀。影片卡住但沒有報錯時會自動換線路。百度分享連結可以再次播放，以音訊檔名提供的影片也能顯示畫面，音樂拖動進度後不會再提前結束。雲端硬碟線路重新編號後播放進度仍能接上，跳過片頭的提示每部作品只顯示一次。「隨選來源」頁面新增「新增訂閱」，iPhone 的「調整來源順序」新增一鍵移動按鈕，移除訂閱後隨選來源不再變成空白，已關閉訂閱的收藏會被隱藏。搜尋不會再因慢的 JAR 外掛卡住，離線時也不會讓所有來源都失敗，能載入的 JAR 外掛也更多了。變更開關時播放器的選項選單會保持開啟，直向全螢幕時不再顯示標籤列。修正了 Mac 開啟「智慧補幀 (60 幀)」播放部分 HEVC 影片時、CatPaw 外掛包載入時，以及漫畫分類和搜尋中的閃退。在 iPhone Duo 上，直著拿外螢幕時展開不會再讓 App 保持橫向；搜尋設定時也能找到「播放」頁面裡的選項。",
+            "ja": "小説リーダーの「章をダウンロード」で、オフラインで読むために保存する章を選べるようになりました。エラーなしで止まった動画は自動で別の回線に切り替わります。Baidu の共有リンクが再び再生でき、音声ファイル名で配信される動画も映像が表示され、曲をシークした後に途中で終わることもなくなりました。クラウドドライブの回線番号が変わっても再生位置を引き継ぎ、オープニングをスキップした通知は作品ごとに 1 回だけ表示されます。「配信ソース」ページに「配信設定を追加」が加わり、iPhone の「ソースを並べ替え」にワンタップの移動ボタンが付きました。購読を削除しても配信ソースが空白にならず、オフにした購読のお気に入りは表示されません。検索が遅い JAR プラグインで止まることも、オフライン時にすべてのソースが失敗することもなくなり、読み込める JAR プラグインも増えました。スイッチを変えてもプレーヤーのオプションメニューは開いたままで、縦向きのフルスクリーンでタブバーが表示されることもなくなりました。Mac で一部の HEVC 動画を「なめらか補間 (60fps)」で再生したとき、CatPaw のバンドルを読み込むとき、マンガのカテゴリと検索でのクラッシュを修正しました。iPhone Duo で外側の画面を縦に持ったまま開いてもアプリが横向きのままになることはなくなり、設定の検索で「再生」ページの項目も見つかるようになりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.34",
       "build": 72,
       "date": "2026-11-29",
