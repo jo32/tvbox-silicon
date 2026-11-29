@@ -1646,3 +1646,130 @@ struct SyncedSubscription: Codable, Equatable, Sendable {
     var entry: SubscriptionEntry
     var rank: Int
 }
+
+// MARK: - Configuration backup and restore (#3148)
+
+extension Store {
+    /// A portable copy of everything that makes this device's app feel like the viewer's: settings,
+    /// subscriptions and their text files, danmaku servers, the library and the page layout. Credentials
+    /// (accounts, cloud-drive passwords, plugin scripts) are deliberately not included.
+    func exportConfigBackup() -> ConfigBackup {
+        var backup = ConfigBackup()
+        for setting in AgentSettingsCatalog.available(self) {
+            backup.settings[setting.id] = setting.read(self).jsonText
+        }
+        backup.subscriptions = subscriptions
+        backup.importedFiles = ImportedFiles.syncedTexts(for: subscriptions.map(\.address))
+        backup.danmakuServers = DanmakuService.servers()
+        backup.favorites = favorites.items
+        backup.followedShows = followedShows.shows
+        backup.followedTitles = followedTitles.titles
+        backup.history = Array(playbackHistory.entries)
+        backup.pinnedSources = pinnedSources.savedKeys
+        backup.hiddenSources = hiddenSources.savedKeys
+        backup.hiddenLiveSources = hiddenLiveSources.savedKeys
+        backup.sourceOrder = sourceOrder.savedKeys
+        backup.guideAddresses = guideAddresses
+        backup.launchSection = launchSection?.rawValue
+        return backup
+    }
+
+    /// Merges a backup into this device without removing anything already here: entries are deduplicated
+    /// by address / id / key, and existing ones keep their place. Settings are written through the same
+    /// catalog the Settings rows use, so each one keeps its side effects. Returns what changed.
+    @MainActor
+    func importConfigBackup(_ backup: ConfigBackup) -> ConfigBackup.Report {
+        var report = ConfigBackup.Report()
+
+        // Settings, by id, through the catalog so side effects (orientation, danmaku, themes) still run.
+        let available = AgentSettingsCatalog.available(self)
+        for (id, text) in backup.settings {
+            guard let setting = available.first(where: { $0.id == id }), let value = JSONValue.parse(text) else {
+                report.skippedSettings += 1
+                continue
+            }
+            setting.write(self, value)
+            report.settings += 1
+        }
+
+        // Imported subscription files first, so addresses in the list can resolve to their text.
+        report.importedFiles = ImportedFiles.adopt(backup.importedFiles) ? backup.importedFiles.count : 0
+
+        // Subscriptions: keep the local list in order and append addresses the backup has that we lack.
+        var merged = subscriptions
+        var seen = Set(subscriptions.map(\.address))
+        for entry in backup.subscriptions where seen.insert(entry.address).inserted { merged.append(entry) }
+        if merged != subscriptions {
+            report.subscriptions = merged.count - subscriptions.count
+            subscriptions = merged
+            saveSubscriptionList()
+            rebuildSubscription()
+            Task { await restoreSubscription() }
+        }
+
+        // Danmaku servers: local first, then any backup address not already present.
+        let localServers = DanmakuService.servers()
+        var serverSeen = Set(localServers)
+        let addedServers = backup.danmakuServers.filter { serverSeen.insert($0).inserted }
+        if !addedServers.isEmpty {
+            try? DanmakuService.save(servers: localServers + addedServers)
+            report.danmakuServers = addedServers.count
+        }
+
+        // Library lists, merged through the same adopt paths iCloud uses (dedup + newest first).
+        if !backup.favorites.isEmpty {
+            var values = Dictionary(favorites.syncValues) { first, _ in first }
+            let before = values.count
+            for item in backup.favorites where values[item.key] == nil { values[item.key] = item }
+            favorites.adopt(ConfigBackupMerge.items(values))
+            report.favorites = values.count - before
+        }
+        if !backup.followedShows.isEmpty {
+            var values = Dictionary(followedShows.syncValues) { first, _ in first }
+            let before = values.count
+            for item in backup.followedShows where values[item.key] == nil { values[item.key] = item }
+            followedShows.adopt(ConfigBackupMerge.items(values))
+            report.followedShows = values.count - before
+        }
+        if !backup.followedTitles.isEmpty {
+            var values = Dictionary(followedTitles.syncValues) { first, _ in first }
+            let before = values.count
+            for item in backup.followedTitles where values[item.key] == nil { values[item.key] = item }
+            followedTitles.adopt(ConfigBackupMerge.items(values))
+            report.followedTitles = values.count - before
+        }
+        if !backup.history.isEmpty {
+            var seenIDs = Set(playbackHistory.entries.map(\.id))
+            let added = backup.history.filter { seenIDs.insert($0.id).inserted }
+            if !added.isEmpty {
+                playbackHistory.adopt(playbackHistory.entries + added)
+                report.history = added.count
+            }
+        }
+
+        // Page layout: union the keyed lists, keeping the local order and appending new keys.
+        func mergeKeys(_ local: [String], _ incoming: [String]) -> [String] {
+            var seen = Set(local), result = local
+            for key in incoming where seen.insert(key).inserted { result.append(key) }
+            return result
+        }
+        let pinned = mergeKeys(pinnedSources.savedKeys, backup.pinnedSources)
+        if pinned != pinnedSources.savedKeys { pinnedSources.adopt(pinned); report.pageLayout += 1 }
+        let hidden = mergeKeys(hiddenSources.savedKeys, backup.hiddenSources)
+        if hidden != hiddenSources.savedKeys { hiddenSources.adopt(hidden); report.pageLayout += 1 }
+        let hiddenLive = mergeKeys(hiddenLiveSources.savedKeys, backup.hiddenLiveSources)
+        if hiddenLive != hiddenLiveSources.savedKeys { hiddenLiveSources.adopt(hiddenLive); report.pageLayout += 1 }
+        let order = mergeKeys(sourceOrder.savedKeys, backup.sourceOrder)
+        if order != sourceOrder.savedKeys { sourceOrder.adopt(order); report.pageLayout += 1 }
+
+        for (address, guide) in backup.guideAddresses where guideAddresses[address] == nil {
+            guideAddresses[address] = guide
+            report.pageLayout += 1
+        }
+        if launchSection == nil, let raw = backup.launchSection, let section = AppSection(rawValue: raw) {
+            launchSection = section
+            report.pageLayout += 1
+        }
+        return report
+    }
+}

@@ -1112,6 +1112,7 @@ struct FormSettingsView: View {
                 }
                 FormLink(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
                     .settingsAnchor(.diagnostics)
+                FormLink(symbol: "externaldrive.badge.icloud", tint: .teal, title: L10n.text("Backup & Restore")) { ConfigBackupView() }
                 #if os(iOS)
                 // The two switches that send something off the device, with their notes, on a page of their own.
                 FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
@@ -2967,6 +2968,7 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Local Cache")) { CacheSettingsView() }
                 if store.extrasUnlocked { TVSettingsLink(title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() } }
                 TVSettingsLink(title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
+                TVSettingsLink(title: L10n.text("Backup & Restore")) { ConfigBackupView() }
                 TVSettingsToggle(title: L10n.text("Send Error Reports"), isOn: $sendsErrorReports)
                     .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
                 TVSettingsToggle(title: L10n.text("Look Up Titles on TMDB"), isOn: $looksUpTMDB)
@@ -3810,5 +3812,92 @@ struct ProfilesView: View {
         #endif
         .disabled(!open && !store.switchesProfiles)
         .accessibilityAddTraits(open ? .isSelected : [])
+    }
+}
+
+/// Export the viewer's settings and library to a file, and merge such a file back in.
+/// Accounts, passwords and downloaded files are not part of a backup.
+struct ConfigBackupView: View {
+    @Environment(Store.self) private var store
+    @State private var exportURL: URL?
+    @State private var choosesFile = false
+    @State private var message: String?
+    @State private var busy = false
+
+    var body: some View {
+        SettingsPage(title: L10n.text("Backup & Restore"), symbol: "externaldrive.badge.icloud") {
+            SettingsGroup(footer: L10n.text("A backup keeps your subscriptions, danmaku servers, settings, favorites, Continue Watching and page layout. Accounts, passwords and downloaded files are not included. Importing adds what is missing and keeps what is already here.")) {
+                #if !os(tvOS)
+                // Apple TV has no Files app and no share sheet; a backup is made on another device.
+                Button { makeBackup() } label: {
+                    FormLabel(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Export Backup"))
+                }
+                .disabled(busy)
+
+                if let exportURL {
+                    ShareLink(item: exportURL) {
+                        FormLabel(symbol: "square.and.arrow.up.on.square", tint: .green, title: L10n.text("Share Backup File"))
+                    }
+                }
+
+                Button { choosesFile = true } label: {
+                    FormLabel(symbol: "square.and.arrow.down", tint: .orange, title: L10n.text("Import Backup…"))
+                }
+                .disabled(busy)
+                #else
+                Text(L10n.text("Make and restore backups on iPhone, iPad or Mac, then sync your library here with iCloud."))
+                    .font(.footnote).foregroundStyle(.secondary)
+                #endif
+            }
+
+            if let message {
+                SettingsGroup {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        #if !os(tvOS)
+        .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.json]) { result in
+            guard case .success(let file) = result else { return }
+            restore(from: file)
+        }
+        #endif
+    }
+
+    private func makeBackup() {
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            let data = try store.exportConfigBackup().encoded()
+            let url = FileManager.default.temporaryDirectory.appending(path: "tvbox-backup-\(Self.stamp()).json")
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+        } catch {
+            message = L10n.text("Could not make a backup: %@", error.localizedDescription)
+        }
+    }
+
+    private func restore(from file: URL) {
+        busy = true
+        message = nil
+        defer { busy = false }
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: file)
+            let backup = try ConfigBackup.decode(data)
+            let report = store.importConfigBackup(backup)
+            message = L10n.text("Restored %lld settings, %lld subscriptions, %lld favorites and more from the backup.",
+                                report.settings, report.subscriptions, report.favorites)
+        } catch {
+            message = L10n.text("Could not restore the backup: %@", error.localizedDescription)
+        }
+    }
+
+    private static func stamp() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.string(from: Date())
     }
 }
