@@ -301,7 +301,10 @@ struct PlaybackView: View {
         // Opening iPhone Duo moves the app to the inner display, which ignores orientations: drop a
         // landscape lock without forcing portrait (#1967, #1528).
         .onChange(of: horizontalSizeClass == .regular && verticalSizeClass == .regular) { _, large in
-            if large { PlayerOrientation.release(forcePortrait: false) }
+            if large {
+                PlayerOrientation.release(forcePortrait: false)
+                PlayerOrientation.refresh()
+            }
         }
         #endif
     }
@@ -903,6 +906,11 @@ private struct PlayerSurface: NSViewRepresentable {
     static func release(forcePortrait: Bool = true) {
         if let request = policy.release(forcePortrait: forcePortrait) { apply(request) }
     }
+
+    /// Re-query the supported orientations without forcing a direction. Unfolding iPhone Duo moves the window to
+    /// its inner display; UIKit can leave the app in the outer screen's orientation when nothing was landscape-locked
+    /// to release, so ask it to re-evaluate on the fold itself (#3094). Never forces portrait on the inner display.
+    static func refresh() { apply(.refresh) }
 
     /// While a watch page shows, the app stays upright (the page turns to landscape for Full Screen only).
     static func holdPortrait(_ hold: Bool) {
