@@ -19,6 +19,8 @@ actor BaiduFiles {
     static let qualities = ["M3U8_AUTO_1080", "M3U8_AUTO_720", "M3U8_AUTO_480"]
     /// The longest an account without a membership is asked to wait before the copy plays (`adTime`).
     static let longestWait = 30
+    /// Upper bound on the redirects `send` follows itself, before URLSession's own -1007 would fire.
+    static let redirectLimit = 8
 
     private let session: URLSession
     private let account: @Sendable () -> String
@@ -33,7 +35,10 @@ actor BaiduFiles {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpShouldSetCookies = false
             configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
+            // send() follows redirects itself: it has to fold each hop's Set-Cookie into the jar
+            // before the next request, and stop a /s/<code> <> /share/init loop before URLSession's
+            // own limit turns it into NSURLErrorHTTPTooManyRedirects (-1007).
+            return URLSession(configuration: configuration, delegate: BaiduNoRedirect(), delegateQueue: nil)
         }()
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).baiduCookie ?? "" }
         self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
@@ -174,25 +179,55 @@ actor BaiduFiles {
     /// a few calls the drive's own pages make (`/share/verify`, `/share/list`, `/share/transfer`) with their
     /// own referrer and form bodies; unlike `fetch`, this returns the response so a share page's final URL
     /// (after its redirect to `/share/init`) can be read for the `surl`.
+    ///
+    /// Redirects are followed here rather than by URLSession: a share page's 302 sets the permission
+    /// cookies (BAIDUID/BDCLND) that the very next hop needs, so the jar must be updated *between*
+    /// hops and the next request rebuilt with it. Left to URLSession, those Set-Cookie headers are
+    /// never seen by the jar — the session has `httpShouldSetCookies = false` — and Baidu keeps
+    /// bouncing `/s/<code>` <> `/share/init` until the session gives up with -1007 (#2811 follow-up).
     private func send(_ url: URL, method: String = "GET", body: String? = nil,
                       referer: String? = nil, extraHeaders: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         guard saved.contains("BDUSS") else { throw CloudFilesError.signInRequired(name) }
         if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
-        var request = URLRequest(url: url)
-        request.httpMethod = method
         var fields = headers
         if let referer = referer { fields["Referer"] = referer }
         for (key, value) in extraHeaders { fields[key] = value }
-        for (field, value) in fields { request.setValue(value, forHTTPHeaderField: field) }
-        if let body = body {
-            request.httpBody = body.data(using: .utf8)
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+
+        // Build every hop from the current jar, so a cookie set by the previous hop is carried.
+        func build(_ target: URL, _ httpMethod: String, _ httpBody: String?, _ cookie: String) -> URLRequest {
+            var value = URLRequest(url: target)
+            value.httpMethod = httpMethod
+            for (field, header) in fields { value.setValue(field == "Cookie" ? cookie : header, forHTTPHeaderField: field) }
+            if let httpBody {
+                value.httpBody = httpBody.data(using: .utf8)
+                value.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            }
+            return value
         }
-        let (data, response) = try await session.data(for: request)
-        let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
-        jar.update(http)
-        return (data, http)
+
+        var request = build(url, method, body, jar.header)
+        var visited = Set([url.absoluteString])
+        for _ in 0..<Self.redirectLimit {
+            let (data, response) = try await session.data(for: request)
+            let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
+            jar.update(http)
+            guard (300..<400).contains(http.statusCode),
+                  let location = http.value(forHTTPHeaderField: "Location"),
+                  let next = URL(string: location, relativeTo: http.url ?? request.url) else {
+                return (data, http)
+            }
+            // A hop back to a URL already visited is a loop, not a redirect worth following.
+            guard visited.insert(next.absoluteString).inserted else {
+                Diagnostics.shared.record(.warning, "files", "baidu redirect loop at \(next.absoluteString); stopped")
+                return (data, http)
+            }
+            // 302/303 turn a POST into a GET (the drive's verify/transfer pages do this).
+            let nextMethod = http.statusCode == 302 || http.statusCode == 303 ? "GET" : method
+            request = build(next, nextMethod, nextMethod == "GET" ? nil : body, jar.header)
+        }
+        Diagnostics.shared.record(.warning, "files", "baidu redirected more than \(Self.redirectLimit) times; stopped")
+        throw TVError.http(302)
     }
 
     private func json(_ path: String, _ query: [(String, String)], web: String = "1") async throws -> [String: Any] {
@@ -446,5 +481,15 @@ struct BaiduShareLink {
     /// Letters, digits, `-` and `_`, as Baidu's share codes and extraction codes are.
     static func isToken(_ text: String) -> Bool {
         !text.isEmpty && text.count <= 64 && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
+    }
+}
+
+/// Refuses the session's automatic redirect so `send` can follow each hop itself: it needs to fold
+/// the hop's Set-Cookie into the jar before building the next request with that jar.
+final class BaiduNoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
