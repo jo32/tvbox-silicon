@@ -14,6 +14,7 @@ import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
 import { afdianClaim } from "./afdian";
 import { paySupport, purchase, refund } from "./store";
 import { tfWeb } from "./tfweb";
+import { setShown, supporterAvatar, supporterOf, supporters } from "./supporters";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
 
 // What the app shows on Settings › Account, and keeps (the entitlement) to know it is Pro offline.
@@ -29,6 +30,8 @@ async function account(env: Env, given: User) {
     feedback: await stats(env, user),
     points: await points(env, user.id),
     pullRequests: await pullRequestsOf(env, user.id),
+    // Paid for Pro (Settings › Account then offers the switch), and listed under Settings › Supporters.
+    supporter: await supporterOf(env, user.id),
     telegramBot: env.TELEGRAM_BOT,
   };
 }
@@ -152,6 +155,28 @@ async function redeemCode(request: Request, env: Env): Promise<Response> {
   return json({ days: result.days, account: await account(env, signedIn.user) });
 }
 
+// Settings › Account's switch: list this account under Supporters, or not ({shown: false} hides it).
+async function supporterSwitch(request: Request, env: Env): Promise<Response> {
+  const signedIn = await authenticate(request, env);
+  if (signedIn instanceof Response) return signedIn;
+  const body = await parse(request);
+  if (body instanceof Response) return body;
+  if (typeof body?.shown !== "boolean") return error(400, "bad_shown");
+  await setShown(env, signedIn.user.id, body.shown);
+  return json({ account: await account(env, signedIn.user) });
+}
+
+// The public list, kept a few minutes at the edge: every Settings page in the world reads it.
+async function edgeCached(request: Request, make: () => Promise<Response>): Promise<Response> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(new URL(request.url).toString(), { method: "GET" });
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const response = await make();
+  if (response.status === 200 || response.status === 404) await cache.put(key, response.clone());
+  return response;
+}
+
 async function signOut(request: Request, env: Env): Promise<Response> {
   const token = bearer(request);
   if (token) await env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(await sha256(token)).run();
@@ -178,6 +203,8 @@ const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Prom
   "/v1/me": { GET: me, DELETE: me },
   "/v1/me/redeem": { POST: redeemCode },
   "/v1/me/day": { POST: activeDay },
+  "/v1/me/supporter": { POST: supporterSwitch },
+  "/v1/supporters": { GET: (request, env) => edgeCached(request, () => supporters(request, env)) },
   "/v1/sign-out": { POST: signOut },
   "/v1/telegram/webhook": { POST: webhook },
   "/v1/tf/slots": { GET: slotsRoute },
@@ -200,6 +227,9 @@ export default {
       return out;
     }
     if (path.startsWith("/v1/tf/web/")) return tfWeb(request, env, path);
+    if (path.startsWith("/v1/supporters/avatar/") && request.method === "GET") {
+      return edgeCached(request, () => supporterAvatar(env, path.slice("/v1/supporters/avatar/".length)));
+    }
     const route = ROUTES[path];
     if (!route) return error(404, "not_found");
     const handle = route[request.method];

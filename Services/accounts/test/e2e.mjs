@@ -74,6 +74,11 @@ const servers = [
     response.statusCode = 404; response.end();
   }).listen(APPLE),
   createServer(async (request, response) => {
+    if (request.url.startsWith("/i/userpic/320/")) {
+      if (request.url !== "/i/userpic/320/tele_user.jpg") { response.statusCode = 404; return response.end(); }
+      response.setHeader("content-type", "image/jpeg");
+      return response.end(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]));
+    }
     const body = JSON.parse((await read(request)) || "{}");
     telegramSent.push({ method: request.url.split("/").pop(), body });
     response.end(JSON.stringify({ ok: true, result: true }));
@@ -138,6 +143,7 @@ const p8 = signIn.privateKey.export({ format: "pem", type: "pkcs8" });
 writeFileSync(".dev.vars", [
   `APPLE_API=http://127.0.0.1:${APPLE}`,
   `TELEGRAM_API=http://127.0.0.1:${TELEGRAM}`,
+  `TELEGRAM_USERPIC=http://127.0.0.1:${TELEGRAM}/i/userpic/320/`,
   `GITHUB_API=http://127.0.0.1:${GITHUB}`,
   `ADMIN_TOKEN=admin-secret`,
   `TELEGRAM_WEBHOOK_SECRET=hook-secret`,
@@ -643,6 +649,33 @@ try {
   check(fanSupport.includes(one.json.codes[0]) && fanSupport.includes("爱发电订单号: 202611290002") && !fanSupport.includes("⭐"), "/paysupport lists ifdian codes by order number", fanSupport);
   const salesNow = (await admin("GET", "/v1/admin/purchases")).json;
   check(salesNow?.sold === 3 && salesNow.stars === 0 && salesNow.purchases.some((row) => row.product === "afdian-lifetime"), "the admin list has the ifdian codes", salesNow);
+
+  // Settings › Supporters: the last payers, newest first; only real payments, only people with an account.
+  let supporterReads = 0;
+  const supporterList = async () => (await call("GET", `/v1/supporters?t=${++supporterReads}`)).json?.supporters;
+  check(JSON.stringify(await supporterList()) === "[]", "no supporters yet: admin codes and refunded payments don't count, buyers without an account aren't listed");
+  await hook("/me", ifdianFan);
+  const withFan = await supporterList();
+  check(withFan?.length === 1 && withFan[0].name === "Fan" && withFan[0].avatar === null && /^\d{4}-\d{2}-\d{2}$/.test(withFan[0].paid),
+    "an ifdian buyer with an account is listed (no username, no picture)", withFan);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  const teleFrom = { id: 777, first_name: "Tele", username: "tele_user", language_code: "en" };
+  await star("/v1/telegram/purchase", { from: teleFrom, payment: { ...payment, telegram_payment_charge_id: "stxCHARGE2" } });
+  const both = await supporterList();
+  check(both?.length === 2 && both[0].avatar && both[1].name === "Fan", "the newest payment comes first (a Telegram @username gives a picture)", both);
+  check(both && both.every((item) => Object.keys(item).sort().join(",") === "avatar,name,paid") && !JSON.stringify(both).match(/u_|tele_user|777|stx|afdian/),
+    "only names, pictures and days go out (no IDs, usernames, charges)", both);
+  const picture = await fetch(BASE + new URL(both[0].avatar).pathname);
+  check(picture.status === 200 && picture.headers.get("content-type") === "image/jpeg" && (await picture.arrayBuffer()).byteLength === 9, "a supporter's Telegram picture comes through the Worker");
+  check((await fetch(`${BASE}/v1/supporters/avatar/${"0".repeat(24)}`)).status === 404, "other pictures don't");
+  const teleMe = (await call("GET", "/v1/me", undefined, tgToken)).json;
+  check(teleMe?.supporter?.paid === true && teleMe.supporter.shown === true, "a payer's account says it is listed", teleMe?.supporter);
+  check((await call("GET", "/v1/me", undefined, token)).json?.supporter?.paid === false, "someone who never paid has nothing to switch");
+  const hidden = await call("POST", "/v1/me/supporter", { shown: false }, tgToken);
+  check(hidden.json?.account?.supporter?.shown === false && (await supporterList()).map((item) => item.name).join(",") === "Fan", "a payer can leave the list", hidden.json);
+  check((await call("POST", "/v1/me/supporter", { shown: "no" }, tgToken)).status === 400, "the switch takes true or false");
+  await call("POST", "/v1/me/supporter", { shown: true }, tgToken);
+  check((await supporterList())[0]?.avatar === both[0].avatar, "and come back");
 
   // Signing out and deleting the account.
   const second = (await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;

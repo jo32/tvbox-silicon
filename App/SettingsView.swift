@@ -1134,6 +1134,7 @@ struct FormSettingsView: View {
             }
 
             if store.extrasUnlocked { ContributorsSection() }
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
 
             #if os(iOS)
             // As in the Settings app: one-line rows with their state on the right, and the notes under
@@ -1309,7 +1310,11 @@ struct FormSettingsView: View {
         #endif
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
-        .task(id: store.extrasUnlocked) { if store.extrasUnlocked { await ContributorList.shared.check() } }
+        .task(id: store.extrasUnlocked) {
+            guard store.extrasUnlocked else { return }
+            await ContributorList.shared.check()
+            if AccountStore.shared.proAvailable { await SupporterList.shared.check() }
+        }
     }
 
     @ViewBuilder private var heroSection: some View {
@@ -2959,6 +2964,7 @@ struct TVSettingsView: View {
             }
             if updates.available.isEmpty, Updates.channel != .none { updateSection }
             if store.extrasUnlocked { ContributorsSection() }
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
             TVSettingsSection(title: L10n.text("About"),
                               footer: store.extrasUnlocked ? L10n.text("Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source.") : nil) {
                 TVSettingsLink(title: L10n.text("Open Source Licenses")) { LicensesView() }
@@ -2967,7 +2973,11 @@ struct TVSettingsView: View {
         .tabTitle(L10n.text("Settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
-        .task(id: store.extrasUnlocked) { if store.extrasUnlocked { await ContributorList.shared.check() } }
+        .task(id: store.extrasUnlocked) {
+            guard store.extrasUnlocked else { return }
+            await ContributorList.shared.check()
+            if AccountStore.shared.proAvailable { await SupporterList.shared.check() }
+        }
     }
 
     private var playbackFooter: String {
@@ -3522,6 +3532,114 @@ struct ContributorsSection: View {
                 Text(L10n.text("Contributors"))
             } footer: {
                 Text(L10n.text("Ranked by commits in the last 30 days."))
+            }
+        }
+    }
+}
+#endif
+
+
+// MARK: Supporters
+
+/// The last people to buy Pro, newest first (the accounts server's /v1/supporters), kept between launches and asked
+/// for at most once an hour.
+@MainActor @Observable final class SupporterList {
+    static let shared = SupporterList()
+    private(set) var people: [Supporter]
+    private var checking = false
+    private let defaults: UserDefaults
+    private static let interval: TimeInterval = 60 * 60
+    private enum Keys { static let people = "supporters.people", checked = "supporters.checked" }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        people = defaults.data(forKey: Keys.people).flatMap { try? JSONDecoder().decode([Supporter].self, from: $0) } ?? []
+    }
+
+    /// A failed check keeps the last list and tries again the next time Settings opens.
+    func check() async {
+        guard !checking else { return }
+        if let checked = defaults.object(forKey: Keys.checked) as? Date, Date().timeIntervalSince(checked) < Self.interval { return }
+        checking = true
+        defer { checking = false }
+        // Its own task, as the contributors' check: Settings restarting its task mustn't cancel the request halfway.
+        let fetch = Task { try await Supporters.fetch() }
+        do {
+            people = try await fetch.value.supporters
+            defaults.set(try? JSONEncoder().encode(people), forKey: Keys.people)
+            defaults.set(Date(), forKey: Keys.checked)
+        } catch {
+            Diagnostics.shared.record(.warning, "supporters", "Supporter list check failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// The viewer joined or left the list (Settings › Account): ask again next time.
+    func forget() { defaults.removeObject(forKey: Keys.checked) }
+
+    static func paid(_ person: Supporter) -> String {
+        person.paidDate?.formatted(.dateTime.month(.abbreviated).day()) ?? person.paid
+    }
+}
+
+/// A supporter's Telegram picture in a circle, or their initial without one.
+private struct SupporterAvatar: View {
+    let person: Supporter
+    let size: CGFloat
+    var body: some View {
+        AsyncImage(url: person.avatar) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Text(person.name.prefix(1).uppercased()).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+        }
+        .frame(width: size, height: size).clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
+#if os(tvOS)
+/// The last people to buy Pro, newest first; rows only show them, as Contributors' do.
+struct SupportersSection: View {
+    private var list: SupporterList { .shared }
+    var body: some View {
+        if !list.people.isEmpty {
+            TVSettingsSection(title: L10n.text("Supporters"), footer: L10n.text("The latest people to buy Yingxia Pro. Thank you for keeping it going.")) {
+                ForEach(list.people) { person in
+                    HStack(spacing: 18) {
+                        SupporterAvatar(person: person, size: 52)
+                        Text(person.name).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 32)
+                        Text(SupporterList.paid(person)).font(.system(size: 27)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    // The insets of a `glassRow()`, so these line up with the rows that can be selected.
+                    .padding(.horizontal, 28).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+#else
+/// The last people to buy Pro, newest first, with the day they did.
+struct SupportersSection: View {
+    private var list: SupporterList { .shared }
+    var body: some View {
+        if !list.people.isEmpty {
+            Section {
+                ForEach(list.people) { person in
+                    HStack(spacing: 8) {
+                        Label { Text(person.name).lineLimit(1) } icon: { SupporterAvatar(person: person, size: FormMetrics.icon) }
+                            .layoutPriority(1)
+                        Spacer(minLength: 0)
+                        Text(SupporterList.paid(person)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text(L10n.text("Supporters"))
+            } footer: {
+                Text(L10n.text("The latest people to buy Yingxia Pro. Thank you for keeping it going."))
             }
         }
     }
