@@ -71,6 +71,40 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.missingEpisodeReason(in: [Episode(id: "8", name: "Episode 1", address: "e", flag: "line"), Episode(id: "10", name: "Episode 1", address: "f", flag: "line")]) == "ambiguous")
 }
 
+/// A drive aggregator numbers a drive's lines by the shares that answered: the file watched on 百度原画 is on
+/// 百度原画#02 once the page lists a second share first, and back on 百度原画 when one share fails (#2994, #2922).
+@Test func historyFindsItsFileOnARenumberedDriveLine() {
+    let name = "[4.5GB]第05集.mp4【梁静十五日/YAZHI】"
+    func context(_ flag: String) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "nodejs_wogg", sourceName: "玩偶",
+            videoID: "v", videoName: "两京十五日", episodeID: "0-4", episodeName: name, episodeFlag: flag)
+    }
+    let other = (1...6).map { Episode(id: "0-\($0 - 1)", name: "[2.7GB]S01E0\($0).mp4【L-2京十五日/4K】", address: "a\($0)", flag: "百度原画#01") }
+    let yazhi = (1...6).map { Episode(id: "1-\($0 - 1)", name: "[4.\($0 == 5 ? 5 : 1)GB]第0\($0)集.mp4【梁静十五日/YAZHI】", address: "b\($0)", flag: "百度原画#02") }
+    let fast = yazhi.map { Episode(id: "2-" + $0.id, name: $0.name, address: $0.address, flag: "百度原画(无限)#02") }
+    let now = other + yazhi + fast
+    // Saved on the only Baidu share, or on the one numbered first then.
+    #expect(context("百度原画").episode(in: now) == yazhi[4])
+    #expect(context("百度原画#01").episode(in: now) == yazhi[4])
+    // Saved as #02, now the only share that answered.
+    let alone = yazhi.map { Episode(id: $0.id, name: $0.name, address: $0.address, flag: "百度原画") }
+    #expect(context("百度原画#02").episode(in: alone) == alone[4])
+    // Continue goes on along the line the file is on now.
+    let finished = PlaybackHistoryEntry(context: context("百度原画"), position: 100, duration: 100, updatedAt: Date())
+    #expect(finished.continuation(in: now) == yazhi[5])
+    #expect(EpisodePlaylist(now).previous(before: context("百度原画")) == yazhi[3])
+    // Never another drive's or another mode's line, nor a name two lines of the drive both have.
+    #expect(context("夸克原画#01").episode(in: now) == nil)
+    #expect(context("百度极速").episode(in: now) == nil)
+    let twice = now + yazhi.map { Episode(id: "3-" + $0.id, name: $0.name, address: $0.address, flag: "百度原画#03") }
+    #expect(context("百度原画").episode(in: twice) == nil)
+    // The saved line, when it is there, wins as before.
+    #expect(context("百度原画(无限)#02").episode(in: now) == fast[4])
+    #expect(PlaybackHistoryContext.lineFamily("百度原画#02") == "百度原画")
+    #expect(PlaybackHistoryContext.lineFamily("线路#A") == "线路#A")
+    #expect(PlaybackHistoryContext.lineFamily("#1") == "#1")
+}
+
 @Test func playerTitleShowsADuplicatedNameOnlyOnce() {
     func context(video: String, episode: String) -> PlaybackHistoryContext {
         PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source", sourceName: "Movies",
