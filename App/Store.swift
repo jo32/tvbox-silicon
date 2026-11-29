@@ -205,6 +205,8 @@ import TVCore
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
     @ObservationIgnored private var alistServersObserver: NSObjectProtocol?
+    /// Changes to music, comic, book and live sources and the comic and book shelves, which iCloud sync uploads.
+    @ObservationIgnored private var sourceSyncObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var livePluginsObserver: NSObjectProtocol?
     /// The installed live plugins' platforms, shown in Live TV even without a subscription.
     private(set) var livePluginPlatforms = LivePlugins.shared.platforms
@@ -938,6 +940,45 @@ import TVCore
         if alistServersObserver == nil {
             alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }
+            }
+        }
+        setUpSourceSync(sync)
+    }
+    /// What people collect by hand besides video subscriptions (#3023, #3014, #2983, #2165): music sources and extensions,
+    /// comic sources and repositories, book source lists and switches, live plugins, the comic favorites and Continue
+    /// Reading, and the bookshelf with its reading places. Reading places wait longer between writes, like Continue Watching.
+    private func setUpSourceSync(_ sync: CloudSync) {
+        let lx = LXSourceLibrary.shared, extensions = MusicExtensionLibrary.shared, manga = MangaSources.shared
+        let novels = NovelSources.shared, plugins = LivePlugins.shared
+        sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
+        sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
+        sync.register("mangaRepositories", current: { manga.syncRepositories }, apply: { manga.adoptRepositories($0) })
+        sync.register("mangaSources", current: { manga.syncValues }, apply: { manga.adopt($0) })
+        sync.register("novelLists", current: { novels.syncLists }, apply: { novels.adoptLists($0) })
+        sync.register("novelSwitches", current: { novels.syncSwitches }, apply: { novels.adoptSwitches($0) })
+        sync.register("livePluginSources", current: { plugins.syncSources }, apply: { plugins.adoptSources($0) })
+        sync.register("livePlugins", current: { plugins.syncInstalled }, apply: { plugins.adoptInstalled($0) })
+        sync.register("mangaFavorites", current: { MangaLibrary.syncValues(MangaStore.shared.favorites) },
+                      apply: { MangaStore.shared.adoptFavorites($0) })
+        sync.register("mangaHistory", delay: .seconds(30), modifiedAt: { $0.updated }, current: { MangaLibrary.syncValues(MangaStore.shared.history) },
+                      apply: { MangaStore.shared.adoptHistory($0) })
+        // A book's place orders by when it moved; its bookmarks by when they were noticed (`CloudSyncLedger.note`).
+        sync.register("novelShelf", delay: .seconds(30), movedAt: { $0.updated }, current: { NovelLibrary.syncValues(NovelStore.shared.shelf) },
+                      apply: { NovelStore.shared.adoptShelf($0) })
+        guard sourceSyncObservers.isEmpty else { return }
+        let kinds: [(Notification.Name, [String])] = [
+            (LXSourceLibrary.changed, ["musicSources"]),
+            (MusicExtensionLibrary.changed, ["musicExtensions"]),
+            (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
+            (NovelSources.savedNotification, ["novelLists", "novelSwitches"]),
+            (LivePlugins.changed, ["livePluginSources", "livePlugins"]),
+            (MangaStore.favoritesChanged, ["mangaFavorites"]),
+            (MangaStore.historyChanged, ["mangaHistory"]),
+            (NovelStore.shelfChanged, ["novelShelf"]),
+        ]
+        sourceSyncObservers = kinds.map { name, keys in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { for key in keys { self?.cloudSync?.changed(key) } }
             }
         }
     }

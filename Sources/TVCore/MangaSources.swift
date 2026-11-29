@@ -29,16 +29,22 @@ public final class MangaSources: @unchecked Sendable {
     /// Venera's own repository, which the Add Repository page offers (never added on its own).
     public static let veneraRepository = URL(string: "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/index.json")!
 
-    private let lock = NSLock()
-    private var list: [MangaInstalledSource]
-    private var repositoryList: [URL]
-    private static var folder: URL { MangaLibrary.root.appendingPathComponent("Sources", isDirectory: true) }
-    private static var listFile: URL { MangaLibrary.root.appendingPathComponent("sources.json") }
-    private static var repositoriesFile: URL { MangaLibrary.root.appendingPathComponent("repositories.json") }
+    /// Posted on the main queue after sources or repositories change, here or from iCloud sync.
+    public static let changed = Notification.Name("MangaSourcesChanged")
 
-    init() {
-        list = (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: Self.listFile))) ?? []
-        repositoryList = (try? JSONDecoder().decode([URL].self, from: Data(contentsOf: Self.repositoriesFile))) ?? []
+    let lock = NSLock()
+    var list: [MangaInstalledSource]
+    var repositoryList: [URL]
+    let root: URL
+    var folder: URL { root.appendingPathComponent("Sources", isDirectory: true) }
+    private var listFile: URL { root.appendingPathComponent("sources.json") }
+    private var repositoriesFile: URL { root.appendingPathComponent("repositories.json") }
+
+    /// `root` is the comic section's folder; tests pass their own.
+    init(root: URL = MangaLibrary.root) {
+        self.root = root
+        list = (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: root.appendingPathComponent("sources.json")))) ?? []
+        repositoryList = (try? JSONDecoder().decode([URL].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
     }
 
     public var installed: [MangaInstalledSource] { lock.withLock { list } }
@@ -46,13 +52,32 @@ public final class MangaSources: @unchecked Sendable {
     public func installed(_ key: String) -> MangaInstalledSource? { lock.withLock { list.first { $0.key == key } } }
 
     func code(_ key: String) throws -> String {
-        try String(contentsOf: Self.folder.appendingPathComponent(key + ".js"), encoding: .utf8)
+        try String(contentsOf: file(key), encoding: .utf8)
     }
 
-    private func save() {
-        try? FileManager.default.createDirectory(at: MangaLibrary.root, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(list) { try? data.write(to: Self.listFile, options: .atomic) }
-        if let data = try? JSONEncoder().encode(repositoryList) { try? data.write(to: Self.repositoriesFile, options: .atomic) }
+    func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".js") }
+
+    /// The source's script, downloaded again from where it came from when this device has none: a source another
+    /// device installed arrives through iCloud sync as its name and address only.
+    func fetchedCode(_ key: String) async throws -> String {
+        if let code = try? code(key) { return code }
+        guard let origin = installed(key)?.origin else { return try code(key) }
+        let (data, _) = try await HTTPClient().get(origin)
+        let code = String(decoding: data, as: UTF8.self)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: file(key), options: .atomic)
+        lock.withLock {
+            if let index = list.firstIndex(where: { $0.key == key }) { list[index].revision = PluginChecksum.sha256(data); save() }
+        }
+        return code
+    }
+
+    /// Writes the lists; callers hold `lock`.
+    func save() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(list) { try? data.write(to: listFile, options: .atomic) }
+        if let data = try? JSONEncoder().encode(repositoryList) { try? data.write(to: repositoriesFile, options: .atomic) }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
 
     // MARK: Repositories
@@ -104,8 +129,8 @@ public final class MangaSources: @unchecked Sendable {
     @discardableResult
     public func install(code: String, origin: URL?) async throws -> MangaInstalledSource {
         let info = try await MangaRuntime.shared.inspect(code: code)
-        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        try Data(code.utf8).write(to: Self.folder.appendingPathComponent(info.key + ".js"), options: .atomic)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(code.utf8).write(to: file(info.key), options: .atomic)
         let source = MangaInstalledSource(key: info.key, name: info.name, version: info.version, origin: origin, installed: Date(),
                                           revision: PluginChecksum.sha256(Data(code.utf8)))
         lock.withLock {
@@ -122,7 +147,7 @@ public final class MangaSources: @unchecked Sendable {
             list.removeAll { $0.key == key }
             save()
         }
-        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(key + ".js"))
+        try? FileManager.default.removeItem(at: file(key))
         MangaSourceData.shared.remove(key)
         await MangaRuntime.shared.reset(key)
     }
