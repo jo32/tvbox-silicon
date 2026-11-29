@@ -28,7 +28,7 @@ public actor TraktAccount {
     private let credentials: Trakt.Credentials?
     private let store: TraktTokenStore
     private let transport: Transport
-    private let base: @Sendable () -> URL
+    private let base: (@Sendable () -> URL)?
     private let now: @Sendable () -> Date
     /// Read from the store once; nil inside means signed out.
     private var cached: TraktTokens??
@@ -36,7 +36,7 @@ public actor TraktAccount {
 
     public init(credentials: Trakt.Credentials? = Trakt.credentials, store: TraktTokenStore = KeychainTraktTokenStore(),
                 transport: @escaping Transport = { try await URLSession.shared.data(for: $0) },
-                base: @escaping @Sendable () -> URL = { Trakt.base }, now: @escaping @Sendable () -> Date = { Date() }) {
+                base: (@Sendable () -> URL)? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.credentials = credentials
         self.store = store
         self.transport = transport
@@ -77,8 +77,7 @@ public actor TraktAccount {
     public func poll(_ flow: TraktDeviceFlow) async -> TraktDeviceFlow {
         guard let credentials, flow.state == .waiting else { return flow }
         var flow = flow
-        let body = try? JSONSerialization.data(withJSONObject: ["code": flow.code.deviceCode, "client_id": credentials.clientID,
-                                                                 "client_secret": credentials.clientSecret])
+        let body = try? JSONSerialization.data(withJSONObject: ["code": flow.code.deviceCode, "client_id": credentials.clientID])
         let answer = try? await call("oauth/device/token", json: body, token: nil)
         var status = answer?.status ?? 0
         let response = answer.flatMap { $0.status == 200 ? TraktTokenResponse.decode($0.data) : nil }
@@ -109,8 +108,7 @@ public actor TraktAccount {
         keep(nil)
         Diagnostics.shared.record(.info, "trakt", "signed out")
         guard let old, let credentials else { return }
-        let body = try? JSONSerialization.data(withJSONObject: ["token": old.accessToken, "client_id": credentials.clientID,
-                                                                 "client_secret": credentials.clientSecret])
+        let body = try? JSONSerialization.data(withJSONObject: ["token": old.accessToken, "client_id": credentials.clientID])
         _ = try? await call("oauth/revoke", json: body, token: nil)
     }
 
@@ -143,8 +141,7 @@ public actor TraktAccount {
     private func performRefresh(_ old: TraktTokens) async throws -> TraktTokens? {
         guard let credentials else { return nil }
         let body = try JSONSerialization.data(withJSONObject: [
-            "refresh_token": old.refreshToken, "client_id": credentials.clientID, "client_secret": credentials.clientSecret,
-            "redirect_uri": Trakt.redirectURI, "grant_type": "refresh_token",
+            "refresh_token": old.refreshToken, "client_id": credentials.clientID, "grant_type": "refresh_token",
         ])
         let (data, status) = try await call("oauth/token", json: body, token: nil)
         if status == 400 || status == 401 {
@@ -161,7 +158,8 @@ public actor TraktAccount {
     }
 
     private func call(_ path: String, method: String = "POST", json: Data?, token: String?) async throws -> (data: Data, status: Int) {
-        var request = URLRequest(url: base().appending(path: path))
+        let endpoint = base?() ?? Trakt.base(for: path)
+        var request = URLRequest(url: endpoint.appending(path: path))
         request.httpMethod = method
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

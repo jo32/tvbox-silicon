@@ -28,7 +28,7 @@ private final class FakeTrakt: @unchecked Sendable {
     }
 }
 
-private let credentials = Trakt.Credentials(clientID: "client", clientSecret: "secret")!
+private let credentials = Trakt.Credentials(clientID: "client")!
 private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func json(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
@@ -40,8 +40,7 @@ private func tokenJSON(_ access: String, _ refresh: String) -> Data {
 }
 private func makeAccount(_ server: FakeTrakt, tokens: TraktTokens? = nil, now: Date = start) -> (TraktAccount, MemoryTraktTokenStore) {
     let store = MemoryTraktTokenStore(tokens)
-    let account = TraktAccount(credentials: credentials, store: store, transport: server.transport,
-                               base: { URL(string: "http://127.0.0.1:9/")! }, now: { now })
+    let account = TraktAccount(credentials: credentials, store: store, transport: server.transport, now: { now })
     return (account, store)
 }
 private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceCode {
@@ -51,12 +50,12 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     ]))
 }
 
-@Test func traktNeedsBothCredentials() {
-    #expect(Trakt.Credentials(clientID: "", clientSecret: "s") == nil)
-    #expect(Trakt.Credentials(clientID: "id", clientSecret: nil) == nil)
+@Test func traktNeedsOnlyAClientID() {
+    #expect(Trakt.Credentials(clientID: "") == nil)
+    #expect(Trakt.Credentials(info: nil) == nil)
     // A build setting that never expanded is no ID.
-    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": "$(TRAKT_CLIENT_ID)", "YingxiaTraktClientSecret": "s"]) == nil)
-    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": " id ", "YingxiaTraktClientSecret": "s"])?.clientID == "id")
+    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": "$(TRAKT_CLIENT_ID)"]) == nil)
+    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": " id "])?.clientID == "id")
 }
 
 @Test func deviceFlowFollowsTraktsAnswers() {
@@ -102,13 +101,15 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     var flow = try await account.startSignIn()
     #expect(flow.code.userCode == "ABCD1234" && flow.code.verificationURL.absoluteString == "https://trakt.tv/activate")
     let first = server.requests[0]
-    #expect(body(first)["client_id"] as? String == "client")
+    #expect(first.url?.host == "auth.trakt.tv")
+    #expect(body(first) as? [String: String] == ["client_id": "client"])
     #expect(first.value(forHTTPHeaderField: "trakt-api-key") == "client" && first.value(forHTTPHeaderField: "trakt-api-version") == "2")
 
     flow = await account.poll(flow)
     #expect(flow.state == .waiting && store.load() == nil)
-    let poll = body(server.requests[1])
-    #expect(poll["code"] as? String == "dev" && poll["client_secret"] as? String == "secret")
+    let poll = server.requests[1]
+    #expect(poll.url?.host == "auth.trakt.tv")
+    #expect(body(poll) as? [String: String] == ["code": "dev", "client_id": "client"])
 
     server.answer { request in
         switch request.url!.path {
@@ -122,17 +123,21 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     let saved = try #require(store.load())
     #expect(saved.accessToken == "access" && saved.refreshToken == "refresh" && saved.username == "yingxia-fan")
     #expect(saved.expiresAt == start.addingTimeInterval(86400))
+    #expect(server.requests.last?.url?.host == "api.trakt.tv")
     #expect(server.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer access")
     #expect(await account.isSignedIn)
 }
 
-@Test func signOutForgetsAndRevokes() async {
+@Test func signOutForgetsAndRevokes() async throws {
     let server = FakeTrakt { _ in (200, Data()) }
     let (account, store) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: start.addingTimeInterval(9999)))
     await account.signOut()
     #expect(store.load() == nil)
     #expect(!(await account.isSignedIn))
-    #expect(server.paths == ["/oauth/revoke"] && body(server.requests[0])["token"] as? String == "a")
+    #expect(server.paths == ["/oauth/revoke"])
+    let request = try #require(server.requests.first)
+    #expect(request.url?.host == "auth.trakt.tv")
+    #expect(body(request) as? [String: String] == ["token": "a", "client_id": "client"])
 }
 
 @Test func anExpiringTokenIsRefreshedBeforeTheCall() async throws {
@@ -144,9 +149,10 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     let answer = try await account.send("scrobble/start", json: Data())
     #expect(answer.status == 201)
     #expect(server.paths == ["/oauth/token", "/scrobble/start"])
-    let refresh = body(server.requests[0])
-    #expect(refresh["refresh_token"] as? String == "r1" && refresh["grant_type"] as? String == "refresh_token")
-    #expect(refresh["redirect_uri"] as? String == Trakt.redirectURI)
+    let refresh = server.requests[0]
+    #expect(refresh.url?.host == "auth.trakt.tv")
+    #expect(body(refresh) as? [String: String] == ["refresh_token": "r1", "grant_type": "refresh_token", "client_id": "client"])
+    #expect(server.requests[1].url?.host == "api.trakt.tv")
     #expect(server.requests[1].value(forHTTPHeaderField: "Authorization") == "Bearer new")
     // The new pair is kept, with the name.
     #expect(store.load()?.refreshToken == "r2" && store.load()?.username == "me")
