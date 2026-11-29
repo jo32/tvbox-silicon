@@ -1,6 +1,6 @@
 """Hands an uploaded TestFlight build to the public testers (run by Scripts/testflight-upload.sh).
 
-For the iPhone/iPad and Apple TV apps: waits until App Store Connect has processed <version> (<build>),
+For the iPhone/iPad and Apple TV apps, and the extra iPhone/iPad apps Yingxia Beta and Yingxia Pro: waits until App Store Connect has processed <version> (<build>),
 copies What to Test from the version's previous build, adds the build to the public "Cloud Drive Browsing"
 group and submits it for Beta App Review. Apple often approves a later build of an approved version at
 once; otherwise it waits for review while testers keep the previous build.
@@ -22,15 +22,16 @@ from pathlib import Path
 import jwt
 import requests
 
-KEY_ID = "JFADGLA7XZ"
+# 8FL38XXYFU (Admin) can add builds to groups and submit them; JFADGLA7XZ gets 403 for both.
+KEY_ID = next((k for k in ("8FL38XXYFU", "JFADGLA7XZ") if (Path.home() / f".appstoreconnect/private_keys/AuthKey_{k}.p8").exists()), "JFADGLA7XZ")
 ISSUER = "cc097225-575e-4c18-837b-b44d6f57024f"
 API = "https://api.appstoreconnect.apple.com/v1"
 GROUP = "Cloud Drive Browsing"
-APPS = {"iOS": "6825717102", "tvOS": "6825717931"}
+APPS = {"iOS": "6825717102", "tvOS": "6825717931", "Beta": "6838344462", "Pro": "6838347717"}
 # TF_PLATFORMS="tvOS" (as testflight-upload.sh takes it) limits this to the platforms uploaded.
 if os.environ.get("TF_PLATFORMS"):
     APPS = {k: v for k, v in APPS.items() if k in os.environ["TF_PLATFORMS"].split()}
-FEED_KEYS = {"iOS": "ios", "tvOS": "tvos"}  # ReleaseFeed.platform
+FEED_KEYS = {"iOS": "ios", "tvOS": "tvos"}  # ReleaseFeed.platform; Beta and Pro aren't announced in the feed
 FEED = Path(__file__).resolve().parent.parent / "website/public/releases.json"
 LIVE = ("IN_BETA_TESTING", "BETA_APPROVED")  # com.jo32.yingxia.ios / .tv
 
@@ -102,6 +103,8 @@ def announce(version, build):
         print(f"   note: no release in releases.json has build {build}; testers only hear of releases with builds up to it")
     testflight = feed.get("testflight", {})
     for platform, app in APPS.items():
+        if platform not in FEED_KEYS:
+            continue
         group = public_group(platform, app)
         in_group = {b["id"] for b in call(f"/betaGroups/{group['id']}/builds?limit=200")["data"]}
         b = next((b for b in builds(app, version) if b["attributes"]["version"] == str(build)), None)
@@ -129,7 +132,7 @@ def main():
         return announce(version, int(build))
     for platform, app in APPS.items():
         group = public_group(platform, app)
-        print(f"== {platform}: {GROUP} {group['attributes'].get('publicLink')}")
+        print(f"== {platform}: {GROUP} {group['attributes'].get('publicLink') or '(no public link)'}")
         if dry:
             for b in builds(app, version):
                 print(f"   {version} ({b['attributes']['version']}) {b['attributes']['processingState']} {b['beta'].get('externalBuildState')}")
@@ -165,7 +168,7 @@ def main():
         state = next(x for x in builds(app, version) if x["id"] == b["id"])["beta"].get("externalBuildState")
         meaning = {"BETA_APPROVED": "approved, live on the public link", "IN_BETA_TESTING": "live on the public link", "WAITING_FOR_BETA_REVIEW": "waiting for Beta App Review (testers keep the previous build meanwhile)", "IN_BETA_REVIEW": "in Beta App Review"}
         print(f"   {version} ({build}): {state}, {meaning.get(state, 'check App Store Connect')}")
-    print(f"Once both builds are live, tell TestFlight builds of the app: {sys.argv[0]} {version} {build} --announce, then deploy the website.")
+    print(f"Once the iOS and tvOS builds are live, tell TestFlight builds of the app: {sys.argv[0]} {version} {build} --announce, then deploy the website.")
 
 
 if __name__ == "__main__":
