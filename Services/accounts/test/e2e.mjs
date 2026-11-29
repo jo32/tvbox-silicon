@@ -135,6 +135,7 @@ writeFileSync(".dev.vars", [
   `ASC_PRIVATE_KEY=${ascKey.privateKey.export({ format: "pem", type: "pkcs8" }).replace(/\n/g, "")}`,
   `EMAIL_API=http://127.0.0.1:${MAIL}`,
   `TF_DAILY=3`,
+  `TF_WEB_ORIGINS=https://yingxia.example`,
 ].join("\n") + "\n");
 
 const d1 = (database, args) => execFileSync(WRANGLER, ["d1", "execute", database, "--local", "--persist-to", STATE, ...args], { stdio: "pipe" });
@@ -511,6 +512,60 @@ try {
   d1("yingxia-accounts", ["--command", `UPDATE tf_invites SET removed = removed - 8 * 86400 WHERE tester = 'tester-old'`]);
   await hook("/tf old.tester@icloud.com", tfUser(903));
   check(/all taken/.test(lastTelegram()), "after 7 days they may ask again (today's places permitting)", lastTelegram());
+
+  // The website: hold a place for 10 minutes, email a code, confirm it.
+  d1("yingxia-accounts", ["--command", "UPDATE tf_slots SET used = 0"]);
+  const SITE = "https://yingxia.example";
+  const web = async (path, body = {}, origin = SITE) => {
+    const response = await fetch(`${BASE}/v1/tf/web/${path}`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body) });
+    return { status: response.status, json: await response.json().catch(() => null), headers: response.headers };
+  };
+  const webPreflight = await fetch(`${BASE}/v1/tf/web/hold`, { method: "OPTIONS", headers: { origin: SITE, "access-control-request-method": "POST" } });
+  check(webPreflight.status === 204 && webPreflight.headers.get("access-control-allow-origin") === SITE && /content-type/.test(webPreflight.headers.get("access-control-allow-headers")),
+    "the website may call the claim API from the browser");
+  check((await web("hold", {}, "https://evil.example")).status === 403, "other sites may not");
+  const held = await web("hold");
+  check(held.status === 200 && /^h_\w{24}$/.test(held.json.hold) && held.json.expires - Math.floor(Date.now() / 1000) > 590 &&
+    held.json.expires - Math.floor(Date.now() / 1000) <= 600 && held.json.left === 2 && held.headers.get("access-control-allow-origin") === SITE,
+    "Get an invitation holds a place for 10 minutes, and it counts as taken", held.json);
+  check((await tfSlots()).left === 2, "the website's count shows the held place as gone");
+  const hold = held.json.hold;
+  check((await web("email", { hold, email: "nope" })).json?.error === "invalid", "the page gets error codes: not an address");
+  check((await web("email", { hold, email: "x@outlook.com" })).json?.error === "domain", "only Apple and Gmail addresses");
+  check((await web("email", { hold, email: "First.Last@gmail.com" })).json?.error === "invited", "a mailbox the bot already invited is refused");
+  const sent = await web("email", { hold, email: "Web.Person@iCloud.com" });
+  const webCode = codeFor("web.person@icloud.com");
+  check(sent.status === 200 && sent.json.sent === "web.person@icloud.com" && webCode && /website/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
+    "an address gets a code by email that says to enter it on the website", [sent.json, mails.at(-1)?.text]);
+  check((await web("email", { hold, email: "web.person@icloud.com" })).json?.error === "wait", "a second code needs a minute");
+  const wrong = await web("confirm", { hold, code: webCode === "000000" ? "111111" : "000000" });
+  check(wrong.status === 400 && wrong.json.error === "wrong" && wrong.json.left === 4, "a wrong code says how many tries are left", wrong.json);
+  const beforeWeb = ascCalls.length;
+  const done = await web("confirm", { hold, code: webCode });
+  const webMade = ascCalls.slice(beforeWeb).find((item) => item.method === "POST" && item.path === "/v1/betaTesters");
+  check(done.status === 200 && done.json.invited === "web.person@icloud.com" && webMade?.body.data.relationships.betaGroups.data[0].id === "b4477339-1186-4f71-9fec-e887f160af07",
+    "the right code invites the address to Yingxia Beta", [done.json, webMade]);
+  check((await tfSlots()).left === 2 && (await web("confirm", { hold, code: webCode })).json?.error === "used", "the held place is now used, once");
+  check((await admin("GET", "/v1/admin/tf/invites?app=beta")).json.invites.some((item) => item.tester === ascTesters.get("web.person@icloud.com")),
+    "the daily cleanup sees website invitations too");
+  const webAgain = await web("hold");
+  check((await web("email", { hold: webAgain.json.hold, email: "Web.Person+tv@me.com" })).json?.error === "invited", "one invitation per mailbox, website or bot");
+  check((await web("release", { hold: webAgain.json.hold })).json?.released && (await tfSlots()).left === 2, "Cancel gives the place back");
+  check((await web("email", { hold: webAgain.json.hold, email: "late@icloud.com" })).json?.error === "expired", "a released hold is over");
+  const lapse = await web("hold");
+  check((await tfSlots()).left === 1, "another hold takes a place");
+  d1("yingxia-accounts", ["--command", `UPDATE tf_holds SET expires = strftime('%s','now') - 1 WHERE id = '${lapse.json.hold}'`]);
+  check((await tfSlots()).left === 2 && (await web("email", { hold: lapse.json.hold, email: "late@icloud.com" })).status === 410,
+    "after 10 minutes the place goes back by itself", await tfSlots());
+  d1("yingxia-accounts", ["--command", "UPDATE tf_slots SET total = 20"]);
+  const many = [await web("hold"), await web("hold"), await web("hold")];
+  check(many.every((item) => item.status === 200) && (await web("hold")).json?.error === "busy", "3 held places at a time per network");
+  for (const item of many) await web("release", { hold: item.json.hold });
+  for (let i = 0; i < 4; i++) { const extra = await web("hold"); await web("release", { hold: extra.json.hold }); }
+  check((await web("hold")).json?.error === "limit", "and 10 a day");
+  d1("yingxia-accounts", ["--command", "DELETE FROM tf_holds; UPDATE tf_slots SET used = total"]);
+  const full = await web("hold");
+  check(full.status === 409 && full.json.error === "full" && full.json.left === 0 && full.json.opens > Date.now() / 1000, "when today's places are gone it says when new ones open", full.json);
 
   // Signing out and deleting the account.
   const second = (await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;

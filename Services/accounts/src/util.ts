@@ -33,6 +33,8 @@ export interface Env {
   TF_DOMAINS: string;
   TF_AGAIN_DAYS: string;
   TF_PRO_CHANGE_DAYS?: string; // days before a Pro account may change its Yingxia Pro address (90)
+  TF_WEB_ORIGINS?: string; // the website origins that may hold places and ask for invitations (src/tfweb.ts)
+  TF_HOLD_MINUTES?: string; // how long a place held on the website lasts (10)
   TF_PRO_GRACE_DAYS?: string; // days after Pro ends before the address leaves Yingxia Pro (3)
   TF_BETA_APP: string;
   TF_BETA_GROUP: string;

@@ -1,6 +1,6 @@
 // TestFlight invitations through the bot. Yingxia's own TestFlight is full (10,000 testers), so two copies of the app
 // take new testers by email invitation:
-//   - /tf  → Yingxia Beta: TF_DAILY places open every day at TF_OPEN_HOUR (UTC+8). The bot announces them in the group
+//   - /tf  → Yingxia Beta (also on the website, src/tfweb.ts): TF_DAILY places open every day at TF_OPEN_HOUR (UTC+8). The bot announces them in the group
 //     and the website shows what's left (GET /v1/tf/slots). The daily cleanup on the M5 (build/tfprune/tfdaily.py)
 //     removes Beta testers who stopped using it and reports them here (POST /v1/admin/tf/removed); they may ask again
 //     TF_AGAIN_DAYS later.
@@ -21,11 +21,11 @@ type App = "beta" | "pro";
 const NAME: Record<App, [string, string]> = { beta: ["Yingxia Beta", "映匣 Beta"], pro: ["Yingxia Pro", "映匣 Pro"] };
 const COMMAND: Record<App, string> = { beta: "/tf", pro: "/pro" };
 
-const CODE_MINUTES = 30;
-const CODE_TRIES = 5;
-const CODE_GAP = 60; // seconds between two codes for one person
-const CODES_PER_DAY = 5; // per Telegram account, and per mailbox
-const EMAILS_PER_DAY = 1000; // everyone together: a cap on what the codes can cost
+export const CODE_MINUTES = 30;
+export const CODE_TRIES = 5;
+export const CODE_GAP = 60; // seconds between two codes for one person
+export const CODES_PER_DAY = 5; // per Telegram account, and per mailbox
+export const EMAILS_PER_DAY = 1000; // everyone together: a cap on what the codes can cost
 
 interface Invite {
   id: string;
@@ -50,7 +50,17 @@ const opens = (env: Env, day: number) => (day + 1) * DAY - shift(env);
 const hour = (env: Env) => `${String(number(env.TF_OPEN_HOUR, 20)).padStart(2, "0")}:00`;
 const changeDays = (env: Env) => number(env.TF_PRO_CHANGE_DAYS, 90);
 
+// Places held on the website (src/tfweb.ts) that ran out go back. Each one only once, even when two requests race.
+export async function releaseHolds(env: Env) {
+  const stale = await env.DB.prepare("SELECT id, day FROM tf_holds WHERE state = 'held' AND expires < ? LIMIT 100").bind(now()).all<{ id: string; day: number }>();
+  for (const hold of stale.results) {
+    const done = await env.DB.prepare("UPDATE tf_holds SET state = 'released' WHERE id = ? AND state = 'held'").bind(hold.id).run();
+    if (done.meta.changes) await giveBack(env, hold.day);
+  }
+}
+
 export async function slots(env: Env) {
+  await releaseHolds(env);
   const day = slotDay(env);
   const row = await env.DB.prepare("SELECT total, used FROM tf_slots WHERE day = ?").bind(day).first<{ total: number; used: number }>();
   const total = row?.total ?? number(env.TF_DAILY, 100);
@@ -62,12 +72,12 @@ export async function slots(env: Env) {
 export const slotsRoute = async (_request: Request, env: Env) =>
   json(await slots(env), 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=30" });
 
-async function takeSlot(env: Env, day: number) {
+export async function takeSlot(env: Env, day: number) {
   await env.DB.prepare("INSERT OR IGNORE INTO tf_slots (day, total, used) VALUES (?, ?, 0)").bind(day, number(env.TF_DAILY, 100)).run();
   const taken = await env.DB.prepare("UPDATE tf_slots SET used = used + 1 WHERE day = ? AND used < total").bind(day).run();
   return taken.meta.changes > 0;
 }
-const giveBack = (env: Env, day: number) => env.DB.prepare("UPDATE tf_slots SET used = MAX(used - 1, 0) WHERE day = ?").bind(day).run();
+export const giveBack = (env: Env, day: number) => env.DB.prepare("UPDATE tf_slots SET used = MAX(used - 1, 0) WHERE day = ?").bind(day).run();
 
 // Addresses. The canonical spelling stops one mailbox from asking twice: +tags dropped, Gmail's dots dropped, and
 // me.com and mac.com as icloud.com (one Apple account answers on all three).
@@ -87,7 +97,7 @@ export function mailbox(env: Env, input: string): { email: string; canonical: st
   return { email, canonical: `${local}@${domain}` };
 }
 
-const mask = (email: string) => {
+export const mask = (email: string) => {
   const [local, domain] = email.split("@");
   return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
 };
@@ -99,7 +109,7 @@ function wait(from: any, seconds: number) {
 }
 
 // Beta: the invitation that stops another for this mailbox or this Telegram account: one sent, or one removed lately.
-function blocking(env: Env, canonical: string, telegram: string) {
+export function blocking(env: Env, canonical: string, telegram: string) {
   const since = now() - number(env.TF_AGAIN_DAYS, 7) * DAY;
   return env.DB.prepare(
     `SELECT * FROM tf_invites WHERE app = 'beta' AND (canonical = ? OR telegram = ?)
@@ -182,7 +192,7 @@ async function usage(env: Env, from: any, user: User, app: App) {
 }
 
 // Cloudflare Email Sending; tests post the message to EMAIL_API instead.
-async function sendMail(env: Env, message: { to: string; from: string; subject: string; text: string }) {
+export async function sendMail(env: Env, message: { to: string; from: string; subject: string; text: string }) {
   if (env.EMAIL_API) {
     const response = await fetch(env.EMAIL_API, { method: "POST", body: JSON.stringify(message) });
     if (!response.ok) throw new Error(`mail ${response.status}`);
@@ -191,7 +201,7 @@ async function sendMail(env: Env, message: { to: string; from: string; subject: 
   await env.EMAIL!.send(message);
 }
 
-function sixDigits() {
+export function sixDigits() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
 }
 
@@ -355,7 +365,7 @@ async function asc(env: Env, path: string, method = "GET", body?: unknown) {
 
 // Adds `email` to the app's external group; Apple emails the invitation (for a group whose build isn't approved yet,
 // once it is). Answers the tester's ID.
-async function invite(env: Env, app: App, email: string): Promise<string> {
+export async function invite(env: Env, app: App, email: string): Promise<string> {
   if (!env.ASC_KEY_ID || !env.ASC_PRIVATE_KEY) throw new Error("no App Store Connect key");
   const group = app === "beta" ? env.TF_BETA_GROUP : env.TF_PRO_GROUP;
   const made = await asc(env, "/v1/betaTesters", "POST", {
