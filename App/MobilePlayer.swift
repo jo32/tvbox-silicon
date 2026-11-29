@@ -58,6 +58,7 @@ struct MobilePlayerView: View {
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
+    @State private var showsOptions = false
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -337,7 +338,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSkip || showsEpisodes || showsChannels
+        showsDanmakuList || showsDanmakuSettings || showsSkip || showsEpisodes || showsChannels || showsOptions
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
     }
 
@@ -946,10 +947,32 @@ struct MobilePlayerView: View {
     /// Whether the options have the smoothing and upscaling switches (iPhone and iPad on OS 26).
     private var pictureSwitches: Bool { VideoEnhancement.canUpscale || VideoEnhancement.canSmooth }
 
-    /// The picture, sound and subtitle settings in one menu: what AVKit's ⋯ menu held, and the stream's quality.
+    /// The picture, sound and subtitle settings in one panel: what AVKit's ⋯ menu held, and the stream's quality.
+    /// A popover, not a SwiftUI `Menu`: a menu dismisses on any tap by design, so ticking one toggle closed
+    /// the whole settings panel (#2913). The popover stays open while toggles change and dismisses on a tap
+    /// outside, as the reporter asked.
     private var optionsMenu: some View {
-        Menu {
-            Group {
+        Button {
+            freezeMenus()
+            showsOptions = true
+        } label: {
+            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
+                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo) ? .fill : .none)
+        }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Settings"))
+        .accessibilityIdentifier("player.options")
+        .popover(isPresented: $showsOptions) {
+            optionsPopover
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// The options themselves, in a scrollable popover.
+    private var optionsPopover: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             if !inline { Section { CatalogPlaybackItems(channel: channel, session: session) } }
             if menuFreeze?.qualities ?? (session.qualities.count > 1) { Menu(L10n.text("Quality")) { QualityPicker(session: session) } }
@@ -1026,17 +1049,13 @@ struct MobilePlayerView: View {
                 Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
                 if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
             }
+                }
             }
-            .onAppear { freezeMenus() }
-            .onDisappear { menuFreeze = nil }
-        } label: {
-            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
-                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo) ? .fill : .none)
+            .padding(12)
         }
-        .chromeButton()
-        .accessibilityLabel(L10n.text("Settings"))
-        .accessibilityIdentifier("player.options")
-        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+        .frame(minWidth: 280)
+        .onAppear { freezeMenus() }
+        .onDisappear { menuFreeze = nil }
     }
 
     private static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
