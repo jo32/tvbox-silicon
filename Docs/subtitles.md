@@ -40,6 +40,8 @@ For repackaged files the submenu also lists embedded text, ASS/SSA and bitmap re
 cached cues that feed the existing HLS renditions: there is no second player, download or decoder. Selecting a
 secondary track leaves AVPlayer's primary selection alone. Native MP4/HLS tracks that AVPlayer alone can read
 are not offered as secondary tracks; a separate subtitle file can still accompany their primary subtitles.
+A source's subtitle file that the repackager made a track of is listed only as that track, in both menus (not
+also under Subtitle Files), and is not downloaded a second time.
 
 `PlaybackSession` gives the primary `SubtitleCues` an independent secondary renderer. Both advance from the
 same periodic player clock, so pauses and seeks apply together, while each slot applies its own `SubtitleTiming`.
