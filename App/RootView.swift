@@ -493,10 +493,8 @@ private struct PlayerPresentation: ViewModifier {
             // objects, and every video stopped the app there ("No Observable object of type Store found").
             PlaybackView(channel: $0.channel).environment(store)
             #if os(iOS)
-            // A portrait full-screen video in this standalone cover still lets the main tab bar float back
-            // over the picture on iOS 17/18 (#3070). Hold it down exactly as the watch page does and hand it
-            // back when the player closes; iOS 26's floating bar manages its own hiding.
-                .background { HoldTabBarHidden() }
+            // The standalone cover sits outside the main tab controller on iOS 17/18 (#3070).
+                .background { HoldTabBarHidden(usesPresentingTabBar: true) }
             #endif
         }
         #endif
