@@ -492,6 +492,10 @@ private struct PlayerPresentation: ViewModifier {
             // Handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment
             // objects, and every video stopped the app there ("No Observable object of type Store found").
             PlaybackView(channel: $0.channel).environment(store)
+            #if os(iOS)
+            // The standalone cover sits outside the main tab controller on iOS 17/18 (#3070).
+                .background { HoldTabBarHidden(usesPresentingTabBar: true) }
+            #endif
         }
         #endif
     }

@@ -4460,11 +4460,24 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 /// page's safe area above where the bar sits. The flag is what the turn cannot undo; the bar is handed back when
 /// the page goes.
 struct HoldTabBarHidden: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
+    var usesPresentingTabBar = false
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller(usesPresentingTabBar: usesPresentingTabBar)
+    }
     func updateUIViewController(_ controller: Controller, context: Context) {}
     static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
 
     final class Controller: UIViewController {
+        private let usesPresentingTabBar: Bool
+
+        init(usesPresentingTabBar: Bool) {
+            self.usesPresentingTabBar = usesPresentingTabBar
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
         /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
         /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
@@ -4489,9 +4502,20 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
             // hiding must not be fought with the flag.
             if #available(iOS 26, *) { return }
-            guard let tab = tabBarController?.tabBar, !tab.isHidden else { return }
+            guard let tab = (tabBarController ?? presentingTabBarController)?.tabBar, !tab.isHidden else { return }
             bar = tab
             tab.isHidden = true
+        }
+
+        private var presentingTabBarController: UITabBarController? {
+            guard usesPresentingTabBar, let presenter = presentingViewController else { return nil }
+            // SwiftUI presents the root cover from a hosting controller with the main tabs below it.
+            return presenter.tabBarController ?? findTabBarController(in: presenter)
+        }
+
+        private func findTabBarController(in controller: UIViewController) -> UITabBarController? {
+            if let tabs = controller as? UITabBarController { return tabs }
+            return controller.children.lazy.compactMap { self.findTabBarController(in: $0) }.first
         }
 
         /// Other pages get their bar back.
