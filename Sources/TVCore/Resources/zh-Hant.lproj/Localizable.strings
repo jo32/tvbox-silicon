@@ -2746,3 +2746,10 @@
 "Done. Apple will email a TestFlight invitation to Yingxia Pro to %@. Open it on your iPhone or iPad, and install TestFlight if asked." = "完成。Apple 會把映匣 Pro 的 TestFlight 邀請寄到 %@。請在 iPhone 或 iPad 上開啟，依提示安裝 TestFlight。";
 "Join Yingxia Pro on TestFlight" = "加入映匣 Pro 的 TestFlight";
 "The Pro edition, invited by email" = "Pro 版，透過電子郵件邀請";
+"Incognito" = "無痕模式";
+"Incognito: On" = "無痕模式：開";
+"Incognito: Off" = "無痕模式：關";
+"Incognito Is On" = "無痕模式已開啟";
+"Turn Off Incognito" = "關閉無痕模式";
+"Nothing you watch, read or search is saved to history." = "觀看、閱讀和搜尋都不會記入歷史。";
+"Incognito: not saved to history" = "無痕模式：不記入歷史";

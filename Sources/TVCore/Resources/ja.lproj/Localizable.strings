@@ -2746,3 +2746,10 @@
 "Done. Apple will email a TestFlight invitation to Yingxia Pro to %@. Open it on your iPhone or iPad, and install TestFlight if asked." = "完了しました。Apple から映匣 Pro の TestFlight 招待が %@ に届きます。iPhone または iPad で開き、必要なら TestFlight をインストールしてください。";
 "Join Yingxia Pro on TestFlight" = "TestFlight で映匣 Pro に参加";
 "The Pro edition, invited by email" = "Pro 版をメールで招待";
+"Incognito" = "シークレットモード";
+"Incognito: On" = "シークレットモード：オン";
+"Incognito: Off" = "シークレットモード：オフ";
+"Incognito Is On" = "シークレットモードがオンです";
+"Turn Off Incognito" = "シークレットモードをオフにする";
+"Nothing you watch, read or search is saved to history." = "視聴・読書・検索は履歴に残りません。";
+"Incognito: not saved to history" = "シークレットモード：履歴に残りません";

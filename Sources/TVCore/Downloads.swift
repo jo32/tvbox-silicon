@@ -176,6 +176,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
+    /// While it is on, watching a download leaves its resume position as it was (#3021).
+    @ObservationIgnored public var incognito = Incognito.shared
 
     public let root: URL
     @ObservationIgnored private let defaults: UserDefaults
@@ -274,7 +276,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     public func recordPlayback(id: String, profile: String, position: Double, duration: Double, now: Date = Date()) {
-        guard position.isFinite, position >= 1, duration.isFinite, duration >= 0,
+        guard incognito.remembers, position.isFinite, position >= 1, duration.isFinite, duration >= 0,
               let index = indexByID[id], items.indices.contains(index), items[index].status == .completed else { return }
         let position = duration > 0 ? min(position, duration) : position
         var checkpoints = items[index].watchProgress ?? [:]
