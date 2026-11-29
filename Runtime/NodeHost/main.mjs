@@ -152,7 +152,35 @@ function playable(text) {
 const heapLimit = Number(process.env.YINGXIA_NODE_HEAP_MB) || Math.round(Math.min(768, Math.max(256, os.totalmem() / 2 ** 20 / 8)));
 const bundles = new Map(); // bundle file -> Promise<{worker, port, ports, started, ended, exited, failure}>
 let starting = Promise.resolve();
-async function start({ bundle, api, profile }) {
+// Every isolate, each worker's too, reserves 256 MB of address space for V8's JS dispatch table when it starts, and
+// V8 aborts the whole process when it can't (FatalProcessOutOfMemory in ExternalEntityTable::Initialize). iOS and tvOS
+// give an app far less address space than a Mac, and workers ran until the app quit, so a subscription update that
+// loaded several bundles' configs at once, or browsing many bundles, took the app down on the third or fourth worker
+// (#2956). On devices under 5 GB (every Apple TV, 2-4 GB iPhones and iPads) only 2 workers run at a time: a new one
+// first ends the one used least recently that has nothing under way. When both are busy it waits for one, and after
+// 20 seconds starts anyway. Bigger devices have no limit, because with more bundles than the limit every repeat Global
+// Search restarts them all (9 s instead of 0.7 s for 8 bundles). They can still hit the crash with many bundles
+// (crash group 4c019c9e05a2 has 8-12 GB iPhones ending at 4+ workers, an iPad at 8+); the extended-virtual-addressing
+// entitlement could give them the address space for that. YINGXIA_NODE_WORKERS sets a limit on any device.
+const underFiveGB = os.totalmem() < 5 * 2 ** 30;
+const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || (underFiveGB ? 2 : Infinity));
+const running = new Set(); // instances whose worker is up and not being ended
+async function makeRoom() {
+    const giveUp = Date.now() + 20_000;
+    while (running.size >= workerLimit) {
+        const idle = [...running].filter(instance => !instance.calls && !instance.busy).sort((a, b) => a.usedAt - b.usedAt)[0];
+        if (idle) {
+            running.delete(idle);
+            if (bundles.get(idle.bundle) === idle.slot.pending) bundles.delete(idle.bundle);
+            log('CATPAW_IDLE_END', idle.bundle);
+            await idle.worker.terminate();
+            continue;
+        }
+        if (Date.now() > giveUp) { log('CATPAW_WORKERS', `all ${running.size} busy; starting one more`); return; }
+        await new Promise(resolve => setTimeout(resolve, 250));
+    }
+}
+async function start({ bundle, api, profile }, slot) {
     fs.mkdirSync(profile, { recursive: true });
     // The bundle's settings sit beside it (index.js -> index.config.js); without them it starts with none.
     let configFile;
@@ -164,15 +192,31 @@ async function start({ bundle, api, profile }) {
             fs.writeFileSync(configFile, text);
         }
     } catch (error) { log('CATPAW_CONFIG', error.message); }
+    await makeRoom();
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {
         workerData: { bundle, configFile, messagesPort: messages.address()?.port || 0, proxy },
         // Where the bundle keeps its settings database. Each worker has its own copy of the environment.
         env: { ...process.env, NODE_PATH: profile },
         resourceLimits: { maxOldGenerationSizeMb: heapLimit },
     });
-    const instance = { worker, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now() };
+    // `calls`: the app's calls under way; `busy`: requests the bundle's server is answering, such as a video playing
+    // through its proxy (worker.mjs).
+    const instance = {
+        worker, bundle, slot, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
+        calls: 0, busy: false, usedAt: Date.now(),
+    };
+    worker.on('message', reply => {
+        if (!('busy' in reply)) return;
+        instance.busy = reply.busy;
+        instance.usedAt = Date.now();
+    });
     worker.on('error', error => { instance.failure = error; log('CATPAW_WORKER', bundle, error?.code || '', error?.stack || String(error)); });
-    instance.ended = new Promise(resolve => worker.once('exit', code => { instance.exited = true; log('CATPAW_WORKER_EXIT', bundle, code); resolve(); }));
+    instance.ended = new Promise(resolve => worker.once('exit', code => {
+        instance.exited = true;
+        running.delete(instance);
+        log('CATPAW_WORKER_EXIT', bundle, code);
+        resolve();
+    }));
     try {
         instance.port = await alive(instance, new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('The CatPawOpen server did not start')), 25_000);
@@ -189,6 +233,7 @@ async function start({ bundle, api, profile }) {
         throw error;
     }
     instance.ports.push(instance.port);
+    if (!instance.exited) running.add(instance);
     return instance;
 }
 // A call to a bundle, or the bundle's worker ending first: then the call fails at once instead of waiting. A worker that
@@ -372,6 +417,7 @@ async function restartBehind(address, olderThan) {
         if (!instance?.ports.includes(port)) continue;
         if (instance.exited || Date.now() - instance.startedAt < olderThan) return false;
         if (bundles.get(bundle) === pending) bundles.delete(bundle);
+        running.delete(instance);
         log('CATPAW_RESTART', bundle);
         await instance.worker.terminate();
         return true;
@@ -389,17 +435,31 @@ const control = http.createServer(async (req, res) => {
         if (input.relocate) { reply({ result: await relocate(String(input.relocate)) }); return; }
         if (input.restartBehind) { reply({ result: await restartBehind(String(input.restartBehind), Number(input.olderThan) || 0) }); return; }
         useProxy(input.proxy);
-        let instance = bundles.get(input.bundle);
-        if (!instance) {
-            // Starts take turns, so a phone short of memory never loads two bundles at once.
-            const pending = instance = starting = starting.catch(() => { }).then(() => start(input));
-            bundles.set(input.bundle, pending);
-            const forget = () => { if (bundles.get(input.bundle) === pending) bundles.delete(input.bundle); };
-            pending.then(started => started.ended.then(forget), forget);
+        let instance;
+        for (let tries = 0; ; tries++) {
+            let pending = bundles.get(input.bundle);
+            if (!pending) {
+                // Starts take turns, so a phone short of memory never loads two bundles at once.
+                const slot = {};
+                pending = slot.pending = starting = starting.catch(() => { }).then(() => start(input, slot));
+                bundles.set(input.bundle, pending);
+                const forget = () => { if (bundles.get(input.bundle) === pending) bundles.delete(input.bundle); };
+                pending.then(started => started.ended.then(forget), forget);
+            }
+            instance = await pending;
+            // Ended meanwhile to make room for another bundle: this call starts it again.
+            if (running.has(instance) || tries >= 2) break;
+            if (bundles.get(input.bundle) === pending) bundles.delete(input.bundle);
         }
-        instance = await instance;
-        await shareAccounts(instance, input.cloudAccounts, input.profile).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
-        reply(await call(instance, input.params || {}));
+        instance.calls++;
+        instance.usedAt = Date.now();
+        try {
+            await shareAccounts(instance, input.cloudAccounts, input.profile).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
+            reply(await call(instance, input.params || {}));
+        } finally {
+            instance.calls--;
+            instance.usedAt = Date.now();
+        }
     } catch (error) {
         log(error?.stack || String(error));
         reply({ error: String(error), errorCode: 'script_error' });

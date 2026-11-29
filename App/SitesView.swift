@@ -541,8 +541,16 @@ private struct ReorderAutoscroll: UIViewRepresentable {
 private struct SearchVideosRow: View {
     let query: String
     @Environment(Store.self) private var store
+    @Environment(\.dismissSearch) private var dismissSearch
     var body: some View {
-        Button { store.searchVideos(query) } label: {
+        Button {
+            // The words go to Search, so the Sources page leaves its search, as after Cancel. Left in search mode it
+            // had no back button and no swipe back: coming back to Sources from Search, there was no way out but
+            // Cancel (#2792).
+            let words = query
+            dismissSearch()
+            store.searchVideos(words)
+        } label: {
             HStack(spacing: 14) {
                 IconTile(symbol: "magnifyingglass", tint: Brand.accent, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
