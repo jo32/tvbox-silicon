@@ -3381,6 +3381,7 @@ struct VideoDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: { dismiss() }) }
         .toolbar(.hidden, for: .tabBar)
+        .background { HoldTabBarHidden() }
         .onAppear {
             store.watchPageScopes.formUnion(watchScopes)
             PlayerOrientation.holdPortrait(true)
@@ -4303,6 +4304,55 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
         /// Only the edge's swipe comes first; the one from anywhere must not hold up the page's own scrolling.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             enabled && (gestureRecognizer === recognizer || gestureRecognizer === edgeSwipe) && other is UIPanGestureRecognizer
+        }
+    }
+}
+
+/// Holds down the tab bar a page has hidden, at the bar's own controller. The watch page hides the bar with a
+/// toolbar modifier, but iOS 17 and 18 let a pushed page's hide go when the scene turns: turning the phone
+/// sideways for Full Screen (the page's own `PlayerOrientation` request) brought the main tab bar back over the
+/// picture, and it stayed after turning upright again (#2941). The toolbar modifier stays: it is what lifts the
+/// page's safe area above where the bar sits. The flag is what the turn cannot undo; the bar is handed back when
+/// the page goes.
+struct HoldTabBarHidden: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
+
+    final class Controller: UIViewController {
+        /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
+        /// is never handed back from here, so the next page's own hide stands.
+        private weak var bar: UITabBar?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            hold()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            // A turn shows the bar again before SwiftUI notices; every layout holds it down.
+            hold()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            handBack()
+        }
+
+        private func hold() {
+            // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
+            // hiding must not be fought with the flag.
+            if #available(iOS 26, *) { return }
+            guard let tab = tabBarController?.tabBar, !tab.isHidden else { return }
+            bar = tab
+            tab.isHidden = true
+        }
+
+        /// Other pages get their bar back.
+        func handBack() {
+            if let bar, bar.isHidden { bar.isHidden = false }
+            bar = nil
         }
     }
 }
