@@ -223,6 +223,26 @@ import TVCore
             return config.sites.contains { $0.sourceKey == context.sourceKey && $0.origin(or: config.origin) == context.origin }
         }
     }
+    /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
+    /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
+    /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
+    /// source to check and pass through.
+    var visibleFavorites: [FavoriteItem] {
+        favorites.items.filter { item in
+            switch item {
+            case .video(let video): catalogClient(for: video) != nil
+            case .episode(let episode): catalogClient(for: episode.video) != nil
+            default: true
+            }
+        }
+    }
+    /// `visibleFavorites`, of one kind.
+    func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
+    var visibleKinds: [FavoriteKind] {
+        let present = Set(visibleFavorites.map(\.kind))
+        return FavoriteKind.allCases.filter(present.contains)
+    }
     /// The live playlists among `sources` by the subscription that lists them (#815).
     func livePlaylistGroups(_ sources: [LiveSource]) -> [LivePlaylistGroup] {
         LivePlaylistGroup.make(sources, subscriptions: subscriptions.filter(\.enabled).compactMap { entry in documents[entry.address].map { (entry, $0) } })
