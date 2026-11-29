@@ -506,6 +506,58 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(Date().timeIntervalSince(start) < 3.5)
 }
 
+/// #2505: a QQ Music album's song lists only its QQ id. Its own channels timing out used the whole budget, so the
+/// same recording on NetEase was never looked for and every song of the album was skipped in turn.
+@Test func anAlbumSongWhoseChannelsTimeOutPlaysFromAnotherCatalog() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let slow = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(1))
+        throw MusicProviderError.timeout
+    }
+    // A fallback for QQ that never answers: before, it ran next and spent what was left of the budget.
+    let stuck = FakeProvider(id: .hyw, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(30))
+        return stream("/flac/16/44100/257")
+    }
+    let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { id in
+        #expect(id == "5257")
+        return stream("/flac/16/44100/257.2")
+    }
+    let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")] }
+    let resolver = MusicResolver(routes: .test, providers: [slow, stuck, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), budget: 3)
+    let start = Date()
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257" && selection.track.ids[.qq] == "qqmid")
+    // NetEase's first choice before QQ's fallback, as for a song found in both catalogs.
+    #expect(selection.attempts.map(\.candidate.provider) == [.vkeys, .gdstudio])
+    #expect(Date().timeIntervalSince(start) < 2.5)
+}
+
+/// The lookup beside the channels never holds up a song its own channel plays.
+@Test func aSongItsOwnChannelPlaysDoesNotWaitForTheLookup() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let slow = FakeCatalog(platform: .netease) { _ in
+        try await Task.sleep(for: .seconds(10))
+        return []
+    }
+    let resolver = MusicResolver(routes: .test, providers: [vkeys], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [slow]))
+    let start = Date()
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .vkeys && selection.track.ids.count == 1)
+    // Waiting for the lookup would take its whole 6 s timeout.
+    #expect(Date().timeIntervalSince(start) < 4)
+}
+
+/// Only FLAC streams play with exact timing (#2346, #2605): AVFoundation seeks them by their share of the bytes otherwise,
+/// and after a seek the song's end never comes. The others keep their quick start.
+@Test func onlyFlacStreamsAskForExactTiming() {
+    #expect(MusicCodec.flac.needsPreciseTiming)
+    for codec in [MusicCodec.alac, .wav, .aac, .mp3, .vorbis, .opus, .unknown] { #expect(!codec.needsPreciseTiming) }
+}
+
 @Test func cancellingASelectionBlamesNoChannel() async throws {
     let health = MusicHealth(file: nil)
     let track = qqTrack("青花瓷", ["周杰伦"], duration: 239.35, id: "002qU5aY3Qu24y")

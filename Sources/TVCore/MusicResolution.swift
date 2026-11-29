@@ -338,18 +338,27 @@ public struct MusicResolver: Sendable {
                        cache: MusicStreamCache = MusicStreamCache()) async throws -> MusicPlaybackSelection {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
-        var ready: [MusicCandidate] = [], cooling: [MusicCandidate] = []
-        for candidate in candidates(for: track) where !excluding.contains(candidate.id) {
-            let key = MusicHealth.key(candidate.provider.rawValue, candidate.platform, .resolve)
-            if await health.failing(key) { cooling.append(candidate) } else { ready.append(candidate) }
-        }
-        guard !(ready.isEmpty && cooling.isEmpty) else {
+        var (queue, cooling) = await pending(for: track, asked: excluding)
+        guard !queue.isEmpty else {
             if !channelsListed { throw MusicProviderError.noChannels }
             throw providers.isEmpty ? MusicProviderError.authRequired : MusicProviderError.noResource
         }
-        // A cooling channel is only asked when nothing else is left: one probe, after the others.
-        var queue = ready + cooling
         var attempts: [MusicAttempt] = [], found: [Found] = [], order = 0
+        // A song from an album or a playlist lists one catalog, so only that catalog's channels can play it. The same
+        // recording in the other catalogs is looked for from the start, alongside them: looked for once they had all
+        // failed, there was no time left when they failed by timing out, and every song of a QQ Music or NetEase album
+        // was skipped in turn (#2505). Used only when the song's own channels find nothing.
+        var current = track
+        let looked = MusicLookupDone()
+        let wider: Task<MusicTrack?, Never>? = companions.map { finder in
+            let timeout = min(6, budget - 1.5)
+            return Task {
+                defer { looked.mark() }
+                return await finder.find(track, timeout: timeout)
+            }
+        }
+        defer { wider?.cancel() }
+        var widened = wider == nil
 
         while !queue.isEmpty {
             let remaining = deadline.timeIntervalSinceNow
@@ -360,9 +369,10 @@ public struct MusicResolver: Sendable {
             let together = queue.prefix(parallel).prefix { routes.isPrimary($0) && !cooling.contains($0) }
             let wave = together.isEmpty ? [queue[0]] : Array(together)
             queue.removeFirst(wave.count)
+            let asking = current
             let winner: Found? = await withTaskGroup(of: (MusicCandidate, Result<(ResolvedMusicStream, MusicProbeResult), MusicProviderError>, Double).self) { group in
                 for candidate in wave {
-                    group.addTask { await self.attempt(candidate, track: track, quality: quality, timeout: remaining, cache: cache) }
+                    group.addTask { await self.attempt(candidate, track: asking, quality: quality, timeout: remaining, cache: cache) }
                 }
                 for await (candidate, result, seconds) in group {
                     switch result {
@@ -380,27 +390,23 @@ public struct MusicResolver: Sendable {
                 return nil
             }
             if let winner {
-                return selection(track, winner, degraded: false, attempts: attempts, untried: queue)
+                return selection(current, winner, degraded: false, attempts: attempts, untried: queue)
+            }
+            // Nothing wanted yet: once the lookup is back, or when nothing else is left to ask, the other catalogs'
+            // channels join, their first choices before this catalog's fallbacks, as for a song found in every catalog.
+            // The lookup stays inside the budget, so a failing song never outruns iOS's background grace (#2531).
+            if !widened, !Task.isCancelled, let wider, queue.isEmpty || looked.isDone {
+                widened = true
+                if let more = await wider.value, more.ids.count > current.ids.count {
+                    current = more
+                    (queue, cooling) = await pending(for: more, asked: Set(attempts.map(\.candidate.id)).union(excluding))
+                }
             }
         }
         for candidate in queue {
             attempts.append(MusicAttempt(candidate: candidate, outcome: .skipped(found.isEmpty ? .timeout : .cancelled), seconds: 0))
         }
         let usable = Self.usable(found, for: preference)
-        var widerFailure: MusicProviderError?
-        // Every channel failed: the same recording in another catalog may have one that works.
-        // Stay inside the selection budget so a failing song never outruns iOS's background grace (#2531).
-        if usable.isEmpty, let companions, deadline.timeIntervalSinceNow > 2,
-           let wider = await companions.find(track, timeout: min(6, deadline.timeIntervalSinceNow - 1.5)),
-           wider.ids.count > track.ids.count {
-            var rest = self; rest.budget = deadline.timeIntervalSinceNow
-            let tried = Set(attempts.map(\.candidate.id)).union(excluding)
-            do {
-                var selection = try await rest.select(wider, preference: preference, excluding: tried, cache: cache)
-                selection.attempts = attempts.filter { attempt in if case .skipped = attempt.outcome { false } else { true } } + selection.attempts
-                return selection
-            } catch { widerFailure = MusicProviderError(error) }
-        }
         guard let best = usable.min(by: { Self.better($0, than: $1, preference: preference) }) else {
             if !found.isEmpty { throw MusicProviderError.notLossless }
             let failures = attempts.compactMap { attempt -> MusicProviderError? in
@@ -409,11 +415,23 @@ public struct MusicResolver: Sendable {
             }
             // A channel that only ran out of requests answers again soon: say so, so the player waits rather than
             // skipping, here or in the other catalog's channels (#1309).
-            if let limited = Self.soonestLimit(failures + [widerFailure].compactMap { $0 }) { throw limited }
+            if let limited = Self.soonestLimit(failures) { throw limited }
             if !channelsListed { throw MusicProviderError.noChannels }
             throw Self.summary(failures, budgetSpent: !queue.isEmpty)
         }
-        return selection(track, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: queue)
+        return selection(current, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: queue)
+    }
+
+    /// The channels to ask for `track`, in the routes' order, leaving out those in `asked`: those whose channel is
+    /// cooling down after failures come last, and `cooling` lists them.
+    private func pending(for track: MusicTrack, asked: Set<String>) async -> (queue: [MusicCandidate], cooling: [MusicCandidate]) {
+        var ready: [MusicCandidate] = [], cooling: [MusicCandidate] = []
+        for candidate in candidates(for: track) where !asked.contains(candidate.id) {
+            let key = MusicHealth.key(candidate.provider.rawValue, candidate.platform, .resolve)
+            if await health.failing(key) { cooling.append(candidate) } else { ready.append(candidate) }
+        }
+        // A cooling channel is only asked when nothing else is left: one probe, after the others.
+        return (ready + cooling, cooling)
     }
 
     /// What can play: only lossless for lossless-only; for a lossy preference, lossy streams, with
@@ -551,6 +569,14 @@ public struct MusicResolver: Sendable {
         }
         return probe
     }
+}
+
+/// Whether a lookup running beside the channels has finished, read without waiting for it.
+final class MusicLookupDone: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func mark() { lock.withLock { done = true } }
+    var isDone: Bool { lock.withLock { done } }
 }
 
 /// Looks a track up in the catalogs that did not list it, by title and first artist, and joins
