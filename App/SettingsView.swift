@@ -2420,8 +2420,11 @@ private struct RemoveSubscriptionsView: View {
             }
         }.settingsRows() }
         .settingsForm(L10n.text("Remove Subscriptions"))
-        .confirmationDialog(L10n.text("Remove %lld Subscriptions", count), isPresented: $confirmsRemoval) {
+        // An alert rather than a dialog (#2954): on iOS 26 a dialog on the page pointed at the top of the page, far
+        // from the Remove button at the bottom, as the subscription page found (#2753).
+        .alert(L10n.text("Remove %lld Subscriptions", count), isPresented: $confirmsRemoval) {
             Button(L10n.text("Remove"), role: .destructive) { SubscriptionExtra.remove(selection, from: store); dismiss() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
         }
     }
 
