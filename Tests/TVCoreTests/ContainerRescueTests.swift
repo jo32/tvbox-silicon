@@ -290,6 +290,20 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
             Issue.record("a refused link is left to the player's own handling"); return
         }
     }
+
+    /// An MP4 behind a sound file's name (#2210) is found by its bytes; a real MP3 and a refused link are left alone.
+    @Test func aVideoBehindASoundNameIsFoundByItsBytes() async throws {
+        var mp4 = Data([0, 0, 0, 0x20] + Array("ftypisom".utf8)); mp4.append(file(5000))
+        FlakyServer.add("episode.mp3", mp4, type: "audio/mpeg")
+        var mp3 = Data("ID3".utf8); mp3.append(file(5000))
+        FlakyServer.add("song.mp3", mp3, type: "audio/mpeg")
+        let video = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("episode.mp3", budget: 5), headers: [:], session: FlakyServer.session)
+        #expect(video == "video/mp4")
+        let song = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("song.mp3", budget: 5), headers: [:], session: FlakyServer.session)
+        #expect(song == nil)
+        let refused = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("episode.mp3", budget: 0), headers: [:], session: FlakyServer.session)
+        #expect(refused == nil)
+    }
 }
 
 private final class Counter: @unchecked Sendable {
