@@ -58,7 +58,6 @@ struct MobilePlayerView: View {
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
-    @State private var showsOptions = false
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -338,7 +337,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSkip || showsEpisodes || showsChannels || showsOptions
+        showsDanmakuList || showsDanmakuSettings || showsSkip || showsEpisodes || showsChannels
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
     }
 
@@ -947,32 +946,11 @@ struct MobilePlayerView: View {
     /// Whether the options have the smoothing and upscaling switches (iPhone and iPad on OS 26).
     private var pictureSwitches: Bool { VideoEnhancement.canUpscale || VideoEnhancement.canSmooth }
 
-    /// The picture, sound and subtitle settings in one panel: what AVKit's ⋯ menu held, and the stream's quality.
-    /// A popover, not a SwiftUI `Menu`: a menu dismisses on any tap by design, so ticking one toggle closed
-    /// the whole settings panel (#2913). The popover stays open while toggles change and dismisses on a tap
-    /// outside, as the reporter asked.
+    /// The picture, sound and subtitle settings in one menu: what AVKit's ⋯ menu held, and the stream's quality.
+    /// Its switches leave the menu open, so several can be changed in one go (#2913); a tap outside closes it.
     private var optionsMenu: some View {
-        Button {
-            freezeMenus()
-            showsOptions = true
-        } label: {
-            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
-                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo) ? .fill : .none)
-        }
-        .chromeButton()
-        .accessibilityLabel(L10n.text("Settings"))
-        .accessibilityIdentifier("player.options")
-        .popover(isPresented: $showsOptions) {
-            optionsPopover
-                .presentationCompactAdaptation(.popover)
-        }
-    }
-
-    /// The options themselves, in a scrollable popover.
-    private var optionsPopover: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Group {
+        Menu {
+            Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             if !inline { Section { CatalogPlaybackItems(channel: channel, session: session) } }
             if menuFreeze?.qualities ?? (session.qualities.count > 1) { Menu(L10n.text("Quality")) { QualityPicker(session: session) } }
@@ -981,6 +959,7 @@ struct MobilePlayerView: View {
                     if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
                     if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
                 }
+                .menuActionDismissBehavior(.disabled)
             }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
@@ -1032,6 +1011,7 @@ struct MobilePlayerView: View {
             if menuFreeze?.skips ?? (session.canSkip && !session.isLive) {
                 SkipTimesMenuButton(session: session) { showsSkip = true }
                 Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 }))
+                    .menuActionDismissBehavior(.disabled)
             }
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Picker(selection: $videoFill) {
@@ -1043,19 +1023,26 @@ struct MobilePlayerView: View {
             Button { frames.save(session.player, title: channel.name) } label: { Label(L10n.text("Save Frame"), systemImage: "camera") }
                 .disabled(!session.showsPicture || frames.busy || playingOn != nil)
                 .accessibilityIdentifier("player.saveFrame")
-            Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-            if !inline {
-                Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-                Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
-                if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
-            }
+            Group {
+                Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+                if !inline {
+                    Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+                    Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
+                    if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
                 }
             }
-            .padding(12)
+            .menuActionDismissBehavior(.disabled)
+            }
+            .onAppear { freezeMenus() }
+            .onDisappear { menuFreeze = nil }
+        } label: {
+            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
+                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo) ? .fill : .none)
         }
-        .frame(minWidth: 280)
-        .onAppear { freezeMenus() }
-        .onDisappear { menuFreeze = nil }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Settings"))
+        .accessibilityIdentifier("player.options")
+        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
     }
 
     private static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
