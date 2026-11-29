@@ -228,8 +228,8 @@ async function ask(env: Env, from: any, user: User, app: App, input: string): Pr
       `这不是邮箱地址。请发送 ${command} 加上你的邮箱，例如 ${command} name@icloud.com。`);
   }
   if (box === "domain") {
-    return say(from, "For now only Apple account addresses (icloud.com, me.com, mac.com), Gmail, yahoo.com, qq.com and 163.com are supported.",
-      "目前只支持 Apple 账号邮箱（icloud.com、me.com、mac.com）、Gmail、yahoo.com、qq.com 和 163.com 邮箱。");
+    return say(from, "For now only Apple account addresses (icloud.com, me.com, mac.com), Gmail, yahoo.com, qq.com, foxmail.com and 163.com are supported.",
+      "目前只支持 Apple 账号邮箱（icloud.com、me.com、mac.com）、Gmail、yahoo.com、qq.com、foxmail.com 和 163.com 邮箱。");
   }
   const telegram = String(from.id);
   if (app === "pro") {
