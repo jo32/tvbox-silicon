@@ -156,11 +156,29 @@ struct SettingsPage<Content: View>: View {
     var symbol = "gearshape"
     var subtitle: String? = nil
     @ViewBuilder var content: Content
+    /// A search result can point at a row on this pushed page; scroll to it and mark it once it lands
+    /// (#3098). The jump request is injected on this route by the search result that opened it.
+    @Environment(\.settingsJumpRequest) private var jumpRequest
+    @State private var highlight: String?
     var body: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content }
         #else
-        Form { Group { content }.settingsRows() }.settingsForm(title)
+        ScrollViewReader { proxy in
+            Form { Group { content }.settingsRows() }.settingsForm(title)
+                .environment(\.settingsHighlight, highlight)
+                .onChange(of: jumpRequest, initial: true) { _, request in
+                    guard let request else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(120))
+                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(request.anchor, anchor: .center) }
+                        try? await Task.sleep(for: .milliseconds(160))
+                        withAnimation(.easeIn(duration: 0.2)) { highlight = request.anchor }
+                        try? await Task.sleep(for: .milliseconds(750))
+                        withAnimation(.easeOut(duration: 0.55)) { highlight = nil }
+                    }
+                }
+        }
         #endif
     }
 }
@@ -1486,6 +1504,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case autoInstallUpdates
     case releaseNotes
     case licenses
+    /// A row that lives on the Playback subpage on iPhone/iPad (#3098). The key is its stable identity.
+    case playbackRow(String)
 
     /// The id of its row on the page, which a search result scrolls to. Each setting is drawn once, on the page;
     /// results only point at it. Rows that already had an id for `-qaScrollTo` keep it.
@@ -1502,8 +1522,28 @@ private enum SettingsSearchTarget: Hashable, Sendable {
         // One row of two tiles on iPhone and iPad.
         case .telegram: return Self.feedback.anchor
         #endif
+        case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
         }
+    }
+}
+
+/// The subpage a search result must open before its row can be scrolled to (#3098).
+private enum SettingsSubpage {
+    case playback
+
+    @ViewBuilder var page: some View {
+        switch self {
+        case .playback: PlaybackSettingsView()
+        }
+    }
+}
+
+private extension SettingsSearchTarget {
+    /// Non-nil when the result's row is on a pushed page rather than the main Settings form.
+    var subpage: SettingsSubpage? {
+        if case .playbackRow = self { return .playback }
+        return nil
     }
 }
 
@@ -1674,7 +1714,13 @@ private extension FormSettingsView {
     func jump(to target: SettingsSearchTarget) {
         searching = false
         searchQuery = ""
-        jumpRequest = SettingsJumpRequest(anchor: target.anchor)
+        let request = SettingsJumpRequest(anchor: target.anchor)
+        jumpRequest = request
+        // A row on a pushed page isn't in this form's scroll view. Open that page and carry the request
+        // explicitly: a pushed route is built outside this form's environment tree (#3098).
+        if let subpage = target.subpage {
+            openRoute?(Route { AnyView(subpage.page.environment(\.settingsJumpRequest, request)) })
+        }
     }
 
     var searchItems: [SettingsSearchItem<SettingsSearchTarget>] {
@@ -1795,6 +1841,53 @@ private extension FormSettingsView {
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
             keywords: ["playback", "player", "pip", "danmaku", "subtitle", "skip", "intro", "outro", "speed", "播放", "弹幕", "字幕", "画中画", "倍速", "跳过", "片头", "片尾"])
+        // Rows of the Playback subpage: on iPhone/iPad these are not on this form, so index them too (#3098).
+        add(.playbackRow("skipIntros"), title: L10n.text("Automatically skip intro and outro"), section: secPlayback,
+            keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
+        add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
+            keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
+            keywords: ["hold", "speed", "长按", "倍速"])
+        add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
+            keywords: ["skip", "interval", "sec", "跳过", "秒"])
+        add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap to Skip"), section: secPlayback,
+            keywords: ["double", "tap", "skip", "双击", "跳过"])
+        add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
+            keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
+            keywords: ["start", "speed", "默认", "倍速"])
+        add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
+            keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
+        add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
+            keywords: ["full", "screen", "全屏", "启动"])
+        add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
+            keywords: ["lock", "button", "side", "锁定", "按钮"])
+        add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
+            keywords: ["pip", "picture", "画中画", "小窗"])
+        add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
+            keywords: ["controls", "visible", "控制", "常显"])
+        add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
+            keywords: ["subtitle", "style", "font", "字幕", "样式"])
+        add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
+            keywords: ["subtitle", "source", "search", "字幕", "来源"])
+        add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
+            keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
+        add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
+            keywords: ["tags", "4k", "h265", "标签"])
+        add(.playbackRow("skipAds"), title: L10n.text("Skip Ad Segments"), section: secPlayback,
+            keywords: ["skip", "ad", "广告", "跳过"])
+        if store.extrasUnlocked {
+            add(.playbackRow("showDanmaku"), title: L10n.text("Show Danmaku"), section: secPlayback,
+                keywords: ["danmaku", "show", "弹幕"])
+            add(.playbackRow("danmakuSettings"), title: L10n.text("Danmaku Settings"), section: secPlayback,
+                keywords: ["danmaku", "settings", "弹幕", "设置"])
+        }
+        add(.playbackRow("wifiOnly"), title: L10n.text("Cache on Wi-Fi Only"), section: secPlayback,
+            keywords: ["wifi", "cache", "download", "缓存", "流量"])
+        add(.playbackRow("sharper"), title: L10n.text("Sharper Picture"), section: secPlayback,
+            keywords: ["upscale", "sharp", "画质", "超分"])
+        add(.playbackRow("smooth"), title: L10n.text("Smooth Motion (60 fps)"), section: secPlayback,
+            keywords: ["smooth", "fps", "补帧", "流畅"])
         add(.playURL, title: L10n.text("Play a URL"), section: secPlayback,
             keywords: ["url", "stream", "link", "播放链接", "串流"])
         add(.editTabBar, title: L10n.text("Edit Tab Bar"), section: secGeneral, subtitle: L10n.text("Choose your tabs and their order."),
@@ -1976,6 +2069,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.skipIntros")
                 .onAppear { skipsIntros = EpisodeSkipSettings.isAutomatic(defaults: store.playbackDefaults) }
                 .onChange(of: skipsIntros) { _, on in EpisodeSkipSettings.setAutomatic(on, defaults: store.playbackDefaults) }
+                .settingsAnchor(.playbackRow("skipIntros"))
             }
             // Off unless chosen: each lookup tells three outside services what plays (#2653).
             SettingsGroup(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
@@ -1984,6 +2078,7 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.onlineSkipTimes")
+                .settingsAnchor(.playbackRow("lookUpTimes"))
             }
             // Few groups with short rows: one card per switch, each with its own long note, read as a stack of
             // fragments, and a long title pushed the switch's row to two lines.
@@ -1997,6 +2092,7 @@ struct PlaybackSettingsView: View {
                 } label: {
                     FormLabel(symbol: "forward.fill", tint: .orange, title: L10n.text("Touch and Hold Speed"))
                 }
+                .settingsAnchor(.playbackRow("holdSpeed"))
                 // The skip buttons and a double tap on a side (#929).
                 Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
@@ -2004,14 +2100,17 @@ struct PlaybackSettingsView: View {
                     FormLabel(symbol: SkipInterval.symbol(forward: true, seconds: skipInterval), tint: .blue, title: L10n.text("Skip Interval"))
                 }
                 .accessibilityIdentifier("settings.skipInterval")
+                .settingsAnchor(.playbackRow("skipInterval"))
                 Toggle(isOn: $doubleTapSkips) {
                     FormLabel(symbol: "hand.tap.fill", tint: .green, title: L10n.text("Double-Tap to Skip"))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("doubleTap"))
                 Toggle(isOn: $slidesLevels) {
                     FormLabel(symbol: "sun.max.fill", tint: .yellow, title: L10n.text("Brightness and Volume"))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("brightness"))
             }
             // The speed every video starts at, chosen here so it sticks across relaunches.
             SettingsGroup(title: L10n.text("Playback Speed"), footer: L10n.text("Each new title starts at this speed. A speed you pick in the player stays for that title's next episodes.")) {
@@ -2022,6 +2121,7 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .onAppear { playbackSpeed = PlaybackSpeed.load() }
+                .settingsAnchor(.playbackRow("startSpeed"))
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -2031,11 +2131,13 @@ struct PlaybackSettingsView: View {
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
+                    .settingsAnchor(.playbackRow("autoPlay"))
                     Toggle(isOn: $startsFullScreen) {
                         FormLabel(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: L10n.text("Start in Full Screen"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchFullScreen")
+                    .settingsAnchor(.playbackRow("fullScreen"))
                 }
             }
             else if WatchPage.autoPlaysOnPad {
@@ -2046,6 +2148,7 @@ struct PlaybackSettingsView: View {
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
+                    .settingsAnchor(.playbackRow("autoPlay"))
                 }
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
@@ -2058,34 +2161,42 @@ struct PlaybackSettingsView: View {
                     FormLabel(symbol: "lock.fill", tint: .gray, title: L10n.text("Lock Button"))
                 }
                 .accessibilityIdentifier("settings.lockSide")
+                .settingsAnchor(.playbackRow("lockSide"))
                 Toggle(isOn: $allowsPictureInPicture) {
                     FormLabel(symbol: "pip.fill", tint: .purple, title: L10n.text("Picture in Picture"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pictureInPicture")
+                .settingsAnchor(.playbackRow("pip"))
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.keepControlsVisible")
+                .settingsAnchor(.playbackRow("keepControls"))
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
+                    .settingsAnchor(.playbackRow("subtitleStyle"))
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
+                    .settingsAnchor(.playbackRow("subtitleSources"))
                 Toggle(isOn: $showsPlaybackInfo) {
                     FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("videoInfo"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.videoTags")
+                .settingsAnchor(.playbackRow("videoTags"))
                 Toggle(isOn: $skipsAds) {
                     FormLabel(symbol: "forward.end.fill", tint: .red, title: L10n.text("Skip Ad Segments"))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("skipAds"))
             }
             if store.extrasUnlocked {
                 SettingsGroup(title: L10n.text("Danmaku"), footer: SettingsNote.danmaku) {
@@ -2093,9 +2204,11 @@ struct PlaybackSettingsView: View {
                         FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Show Danmaku"))
                     }
                     .settingsSwitch()
+                    .settingsAnchor(.playbackRow("showDanmaku"))
                     // Area, size, speed, the kinds shown, blocked words and matching: one page, like Subtitle Style (#768).
                     FormLink(symbol: "slider.horizontal.3", tint: .teal, title: L10n.text("Danmaku Settings")) { DanmakuSettingsView() }
                         .accessibilityIdentifier("settings.danmakuSettings")
+                        .settingsAnchor(.playbackRow("danmakuSettings"))
                 }
             }
             // Where #2746 looked for it: a phone or a cellular iPad off Wi-Fi spends no mobile data on downloads.
@@ -2105,6 +2218,7 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.downloadsWifiOnly")
+                .settingsAnchor(.playbackRow("wifiOnly"))
             }
             if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
                 SettingsGroup(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
@@ -2113,12 +2227,14 @@ struct PlaybackSettingsView: View {
                             FormLabel(symbol: "wand.and.sparkles", tint: .purple, title: L10n.text("Sharper Picture"))
                         }
                         .settingsSwitch()
+                        .settingsAnchor(.playbackRow("sharper"))
                     }
                     if VideoEnhancement.canSmooth {
                         Toggle(isOn: $smoothsVideo) {
                             FormLabel(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion (60 fps)"))
                         }
                         .settingsSwitch()
+                        .settingsAnchor(.playbackRow("smooth"))
                     }
                 }
             }
