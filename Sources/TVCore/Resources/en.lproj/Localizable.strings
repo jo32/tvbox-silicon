@@ -1679,6 +1679,9 @@
 "Japanese (Shift-JIS)" = "Japanese (Shift-JIS)";
 "Enter an address that starts with http:// or https://." = "Enter an address that starts with http:// or https://.";
 "Subtitle Files" = "Subtitle Files";
+"Secondary Subtitles" = "Secondary Subtitles";
+"Add Secondary Subtitles from Address" = "Add Secondary Subtitles from Address";
+"Search Secondary Subtitles" = "Search Secondary Subtitles";
 "%@ (loading)" = "%@ (loading)";
 "%@: Try Again" = "%@: Try Again";
 "Add Subtitle File…" = "Add Subtitle File…";

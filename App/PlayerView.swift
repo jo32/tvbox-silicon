@@ -59,6 +59,7 @@ struct PlaybackView: View {
     @State private var importsSubtitleFile = false
     @State private var asksSubtitleAddress = false
     @State private var searchesSubtitles = false
+    @State private var subtitleSlot = ExternalSubtitles.Slot.primary
     #endif
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -96,7 +97,9 @@ struct PlaybackView: View {
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { playbackSpeed = $0; session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
-                                 external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
+                                 external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
+                                 secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
+                                 chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
                                  skipping: session.canSkip ? session.skipSettings : nil, setSkipping: { session.applySkipSettings($0) },
                                  markSkip: { session.markSkip(intro: $0) },
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
@@ -365,7 +368,7 @@ struct PlaybackView: View {
         ChromeRow { chromeTitle; chromeButtons; chromeClose }
             .padding(16)
             .frame(maxHeight: .infinity, alignment: .top)
-        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles)
+        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
@@ -434,8 +437,9 @@ struct PlaybackView: View {
             }
             // Individual embedded tracks as well as subtitle files beside the video.
             Menu {
-                MacSubtitleFiles(session: session, addFile: { importsSubtitleFile = true }, addAddress: { asksSubtitleAddress = true },
-                                 searchOnline: { searchesSubtitles = true })
+                MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
+                                 addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
+                                 searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
             } label: {
                 Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill").font(.headline).frame(width: 22, height: 22)
             }
@@ -1021,6 +1025,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The item has subtitle tracks of its own: Subtitle Files says where they are (#1524).
     var ownSubtitles = false
     var chooseSubtitle: ((AVMediaSelectionOption?, AVMediaSelectionGroup) -> Void)?
+    var secondarySubtitleTracks: [SubtitleCues.SecondaryTrack] = []
+    var secondarySubtitleTrack: String? = nil
+    var chooseSecondarySubtitleTrack: @MainActor (String?) -> Void = { _ in }
     /// The source's opening or ending credits playing now, offered as AVKit's Skip button (#256).
     var skip: PlaybackSkip? = nil
     var skipSource: @MainActor () -> Void = {}
@@ -1241,7 +1248,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
         }
         // Always there (but for live): adding a file by its address starts here (#576).
-        if let external, !live { items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, presenter: controller)) }
+        if let external, !live {
+            items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
+                                               secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
+        }
         let skipSource = skipSource
         let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
@@ -1319,57 +1329,86 @@ private struct NativePlayerView: UIViewControllerRepresentable {
 
     /// Off and the files, then the chosen one's timing, frame rate and encoding. A file comes from the source (a drive's
     /// folder), a subtitle source, or an address typed with the remote or an iPhone's keyboard; there is no file panel here.
-    private static func subtitleFilesMenu(_ external: ExternalSubtitles, ownSubtitles: Bool, presenter: UIViewController) -> UIMenu {
-        var files: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: external.selected == nil ? .on : .off) { _ in external.select(nil) }]
-        for entry in external.entries {
+    private static func subtitleFilesMenu(_ external: ExternalSubtitles, ownSubtitles: Bool,
+                                          secondaryTracks: [SubtitleCues.SecondaryTrack], secondaryTrack: String?,
+                                          chooseSecondary: @escaping @MainActor (String?) -> Void, presenter: UIViewController) -> UIMenu {
+        let files: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: external.selected == nil ? .on : .off) { _ in external.select(nil) }]
+            + subtitleFileChoices(external, slot: .primary)
+        // The video's own subtitles are in AVKit's Subtitles menu; keep the explanation beside the primary files.
+        var children: [UIMenuElement] = [UIMenu(title: ownSubtitles ? L10n.text(Self.ownSubtitlesNote) : "", options: .displayInline, children: files)]
+        children += subtitleFileActions(external, slot: .primary, presenter: presenter)
+
+        var secondary: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: secondaryTrack == nil && external.secondarySelected == nil ? .on : .off) { _ in chooseSecondary(nil) }]
+        secondary += secondaryTracks.map { track in
+            UIAction(title: track.title, state: secondaryTrack == track.id ? .on : .off) { _ in chooseSecondary(track.id) }
+        }
+        secondary += subtitleFileChoices(external, slot: .secondary)
+        var secondaryChildren: [UIMenuElement] = [UIMenu(options: .displayInline, children: secondary)]
+        secondaryChildren += subtitleFileActions(external, slot: .secondary, hasEmbeddedSelection: secondaryTrack != nil, presenter: presenter)
+        children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: UIImage(systemName: "captions.bubble"), children: secondaryChildren))
+        // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
+        let active = external.selected != nil || external.secondarySelected != nil || secondaryTrack != nil
+        return UIMenu(title: L10n.text("Subtitle Files"), image: UIImage(systemName: active ? "doc.text.fill" : "doc.text"), children: children)
+    }
+
+    private static func subtitleFileChoices(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot) -> [UIMenuElement] {
+        external.entries(in: slot).map { entry in
             switch entry.state {
             case .ready:
-                files.append(UIAction(title: entry.title, state: external.selected == entry.id ? .on : .off) { _ in external.select(entry.id) })
+                return UIAction(title: entry.title, state: external.selected(in: slot) == entry.id ? .on : .off) { _ in external.select(entry.id, in: slot) }
             case .loading:
-                files.append(UIAction(title: L10n.text("%@ (loading)", entry.title), attributes: [.disabled]) { _ in })
+                return UIAction(title: L10n.text("%@ (loading)", entry.title), attributes: [.disabled]) { _ in }
             case .failed(let reason):
-                files.append(UIAction(title: L10n.text("%@: Try Again", entry.title), subtitle: reason) { _ in external.retry(entry.id) })
+                return UIAction(title: L10n.text("%@: Try Again", entry.title), subtitle: reason, attributes: entry.canRetry ? [] : [.disabled]) { _ in external.retry(entry.id, in: slot) }
             }
         }
-        // The video's own subtitles are in AVKit's Subtitles menu, not here: looking here, people took them for missing (#1524).
-        var children: [UIMenuElement] = [UIMenu(title: ownSubtitles ? L10n.text(Self.ownSubtitlesNote) : "", options: .displayInline, children: files)]
-        if external.hasSources || external.onlineState != .idle { children.append(onlineMenu(external)) }
+    }
+
+    private static func subtitleFileActions(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot,
+                                           hasEmbeddedSelection: Bool = false, presenter: UIViewController) -> [UIMenuElement] {
+        var children: [UIMenuElement] = []
+        if external.hasSources || external.onlineState != .idle { children.append(onlineMenu(external, slot: slot)) }
         children.append(UIAction(title: L10n.text("Add Subtitles from Address…"), image: UIImage(systemName: "link")) { [weak presenter] _ in
-            if let presenter { askAddress(external, from: presenter) }
+            if let presenter { askAddress(external, slot: slot, from: presenter) }
         })
-        if let document = external.document {
-            let timing = external.timing
-            let shift = { (seconds: Double) in external.setTiming(SubtitleTiming(delay: timing.delay + seconds, scale: timing.scale)) }
+        if external.document(in: slot) != nil || hasEmbeddedSelection {
+            let timing = external.timing(in: slot)
+            let shift = { (seconds: Double) in
+                let current = external.timing(in: slot)
+                external.setTiming(SubtitleTiming(delay: current.delay + seconds, scale: current.scale), in: slot)
+            }
             var delay: [UIMenuElement] = [
                 UIAction(title: String(format: "%+.1f s", -SubtitleTiming.step), attributes: timing.delay <= SubtitleTiming.delays.lowerBound ? [.disabled] : []) { _ in shift(-SubtitleTiming.step) },
                 UIAction(title: String(format: "%+.1f s", SubtitleTiming.step), attributes: timing.delay >= SubtitleTiming.delays.upperBound ? [.disabled] : []) { _ in shift(SubtitleTiming.step) },
             ]
-            if !timing.isIdentity { delay.append(UIAction(title: L10n.text("Reset")) { _ in external.setTiming(SubtitleTiming()) }) }
+            if !timing.isIdentity { delay.append(UIAction(title: L10n.text("Reset")) { _ in external.setTiming(SubtitleTiming(), in: slot) }) }
             children.append(UIMenu(title: L10n.text("Subtitle Delay") + " · " + timing.title, image: UIImage(systemName: "clock.arrow.2.circlepath"), children: delay))
-            let rates = [UIAction(title: L10n.text("As Made"), state: timing.rate == nil ? .on : .off) { _ in external.setTiming(SubtitleTiming(delay: timing.delay)) }]
+            let rates = [UIAction(title: L10n.text("As Made"), state: timing.rate == nil ? .on : .off) { _ in external.setTiming(SubtitleTiming(delay: external.timing(in: slot).delay), in: slot) }]
                 + SubtitleTiming.rates.map { rate in
-                    UIAction(title: L10n.text("%@ fps", rate.title), state: timing.rate == rate ? .on : .off) { _ in external.setTiming(SubtitleTiming(delay: timing.delay, scale: rate.scale)) }
+                    UIAction(title: L10n.text("%@ fps", rate.title), state: timing.rate == rate ? .on : .off) { _ in
+                        external.setTiming(SubtitleTiming(delay: external.timing(in: slot).delay, scale: rate.scale), in: slot)
+                    }
                 }
             children.append(UIMenu(title: L10n.text("Frame Rate"), image: UIImage(systemName: "film"), children: rates))
+        }
+        if let document = external.document(in: slot) {
             let encodings = SubtitleEncoding.allCases.map { encoding in
-                UIAction(title: encoding.title, state: document.encoding == encoding ? .on : .off) { _ in external.read(as: encoding) }
+                UIAction(title: encoding.title, state: document.encoding == encoding ? .on : .off) { _ in external.read(as: encoding, in: slot) }
             }
             children.append(UIMenu(title: L10n.text("Text Encoding"), image: UIImage(systemName: "textformat"), children: encodings))
             if document.format.isStyled && !ASSRenderer.isAvailable {
                 children.append(UIAction(title: L10n.text("ASS styling and effects show as plain text."), attributes: [.disabled]) { _ in })
             }
         }
-        // A file icon, not a speech bubble: AVKit's own Subtitles and Audio button at the end of the bar is a bubble,
-        // and two alike sent people into this one looking for the audio tracks.
-        return UIMenu(title: L10n.text("Subtitle Files"), image: UIImage(systemName: external.selected == nil ? "doc.text" : "doc.text.fill"), children: children)
+        return children
     }
 
     static let ownSubtitlesNote = "The video's own subtitles are under the speech bubble button."
 
     /// Asks for a subtitle file's address (an SRT, WebVTT or ASS file, or a ZIP archive). The text field takes the
     /// remote's keyboard, dictation, or a nearby iPhone's keyboard, which the system offers by itself.
-    private static func askAddress(_ external: ExternalSubtitles, from controller: UIViewController) {
-        let alert = UIAlertController(title: L10n.text("Add Subtitles from Address"),
+    private static func askAddress(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot = .primary, from controller: UIViewController) {
+        let alert = UIAlertController(title: slot == .secondary ? L10n.text("Add Secondary Subtitles from Address") : L10n.text("Add Subtitles from Address"),
                                       message: L10n.text("An SRT, WebVTT or ASS file, or a ZIP archive of them, up to 8 MB."), preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "https://…"
@@ -1380,7 +1419,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         alert.addAction(UIAlertAction(title: L10n.text("Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: L10n.text("Add"), style: .default) { [weak alert, weak controller] _ in
-            external.add(address: alert?.textFields?.first?.text ?? "")
+            external.add(address: alert?.textFields?.first?.text ?? "", to: slot)
             // An address that isn't one is said at once; a download that fails says why in the menu.
             guard let failure = external.importFailure, let controller else { return }
             external.importFailure = nil
@@ -1409,7 +1448,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
 
     /// Subtitle sources (#576 M2): Search Online, then the results best first as they come in. The search uses the
     /// video's names as the catalog gives them; there is no editing them with the remote.
-    private static func onlineMenu(_ external: ExternalSubtitles) -> UIMenu {
+    private static func onlineMenu(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot = .primary) -> UIMenu {
         var items: [UIMenuElement] = []
         switch external.onlineState {
         case .idle:
@@ -1419,7 +1458,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         case .searching, .done:
             for candidate in external.online.candidates.prefix(12) {
                 let subtitle = ([candidate.detail] + candidate.tags).joined(separator: " · ")
-                items.append(UIAction(title: candidate.title, subtitle: subtitle, state: external.selected == candidate.id ? .on : .off) { _ in external.download(candidate) })
+                items.append(UIAction(title: candidate.title, subtitle: subtitle, state: external.selected(in: slot) == candidate.id ? .on : .off) { _ in external.download(candidate, to: slot) })
             }
             if external.onlineState == .searching {
                 items.append(UIAction(title: L10n.text("Searching…"), attributes: [.disabled]) { _ in })
@@ -2076,6 +2115,7 @@ private struct DesktopPlaybackView: View {
     @State private var importsSubtitleFile = false
     @State private var asksSubtitleAddress = false
     @State private var searchesSubtitles = false
+    @State private var subtitleSlot = ExternalSubtitles.Slot.primary
 
     private var showsChrome: Bool { idle.visible || session.error != nil }
     private var waitContent: PlaybackWaitContent? { .make(session, channel: channel, store: store, linesHint: true) }
@@ -2198,7 +2238,7 @@ private struct DesktopPlaybackView: View {
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
         .onDisappear { idle.detach(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
-        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles)
+        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         // A subtitle file dropped on the video shows on it (#576).
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(ExternalSubtitles.handles)
@@ -2480,7 +2520,7 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil, fillsFrame: $fillsFrame, floats: $floats, showsSkip: $showsSkip,
-                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles)
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot)
             .equatable()
     }
 
@@ -2543,6 +2583,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var importsSubtitleFile: Bool
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
+    @Binding var subtitleSlot: ExternalSubtitles.Slot
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
@@ -2577,8 +2618,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             // Chinese tracks all read "中文" (#2204).
             MediaAudioMenus(session: session)
             Menu(L10n.text("Subtitles")) {
-                MacSubtitleFiles(session: session, addFile: { importsSubtitleFile = true }, addAddress: { asksSubtitleAddress = true },
-                                 searchOnline: { searchesSubtitles = true })
+                MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
+                                 addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
+                                 searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
             }
             // The frame on screen, to the Pictures folder at the video's own size (#1342).
             Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
@@ -2607,12 +2649,19 @@ private struct DesktopOptionsMenu: View, Equatable {
 /// Embedded tracks and external files share one menu in both Mac player windows.
 private struct MacSubtitleFiles: View {
     let session: PlaybackSession
-    let addFile: () -> Void
-    let addAddress: () -> Void
-    let searchOnline: () -> Void
+    let addFile: (ExternalSubtitles.Slot) -> Void
+    let addAddress: (ExternalSubtitles.Slot) -> Void
+    let searchOnline: (ExternalSubtitles.Slot) -> Void
     var body: some View {
         EmbeddedSubtitlePicker(session: session)
-        ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: addFile, addAddress: addAddress, searchOnline: searchOnline)
+        ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: { addFile(.primary) },
+                             addAddress: { addAddress(.primary) }, searchOnline: { searchOnline(.primary) })
+        Menu(L10n.text("Secondary Subtitles")) {
+            SecondarySubtitlePicker(session: session)
+            ExternalSubtitleMenu(subtitles: session.externalSubtitles, slot: .secondary, hasEmbeddedSelection: session.secondarySubtitleTrack != nil,
+                                 addFile: { addFile(.secondary) }, addAddress: { addAddress(.secondary) },
+                                 searchOnline: { searchOnline(.secondary) })
+        }
     }
 }
 

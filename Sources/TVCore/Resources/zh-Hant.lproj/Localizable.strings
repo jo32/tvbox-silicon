@@ -1679,6 +1679,9 @@
 "Japanese (Shift-JIS)" = "日文（Shift-JIS）";
 "Enter an address that starts with http:// or https://." = "請輸入以 http:// 或 https:// 開頭的網址。";
 "Subtitle Files" = "字幕檔案";
+"Secondary Subtitles" = "副字幕";
+"Add Secondary Subtitles from Address" = "從網址加入副字幕";
+"Search Secondary Subtitles" = "搜尋副字幕";
 "%@ (loading)" = "%@（載入中）";
 "%@: Try Again" = "%@：重試";
 "Add Subtitle File…" = "加入字幕檔案…";

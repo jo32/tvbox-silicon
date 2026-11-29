@@ -83,11 +83,13 @@ struct StyledSubtitleCanvas: View {
     let style: SubtitleStyle
     /// The picture's own size in pixels (`presentationSize`).
     let video: CGSize
+    /// A secondary subtitle uses the other reading band even when an ASS script authors its own position.
+    var anchorsToStyle = false
     @Environment(\.displayScale) private var scale
 
     var body: some View {
         Group {
-            if let frame = styled.frame, frame.fitsCanvas {
+            if let frame = styled.frame, frame.fitsCanvas || anchorsToStyle {
                 PGSSubtitleImage(frame: frame, style: style, picture: picture, visible: visible)
             } else {
                 StyledSubtitleLayer(frame: styled.frame)

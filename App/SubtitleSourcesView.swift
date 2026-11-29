@@ -254,6 +254,7 @@ struct SubtitleSourcePage: View {
 /// each source's progress, and the results best first with why they rank there. Choosing one downloads it and shows it.
 struct SubtitleSearchSheet: View {
     let subtitles: ExternalSubtitles
+    var slot: ExternalSubtitles.Slot = .primary
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var season = ""
@@ -279,7 +280,7 @@ struct SubtitleSearchSheet: View {
                 results
             }
             .formStyle(.grouped)
-            .navigationTitle(L10n.text("Search Subtitles"))
+            .navigationTitle(slot == .secondary ? L10n.text("Search Secondary Subtitles") : L10n.text("Search Subtitles"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -326,7 +327,7 @@ struct SubtitleSearchSheet: View {
                     if subtitles.online.finished { Text(L10n.text("No subtitles found.")).foregroundStyle(.secondary) }
                 } else {
                     ForEach(subtitles.online.candidates.prefix(60)) { candidate in
-                        Button { subtitles.download(candidate); dismiss() } label: { SubtitleCandidateRow(candidate: candidate, chosen: subtitles.selected == candidate.id) }
+                        Button { subtitles.download(candidate, to: slot); dismiss() } label: { SubtitleCandidateRow(candidate: candidate, chosen: subtitles.selected(in: slot) == candidate.id) }
                             .buttonStyle(.plain)
                     }
                 }
