@@ -979,9 +979,11 @@ import IOKit.pwr_mgt
     /// A drive file AVPlayer waits on while its stream brings in nothing and nothing fails (`SilentStall`, #2109): the
     /// stream lets go of the downloads it waited on and the episode opens again where it was, as after a dropped
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
-    /// only way on before.
+    /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
+    /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
+    /// line is tried instead (#2803). Single-line streams are untouched.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme, !isLive, !savedDownload else { return false }
+        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
@@ -989,6 +991,9 @@ import IOKit.pwr_mgt
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
             Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
+            // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
+            // Only after the reopenings are exhausted, never on the first stall.
+            if tryNextLine(after: nil) { return true }
             return false
         }
         reopenedAfterDrop = true; retrying(via: "stall")
