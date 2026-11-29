@@ -167,7 +167,21 @@ struct GlobalSearchView: View {
                         // Once per update: it checks every result's title against the keyword.
                         let listing = listing
                         if model.total == 0 {
-                            EmptyResults(symbol: "magnifyingglass", title: L10n.text("No searchable sources are available on this device."))
+                            if !model.paused.isEmpty {
+                                // Every source was left out because it is failing: say so and offer the
+                                // same retry as the no-results state, instead of claiming the device has
+                                // no searchable sources at all (#2864).
+                                EmptyResults(symbol: "wifi.exclamationmark",
+                                             title: L10n.text("All Sources Paused"),
+                                             message: L10n.text("All sources are paused after repeated failures, so nothing was searched."),
+                                             hasActions: true) {
+                                    Button(L10n.text("Retry failed sources")) { model.resume(config: config, retryFailures: true) }
+                                        .controlButton(prominent: true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 420)
+                            } else {
+                                EmptyResults(symbol: "magnifyingglass", title: L10n.text("No searchable sources are available on this device."))
+                            }
                         } else if listing.posters.isEmpty {
                             if model.busy {
                                 VStack(spacing: 18) {

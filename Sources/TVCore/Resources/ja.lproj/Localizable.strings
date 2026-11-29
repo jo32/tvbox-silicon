@@ -2693,3 +2693,7 @@
 "Looking for “%@” in Discover…" = "「見つける」で「%@」を探しています…";
 "Looked for “%@” in Discover" = "「見つける」で「%@」を探しました";
 "Couldn’t open “%@”." = "「%@」を開けませんでした。";
+"All Sources Paused" = "すべてのソースが一時停止中";
+"All sources are paused after repeated failures, so nothing was searched." = "失敗が続いたため、すべてのソースが一時停止され、何も検索されませんでした。";
+"Already sent as issue #%lld." = "このフィードバックは Issue #%lld として送信済みです。";
+"Already sent as issue #%lld on GitHub." = "このフィードバックは GitHub の Issue #%lld として送信済みです。";
