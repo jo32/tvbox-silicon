@@ -75,6 +75,106 @@ import SwiftUI
         }
     }
 
+    func testSecondaryFilesHaveIndependentSelectionTimingAndClock() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let main = folder.appendingPathComponent("main.srt"), second = folder.appendingPathComponent("second.srt")
+        try "1\n00:00:00,100 --> 00:00:02,000\nMain subtitle\n".write(to: main, atomically: true, encoding: .utf8)
+        try "1\n00:00:00,100 --> 00:00:02,000\nSecondary subtitle\n".write(to: second, atomically: true, encoding: .utf8)
+        let session = PlaybackSession()
+        defer { session.stop() }
+        let files = session.externalSubtitles
+        files.add(file: main)
+        let primary = try XCTUnwrap(files.selected)
+        files.add(file: second, to: .secondary)
+        let secondary = try XCTUnwrap(files.secondarySelected)
+        XCTAssertEqual(files.selected, primary)
+        XCTAssertNotEqual(primary, secondary)
+        session.subtitles.advance(to: 0.5)
+        XCTAssertEqual(session.subtitles.lines, ["Main subtitle"])
+        XCTAssertEqual(session.secondarySubtitles.lines, ["Secondary subtitle"])
+        files.setTiming(SubtitleTiming(delay: 1), in: .secondary)
+        XCTAssertEqual(files.timing, SubtitleTiming())
+        session.subtitles.advance(to: 0.5)
+        XCTAssertEqual(session.subtitles.lines, ["Main subtitle"])
+        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+        session.subtitles.advance(to: 2.5)
+        XCTAssertTrue(session.subtitles.lines.isEmpty)
+        XCTAssertEqual(session.secondarySubtitles.lines, ["Secondary subtitle"])
+        // A backward seek and a primary native selection leave the independent secondary alive.
+        session.subtitles.advance(to: 1.5)
+        files.nativeChosen()
+        XCTAssertNil(files.selected)
+        XCTAssertEqual(files.secondarySelected, secondary)
+        XCTAssertTrue(session.subtitles.needsClock)
+        XCTAssertEqual(session.secondarySubtitles.lines, ["Secondary subtitle"])
+        session.chooseSecondarySubtitleTrack(nil)
+        XCTAssertNil(files.secondarySelected)
+        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+        XCTAssertFalse(session.subtitles.needsClock)
+        // Choosing an existing file for the other slot moves it rather than drawing it twice.
+        files.select(primary)
+        files.select(primary, in: .secondary)
+        XCTAssertNil(files.selected)
+        XCTAssertEqual(files.secondarySelected, primary)
+        session.stop()
+        XCTAssertNil(files.secondarySelected)
+        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+    }
+
+    func testSecondaryOverlayUsesASeparateReadingBand() throws {
+        let previous = SubtitleStyle.load()
+        defer { previous.save() }
+        SubtitleStyle().save()
+        let main = SubtitleCues(), second = SubtitleCues()
+        main.secondary = second
+        func document(_ name: String) throws -> SubtitleDocument {
+            try SubtitleDocument(id: name, name: name + ".srt", data: Data("1\n00:00:00,100 --> 00:00:02,000\nSubtitle \(name)\n".utf8))
+        }
+        main.show(try document("main"), timing: SubtitleTiming(), at: 0.5)
+        second.show(try document("secondary"), timing: SubtitleTiming(), at: 0.5)
+        let size = CGSize(width: 640, height: 360)
+        let image = try XCTUnwrap(ImageRenderer(content: SubtitleOverlay(cues: main).frame(width: size.width, height: size.height)).cgImage)
+        let drawn = try ink(in: image)
+        XCTAssertGreaterThanOrEqual(drawn.bands, 2)
+        XCTAssertGreaterThan(drawn.bounds.height, size.height * 0.5)
+        var top = SubtitleStyle()
+        top.place(at: CGPoint(x: 0.25, y: 0.1))
+        let opposite = SubtitleOverlay.secondaryStyle(for: top)
+        XCTAssertEqual(opposite.x, top.x)
+        XCTAssertEqual(opposite.y, SubtitleStyle.bottom)
+        XCTAssertLessThan(SubtitleOverlay.secondaryStyle(for: SubtitleStyle()).y, 0.5)
+    }
+
+    func testSecondaryEmbeddedSubtitleDoesNotReplacePrimary() async throws {
+        let session = PlaybackSession()
+        defer { session.stop() }
+        let group = try await play("subtitles", series: UUID().uuidString, in: session)
+        let primary = try XCTUnwrap(group.options.first)
+        session.chooseSubtitle(primary, in: group.group)
+        let secondary = try XCTUnwrap(session.secondarySubtitleTracks.first { $0.position == 2 })
+        XCTAssertEqual(secondary.title, group.name(group.options[2]))
+        session.chooseSecondarySubtitleTrack(secondary.id)
+        XCTAssertEqual(session.secondarySubtitleTrack, secondary.id)
+        XCTAssertEqual(session.mediaTracks.selected(in: group), primary)
+        await session.player.seek(to: CMTime(seconds: 0.5, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        session.subtitles.advance(to: 0.5)
+        try await wait("rendering the secondary SRT beside the primary PGS") {
+            session.subtitles.advance(to: 0.5)
+            return !session.secondarySubtitles.lines.isEmpty
+        }
+        XCTAssertEqual(session.secondarySubtitles.lines, [session.secondarySubtitles.style.script.convert("简体中文字幕")])
+        session.chooseSecondarySubtitleTrack(nil)
+        XCTAssertNil(session.secondarySubtitleTrack)
+        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+        XCTAssertEqual(session.mediaTracks.selected(in: group), primary)
+        session.chooseSecondarySubtitleTrack(secondary.id)
+        _ = try await play("reordered", series: UUID().uuidString, in: session)
+        XCTAssertNil(session.secondarySubtitleTrack)
+        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+    }
+
     func testTrackMenuAndPerSeriesChoicesWithRealMatroska() async throws {
         var session = PlaybackSession()
         defer { session.stop() }

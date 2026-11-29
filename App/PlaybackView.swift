@@ -1515,11 +1515,14 @@ import IOKit.pwr_mgt
             MainActor.assumeIsolated { self?.recordThermalState() }
         }
         externalSubtitles.cues = subtitles
+        externalSubtitles.secondaryCues = secondarySubtitles
+        subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
         subtitles.mediaSelectionChanged = { [weak self] in self?.mediaTracks.selectionChanged() }
         subtitles.nativeChosen = { [weak self] in self?.externalSubtitles.nativeChosen() }
         subtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
+        secondarySubtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
         followSubtitleDelay()
     }
     private var styleObserver: NSObjectProtocol?
@@ -1688,6 +1691,34 @@ import IOKit.pwr_mgt
     let externalSubtitles = ExternalSubtitles()
     /// The subtitle lines the player's overlay draws (`SubtitleOverlay`).
     let subtitles = SubtitleCues()
+    /// Shares the player's clock while keeping the second subtitle's source and timing independent.
+    let secondarySubtitles = SubtitleCues()
+    var secondarySubtitleTrack: String? { secondarySubtitles.secondaryTrackID }
+
+    var secondarySubtitleTracks: [SubtitleCues.SecondaryTrack] {
+        guard let item = player.currentItem, let url = (item.asset as? AVURLAsset)?.url else { return [] }
+        let group = mediaTracks.legible
+        return SubtitleCues.secondaryTracks(url).map { track in
+            var track = track
+            if let group, let option = group.group.options.first(where: {
+                AVMetadataItem.metadataItems(from: $0.commonMetadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue == track.name
+            }) ?? (group.group.options.indices.contains(track.position) ? group.group.options[track.position] : nil) {
+                track.title = group.name(option)
+            }
+            return track
+        }
+    }
+
+    func chooseSecondarySubtitleTrack(_ id: String?) {
+        guard let id else {
+            externalSubtitles.select(nil, in: .secondary)
+            return
+        }
+        guard let track = secondarySubtitleTracks.first(where: { $0.id == id }) else { return }
+        externalSubtitles.select(nil, in: .secondary)
+        secondarySubtitles.showSecondaryTrack(track, timing: externalSubtitles.secondaryTiming, at: player.currentTime().seconds)
+    }
+
     /// The saved subtitle style as the rule AVPlayer lays over every subtitle cue it draws itself.
     private static func subtitleRules() -> [AVTextStyleRule] {
         AVTextStyleRule(textMarkupAttributes: SubtitleStyle.load().attributes).map { [$0] } ?? []

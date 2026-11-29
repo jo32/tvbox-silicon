@@ -42,6 +42,7 @@ struct MobilePlayerView: View {
     @State private var importsSubtitleFile = false
     @State private var asksSubtitleAddress = false
     @State private var searchesSubtitles = false
+    @State private var subtitleSlot = ExternalSubtitles.Slot.primary
     @State private var nowPlaying = VideoNowPlaying()
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
@@ -309,7 +310,7 @@ struct MobilePlayerView: View {
         .modifier(MobilePlayerKeyboard(enabled: keyboardEnabled, canPlay: showsTransport,
                                        canSeek: seekable, canBoost: boosts && !holding, item: clock.item.map(ObjectIdentifier.init),
                                        action: keyboardAction))
-        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles)
+        .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
@@ -982,8 +983,16 @@ struct MobilePlayerView: View {
             // copy has none of the file's: the menu says why (#1343).
             Menu(L10n.text("Subtitles")) {
                 EmbeddedSubtitlePicker(session: session)
-                ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: { importsSubtitleFile = true }, addAddress: { asksSubtitleAddress = true },
-                                     searchOnline: { searchesSubtitles = true })
+                ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: { subtitleSlot = .primary; importsSubtitleFile = true },
+                                     addAddress: { subtitleSlot = .primary; asksSubtitleAddress = true },
+                                     searchOnline: { subtitleSlot = .primary; searchesSubtitles = true })
+                Menu(L10n.text("Secondary Subtitles")) {
+                    SecondarySubtitlePicker(session: session)
+                    ExternalSubtitleMenu(subtitles: session.externalSubtitles, slot: .secondary, hasEmbeddedSelection: session.secondarySubtitleTrack != nil,
+                                         addFile: { subtitleSlot = .secondary; importsSubtitleFile = true },
+                                         addAddress: { subtitleSlot = .secondary; asksSubtitleAddress = true },
+                                         searchOnline: { subtitleSlot = .secondary; searchesSubtitles = true })
+                }
                 if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
             }
             if menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true)) {
