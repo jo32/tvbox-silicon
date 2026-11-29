@@ -269,7 +269,24 @@ import TVCore
         saveShelf()
     }
 
-    private func saveShelf() { NovelLibrary.save(shelf, as: "shelf.json") }
+    private func saveShelf() {
+        NovelLibrary.save(shelf, as: "shelf.json")
+        NotificationCenter.default.post(name: Self.shelfChanged, object: nil)
+    }
+
+    // MARK: iCloud sync (#2165)
+
+    /// Posted when the shelf, a reading place or a bookmark changes, so iCloud sync uploads it.
+    static let shelfChanged = Notification.Name("NovelShelfChanged")
+
+    /// The shelf as other devices left it: books they added or took off, and where they stopped reading.
+    func adoptShelf(_ items: [CloudSyncItem<NovelLibrary.ShelfBook>]) {
+        let (next, removed) = NovelLibrary.adopt(items, into: shelf)
+        guard next != shelf else { return }
+        shelf = next
+        NovelLibrary.save(shelf, as: "shelf.json")
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
 }
 
 enum NovelChapterTitle {

@@ -23,11 +23,13 @@ public struct MusicExtension: Codable, Identifiable, Hashable, Sendable {
     public var origin: URL?
     public var enabled: Bool
     public var added: Date
+    /// The script's SHA-256, which names an extension imported from a file across devices (iCloud sync).
+    public var checksum: String?
 
     public init(id: String = UUID().uuidString, name: String, summary: String = "", version: String = "", author: String = "",
-                functions: [String] = [], origin: URL? = nil, enabled: Bool = true, added: Date = Date()) {
+                functions: [String] = [], origin: URL? = nil, enabled: Bool = true, added: Date = Date(), checksum: String? = nil) {
         self.id = id; self.name = name; self.summary = summary; self.version = version; self.author = author
-        self.functions = functions; self.origin = origin; self.enabled = enabled; self.added = added
+        self.functions = functions; self.origin = origin; self.enabled = enabled; self.added = added; self.checksum = checksum
     }
 
     public func has(_ function: String) -> Bool { functions.contains(function) }
@@ -174,6 +176,8 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         #endif
     }
     static let defaultsKey = "musicExtensions"
+    /// Posted on the main queue after an extension is added, switched on or off, or removed.
+    public static let changed = Notification.Name("MusicExtensionsChanged")
     static let scriptLimit = 5_000_000
 
     private let folder: URL
@@ -210,7 +214,8 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         let header = MusicExtension.header(script)
         var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? L10n.text("Music Extension"),
                                   summary: header["description"] ?? "", version: header["version"] ?? "", author: header["author"] ?? "",
-                                  origin: origin ?? previous?.origin, added: previous?.added ?? Date())
+                                  origin: origin ?? previous?.origin, added: previous?.added ?? Date(),
+                                  checksum: PluginChecksum.sha256(Data(script.utf8)))
         if let previous { await runtime.close(previous.id) }
         item.functions = try await runtime.start(item, script: script)
         guard item.has("getSongInfo"), item.has("getConfig") || item.has("search") else {
@@ -264,7 +269,7 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         return text
     }
 
-    private func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
+    func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
 
     /// The extension `script` was already added as: the same text, or a script fetched from the same address.
     func existing(script: String, origin: URL?) -> MusicExtension? {
@@ -274,13 +279,15 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         }
     }
 
-    private func update(_ change: (inout [MusicExtension]) -> Void) {
+    func update(_ change: (inout [MusicExtension]) -> Void) {
         lock.withLock {
             var list = cached ?? defaults.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode([MusicExtension].self, from: $0) } ?? []
             change(&list)
             cached = list
             if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.defaultsKey) }
         }
+        // iCloud sync uploads the change.
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
 }
 
