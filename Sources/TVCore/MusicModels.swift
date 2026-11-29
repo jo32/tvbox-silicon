@@ -89,6 +89,10 @@ public struct MusicTrack: Identifiable, Hashable, Codable, Sendable {
 public enum MusicCodec: String, Codable, Sendable, Hashable {
     case flac, alac, wav, aac, mp3, vorbis, opus, unknown
     public var isLossless: Bool { [.flac, .alac, .wav].contains(self) }
+    /// AVFoundation seeks in a FLAC stream by its share of the bytes unless asked for exact timing. After a seek its
+    /// clock then runs seconds ahead of the sound, past the song's length, and the end never comes: the bar stops at
+    /// the end while the song plays on, and the next song or Repeat never starts (#2346, #2605).
+    public var needsPreciseTiming: Bool { self == .flac }
     public var name: String {
         switch self {
         case .flac: "FLAC"
