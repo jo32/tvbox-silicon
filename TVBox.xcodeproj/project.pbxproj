@@ -2044,7 +2044,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
 				TRAKT_CLIENT_ID = "";
-				TRAKT_CLIENT_SECRET = "";
 				TVOS_DEPLOYMENT_TARGET = 17.0;
 			};
 			name = Debug;
@@ -2225,7 +2224,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
 				TRAKT_CLIENT_ID = "";
-				TRAKT_CLIENT_SECRET = "";
 				TVOS_DEPLOYMENT_TARGET = 17.0;
 			};
 			name = Release;

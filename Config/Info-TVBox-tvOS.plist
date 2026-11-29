@@ -78,7 +78,5 @@
 	<string>$(APPLE_SIGN_IN)</string>
 	<key>YingxiaTraktClientID</key>
 	<string>$(TRAKT_CLIENT_ID)</string>
-	<key>YingxiaTraktClientSecret</key>
-	<string>$(TRAKT_CLIENT_SECRET)</string>
 </dict>
 </plist>

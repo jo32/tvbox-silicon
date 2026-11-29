@@ -392,7 +392,7 @@ enum QALaunch {
             #endif
         } else if section == self.section, page == "trakt" {
             // `-qaPage trakt`: Settings › Trakt (#2957), against a local server with `-qaTrakt http://127.0.0.1:<port>` and a
-            // build with TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET set; `-qaTraktSignIn 1` opens the sign-in sheet.
+            // build with TRAKT_CLIENT_ID set; `-qaTraktSignIn 1` opens the sign-in sheet.
             // `-qaTraktItem movie:<tmdb id>` makes a played video count as that movie, for scrobbles without a TMDB match.
             TraktAccountView()
         } else if section == self.section, page == "points" {

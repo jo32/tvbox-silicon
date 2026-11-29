@@ -47,13 +47,13 @@ if [ "$BUILD" = 1 ]; then
   Scripts/build-apple-ffmpeg.sh
   Scripts/build-apple-libass.sh
   xcodegen generate >/dev/null
-  # Settings › Trakt: the Trakt app's ID and secret from the environment, else from ~/.config/yingxia/trakt.env
-  # (TRAKT_CLIENT_ID=... and TRAKT_CLIENT_SECRET=... lines). Without them the app has no Trakt.
+  # Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
+  # (TRAKT_CLIENT_ID=...). Without it the app has no Trakt.
   if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
   echo "== Trakt: $([ -n "${TRAKT_CLIENT_ID:-}" ] && echo on || echo 'off (no TRAKT_CLIENT_ID)')"
   xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS -configuration Release -derivedDataPath "$DERIVED" \
     ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
-    TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}" TRAKT_CLIENT_SECRET="${TRAKT_CLIENT_SECRET:-}" build | tail -3
+    TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}" build | tail -3
 fi
 
 # Early macOS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52 on iOS).

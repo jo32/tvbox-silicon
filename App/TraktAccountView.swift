@@ -35,6 +35,9 @@ struct TraktAccountView: View {
                 }
                 #endif
             }
+            SettingsGroup(footer: L10n.text("Yingxia uses Trakt but is not endorsed or certified by Trakt.")) {
+                EmptyView()
+            }
         }
         .task {
             tokens = await TraktAccount.shared.tokens
@@ -97,7 +100,7 @@ private struct TraktSignInSheet: View {
 }
 #endif
 
-/// Trakt's device sign-in: a code to enter at trakt.tv/activate on any phone or computer, and a QR code of that page to
+/// Trakt's device sign-in: a code to enter on Trakt on any phone or computer, and a QR code of that page to
 /// get there by scanning. Polls Trakt at the interval it asks for, only while this view is on screen.
 struct TraktCodeSignIn: View {
     let signedIn: (TraktTokens) -> Void
@@ -154,7 +157,7 @@ struct TraktCodeSignIn: View {
 
     /// The page to enter the code on, as Trakt names it, without the scheme.
     private var page: String {
-        let url = flow?.code.verificationURL.absoluteString ?? "https://trakt.tv/activate"
+        let url = flow?.code.verificationURL.absoluteString ?? "https://auth.trakt.tv/activate"
         return url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
     }
 
