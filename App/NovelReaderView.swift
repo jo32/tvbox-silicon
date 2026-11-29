@@ -69,6 +69,9 @@ struct NovelPageKey: Equatable {
     /// Heights measured as lines draw, for turning a screen at a time; not observed.
     @ObservationIgnored var heights: [String: CGFloat] = [:]
     @ObservationIgnored private var saved = Date.distantPast
+    /// Chapters actually visited this session. Once the reader moves past one, its offline copy is dropped;
+    /// jumping straight to a late chapter never counts the skipped ones as read.
+    @ObservationIgnored private var readChapters: Set<Int> = []
 
     init(_ reading: NovelReading) {
         book = reading.book
@@ -301,6 +304,21 @@ struct NovelPageKey: Equatable {
 
     func save(force: Bool = false) {
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
+        // Offline copies follow the reader: a chapter that has been read gives its saved text back, while the
+        // unread ones keep theirs. Only chapters actually visited count, so jumping to a late chapter from the
+        // contents never drops the ones that were skipped.
+        let here = currentChapter
+        let done = readChapters.filter { $0 < here }
+        if !done.isEmpty {
+            readChapters.subtract(done)
+            let book = self.book, chapters = self.chapters
+            Task {
+                for index in done where chapters.indices.contains(index) {
+                    await NovelBooks.shared.removeContent(book, chapters[index])
+                }
+            }
+        }
+        readChapters.insert(here)
         if pagesLayout {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
             saved = Date()
@@ -452,6 +470,7 @@ struct NovelReaderView: View {
     @State private var panel: Panel?
     @State private var showContents = false
     @State private var showsSources = false
+    @State private var showDownload = false
     /// The contents sheet's tab: it opens on the one used last.
     @State private var contentsShowsBookmarks = false
     /// While another source's copy loads (#1450), and why it couldn't.
@@ -564,6 +583,16 @@ struct NovelReaderView: View {
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #endif
+        }
+        .sheet(isPresented: $showDownload) {
+            NovelDownloadSheet(model: model,
+                               colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text),
+                               close: { showDownload = false })
+            #if os(macOS)
+            .frame(width: 500, height: 620)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .onChange(of: store.pageTurn) { _, turn in model.switchLayout(to: turn) }
@@ -1036,6 +1065,10 @@ struct NovelReaderView: View {
                     .disabled(model.here == nil)
                     .accessibilityLabel(marked == nil ? L10n.text("Add Bookmark") : L10n.text("Remove Bookmark"))
                     .accessibilityIdentifier("novel.reader.bookmark")
+                Button { showDownload = true } label: { Image(systemName: "arrow.down.circle") }
+                    .buttonStyle(NovelRoundButtonStyle(size: 40))
+                    .accessibilityLabel(L10n.text("Download Chapters"))
+                    .accessibilityIdentifier("novel.reader.download")
                 Button { showsSources = true } label: {
                     if switching { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.left.arrow.right") }
                 }

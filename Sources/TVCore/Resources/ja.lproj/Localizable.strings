@@ -562,6 +562,11 @@
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
 "Deselect All" = "選択をすべて解除";
+"Download Chapters" = "章をダウンロード";
+"Select Chapters to Download" = "ダウンロードする章を選択";
+"Download %lld Chapters" = "%lld 章をダウンロード";
+"Already Offline" = "オフライン保存済み";
+"Selected" = "選択済み";
 "Cache" = "キャッシュ";
 "Cache %lld" = "%lld 件をキャッシュ";
 "In Queue" = "キューに追加済み";
