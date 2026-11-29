@@ -562,6 +562,11 @@
 "Cache Episodes" = "快取劇集";
 "Select All" = "全選";
 "Deselect All" = "取消全選";
+"Download Chapters" = "下載章節";
+"Select Chapters to Download" = "選擇要下載的章節";
+"Download %lld Chapters" = "下載 %lld 章";
+"Already Offline" = "已離線";
+"Selected" = "已選取";
 "Cache" = "快取";
 "Cache %lld" = "快取 %lld 集";
 "In Queue" = "已在佇列中";

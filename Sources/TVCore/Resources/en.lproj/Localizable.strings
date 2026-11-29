@@ -563,6 +563,11 @@
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
 "Deselect All" = "Deselect All";
+"Download Chapters" = "Download Chapters";
+"Select Chapters to Download" = "Select Chapters to Download";
+"Download %lld Chapters" = "Download %lld Chapters";
+"Already Offline" = "Already Offline";
+"Selected" = "Selected";
 "Cache" = "Cache";
 "Cache %lld" = "Cache %lld";
 "In Queue" = "In Queue";
