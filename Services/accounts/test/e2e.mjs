@@ -683,8 +683,174 @@ try {
   await call("POST", "/v1/me/supporter", { shown: true }, tgToken);
   check((await supporterList())[0]?.avatar === both[0].avatar, "and come back");
 
+  // Adding Telegram to an account signed in with Apple, when the bot already made an account for that Telegram user
+  // (/redeem, /me, /tf and /pro make one): it is merged in, unless it is a real account of its own.
+  // Sign-ins are limited to 20 a minute per address (LIMITER): wait for the next minute when these many run into it.
+  const signInCall = async (...args) => {
+    for (let i = 0; ; i++) {
+      const response = await call(...args);
+      if (response.status !== 429 || i === 15) return response;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  };
+  const appleIn = async (sub, install = "") =>
+    (await signInCall("POST", "/v1/auth/apple", { identityToken: identityToken({ sub, email: `${sub}@privaterelay.appleid.com` }), install, platform: "ios", name: sub })).json;
+  const addTelegram = async (session, from) => {
+    const started = await signInCall("POST", "/v1/auth/telegram", { platform: "ios" }, session);
+    await hook(`/start ${started.json.code}`, from);
+    const said = lastTelegram();
+    const polled = await call("POST", "/v1/auth/telegram/poll", { code: started.json.code }, session);
+    return { said, status: polled.status, account: polled.json?.account };
+  };
+  const accountOf = async (telegramID) => (await admin("GET", `/v1/admin/users?q=${telegramID}`)).json.users[0]?.id;
+  const tgFrom = (id) => ({ id, first_name: `M${id}`, username: `merge_${id}`, language_code: "en" });
+  const mergeCodes = (await admin("POST", "/v1/admin/codes", { count: 6, days: 30, batch: "merge" })).json.codes.map((item) => item.code);
+
+  // Plain: a Telegram account the bot never saw.
+  const plain = await appleIn("apple-m1");
+  const plainLink = await addTelegram(plain.token, tgFrom(6001));
+  check(/^Telegram has been added to your Yingxia account\. Go back/.test(plainLink.said) && plainLink.status === 200 && plainLink.account.identities.length === 2,
+    "adding a new Telegram account just adds it", plainLink);
+
+  // The stuck case: Pro redeemed in the app with Apple; /pro in the bot made an empty account for the Telegram user.
+  const stuck = await appleIn("apple-m2");
+  await call("POST", "/v1/me/redeem", { code: mergeCodes[0] }, stuck.token);
+  await hook("/pro", tgFrom(6002));
+  check(/has no Pro/.test(lastTelegram()) && /Add Telegram/.test(lastTelegram()), "/pro without Pro says how to bring Pro from an Apple account", lastTelegram());
+  const empty = await accountOf(6002);
+  const stuckLink = await addTelegram(stuck.token, tgFrom(6002));
+  check(/carried over/.test(stuckLink.said) && stuckLink.status === 200 && stuckLink.account.id === stuck.account.id && stuckLink.account.identities.length === 2 &&
+    stuckLink.account.pro.active, "adding a Telegram account the bot made merges it into the signed-in account", stuckLink);
+  check(empty && empty !== stuck.account.id && (await admin("GET", `/v1/admin/users/${empty}`)).status === 404, "and deletes the empty one", empty);
+  await hook("/pro", tgFrom(6002));
+  check(/Pro includes Yingxia Pro on TestFlight\. Send \/pro/.test(lastTelegram()), "then /pro in the bot sees the Apple account's Pro", lastTelegram());
+
+  // Pro and points made in the bot come along; so do its app sign-ins (a TV signed in with Telegram).
+  const M_TV = "00000000-0000-0000-0000-0000000000B1", M_PHONE = "00000000-0000-0000-0000-0000000000B2";
+  await hook(`/redeem ${mergeCodes[1]}`, tgFrom(6003));
+  issues.set(301, { number: 301, title: "Group 301", state: "open", labels: [{ name: "feedback" }], updated_at: new Date().toISOString() });
+  await tgFeedback(tgFrom(6003), 301);
+  const botMade = await accountOf(6003);
+  await admin("POST", `/v1/admin/users/${botMade}/points`, { points: 5, note: "merge test" });
+  const tv = await signInCall("POST", "/v1/auth/telegram", { install: M_TV, platform: "tvos" });
+  await hook(`/start ${tv.json.code}`, tgFrom(6003));
+  const tvToken = (await call("POST", "/v1/auth/telegram/poll", { code: tv.json.code })).json.token;
+  await call("POST", "/v1/me/day", undefined, tvToken);
+  const giver = (await call("GET", "/v1/me", undefined, tvToken)).json;
+  const owner = await appleIn("apple-m3", M_PHONE);
+  await call("POST", "/v1/me/day", undefined, owner.token);
+  const carried = await addTelegram(owner.token, tgFrom(6003));
+  const ca = carried.account;
+  check(/carried over/.test(carried.said) && ca?.pro.active && ca.pro.until === giver.pro.until, "Pro made in the bot is carried over (the later end)", [ca?.pro, giver.pro]);
+  check(ca?.points.sent === 1 && ca.points.adjusted === 5 && ca.points.days === 1 && ca.feedback.issues.some((item) => item.number === 301),
+    "points are carried over (feedback, admin points; a day both had counts once)", ca?.points);
+  const tvNow = await call("GET", "/v1/me", undefined, tvToken);
+  check(tvNow.status === 200 && tvNow.json.id === owner.account.id, "an app signed in to the merged account is now in the signed-in one", tvNow.json?.id);
+  const ownerAdmin = (await admin("GET", `/v1/admin/users/${owner.account.id}`)).json;
+  check(ownerAdmin.grants.some((item) => item.kind === "code" && item.via === "telegram") && ownerAdmin.installs.length === 2, "its grants and installs move too", ownerAdmin);
+
+  // A Yingxia Pro address asked for in the bot comes along.
+  await hook(`/redeem ${mergeCodes[2]}`, tgFrom(6004));
+  await hook("/pro merge.pro@icloud.com", tgFrom(6004));
+  await hook(`/pro ${codeFor("merge.pro@icloud.com")}`, tgFrom(6004));
+  const tfOwner = await appleIn("apple-m4");
+  const tfLink = await addTelegram(tfOwner.token, tgFrom(6004));
+  await hook("/pro", tgFrom(6004));
+  const proRows = (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites;
+  check(/carried over/.test(tfLink.said) && /Now: me\*\*\*@icloud\.com/.test(lastTelegram()) &&
+    proRows.some((item) => item.user_id === tfOwner.account.id && item.tester === ascTesters.get("merge.pro@icloud.com") && item.pro === 1),
+    "a Yingxia Pro address is carried over", [tfLink.said, lastTelegram(), proRows]);
+
+  // Both with a Yingxia Pro address (Pro from the same code): the newer address stays, the older leaves Yingxia Pro.
+  await admin("POST", "/v1/admin/codes", { codes: ["SHARED-MERGE"], days: 30, maxUses: 2 });
+  const bothPro = await appleIn("apple-m5");
+  await call("POST", "/v1/me/redeem", { code: "SHARED-MERGE" }, bothPro.token);
+  d1("yingxia-accounts", ["--command", `INSERT INTO tf_invites (id, app, telegram, user_id, email, canonical, code_sent, state, invited, tester) VALUES ('tf_mergeold', 'pro', 'app:${bothPro.account.id}', '${bothPro.account.id}', 'g.old@icloud.com', 'g.old@icloud.com', ${t - 864000}, 'invited', ${t - 864000}, 'tester-gold')`]);
+  await hook("/redeem SHARED-MERGE", tgFrom(6005));
+  await hook("/pro g.new@icloud.com", tgFrom(6005));
+  await hook(`/pro ${codeFor("g.new@icloud.com")}`, tgFrom(6005));
+  const bothLink = await addTelegram(bothPro.token, tgFrom(6005));
+  const bothRows = (await admin("GET", "/v1/admin/tf/invites?app=pro")).json.invites.filter((item) => item.user_id === bothPro.account.id);
+  check(/carried over/.test(bothLink.said) && bothRows.length === 1 && bothRows[0].tester === ascTesters.get("g.new@icloud.com"),
+    "both Pro from the same code: merged, and the newer Yingxia Pro address stays", [bothLink.said, bothRows]);
+  await fetch(`${BASE}/__scheduled?cron=*/15+*+*+*+*`);
+  check(proRemovals().some((item) => item.body.data[0].id === "tester-gold"), "the older address leaves Yingxia Pro with the cron", proRemovals());
+
+  // Refused: the other account has Apple too, or both have Pro from different grants. Nothing changes.
+  const firstApple = await appleIn("apple-m6");
+  await addTelegram(firstApple.token, tgFrom(6006));
+  const secondApple = await appleIn("apple-m7");
+  const appleRefused = await addTelegram(secondApple.token, tgFrom(6006));
+  check(/already belongs to another Yingxia account/.test(appleRefused.said) && /contact an admin of the Yingxia Telegram group/.test(appleRefused.said) &&
+    appleRefused.status === 202 && (await admin("GET", `/v1/admin/users/${firstApple.account.id}`)).json.identities.length === 2,
+    "an account with Apple too is never merged by itself (contact an admin)", appleRefused);
+  const proA = await appleIn("apple-m8");
+  const proAUntil = (await call("POST", "/v1/me/redeem", { code: mergeCodes[3] }, proA.token)).json.account.pro.until;
+  await hook(`/redeem ${mergeCodes[4]}`, { ...tgFrom(6007), language_code: "zh-hans" });
+  const proB = await accountOf(6007);
+  const proStart = await signInCall("POST", "/v1/auth/telegram", { platform: "ios" }, proA.token);
+  await hook(`/start ${proStart.json.code}`, { ...tgFrom(6007), language_code: "zh-hans" });
+  check(/已关联另一个映匣账户/.test(lastTelegram()) && /联系映匣 Telegram 群的管理员/.test(lastTelegram()) && (await admin("GET", `/v1/admin/users/${proB}`)).status === 200,
+    "two accounts each with their own Pro are never merged by themselves (in Chinese too)", lastTelegram());
+
+  // The admin merges by hand, with no refusals.
+  check((await call("POST", `/v1/admin/users/${proA.account.id}/merge`, { from: proB }, "wrong")).status === 401, "merging needs the admin token");
+  check((await admin("POST", `/v1/admin/users/${proA.account.id}/merge`, { from: proA.account.id })).status === 400, "an account can't merge into itself");
+  check((await admin("POST", `/v1/admin/users/${proA.account.id}/merge`, { from: "u_NOPE" })).status === 404, "nor with an unknown one");
+  const proBUntil = (await admin("GET", `/v1/admin/users/${proB}`)).json.proUntil;
+  const byHand = await admin("POST", `/v1/admin/users/${proA.account.id}/merge`, { from: proB });
+  check(byHand.status === 200 && byHand.json.merged === proB && byHand.json.identities.length === 2 && byHand.json.grants.length === 2 &&
+    byHand.json.proUntil === Math.max(proBUntil, proAUntil) && (await admin("GET", `/v1/admin/users/${proB}`)).status === 404,
+    "the admin merges two Pro accounts (the later end, both grants)", byHand.json);
+  const applesMerged = await admin("POST", `/v1/admin/users/${secondApple.account.id}/merge`, { from: firstApple.account.id });
+  const appleAgain = await appleIn("apple-m6");
+  check(applesMerged.status === 200 && applesMerged.json.identities.length === 3 && appleAgain.account.id === secondApple.account.id,
+    "and two accounts with Apple: either Apple ID then signs in to the one left", applesMerged.json);
+
+  // Join Yingxia Pro on TestFlight in the app: /pro's rules, for the signed-in account.
+  const appTF = (path, body, session) => call(body === undefined ? "GET" : "POST", `/v1/me/testflight${path}`, body, session);
+  check((await appTF("")).status === 401, "the app's TestFlight needs a session");
+  const notPro = await appTF("", undefined, plain.token);
+  check(notPro.status === 200 && notPro.json.pro === false && notPro.json.invite === null, "an account without Pro sees it has none", notPro.json);
+  check((await appTF("/email", { email: "x@icloud.com" }, plain.token)).json?.error === "not_pro", "and gets no code", plain.account.id);
+  const tfStart = await appTF("", undefined, stuck.token);
+  check(tfStart.json?.pro === true && tfStart.json.invite === null && tfStart.json.pending === null && tfStart.json.changeDays === 90 &&
+    tfStart.json.domains.includes("yahoo.com") && tfStart.json.domains.includes("foxmail.com"), "a Pro account sees the rules and the accepted domains", tfStart.json);
+  check((await appTF("/email", { email: "nope" }, stuck.token)).json?.error === "invalid", "the app gets error codes: not an address");
+  check((await appTF("/email", { email: "x@outlook.com" }, stuck.token)).json?.error === "domain", "and not an accepted domain");
+  const appSent = await appTF("/email", { email: "App.Person@iCloud.com" }, stuck.token);
+  const appCode = codeFor("app.person@icloud.com");
+  check(appSent.status === 200 && appSent.json.sent === "app.person@icloud.com" && appSent.json.testflight.pending?.email === "app.person@icloud.com" &&
+    appCode && /Settings › Account › Join Yingxia Pro on TestFlight/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
+    "an address gets a code by email that says to enter it in the app", [appSent.json, mails.at(-1)?.text]);
+  check((await appTF("/email", { email: "app.person@icloud.com" }, stuck.token)).json?.error === "wait", "a second code needs a minute");
+  check((await appTF("/confirm", { code: "12345" }, stuck.token)).json?.error === "wrong", "a code is 6 digits");
+  const appWrong = await appTF("/confirm", { code: appCode === "000000" ? "111111" : "000000" }, stuck.token);
+  check(appWrong.status === 400 && appWrong.json.error === "wrong" && appWrong.json.left === 4, "a wrong code says how many tries are left", appWrong.json);
+  const appDone = await appTF("/confirm", { code: appCode }, stuck.token);
+  const appMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
+  check(appDone.status === 200 && appDone.json.invited === "app.person@icloud.com" && appDone.json.previous === null &&
+    appMade?.body.data.attributes.email === "app.person@icloud.com" && appMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" &&
+    appDone.json.testflight.invite?.email === "app.person@icloud.com" && appDone.json.testflight.pending === null &&
+    appDone.json.testflight.invite.changeFrom - appDone.json.testflight.invite.invited === 90 * 86400,
+    "the right code invites the address to Yingxia Pro, and says when it can change", [appDone.json, appMade]);
+  check((await appTF("/confirm", { code: appCode }, stuck.token)).json?.error === "none", "a code works once");
+  await hook("/pro", tgFrom(6002));
+  check(/Now: ap\*\*\*@icloud\.com/.test(lastTelegram()), "the bot's /pro shows the address set in the app (one address per account)", lastTelegram());
+  check((await appTF("/email", { email: "app.person+tv@me.com" }, stuck.token)).json?.error === "current", "the same mailbox is already the address");
+  const tooSoon = (await appTF("/email", { email: "other.app@gmail.com" }, stuck.token)).json;
+  check(tooSoon?.error === "too_soon" && tooSoon.changeFrom === appDone.json.testflight.invite.changeFrom, "the address can't change within 90 days", tooSoon);
+  check((await appTF("/email", { email: "app.person@icloud.com" }, owner.token)).json?.error === "taken", "nor be another Pro account's");
+  check((await appTF("/confirm", { code: "123456" }, owner.token)).json?.error === "none", "confirming without a code");
+  d1("yingxia-accounts", ["--command", `UPDATE tf_invites SET invited = invited - 91 * 86400, code_sent = code_sent - 120 WHERE telegram = 'app:${stuck.account.id}'`]);
+  await appTF("/email", { email: "other.app@gmail.com" }, stuck.token);
+  const appOld = ascTesters.get("app.person@icloud.com");
+  const changed = await appTF("/confirm", { code: codeFor("other.app@gmail.com") }, stuck.token);
+  check(changed.status === 200 && changed.json.previous === "app.person@icloud.com" && changed.json.testflight.invite.email === "other.app@gmail.com" &&
+    proRemovals().at(-1)?.body.data[0].id === appOld, "after 90 days it changes, and the old address leaves Yingxia Pro", [changed.json, proRemovals().at(-1)]);
+
   // Signing out and deleting the account.
-  const second = (await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;
+  const second = (await signInCall("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;
   check((await call("POST", "/v1/sign-out", undefined, second)).status === 200 && (await call("GET", "/v1/me", undefined, second)).status === 401, "sign-out ends that session only");
   check((await call("GET", "/v1/me", undefined, token)).status === 200, "the other session still works");
   const gone = await call("DELETE", "/v1/me", undefined, token);
@@ -692,7 +858,7 @@ try {
   check((await call("GET", "/v1/me", undefined, token)).status === 401, "and the session is gone");
   const orphan = (await admin("GET", "/v1/admin/pull-requests")).json.pullRequests.find((item) => item.number === 501);
   check(orphan && orphan.user === null, "a deleted account's pull requests no longer count for anyone", orphan);
-  const fresh = await call("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" });
+  const fresh = await signInCall("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" });
   check(fresh.json.account.id !== account.id && fresh.json.account.pro.active === false, "signing in after deletion starts a new account", fresh.json.account);
 } catch (problem) {
   failures++;
