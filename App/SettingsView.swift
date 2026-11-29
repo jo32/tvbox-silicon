@@ -906,6 +906,14 @@ struct FormSettingsView: View {
                 } footer: {
                     Text(SettingsNote.iCloud)
                 }
+                // Next to the other sync: what's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
+                if Trakt.isAvailable {
+                    Section {
+                        FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt")) { TraktAccountView() }
+                            .settingsAnchor(.trakt)
+                            .accessibilityIdentifier("settings.trakt")
+                    }
+                }
             }
 
             #if os(iOS)
@@ -1437,6 +1445,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case cloudDrive
     case profiles
     case iCloudSync
+    case trakt
     case watchNow
     case assistant
     case appIcon
@@ -1499,7 +1508,7 @@ enum SettingsRowAnchor {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions,
             .addSubscription, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles,
-            .iCloudSync, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
+            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
             .smoothMotion, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
@@ -1756,6 +1765,10 @@ private extension FormSettingsView {
         if store.profile.isMain {
             add(.iCloudSync, title: L10n.text("iCloud Sync"), section: secGeneral, subtitle: SettingsNote.iCloud,
                 keywords: ["icloud", "sync", "cloudkit", "同步"])
+            if Trakt.isAvailable {
+                add(.trakt, title: L10n.text("Trakt"), section: secGeneral,
+                    keywords: ["trakt", "scrobble", "watched", "sync", "同步", "观看记录", "看过"])
+            }
         }
 
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,
@@ -2918,6 +2931,10 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")) {
                     TVSettingsToggle(title: L10n.text("iCloud Sync"), isOn: $syncsWithICloud)
                         .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
+                }
+                // What's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
+                if Trakt.isAvailable {
+                    TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
                 }
             }
             TVSettingsSection {

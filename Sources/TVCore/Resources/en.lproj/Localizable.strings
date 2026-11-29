@@ -2796,3 +2796,18 @@
 "To lock a profile with the app passcode, Control-click it and choose Lock This Profile." = "To lock a profile with the app passcode, Control-click it and choose Lock This Profile.";
 "To lock a profile with the app passcode, touch and hold it and choose Lock This Profile." = "To lock a profile with the app passcode, touch and hold it and choose Lock This Profile.";
 "The passcode can't be read right now. Try again in a moment." = "The passcode can't be read right now. Try again in a moment.";
+
+/* Trakt (#2957) */
+"Trakt" = "Trakt";
+"Signed in to Trakt" = "Signed in to Trakt";
+"Sign in to keep what you watch on Trakt." = "Sign in to keep what you watch on Trakt.";
+"Movies and episodes that matched TMDB are checked in on Trakt as they play, and marked watched once you've seen most of one. Nothing is sent while Incognito is on." = "Movies and episodes that matched TMDB are checked in on Trakt as they play, and marked watched once you've seen most of one. Nothing is sent while Incognito is on.";
+"Trakt keeps a list of what you've watched across your apps and devices. Sign-in details stay on this device." = "Trakt keeps a list of what you've watched across your apps and devices. Sign-in details stay on this device.";
+"Sign In to Trakt" = "Sign In to Trakt";
+"On your phone or computer, go to %@ and enter this code. Or scan the QR code with your phone's camera." = "On your phone or computer, go to %@ and enter this code. Or scan the QR code with your phone's camera.";
+"QR code of %@" = "QR code of %@";
+"Waiting for you to approve on Trakt…" = "Waiting for you to approve on Trakt…";
+"The sign-in was declined on Trakt." = "The sign-in was declined on Trakt.";
+"This code can't be used any more." = "This code can't be used any more.";
+"Not signed in to Trakt." = "Not signed in to Trakt.";
+"Trakt didn't answer (%lld). Try again later." = "Trakt didn't answer (%lld). Try again later.";
