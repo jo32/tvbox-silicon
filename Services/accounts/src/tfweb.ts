@@ -1,7 +1,7 @@
 // Yingxia Beta invitations on the website (the iPhone & iPad TestFlight panel), next to the bot's /tf:
 //
 //   POST /v1/tf/web/hold                     takes one of today's places for TF_HOLD_MINUTES (10) → {hold, expires}
-//   POST /v1/tf/web/email   {hold, email}    emails a 6-digit code to an Apple account, Gmail, Yahoo, QQ Mail or 163 Mail address
+//   POST /v1/tf/web/email   {hold, email}    emails a 6-digit code to an address allowed by TF_DOMAINS
 //   POST /v1/tf/web/confirm {hold, code}     checks the code and has App Store Connect invite the address
 //   POST /v1/tf/web/release {hold}           gives the place back (Cancel)
 //
