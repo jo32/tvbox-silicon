@@ -13,8 +13,8 @@
 
 import { isPro } from "./pro";
 import { authenticate, User } from "./session";
-import { checkCode, CODE_MINUTES, CODE_TRIES, emailCode, invitePro, mailbox, ProBlock, proBlock, proChangeFrom, changeDays, proInvite } from "./tf";
-import { Env, error, json, list, now, parse, text } from "./util";
+import { checkCode, CODE_MINUTES, CODE_TRIES, emailCode, invitationDomains, invitePro, mailbox, ProBlock, proBlock, proChangeFrom, changeDays, proInvite } from "./tf";
+import { Env, error, json, now, parse, text } from "./util";
 
 const keyOf = (user: User) => `app:${user.id}`;
 
@@ -28,8 +28,7 @@ async function status(env: Env, user: User) {
     invite: current ? { email: current.email, invited: current.invited, changeFrom: proChangeFrom(env, current) } : null,
     pending: pending ? { email: pending.email, expires: pending.code_sent + CODE_MINUTES * 60 } : null,
     changeDays: changeDays(env),
-    // What the app lists as accepted: yahoo.com* (with its country domains) shows as yahoo.com.
-    domains: list(env.TF_DOMAINS).map((domain) => domain.replace(/\*$/, "")),
+    domains: invitationDomains(env),
   };
 }
 
