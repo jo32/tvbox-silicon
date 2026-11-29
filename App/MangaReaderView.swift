@@ -135,7 +135,8 @@ import TVCore
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
     /// reader's last page.
     func markChapterRead(_ chapter: Int) {
-        guard let id = chapterID(chapter) else { return }
+        // Reading in incognito marks nothing (#3021); a chapter marked by hand on the comic's page still is.
+        guard Incognito.remembers, let id = chapterID(chapter) else { return }
         MangaStore.shared.markChapterRead(id: id, of: comic)
     }
 

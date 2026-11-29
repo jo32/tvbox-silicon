@@ -381,7 +381,8 @@ public actor BilibiliHeartbeat {
     private var last: (part: BilibiliAPI.Part, date: Date, seconds: Int)?
 
     public func report(_ part: BilibiliAPI.Part, seconds: Double, final: Bool = false) async {
-        guard seconds.isFinite, BilibiliAPI.signedIn else { return }
+        // The account's own watch history is history too (#3021).
+        guard seconds.isFinite, BilibiliAPI.signedIn, Incognito.remembers else { return }
         let whole = Int(seconds)
         if let last, last.part == part, last.seconds == whole || (!final && Date().timeIntervalSince(last.date) < 15) { return }
         last = (part, Date(), whole)

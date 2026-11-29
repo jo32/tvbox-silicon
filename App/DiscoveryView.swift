@@ -637,7 +637,7 @@ struct GlobalSearchView: View {
 
     private func rememberQuery(_ query: String? = nil) {
         let keyword = query ?? model.keyword
-        guard !keyword.isEmpty else { return }
+        guard !keyword.isEmpty, Incognito.remembers else { return }
         historyData = (try? JSONEncoder().encode(Array(([keyword] + history.filter { $0 != keyword }).prefix(20)))) ?? Data()
     }
 
