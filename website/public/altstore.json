@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.35",
+          "buildVersion": "73",
+          "date": "2026-11-30",
+          "localizedDescription": "• 应用锁和用户锁\n• 无痕模式\n• 备份与恢复，支持 WebDAV\n• iCloud 同步更多内容\n• 同时显示两种字幕\n• 带标志的评分\n• Trakt\n• 加入映匣 Pro 的 TestFlight\n• 其他修复\n\n• App Lock and Profile Lock\n• Incognito\n• Backup & Restore, with WebDAV\n• iCloud Sync carries more\n• Two subtitles at once\n• Ratings with their logos\n• Trakt\n• Join Yingxia Pro on TestFlight\n• Other fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.35/Yingxia-1.8.35-ios.ipa",
+          "size": 189973734,
+          "sha256": "98d4906946e9698a1494e53c01f3af674b3b640e0d458d274116329c95e2ed57",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.34",
           "buildVersion": "72",
           "date": "2026-11-29",
@@ -57,21 +67,12 @@
           "size": 186266299,
           "sha256": "60bdadba378613c249d30fbe259448fde2cb6f23c4c7580c255231b667fdf7ae",
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.30",
-          "buildVersion": "68",
-          "date": "2026-11-25",
-          "localizedDescription": "• 属于你的音乐库\n• 歌曲衔接更顺\n• 边缓存边看\n• 拖动进度条时看到画面\n• 播放器按你的习惯来\n• Telegram 公开频道\n• 其他修复\n\n• Your own music library\n• Songs flow into each other\n• Watch while it caches\n• See where you're seeking\n• A player that works your way\n• Public Telegram channels\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.30/Yingxia-1.8.30-ios.ipa",
-          "size": 186083388,
-          "sha256": "84614b6ee8d5f3d5b9af3f82070de935e7973e297a20126012a9d39855ab3f95",
-          "minOSVersion": "17.0"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
+          "NSFaceIDUsageDescription": "Unlocks Yingxia and its locked profiles.",
           "NSLocalNetworkUsageDescription": "Connect to the local media and subscription services you configure, and find Yingxia on your other devices.",
           "NSPhotoLibraryAddUsageDescription": "Adds frames you save from videos, and sign-in codes, to Photos."
         }
