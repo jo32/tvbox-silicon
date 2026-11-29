@@ -44,6 +44,9 @@
     "TF_AGAIN_DAYS": "7",
     "TF_PRO_CHANGE_DAYS": "90",
     "TF_PRO_GRACE_DAYS": "3",
+    // The claim button on the website (src/tfweb.ts): its origins, and how long a held place lasts.
+    "TF_WEB_ORIGINS": "https://yingxia.getmegaportal.com",
+    "TF_HOLD_MINUTES": "10",
     "TF_BETA_APP": "6838344462",
     "TF_BETA_GROUP": "b4477339-1186-4f71-9fec-e887f160af07",
     "TF_PRO_APP": "6838347717",

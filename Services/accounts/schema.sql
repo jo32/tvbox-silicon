@@ -182,3 +182,17 @@ CREATE INDEX IF NOT EXISTS tf_invites_telegram ON tf_invites(telegram, app);
 CREATE INDEX IF NOT EXISTS tf_invites_tester ON tf_invites(tester);
 CREATE INDEX IF NOT EXISTS tf_invites_user ON tf_invites(user_id, app);
 CREATE INDEX IF NOT EXISTS tf_invites_sent ON tf_invites(code_sent);
+
+-- A Yingxia Beta place held on the website (src/tfweb.ts) for TF_HOLD_MINUTES while the person enters and confirms an
+-- address. It counts in tf_slots.used from the start; held, then used (invited) or released (ran out or cancelled:
+-- the place goes back). Its invitation is the tf_invites row with telegram = 'web:' || id.
+CREATE TABLE IF NOT EXISTS tf_holds (
+  id TEXT PRIMARY KEY,
+  day INTEGER NOT NULL,         -- the tf_slots day the place came from
+  network TEXT NOT NULL,        -- sha256 of the visitor IP address, for the per-network limits
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  state TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tf_holds_state ON tf_holds(state, expires);
+CREATE INDEX IF NOT EXISTS tf_holds_network ON tf_holds(network, created);
