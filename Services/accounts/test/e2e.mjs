@@ -420,6 +420,10 @@ try {
   await hook("/tf guesser@gmail.com", tfUser(907));
   for (let i = 0; i < 4; i++) await hook(`/tf ${codeFor("guesser@gmail.com") === "999999" ? "999998" : "999999"}`, tfUser(907));
   check(/1 try left/.test(lastTelegram()), "five tries for a code", lastTelegram());
+  await hook("/tf another.guess@icloud.com", tfUser(907));
+  check(/already used guesser@gmail\.com for Yingxia Beta/.test(lastTelegram()) && !codeFor("another.guess@icloud.com"), "a Telegram account uses one address only", lastTelegram());
+  await hook("/tf Guesser+tv@googlemail.com", tfUser(907));
+  check(/just sent/.test(lastTelegram()), "but may ask again for the same mailbox", lastTelegram());
 
   // Someone already in the team (Yingxia's own TestFlight): added to the group, and this app's invitation sent.
   await hook("/tf Old.Tester@me.com", tfUser(903));
