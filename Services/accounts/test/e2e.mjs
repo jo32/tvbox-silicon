@@ -807,6 +807,48 @@ try {
   check(applesMerged.status === 200 && applesMerged.json.identities.length === 3 && appleAgain.account.id === secondApple.account.id,
     "and two accounts with Apple: either Apple ID then signs in to the one left", applesMerged.json);
 
+  // Join Yingxia Pro on TestFlight in the app: /pro's rules, for the signed-in account.
+  const appTF = (path, body, session) => call(body === undefined ? "GET" : "POST", `/v1/me/testflight${path}`, body, session);
+  check((await appTF("")).status === 401, "the app's TestFlight needs a session");
+  const notPro = await appTF("", undefined, plain.token);
+  check(notPro.status === 200 && notPro.json.pro === false && notPro.json.invite === null, "an account without Pro sees it has none", notPro.json);
+  check((await appTF("/email", { email: "x@icloud.com" }, plain.token)).json?.error === "not_pro", "and gets no code", plain.account.id);
+  const tfStart = await appTF("", undefined, stuck.token);
+  check(tfStart.json?.pro === true && tfStart.json.invite === null && tfStart.json.pending === null && tfStart.json.changeDays === 90 &&
+    tfStart.json.domains.includes("yahoo.com") && tfStart.json.domains.includes("foxmail.com"), "a Pro account sees the rules and the accepted domains", tfStart.json);
+  check((await appTF("/email", { email: "nope" }, stuck.token)).json?.error === "invalid", "the app gets error codes: not an address");
+  check((await appTF("/email", { email: "x@outlook.com" }, stuck.token)).json?.error === "domain", "and not an accepted domain");
+  const appSent = await appTF("/email", { email: "App.Person@iCloud.com" }, stuck.token);
+  const appCode = codeFor("app.person@icloud.com");
+  check(appSent.status === 200 && appSent.json.sent === "app.person@icloud.com" && appSent.json.testflight.pending?.email === "app.person@icloud.com" &&
+    appCode && /Settings › Account › Join Yingxia Pro on TestFlight/.test(mails.at(-1).text) && !/@YingxiaTestBot/.test(mails.at(-1).text),
+    "an address gets a code by email that says to enter it in the app", [appSent.json, mails.at(-1)?.text]);
+  check((await appTF("/email", { email: "app.person@icloud.com" }, stuck.token)).json?.error === "wait", "a second code needs a minute");
+  check((await appTF("/confirm", { code: "12345" }, stuck.token)).json?.error === "wrong", "a code is 6 digits");
+  const appWrong = await appTF("/confirm", { code: appCode === "000000" ? "111111" : "000000" }, stuck.token);
+  check(appWrong.status === 400 && appWrong.json.error === "wrong" && appWrong.json.left === 4, "a wrong code says how many tries are left", appWrong.json);
+  const appDone = await appTF("/confirm", { code: appCode }, stuck.token);
+  const appMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
+  check(appDone.status === 200 && appDone.json.invited === "app.person@icloud.com" && appDone.json.previous === null &&
+    appMade?.body.data.attributes.email === "app.person@icloud.com" && appMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" &&
+    appDone.json.testflight.invite?.email === "app.person@icloud.com" && appDone.json.testflight.pending === null &&
+    appDone.json.testflight.invite.changeFrom - appDone.json.testflight.invite.invited === 90 * 86400,
+    "the right code invites the address to Yingxia Pro, and says when it can change", [appDone.json, appMade]);
+  check((await appTF("/confirm", { code: appCode }, stuck.token)).json?.error === "none", "a code works once");
+  await hook("/pro", tgFrom(6002));
+  check(/Now: ap\*\*\*@icloud\.com/.test(lastTelegram()), "the bot's /pro shows the address set in the app (one address per account)", lastTelegram());
+  check((await appTF("/email", { email: "app.person+tv@me.com" }, stuck.token)).json?.error === "current", "the same mailbox is already the address");
+  const tooSoon = (await appTF("/email", { email: "other.app@gmail.com" }, stuck.token)).json;
+  check(tooSoon?.error === "too_soon" && tooSoon.changeFrom === appDone.json.testflight.invite.changeFrom, "the address can't change within 90 days", tooSoon);
+  check((await appTF("/email", { email: "app.person@icloud.com" }, owner.token)).json?.error === "taken", "nor be another Pro account's");
+  check((await appTF("/confirm", { code: "123456" }, owner.token)).json?.error === "none", "confirming without a code");
+  d1("yingxia-accounts", ["--command", `UPDATE tf_invites SET invited = invited - 91 * 86400, code_sent = code_sent - 120 WHERE telegram = 'app:${stuck.account.id}'`]);
+  await appTF("/email", { email: "other.app@gmail.com" }, stuck.token);
+  const appOld = ascTesters.get("app.person@icloud.com");
+  const changed = await appTF("/confirm", { code: codeFor("other.app@gmail.com") }, stuck.token);
+  check(changed.status === 200 && changed.json.previous === "app.person@icloud.com" && changed.json.testflight.invite.email === "other.app@gmail.com" &&
+    proRemovals().at(-1)?.body.data[0].id === appOld, "after 90 days it changes, and the old address leaves Yingxia Pro", [changed.json, proRemovals().at(-1)]);
+
   // Signing out and deleting the account.
   const second = (await signInCall("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;
   check((await call("POST", "/v1/sign-out", undefined, second)).status === 200 && (await call("GET", "/v1/me", undefined, second)).status === 401, "sign-out ends that session only");

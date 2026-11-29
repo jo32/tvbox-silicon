@@ -163,6 +163,14 @@ curl -X POST https://yingxia-accounts.getmegaportal.com/v1/admin/codes \
 - `POST /v1/me/day`: the app is open today → `{counted, account}`. The app sends it once a day when it becomes active.
 - `POST /v1/me/redeem`: `{code}` → `{days, account}`. On a 404 or 409 the reason is `not_found`, `revoked`,
   `expired`, `used_up` or `already_redeemed`.
+- `GET /v1/me/testflight` → `{pro, invite: {email, invited, changeFrom} | null, pending: {email, expires} | null,
+  changeDays, domains}`: Settings › Account › Join Yingxia Pro on TestFlight (`src/tfapp.ts`).
+- `POST /v1/me/testflight/email`: `{email}` → `{sent, expires, testflight}`; a 6-digit code is emailed.
+- `POST /v1/me/testflight/confirm`: `{code}` → `{invited, previous, testflight}`; App Store Connect invites the address.
+  These follow `/pro`'s rules (the core is shared in `src/tf.ts`): `TF_DOMAINS`, one address per Pro account, changeable
+  `TF_PRO_CHANGE_DAYS` after it was invited, the same code limits. Refusals are `{error}`: `invalid`, `domain`,
+  `not_pro`, `current`, `too_soon` (with `changeFrom`), `taken`, `wait`, `too_many`, `unavailable`, `failed`, `none`,
+  `wrong` (with `left`), `tries`, `not_sent`. Their rows in `tf_invites` have `telegram = 'app:<account ID>'`.
 - `POST /v1/sign-out`.
 
 Every one of these needs `Authorization: Bearer <session token>`, except starting a sign-in.
