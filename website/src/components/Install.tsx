@@ -434,7 +434,7 @@ const clock = (left: number) => `${Math.floor(left / 60)}:${String(left % 60).pa
 const dayOf = (time: number) => new Date((time + 8 * 3600) * 1000).toISOString().slice(0, 10);
 
 /** iPhone & iPad: today's Yingxia Beta places and Get an invitation, which holds one for 10 minutes while the visitor
- * enters an Apple account, Gmail, Yahoo or QQ Mail address and the 6-digit code emailed to it; then App Store Connect invites it. */
+ * enters an Apple account, Gmail, Yahoo, QQ Mail or 163 Mail address and the 6-digit code emailed to it; then App Store Connect invites it. */
 function ClaimCard({ copy }: { copy: InstallCopy }) {
   const c = copy.tf.claim;
   const [slots, reload] = useSlots(true);

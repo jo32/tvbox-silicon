@@ -117,8 +117,8 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
     const result = await redeem(env, user, argument, "telegram");
     if (typeof result === "string") return answer(say(from, ...REDEEM_TEXT[result]));
     user.pro_until = result.proUntil;
-    const testFlight = ["\nPro includes Yingxia Pro on TestFlight: send /pro with your Apple account, Gmail, Yahoo or QQ Mail address to get an invitation.",
-      "\nPro 会员可以加入映匣 Pro 的 TestFlight：发送 /pro 加上你的 Apple 账号邮箱、Gmail、Yahoo 或 QQ 邮箱获取邀请。"];
+    const testFlight = ["\nPro includes Yingxia Pro on TestFlight: send /pro with your Apple account, Gmail, Yahoo, QQ Mail or 163 Mail address to get an invitation.",
+      "\nPro 会员可以加入映匣 Pro 的 TestFlight：发送 /pro 加上你的 Apple 账号邮箱、Gmail、Yahoo、QQ 或 163 邮箱获取邀请。"];
     return answer(say(from,
       `Code redeemed. ${proLine(from, user)}.\nSign in to Yingxia with Telegram (Settings › Account) to use it in the app.${testFlight[0]}`,
       `兑换成功。${proLine(from, user)}。\n在映匣中通过 Telegram 登录（设置 › 账号）即可在 App 中使用。${testFlight[1]}`));
