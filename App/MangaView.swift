@@ -531,7 +531,9 @@ struct MangaSourceResults: View {
         .screenTitle(keyword)
         .task {
             info = try? await MangaRuntime.shared.info(source)
-            if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
+            if values.isEmpty, let info {
+                values = MangaOptionRows.defaults(info.searchOptions.filter { $0.type != "multi-select" })
+            }
         }
     }
 }
