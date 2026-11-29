@@ -158,7 +158,12 @@ let starting = Promise.resolve();
 // loaded several bundles' configs at once, or browsing many bundles, took the app down on the third or fourth worker
 // (#2956). Only this many workers run at a time: a new one first ends the one used least recently that has nothing
 // under way. When all of them are busy it waits for one, and after 20 seconds starts anyway.
-const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || 2);
+// The limit follows the device's memory, as the address space iOS gives an app does. The crash reports and logs
+// (NodeMobile crash group 4c019c9e05a2, 11-29) showed apps ending as a worker started with: 2 bundles running on an
+// Apple TV (#2956), 3 on a 3 GB iPhone XR, 4 on an iPhone with a 3.3 GB app limit (8-12 GB), 8 on an iPad with a 5 GB
+// app limit. So 2 up to 4 GB (every Apple TV), 3 up to 12 GB (every iPhone), 4 above.
+const memoryGB = os.totalmem() / 2 ** 30;
+const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || (memoryGB < 5 ? 2 : memoryGB < 13 ? 3 : 4));
 const running = new Set(); // instances whose worker is up and not being ended
 async function makeRoom() {
     const giveUp = Date.now() + 20_000;
