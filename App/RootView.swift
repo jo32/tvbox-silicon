@@ -7,6 +7,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case messages = "Messages"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
+    /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
+    /// it turns `Incognito` on or off where the viewer is.
+    case incognito = "Incognito"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
     static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
@@ -32,6 +35,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .messages: "megaphone.fill"
         case .more: "ellipsis"
         case .nowPlaying: "waveform"
+        case .incognito: "eye.slash.fill"
         }
     }
 }
@@ -79,7 +83,7 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .settings]
+        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -214,6 +218,13 @@ struct RootView: View {
     #endif
     private var platformTabs: some View {
         rootTabs
+            // Incognito is a switch, not a page: choosing it in the tab bar or the sidebar turns it on or off, and the
+            // viewer stays where they were, as with Now Playing on Apple TV.
+            .onChange(of: store.section) { previous, section in
+                guard section == .incognito else { return }
+                store.section = previous == .incognito ? .home : previous
+                Incognito.shared.toggle()
+            }
             #if os(tvOS)
             .musicSidebarHeader()
             // Now Playing is not a page: choosing it opens the full-screen player over the section
@@ -241,7 +252,7 @@ struct RootView: View {
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { _, section in
-                if phoneTabs && inMore.contains(section) {
+                if phoneTabs && section != .incognito && inMore.contains(section) {
                     moreSection = section; moreStack.path = NavigationPath([section])
                     store.section = .more
                 }
@@ -340,14 +351,17 @@ struct RootView: View {
 
     #if os(tvOS)
     private func openInMore(_ section: AppSection) {
-        guard tvMore.contains(section) else { return }
+        guard section != .incognito, tvMore.contains(section) else { return }
         moreSection = section; moreStack.path = NavigationPath([section]); store.section = .more
     }
     #endif
 
     @ViewBuilder private func tabLabel(_ item: AppSection) -> some View {
         #if os(tvOS)
-        if item == .nowPlaying { MusicTabLabel() } else { Label(item.title, systemImage: item.icon) }
+        // tvOS tab labels have no badges: Incognito says whether it is on in its name.
+        if item == .nowPlaying { MusicTabLabel() }
+        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
+        else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name.
         Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: { Image(systemName: item.icon) }
@@ -358,7 +372,8 @@ struct RootView: View {
     #if os(iOS)
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
     private func tabBadge(_ item: AppSection) -> Text? {
-        showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
+        if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
+        return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
@@ -400,12 +415,14 @@ struct SectionPage: View {
         #if os(macOS)
         // The Mac's panel opens beside any page, so every page has the toolbar's sparkles. No page draws a toolbar band:
         // its buttons float over the page, as on Discover. Watch Now and Discover set their own, for their heroes.
-        if section == .home || section == .discover { page.assistantEntry(section) }
-        else { page.assistantEntry(section).bandlessToolbar() }
+        if section == .home || section == .discover { marked.assistantEntry(section) }
+        else { marked.assistantEntry(section).bandlessToolbar() }
         #else
-        if section == .home || section == .discover { page.assistantEntry(section) } else { page }
+        if section == .home || section == .discover { marked.assistantEntry(section) } else { marked }
         #endif
     }
+    /// Every section's page carries the reminder while incognito is on (#3021).
+    private var marked: some View { page.incognitoIndicator() }
     @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
@@ -422,7 +439,8 @@ struct SectionPage: View {
         case .history: PlaybackHistoryView()
         case .settings: SettingsView()
         case .messages: MessagesView()
-        case .nowPlaying, .more: EmptyView()
+        // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
+        case .nowPlaying, .more, .incognito: EmptyView()
         }
     }
 }
@@ -454,7 +472,8 @@ private struct TVMoreView: View {
     let sections: [AppSection]
     var body: some View {
         List(sections) { section in
-            NavigationLink(value: section) { Label(section.title, systemImage: section.icon) }
+            if section == .incognito { IncognitoTVRow() }
+            else { NavigationLink(value: section) { Label(section.title, systemImage: section.icon) } }
         }
         // The rows at Settings' width on the app's navy canvas, instead of the system's grey across the screen.
         .frame(maxWidth: Layout.settingsWidth)
@@ -508,7 +527,7 @@ private struct MacSidebar: View {
     @Environment(Updates.self) private var updates
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
-                                                             (L10n.text("Library"), [.history, .favorites, .downloads, .settings])]
+                                                             (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
         return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
     }
 
@@ -525,11 +544,14 @@ private struct MacSidebar: View {
                             .padding(.horizontal, 10).padding(.bottom, 4)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(group.items) { item in
-                            SidebarRow(section: item, selected: store.section == item,
+                            // Incognito is a switch in the list, never the page on screen (#3021).
+                            let toggles = item == .incognito
+                            SidebarRow(section: item, selected: !toggles && store.section == item,
+                                       switchedOn: toggles ? Incognito.shared.isOn : nil,
                                        decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
                                        badge: item.showsUpdateBadge && !updates.available.isEmpty,
                                        shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
-                                store.section = item
+                                if toggles { Incognito.shared.toggle() } else { store.section = item }
                             }
                         }
                     }
@@ -546,6 +568,8 @@ private struct MacSidebar: View {
 private struct SidebarRow: View {
     let section: AppSection
     let selected: Bool
+    /// A row that is a switch (Incognito): whether it is on, shown as a small switch at its end.
+    var switchedOn: Bool? = nil
     /// A mixed theme's icon colour for this row.
     var decor: Color? = nil
     var badge = false
@@ -570,6 +594,11 @@ private struct SidebarRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if badge { NewBadge() }
+                if let switchedOn {
+                    // The row is the button; the switch only shows the state.
+                    Toggle("", isOn: .constant(switchedOn)).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
@@ -585,6 +614,7 @@ private struct SidebarRow: View {
         .animation(.smooth(duration: 0.15), value: hovering)
         .keyboardShortcut(shortcut.map { KeyboardShortcut(KeyEquivalent($0), modifiers: .command) })
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityValue(switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
     }
 }
 #endif

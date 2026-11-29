@@ -65,6 +65,8 @@ import TVCore
 
     func progress(_ comic: MangaComic) -> MangaLibrary.Progress? { history.first { $0.id == comic.identity } }
     func record(_ progress: MangaLibrary.Progress) {
+        // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
+        guard Incognito.remembers else { return }
         history.removeAll { $0.id == progress.id }
         history.insert(progress, at: 0)
         if history.count > 300 {

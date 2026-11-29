@@ -187,6 +187,8 @@ extension PlaybackHistoryEntry {
     private let defaults: UserDefaults
     /// Called after the history changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    /// While it is on, playing records nothing: no entry, no resume position, nothing for sync (#3021).
+    @ObservationIgnored public var incognito = Incognito.shared
 
     public init(file: URL? = nil, cache: MediaCache = .shared, defaults: UserDefaults = .standard) {
         self.cache = cache; self.defaults = defaults
@@ -209,6 +211,7 @@ extension PlaybackHistoryEntry {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
+        guard incognito.remembers else { return }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.

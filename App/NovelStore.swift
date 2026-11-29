@@ -227,6 +227,8 @@ import TVCore
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
     func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil) {
+        // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
+        guard Incognito.remembers else { return }
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
