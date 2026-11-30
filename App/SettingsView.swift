@@ -2286,7 +2286,6 @@ struct PlaybackSettingsView: View {
     }
 }
 
-/// The two switches that send something off the device, each with what it sends.
 // Settings › Appearance & Tab Bar: the app's look and its tabs, on one page — the icon, the colour
 // theme, light and dark, the launch page, and the tab bar's order and labels. The rows are the main
 // form's own, moved here so it stays a short list of places; a search result opens this page and
@@ -2395,6 +2394,7 @@ struct AccountsSettingsView: View {
 }
 #endif
 
+/// The two switches that send something off the device, each with what it sends.
 struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
