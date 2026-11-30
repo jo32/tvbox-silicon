@@ -1433,6 +1433,11 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var query = ""
+    #if os(tvOS)
+    /// The category chips, for the first focus (#3170).
+    @FocusState private var contentFocused: Bool
+    @State private var focusedOnce = false
+    #endif
     /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
     @State private var scrolled = false
     private static let pageTop = "site.top"
@@ -1494,7 +1499,16 @@ struct SiteView: View {
                             Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         #endif
-                        if !browser.categories.isEmpty { categoryBar } else if initialLoading && folder == nil { ChipSkeletonRow() }
+                        if !browser.categories.isEmpty {
+                            #if os(tvOS)
+                            // Opening a source put the focus in the search field and opened the keyboard (#3170): the
+                            // chips take the first focus instead, and the search field is one swipe up. tvOS has no
+                            // isPresented form of searchable, so focus is the only lever.
+                            categoryBar.focused($contentFocused)
+                            #else
+                            categoryBar
+                            #endif
+                        } else if initialLoading && folder == nil { ChipSkeletonRow() }
                         if browser.query.isEmpty, let current = browser.categories.first(where: { $0.id == browser.category }), !current.filters.isEmpty {
                             CategoryFilterBar(filters: current.filters, choices: browser.filters) { choices in
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
@@ -1583,6 +1597,12 @@ struct SiteView: View {
                 }
             }
         }
+        #if os(tvOS)
+        .defaultFocus($contentFocused, true, priority: .userInitiated)
+        .onChange(of: browser.categories.isEmpty) { _, empty in
+            if !empty, query.isEmpty, !focusedOnce { focusedOnce = true; contentFocused = true }
+        }
+        #endif
         .onDisappear { requestTask?.cancel(); browser.cancel() }
         .toolbar {
             // Handed the store: UIKit can size a bar item before SwiftUI gives it the page's environment, and these
