@@ -25,8 +25,8 @@ private func plan(keyframes: [Int64], duration: Int64 = 12_000_000) throws -> Re
     #expect(playlist.contains("#EXTINF:4.000000,\n0-0.m4s\n"))
     #expect(playlist.contains("#EXTINF:4.000000,\n0-1.m4s\n"))
     #expect(playlist.hasSuffix("#EXT-X-ENDLIST\n"))
-    // An I-frame playlist has no initialization segment: every entry stands alone.
-    #expect(!playlist.contains("EXT-X-MAP"))
+    // The entries are fragments: like the media playlist, they need the picture's initialization segment.
+    #expect(playlist.contains("#EXT-X-MAP:URI=\"0.mp4\"\n"))
 }
 
 @Test func theMasterNamesThePlaylistOnlyWhenAsked() throws {
@@ -35,7 +35,7 @@ private func plan(keyframes: [Int64], duration: Int64 = 12_000_000) throws -> Re
     #expect(asked.contains("#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH="))
     #expect(asked.contains(#"CODECS="avc1.640028""#))
     #expect(asked.contains(#"RESOLUTION=1920x1080,URI="iframes-0.m3u8""#))
-    // Patterns, as every repackaged file has it until the listing is measured (`RemuxSession.trickPlay`).
+    // Not asked: the master every repackaged file gets until the listing is measured (`RemuxSession.trickPlay`).
     #expect(!plan.masterPlaylist(codecs: [0: "avc1.640028"], fastForward: false).contains("I-FRAME-STREAM-INF"))
 }
 
@@ -50,7 +50,7 @@ private func plan(keyframes: [Int64], duration: Int64 = 12_000_000) throws -> Re
 @Test func aConvertedPictureOffersNone() throws {
     // Converted video is re-encoded: its segments still begin with an I-frame, but the plan only promises the cut
     // for a copied track.
-    let stream = Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 2160, frameRate: 60, chroma: 422)
+    let stream = Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 2160, chroma: 422, frameRate: 60)
     var plan = RemuxPlan(tracks: [RemuxPlan.Track(stream: stream, mode: .hevc)], bounds: [0, 4_000_000, 8_000_000])
     plan.keyAligned = true
     #expect(plan.iFramePlaylist() == nil)

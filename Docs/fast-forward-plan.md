@@ -43,8 +43,8 @@ video-0.m4s
 ```
 
 Once that is in the master, `canPlayFastForward` is true, the ceiling lifts on its own (no change to
-`PlaybackSpeed`), and AVPlayer jumps keyframe to keyframe at 3× and 4× while the sound plays on at the same rate
-— the same behaviour JSTV and mpv-based players show on the same links.
+`PlaybackSpeed`), and AVPlayer jumps keyframe to keyframe at 3× and 4× instead of re-fetching and scanning.
+Whether the sound keeps playing at those rates is part of what step 3 measures.
 
 ## Where we can produce one
 
@@ -111,6 +111,9 @@ the system's own playback controls, and the Mac's separate player window. That i
 should not start until the cheap half of route 1 is measured.
 
 ## Steps
+
+The first experiment (#3205, `-qaIFramePlaylist 1`, debug builds only) lists whole segments rather than byte
+ranges, which needs no sample offsets. If AVPlayer scans those smoothly, steps 1 and 2 can keep that form.
 
 1. `RemuxPlan`: build `iframes-<track>.m3u8` from the segment table and declare it in `masterPlaylist` with
    `EXT-X-I-FRAME-STREAM-INF`; keep the first sample's offset and size per segment in the plan.
