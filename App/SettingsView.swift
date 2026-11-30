@@ -931,13 +931,17 @@ struct FormSettingsView: View {
                 } footer: {
                     Text(SettingsNote.iCloud)
                 }
-                // Next to the other sync: what's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
-                if Trakt.isAvailable {
-                    Section {
-                        FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt")) { TraktAccountView() }
-                            .settingsAnchor(.trakt)
-                            .accessibilityIdentifier("settings.trakt")
-                    }
+                // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
+                // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
+                // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
+                Section {
+                    FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
+                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
+                        .disabled(!Trakt.isAvailable)
+                        .settingsAnchor(.trakt)
+                        .accessibilityIdentifier("settings.trakt")
+                } footer: {
+                    if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
             }
 
