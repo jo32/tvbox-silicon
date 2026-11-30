@@ -215,9 +215,8 @@ struct RemuxPlan: Sendable, Equatable {
         let end = start + duration
         let keys = keyframes.filter { $0 < end }
         let widest = zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0
-        let slack = max(3 * widest, min(30_000_000, duration / 4))
         var bounds: [Int64]
-        if keys.count > 1, let last = keys.last, last >= end - slack {
+        if startsAtKeyframes(keyframes: keyframes, start: start, duration: duration) {
             bounds = [keys[0]]
             for key in keys.dropFirst() where key - bounds[bounds.count - 1] >= 4_000_000 { bounds.append(key) }
         } else {
@@ -229,8 +228,8 @@ struct RemuxPlan: Sendable, Equatable {
         return bounds + [end]
     }
 
-    /// Whether `segmentBounds` cut the file at its own keyframes, so every segment begins with one. Its first branch
-    /// does, when the index lists keyframes up to the end; the even segments of its second branch don't.
+    /// Whether the file's index lists keyframes up to its end. `segmentBounds` then cuts at them, so every segment
+    /// begins with one; otherwise it cuts even segments, which begin wherever the stride falls.
     static func startsAtKeyframes(keyframes: [Int64], start: Int64, duration: Int64) -> Bool {
         let end = start + duration
         let keys = keyframes.filter { $0 < end }
@@ -358,14 +357,15 @@ struct RemuxPlan: Sendable, Equatable {
     ///
     /// RFC 8216 asks an I-frame playlist's segments to hold a single frame; these hold a whole segment, which is what
     /// the repackager has without reading the file's sample tables. Whether AVPlayer takes them as they are is exactly
-    /// what `qaIFramePlaylist` exists to measure — it is not claimed here.
+    /// what `qaIFramePlaylist` exists to measure — it is not claimed here. The segments are fragments, so the
+    /// playlist names the picture's initialization segment, as its media playlist does.
     func iFramePlaylist() -> String? {
         guard keyAligned, let video = tracks.first, video.kind == .video, video.mode == .copy else { return nil }
         let durations = (0..<segments).map { Double(bounds[$0 + 1] - bounds[$0]) / 1_000_000 }
         let target = Int((durations.max() ?? 1).rounded(.up))
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, target))",
                      "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-INDEPENDENT-SEGMENTS",
-                     "#EXT-X-I-FRAMES-ONLY"]
+                     "#EXT-X-I-FRAMES-ONLY", "#EXT-X-MAP:URI=\"0.mp4\""]
         for (segment, duration) in durations.enumerated() {
             lines.append(String(format: "#EXTINF:%.6f,", duration))
             lines.append("0-\(segment).m4s")
