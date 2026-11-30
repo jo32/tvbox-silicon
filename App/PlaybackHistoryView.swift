@@ -200,6 +200,9 @@ struct HistoryCard: View {
     /// Replaces resuming, for managing.
     var action: (() -> Void)? = nil
     @State private var hovering = false
+    /// The TMDB work a Cloud Files folder's history entry found (#2894): its context carries no poster and the raw
+    /// folder name, while the file list and poster wall look the title up through CloudPosters.
+    @State private var cloudWork: CloudPosters.Work?
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
     /// card's menu has Like), so Apple TV shows only a saved one.
@@ -240,6 +243,17 @@ struct HistoryCard: View {
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         #endif
+        // Only cards on screen ask; one scrolled away before its turn gives the turn up.
+        .task(id: entry.id) { await lookUpCloudPoster() }
+    }
+
+    /// A Cloud Files folder's history entry carries no poster and the raw folder name (#2894), so its card looks the
+    /// title up the same way the file list and poster wall do. Other entries already carry a poster and skip this.
+    private func lookUpCloudPoster() async {
+        guard entry.context.poster == nil, entry.context.sourceKey == CloudFiles.sourceKey else { return }
+        let name = MediaName(entry.context.videoName, isFile: false)
+        guard name.isTitle else { return }
+        if let found = await CloudPosters.shared.work(for: name), !Task.isCancelled { cloudWork = found }
     }
 
     /// Remove control, rose under the pointer. A pointer shows it; the context menu stays for touch and the remote.
@@ -310,7 +324,7 @@ struct HistoryCard: View {
     private var cardLabel: some View {
         VStack(alignment: centredCaptions ? .center : .leading, spacing: 8) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { PosterImage(url: entry.context.poster, headers: entry.context.posterHeaders ?? [:]) }
+                .overlay { PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:]) }
                 .coverOverlay(alignment: .bottom) {
                     if entry.duration > 0 {
                         // White on the artwork, as in the TV app: the accent is near-black in light mode.
@@ -341,7 +355,7 @@ struct HistoryCard: View {
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
-            Text(entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
