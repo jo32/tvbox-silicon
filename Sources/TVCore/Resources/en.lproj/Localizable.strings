@@ -2901,3 +2901,4 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it.";
 "Controls Hide After" = "Controls Hide After";
 "%g s" = "%g s";
+"Back to Top" = "Back to Top";
