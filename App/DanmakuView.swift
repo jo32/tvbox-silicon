@@ -28,6 +28,32 @@ struct DanmakuOverlay: View {
     }
 }
 
+#if os(tvOS)
+/// Ticks the danmaku canvas at 60 Hz or more (#2785). A TimelineView follows the display's refresh rate, so after
+/// frame-rate matching drops the TV to the video's rate the comments drew at 25 Hz while the controls were hidden
+/// (and back at 60 Hz once they showed). Asking for 60+ Hz keeps the canvas smooth while the video plays at its own
+/// rate; the link only runs while the clock moves, so a paused video still draws once. Unconfirmed without a device
+/// run — it needs the reporter's video and `-qaDisplayCriteria` logs to prove the display-rate mechanism.
+@MainActor private final class DanmakuFrameDriver: NSObject, ObservableObject {
+    @Published var tick = 0
+    private var link: CADisplayLink?
+
+    func start() {
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() { link?.invalidate(); link = nil }
+
+    @objc private func step(_ link: CADisplayLink) { tick += 1 }
+
+    deinit { link?.invalidate() }
+}
+#endif
+
 /// Comments drawn at the moment `clock` gives, in the look and with the filters chosen in Settings › Danmaku and the
 /// player's danmaku menus: one set for every track (matched or imported comments, Bilibili videos, live rooms). Both
 /// the player's overlay and that page's moving preview, so the preview shows exactly what the player will draw.
@@ -53,6 +79,10 @@ struct DanmakuCanvas: View {
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
     @State private var engine = DanmakuEngine()
     @Environment(\.displayScale) private var scale
+    #if os(tvOS)
+    /// Drives the canvas on Apple TV (#2785), where the TimelineView below follows the display's refresh rate.
+    @StateObject private var driver = DanmakuFrameDriver()
+    #endif
 
     private struct Load: Equatable {
         let revision: String, count: Int, filter: DanmakuFilter
@@ -61,18 +91,17 @@ struct DanmakuCanvas: View {
     private var filter: DanmakuFilter { DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density) }
 
     var body: some View {
-        // At most 60 times a second: on a 120 Hz screen the comments looked no different, and drew twice as often.
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !running)) { timeline in
-            Canvas { context, size in
+        Group {
+            #if os(tvOS)
+            canvas
+            #else
+            // At most 60 times a second: on a 120 Hz screen the comments looked no different, and drew twice as often.
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !running)) { timeline in
                 // Reading the timeline's date makes every tick a new drawing; the clock itself is the caller's.
                 _ = timeline.date
-                let time = clock()
-                guard time.isFinite else { return }
-                for sprite in engine.frame(time: time, size: size, scale: scale, area: area, textScale: DanmakuStyle.textScale(fontSize),
-                                           spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom) {
-                    context.draw(Image(decorative: sprite.image, scale: scale), in: sprite.frame)
-                }
+                canvas
             }
+            #endif
         }
         .opacity(opacity)
         // No `ignoresSafeArea` here: it would win over the caller's, and the iPhone keeps comments below the Dynamic Island.
@@ -84,6 +113,27 @@ struct DanmakuCanvas: View {
             engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))")
         }
         .onChange(of: jumps) { engine.jumped(to: clock()) }
+        #if os(tvOS)
+        .onAppear { if running { driver.start() } }
+        .onDisappear { driver.stop() }
+        .onChange(of: running) { _, newValue in newValue ? driver.start() : driver.stop() }
+        #endif
+    }
+
+    /// The comments at the moment `clock` gives.
+    private var canvas: some View {
+        Canvas { context, size in
+            #if os(tvOS)
+            // The driver's tick makes every frame a new drawing; the clock itself is the caller's.
+            _ = driver.tick
+            #endif
+            let time = clock()
+            guard time.isFinite else { return }
+            for sprite in engine.frame(time: time, size: size, scale: scale, area: area, textScale: DanmakuStyle.textScale(fontSize),
+                                       spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom) {
+                context.draw(Image(decorative: sprite.image, scale: scale), in: sprite.frame)
+            }
+        }
     }
 }
 
