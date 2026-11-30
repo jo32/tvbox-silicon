@@ -831,9 +831,11 @@ struct HideSourceButton: View {
 /// loads reads filtered.
 struct TelegramPromosButton: View {
     let site: Site
+    /// Kept here as well as in defaults, which SwiftUI doesn't watch: the page bar's button would otherwise keep its old title.
+    @State private var on: Bool
+    init(site: Site) { self.site = site; _on = State(initialValue: TelegramPromoFilter.hidesPromos(site)) }
     var body: some View {
-        let on = TelegramPromoFilter.hidesPromos(site)
-        Button { TelegramPromoFilter.setHidesPromos(site, !on) } label: {
+        Button { on.toggle(); TelegramPromoFilter.setHidesPromos(site, on) } label: {
             Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), systemImage: on ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.promos." + site.key)
     }

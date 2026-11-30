@@ -44,17 +44,22 @@ public enum TelegramPromoFilter {
         if spammy.count >= 2 { score += 3 } else if spammy.count == 1 { score += 1 }
 
         let sales = callsToAction.contains { lower.contains($0) }
-        let outbound = post.links.filter { !isOwn($0.url, channel: channel) }
+        let outbound = post.links.filter { !isOwn($0.url, channel: channel) && !isInvite($0.url) }
         if !outbound.isEmpty { score += sales || !spammy.isEmpty ? 3 : 1 }
 
         // A short post that is little but links elsewhere and an invite, with nothing to play: pure promo.
-        let invites = post.links.map(\.url).filter { $0.contains("t.me/+") || $0.contains("joinchat") || $0.contains("t.me/addlist") }
+        let invites = post.links.map(\.url).filter(isInvite)
         let stripped = replacing("https?://\\S+|t\\.me/\\S+|@[A-Za-z0-9_]{4,}", post.text).trimmingCharacters(in: .whitespacesAndNewlines)
         if post.video == nil, !invites.isEmpty, stripped.count < 60 { score += sales ? 3 : 2 }
         else if !invites.isEmpty, sales { score += 1 }
 
         if (lower.contains("置顶") || lower.contains("pinned")), !outbound.isEmpty { score += 2 }
         return score >= 3
+    }
+
+    /// A link that invites into a group or a folder of channels.
+    static func isInvite(_ link: String) -> Bool {
+        link.contains("t.me/+") || link.contains("joinchat") || link.contains("t.me/addlist")
     }
 
     /// Whether a link stays inside the followed channel (its own posts, its preview, a bare t.me page).
