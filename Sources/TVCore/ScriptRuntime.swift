@@ -12,6 +12,8 @@ public actor ScriptRuntime {
     private var recent: [String] = []
     /// The script each session runs, by session key, so `forget` finds them.
     private var scripts: [String: String] = [:]
+    /// A local script's modification date and size when its sessions started, by address (#3118).
+    private var fingerprints: [String: String] = [:]
     private static let maximumSessions = 10
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
@@ -65,12 +67,13 @@ public actor ScriptRuntime {
             recent.removeAll { $0 == key }; recent.append(key)
             return existing
         }
-        // The fingerprint changed, so the sessions for this same address are stale: close them
-        // like `forget` does, instead of leaving them to run the old code.
-        for (oldKey, address) in scripts where address == scriptURL.absoluteString {
-            sessions.removeValue(forKey: oldKey)?.close()
-            recent.removeAll { $0 == oldKey }
-            scripts[oldKey] = nil
+        // A local file whose fingerprint changed: every site's session for it runs the old code, so close them like
+        // `forget` does. A miss for another site of the same script (one file shared by many sites, each with its
+        // own ext) is not an edit, and keeps theirs running.
+        if !fingerprint.isEmpty {
+            let address = scriptURL.absoluteString
+            if let last = fingerprints[address], last != fingerprint { forget(scriptURL: scriptURL) }
+            fingerprints[address] = fingerprint
         }
         let profile = ScriptAssets.profiles.appendingPathComponent(PluginChecksum.sha256(Data((site.key + "\n" + origin.absoluteString).utf8)), isDirectory: true)
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)
