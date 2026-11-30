@@ -106,6 +106,26 @@ import Testing
         #expect(CloudStreams.playlistHeaders(for: url) == nil && CloudStreams.asset(for: url) == nil)
     }
 
+    /// A Telegram channel's Quark share (#18495 in the group): its videos are listed from the public share page without
+    /// an account, a season folder deep, in episode order; playing one saves that video into the account's drive.
+    @Test func aQuarkShareListsItsVideosAndSavesTheOnePlayed() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let share = try await drive.sharedVideos(link)
+        #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv"])
+        #expect(QuarkStub.calls == ["/1/clouddrive/share/sharepage/token anonymous", "/1/clouddrive/share/sharepage/detail 0 anonymous",
+                                    "/1/clouddrive/share/sharepage/detail s1 anonymous"])
+
+        QuarkStub.reset()
+        let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
+        #expect(line.file == "v2" && line.id == link.id)
+        let saved = try await drive.saveSharedVideo(line)
+        #expect(saved.id == "mine-v2" && saved.name == "E2.mkv")
+        #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v2") && QuarkStub.calls.last == "/1/clouddrive/task")
+        #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
+    }
+
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
         AListStub.reset()
         let server = AListServer(id: "s", name: "Stub", address: "https://alist.test", username: "me", password: "pw")
@@ -469,9 +489,31 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url, let client else { return }
-        Self.lock.withLock { Self.log.append(url.path) }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        var entry = url.path
+        if url.path == "/1/clouddrive/share/sharepage/detail" { entry += " " + (value("pdir_fid") ?? "-") }
+        if url.path == "/1/clouddrive/share/sharepage/save" { entry += " " + ((Self.body(request)["fid_list"] as? [String])?.joined() ?? "-") }
+        if url.path.contains("/share/"), request.value(forHTTPHeaderField: "Cookie") == nil { entry += " anonymous" }
+        Self.lock.withLock { Self.log.append(entry) }
         let answer: [String: Any]
         switch url.path {
+        case "/1/clouddrive/share/sharepage/token":
+            answer = ["status": 200, "code": 0, "data": ["stoken": "st/a+b="]]
+        case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "0":
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 2], "data": ["list": [
+                ["fid": "s2", "file_name": "Season 2", "dir": true], ["fid": "s1", "file_name": "Season 1", "dir": true]]]]
+        case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "s1":
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 4], "data": ["list": [
+                ["fid": "v10", "file_name": "E10.mkv", "dir": false, "share_fid_token": "t10"],
+                ["fid": "v2", "file_name": "E2.mkv", "dir": false, "obj_category": "video", "share_fid_token": "t2"],
+                ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
+                ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/share/sharepage/save" where Self.body(request)["fid_token_list"] as? [String] == ["t2"]:
+            answer = ["status": 200, "code": 0, "data": ["task_id": "task-1"]]
+        case "/1/clouddrive/task" where value("task_id") == "task-1":
+            answer = value("retry_index") == "0" ? ["status": 200, "code": 0, "data": ["status": 0]]
+                : ["status": 200, "code": 0, "data": ["status": 2, "save_as": ["save_as_top_fids": ["mine-v2"]]]]
         case "/1/clouddrive/file/download":
             answer = ["status": 400, "code": 23018, "message": "download file size limit[0f72b19798924b5191194e364cf4265e]"]
         case "/1/clouddrive/file/search":
