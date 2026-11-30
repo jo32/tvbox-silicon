@@ -50,7 +50,7 @@ struct CloudDriveView: View {
                     SecureField(L10n.text("115 Cookie (UID, CID, SEID)"), text: Binding(get: { accounts.pan115Cookie ?? "" }, set: { accounts.pan115Cookie = $0.isEmpty ? nil : $0 }))
                     HStack { Spacer(); Button(L10n.text("Save Accounts")) { save() }.settingsButton(prominent: true).disabled(saving) }
                 } label: {
-                    Text(L10n.text("Paste Credentials Manually"))
+                    FormLabel(symbol: "key.fill", tint: .orange, title: L10n.text("Paste Credentials Manually"))
                 }
             }
             }
