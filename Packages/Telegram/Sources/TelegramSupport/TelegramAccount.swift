@@ -55,14 +55,35 @@ public enum TelegramLoginState: Equatable, Sendable {
 }
 
 public enum TelegramFailure: LocalizedError, Sendable {
-    case notSignedIn, invalidTarget, invalidFile, incompleteRange, closed
+    case notSignedIn, invalidTarget, invalidFile, incompleteRange, closed, noAnswer
+    /// An error Telegram sent back, by its code (PHONE_NUMBER_INVALID, ...).
+    case telegram(String)
     public var errorDescription: String? {
         switch self {
+        case .noAnswer: "Telegram did not answer. Check your connection and try again."
+        case .telegram(let message): Self.describe(message)
         case .notSignedIn: "Sign in to Telegram under Settings → Accounts → Telegram."
         case .invalidTarget: "Enter the address of a public Telegram channel or supergroup."
         case .invalidFile: "This Telegram message has no available video."
         case .incompleteRange: "Telegram has not finished downloading the requested part. Retry playback."
         case .closed: "The Telegram video has been closed."
+        }
+    }
+
+    /// Telegram's codes in words. Codes not listed here are shown as Telegram sent them.
+    static func describe(_ message: String) -> String {
+        let code = message.uppercased()
+        if code.hasPrefix("FLOOD_WAIT") || code.contains("TOO MANY REQUESTS") || code.hasPrefix("PHONE_NUMBER_FLOOD") {
+            return "Telegram has had too many sign-in attempts. Wait a while, then try again."
+        }
+        switch code {
+        case "PHONE_NUMBER_INVALID": return "Telegram says this phone number is invalid. Enter it with the country code, starting with +."
+        case "PHONE_NUMBER_BANNED": return "Telegram has banned this phone number."
+        case "PHONE_CODE_INVALID", "PHONE_CODE_EMPTY": return "That login code is wrong. Check the code Telegram sent and try again."
+        case "PHONE_CODE_EXPIRED": return "That login code has expired. Enter your phone number again to get a new one."
+        case "PASSWORD_HASH_INVALID": return "That two-step verification password is wrong."
+        case "API_ID_INVALID", "API_ID_PUBLISHED_FLOOD": return "Telegram rejected this build's app credentials."
+        default: return "Telegram: \(message)"
         }
     }
 }
@@ -184,7 +205,7 @@ public final class TelegramAccount: ObservableObject {
             // A database this device can't open (its key is kept on this device only, so a backup restored
             // elsewhere can't decrypt it): start a fresh session rather than stay at "starting" for good.
             try? FileManager.default.removeItem(at: root.appendingPathComponent("database"))
-            do { try await setParameters(client, id: id, hash: hash) }
+            do { try await telegram { try await setParameters(client, id: id, hash: hash) } }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -211,25 +232,59 @@ public final class TelegramAccount: ObservableObject {
     }
 
     public func phone(_ value: String) async throws {
+        // TDLib takes no phone number while a QR code waits to be scanned, and has no call to cancel one.
+        if case .qr = state { try await startOver() }
         guard let client else { throw TelegramFailure.notSignedIn }
-        try await client.setAuthenticationPhoneNumber(phoneNumber: value, settings: nil)
+        let number = Self.phoneNumber(value)
+        try await telegram { try await client.setAuthenticationPhoneNumber(phoneNumber: number, settings: nil) }
     }
     public func code(_ value: String) async throws {
         guard let client else { throw TelegramFailure.notSignedIn }
-        try await client.checkAuthenticationCode(code: value)
+        let code = value.filter(\.isNumber)
+        try await telegram { try await client.checkAuthenticationCode(code: code.isEmpty ? value : code) }
     }
     public func password(_ value: String) async throws {
         guard let client else { throw TelegramFailure.notSignedIn }
-        try await client.checkAuthenticationPassword(password: value)
+        try await telegram { try await client.checkAuthenticationPassword(password: value) }
     }
     public func qr() async throws {
         guard let client else { throw TelegramFailure.notSignedIn }
-        try await client.requestQrCodeAuthentication(otherUserIds: [])
+        try await telegram { try await client.requestQrCodeAuthentication(otherUserIds: []) }
+    }
+
+    /// International format: digits after a +. People often leave the + out or type spaces and dashes.
+    nonisolated static func phoneNumber(_ value: String) -> String {
+        "+" + value.filter(\.isNumber)
+    }
+
+    /// Drops the unfinished sign-in (nothing is signed in yet, so nothing is lost) and waits for a fresh one.
+    private func startOver() async throws {
+        if client != nil {
+            signingOut = true
+            close()
+            try await wait { $0 == .stopped }
+        }
+        start()
+        try await wait { $0 == .phone }
+    }
+
+    private func wait(_ reached: (TelegramLoginState) -> Bool) async throws {
+        for _ in 0..<100 {
+            if reached(state) { return }
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        throw TelegramFailure.noAnswer
+    }
+
+    /// TDLibKit's error bridges to "TDLibKit.Error error 1"; keep Telegram's own reason instead.
+    private func telegram<T>(_ request: () async throws -> T) async throws -> T {
+        do { return try await request() }
+        catch let failure as TDLibKit.Error { throw TelegramFailure.telegram(failure.message) }
     }
     public func signOut() async throws {
         guard let client else { return }
         signingOut = true
-        try await client.logOut()
+        try await telegram { try await client.logOut() }
     }
     public func close() {
         guard let client else { return }
