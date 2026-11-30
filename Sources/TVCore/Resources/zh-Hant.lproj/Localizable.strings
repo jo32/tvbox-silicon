@@ -2894,3 +2894,4 @@
 "Search Other Sources" = "在其他來源中搜尋";
 "Switch Source" = "換源";
 "No match for %@ in %@" = "在 %2$@ 中找不到 %1$@";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或單一 Python（.py）或 JavaScript（.js）爬蟲。選擇 JSON 時，請同時選上它用到的腳本，讓它們放在一起。";
