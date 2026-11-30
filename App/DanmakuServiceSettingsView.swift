@@ -24,19 +24,25 @@ struct DanmakuServiceSettings: View {
         Group {
         Section {
             if showsSwitch {
-                Toggle(L10n.text("Show Danmaku"), isOn: $enabled)
+                Toggle(isOn: $enabled) {
+                    FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Show Danmaku"))
+                }
                     .settingsSwitch().accessibilityIdentifier("danmaku.enabled")
             }
-            Toggle(L10n.text("Automatically match the current episode"), isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { automatic },
-                set: { save(server: server, source: source, automatic: $0) }))
+                set: { save(server: server, source: source, automatic: $0) })) {
+                FormLabel(symbol: "wand.and.stars", tint: .purple, title: L10n.text("Automatically match the current episode"))
+            }
                 .settingsSwitch().accessibilityIdentifier("danmaku.automatic")
-            Picker(L10n.text("Preferred Source Platform"), selection: Binding(
+            Picker(selection: Binding(
                 get: { source },
                 set: { save(server: server, source: $0, automatic: automatic) })) {
                 ForEach(DanmakuProvider.allCases, id: \.self) { option in
                     Text(option.title).tag(option)
                 }
+            } label: {
+                FormLabel(symbol: "star.fill", tint: .orange, title: L10n.text("Preferred Source Platform"))
             }
             .accessibilityIdentifier("danmaku.preferredSource")
         } header: { Text(L10n.text("Danmaku Service")) }
@@ -45,7 +51,9 @@ struct DanmakuServiceSettings: View {
         // The official server's fallback sends episode pages to other services; say so, and let it be turned off.
         if servers.contains(CatalogDanmakuClient.defaultServer) {
             Section {
-                Toggle(L10n.text("Find official episodes for dmku"), isOn: $officialLookup)
+                Toggle(isOn: $officialLookup) {
+                    FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Find official episodes for dmku"))
+                }
                     .settingsSwitch().accessibilityIdentifier("danmaku.officialLookup")
             } footer: { Text(DanmakuService.officialLookupNote) }
         }
@@ -53,7 +61,7 @@ struct DanmakuServiceSettings: View {
         Section {
             ForEach(Array(servers.enumerated()), id: \.element) { index, server in
                 HStack {
-                    Text(DanmakuService.title(for: server))
+                    Label { Text(DanmakuService.title(for: server)) } icon: { SettingsIcon(symbol: "server.rack", tint: .indigo) }
                     Spacer()
                     if servers.count > 1 {
                         Menu {

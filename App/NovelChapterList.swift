@@ -653,8 +653,11 @@ struct NovelChapterGrid: View {
     @FocusState private var searchFocused: Bool
 
     private var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
+    // Ten points a digit: the cell sets its numbers in `.callout.monospacedDigit()` (16 pt), whose figures run
+    // about 9.6 points wide. Eight left a three-digit number ("102" is 28.8 points) no room in a 28-point
+    // column, and every chapter past 99 showed as "1…" (#3303).
     private var numberWidth: CGFloat {
-        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 8 + 4
+        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 10 + 4
     }
     private var shown: [NovelChapterSection] {
         let needle = query.trimmingCharacters(in: .whitespaces)
