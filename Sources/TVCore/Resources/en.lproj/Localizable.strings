@@ -2894,3 +2894,4 @@
 "Search Other Sources" = "Search Other Sources";
 "Switch Source" = "Switch Source";
 "No match for %@ in %@" = "No match for %@ in %@";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it.";
