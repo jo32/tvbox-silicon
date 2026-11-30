@@ -52,6 +52,7 @@ struct TelegramAccountView: View {
                     if let image = QRCode.image(link) { Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit().frame(width: 220, height: 220) }
                     Text(L10n.text("In Telegram, open Settings → Devices → Link Desktop Device and scan this code."))
                     TextField(L10n.text("Phone number with country code"), text: $phone)
+                        .textContentType(.telephoneNumber)
                     Button(L10n.text("Use phone number")) { perform { try await account.phone(phone) } }.settingsButton()
                         .disabled(phone.isEmpty || busy)
                 case .unavailable:

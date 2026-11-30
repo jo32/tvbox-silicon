@@ -2939,3 +2939,11 @@
 "Telegram did not report the size of this video." = "Telegram did not report the size of this video.";
 "Telegram took too long to send part of this video." = "Telegram took too long to send part of this video.";
 "Telegram Video" = "Telegram Video";
+"Telegram did not answer. Check your connection and try again." = "Telegram did not answer. Check your connection and try again.";
+"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram has had too many sign-in attempts. Wait a while, then try again.";
+"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram says this phone number is invalid. Enter it with the country code, starting with +.";
+"Telegram has banned this phone number." = "Telegram has banned this phone number.";
+"That login code is wrong. Check the code Telegram sent and try again." = "That login code is wrong. Check the code Telegram sent and try again.";
+"That login code has expired. Enter your phone number again to get a new one." = "That login code has expired. Enter your phone number again to get a new one.";
+"That two-step verification password is wrong." = "That two-step verification password is wrong.";
+"Telegram rejected this build's app credentials." = "Telegram rejected this build's app credentials.";

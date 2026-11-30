@@ -2939,3 +2939,11 @@
 "Telegram did not report the size of this video." = "Telegram からこの動画のサイズが届きませんでした。";
 "Telegram took too long to send part of this video." = "Telegram からこの動画の一部が届くまでに時間がかかりすぎました。";
 "Telegram Video" = "Telegram の動画";
+"Telegram did not answer. Check your connection and try again." = "Telegram から応答がありません。接続を確認してもう一度お試しください。";
+"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram へのサインイン試行が多すぎます。しばらく待ってからもう一度お試しください。";
+"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram によると、この電話番号は無効です。+ から始まる国番号付きで入力してください。";
+"Telegram has banned this phone number." = "この電話番号は Telegram で利用停止になっています。";
+"That login code is wrong. Check the code Telegram sent and try again." = "ログインコードが正しくありません。Telegram から届いたコードを確認してもう一度お試しください。";
+"That login code has expired. Enter your phone number again to get a new one." = "ログインコードの有効期限が切れました。電話番号をもう一度入力して新しいコードを受け取ってください。";
+"That two-step verification password is wrong." = "2段階認証のパスワードが正しくありません。";
+"Telegram rejected this build's app credentials." = "Telegram がこのビルドのアプリ認証情報を拒否しました。";
