@@ -226,14 +226,17 @@ public enum CatalogDanmakuMatcher {
         return candidates.count == 1 && movies.contains(normalized(name)) ? candidates.first : nil
     }
 
-    /// What an episode's title says beyond its "第1集" label — "(上)" and "(下)" name different episodes with
-    /// the same number, so they must not share a danmaku cache entry (`DanmakuResolver.episodeKey`).
+    /// The part of a split episode its title names — "第1集(上)" and "第1集(下)", "第3集前篇" and "第3集后篇" are different
+    /// episodes with the same number, so they must not share a danmaku cache entry (`DanmakuResolver.episodeKey`).
+    /// Only these markers count: any other text beside the number (the show's name, "HD", a line's own label) still
+    /// names the same episode, and the lines of one title keep sharing its comments. "" when the title names no part.
     static func episodeQualifier(_ title: String) -> String {
-        guard let expression = try? NSRegularExpression(pattern: #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回]"#) else { return "" }
-        var rest = expression.stringByReplacingMatches(in: title, range: NSRange(title.startIndex..., in: title), with: " ")
-        // A bare number title ("01", "EP01") is all episode label; drop the digits so it stays unqualified.
-        rest = rest.replacingOccurrences(of: #"(?i)(?:ep|episode)?\s*[0-9]{1,4}"#, with: " ", options: .regularExpression)
-        return normalized(rest)
+        let parts: [(part: String, pattern: String)] = [
+            ("1", #"[(（\[【]\s*上\s*[)）\]】]|上[集篇部]|前[篇编編半]|(?i)\bpart\s*(1|a|one|i)\b"#),
+            ("2", #"[(（\[【]\s*中\s*[)）\]】]|中[集篇部]"#),
+            ("3", #"[(（\[【]\s*下\s*[)）\]】]|下[集篇部]|[后後][篇编編半]|(?i)\bpart\s*(2|b|two|ii)\b"#),
+        ]
+        return parts.first { title.range(of: $0.pattern, options: .regularExpression) != nil }?.part ?? ""
     }
 
     static func isExtra(_ title: String) -> Bool {
