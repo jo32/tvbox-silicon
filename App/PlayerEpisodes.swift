@@ -182,7 +182,9 @@ struct PlayerEpisodesSheet: View {
         // end of the name, where a card's … was (#897).
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
         let rows = !showsStills && !short && titles.contains { Self.overflowsCard($0.value, withDetail: details[$0.key] != nil) }
-        let minimum: CGFloat = showsStills ? Self.stillTile : short ? Self.shortTile : Self.longTile
+        // A Chinese or Japanese character is about twice as wide as a digit: 第307集 needs a wider tile than 01 (#3153).
+        let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
+        let minimum: CGFloat = showsStills ? Self.stillTile : wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
         let columns = rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: showsStills ? 12 : 8, alignment: .top)]
@@ -216,12 +218,12 @@ struct PlayerEpisodesSheet: View {
         .animation(nil, value: showsStills)
     }
 
-    // A short tile holds a compact episode label such as 第307集. Landscape fits more columns than portrait, so
-    // adaptive() shrinks each one toward this minimum: 76pt left a three-digit Chinese label cut to 第 3… (#3153).
+    // Landscape fits more columns than portrait, so adaptive() shrinks each one toward its minimum: 76pt cut a
+    // three-digit Chinese label to 第 3… (#3153). Labels in digits and Latin letters keep the small tile.
     #if os(macOS)
-    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 96, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #else
-    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 96, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
     /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
