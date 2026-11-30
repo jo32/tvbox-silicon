@@ -39,6 +39,8 @@ import Observation
     /// Changes only with a new search, unlike `generation`, which pausing also changes.
     private var runID = UUID()
     private static let sourceKey = "searchSource"
+    /// With this on, a chosen source is the whole search: the others are never asked (#3307).
+    public static let restrictsKey = "searchRestrictsToSource"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     private var generation = UUID()
@@ -196,6 +198,13 @@ import Observation
         excluded = { _ in false }
     }
 
+    /// The sites a search asks: all that eligibility allows, or — with the chosen-source restriction on
+    /// (`restrictsKey`, #3307) — only the one the viewer chose, so the others are never asked at all.
+    private static func restricted(_ sites: [Site], to chosen: String?) -> [Site] {
+        guard UserDefaults.standard.bool(forKey: restrictsKey), let chosen else { return sites }
+        return sites.filter { $0.id == chosen }
+    }
+
     public static func eligible(_ sites: [Site], jarURL: URL?, excluding hidden: (Site) -> Bool) -> [Site] {
         var seen = Set<String>()
         return sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && !hidden($0) && seen.insert($0.id).inserted }
@@ -219,10 +228,14 @@ import Observation
         let now = Date()
         paused = eligible.filter { SourceHealth.shared.paused($0, origin: config.origin, now: now) }
         let held = Set(paused.map(\.id))
-        let sites = eligible.filter { !held.contains($0.id) }
-        asking = Set(sites.map(\.key))
+        var sites = eligible.filter { !held.contains($0.id) }
         let preferred = UserDefaults.standard.string(forKey: Self.sourceKey)
         selectedSource = sites.contains { $0.id == preferred } ? preferred : nil; scrollID = nil
+        // #3307: with the chosen-source restriction on, the chosen source is the whole search and the others are
+        // never asked, so a long list of them answers in the time of one. A chosen source that isn't in this
+        // subscription leaves every source in.
+        sites = Self.restricted(sites, to: selectedSource)
+        asking = Set(sites.map(\.key))
         rank = Dictionary(arrange(eligible, config: config, failing: failing(config)).enumerated().map { ($1.id, $0) }) { first, _ in first }
         total = sites.count
         if let hit = cache[value], Date().timeIntervalSince(hit.created) < 300,
@@ -242,9 +255,9 @@ import Observation
         let failed = Set(failures.map(\.id))
         // A retry also asks the sources paused for failing: the viewer asked for them.
         let held = Set(paused.map(\.id))
-        let sites = Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
+        let sites = Self.restricted(Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
             retryFailures ? failed.contains($0.id) || held.contains($0.id) : !finished.contains($0.id) && !held.contains($0.id)
-        }
+        }, to: selectedSource)
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
             rebuildPayloadBudget()
