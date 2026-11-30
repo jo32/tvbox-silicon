@@ -41,7 +41,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var comicFavorites: [MangaLibrary.Favorite] = []
     /// Continue Reading for comics: where reading stopped in each.
     public var comicHistory: [MangaLibrary.Progress] = []
-    /// Danmaku servers asked in order, addresses only. A self-hosted one may carry a private token in its path.
+    /// Danmaku servers asked in order, addresses only: one with a private token in its path is left out.
     public var danmakuServers: [String] = []
 
     public init(created: Date = Date(), device: String, appVersion: String) {
