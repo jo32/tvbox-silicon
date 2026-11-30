@@ -2913,37 +2913,7 @@
 "Show Promo Posts" = "Show Promo Posts";
 
 // Native Telegram account and playback.
-"Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in." = "Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in.";
-"Phone number with country code" = "Phone number with country code";
-"Sign in with QR code" = "Sign in with QR code";
-"Telegram login code" = "Telegram login code";
-"Two-step verification password" = "Two-step verification password";
-"In Telegram, open Settings → Devices → Link Desktop Device and scan this code." = "In Telegram, open Settings → Devices → Link Desktop Device and scan this code.";
-"Use phone number" = "Use phone number";
-"Telegram sign-in is unavailable in this build." = "Telegram sign-in is unavailable in this build.";
-"Opening the Telegram video" = "Opening the Telegram video";
-"This Telegram video could not be opened." = "This Telegram video could not be opened.";
-"Sign in to Telegram under Settings → Accounts → Telegram." = "Sign in to Telegram under Settings → Accounts → Telegram.";
-"This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos.";
 
 "No more videos" = "No more videos";
 "Search the chosen source only" = "Search the chosen source only";
 "Search every source" = "Search every source";
-"This account requires email verification. Email sign-in is not supported yet." = "This account requires email verification. Email sign-in is not supported yet.";
-"Use an existing Telegram account." = "Use an existing Telegram account.";
-"Telegram requires a Premium login purchase for this account." = "Telegram requires a Premium login purchase for this account.";
-"Enter the address of a public Telegram channel or supergroup." = "Enter the address of a public Telegram channel or supergroup.";
-"This Telegram message has no available video." = "This Telegram message has no available video.";
-"Telegram has not finished downloading the requested part. Retry playback." = "Telegram has not finished downloading the requested part. Retry playback.";
-"The Telegram video has been closed." = "The Telegram video has been closed.";
-"Telegram did not report the size of this video." = "Telegram did not report the size of this video.";
-"Telegram took too long to send part of this video." = "Telegram took too long to send part of this video.";
-"Telegram Video" = "Telegram Video";
-"Telegram did not answer. Check your connection and try again." = "Telegram did not answer. Check your connection and try again.";
-"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram has had too many sign-in attempts. Wait a while, then try again.";
-"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram says this phone number is invalid. Enter it with the country code, starting with +.";
-"Telegram has banned this phone number." = "Telegram has banned this phone number.";
-"That login code is wrong. Check the code Telegram sent and try again." = "That login code is wrong. Check the code Telegram sent and try again.";
-"That login code has expired. Enter your phone number again to get a new one." = "That login code has expired. Enter your phone number again to get a new one.";
-"That two-step verification password is wrong." = "That two-step verification password is wrong.";
-"Telegram rejected this build's app credentials." = "Telegram rejected this build's app credentials.";

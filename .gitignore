@@ -23,10 +23,3 @@ exports/
 .env
 .env.*
 !.env.example
-
-# Local Telegram development credentials, sessions and Python environment.
-.telegram-dev/
-.venv-telegram/
-*.session
-*.session-journal
-Config/Telegram.local.xcconfig
