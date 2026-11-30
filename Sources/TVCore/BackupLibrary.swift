@@ -339,7 +339,9 @@ public enum BackupShelves {
     public static func comics(_ local: [MangaLibrary.Favorite], _ backup: [MangaLibrary.Favorite], mode: BackupMode) -> [MangaLibrary.Favorite] {
         let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var next: [String: MangaLibrary.Favorite] = mode == .merge ? mine : [:]
-        for entry in backup where next[entry.id] == nil { next[entry.id] = mine[entry.id] ?? entry }
+        // Replace makes the backup authoritative: a comic on both devices keeps the backup's
+        // added time and metadata, not this device's.
+        for entry in backup where next[entry.id] == nil { next[entry.id] = entry }
         return next.values.sorted { ($0.added, $1.id) > ($1.added, $0.id) }
     }
 
