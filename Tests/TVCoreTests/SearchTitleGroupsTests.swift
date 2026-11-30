@@ -39,10 +39,28 @@ private func groups(_ hits: [Hit]) -> [SearchTitleGroups.Group<Hit>] {
     #expect(result.map { $0.items.map(\.id) } == [["a", "b"], ["c"]])
 }
 
-@Test func foldersAndSettingsStayAlone() {
+@Test func settingsStayAlone() {
     let result = groups([Hit(id: "a", name: "凡人修仙传", folder: true), Hit(id: "b", name: "凡人修仙传")])
     #expect(result.count == 2)
     #expect(result[0].id == "item:a")
+}
+
+/// What one search for 龙餐馆 returned (11-30, a user's phone): cloud-drive and forum copies name the year and pile
+/// notes after it.
+@Test func yearsAndNotesInTheNameStillMakeOneWork() {
+    let names = ["欢迎来龙餐馆", "欢迎来龙餐馆（臻彩）", "【电影】欢迎来龙餐馆.2026", "欢迎来龙餐馆（2026）+高清版",
+                 "欢迎来龙餐馆 (2026)【电影】沈腾&蒋奇明【4K杜比视界60帧】文牧野导演【"]
+    let result = groups(names.enumerated().map { Hit(id: "\($0.offset)", name: $0.element) }
+                        + [Hit(id: "bts", name: "《欢迎来龙餐馆》优酷独家幕后记录")])
+    #expect(result.count == 2)
+    #expect(result[0].items.count == 5)
+}
+
+@Test func aYearThatIsTheNameOrASeasonAfterTheYearStaysPut() {
+    #expect(SearchTitleGroups.workKey("2046") == SearchTitleGroups.workKey("2046 4K"))
+    #expect(SearchTitleGroups.workKey("一人之下 (2024) 第二季") != SearchTitleGroups.workKey("一人之下"))
+    #expect(SearchTitleGroups.titleYear("欢迎来龙餐馆.2026") == 2026)
+    #expect(SearchTitleGroups.titleYear("2046") == nil)
 }
 
 @Test func theSharperCopyThenTheHealthierSourceLeads() {

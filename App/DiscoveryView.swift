@@ -30,10 +30,18 @@ struct GlobalSearchView: View {
     @State private var othersShownFor: String?
     private var showsOthers: Bool { othersShownFor == model.keyword }
     /// ✨ AI Sort's order for a keyword (`SearchAIRanking`); a new search leaves it behind.
-    @State private var aiRanking: (keyword: String, ranking: SearchAIRanking.Ranking)?
+    @State private var aiRanking: (keyword: String, scope: String, ranking: SearchAIRanking.Ranking)?
     @State private var aiTask: Task<Void, Never>?
     @State private var aiError: (keyword: String, message: String)?
-    private var aiSorted: Bool { aiRanking?.keyword == model.keyword && model.selectedSource == nil }
+    private var aiSorted: Bool { aiRanking?.keyword == model.keyword && aiRanking?.scope == aiScope }
+    /// What AI Sort ordered: the merged cards, or one source's (or every source's) own results. Another view of the
+    /// page has other cards, so its order doesn't carry over.
+    private var aiScope: String { merged ? "*" : "\(bySource)|\(model.selectedSource ?? "")" }
+    /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
+    /// the page shows one card per work and no source chips: a card already says which sources have it.
+    @AppStorage("searchBySource") private var bySource = false
+    /// One card per work: by title, over every source.
+    private var merged: Bool { !bySource && model.selectedSource == nil }
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
     /// grouping every result once per redraw is plenty (#910).
     @State private var cardCache = SearchCardCache()
@@ -77,7 +85,7 @@ struct GlobalSearchView: View {
         return ((first.matching + first.other + later).filter { seen.insert($0.id).inserted }, 0)
     }
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let value = display(listing)
@@ -88,7 +96,7 @@ struct GlobalSearchView: View {
     /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
     /// with the works it called unrelated folded behind "Show Other Results" too.
     private func display(_ listing: (posters: [SearchPoster], others: Int)) -> (cards: [SearchCard], others: Int) {
-        var cards = SearchCard.cards(listing.posters, merged: model.selectedSource == nil) { store.health(of: $0) }
+        var cards = SearchCard.cards(listing.posters, merged: merged) { store.health(of: $0) }
         guard aiSorted, let ranking = aiRanking?.ranking else { return (cards, listing.others) }
         let place = Dictionary(ranking.order.enumerated().map { ($1, $0) }) { first, _ in first }
         // Cards that arrived after the sort keep their order after the ones it placed.
@@ -114,7 +122,7 @@ struct GlobalSearchView: View {
             SearchSourceItem(id: site.key, name: site.name,
                              count: model.results.contains { $0.site.key == site.key } ? uniqueVideos(model.videos(for: site.key)).count : nil)
         }
-        return [.init(id: "", name: L10n.text("All Sources"), count: model.selectedSource == nil ? displayed.cards.count : model.videoCount)]
+        return [.init(id: "", name: L10n.text("All Sources"), count: model.videoCount)]
             + builtins
             + model.matches.filter { !$0.site.isBuiltIn }.map { .init(id: $0.id, name: $0.site.name, count: uniqueVideos(model.videos(for: $0.id)).count,
                                                                        dot: store.health(of: $0.site).warning) }
@@ -389,7 +397,7 @@ struct GlobalSearchView: View {
                                        showsSources: showsActivity)
                         .transition(.opacity)
                 }
-                if sourceItems.count > 1 {
+                if bySource, sourceItems.count > 1 {
                     #if os(tvOS)
                     ChipRow {
                         HStack(spacing: 8) {
@@ -432,7 +440,7 @@ struct GlobalSearchView: View {
             #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // What the page shows: one per work across every source (`SearchCard`).
-                Text(L10n.text("%lld results", model.selectedSource == nil ? displayed.cards.count : model.videoCount)).font(.headline)
+                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -484,15 +492,26 @@ struct GlobalSearchView: View {
     private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
     #endif
 
+    /// By title drops a picked source: its chip isn't on the page any more.
+    private func showBySource(_ on: Bool) {
+        // Every card changes, so there's nothing to animate from: animating hundreds of them in and out lagged.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            bySource = on
+            if !on { model.select(nil) }
+        }
+    }
+
     /// Asks the assistant's model to order the cards on the page; cards arriving later go after them.
     private func startAISort() {
-        let keyword = model.keyword
+        let keyword = model.keyword, scope = aiScope
         let cards = display(listing).cards
         aiError = nil
         aiTask = Task {
             do {
                 let ranking = try await SearchAISort.rank(keyword: keyword, cards: cards)
-                if !Task.isCancelled { withAnimation(.smooth(duration: 0.45)) { aiRanking = (keyword, ranking) } }
+                if !Task.isCancelled { withAnimation(.smooth(duration: 0.45)) { aiRanking = (keyword, scope, ranking) } }
             } catch {
                 if !Task.isCancelled, !(error is CancellationError), (error as? AgentFailure)?.kind != .cancelled {
                     aiError = (keyword, (error as? AgentFailure)?.message ?? error.localizedDescription)
@@ -513,17 +532,39 @@ struct GlobalSearchView: View {
 
     @ViewBuilder private func searchActionButtons(_ config: Subscription) -> some View {
         #if !os(tvOS)
-        // Shows what it switches to; the symbol morphs into the other one as the results rearrange.
-        let layoutTitle = L10n.text(showsList ? "Show as Grid" : "Show as List")
-        Button { withAnimation(.smooth(duration: 0.35)) { showsList.toggle() } } label: {
-            Image(systemName: showsList ? "square.grid.2x2" : "list.bullet")
-                .font(.footnote.weight(.semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 16)
+        // View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
+        // The symbol shows the layout in use.
+        let viewTitle = L10n.text("View Options")
+        Menu {
+            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
+                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: Binding(get: { bySource }, set: showBySource)) {
+                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
+                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
+                    .font(.footnote.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .frame(minWidth: 16)
         }
+        .menuStyle(.button).menuIndicator(.hidden)
         .searchAction()
-        .accessibilityLabel(layoutTitle).help(layoutTitle)
+        .fixedSize()
+        .accessibilityLabel(viewTitle).help(viewTitle)
         .accessibilityIdentifier("search.layout")
+        #else
+        // The TV has no list layout: its view choice is this one toggle.
+        Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
+            .searchAction(selected: bySource)
+            .accessibilityAddTraits(bySource ? .isSelected : [])
         #endif
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
@@ -538,7 +579,9 @@ struct GlobalSearchView: View {
             Button { model.resume(config: config) } label: { searchActionLabel(L10n.text("Continue search"), symbol: "arrow.clockwise") }.searchAction()
         }
         // Once the sources have answered: sorting half the answers would leave the rest out of order.
-        if SearchAISort.isAvailable, model.selectedSource == nil, displayed.cards.count > 1, !model.busy || aiTask != nil {
+        // In every view of the results (by title, by source, one source): the row keeps the same buttons, so the
+        // header doesn't change height as the view does.
+        if SearchAISort.isAvailable, model.total > 0, !model.busy || aiTask != nil {
             aiSortButton
         }
         if !model.failures.isEmpty || !model.paused.isEmpty {
