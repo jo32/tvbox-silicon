@@ -637,6 +637,7 @@ struct FormSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
@@ -649,8 +650,6 @@ struct FormSettingsView: View {
     @State private var addingSubscription = false
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openURL) private var openURL
-    @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
-    @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     #endif
     #if os(macOS)
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
@@ -1004,50 +1003,13 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.assistant")
                 .settingsAnchor(.assistant)
-                if AppIcons.isAvailable {
-                    FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
-                        .accessibilityIdentifier("settings.appIcon")
-                        .settingsAnchor(.appIcon)
-                }
-                FormLink(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) {
-                    ColorThemeSettingsView()
-                }
-                .accessibilityIdentifier("settings.colorTheme")
-                .settingsAnchor(.colorTheme)
-                Picker(selection: $appearance) {
-                    Text(L10n.text("System")).tag("system")
-                    Text(L10n.text("Light")).tag("light")
-                    Text(L10n.text("Dark")).tag("dark")
-                } label: {
-                    FormLabel(symbol: "circle.lefthalf.filled", tint: .gray, title: L10n.text("Appearance"))
-                }
-                .accessibilityIdentifier("settings.appearance")
-                .settingsAnchor(.appearance)
                 FormLink(symbol: "slider.horizontal.below.rectangle", tint: .orange, title: L10n.text("Playback")) { PlaybackSettingsView() }
                     .settingsAnchor(.playback)
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                     .settingsAnchor(.playURL)
-                EditTabBarRow().settingsAnchor(.editTabBar)
-                Toggle(isOn: $showsTabLabels) {
-                    FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Tab Bar Labels"))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.tabBarLabels)
-                if #available(iOS 26, *) {
-                    Toggle(isOn: $collapsesTabBar) {
-                        FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .gray, title: L10n.text("Collapse Tab Bar When Scrolling"))
-                    }
-                    .settingsSwitch()
-                    .accessibilityIdentifier("settings.collapseTabBar")
-                    .settingsAnchor(.collapseTabBar)
-                }
-                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
-                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
-                }
-                .accessibilityIdentifier("settings.launchPage")
-                .settingsAnchor(.launchPage)
+                // The app's look and its tabs, on a page of their own, so this list stays short. A search
+                // result opens the page and scrolls to the row, as it does on the Playback page (#3098).
+                FormLink(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Appearance & Tab Bar")) { AppearanceSettingsView() }
             }
             #else
             Section {
@@ -1589,11 +1551,13 @@ private enum SettingsSearchTarget: Hashable, Sendable {
 /// The subpage a search result must open before its row can be scrolled to (#3098).
 private enum SettingsSubpage {
     case playback
+    case appearanceTabs
     case accounts
 
     @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
+        case .appearanceTabs: AppearanceSettingsView()
         case .accounts: AccountsSettingsView()
         }
     }
@@ -1604,6 +1568,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
+        case .appIcon, .colorTheme, .appearance, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .bilibili, .douyin, .sourceSignIn, .cloudDrive, .trakt: return .accounts
         default: return nil
         }
@@ -2321,7 +2286,64 @@ struct PlaybackSettingsView: View {
     }
 }
 
-/// The two switches that send something off the device, each with what it sends.
+// Settings › Appearance & Tab Bar: the app's look and its tabs, on one page — the icon, the colour
+// theme, light and dark, the launch page, and the tab bar's order and labels. The rows are the main
+// form's own, moved here so it stays a short list of places; a search result opens this page and
+// scrolls to its row, as it does on the Playback page (#3098).
+#if os(iOS)
+struct AppearanceSettingsView: View {
+    @Environment(Store.self) private var store
+    @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
+    @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
+    var body: some View {
+        SettingsPage(title: L10n.text("Appearance & Tab Bar"), symbol: "paintpalette.fill") {
+            SettingsGroup {
+                if AppIcons.isAvailable {
+                    FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
+                        .accessibilityIdentifier("settings.appIcon")
+                        .settingsAnchor(.appIcon)
+                }
+                FormLink(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) {
+                    ColorThemeSettingsView()
+                }
+                .accessibilityIdentifier("settings.colorTheme")
+                .settingsAnchor(.colorTheme)
+                Picker(selection: $appearance) {
+                    Text(L10n.text("System")).tag("system")
+                    Text(L10n.text("Light")).tag("light")
+                    Text(L10n.text("Dark")).tag("dark")
+                } label: {
+                    FormLabel(symbol: "circle.lefthalf.filled", tint: .gray, title: L10n.text("Appearance"))
+                }
+                .accessibilityIdentifier("settings.appearance")
+                .settingsAnchor(.appearance)
+            }
+            SettingsGroup {
+                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
+                }
+                .accessibilityIdentifier("settings.launchPage")
+                .settingsAnchor(.launchPage)
+            }
+            SettingsGroup {
+                EditTabBarRow().settingsAnchor(.editTabBar)
+                Toggle(isOn: $showsTabLabels) {
+                    FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Tab Bar Labels"))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.tabBarLabels)
+                if #available(iOS 26, *) {
+                    Toggle(isOn: $collapsesTabBar) {
+                        FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .gray, title: L10n.text("Collapse Tab Bar When Scrolling"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.collapseTabBar")
+                    .settingsAnchor(.collapseTabBar)
+                }
+            }
 // Settings › Accounts: who is signed in, on one page — Bilibili, Douyin, the sources that take a
 // sign-in, the cloud drives, and Trakt. The rows are the Accounts section's own, moved here so the
 // main form stays short; a search result opens this page and scrolls to its row (#3098's pattern).
@@ -2372,6 +2394,7 @@ struct AccountsSettingsView: View {
 }
 #endif
 
+/// The two switches that send something off the device, each with what it sends.
 struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
