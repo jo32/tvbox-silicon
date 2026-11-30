@@ -590,11 +590,18 @@ extension RemuxSession: RemuxStored {}
 /// the discontinuity beginning at that segment and `<track>-<segment>.m4s` segments.
 protocol SegmentedStream: RemuxStored {
     var master: String { get }
+    /// The segments as a trick-play playlist, when the stream can offer one (`RemuxPlan.iFramePlaylist`).
+    var iFrames: String? { get }
     /// The picture is HDR, copied as it is.
     var copiesHDR: Bool { get }
     func playlist(_ track: Int) async -> String?
     func initialization(track: Int, index: Int) async throws -> Data
     func segment(track: Int, index: Int) async throws -> Data
+}
+
+extension SegmentedStream {
+    /// Only a repackaged file offers one.
+    var iFrames: String? { nil }
 }
 
 /// The open files and streams; the oldest is closed when a fourth opens (an episode queued behind another holds two).
@@ -706,7 +713,9 @@ actor RemuxServer {
         let file = parts[2], name = (file as NSString).deletingPathExtension
         switch (file as NSString).pathExtension {
         case "m3u8":
-            let text = name == "master" ? session.master : Int(name).flatMap { session.playlists[$0] }
+            let text = name == "master" ? session.master
+                : name == RemuxPlan.iFramesBase ? session.iFrames
+                : Int(name).flatMap { session.playlists[$0] }
             guard let text else { return send(connection, status: 404) }
             send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")
         case "mp4":
@@ -732,7 +741,9 @@ actor RemuxServer {
             // A live stream's playlist is read again before it is answered.
             Task {
                 var text: String?
-                if name == "master" { text = stream.master } else if let track = Int(name) { text = await stream.playlist(track) }
+                if name == "master" { text = stream.master }
+                else if name == (RemuxPlan.iFramesName as NSString).deletingPathExtension { text = stream.iFrames }
+                else if let track = Int(name) { text = await stream.playlist(track) }
                 guard let text else { return send(connection, status: 404) }
                 send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")
             }
