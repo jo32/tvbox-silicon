@@ -34,6 +34,9 @@ import TVCore
         #if os(iOS)
         _ = MusicRemoteControl.shared
         DownloadsLifecycle.install()
+        #elseif os(tvOS)
+        // The media box shows no cover without it: nothing sets nowPlayingInfo on tvOS otherwise (#2640).
+        MusicRemoteControl.install(store: store)
         #endif
         SubtitleTranslationSetup.install()
     }

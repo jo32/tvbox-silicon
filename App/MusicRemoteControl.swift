@@ -1,18 +1,30 @@
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import MediaPlayer
 import TVCore
 import UIKit
 
+#if os(iOS)
 extension Store {
     /// The one store, which the Lock Screen controls reach outside any view.
     static let shared = Store()
 }
+#endif
 
 /// The song playing, and its controls, on the Lock Screen, in Control Center, on headphones and
-/// in the car's own Now Playing screen. Music holds the system's Now Playing
+/// in the car's own Now Playing screen. On Apple TV the same info fills the media box, which otherwise
+/// shows only the App-icon placeholder (#2640). Music holds the system's Now Playing
 /// while it has a song and no video plays; the video player uses it otherwise.
 @MainActor final class MusicRemoteControl {
+    #if os(iOS)
     static let shared = MusicRemoteControl(store: .shared)
+    #else
+    /// tvOS has no Store.shared: the App's own Store drives it (#2640).
+    private static var installed: MusicRemoteControl?
+    static func install(store: Store) {
+        guard installed == nil else { return }
+        installed = MusicRemoteControl(store: store)
+    }
+    #endif
 
     private let store: Store
     private var active = false
