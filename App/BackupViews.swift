@@ -224,7 +224,7 @@ struct WebDAVBackupServerView: View {
                     #endif
                 SecureField(L10n.text("Password"), text: $password)
                 #endif
-                SettingsActionRow(title: L10n.text("Use 坚果云 (Jianguoyun)")) { address = WebDAVBackupServer.jianguoyun }
+                SettingsActionRow(symbol: "cloud.fill", title: L10n.text("Use 坚果云 (Jianguoyun)")) { address = WebDAVBackupServer.jianguoyun }
             }
             SettingsGroup(footer: error) {
                 #if os(tvOS)
@@ -232,12 +232,7 @@ struct WebDAVBackupServerView: View {
                     .disabled(!canSave)
                 #else
                 Button { save() } label: {
-                    HStack {
-                        Text(L10n.text("Save"))
-                        Spacer()
-                        if checking { ProgressView().appControlSize(.small) }
-                    }
-                    .contentShape(Rectangle())
+                    FormActionLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Save"), busy: checking)
                 }
                 .formRowButton().disabled(!canSave)
                 .accessibilityIdentifier("backup.save")
@@ -246,7 +241,7 @@ struct WebDAVBackupServerView: View {
             if BackupCenter.shared.server != nil {
                 SettingsGroup(footer: confirmsRemoval ? L10n.text("Backups already on the server stay there.") : nil) {
                     // Two presses rather than an alert: an alert on a pushed Apple TV page can hang (#272).
-                    SettingsActionRow(title: confirmsRemoval ? L10n.text("Remove Server? Press Again") : L10n.text("Remove Server"), destructive: true) {
+                    SettingsActionRow(symbol: "trash", title: confirmsRemoval ? L10n.text("Remove Server? Press Again") : L10n.text("Remove Server"), destructive: true) {
                         if confirmsRemoval { BackupCenter.shared.removeServer(); dismiss() } else { confirmsRemoval = true }
                     }
                 }
@@ -303,7 +298,7 @@ struct RemoteBackupsView: View {
                         if backups == nil && error == nil { ProgressView().appControlSize(.small) }
                     }
                     if error != nil || backups?.isEmpty == true {
-                        Button(L10n.text("Reload")) { Task { await load() } }.formRowButton()
+                        Button { Task { await load() } } label: { FormActionLabel(symbol: "arrow.clockwise", title: L10n.text("Reload")) }.formRowButton()
                     }
                     #endif
                 }
@@ -365,7 +360,9 @@ struct RestoreBackupView: View {
                         Spacer()
                         if error == nil { ProgressView().appControlSize(.small) }
                     }
-                    if error != nil { Button(L10n.text("Try Again")) { Task { await load() } }.formRowButton() }
+                    if error != nil {
+                        Button { Task { await load() } } label: { FormActionLabel(symbol: "arrow.clockwise", title: L10n.text("Try Again")) }.formRowButton()
+                    }
                     #endif
                 }
             }
@@ -424,12 +421,8 @@ struct RestoreBackupView: View {
             .disabled(restoring != nil)
         #else
         Button(role: mode == .replace ? .destructive : nil) { tapped(mode) } label: {
-            HStack {
-                Text(title)
-                Spacer()
-                if busy { ProgressView().appControlSize(.small) }
-            }
-            .contentShape(Rectangle())
+            FormActionLabel(symbol: mode == .replace ? "arrow.triangle.2.circlepath" : "arrow.triangle.merge", tint: mode == .replace ? .red : .blue,
+                            title: title, destructive: mode == .replace, busy: busy)
         }
         .formRowButton().disabled(restoring != nil)
         .accessibilityIdentifier("backup." + mode.rawValue)
@@ -540,7 +533,8 @@ struct SubscriptionListImportView: View {
             SettingsGroup(footer: result) {
                 Button { add(items) } label: {
                     HStack {
-                        Text(items.isEmpty ? L10n.text("Add Subscriptions") : L10n.text("Add Subscriptions (%lld)", items.count))
+                        FormLabel(symbol: "plus.circle.fill", tint: .green,
+                                  title: items.isEmpty ? L10n.text("Add Subscriptions") : L10n.text("Add Subscriptions (%lld)", items.count))
                         Spacer()
                         if let progress { Text("\(progress + 1) / \(items.count)").foregroundStyle(.secondary); ProgressView().appControlSize(.small) }
                     }

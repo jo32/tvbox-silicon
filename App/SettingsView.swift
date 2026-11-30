@@ -98,19 +98,49 @@ struct SettingsLinkRow<Destination: View>: View {
     }
 }
 
-/// A row that does something in place, such as clearing the cache: the whole row is the button.
+/// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
+/// every other row.
 struct SettingsActionRow: View {
+    let symbol: String
+    var tint: Color = .blue
     let title: String
     var destructive = false
+    var busy = false
     let action: () -> Void
     var body: some View {
         #if os(tvOS)
-        TVSettingsAction(title: title, destructive: destructive, action: action)
+        TVSettingsAction(title: title, busy: busy, destructive: destructive, action: action)
         #else
-        Button(title, role: destructive ? .destructive : nil, action: action).formRowButton()
+        Button(role: destructive ? .destructive : nil, action: action) {
+            FormActionLabel(symbol: symbol, tint: destructive ? .red : tint, title: title, destructive: destructive, busy: busy)
+        }
+        .formRowButton()
         #endif
     }
 }
+
+#if !os(tvOS)
+/// The label of a button row: its icon, then its title in the button's colour (red when it removes something), and a
+/// spinner while it works. On the Mac the row is a plain button, which doesn't colour its title by role.
+struct FormActionLabel: View {
+    let symbol: String
+    var tint: Color = .blue
+    let title: String
+    var destructive = false
+    var busy = false
+    var body: some View {
+        HStack(spacing: 8) {
+            FormLabel(symbol: symbol, tint: tint, title: title)
+            Spacer(minLength: 0)
+            if busy { ProgressView().appControlSize(.small) }
+        }
+        #if os(macOS)
+        .foregroundStyle(destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+        #endif
+        .contentShape(Rectangle())
+    }
+}
+#endif
 
 extension View {
     /// Buttons inside settings rows: the TV's control style, and the system's bordered buttons in
@@ -385,22 +415,19 @@ struct LXSourcePage: View {
             }
             if let origin = current.origin {
                 Section {
-                    LabeledContent(L10n.text("Address")) {
+                    LabeledContent {
                         Text(origin.absoluteString).lineLimit(3).multilineTextAlignment(.trailing).textSelection(.enabled)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Address"))
                     }
-                    Button { updateSource() } label: {
-                        HStack {
-                            Text(L10n.text("Update Source"))
-                            if updating { Spacer(); ProgressView().controlSize(.small) }
-                        }
-                    }
-                    .disabled(updating)
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Update Source"), busy: updating) { updateSource() }
+                        .disabled(updating)
                 } footer: {
                     if let updateStatus { Text(updateStatus) }
                 }
             }
             Section {
-                Button(L10n.text("Remove Source"), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source"), destructive: true) { confirmsRemoval = true }
             } footer: {
                 Text(MusicLXSourcesModel.note)
             }
@@ -2408,19 +2435,23 @@ struct SubscriptionDetailView: View {
                 }
                 .settingsSwitch()
                 .disabled(store.importing)
-                LabeledContent(L10n.text("Name")) {
+                LabeledContent {
                     // Empty shows the name it would otherwise have.
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
                               prompt: Text(SubscriptionEntry(address: current.address).title))
                         .labelsHidden().multilineTextAlignment(.trailing)
+                } label: {
+                    FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }
                 if ImportedFiles.isImported(current.address) {
-                    LabeledContent(L10n.text("Subscription URL")) {
+                    LabeledContent {
                         Text(current.address).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(.secondary)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Subscription URL"))
                     }
                 } else {
                     // A mirror, or where the subscription moved (#982): typed here, used once confirmed.
-                    LabeledContent(L10n.text("Subscription URL")) {
+                    LabeledContent {
                         TextField(L10n.text("Subscription URL"), text: Binding(get: { draft }, set: {
                             draft = $0
                             // A fresh edit replaces the last success message.
@@ -2439,6 +2470,8 @@ struct SubscriptionDetailView: View {
                                 if !isFocused { commitAddressOnFocusLoss() }
                             }
                             .disabled(changing)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Subscription URL"))
                     }
                     // Always visible (#2309): the confirm button used to appear only once the draft
                     // differed, so there was no visible way to save the edit. It stays disabled
@@ -2467,13 +2500,11 @@ struct SubscriptionDetailView: View {
             }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
-                Button {
+                SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh")) {
                     Task { await store.refreshSubscription(current) }
-                } label: {
-                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
                 }
                 .disabled(store.importing || !current.enabled)
-                Button(L10n.text("Remove"), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove"), destructive: true) { confirmsRemoval = true }
             }
         }.settingsRows() }
         .settingsForm(current.title)
@@ -2582,8 +2613,12 @@ private struct RemoveSubscriptionsView: View {
         let off = store.subscriptions.filter { !$0.enabled }.map(\.address) + extras.filter(\.isOff).map(\.id)
         Form { Group {
             Section {
-                Button(L10n.text(all ? "Deselect All" : "Select All")) { selection = all ? [] : Set(keys) }
-                if !off.isEmpty { Button(L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) } }
+                SettingsActionRow(symbol: all ? "circle" : "checkmark.circle", title: L10n.text(all ? "Deselect All" : "Select All")) {
+                    selection = all ? [] : Set(keys)
+                }
+                if !off.isEmpty {
+                    SettingsActionRow(symbol: "pause.circle", tint: .gray, title: L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) }
+                }
             }
             Section {
                 ForEach(store.subscriptions) { entry in row(entry.address, title: entry.title, value: store.subscriptionValue(entry)) }
@@ -2591,7 +2626,7 @@ private struct RemoveSubscriptionsView: View {
                 ForEach(extras) { extra in row(extra.id, title: extra.title, value: extra.value) }
             }
             Section {
-                Button(L10n.text("Remove %lld Subscriptions", count), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove %lld Subscriptions", count), destructive: true) { confirmsRemoval = true }
                     .disabled(count == 0 || store.importing)
             }
         }.settingsRows() }
@@ -2640,7 +2675,7 @@ private struct PlayURLView: View {
                 #if os(macOS)
                 HStack { Spacer(); Button(L10n.text("Open Player"), action: open).prominentButton().disabled(empty) }
                 #else
-                Button(L10n.text("Open Player"), action: open).disabled(empty)
+                SettingsActionRow(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Open Player"), action: open).disabled(empty)
                 #endif
             }
         }.settingsRows() }
@@ -3919,7 +3954,7 @@ struct ProfilesView: View {
                 }
             }
             SettingsGroup {
-                SettingsActionRow(title: L10n.text("Add Profile")) { name = ""; adding = true }
+                SettingsActionRow(symbol: "person.crop.circle.badge.plus", tint: .teal, title: L10n.text("Add Profile")) { name = ""; adding = true }
             }
         }
         .alert(L10n.text("Add Profile"), isPresented: $adding) {
