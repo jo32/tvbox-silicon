@@ -640,6 +640,7 @@
 "Hidden Sources" = "已隐藏的源";
 "Hidden" = "已隐藏";
 "Hide or Show Sources" = "隐藏或显示源";
+"Appearance & Tab Bar" = "外观与标签栏";
 "%lld hidden" = "已隐藏 %lld 个";
 "Choose many sources at once, or a whole subscription." = "一次选择多个源，或整个订阅。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "勾选的源会显示。已隐藏的源不会出现在“现在观看”和搜索中。";
