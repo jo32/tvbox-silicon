@@ -22,7 +22,11 @@ public struct DanmakuResolver: Sendable {
     }
     /// Legacy unscoped episode identity. Use the instance method for reading, storing or removing comments.
     public static func episodeKey(_ context: PlaybackHistoryContext) -> String {
-        CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName).map { "episode:\($0)" } ?? context.episodeName
+        guard let number = CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName) else { return context.episodeName }
+        // "第01集" and "第1集" are the same episode and share a cache entry; "第1集(上)" and "第1集(下)" are
+        // different episodes with the same number, so their keys must differ (#danmaku-episode-cache).
+        let qualifier = CatalogDanmakuMatcher.episodeQualifier(context.episodeName)
+        return qualifier.isEmpty ? "episode:\(number)" : "episode:\(number)|\(qualifier)"
     }
     /// MediaCache key for this server/platform and episode; pair it with `kind: .danmaku, scope: context.id`.
     public func cacheKey(_ context: PlaybackHistoryContext) -> String {
