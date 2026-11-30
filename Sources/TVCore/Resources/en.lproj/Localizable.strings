@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "This media cannot be played. Try another channel or source.";
 "Playback was interrupted." = "Playback was interrupted.";
 "The connection dropped. Reconnecting" = "The connection dropped. Reconnecting";
+"Asking the platform for a fresh live address" = "Asking the platform for a fresh live address";
 "Close" = "Close";
 "Connecting…" = "Connecting…";
 "Enter a valid HTTP or HTTPS URL." = "Enter a valid HTTP or HTTPS URL.";
