@@ -2892,3 +2892,5 @@
 "Searches %@." = "Searches %@.";
 "Current Source" = "Current Source";
 "Search Other Sources" = "Search Other Sources";
+"Switch Source" = "Switch Source";
+"No match for %@ in %@" = "No match for %@ in %@";

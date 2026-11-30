@@ -2892,3 +2892,5 @@
 "Searches %@." = "在 %@ 中搜索。";
 "Current Source" = "当前书源";
 "Search Other Sources" = "在其他来源中搜索";
+"Switch Source" = "换源";
+"No match for %@ in %@" = "在 %2$@ 中没有找到 %1$@";
