@@ -176,9 +176,12 @@ public enum CloudFiles {
     /// with an episode, so Continue Watching picks the folder up at the file last played.
     public static func channel(_ file: CloudFile, in drive: CloudFilesDrive, folder: String, folderName: String,
                                resumePosition: Double? = nil, subtitles: [ExternalSubtitle] = []) -> Channel {
-        let context = PlaybackHistoryContext(origin: URL(string: "\(scheme)://\(drive.key)")!, sourceKey: sourceKey, sourceName: drive.name,
-                                             videoID: folder, videoName: folderName, episodeID: file.id, episodeName: file.name,
-                                             episodeFlag: drive.key)
+        var context = PlaybackHistoryContext(origin: URL(string: "\(scheme)://\(drive.key)")!, sourceKey: sourceKey, sourceName: drive.name,
+                                            videoID: folder, videoName: folderName, poster: file.artwork,
+                                            episodeID: file.id, episodeName: file.name,
+                                            episodeFlag: drive.key)
+        // A folder's artwork URL already carries auth (api_key for Emby/Jellyfin), so it loads without headers.
+        context.posterHeaders = [:]
         var channel = channel(context, resumePosition: resumePosition)
         channel.subtitles = subtitles
         return channel
