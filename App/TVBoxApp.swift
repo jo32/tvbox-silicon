@@ -50,7 +50,8 @@ import TVCore
                 .modifier(ThemeTint())
                 #endif
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
-                .task { TelegramAccount.shared.start() }
+                // Only a session someone signed in to before; nobody else starts TDLib at launch.
+                .task { TelegramAccount.shared.resume() }
                 #if os(macOS)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in TelegramAccount.shared.close() }
                 #endif

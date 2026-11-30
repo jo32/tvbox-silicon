@@ -2929,3 +2929,13 @@
 "No more videos" = "没有更多视频了";
 "Search the chosen source only" = "只搜索选中的源";
 "Search every source" = "搜索全部源";
+"This account requires email verification. Email sign-in is not supported yet." = "此账户需要邮箱验证，暂不支持邮箱登录。";
+"Use an existing Telegram account." = "请使用已有的 Telegram 账户。";
+"Telegram requires a Premium login purchase for this account." = "Telegram 要求此账户购买 Premium 才能登录。";
+"Enter the address of a public Telegram channel or supergroup." = "请输入公开 Telegram 频道或超级群组的地址。";
+"This Telegram message has no available video." = "这条 Telegram 消息没有可用的视频。";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram 尚未下载完所需的部分，请重试播放。";
+"The Telegram video has been closed." = "该 Telegram 视频已关闭。";
+"Telegram did not report the size of this video." = "Telegram 未提供此视频的大小。";
+"Telegram took too long to send part of this video." = "Telegram 发送此视频的部分内容超时。";
+"Telegram Video" = "Telegram 视频";

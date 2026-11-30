@@ -68,12 +68,12 @@ final class TDFullDownloads: @unchecked Sendable {
     func contains(_ id: Int32) -> Bool { lock.withLock { ids[id] != nil } }
 }
 
-enum TDStreamError: LocalizedError {
+public enum TDStreamError: LocalizedError {
     case unknownSize, timeout(Int)
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
-        case .unknownSize: "TDLib 文件大小未知"
-        case .timeout(let o): "TDLib 下载超时（offset \(o)）"
+        case .unknownSize: "Telegram did not report the size of this video."
+        case .timeout: "Telegram took too long to send part of this video."
         }
     }
 }

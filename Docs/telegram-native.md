@@ -17,9 +17,6 @@
   repackaging, decoder selection, HLS segments, playback controls and seeking.
   No browser or external FFmpeg process is used by this native path.
 
-The earlier Python/browser probe remains a diagnostic tool. It is not a dependency
-of the app or its Telegram source.
-
 ## Application flow
 
 Settings → Accounts → Telegram signs in the viewer's own account (phone/code,
@@ -58,9 +55,10 @@ Info.plist receives the application ID/hash via build settings. Other developers
 configure their own application credentials. Release builds must provide them in
 the build environment or local configuration.
 
-TDLib's native session is separate from the Python probe's Telethon session: the
-first native app launch requires a new account sign-in. Native database/files are
-under Application Support/<bundle identifier>/Telegram; the database encryption
+The first native launch requires an account sign-in. TDLib starts only for someone who
+has signed in before (at launch) or who opens Settings › Telegram. The database is
+under Application Support/<bundle identifier>/Telegram and the file cache under
+Caches/<bundle identifier>/Telegram, both excluded from backups; the database encryption
 key is generated and stored in Keychain. Raw TDLib logging is disabled. Account
 sign-out is handled by TDLib. The Mac app sends `close` on termination.
 
@@ -89,7 +87,7 @@ integration are outside this change.
 
 `TDLibStream.swift` is byte-for-byte upstream after the added provenance header.
 The port built and was installed in the iPhone 17 Pro Simulator. Three mock-source
-regressions passed. An automatic `qaPlayURL` run of guomantg message 12077498368
+regressions passed. An automatic `qaPlayURL` run of a public test channel
 reported AVPlayer ready, AVC 1920×816 playable, decoded picture and AAC speaker
 audio after about 38 seconds. Later playback buffered: measured HTTP delivery was
 about 63–79 kB/s against about 493 kB/s required. This is not smooth-playback

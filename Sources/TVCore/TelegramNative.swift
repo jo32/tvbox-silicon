@@ -7,6 +7,29 @@ public typealias TelegramAccount = TelegramSupport.TelegramAccount
 @MainActor
 enum TelegramNativeCatalog {
     private static var cursors: [String: [Int: Int64]] = [:]
+    /// Channel listings (channel + query) whose first page came from the web preview, so later pages do too.
+    private static var web: Set<String> = []
+    static func browsesWeb(_ key: String) -> Bool { web.contains(key) }
+    static func setBrowsesWeb(_ key: String, _ on: Bool) { if on { web.insert(key) } else { web.remove(key) } }
+
+    /// `request`, but bounded: TDLib waits for the network without a deadline, and where Telegram is
+    /// blocked a page would never come back.
+    nonisolated static func answer(channel: String, params: [String: String], seconds: Double = 20) async throws -> [String: JSONValue] {
+        try await withThrowingTaskGroup(of: [String: JSONValue].self) { group in
+            group.addTask { try await request(channel: channel, params: params) }
+            group.addTask { try await Task.sleep(for: .seconds(seconds)); throw URLError(.timedOut) }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw URLError(.timedOut) }
+            return first
+        }
+    }
+
+    /// TelegramSupport can't reach the app's strings, so its messages are translated here.
+    nonisolated static func localized(_ error: Error) -> Error {
+        if let failure = error as? TelegramFailure, let text = failure.errorDescription { return TVError.unsupported(L10n.text(text)) }
+        if let failure = error as? TDStreamError, let text = failure.errorDescription { return TVError.unsupported(L10n.text(text)) }
+        return error
+    }
 
     static func request(channel: String, params: [String: String]) async throws -> [String: JSONValue] {
         let account = TelegramAccount.shared
@@ -39,7 +62,9 @@ enum TelegramNativeCatalog {
             var batches = 0
             // An empty catalog page stops the browser. Keep scanning while TDLib
             // is still returning older messages, even if none of them are videos.
-            while batches < 5 || loaded.isEmpty {
+            // At most 20 batches (2,000 messages) for one page: a channel with no videos at all would otherwise
+            // be read to its first post, and Telegram slows down clients that ask that much (FLOOD_WAIT).
+            while (batches < 5 || loaded.isEmpty) && batches < 20 {
                 try Task.checkCancellation()
                 let next = try await account.page(channel: channel, before: before, query: query)
                 batches += 1
@@ -57,7 +82,7 @@ enum TelegramNativeCatalog {
     }
 
     private static func fields(_ video: TelegramSupport.TelegramVideo, channel: String) -> [String: JSONValue] {
-        var result: [String: JSONValue] = ["vod_id": .string("td:\(video.id)"), "vod_name": .string(video.title),
+        var result: [String: JSONValue] = ["vod_id": .string("td:\(video.id)"), "vod_name": .string(video.title.isEmpty ? L10n.text("Telegram Video") : video.title),
             "vod_remarks": .string(video.date.formatted(.dateTime.year().month().day()))]
         if video.thumbnailFileID != nil {
             var url = URLComponents()
@@ -79,6 +104,10 @@ public enum TelegramMedia {
     public static func isFile(_ url: URL) -> Bool { url.scheme == scheme && url.host() == "video" }
     public static func original(_ source: any RemuxSource) async throws -> URL { try await server.address(of: source) }
     public static func stop(_ url: URL) { Task { await server.release(url) } }
+    /// Whether `url` is a Telegram video this app serves to the player.
+    public static func serves(_ url: URL) -> Bool { server.serves(url) }
+    /// `url` on a new listener: iOS and tvOS take back a suspended app's sockets (#1761).
+    public static func relisten(_ url: URL) async throws -> URL? { try await server.relisten(url) }
     public static func address(channel: String, messageID: Int64) -> URL {
         var parts = URLComponents()
         parts.scheme = scheme; parts.host = "video"; parts.path = "/" + channel
@@ -86,6 +115,9 @@ public enum TelegramMedia {
         return parts.url!
     }
     public static func source(_ url: URL) async throws -> any RemuxSource {
+        do { return try await openSource(url) } catch { throw TelegramNativeCatalog.localized(error) }
+    }
+    private static func openSource(_ url: URL) async throws -> any RemuxSource {
         guard isFile(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let id = parts.queryItems?.first(where: { $0.name == "message" })?.value.flatMap(Int64.init),
               let channel = url.pathComponents.last, channel != "/" else { throw TVError.invalidURL }
@@ -111,7 +143,9 @@ private final class TelegramRemuxSource: RemuxSource, @unchecked Sendable {
         self.length = length; self.fileID = fileID; self.reader = reader
     }
     var transfer: (received: Int64, host: String?)? { nil }
-    func read(at offset: Int64, count: Int) async throws -> Data { try await reader.read(at: offset, count: count) }
+    func read(at offset: Int64, count: Int) async throws -> Data {
+        do { return try await reader.read(at: offset, count: count) } catch { throw TelegramNativeCatalog.localized(error) }
+    }
     func close() async {
         let first = lock.withLock { if closed { return false }; closed = true; return true }
         guard first else { return }

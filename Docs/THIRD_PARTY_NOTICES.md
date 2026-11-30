@@ -113,7 +113,7 @@ metadata removed); shapes and colors are unchanged. Each mark is a trademark of 
 
 ## Native Telegram account sources
 
-The native account integration uses [TDLibKit](https://github.com/Swiftgram/TDLibKit) (MIT), its matching [TDLibFramework](https://github.com/Swiftgram/TDLibFramework) (MIT packaging), and [TDLib](https://github.com/tdlib/td) (Boost Software License 1.0). The partial-file range adapter follows the design of [TelegramVideoTV](https://github.com/aravindbuilds/TelegramVideoTV) (MIT, Copyright (c) 2026 Aravind E S). Swift wrapper and binary versions are pinned in `Packages/Telegram`. The app includes the license texts in `App/Resources/ThirdPartyNotices.txt`; copies and provenance are in `Packages/Telegram/THIRD_PARTY.md`. See `Docs/telegram-native.md` for the integration boundary.
+The native account integration uses [TDLibKit](https://github.com/Swiftgram/TDLibKit) (MIT), its matching [TDLibFramework](https://github.com/Swiftgram/TDLibFramework) (MIT packaging), and [TDLib](https://github.com/tdlib/td) (Boost Software License 1.0), with [OpenSSL](https://github.com/openssl/openssl) 3.1.5 built into the TDLibFramework binary (Apache License 2.0). The partial-file range adapter follows the design of [TelegramVideoTV](https://github.com/aravindbuilds/TelegramVideoTV) (MIT, Copyright (c) 2026 Aravind E S). Swift wrapper and binary versions are pinned in `Packages/Telegram`. The app includes the license texts in `App/Resources/ThirdPartyNotices.txt`; copies and provenance are in `Packages/Telegram/THIRD_PARTY.md`. See `Docs/telegram-native.md` for the integration boundary.
 
 
 iDuanJu — https://github.com/my-name-is-alan/iDuanJu

@@ -2929,3 +2929,13 @@
 "No more videos" = "これ以上動画はありません";
 "Search the chosen source only" = "選択したソースのみを検索";
 "Search every source" = "すべてのソースを検索";
+"This account requires email verification. Email sign-in is not supported yet." = "このアカウントはメール認証が必要です。メールでのサインインにはまだ対応していません。";
+"Use an existing Telegram account." = "既存の Telegram アカウントを使ってください。";
+"Telegram requires a Premium login purchase for this account." = "このアカウントでログインするには Telegram Premium の購入が必要です。";
+"Enter the address of a public Telegram channel or supergroup." = "公開されている Telegram チャンネルまたはスーパーグループのアドレスを入力してください。";
+"This Telegram message has no available video." = "この Telegram メッセージには再生できる動画がありません。";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram が必要な部分をまだダウンロードしていません。もう一度再生してください。";
+"The Telegram video has been closed." = "この Telegram 動画は閉じられました。";
+"Telegram did not report the size of this video." = "Telegram からこの動画のサイズが届きませんでした。";
+"Telegram took too long to send part of this video." = "Telegram からこの動画の一部が届くまでに時間がかかりすぎました。";
+"Telegram Video" = "Telegram の動画";

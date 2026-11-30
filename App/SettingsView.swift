@@ -2363,6 +2363,7 @@ struct AccountsSettingsView: View {
     @State private var sourceSignIns: [(signIn: SourceSignIn, summary: String)] = []
     var body: some View {
         SettingsPage(title: L10n.text("Accounts"), symbol: "person.crop.circle") {
+            if TelegramAccount.isAvailable { SettingsGroup { TelegramSettingsRow() } }
             if store.extrasUnlocked {
                 SettingsGroup {
                     FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
