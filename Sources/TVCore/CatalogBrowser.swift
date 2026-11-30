@@ -50,7 +50,7 @@ import Observation
     }
 
     public func load(_ request: Request, client: CatalogClient) async {
-        await load(request, context: client.reportContext) { request in
+        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram) { request in
             switch request {
             case .home: return try await client.home()
             case let .list(category, query, page, filters): return try await client.list(category: category, query: query, page: page, filters: filters)
@@ -105,7 +105,8 @@ import Observation
         hasRecommendations = !home.videos.isEmpty
     }
 
-    public func load(_ request: Request, context: String = "-", fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
+    public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false,
+                     fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
         guard !Task.isCancelled else { return }
         pending?.cancel()
         pendingCategories?.cancel(); pendingCategories = nil
@@ -140,6 +141,8 @@ import Observation
                     filters = CategoryFilter.initialChoices(first.filters)
                     self.request = .list(category: first.id, query: "", page: 1, filters: filters)
                     result = try await perform(self.request)
+                } else if paginatesHome, result.pageCount > 1 {
+                    self.request = .list(category: nil, query: "", page: 1)
                 }
             }
             guard generation == current, !Task.isCancelled else { return }

@@ -2,6 +2,31 @@ import Foundation
 import Observation
 
 public struct PosterResource: Hashable, Sendable {
+    private static let inlineJPEGPrefix = "data:image/jpeg;base64,"
+    private static let inlineJPEGLimit = 64 * 1024
+
+    public var inlineJPEG: Data? { Self.decodeInlineJPEG(url.absoluteString) }
+
+    public var telegramCover: (channel: String, messageID: Int64)? {
+        guard url.scheme == "yingxia-telegram-cover", let channel = url.host(),
+              channel.range(of: "^[A-Za-z0-9_]{1,64}$", options: .regularExpression) != nil,
+              let id = Int64(url.path().dropFirst()), id > 0 else { return nil }
+        return (channel, id)
+    }
+
+    public var telegramPreview: PosterResource? {
+        guard telegramCover != nil, let fragment = url.fragment(),
+              let jpeg = Self(address: Self.inlineJPEGPrefix + fragment, origin: url) else { return nil }
+        return jpeg
+    }
+
+    private static func decodeInlineJPEG(_ address: String) -> Data? {
+        guard address.hasPrefix(inlineJPEGPrefix), address.utf8.count <= inlineJPEGLimit,
+              let data = Data(base64Encoded: String(address.dropFirst(inlineJPEGPrefix.count))),
+              data.starts(with: [0xff, 0xd8, 0xff]) else { return nil }
+        return data
+    }
+
     public let url: URL
     public let headers: [String: String]
     public static func artworkScope(_ url: URL) -> String { "artwork:" + url.absoluteString }
@@ -19,6 +44,16 @@ public struct PosterResource: Hashable, Sendable {
         self.headers = headers
     }
     public init?(address: String, origin: URL) {
+        if address.hasPrefix("yingxia-telegram-cover:"), address.utf8.count <= Self.inlineJPEGLimit,
+           let url = URL(string: address) {
+            self.init(url: url)
+            guard telegramCover != nil else { return nil }
+            return
+        }
+        if Self.decodeInlineJPEG(address) != nil, let url = URL(string: address) {
+            self.init(url: url)
+            return
+        }
         // TVBox appends transport headers to artwork URLs. Do not send that suffix as part of the URL.
         let pattern = #"@(Headers|Cookie|Referer|User-Agent)="#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
