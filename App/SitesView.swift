@@ -98,6 +98,12 @@ struct SitesView: View {
                                                 PinSourceButton(site: site, origin: config.origin)
                                                 HideSourceButton(site: site, origin: config.origin)
                                                 if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
+                                                // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
+                                                // so a viewer long-pressing a source only ever saw left/right (#3148).
+                                                Button { arranging = true } label: {
+                                                    Label(L10n.text("Arrange Sources"), systemImage: "arrow.up.arrow.down")
+                                                }
+                                                .accessibilityIdentifier("source.arrange." + site.key)
                                                 if let entry = store.subscriptionEntry(of: site, in: group) {
                                                     Button { openSubscription(entry) } label: {
                                                         Label(L10n.text("Open Subscription"), systemImage: "list.bullet.rectangle")
@@ -1431,6 +1437,9 @@ struct SiteView: View {
     /// The list itself, for the initial focus (#3170).
     @FocusState private var contentFocused: Bool
     #endif
+    /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
+    @State private var scrolled = false
+    private static let pageTop = "site.top"
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
     private var initialLoading: Bool { browser.videos.isEmpty && browser.error == nil && (browser.busy || !browser.loaded) }
@@ -1461,8 +1470,10 @@ struct SiteView: View {
             } else if showsBilibiliTVSpace {
                 bilibiliTVSpace
             } else {
+                ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
+                        Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
                         // the Search tab, a focusable button below the keyboard runs the search.
@@ -1558,11 +1569,29 @@ struct SiteView: View {
                 .focusable()
                 .focused($contentFocused)
                 #endif
+                .scrolledDown(past: 120, into: $scrolled)
+                #if !os(tvOS)
+                // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
+                // in the corner would steal the remote's focus while scrolling.
+                .overlay(alignment: .bottomTrailing) {
+                    if scrolled {
+                        Button { withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
+                            Image(systemName: "arrow.up").font(.headline.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .padding(16)
+                        .accessibilityLabel(L10n.text("Back to Top"))
+                        .transition(.opacity)
+                    }
+                }
+                #endif
                 .catalogSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
                 .onSearchSubmit { startRequest { await search() } }
+                }
             }
         }
         #if os(tvOS)
@@ -3184,6 +3213,27 @@ struct VideoDetailView: View {
                      aspect: $artAspect) { playControl }
             .frame(height: bannerHeight)
     }
+    /// The source's own tags (`vod_tag` / `vod_class` / `type_name`, folded into
+    /// `Video.category`): tappable capsules that search the same tag across
+    /// sources (#3222). The `folder` driver marker is not a tag. Same-type search
+    /// provided by the source itself is what #1354 asked for; this only asks the
+    /// source to return `vod_tag`.
+    private var tagCapsules: some View {
+        // Sources separate tags with commas, slashes or 、, and type_name often repeats a vod_class tag: each shows once.
+        var seen = Set<String>()
+        let tags = (video.category ?? "").split(whereSeparator: { ",，/、|".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+        return Group {
+            if !tags.isEmpty {
+                ChipRow {
+                    ForEach(tags, id: \.self) { tag in
+                        Chip(title: tag) { store.searchVideos(tag) }
+                    }
+                }
+            }
+        }
+    }
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
             // TMDB's banner at any width, so a matched title's page looks the same everywhere.
@@ -3191,6 +3241,7 @@ struct VideoDetailView: View {
                 tmdbHero
                 playbackBanner
                 tmdbStatus
+                tagCapsules
                 if let detail, !synopsisText(detail).isEmpty {
                     synopsis(detail).font(.body).padding(.horizontal, 18).padding(.vertical, 14)
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -3205,6 +3256,7 @@ struct VideoDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(video.name).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                             if !video.remarks.isEmpty { Text(video.remarks).font(.subheadline).foregroundStyle(.secondary) }
+                            tagCapsules
                             if !ratingFacts.isEmpty || !ratingValues.isEmpty {
                                 FactsLine(values: ratingValues, size: 15) {
                                     Text(ratingFacts).font(.subheadline).foregroundStyle(.secondary)
@@ -5554,6 +5606,20 @@ private struct SeasonsSheet: View {
         } catch {
             guard !Task.isCancelled else { return }
             failed = error.localizedDescription
+        }
+    }
+}
+
+extension View {
+    /// Tells the page whether it has scrolled further down than `offset` (the back-to-top button, #3156). Scroll
+    /// geometry needs iOS 18 and tvOS 18; on iOS 17 the flag stays false, and the page has no button.
+    @ViewBuilder func scrolledDown(past offset: CGFloat, into flag: Binding<Bool>) -> some View {
+        if #available(iOS 18, tvOS 18, macOS 15, *) {
+            onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > offset } action: { _, value in
+                flag.wrappedValue = value
+            }
+        } else {
+            self
         }
     }
 }
