@@ -1558,7 +1558,7 @@ struct SiteView: View {
                         }
                     }.pageContainer()
                 }
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 120 } action: { _, value in scrolled = value }
+                .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
                 // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
                 // in the corner would steal the remote's focus while scrolling.
@@ -5592,6 +5592,20 @@ private struct SeasonsSheet: View {
         } catch {
             guard !Task.isCancelled else { return }
             failed = error.localizedDescription
+        }
+    }
+}
+
+extension View {
+    /// Tells the page whether it has scrolled further down than `offset` (the back-to-top button, #3156). Scroll
+    /// geometry needs iOS 18 and tvOS 18; on iOS 17 the flag stays false, and the page has no button.
+    @ViewBuilder func scrolledDown(past offset: CGFloat, into flag: Binding<Bool>) -> some View {
+        if #available(iOS 18, tvOS 18, macOS 15, *) {
+            onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > offset } action: { _, value in
+                flag.wrappedValue = value
+            }
+        } else {
+            self
         }
     }
 }
