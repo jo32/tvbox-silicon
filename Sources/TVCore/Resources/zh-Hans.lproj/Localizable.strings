@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "媒体无法播放，请尝试其他频道或线路。";
 "Playback was interrupted." = "播放中断。";
 "The connection dropped. Reconnecting" = "连接已中断，正在重新连接";
+"Asking the platform for a fresh live address" = "正在向平台获取新的直播地址";
 "Close" = "关闭";
 "Connecting…" = "正在连接…";
 "Enter a valid HTTP or HTTPS URL." = "请输入有效的 HTTP 或 HTTPS 地址。";
@@ -2910,3 +2911,5 @@
 "Update on Launch" = "启动时更新";
 "Hide Promo Posts" = "隐藏推广帖";
 "Show Promo Posts" = "显示推广帖";
+"Search the chosen source only" = "只搜索选中的源";
+"Search every source" = "搜索全部源";

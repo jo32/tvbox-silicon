@@ -15,7 +15,7 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "link", tint: .gray, title: L10n.text("Recent work mappings: %lld / 20", summary.lookups))
             }
             SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept.")) {
-                SettingsActionRow(title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
             }
         }

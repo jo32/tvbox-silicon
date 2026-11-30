@@ -98,19 +98,49 @@ struct SettingsLinkRow<Destination: View>: View {
     }
 }
 
-/// A row that does something in place, such as clearing the cache: the whole row is the button.
+/// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
+/// every other row.
 struct SettingsActionRow: View {
+    let symbol: String
+    var tint: Color = .blue
     let title: String
     var destructive = false
+    var busy = false
     let action: () -> Void
     var body: some View {
         #if os(tvOS)
-        TVSettingsAction(title: title, destructive: destructive, action: action)
+        TVSettingsAction(title: title, busy: busy, destructive: destructive, action: action)
         #else
-        Button(title, role: destructive ? .destructive : nil, action: action).formRowButton()
+        Button(role: destructive ? .destructive : nil, action: action) {
+            FormActionLabel(symbol: symbol, tint: destructive ? .red : tint, title: title, destructive: destructive, busy: busy)
+        }
+        .formRowButton()
         #endif
     }
 }
+
+#if !os(tvOS)
+/// The label of a button row: its icon, then its title in the button's colour (red when it removes something), and a
+/// spinner while it works. On the Mac the row is a plain button, which doesn't colour its title by role.
+struct FormActionLabel: View {
+    let symbol: String
+    var tint: Color = .blue
+    let title: String
+    var destructive = false
+    var busy = false
+    var body: some View {
+        HStack(spacing: 8) {
+            FormLabel(symbol: symbol, tint: tint, title: title)
+            Spacer(minLength: 0)
+            if busy { ProgressView().appControlSize(.small) }
+        }
+        #if os(macOS)
+        .foregroundStyle(destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+        #endif
+        .contentShape(Rectangle())
+    }
+}
+#endif
 
 extension View {
     /// Buttons inside settings rows: the TV's control style, and the system's bordered buttons in
@@ -385,22 +415,19 @@ struct LXSourcePage: View {
             }
             if let origin = current.origin {
                 Section {
-                    LabeledContent(L10n.text("Address")) {
+                    LabeledContent {
                         Text(origin.absoluteString).lineLimit(3).multilineTextAlignment(.trailing).textSelection(.enabled)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Address"))
                     }
-                    Button { updateSource() } label: {
-                        HStack {
-                            Text(L10n.text("Update Source"))
-                            if updating { Spacer(); ProgressView().controlSize(.small) }
-                        }
-                    }
-                    .disabled(updating)
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Update Source"), busy: updating) { updateSource() }
+                        .disabled(updating)
                 } footer: {
                     if let updateStatus { Text(updateStatus) }
                 }
             }
             Section {
-                Button(L10n.text("Remove Source"), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source"), destructive: true) { confirmsRemoval = true }
             } footer: {
                 Text(MusicLXSourcesModel.note)
             }
@@ -899,6 +926,14 @@ struct FormSettingsView: View {
                 }
             }
 
+            #if os(iOS)
+            // The accounts live on a page of their own, so this form stays a page of places. The row shows
+            // the cloud summary, the page's rows keep their own values, and a search result opens the page
+            // and scrolls to the row, as it does on the Playback page (#3098).
+            Section(L10n.text("Accounts")) {
+                FormLink(symbol: "person.crop.circle", tint: .teal, title: L10n.text("Accounts"), value: cloudSummary) { AccountsSettingsView() }
+            }
+            #else
             Section(L10n.text("Accounts")) {
                 if store.extrasUnlocked {
                     FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
@@ -913,6 +948,7 @@ struct FormSettingsView: View {
                 FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
                     .settingsAnchor(.cloudDrive)
             }
+            #endif
 
             Section {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
@@ -943,6 +979,7 @@ struct FormSettingsView: View {
                 // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
                 // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
+                #if os(macOS)
                 Section {
                     FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
                              value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
@@ -952,6 +989,7 @@ struct FormSettingsView: View {
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
+                #endif
             }
 
             #if os(iOS)
@@ -1146,9 +1184,6 @@ struct FormSettingsView: View {
                 #endif
             }
 
-            if store.extrasUnlocked { ContributorsSection() }
-            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
-
             #if os(iOS)
             // As in the Settings app: one-line rows with their state on the right, and the notes under
             // each group instead of a second line and a small link inside the row.
@@ -1237,6 +1272,11 @@ struct FormSettingsView: View {
                 if store.extrasUnlocked { Text(supportNote) }
             }
             #endif
+
+            // The thanks read as an appendix: under About, after the version and the licence, so the page
+            // leads with the settings and ends with the credit.
+            if store.extrasUnlocked { ContributorsSection() }
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
         }.settingsRows() }
         .environment(\.settingsHighlight, highlightedTarget)
         .environment(\.settingsJumpRequest, jumpRequest)
@@ -1512,11 +1552,13 @@ private enum SettingsSearchTarget: Hashable, Sendable {
 private enum SettingsSubpage {
     case playback
     case appearanceTabs
+    case accounts
 
     @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
         case .appearanceTabs: AppearanceSettingsView()
+        case .accounts: AccountsSettingsView()
         }
     }
 }
@@ -1527,6 +1569,7 @@ private extension SettingsSearchTarget {
         if case .playbackRow = self { return .playback }
         switch self {
         case .appIcon, .colorTheme, .appearance, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .bilibili, .douyin, .sourceSignIn, .cloudDrive, .trakt: return .accounts
         default: return nil
         }
     }
@@ -2302,6 +2345,51 @@ struct AppearanceSettingsView: View {
                     .settingsAnchor(.collapseTabBar)
                 }
             }
+// Settings › Accounts: who is signed in, on one page — Bilibili, Douyin, the sources that take a
+// sign-in, the cloud drives, and Trakt. The rows are the Accounts section's own, moved here so the
+// main form stays short; a search result opens this page and scrolls to its row (#3098's pattern).
+#if os(iOS)
+struct AccountsSettingsView: View {
+    @Environment(Store.self) private var store
+    @State private var cloudSummary = ""
+    @State private var bilibiliSummary = ""
+    @State private var douyinSummary = ""
+    /// The recommended sources that take a sign-in, each with its row's subtitle.
+    @State private var sourceSignIns: [(signIn: SourceSignIn, summary: String)] = []
+    var body: some View {
+        SettingsPage(title: L10n.text("Accounts"), symbol: "person.crop.circle") {
+            if store.extrasUnlocked {
+                SettingsGroup {
+                    FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
+                        .settingsAnchor(.bilibili)
+                    FormLink(symbol: "music.note", tint: .black, title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }
+                        .settingsAnchor(.douyin)
+                    ForEach(sourceSignIns, id: \.signIn.id) { entry in
+                        FormLink(symbol: "play.rectangle.on.rectangle.fill", tint: .red, title: entry.signIn.name, value: entry.summary) { SourceAccountView(signIn: entry.signIn) }
+                            .settingsAnchor(.sourceSignIn(entry.signIn.id))
+                    }
+                }
+            }
+            SettingsGroup {
+                FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
+                    .settingsAnchor(.cloudDrive)
+            }
+            // Only the main profile's library syncs (#1456).
+            if store.profile.isMain {
+                SettingsGroup(footer: Trakt.isAvailable ? nil : L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) {
+                    FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
+                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
+                        .disabled(!Trakt.isAvailable)
+                        .settingsAnchor(.trakt)
+                        .accessibilityIdentifier("settings.trakt")
+                }
+            }
+        }
+        .onAppear {
+            bilibiliSummary = BilibiliAccount.load().summary
+            douyinSummary = DouyinAccount.load().summary
+            sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }
+            cloudSummary = CloudProvider.summary()
         }
     }
 }
@@ -2438,19 +2526,23 @@ struct SubscriptionDetailView: View {
                 }
                 .settingsSwitch()
                 .disabled(store.importing)
-                LabeledContent(L10n.text("Name")) {
+                LabeledContent {
                     // Empty shows the name it would otherwise have.
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
                               prompt: Text(SubscriptionEntry(address: current.address).title))
                         .labelsHidden().multilineTextAlignment(.trailing)
+                } label: {
+                    FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }
                 if ImportedFiles.isImported(current.address) {
-                    LabeledContent(L10n.text("Subscription URL")) {
+                    LabeledContent {
                         Text(current.address).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(.secondary)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Subscription URL"))
                     }
                 } else {
                     // A mirror, or where the subscription moved (#982): typed here, used once confirmed.
-                    LabeledContent(L10n.text("Subscription URL")) {
+                    LabeledContent {
                         TextField(L10n.text("Subscription URL"), text: Binding(get: { draft }, set: {
                             draft = $0
                             // A fresh edit replaces the last success message.
@@ -2469,6 +2561,8 @@ struct SubscriptionDetailView: View {
                                 if !isFocused { commitAddressOnFocusLoss() }
                             }
                             .disabled(changing)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Subscription URL"))
                     }
                     // Always visible (#2309): the confirm button used to appear only once the draft
                     // differed, so there was no visible way to save the edit. It stays disabled
@@ -2497,13 +2591,11 @@ struct SubscriptionDetailView: View {
             }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
-                Button {
+                SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh")) {
                     Task { await store.refreshSubscription(current) }
-                } label: {
-                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
                 }
                 .disabled(store.importing || !current.enabled)
-                Button(L10n.text("Remove"), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove"), destructive: true) { confirmsRemoval = true }
             }
         }.settingsRows() }
         .settingsForm(current.title)
@@ -2612,8 +2704,12 @@ private struct RemoveSubscriptionsView: View {
         let off = store.subscriptions.filter { !$0.enabled }.map(\.address) + extras.filter(\.isOff).map(\.id)
         Form { Group {
             Section {
-                Button(L10n.text(all ? "Deselect All" : "Select All")) { selection = all ? [] : Set(keys) }
-                if !off.isEmpty { Button(L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) } }
+                SettingsActionRow(symbol: all ? "circle" : "checkmark.circle", title: L10n.text(all ? "Deselect All" : "Select All")) {
+                    selection = all ? [] : Set(keys)
+                }
+                if !off.isEmpty {
+                    SettingsActionRow(symbol: "pause.circle", tint: .gray, title: L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) }
+                }
             }
             Section {
                 ForEach(store.subscriptions) { entry in row(entry.address, title: entry.title, value: store.subscriptionValue(entry)) }
@@ -2621,7 +2717,7 @@ private struct RemoveSubscriptionsView: View {
                 ForEach(extras) { extra in row(extra.id, title: extra.title, value: extra.value) }
             }
             Section {
-                Button(L10n.text("Remove %lld Subscriptions", count), role: .destructive) { confirmsRemoval = true }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove %lld Subscriptions", count), destructive: true) { confirmsRemoval = true }
                     .disabled(count == 0 || store.importing)
             }
         }.settingsRows() }
@@ -2670,7 +2766,7 @@ private struct PlayURLView: View {
                 #if os(macOS)
                 HStack { Spacer(); Button(L10n.text("Open Player"), action: open).prominentButton().disabled(empty) }
                 #else
-                Button(L10n.text("Open Player"), action: open).disabled(empty)
+                SettingsActionRow(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Open Player"), action: open).disabled(empty)
                 #endif
             }
         }.settingsRows() }
@@ -3949,7 +4045,7 @@ struct ProfilesView: View {
                 }
             }
             SettingsGroup {
-                SettingsActionRow(title: L10n.text("Add Profile")) { name = ""; adding = true }
+                SettingsActionRow(symbol: "person.crop.circle.badge.plus", tint: .teal, title: L10n.text("Add Profile")) { name = ""; adding = true }
             }
         }
         .alert(L10n.text("Add Profile"), isPresented: $adding) {

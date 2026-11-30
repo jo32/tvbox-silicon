@@ -237,7 +237,7 @@ private struct FormDanmakuSettingsPage: View {
                     }
                     ForEach(settings.words, id: \.self) { word in
                         HStack(spacing: 10) {
-                            Text(word).lineLimit(1).truncationMode(.middle)
+                            Label { Text(word).lineLimit(1).truncationMode(.middle) } icon: { SettingsIcon(symbol: "nosign", tint: .red) }
                             if DanmakuFilter.isPattern(word) {
                                 Image(systemName: "chevron.left.forwardslash.chevron.right").font(.caption).foregroundStyle(.secondary)
                             }
@@ -257,8 +257,7 @@ private struct FormDanmakuSettingsPage: View {
                 // Matching, the preferred platform and the server, as in the player's Danmaku Settings sheet.
                 DanmakuServiceSettings(showsSwitch: false, showsDisplay: false)
                 Section {
-                    Button(L10n.text("Reset to Standard")) { settings.reset() }
-                        .formRowButton()
+                    SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { settings.reset() }
                         .disabled(settings.isStandard)
                 } footer: {
                     Text(DanmakuSettings.appliesNote)

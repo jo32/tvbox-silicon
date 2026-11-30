@@ -43,10 +43,8 @@ struct SubtitleSourcesView: View {
                         LabeledContent {
                             Text(status(item)).foregroundStyle(item.enabled && missingKey(item) ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                if !item.builtIn, let host = item.origin?.host() { Text(host).font(.caption).foregroundStyle(.secondary) }
-                            }
+                            FormLabel(symbol: "captions.bubble.fill", tint: .orange, title: item.name,
+                                      subtitle: item.builtIn ? nil : item.origin?.host())
                         }
                     }
                 }
@@ -54,8 +52,10 @@ struct SubtitleSourcesView: View {
                 Text(Self.note)
             }
             Section {
-                Picker(L10n.text("Search Time Limit"), selection: $timeLimit) {
+                Picker(selection: $timeLimit) {
                     ForEach(SubtitleSearchPolicy.timeLimits, id: \.self) { Text(Self.seconds($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Search Time Limit"))
                 }
             } footer: {
                 Text(Self.timeLimitNote)
@@ -67,13 +67,8 @@ struct SubtitleSourcesView: View {
                     #endif
                     .autocorrectionDisabled()
                     .onSubmit(add)
-                Button { add() } label: {
-                    HStack {
-                        Text(L10n.text("Add"))
-                        if adding { Spacer(); ProgressView().appControlSize(.small) }
-                    }
-                }
-                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
+                SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add"), busy: adding) { add() }
+                    .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
             } header: {
                 Text(L10n.text("Add a Source"))
             } footer: {
@@ -190,8 +185,10 @@ struct SubtitleSourcePage: View {
         #else
         Form {
             Section {
-                Toggle(L10n.text("Search This Source"), isOn: $enabled)
-                    .settingsSwitch()
+                Toggle(isOn: $enabled) {
+                    FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Search This Source"))
+                }
+                .settingsSwitch()
             } footer: {
                 Text(reaches)
             }
@@ -199,7 +196,7 @@ struct SubtitleSourcePage: View {
                 Section {
                     ForEach(item.credentials) { field in
                         // The name on the leading edge, the value on the trailing one, as in the Settings app.
-                        LabeledContent(Self.title(field)) {
+                        LabeledContent {
                             let prompt = Text(field.required ? L10n.text("Required") : L10n.text("Optional"))
                             Group {
                                 if field.secret {
@@ -214,6 +211,8 @@ struct SubtitleSourcePage: View {
                             }
                             .labelsHidden()
                             .multilineTextAlignment(.trailing)
+                        } label: {
+                            FormLabel(symbol: field.secret ? "key.fill" : "person.fill", tint: field.secret ? .orange : .gray, title: Self.title(field))
                         }
                     }
                 } header: {
@@ -227,7 +226,7 @@ struct SubtitleSourcePage: View {
             }
             if !item.builtIn {
                 Section {
-                    Button(L10n.text("Remove Source"), role: .destructive) { remove() }
+                    SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source"), destructive: true) { remove() }
                 } footer: {
                     if let origin = item.origin { Text(origin.absoluteString) }
                 }
