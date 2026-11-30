@@ -1184,9 +1184,6 @@ struct FormSettingsView: View {
                 #endif
             }
 
-            if store.extrasUnlocked { ContributorsSection() }
-            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
-
             #if os(iOS)
             // As in the Settings app: one-line rows with their state on the right, and the notes under
             // each group instead of a second line and a small link inside the row.
@@ -1275,6 +1272,11 @@ struct FormSettingsView: View {
                 if store.extrasUnlocked { Text(supportNote) }
             }
             #endif
+
+            // The thanks read as an appendix: under About, after the version and the licence, so the page
+            // leads with the settings and ends with the credit.
+            if store.extrasUnlocked { ContributorsSection() }
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
         }.settingsRows() }
         .environment(\.settingsHighlight, highlightedTarget)
         .environment(\.settingsJumpRequest, jumpRequest)
