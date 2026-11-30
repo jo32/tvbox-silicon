@@ -2929,3 +2929,13 @@
 "No more videos" = "No more videos";
 "Search the chosen source only" = "Search the chosen source only";
 "Search every source" = "Search every source";
+"This account requires email verification. Email sign-in is not supported yet." = "This account requires email verification. Email sign-in is not supported yet.";
+"Use an existing Telegram account." = "Use an existing Telegram account.";
+"Telegram requires a Premium login purchase for this account." = "Telegram requires a Premium login purchase for this account.";
+"Enter the address of a public Telegram channel or supergroup." = "Enter the address of a public Telegram channel or supergroup.";
+"This Telegram message has no available video." = "This Telegram message has no available video.";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram has not finished downloading the requested part. Retry playback.";
+"The Telegram video has been closed." = "The Telegram video has been closed.";
+"Telegram did not report the size of this video." = "Telegram did not report the size of this video.";
+"Telegram took too long to send part of this video." = "Telegram took too long to send part of this video.";
+"Telegram Video" = "Telegram Video";

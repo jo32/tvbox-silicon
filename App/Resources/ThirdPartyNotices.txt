@@ -1072,6 +1072,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+OpenSSL 3.1.5 (built into TDLibFramework)
+https://github.com/openssl/openssl
+Apache License 2.0; the full text is above.
+
 TDLib
 https://github.com/tdlib/td
 

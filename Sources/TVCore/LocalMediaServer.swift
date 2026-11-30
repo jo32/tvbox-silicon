@@ -17,7 +17,9 @@ public actor LocalMediaServer {
     /// A native byte source, served by the existing Range transport without re-encoding.
     func address(of source: any RemuxSource) async throws -> URL {
         let id = UUID().uuidString
-        let folder = FileManager.default.temporaryDirectory
+        // Byte sources need no files: an empty folder of its own keeps this listener from serving any.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("yingxia-bytes-" + token, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.root = folder
         let base = try await start(root: folder)
         byteSources[id] = source

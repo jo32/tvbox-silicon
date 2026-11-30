@@ -36,8 +36,9 @@ public struct TelegramVideo: Identifiable, Sendable {
             thumbnailFileID = document.thumbnail?.file.id
         default: return nil
         }
+        // Empty when the post has neither a caption nor a file name; the app shows its own "Telegram Video".
         let title = caption.split(separator: "\n").first.map(String.init) ?? name
-        return Self(chatID: message.chatId, id: message.id, title: title.isEmpty ? "Telegram video" : title,
+        return Self(chatID: message.chatId, id: message.id, title: title,
                     caption: caption, name: name, fileID: file.id, size: file.size,
                     date: Foundation.Date(timeIntervalSince1970: TimeInterval(message.date)), duration: duration,
                     thumbnail: thumbnail, thumbnailFileID: thumbnailFileID)
@@ -74,15 +75,49 @@ public final class TelegramAccount: ObservableObject {
     @Published public private(set) var state: TelegramLoginState = .stopped
     @Published public private(set) var error: String?
     public var signedIn: Bool { state == .ready }
-    private let manager = TDLibClientManager()
+    /// Made on first sign-in or session restore, never at launch for everyone: TDLibKit's manager starts
+    /// a thread that polls TDLib for as long as it lives.
+    private var manager: TDLibClientManager?
     private var client: TDLibClient?
     private var parameters: (Int, String)?
+    private var signingOut = false
     private var chats: [String: Int64] = [:]
     private var playbackFiles: [Int: Int] = [:]
     private var trimming: (UUID, Task<Void, Never>)?
     private var root: URL!
+    private var files: URL!
 
     private init() {}
+
+    /// The developer credentials this build carries; nil when it has none.
+    nonisolated static func credentials(_ bundle: Bundle = .main) -> (id: Int, hash: String)? {
+        guard let rawID = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIID") as? String,
+              let id = Int(rawID), id > 0,
+              let hash = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIHash") as? String,
+              hash.range(of: "^[0-9a-fA-F]{32}$", options: .regularExpression) != nil else { return nil }
+        return (id, hash)
+    }
+
+    /// Whether this build can sign in to Telegram at all. Builds without credentials show no Telegram account.
+    public nonisolated static var isAvailable: Bool { credentials() != nil }
+
+    /// The session's database under Application Support, and TDLib's file cache (up to 2 GB of video) under
+    /// Caches, where the system may reclaim it.
+    nonisolated static func folders(_ bundle: Bundle = .main) -> (root: URL, files: URL) {
+        let name = bundle.bundleIdentifier ?? "Yingxia"
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return (support.appendingPathComponent(name).appendingPathComponent("Telegram", isDirectory: true),
+                caches.appendingPathComponent(name).appendingPathComponent("Telegram", isDirectory: true))
+    }
+
+    /// At launch and for Telegram sources: restore the session of someone who signed in before. Nobody
+    /// else starts TDLib or talks to Telegram until they open Settings › Telegram.
+    public func resume(bundle: Bundle = .main) {
+        guard client == nil, Self.credentials(bundle) != nil,
+              FileManager.default.fileExists(atPath: Self.folders(bundle).root.appendingPathComponent("database").path) else { return }
+        start(bundle: bundle)
+    }
 
     public func cover(channel: String, messageID: Int64) async throws -> Data {
         let message = try await video(channel: channel, messageID: messageID)
@@ -95,16 +130,12 @@ public final class TelegramAccount: ObservableObject {
 
     public func start(bundle: Bundle = .main) {
         guard client == nil else { return }
-        guard let rawID = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIID") as? String,
-              let id = Int(rawID), id > 0,
-              let hash = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIHash") as? String,
-              hash.range(of: "^[0-9a-fA-F]{32}$", options: .regularExpression) != nil else {
-            state = .unavailable; return
-        }
-        parameters = (id, hash)
-        root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(bundle.bundleIdentifier ?? "Yingxia").appendingPathComponent("Telegram", isDirectory: true)
+        guard let credentials = Self.credentials(bundle) else { state = .unavailable; return }
+        parameters = (credentials.id, credentials.hash)
+        (root, files) = Self.folders(bundle)
         state = .starting
+        let manager = self.manager ?? TDLibClientManager()
+        self.manager = manager
         client = manager.createClient { [weak self] data, _ in
             // File/message updates stay inside TDLib. Only auth state belongs on the UI actor.
             struct Header: Decodable {
@@ -131,6 +162,12 @@ public final class TelegramAccount: ObservableObject {
         case .authorizationStateLoggingOut, .authorizationStateClosing: state = .closing
         case .authorizationStateClosed:
             client = nil; chats.removeAll(); state = .stopped
+            if signingOut {
+                // Signed out: nothing is left to restore, so the next launch doesn't start TDLib again.
+                signingOut = false
+                try? FileManager.default.removeItem(at: root.appendingPathComponent("database"))
+                try? FileManager.default.removeItem(at: files)
+            }
         case .authorizationStateWaitEmailAddress, .authorizationStateWaitEmailCode:
             state = .other("This account requires email verification. Email sign-in is not supported yet.")
         case .authorizationStateWaitRegistration: state = .other("Use an existing Telegram account.")
@@ -141,15 +178,36 @@ public final class TelegramAccount: ObservableObject {
     private func configure() async {
         guard let client, let (id, hash) = parameters else { return }
         do {
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
+            try prepareFolders()
+            try await setParameters(client, id: id, hash: hash)
+        } catch {
+            // A database this device can't open (its key is kept on this device only, so a backup restored
+            // elsewhere can't decrypt it): start a fresh session rather than stay at "starting" for good.
+            try? FileManager.default.removeItem(at: root.appendingPathComponent("database"))
+            do { try await setParameters(client, id: id, hash: hash) }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func setParameters(_ client: TDLibClient, id: Int, hash: String) async throws {
+        try await client.setTdlibParameters(apiHash: hash, apiId: id, applicationVersion: "Yingxia",
+            databaseDirectory: root.appendingPathComponent("database").path,
+            databaseEncryptionKey: databaseKey(), deviceModel: "Apple", filesDirectory: files.path,
+            systemLanguageCode: Locale.current.language.languageCode?.identifier ?? "en", systemVersion: "",
+            useChatInfoDatabase: true, useFileDatabase: true, useMessageDatabase: true,
+            useSecretChats: false, useTestDc: false)
+    }
+
+    /// The session is bound to this device's key and the cache is video: neither belongs in a backup.
+    private func prepareFolders() throws {
+        for folder in [root!, files!] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                      attributes: [.posixPermissions: 0o700])
-            try await client.setTdlibParameters(apiHash: hash, apiId: id, applicationVersion: "Yingxia",
-                databaseDirectory: root.appendingPathComponent("database").path,
-                databaseEncryptionKey: databaseKey(), deviceModel: "Apple", filesDirectory: root.appendingPathComponent("files").path,
-                systemLanguageCode: Locale.current.language.languageCode?.identifier ?? "en", systemVersion: "",
-                useChatInfoDatabase: true, useFileDatabase: true, useMessageDatabase: true,
-                useSecretChats: false, useTestDc: false)
-        } catch { self.error = error.localizedDescription }
+            var url = folder
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
     }
 
     public func phone(_ value: String) async throws {
@@ -170,6 +228,7 @@ public final class TelegramAccount: ObservableObject {
     }
     public func signOut() async throws {
         guard let client else { return }
+        signingOut = true
         try await client.logOut()
     }
     public func close() {
@@ -214,7 +273,7 @@ public final class TelegramAccount: ObservableObject {
 
     /// Give an existing local session time to restore before falling back to web preview.
     public func availableForSource() async throws -> Bool {
-        start()
+        resume()
         for _ in 0..<100 {
             if state != .starting || error != nil { break }
             try await Task.sleep(for: .milliseconds(100))

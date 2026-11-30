@@ -67,16 +67,32 @@ public enum TelegramSource {
     static func request(_ site: Site, params: [String: String], http: HTTPClient) async throws -> [String: JSONValue] {
         guard let channel = channel(of: site) else { throw TVError.invalidURL }
         let nativePlay = params["play"].flatMap(URL.init(string:)).map(TelegramMedia.isFile) ?? false
-        if params["play"] == nil || nativePlay, try await TelegramAccount.shared.availableForSource() {
-            do { return try await TelegramNativeCatalog.request(channel: channel, params: params) }
-            catch {
-                // Preserve old web-preview favorites that contain external/cloud-drive lines.
-                // Native entries use an explicit td: namespace and never fall back to web IDs.
-                guard let id = params["ids"], Int64(id) != nil else { throw error }
+        // Entries saved from a signed-in session: they have no web-preview copy to fall back to.
+        let nativeEntry = nativePlay || params["ids"]?.hasPrefix("td:") == true
+        let listing = params["play"] == nil && params["ids"] == nil
+        let listPage = max(1, Int(params["pg"] ?? "") ?? 1)
+        let listKey = channel.lowercased() + "\n" + (params["wd"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let webListing = listing && listPage > 1 ? await TelegramNativeCatalog.browsesWeb(listKey) : false
+        if params["play"] == nil || nativePlay, !webListing, try await TelegramAccount.shared.availableForSource() {
+            do {
+                let answer = try await TelegramNativeCatalog.answer(channel: channel, params: params)
+                // TDLib lists only posts with a video in them. A channel that posts cloud-drive links lists
+                // nothing natively, while its web preview shows those posts as lines: read that instead.
+                if !listing || listPage > 1 || answer["list"]?.array?.isEmpty == false {
+                    if listing, listPage == 1 { await TelegramNativeCatalog.setBrowsesWeb(listKey, false) }
+                    return answer
+                }
+            } catch {
+                // Later pages of a native listing, and native entries, have no web page to continue with.
+                // Old web-preview favorites (numeric ids) and first pages fall back to the preview.
+                if nativeEntry || (listing && listPage > 1) { throw TelegramNativeCatalog.localized(error) }
+                Diagnostics.shared.failure("telegram", "native catalog; reading the web preview", error)
             }
+            if listing, listPage == 1 { await TelegramNativeCatalog.setBrowsesWeb(listKey, true) }
         }
-        if nativePlay {
-            throw TVError.unsupported(L10n.text("Sign in to Telegram under Settings → Accounts → Telegram."))
+        if nativeEntry {
+            throw TVError.unsupported(L10n.text(TelegramAccount.isAvailable
+                ? "Sign in to Telegram under Settings → Accounts → Telegram." : "Telegram sign-in is unavailable in this build."))
         }
         let endpoint = TelegramEndpoint.endpoint(of: site)
         if let address = params["play"] { return try await play(address, endpoint: endpoint, http: http) }
@@ -89,7 +105,8 @@ public enum TelegramSource {
         // The empty check stays on the unfiltered page: a source that folds every promo post must not
         // read as a channel whose preview exposes nothing. Off unless asked for, per source (#3308).
         let shown = posts.isEmpty ? posts : TelegramPromoFilter.filtered(posts, channel: channel, site: site)
-        if page == 1, posts.isEmpty {
+        // Point to sign-in only where it can help: a build that has it, and someone not signed in yet.
+        if page == 1, posts.isEmpty, TelegramAccount.isAvailable, await !MainActor.run(body: { TelegramAccount.shared.signedIn }) {
             throw TVError.unsupported(L10n.text("This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos."))
         }
         if let query = params["wd"]?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {

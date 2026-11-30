@@ -4,6 +4,10 @@ import TVCore
 struct TelegramSettingsRow: View {
     @ObservedObject private var account = TelegramAccount.shared
     var body: some View {
+        // Builds without Telegram credentials have no sign-in to offer.
+        if TelegramAccount.isAvailable { row }
+    }
+    @ViewBuilder private var row: some View {
         #if os(tvOS)
         TVSettingsLink(title: L10n.text("Telegram"), value: L10n.text(account.signedIn ? "Signed In" : "Not Signed In")) { TelegramAccountView() }
         #else
@@ -73,7 +77,7 @@ struct TelegramAccountView: View {
         Task { @MainActor in
             defer { busy = false }
             do { try await operation() }
-            catch { failure = error.localizedDescription }
+            catch { failure = L10n.text(error.localizedDescription) }
         }
     }
 }
