@@ -228,10 +228,18 @@ struct PlaybackView: View {
         }
         #if os(iOS)
         // Manual Picture in Picture started: the player screen goes, and the video plays on in the window over the app.
+        // A watch page stays: its detail page is where the video comes back to (#2970). Leaving it here meant the
+        // restore opened a fullscreen player instead, and Back from that landed on the main menu with the detail
+        // page gone. A fullscreen page drops back to the page first, so the window does not float over a
+        // fullscreen black player; the parked session is the page's own, so no new player screen is needed.
         .onChange(of: pip.floating) { _, floating in
             guard floating, session.error == nil else { return }
             FloatingPlayback.shared.park(channel, session: session, pip: pip, store: store)
-            if let watch { watch.leave() } else { dismiss() }
+            if let watch {
+                if watch.fullScreen { watch.toggleFullScreen(false) }
+            } else {
+                dismiss()
+            }
         }
         // Automatic Picture in Picture started when leaving the app: returning to Yingxia (e.g. via the home bar,
         // #2441) brings the video straight back into the open player in its landscape orientation (#2483).
