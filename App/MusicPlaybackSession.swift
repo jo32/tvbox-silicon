@@ -379,6 +379,18 @@ typealias MusicTrack = TVCore.MusicTrack
         loadCurrent(at: nil)
     }
 
+    /// Takes a song that still plays later out of the queue (#3329), as Up Next's long-press menu offers. The
+    /// order to shuffle back to (`unshuffled`) loses the same song, so it doesn't return when shuffle goes off.
+    @discardableResult
+    func removeFromUpNext(at position: Int) -> Bool {
+        guard let queue, queue.tracks.indices.contains(position) else { return false }
+        let track = queue.tracks[position]
+        guard var queue, queue.removeUpcoming(at: position) else { return false }
+        unshuffled?.removeAll { $0.id == track.id }
+        self.queue = queue
+        return true
+    }
+
     /// Plays a channel the viewer picked, at the same second when it is the same recording.
     func choose(_ candidate: MusicCandidate) {
         guard let track else { return }
