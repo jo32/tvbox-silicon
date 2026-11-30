@@ -84,6 +84,10 @@ struct LiveSourceGrid: View {
     /// The playlists in one section per subscription (#815), as the Live tab shows them.
     var grouped = false
     @State private var removing: (source: LiveSource, entry: SubscriptionEntry)?
+    /// Playlist sections the viewer folded. Every section starts open and stays as the viewer left it: a fold is saved
+    /// and comes back on the next visit and launch, the same as the source groups (#517, #3126).
+    @State private var collapsed: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Self.foldKey) ?? [])
+    private static let foldKey = "live.foldedSections"
     var body: some View {
         let platforms = sources.compactMap(\.platform)
         let playlists = sources.filter { !$0.isBuiltIn }
@@ -117,19 +121,37 @@ struct LiveSourceGrid: View {
     }
 
     private func playlistSection(_ title: String, _ playlists: [LiveSource]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            if titled { SectionHeader(title: title) }
-            LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-                ForEach(playlists) { source in
-                    RouteLink { ChannelListView(source: source) } label: { LiveSourceCard(source: source) }.tileButton()
-                        .contextMenu {
-                            hideButton(source)
-                            if let entry = store.playlistSubscription(source) {
-                                Button(role: .destructive) { removing = (source, entry) } label: {
-                                    Label(L10n.text("Remove Playlist"), systemImage: "trash")
+        let folded = collapsed.contains(title)
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            if titled {
+                Button {
+                    var next = collapsed
+                    if folded { next.remove(title) } else { next.insert(title) }
+                    UserDefaults.standard.set(next.sorted(), forKey: Self.foldKey)
+                    withAnimation(.smooth) { collapsed = next }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: folded ? "chevron.right" : "chevron.down")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        SectionHeader(title: title)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+            }
+            if !folded {
+                LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
+                    ForEach(playlists) { source in
+                        RouteLink { ChannelListView(source: source) } label: { LiveSourceCard(source: source) }.tileButton()
+                            .contextMenu {
+                                hideButton(source)
+                                if let entry = store.playlistSubscription(source) {
+                                    Button(role: .destructive) { removing = (source, entry) } label: {
+                                        Label(L10n.text("Remove Playlist"), systemImage: "trash")
+                                    }
                                 }
                             }
-                        }
+                    }
                 }
             }
         }.tvFocusSection()
