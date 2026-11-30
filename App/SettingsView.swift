@@ -900,6 +900,14 @@ struct FormSettingsView: View {
                 }
             }
 
+            #if os(iOS)
+            // The accounts live on a page of their own, so this form stays a page of places. The row shows
+            // the cloud summary, the page's rows keep their own values, and a search result opens the page
+            // and scrolls to the row, as it does on the Playback page (#3098).
+            Section(L10n.text("Accounts")) {
+                FormLink(symbol: "person.crop.circle", tint: .teal, title: L10n.text("Accounts"), value: cloudSummary) { AccountsSettingsView() }
+            }
+            #else
             Section(L10n.text("Accounts")) {
                 if store.extrasUnlocked {
                     FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
@@ -914,6 +922,7 @@ struct FormSettingsView: View {
                 FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
                     .settingsAnchor(.cloudDrive)
             }
+            #endif
 
             Section {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
@@ -944,6 +953,7 @@ struct FormSettingsView: View {
                 // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
                 // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
+                #if os(macOS)
                 Section {
                     FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
                              value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
@@ -953,6 +963,7 @@ struct FormSettingsView: View {
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
+                #endif
             }
 
             #if os(iOS)
@@ -1551,10 +1562,12 @@ private enum SettingsSearchTarget: Hashable, Sendable {
 /// The subpage a search result must open before its row can be scrolled to (#3098).
 private enum SettingsSubpage {
     case playback
+    case accounts
 
     @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
+        case .accounts: AccountsSettingsView()
         }
     }
 }
@@ -1563,7 +1576,10 @@ private extension SettingsSearchTarget {
     /// Non-nil when the result's row is on a pushed page rather than the main Settings form.
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
-        return nil
+        switch self {
+        case .bilibili, .douyin, .sourceSignIn, .cloudDrive, .trakt: return .accounts
+        default: return nil
+        }
     }
 }
 #endif
@@ -2279,6 +2295,56 @@ struct PlaybackSettingsView: View {
 }
 
 /// The two switches that send something off the device, each with what it sends.
+// Settings › Accounts: who is signed in, on one page — Bilibili, Douyin, the sources that take a
+// sign-in, the cloud drives, and Trakt. The rows are the Accounts section's own, moved here so the
+// main form stays short; a search result opens this page and scrolls to its row (#3098's pattern).
+#if os(iOS)
+struct AccountsSettingsView: View {
+    @Environment(Store.self) private var store
+    @State private var cloudSummary = ""
+    @State private var bilibiliSummary = ""
+    @State private var douyinSummary = ""
+    /// The recommended sources that take a sign-in, each with its row's subtitle.
+    @State private var sourceSignIns: [(signIn: SourceSignIn, summary: String)] = []
+    var body: some View {
+        SettingsPage(title: L10n.text("Accounts"), symbol: "person.crop.circle") {
+            if store.extrasUnlocked {
+                SettingsGroup {
+                    FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
+                        .settingsAnchor(.bilibili)
+                    FormLink(symbol: "music.note", tint: .black, title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }
+                        .settingsAnchor(.douyin)
+                    ForEach(sourceSignIns, id: \.signIn.id) { entry in
+                        FormLink(symbol: "play.rectangle.on.rectangle.fill", tint: .red, title: entry.signIn.name, value: entry.summary) { SourceAccountView(signIn: entry.signIn) }
+                            .settingsAnchor(.sourceSignIn(entry.signIn.id))
+                    }
+                }
+            }
+            SettingsGroup {
+                FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
+                    .settingsAnchor(.cloudDrive)
+            }
+            // Only the main profile's library syncs (#1456).
+            if store.profile.isMain {
+                SettingsGroup(footer: Trakt.isAvailable ? nil : L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) {
+                    FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
+                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
+                        .disabled(!Trakt.isAvailable)
+                        .settingsAnchor(.trakt)
+                        .accessibilityIdentifier("settings.trakt")
+                }
+            }
+        }
+        .onAppear {
+            bilibiliSummary = BilibiliAccount.load().summary
+            douyinSummary = DouyinAccount.load().summary
+            sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }
+            cloudSummary = CloudProvider.summary()
+        }
+    }
+}
+#endif
+
 struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
