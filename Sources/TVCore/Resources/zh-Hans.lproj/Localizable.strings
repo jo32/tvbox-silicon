@@ -2914,3 +2914,16 @@
 "By Title" = "按影片";
 "By Source" = "按来源";
 "View Options" = "显示选项";
+"Leave Out Unticked" = "排除未勾选的源";
+"Only Ticked" = "只搜索勾选的源";
+"Ticked sources are searched. Hidden sources are never searched." = "勾选的源会参与全局搜索，已隐藏的源不会参与。";
+"New sources from your subscriptions are searched too." = "订阅里新增的源也会参与搜索。";
+"New sources from your subscriptions aren't searched until you tick them." = "订阅里新增的源要勾选后才会参与搜索。";
+"Not Searched" = "不搜索";
+"Search is limited to the sources you chose." = "只搜索你选定的源。";
+"Change" = "更改";
+"None of the sources you chose can be searched." = "你选定的源都无法搜索。";
+"Don't Search This Source" = "不搜索此源";
+"Limited" = "已限定";
+"Sources to Search" = "搜索范围";
+"Search Every Source" = "搜索全部源";

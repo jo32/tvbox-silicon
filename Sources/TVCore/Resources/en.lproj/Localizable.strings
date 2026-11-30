@@ -2914,3 +2914,16 @@
 "By Title" = "By Title";
 "By Source" = "By Source";
 "View Options" = "View Options";
+"Leave Out Unticked" = "Leave Out Unticked";
+"Only Ticked" = "Only Ticked";
+"Ticked sources are searched. Hidden sources are never searched." = "Ticked sources are searched. Hidden sources are never searched.";
+"New sources from your subscriptions are searched too." = "New sources from your subscriptions are searched too.";
+"New sources from your subscriptions aren't searched until you tick them." = "New sources from your subscriptions aren't searched until you tick them.";
+"Not Searched" = "Not Searched";
+"Search is limited to the sources you chose." = "Search is limited to the sources you chose.";
+"Change" = "Change";
+"None of the sources you chose can be searched." = "None of the sources you chose can be searched.";
+"Don't Search This Source" = "Don't Search This Source";
+"Limited" = "Limited";
+"Sources to Search" = "Sources to Search";
+"Search Every Source" = "Search Every Source";
