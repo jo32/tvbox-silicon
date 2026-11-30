@@ -24,6 +24,9 @@ struct GlobalSearchView: View {
     @State private var swipeBackTo: AppSection?
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
+    /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
+    /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
+    @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
     /// The loosely related results of this search are on the page too, after "Show Other Results".
@@ -436,6 +439,22 @@ struct GlobalSearchView: View {
         .accessibilityLabel(layoutTitle).help(layoutTitle)
         .accessibilityIdentifier("search.layout")
         #endif
+        // #3307: a chosen chip usually only filters the results while every source is asked anyway. This makes
+        // the choice the whole search — a page of a few hundred answers in the time of one. Searching again at
+        // once applies it; the restriction persists, and every source comes back with one tap of the button.
+        let restrictTitle = L10n.text(restrictsToSource ? "Search every source" : "Search the chosen source only")
+        Button {
+            restrictsToSource.toggle()
+            submit(config)
+        } label: {
+            Image(systemName: restrictsToSource ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.footnote.weight(.semibold))
+                .frame(minWidth: 16)
+        }
+        .searchAction()
+        .disabled(model.selectedSource == nil)
+        .accessibilityLabel(restrictTitle).help(restrictTitle)
+        .accessibilityIdentifier("search.restrict")
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
             let title = L10n.text(showsActivity ? "Hide Details" : "Show Details")
