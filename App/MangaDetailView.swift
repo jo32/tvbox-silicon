@@ -20,6 +20,8 @@ struct MangaDetailView: View {
     @State private var newestFirst = false
     @State private var group = 0
     @State private var expanded = false
+    /// A source switch is in flight.
+    @State private var switchingSource = false
     @Environment(\.openRoute) private var openRoute
 
     private var current: MangaComic { details?.comic ?? comic }
@@ -105,6 +107,44 @@ struct MangaDetailView: View {
         reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page)
     }
 
+    /// Switches to this comic on another installed source (#2489): searches the other source by title and opens the
+    /// first match, like the novel detail's source switch. Hidden when there is only this source. A source with no
+    /// match, or one that fails, says so in the notice instead of opening an empty page.
+    private var sourceSwitchMenu: some View {
+        let others = store.sources.filter { $0.key != comic.sourceKey }
+        return Group {
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others) { source in
+                        Button(source.name) { Task { await switchSource(to: source) } }
+                    }
+                } label: {
+                    Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(switchingSource)
+                .accessibilityIdentifier("manga.switchSource")
+            }
+        }
+    }
+
+    private func switchSource(to source: MangaInstalledSource) async {
+        guard !switchingSource else { return }
+        switchingSource = true
+        defer { switchingSource = false }
+        do {
+            let info = try await MangaRuntime.shared.info(source.key)
+            let page = try await MangaRuntime.shared.search(source.key, keyword: current.title,
+                                                            options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+            guard let match = page.comics.first else {
+                store.notice = L10n.text("No match for %@ in %@", current.title, source.name)
+                return
+            }
+            openRoute?(Route { AnyView(MangaDetailView(comic: match)) })
+        } catch {
+            store.notice = error.mangaMessage
+        }
+    }
+
     #if os(tvOS)
     private let coverWidth: CGFloat = 300
     #elseif os(macOS)
@@ -163,6 +203,7 @@ struct MangaDetailView: View {
                 Label(store.isFavorite(comic) ? L10n.text("Saved") : L10n.text("Favorite"), systemImage: store.isFavorite(comic) ? "heart.fill" : "heart").lineLimit(1)
             }
             .controlButton()
+            sourceSwitchMenu.controlButton()
             }
             // Where reading stopped, under the buttons and clear of them when Continue is focused.
             if let progress {
@@ -426,6 +467,11 @@ struct MangaDetailView: View {
                 .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
                 .accessibilityAddTraits(saved ? .isSelected : [])
                 .accessibilityIdentifier("manga.favorite")
+                sourceSwitchMenu
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
+                    .buttonStyle(.plain)
                 if progress != nil, !chapters.isEmpty {
                     Button { read(at: 0, page: 0) } label: {
                         Image(systemName: "arrow.counterclockwise").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
@@ -543,6 +589,7 @@ struct MangaDetailView: View {
                 MacPlate(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved, id: "manga.favorite") {
                     withAnimation(.smooth) { store.toggleFavorite(current) }
                 }
+                sourceSwitchMenu.controlButton().appControlSize(.large)
                 if progress != nil, !chapters.isEmpty {
                     MacPlate(symbol: "arrow.counterclockwise", caption: L10n.text("Start Over"), id: "manga.startOver") {
                         read(at: 0, page: 0)
