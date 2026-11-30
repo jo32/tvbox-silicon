@@ -45,12 +45,6 @@ APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || ec
 if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
 TRAKT_SETTINGS=(TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}")
 echo "== Trakt: $([ -n "${TRAKT_CLIENT_ID:-}" ] && echo on || echo 'off (no TRAKT_CLIENT_ID)')"
-# Settings › Telegram: the app's api_id and api_hash from my.telegram.org, from the environment, else from
-# ~/.config/yingxia/telegram.env (TELEGRAM_API_ID=..., TELEGRAM_API_HASH=...). Without them the builds have no
-# Telegram sign-in. Kept out of the repo: it is public.
-if [ -z "${TELEGRAM_API_ID:-}" ] && [ -f "$HOME/.config/yingxia/telegram.env" ]; then . "$HOME/.config/yingxia/telegram.env"; fi
-TRAKT_SETTINGS+=(TELEGRAM_API_ID="${TELEGRAM_API_ID:-}" TELEGRAM_API_HASH="${TELEGRAM_API_HASH:-}")
-echo "== Telegram: $([ -n "${TELEGRAM_API_ID:-}" ] && echo on || echo 'off (no TELEGRAM_API_ID)')"
 
 TEAM=WWNM49L69R
 DISTRIBUTION=8871E484354649A0272A1FD042C4EBDAF5989C28 # Apple Distribution: Dailin Jiang

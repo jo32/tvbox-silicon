@@ -724,11 +724,7 @@ public struct CatalogClient: Sendable {
             }
             throw TVError.unsupported(L10n.text("This source needs a playback proxy that is not supported yet."))
         }
-        let url: URL
-        // Only a Telegram source may hand over a native Telegram address: it plays through the viewer's own account.
-        if site.isTelegram, let telegram = URL(string: address), TelegramMedia.isFile(telegram) { url = telegram }
-        else { url = try WebAddress.resolve(address) }
-        return Channel(name: choice.name, group: plan.group, url: url, headers: plan.headers, subtitles: plan.subtitles, skips: plan.skips)
+        return Channel(name: choice.name, group: plan.group, url: try WebAddress.resolve(address), headers: plan.headers, subtitles: plan.subtitles, skips: plan.skips)
     }
 
     /// `aid_cid[_ep]` from a Bili spider's proxy address (`…/proxy?do=bili&aid=…&cid=…&ep=…`).
