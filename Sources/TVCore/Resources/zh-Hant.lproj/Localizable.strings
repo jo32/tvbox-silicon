@@ -2939,3 +2939,11 @@
 "Telegram did not report the size of this video." = "Telegram 未提供此影片的大小。";
 "Telegram took too long to send part of this video." = "Telegram 傳送此影片的部分內容逾時。";
 "Telegram Video" = "Telegram 影片";
+"Telegram did not answer. Check your connection and try again." = "Telegram 沒有回應。請檢查網路後重試。";
+"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram 登入嘗試次數過多。請稍等一會兒再試。";
+"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram 提示此手機號碼無效。請輸入含國碼的號碼，以 + 開頭。";
+"Telegram has banned this phone number." = "Telegram 已封鎖此手機號碼。";
+"That login code is wrong. Check the code Telegram sent and try again." = "登入碼不正確。請核對 Telegram 傳來的驗證碼後重試。";
+"That login code has expired. Enter your phone number again to get a new one." = "登入碼已過期。請重新輸入手機號碼以取得新的登入碼。";
+"That two-step verification password is wrong." = "兩步驟驗證密碼不正確。";
+"Telegram rejected this build's app credentials." = "Telegram 拒絕了此版本的應用程式憑證。";
