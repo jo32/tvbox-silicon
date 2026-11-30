@@ -17,7 +17,9 @@ public enum SearchTitleGroups {
     /// `items` (already in the order the page shows them) as groups in order of first appearance. Two items are one
     /// work when their names match once a season past the first, bracketed notes (【4K】, [国语]), case, width,
     /// script and punctuation are set aside, and their years (when both have one) are at most a year apart.
-    /// `mergeable` false (a folder, a plugin setting) keeps an item to itself under `id`.
+    /// A year in the name ("X.2026", "X（2026）…") stands in for an empty year field. `mergeable` false (a plugin's
+    /// setting or button) keeps an item to itself under `id`; a folder is a copy like any other (cloud-drive sources
+    /// answer with the shared folder).
     public static func group<Item>(_ items: [Item], id: (Item) -> String, name: (Item) -> String, year: (Item) -> String?,
                                    note: (Item) -> String = { _ in "" }, mergeable: (Item) -> Bool = { _ in true },
                                    sourceRank: (Item) -> Int = { _ in 0 }) -> [Group<Item>] {
@@ -29,7 +31,7 @@ public enum SearchTitleGroups {
                 groups.append(Group(id: "item:" + id(item), items: [item]))
                 continue
             }
-            let found = firstYear(year(item))
+            let found = firstYear(year(item)) ?? titleYear(name(item))
             if let index = buckets[key]?.first(where: { index in
                 guard let have = groups[index].year, let found else { return true }
                 return abs(have - found) <= 1
@@ -55,13 +57,33 @@ public enum SearchTitleGroups {
     /// The work a title names: its core, normalized, with a season past the first kept apart (第二季 is another work to
     /// watch); nil when nothing of the name is left.
     static func workKey(_ title: String) -> String? {
-        let parsed = SeasonTitles.parse(title)
-        let bare = (parsed.core.isEmpty ? title : parsed.core).replacingOccurrences(of: tags, with: " ", options: .regularExpression)
+        let whole = SeasonTitles.parse(title)
+        // Cloud-drive and forum titles run on past the year ("X (2026)【电影】主演…导演…"): the work is what comes
+        // before it. The season can sit on either side, so it's read from the whole title.
+        let named = beforeYear(title).map(SeasonTitles.parse) ?? whole
+        let bare = (named.core.isEmpty ? title : named.core).replacingOccurrences(of: tags, with: " ", options: .regularExpression)
         let stripped = TitleMatch.normalize(bare)
         let core = stripped.isEmpty ? TitleMatch.normalize(title) : stripped
         guard !core.isEmpty else { return nil }
-        if let season = parsed.season, season > 1 { return "\(core)#s\(season)" }
+        if let season = whole.season ?? named.season, season > 1 { return "\(core)#s\(season)" }
         return core
+    }
+
+    /// A year set off after the name: "X.2026", "X 2026", "X (2026)", "X（2026）", "X【2026】". Never at the very start
+    /// ("2046" and "1917" are names).
+    private static let setOffYear = #"[\s._\-]*(?:[（(\[【]\s*(?:19|20)[0-9]{2}\s*[）)\]】]|[\s._](?:19|20)[0-9]{2}(?![0-9]))"#
+
+    /// The name before a set-off year; nil when the title has none, or nothing comes before it.
+    static func beforeYear(_ title: String) -> String? {
+        guard let match = title.range(of: setOffYear, options: .regularExpression), match.lowerBound > title.startIndex else { return nil }
+        let name = title[..<match.lowerBound].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// The set-off year a title carries, for sources that leave the year field empty.
+    public static func titleYear(_ title: String) -> Int? {
+        guard let match = title.range(of: setOffYear, options: .regularExpression), match.lowerBound > title.startIndex else { return nil }
+        return firstYear(String(title[match]))
     }
 
     /// How many episodes a note says the copy has ("更新至160集", "全 40 集", "第12集"); 0 when it doesn't say.
@@ -72,7 +94,7 @@ public enum SearchTitleGroups {
 
     /// Notes a copy's title carries outside brackets ("X 4K", "X 国语 1080P"): the picture, the language, being
     /// complete. They tell copies apart, not works.
-    private static let tags = #"(?i)(?<![0-9a-z])(4k|2160p?|1080[pi]?|720p?|uhd|fhd|hdr10\+?|hdr|dovi|60fps|h\.?26[45]|hevc)(?![0-9a-z])|杜比视界|杜比視界|高码|高碼|蓝光|藍光|60帧|国语|國語|粤语|粵語|中字|双语|雙語|完结|完結|全集"#
+    private static let tags = #"(?i)(?<![0-9a-z])(4k|2160p?|1080[pi]?|720p?|uhd|fhd|hdr10\+?|hdr|dovi|60fps|h\.?26[45]|hevc)(?![0-9a-z])|杜比视界|杜比視界|高码|高碼|蓝光|藍光|60帧|国语|國語|粤语|粵語|中字|双语|雙語|完结|完結|全集|臻彩版?|高清版|超清版|高清|超清"#
 
     /// The first plausible four-digit year in a source's year field ("2008", "2008-01-20", "2008年").
     public static func firstYear(_ text: String?) -> Int? {

@@ -10,8 +10,11 @@ struct SearchCard: Identifiable {
     var best: SearchPoster { posters[0] }
     /// Another card on the page has the same name (a remake): the caption leads with the year to tell them apart.
     var showsYear = false
-    /// The cover: the best copy's, else the first copy that has one (a source without covers shouldn't leave the work blank).
-    var cover: Video { posters.first { $0.video.poster != nil }?.video ?? best.video }
+    /// The cover: the plainest-named copy that has one (a forum post titled with every note came with its poster's
+    /// avatar), so a source without covers never leaves the work blank.
+    var cover: Video {
+        posters.filter { $0.video.poster != nil }.min { $0.video.name.count < $1.video.name.count }?.video ?? best.video
+    }
     /// The work's name: the plainest any copy gives ("凡人修仙传", not "凡人修仙传【4K高码】"), which the copies' own
     /// names only add notes to.
     var title: String {
@@ -19,7 +22,7 @@ struct SearchCard: Identifiable {
     }
     /// The first year a copy gives: a remake of the same name is another card, and the year tells the two apart.
     var year: String? {
-        posters.lazy.compactMap { SearchTitleGroups.firstYear($0.video.year).map(String.init) }.first
+        posters.lazy.compactMap { (SearchTitleGroups.firstYear($0.video.year) ?? SearchTitleGroups.titleYear($0.video.name)).map(String.init) }.first
     }
     /// "4K", "1080P HDR": what the best copy says of its picture.
     var quality: String? { VideoQualityHint.label(best.video.name + " " + best.video.remarks) }
@@ -39,7 +42,8 @@ struct SearchCard: Identifiable {
         guard merged else { return posters.map { SearchCard(id: $0.id, posters: [$0]) } }
         var cards = SearchTitleGroups.group(
             posters, id: \.id, name: \.video.name, year: \.video.year, note: \.video.remarks,
-            mergeable: { $0.video.action == nil && !$0.video.isFolder },
+            // A plugin's setting or button stays a card of its own; a source's folder is one more copy.
+            mergeable: { $0.video.action == nil },
             // A source answering slowly or failing lately goes after the others with the same picture.
             sourceRank: { item in
                 switch health(item.site) {
