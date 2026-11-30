@@ -150,6 +150,7 @@ Yingxia has an AltStore source at `https://yingxia.getmegaportal.com/altstore.js
 | Wrong platform or architecture error | Check that you chose the IPA for your device (iOS or tvOS) and that it's a device build, not a simulator build. |
 | The app stopped opening after a week | Its signature expired. Run `cider refresh run`, or sign and install it again. |
 | It installed, but videos won't play | Installing the app doesn't guarantee that every subscription source or plugin works. Try another source. |
+| A JavaScript plugin fails to update with `Cannot read package config /Users/<you>/package.json: operation not permitted` | Something left a `package.json` in your home folder — an SDK install or an `npm install` run there. The plugin's JavaScript runtime looks for the nearest `package.json` above the plugin and finds that file, and the app can't read it, so the whole update fails. Move it aside (`mv ~/package.json ~/package.json.bak`), reopen the app and update the subscription again. Nothing in the app is broken, and the file doesn't belong to it. |
 
 ## Links
 
