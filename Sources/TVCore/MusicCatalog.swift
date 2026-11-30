@@ -46,7 +46,7 @@ public struct QQMusicCatalog: MusicCatalogSource {
         let albumMid = song[path: "album", "mid"]?.string ?? ""
         var track = MusicTrack(platform: .qq, songID: mid, title: title, artists: artists,
                                album: song[path: "album", "name"]?.string, duration: song["interval"]?.double,
-                               artwork: albumMid.isEmpty ? nil : URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albumMid).jpg"))
+                               artwork: albumMid.isEmpty ? nil : URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000\(albumMid).jpg"))
         // "2005-11-01"; empty for some live recordings.
         track.year = song["time_public"]?.string.flatMap { Int($0.prefix(4)) }.flatMap { $0 > 1900 ? $0 : nil }
         track.genre = song["genre"]?.int.flatMap(MusicGenre.init(qqCode:))
@@ -112,7 +112,7 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
         let milliseconds = song["dt"]?.double ?? song["duration"]?.double
         return MusicTrack(platform: .netease, songID: id, title: title, artists: artists, album: album?["name"]?.string,
                           duration: milliseconds.map { $0 / 1000 },
-                          artwork: album?["picUrl"]?.string.flatMap { URL(string: $0 + "?param=300y300") })
+                          artwork: album?["picUrl"]?.string.flatMap { URL(string: $0 + "?param=800y800") })
     }
 
     static func parseDetails(_ json: JSONValue) -> [String: Detail] {
@@ -122,7 +122,7 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
             let milliseconds = song["duration"]?.double ?? song["dt"]?.double
             let picture = (song[path: "album", "picUrl"] ?? song[path: "al", "picUrl"])?.string
             details[id] = Detail(duration: milliseconds.map { $0 / 1000 },
-                                 artwork: picture.flatMap { URL(string: $0 + "?param=300y300") })
+                                 artwork: picture.flatMap { URL(string: $0 + "?param=800y800") })
         }
         return details
     }

@@ -51,7 +51,7 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
         let year = album["publishTime"]?.double.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.year()) }
         return MusicCollection(kind: .album, platform: .netease, collectionID: id, title: name,
                                subtitle: album[path: "artist", "name"]?.string,
-                               artwork: album["picUrl"]?.string.flatMap { URL(string: $0 + "?param=300y300") },
+                               artwork: album["picUrl"]?.string.flatMap { URL(string: $0 + "?param=800y800") },
                                trackCount: album["size"]?.int, year: year)
     }
 
@@ -59,7 +59,7 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
     static func playlist(_ list: JSONValue) -> MusicCollection? {
         guard let id = list["id"]?.string, let name = list["name"]?.string else { return nil }
         // Cover URLs carry watermark parameters; the plain image is enough.
-        let cover = (list["coverImgUrl"]?.string ?? list["picUrl"]?.string).map { $0.components(separatedBy: "?")[0] + "?param=300y300" }
+        let cover = (list["coverImgUrl"]?.string ?? list["picUrl"]?.string).map { $0.components(separatedBy: "?")[0] + "?param=800y800" }
         return MusicCollection(kind: .playlist, platform: .netease, collectionID: id, title: name,
                                subtitle: list[path: "creator", "nickname"]?.string, artwork: cover.flatMap(URL.init(string:)),
                                trackCount: list["trackCount"]?.int)

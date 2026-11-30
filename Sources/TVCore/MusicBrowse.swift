@@ -180,7 +180,7 @@ extension QQMusicCatalog: MusicBrowseSource {
             let singers = (album["singers"]?.array ?? []).compactMap { $0["name"]?.string }
             return MusicCollection(kind: .album, platform: .qq, collectionID: mid, title: MusicText.plain(name),
                                    subtitle: singers.joined(separator: " / "),
-                                   artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(mid).jpg"),
+                                   artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000\(mid).jpg"),
                                    year: album["release_time"]?.string.map { String($0.prefix(4)) })
         }
         return [(MusicBrowse.charts, top), (MusicBrowse.playlists, lists), (MusicBrowse.albums, newAlbums), (MusicBrowse.moreCharts, more)]

@@ -54,7 +54,7 @@ extension QQMusicCatalog: MusicCollectionSource {
                 let singers = (album["singer_list"]?.array ?? []).compactMap { $0["name"]?.string }
                 return MusicCollection(kind: .album, platform: .qq, collectionID: mid, title: MusicText.plain(name),
                                        subtitle: singers.isEmpty ? album["singer"]?.string.map(MusicText.plain) : singers.joined(separator: " / "),
-                                       artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(mid).jpg"),
+                                       artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000\(mid).jpg"),
                                        trackCount: album["song_num"]?.int, year: album["publish_date"]?.string.map { String($0.prefix(4)) })
             }
         case .playlist:
