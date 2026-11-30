@@ -88,11 +88,23 @@ private final class CENCStreamStore: @unchecked Sendable {
 
     func add(_ stream: CENCByteStream) -> URL {
         let url = URL(string: "\(CENCStreams.scheme)://\(UUID().uuidString.lowercased())/video.mp4")!
-        let retired: [URL] = lock.withLock {
-            streams[url] = stream; order.append(url)
-            var old: [URL] = []
-            while order.count > 4 { let first = order.removeFirst(); streams[first] = nil; old.append(first) }
-            return old
+        lock.withLock { streams[url] = stream; order.append(url) }
+        var retired: [URL] = []
+        // The pool used to hold 4 streams and evict the oldest unconditionally, so
+        // fast-switching to a 5th episode cancelled a stream that was still
+        // buffering and surfaced as a playback failure. Retire only a stream with
+        // no in-flight load requests, and keep the newest stream out of eviction.
+        // The in-flight check runs outside the store lock: the loader queue takes
+        // the store lock, so holding it while asking the loader would deadlock.
+        while lock.withLock({ order.count }) > 8 {
+            let snapshot = lock.withLock { order }
+            guard let victim = snapshot.first(where: { $0 != url && !CENCResourceLoader.shared.hasPendingRequests(for: $0) }) else { break }
+            let removed = lock.withLock { () -> Bool in
+                guard let index = order.firstIndex(of: victim) else { return false }
+                order.remove(at: index); streams[victim] = nil; return true
+            }
+            guard removed else { break }
+            retired.append(victim)
         }
         for old in retired { CENCResourceLoader.shared.cancel(old) }
         return url
@@ -463,5 +475,11 @@ private final class CENCResourceLoader: NSObject, AVAssetResourceLoaderDelegate,
                 if !value.request.isCancelled { value.request.finishLoading(with: CancellationError()) }
             }
         }
+    }
+
+    /// Whether any load request for this URL is still in flight. The stream
+    /// store uses it to avoid retiring a stream that is still buffering.
+    func hasPendingRequests(for url: URL) -> Bool {
+        queue.sync { pending.values.contains { $0.url == url } }
     }
 }
