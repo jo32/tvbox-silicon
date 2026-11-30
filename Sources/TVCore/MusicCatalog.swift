@@ -127,3 +127,33 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
         return details
     }
 }
+
+/// Covers reach the app 300 pixels on a side, which is soft once a view draws one large (#3184:
+/// the player's square poster, #3173: album pictures). Both CDNs answer other sizes: QQ's
+/// `photo_new/T002R{W}x{H}` path serves up to 800 — 1000 answered 404 in testing (2026-11-30) —
+/// and NetEase's `?param=WyH` query up to the source image. A cover already at or above the asked
+/// size passes through, as does any other URL.
+public enum MusicCovers {
+    public static func upscaled(_ url: URL?, side: Int) -> URL? {
+        guard let url, side > 0 else { return url }
+        let text = url.absoluteString
+        var sized: String?
+        if url.path.contains("photo_new") {
+            sized = resized(text, pattern: #"R(\d+)x(\d+)"#, side: side, cap: 800) { "R\($0)x\($0)" }
+        } else if url.query?.contains("param=") == true {
+            sized = resized(text, pattern: #"param=(\d+)y(\d+)"#, side: side, cap: .max) { "param=\($0)y\($0)" }
+        }
+        guard let sized else { return url }
+        return URL(string: sized) ?? url
+    }
+
+    private static func resized(_ text: String, pattern: String, side: Int, cap: Int, make: (Int) -> String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let whole = Range(match.range, in: text),
+              let digits = Range(match.range(at: 1), in: text),
+              let current = Int(String(text[digits])) else { return text }
+        let wanted = min(max(side, current), cap)
+        return wanted > current ? text.replacingCharacters(in: whole, with: make(wanted)) : text
+    }
+}

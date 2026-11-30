@@ -2889,3 +2889,9 @@
 "Removes it from My Shows." = "「フォロー中の番組」から削除します。";
 "Adds it to Favorites." = "お気に入りに追加します。";
 "Removes it from Favorites." = "お気に入りから削除します。";
+"Searches %@." = "%@ で検索します。";
+"Current Source" = "現在のソース";
+"Search Other Sources" = "ほかのソースで検索";
+"Switch Source" = "ソースを切り替え";
+"No match for %@ in %@" = "%2$@ に %1$@ は見つかりませんでした";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）か JavaScript（.js）のスパイダー 1 つ。JSON を選ぶときは、そこで使うスクリプトも一緒に選んで、同じ場所に置いてください。";

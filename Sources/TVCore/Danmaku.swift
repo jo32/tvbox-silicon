@@ -19,8 +19,13 @@ public struct Danmaku: Sendable, Hashable {
 /// player asks for that address's comments when it starts.
 public enum DanmakuSource {
     private struct Track { let cid: String; let duration: Double? }
+    /// A comment feed a source's `play()` returned that is not a Bilibili `seg.so` URL (#3115): the feed itself,
+    /// fetched and parsed when the video plays.
+    private struct Feed { let feed: String; let duration: Double? }
     nonisolated(unsafe) private static var tracks: [String: Track] = [:]
     nonisolated(unsafe) private static var order: [String] = []
+    nonisolated(unsafe) private static var feeds: [String: Feed] = [:]
+    nonisolated(unsafe) private static var feedOrder: [String] = []
     private static let lock = NSLock()
 
     static func register(_ url: URL, bilibiliCID cid: String, duration: Double?) {
@@ -38,10 +43,21 @@ public enum DanmakuSource {
         return String(cid)
     }
 
-    /// Registers a play result's comment feed for its media address. Returns whether the feed was usable.
+    /// Registers a play result's comment feed for its media address. Returns whether the feed was usable: a Bilibili
+    /// `seg.so` feed registers its cid, and any other HTTP(S) feed registers as a raw feed to fetch and parse
+    /// (#3115) — before, every non-Bilibili feed was silently dropped. A feed the parser cannot read still yields
+    /// no comments at play time; the issue gave no feed sample, so only the parser's existing formats (Bilibili XML,
+    /// Dandanplay JSON) are supported, nothing is guessed about other formats.
     @discardableResult public static func register(_ url: URL, feed: String?, duration: Double?) -> Bool {
-        guard let cid = feed.flatMap(bilibiliCID) else { return false }
-        register(url, bilibiliCID: cid, duration: duration)
+        if let cid = feed.flatMap(bilibiliCID) {
+            register(url, bilibiliCID: cid, duration: duration)
+            return true
+        }
+        guard let feed, let feedURL = URL(string: feed), feedURL.scheme == "http" || feedURL.scheme == "https" else { return false }
+        lock.withLock {
+            feeds[url.absoluteString] = Feed(feed: feed, duration: duration); feedOrder.append(url.absoluteString)
+            while feedOrder.count > 8 { feeds[feedOrder.removeFirst()] = nil }
+        }
         return true
     }
 
@@ -55,12 +71,33 @@ public enum DanmakuSource {
     }
 
     /// Whether the address has comments to load.
-    public static func has(_ url: URL) -> Bool { lock.withLock { tracks[url.absoluteString] != nil } }
+    public static func has(_ url: URL) -> Bool {
+        lock.withLock { tracks[url.absoluteString] != nil || feeds[url.absoluteString] != nil }
+    }
 
     /// The comments for a media address in time order, or nil when it has none.
     public static func comments(for url: URL, session: URLSession = .shared) async -> [Danmaku]? {
-        guard let track = lock.withLock({ tracks[url.absoluteString] }) else { return nil }
-        return await BilibiliDanmaku.load(cid: track.cid, duration: track.duration, session: session)
+        if let track = lock.withLock({ tracks[url.absoluteString] }) {
+            return await BilibiliDanmaku.load(cid: track.cid, duration: track.duration, session: session)
+        }
+        guard let feed = lock.withLock({ feeds[url.absoluteString] }) else { return nil }
+        return await loadFeed(feed.feed, session: session)
+    }
+
+    /// Fetches a source's own comment feed and parses it with the existing catalog parser (Bilibili XML,
+    /// Dandanplay JSON); anything else parses to nothing instead of failing playback.
+    private static func loadFeed(_ feed: String, session: URLSession) async -> [Danmaku] {
+        guard let url = URL(string: feed) else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+              let parsed = try? CatalogDanmakuParser.parse(data) else { return [] }
+        let comments = parsed.map { comment in
+            Danmaku(time: comment.time, position: comment.mode == .bottom ? .bottom : comment.mode == .top ? .top : .scroll,
+                    color: comment.color, text: comment.text)
+        }
+        Diagnostics.shared.record(.info, "danmaku", "feed=\(feed) comments=\(comments.count)")
+        return comments
     }
 }
 
