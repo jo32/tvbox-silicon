@@ -480,6 +480,8 @@ private struct MangaSearchShelf: View {
     let keyword: String
     @State private var comics: [MangaComic]?
     @State private var failure: String?
+    /// The keyword the shown results (or the empty result) belong to.
+    @State private var loadedKeyword: String?
     var body: some View {
         Group {
             if let comics, !comics.isEmpty {
@@ -496,13 +498,18 @@ private struct MangaSearchShelf: View {
             }
         }
         .task(id: keyword) {
+            // Returning from a detail page re-runs the task, which re-searched every source (#3236). Keep results
+            // already fetched for this keyword; a failed search still retries on return, and a new keyword still
+            // searches. Whether the task re-runs on return is standard SwiftUI behaviour, not device-verified.
+            guard loadedKeyword != keyword else { return }
             comics = nil; failure = nil
             do {
                 let info = try await MangaRuntime.shared.info(source.key)
-                guard info.canSearch else { comics = []; return }
+                guard info.canSearch else { comics = []; loadedKeyword = keyword; return }
                 let page = try await MangaRuntime.shared.search(source.key, keyword: keyword, options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
                 await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
                 comics = page.comics
+                loadedKeyword = keyword
             } catch { failure = error.mangaMessage }
         }
     }

@@ -210,6 +210,11 @@ public struct NovelSearchHit: Sendable, Identifiable, Hashable {
     }
 }
 
+/// What a novel search matches: the title, or the author (#2974).
+public enum NovelSearchDimension: String, CaseIterable, Sendable {
+    case title, author
+}
+
 /// Books from their sources, through NovelRuntime, with tables of contents and chapters kept on disk.
 public actor NovelBooks {
     public static let shared = NovelBooks()
@@ -254,14 +259,18 @@ public actor NovelBooks {
     }
 
     /// Adds `found` to `hits`, joining books with the same title and author. Books whose name doesn't contain the
-    /// keyword (some sources answer every search with their front page) go after the ones that do.
-    public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String) {
+    /// keyword (some sources answer every search with their front page) go after the ones that do. With the author
+    /// dimension (#2974), only answers whose author matches are kept, and the rank is by author match instead: a
+    /// source's search takes only one keyword, so the client can only filter what the sources return for it.
+    public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String,
+                                         dimension: NovelSearchDimension = .title) {
         // This runs on the main thread after every source's answer. Each title is normalized once, not again for every
         // comparison: with a few thousand results from a few hundred sources that took seconds per answer, and the
         // watchdog ended the app (1b60dff9c5c8).
         let wanted = NovelBook.normalized(keyword)
         var position = Dictionary(hits.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty {
+            if dimension == .author, !NovelBook.normalizedAuthor(book.author).contains(wanted) { continue }
             let hit = NovelSearchHit(books: [book])
             if let index = position[hit.id] {
                 if !hits[index].books.contains(where: { $0.sourceKey == book.sourceKey }) { hits[index].books.append(book) }
@@ -271,10 +280,18 @@ public actor NovelBooks {
             }
         }
         func rank(_ hit: NovelSearchHit) -> Int {
-            if hit.name == wanted { return 0 }
-            if hit.name.hasPrefix(wanted) { return 1 }
-            if hit.name.contains(wanted) || hit.author == wanted { return 2 }
-            return 3
+            switch dimension {
+            case .title:
+                if hit.name == wanted { return 0 }
+                if hit.name.hasPrefix(wanted) { return 1 }
+                if hit.name.contains(wanted) || hit.author == wanted { return 2 }
+                return 3
+            case .author:
+                if hit.author == wanted { return 0 }
+                if hit.author.hasPrefix(wanted) { return 1 }
+                if hit.author.contains(wanted) { return 2 }
+                return 3
+            }
         }
         // Stable: within a rank, more sources first, then the order they arrived in.
         hits = hits.enumerated().map { (rank: rank($1), offset: $0, hit: $1) }.sorted { a, b in
