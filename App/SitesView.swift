@@ -3069,8 +3069,8 @@ struct VideoDetailView: View {
                 let continues = first.id == continuation?.id
                 // Beside the poster on a phone there is no room for both labels: Download drops to its icon.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton }
                 }
             } else {
                 #if os(tvOS)
@@ -3142,6 +3142,23 @@ struct VideoDetailView: View {
         .controlButton().appControlSize(.large)
         .accessibilityLabel(title).help(title)
         .accessibilityIdentifier("detail.favorite")
+    }
+
+    /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
+    /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
+    /// section to its search results, so the page goes back to show them.
+    private var searchOtherSourcesButton: some View {
+        let title = L10n.text("Search Other Sources")
+        return Button {
+            store.searchVideos(currentVideo().name)
+            dismiss()
+        } label: {
+            Text(Image(systemName: "magnifyingglass"))
+                .font(.headline).lineLimit(1).fixedSize()
+        }
+        .controlButton().appControlSize(.large)
+        .accessibilityLabel(title).help(title)
+        .accessibilityIdentifier("detail.searchOtherSources")
     }
     /// The source's cover in TMDB's banner shape, so the page keeps its layout when TMDB's backdrop fades in, and for
     /// titles TMDB doesn't have.
