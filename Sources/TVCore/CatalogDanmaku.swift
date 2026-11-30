@@ -222,6 +222,16 @@ public enum CatalogDanmakuMatcher {
         return candidates.count == 1 && movies.contains(normalized(name)) ? candidates.first : nil
     }
 
+    /// What an episode's title says beyond its "第1集" label — "(上)" and "(下)" name different episodes with
+    /// the same number, so they must not share a danmaku cache entry (`DanmakuResolver.episodeKey`).
+    static func episodeQualifier(_ title: String) -> String {
+        guard let expression = try? NSRegularExpression(pattern: #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回]"#) else { return "" }
+        var rest = expression.stringByReplacingMatches(in: title, range: NSRange(title.startIndex..., in: title), with: " ")
+        // A bare number title ("01", "EP01") is all episode label; drop the digits so it stays unqualified.
+        rest = rest.replacingOccurrences(of: #"(?i)(?:ep|episode)?\s*[0-9]{1,4}"#, with: " ", options: .regularExpression)
+        return normalized(rest)
+    }
+
     static func isExtra(_ title: String) -> Bool {
         let key = normalized(title)
         let words = ["预告", "预览", "先导", "花絮", "彩蛋", "番外", "特典", "特别篇", "特别节目", "精华", "片段", "剪辑", "幕后", "采访", "访谈", "探班", "官宣", "阵容", "海报", "概念片", "宣传", "预热", "首映礼", "发布会"]
