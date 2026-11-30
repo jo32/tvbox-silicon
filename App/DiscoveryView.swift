@@ -420,7 +420,9 @@ struct GlobalSearchView: View {
                 }
             }
         }
-        .frame(maxWidth: model.keyword.isEmpty ? 760 : Layout.maxWidth - Layout.gutter * 2)
+        // Leading inside the column: with no source chips (by title) and no progress list (stopped), nothing else
+        // spans it, and the summary and its buttons drifted to the middle.
+        .frame(maxWidth: model.keyword.isEmpty ? 760 : Layout.maxWidth - Layout.gutter * 2, alignment: .leading)
         .frame(maxWidth: .infinity)
         #if os(iOS)
         // Right under the search bar, which has its own margin.
