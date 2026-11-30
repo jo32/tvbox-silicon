@@ -383,11 +383,12 @@ typealias MusicTrack = TVCore.MusicTrack
     /// order to shuffle back to (`unshuffled`) loses the same song, so it doesn't return when shuffle goes off.
     @discardableResult
     func removeFromUpNext(at position: Int) -> Bool {
-        guard let queue, queue.tracks.indices.contains(position) else { return false }
-        let track = queue.tracks[position]
-        guard var queue, queue.removeUpcoming(at: position) else { return false }
-        unshuffled?.removeAll { $0.id == track.id }
-        self.queue = queue
+        guard var next = queue, next.tracks.indices.contains(position) else { return false }
+        let track = next.tracks[position]
+        guard next.removeUpcoming(at: position) else { return false }
+        // One copy: a song queued twice keeps its other place.
+        if let copy = unshuffled?.firstIndex(where: { $0.id == track.id }) { unshuffled?.remove(at: copy) }
+        queue = next
         return true
     }
 
