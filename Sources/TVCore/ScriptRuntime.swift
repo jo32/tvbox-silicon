@@ -15,7 +15,8 @@ public actor ScriptRuntime {
     private static let maximumSessions = 10
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
-    /// are kept by address, not content: the viewer's own file, edited in place (the assistant's `script_write`), kept
+    /// are kept by address, not content, except that a local file's session key also folds in its modification date
+    /// and size (#3118): the viewer's own file, edited in place (the assistant's `script_write`), kept
     /// running its old code until the app restarted.
     public func forget(scriptURL: URL) {
         let address = scriptURL.absoluteString
@@ -49,10 +50,27 @@ public actor ScriptRuntime {
         // JavaScript ext names a rule script, resolved like the source's own address. A lite port's ext is
         // its JAR spider's configuration (possibly encrypted text), so it reaches the port unchanged.
         if !ext.isEmpty, !ext.hasPrefix("{"), site.liteScript == nil { ext = (try? WebAddress.resolve(ext, relativeTo: origin).absoluteString) ?? ext }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext).utf8))
+        // A local file edited in place keeps its address, so its session key would never change
+        // (#3118): fold the file's modification date and size into the key, so an edit starts a
+        // fresh session instead of running the old code until the app restarts. Remote scripts
+        // keep the old key (their address already changes with a new version).
+        var fingerprint = ""
+        if scriptURL.isFileURL,
+           let values = try? scriptURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+           let modified = values.contentModificationDate {
+            fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
+        }
+        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             return existing
+        }
+        // The fingerprint changed, so the sessions for this same address are stale: close them
+        // like `forget` does, instead of leaving them to run the old code.
+        for (oldKey, address) in scripts where address == scriptURL.absoluteString {
+            sessions.removeValue(forKey: oldKey)?.close()
+            recent.removeAll { $0 == oldKey }
+            scripts[oldKey] = nil
         }
         let profile = ScriptAssets.profiles.appendingPathComponent(PluginChecksum.sha256(Data((site.key + "\n" + origin.absoluteString).utf8)), isDirectory: true)
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)
