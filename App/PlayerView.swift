@@ -1064,7 +1064,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var transportBar: TransportBarVisibility? = nil
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
-    /// The danmaku picker (#1089), last in the Danmaku menu, which it brings even before any comments load.
+    /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
     var findDanmaku: (() -> AnyView)? = nil
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
@@ -1149,7 +1149,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.exit = exitWhileWaiting
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
-        let listed = "\(revision):\(comments.count):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? "")"
+        let listed = "\(revision):\(comments.count):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
         if context.coordinator.listed != listed {
             context.coordinator.listed = listed
             var tabs: [UIViewController] = []
@@ -1188,16 +1188,20 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 list.preferredContentSize = CGSize(width: 0, height: 480)
                 tabs.append(list)
             }
+            if let findDanmaku, !live {
+                // Finding danmaku by hand used to open as a fullscreen modal over the player, which covered the video and,
+                // on the way back, reloaded the source (#2819, #3243). As a tab in the info panel it sits beside the video
+                // instead, and playback is never interrupted. Its Done button is a no-op here (nothing was presented), the
+                // remote's back press leaves the panel; the search itself works the same.
+                let finder = UIHostingController(rootView: findDanmaku())
+                finder.title = L10n.text("Find Danmaku")
+                finder.preferredContentSize = CGSize(width: 0, height: 480)
+                tabs.append(finder)
+            }
             controller.customInfoViewControllers = tabs
         }
         let binding = $showsDanmaku
         var items: [UIMenuElement] = []
-        var find: [UIMenuElement] = []
-        if let findDanmaku, !live {
-            find.append(UIAction(title: L10n.text("Find Danmaku…"), image: UIImage(systemName: "magnifyingglass")) { [weak controller] _ in
-                if let controller { Self.present(UIHostingController(rootView: findDanmaku()), over: controller) }
-            })
-        }
         if !comments.isEmpty {
             let area = danmakuArea
             let areas = DanmakuArea.allCases.map { option in
@@ -1230,9 +1234,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIMenu(title: L10n.text("Scroll Speed"), image: UIImage(systemName: "speedometer"), children: speeds),
                 UIMenu(title: L10n.text("Line Spacing"), image: UIImage(systemName: "arrow.up.and.down"), children: spacings),
                 UIMenu(title: L10n.text("Density"), image: UIImage(systemName: "line.3.horizontal.decrease"), children: densities),
-            ] + find))
-        } else if !find.isEmpty {
-            items.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: find))
+            ]))
         }
         if qualities.count > 1 {
             let choose = choose
