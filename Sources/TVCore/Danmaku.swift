@@ -18,14 +18,21 @@ public struct Danmaku: Sendable, Hashable {
 /// Which comments belong to which playback. Sources register the media address they resolve, and the
 /// player asks for that address's comments when it starts.
 public enum DanmakuSource {
-    private struct Track { let cid: String; let duration: Double? }
+    // A track is either a Bilibili cid or the feed link the source's play result carried; the
+    // feed used to be dropped unless it was Bilibili's own, so sources that ship their comments
+    // went silent (#2903, #3115).
+    private struct Track { let cid: String?; let feed: URL?; let duration: Double? }
     nonisolated(unsafe) private static var tracks: [String: Track] = [:]
     nonisolated(unsafe) private static var order: [String] = []
     private static let lock = NSLock()
 
     static func register(_ url: URL, bilibiliCID cid: String, duration: Double?) {
+        keepTrack(url, Track(cid: cid, feed: nil, duration: duration))
+    }
+
+    private static func keepTrack(_ url: URL, _ track: Track) {
         lock.withLock {
-            tracks[url.absoluteString] = Track(cid: cid, duration: duration); order.append(url.absoluteString)
+            tracks[url.absoluteString] = track; order.append(url.absoluteString)
             while order.count > 8 { tracks[order.removeFirst()] = nil }
         }
     }
@@ -40,8 +47,10 @@ public enum DanmakuSource {
 
     /// Registers a play result's comment feed for its media address. Returns whether the feed was usable.
     @discardableResult public static func register(_ url: URL, feed: String?, duration: Double?) -> Bool {
-        guard let cid = feed.flatMap(bilibiliCID) else { return false }
-        register(url, bilibiliCID: cid, duration: duration)
+        guard let feed else { return false }
+        if let cid = bilibiliCID(feed) { register(url, bilibiliCID: cid, duration: duration); return true }
+        guard let link = URL(string: feed), link.scheme == "http" || link.scheme == "https" else { return false }
+        keepTrack(url, Track(cid: nil, feed: link, duration: duration))
         return true
     }
 
@@ -60,7 +69,45 @@ public enum DanmakuSource {
     /// The comments for a media address in time order, or nil when it has none.
     public static func comments(for url: URL, session: URLSession = .shared) async -> [Danmaku]? {
         guard let track = lock.withLock({ tracks[url.absoluteString] }) else { return nil }
-        return await BilibiliDanmaku.load(cid: track.cid, duration: track.duration, session: session)
+        if let cid = track.cid { return await BilibiliDanmaku.load(cid: cid, duration: track.duration, session: session) }
+        guard let feed = track.feed else { return nil }
+        return await XMLDanmaku.load(feed: feed, session: session)
+    }
+}
+
+/// Sources carry their comments on the play result as a link to a Bilibili-format XML comment file
+/// (`<i>…<d p="time,mode,fontsize,color,timestamp,pool,uid">text</d>…</i>`), the shape TVBox sources
+/// ship (#2903). Mode and size rules follow `BilibiliDanmaku.parse`; a link in another format reads
+/// as no comments rather than guessing.
+enum XMLDanmaku {
+    static func load(feed: URL, session: URLSession) async -> [Danmaku] {
+        guard let (data, response) = try? await session.data(from: feed),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let text = String(data: data, encoding: .utf8) else { return [] }
+        return parse(text)
+    }
+
+    static func parse(_ text: String) -> [Danmaku] {
+        var comments: [Danmaku] = []
+        for match in text.matches(of: /<d\b[^>]*p="([^"]*)"[^>]*>([^<]*)<\/d>/) {
+            let parts = match.1.split(separator: ",")
+            guard parts.count >= 4, let time = Double(parts[0]), let mode = Int(parts[1]), (1...6).contains(mode),
+                  let size = Double(parts[2]), let color = UInt32(parts[3]) else { continue }
+            let trimmed = unescape(String(match.2)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let position: Danmaku.Position = mode == 4 ? .bottom : mode == 5 ? .top : .scroll
+            comments.append(Danmaku(time: time, position: position, color: color & 0xFFFFFF,
+                                    scale: min(1.5, max(0.7, size / 25)), text: String(trimmed.prefix(100))))
+        }
+        return comments
+    }
+
+    private static func unescape(_ text: String) -> String {
+        text.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 }
 

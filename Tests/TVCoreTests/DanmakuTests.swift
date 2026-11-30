@@ -170,6 +170,33 @@ struct CastMediaDanmakuTests {
     }
 }
 
+/// A play result's own `danmaku` link: Bilibili feeds keep their cid, other http feeds stay
+/// registered for the player to read, and junk feeds stay unregistered (#2903, #3115).
+struct SourceFeedDanmakuTests {
+    @Test func playResultsKeepTheirOwnCommentFeeds() {
+        #expect(DanmakuSource.register(URL(string: "https://example.com/part.m3u8")!,
+                                       feed: "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=3152467", duration: nil))
+        let own = URL(string: "https://example.com/other.m3u8")!
+        #expect(DanmakuSource.register(own, feed: "https://danmaku.example.com/get?vid=abc", duration: 1200) && DanmakuSource.has(own))
+        #expect(!DanmakuSource.register(URL(string: "https://example.com/plain.mp4")!, feed: "not a url", duration: nil))
+        #expect(!DanmakuSource.register(URL(string: "https://example.com/none.mp4")!, feed: nil, duration: nil))
+    }
+
+    @Test func xmlFeedsReadAsTimedComments() {
+        let xml = """
+        <i><d p="61.5,1,25,16711680,1600000000,0,7,0">前方高能</d>
+        <d p="2.0,5,38,16777215,1600000001,0,8,0">&amp; top</d>
+        <d p="3.0,7,25,16777215,1600000002,0,9,0">positioned</d>
+        <d p="bad,1,25,0,0,0,0,0">skipped</d>
+        <d p="4.0,4,25,16777215,1600000003,0,10,0">   </d></i>
+        """
+        let comments = XMLDanmaku.parse(xml)
+        #expect(comments.map(\.text) == ["前方高能", "& top"])
+        #expect(comments[0].time == 61.5 && comments[0].position == .scroll && comments[0].color == 0xFF0000)
+        #expect(comments[1].position == .top && comments[1].scale == 1.5)
+    }
+}
+
 /// Settings › Danmaku: the line choices and filters (#768, #924, #592, #638).
 struct DanmakuSettingsTests {
     @Test func lineChoicesKeepCommentsToTheirRows() {
