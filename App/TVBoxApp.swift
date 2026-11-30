@@ -50,11 +50,6 @@ import TVCore
                 .modifier(ThemeTint())
                 #endif
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
-                // Only a session someone signed in to before; nobody else starts TDLib at launch.
-                .task { TelegramAccount.shared.resume() }
-                #if os(macOS)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in TelegramAccount.shared.close() }
-                #endif
                 #if os(macOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
                 .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
