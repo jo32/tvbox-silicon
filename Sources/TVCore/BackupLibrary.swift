@@ -142,6 +142,8 @@ public enum BackupSources {
         }
         document.livePluginSources = LivePlugins.shared.sources.map { BackupLiveSource(url: $0.url, name: $0.name) }
         document.livePlugins = LivePlugins.shared.installed.map(BackupLivePlugin.init)
+        // A self-hosted server's private token sits in its path; like every other secret it stays out of the file.
+        document.danmakuServers = DanmakuService.servers().filter { !DanmakuService.carriesToken($0) }
     }
 
     private static func text(_ file: URL) -> String? {
@@ -157,6 +159,7 @@ public enum BackupSources {
         await restoreBooks(document, mode: mode, report: &report)
         await restoreComics(document, mode: mode, report: &report)
         await restoreLivePlugins(document, mode: mode, report: &report)
+        restoreDanmakuServers(document, mode: mode, report: &report)
     }
 
     static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
@@ -273,6 +276,21 @@ public enum BackupSources {
             let wantedSources = Set(document.livePluginSources.map(\.url)), wanted = Set(document.livePlugins.map(\.pluginId))
             for plugin in plugins.installed where !wanted.contains(plugin.pluginId) { plugins.uninstall(plugin.pluginId) }
             for source in plugins.sources where !wantedSources.contains(source.url) { plugins.removeSource(source.url) }
+        }
+    }
+
+    /// Danmaku servers, in order. One whose path holds a private token never reaches the file, so it is entered
+    /// again on the new device.
+    static func restoreDanmakuServers(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) {
+        let backup = document.danmakuServers.compactMap(DanmakuService.canonical)
+        let local = DanmakuService.servers()
+        let merged = BackupMerge.apply(mode, local: local, backup: backup, key: { $0 })
+        guard merged != local else { return }
+        do {
+            try DanmakuService.save(servers: merged)
+            report.sources += merged.filter { !local.contains($0) }.count
+        } catch {
+            Diagnostics.shared.failure("backup", "restore danmaku servers", error)
         }
     }
 
