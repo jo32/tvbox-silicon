@@ -41,16 +41,16 @@ struct DanmakuOverlay: View {
     func start() {
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        // 60, as on the other platforms: faster looked no different and drew twice as often.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
 
     func stop() { link?.invalidate(); link = nil }
 
+    // No deinit: the link holds its target until `stop()` invalidates it, which the canvas does as it goes away.
     @objc private func step(_ link: CADisplayLink) { tick += 1 }
-
-    deinit { link?.invalidate() }
 }
 #endif
 
@@ -93,13 +93,11 @@ struct DanmakuCanvas: View {
     var body: some View {
         Group {
             #if os(tvOS)
-            canvas
+            canvas(at: nil)
             #else
             // At most 60 times a second: on a 120 Hz screen the comments looked no different, and drew twice as often.
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !running)) { timeline in
-                // Reading the timeline's date makes every tick a new drawing; the clock itself is the caller's.
-                _ = timeline.date
-                canvas
+                canvas(at: timeline.date)
             }
             #endif
         }
@@ -120,11 +118,12 @@ struct DanmakuCanvas: View {
         #endif
     }
 
-    /// The comments at the moment `clock` gives.
-    private var canvas: some View {
+    /// The comments at the moment `clock` gives. Reading the timeline's date (`tick`), or on Apple TV the driver's
+    /// tick, makes every frame a new drawing; the clock itself is the caller's.
+    private func canvas(at tick: Date?) -> some View {
         Canvas { context, size in
+            _ = tick
             #if os(tvOS)
-            // The driver's tick makes every frame a new drawing; the clock itself is the caller's.
             _ = driver.tick
             #endif
             let time = clock()
