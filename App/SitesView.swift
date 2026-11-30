@@ -97,6 +97,7 @@ struct SitesView: View {
                                             .contextMenu {
                                                 PinSourceButton(site: site, origin: config.origin)
                                                 HideSourceButton(site: site, origin: config.origin)
+                                                if site.isTelegram { TelegramPromosButton(site: site) }
                                                 if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
                                                 // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
                                                 // so a viewer long-pressing a source only ever saw left/right (#3148).
@@ -822,6 +823,21 @@ struct HideSourceButton: View {
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
+    }
+}
+
+/// In a Telegram source's menu or bar: fold the channel's promo and scam posts out of its pages.
+/// The heuristic and the per-source choice live in `TelegramPromoFilter`; the next page the source
+/// loads reads filtered.
+struct TelegramPromosButton: View {
+    let site: Site
+    /// Kept here as well as in defaults, which SwiftUI doesn't watch: the page bar's button would otherwise keep its old title.
+    @State private var on: Bool
+    init(site: Site) { self.site = site; _on = State(initialValue: TelegramPromoFilter.hidesPromos(site)) }
+    var body: some View {
+        Button { on.toggle(); TelegramPromoFilter.setHidesPromos(site, on) } label: {
+            Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), systemImage: on ? "eye" : "eye.slash")
+        }.accessibilityIdentifier("source.promos." + site.key)
     }
 }
 
@@ -1611,6 +1627,7 @@ struct SiteView: View {
                 Group {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
+                    if site.isTelegram { TelegramPromosButton(site: site) }
                 }
                 .environment(store)
             }
