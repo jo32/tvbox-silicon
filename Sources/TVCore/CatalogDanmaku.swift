@@ -170,6 +170,10 @@ public struct CatalogDanmakuEpisode: Identifiable, Sendable, Hashable {
 
 /// Prefer no track to a track from the wrong season or episode.
 public enum CatalogDanmakuMatcher {
+    /// A movie's single episode carries one of these names (`episode(name:seriesTitle:in:)`, `DanmakuMapping.track`);
+    /// both places must use the same list, or a saved mapping misses the episode it was made for.
+    static let movieTitles = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie"]
+
     public static func anime(title: String, year: String? = nil, source: DanmakuProvider = .automatic,
                              in results: [CatalogDanmakuAnime]) -> CatalogDanmakuAnime? {
         let matches = animeCandidates(title: title, year: year, source: source, in: results)
@@ -218,8 +222,21 @@ public enum CatalogDanmakuMatcher {
             }
             return metadata.count == 1 ? metadata.first : nil
         }
-        let movies = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie"]
+        let movies = movieTitles
         return candidates.count == 1 && movies.contains(normalized(name)) ? candidates.first : nil
+    }
+
+    /// The part of a split episode its title names — "第1集(上)" and "第1集(下)", "第3集前篇" and "第3集后篇" are different
+    /// episodes with the same number, so they must not share a danmaku cache entry (`DanmakuResolver.episodeKey`).
+    /// Only these markers count: any other text beside the number (the show's name, "HD", a line's own label) still
+    /// names the same episode, and the lines of one title keep sharing its comments. "" when the title names no part.
+    static func episodeQualifier(_ title: String) -> String {
+        let parts: [(part: String, pattern: String)] = [
+            ("1", #"[(（\[【]\s*上\s*[)）\]】]|上[集篇部]|前[篇编編半]|(?i)\bpart\s*(1|a|one|i)\b"#),
+            ("2", #"[(（\[【]\s*中\s*[)）\]】]|中[集篇部]"#),
+            ("3", #"[(（\[【]\s*下\s*[)）\]】]|下[集篇部]|[后後][篇编編半]|(?i)\bpart\s*(2|b|two|ii)\b"#),
+        ]
+        return parts.first { title.range(of: $0.pattern, options: .regularExpression) != nil }?.part ?? ""
     }
 
     static func isExtra(_ title: String) -> Bool {
