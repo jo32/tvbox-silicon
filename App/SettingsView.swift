@@ -613,6 +613,8 @@ struct FormSettingsView: View {
     @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
+    /// Settings › Subscriptions › Update on Launch (read by the store when the app opens).
+    @AppStorage(Store.autoUpdateKey) private var autoUpdateSubscriptions = false
     #if os(macOS)
     @State private var choosesFile = false
     #endif
@@ -755,6 +757,14 @@ struct FormSettingsView: View {
                             .tint(.red)
                     }
                     .settingsAnchor(.subscription(entry.address))
+                }
+                // Refreshes every enabled subscription when the app opens; off by default.
+                if !store.subscriptions.isEmpty {
+                    Toggle(isOn: $autoUpdateSubscriptions) {
+                        FormLabel(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Update on Launch"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                 }
                 // Right under the list it removes from, with the other subscription actions (#2563).
                 if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
@@ -931,13 +941,17 @@ struct FormSettingsView: View {
                 } footer: {
                     Text(SettingsNote.iCloud)
                 }
-                // Next to the other sync: what's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
-                if Trakt.isAvailable {
-                    Section {
-                        FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt")) { TraktAccountView() }
-                            .settingsAnchor(.trakt)
-                            .accessibilityIdentifier("settings.trakt")
-                    }
+                // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
+                // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
+                // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
+                Section {
+                    FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
+                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
+                        .disabled(!Trakt.isAvailable)
+                        .settingsAnchor(.trakt)
+                        .accessibilityIdentifier("settings.trakt")
+                } footer: {
+                    if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
             }
 
@@ -2053,6 +2067,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(PlaybackTags.key) private var showsTags = true
     @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @AppStorage(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    @AppStorage(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -2181,6 +2196,18 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.keepControlsVisible")
                 .settingsAnchor(.playbackRow("keepControls"))
+                #if !os(tvOS)
+                // How long the controls stay up after the last interaction (#3108). 0 is each place's own delay.
+                // Not on Apple TV: AVKit's own transport bar decides when it hides there.
+                Picker(selection: $controlsHideDelay) {
+                    Text(L10n.text("Default")).tag(0.0)
+                    ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
+                }
+                .accessibilityIdentifier("settings.controlsHideDelay")
+                .settingsAnchor(.playbackRow("controlsHideDelay"))
+                #endif
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }

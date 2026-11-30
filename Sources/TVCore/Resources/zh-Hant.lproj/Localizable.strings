@@ -2387,6 +2387,10 @@
 "Baidu couldn't save this share to your drive: %@" = "百度網盤無法將此分享轉存到你的網盤：%@";
 "try again later" = "請稍後重試";
 "Sign in to Baidu Netdisk under Cloud Drive Accounts to play this line." = "請先在「網盤帳號」中登入百度網盤，再播放這條線路。";
+"%@ didn't open this share. The link may have expired." = "%@無法開啟此分享，連結可能已失效。";
+"This %@ share has no video Yingxia can play." = "此%@分享中沒有映匣可以播放的影片。";
+"%@ couldn't save this share to your drive. Try again." = "%@無法將此分享轉存到你的網盤，請重試。";
+"Sign in to %@ under Cloud Drive Accounts to play this line." = "請先在「網盤帳號」中登入%@，再播放這條線路。";
 "This Telegram channel's public preview is empty. Only public channels can be added, and some public channels do not show their posts in the web preview." = "這個 Telegram 頻道的公開預覽是空的。只有公開頻道能加入，而且有些公開頻道不會在網頁預覽中顯示貼文。";
 "Only public Telegram channels can be added. Invite links and private channels have no public preview." = "只能加入公開的 Telegram 頻道。邀請連結和私密頻道沒有公開預覽。";
 "Telegram post" = "Telegram 貼文";
@@ -2895,3 +2899,11 @@
 "Switch Source" = "換源";
 "No match for %@ in %@" = "在 %2$@ 中找不到 %1$@";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或單一 Python（.py）或 JavaScript（.js）爬蟲。選擇 JSON 時，請同時選上它用到的腳本，讓它們放在一起。";
+"Controls Hide After" = "控制項自動隱藏";
+"%g s" = "%g 秒";
+"Back to Top" = "回到頂端";
+"Search By" = "搜尋方式";
+"Author" = "作者";
+"Not Available" = "無法使用";
+"This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本沒有 Trakt 金鑰，無法登入 Trakt。";
+"Update on Launch" = "啟動時更新";
