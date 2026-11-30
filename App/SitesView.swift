@@ -3182,9 +3182,11 @@ struct VideoDetailView: View {
     /// provided by the source itself is what #1354 asked for; this only asks the
     /// source to return `vod_tag`.
     private var tagCapsules: some View {
-        let tags = (video.category ?? "").split(separator: ",")
+        // Sources separate tags with commas, slashes or 、, and type_name often repeats a vod_class tag: each shows once.
+        var seen = Set<String>()
+        let tags = (video.category ?? "").split(whereSeparator: { ",，/、|".contains($0) })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != "folder" }
+            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
         return Group {
             if !tags.isEmpty {
                 ChipRow {
