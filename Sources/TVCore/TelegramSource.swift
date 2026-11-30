@@ -74,11 +74,14 @@ public enum TelegramSource {
         }
         let page = max(1, Int(params["pg"] ?? "") ?? 1)
         let posts = try await fetchPage(channel: channel, page: page, endpoint: endpoint, http: http)
+        // The empty check stays on the unfiltered page: a source that folds every promo post must not
+        // read as a channel whose preview exposes nothing. Off unless asked for, per source (#3308).
+        let shown = posts.isEmpty ? posts : TelegramPromoFilter.filtered(posts, channel: channel, site: site)
         if let query = params["wd"]?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
-            let found = posts.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.text.localizedCaseInsensitiveContains(query) }
+            let found = shown.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.text.localizedCaseInsensitiveContains(query) }
             return ["list": .array(found.map { .object(videoFields($0)) }), "pagecount": .number(1)]
         }
-        return try homeResponse(posts, page: page)
+        return try homeResponse(shown, page: page)
     }
 
     /// The home page for one page of posts: the Latest class and the posts. A first page with

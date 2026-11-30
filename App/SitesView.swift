@@ -97,6 +97,7 @@ struct SitesView: View {
                                             .contextMenu {
                                                 PinSourceButton(site: site, origin: config.origin)
                                                 HideSourceButton(site: site, origin: config.origin)
+                                                if site.isTelegram { TelegramPromosButton(site: site) }
                                                 if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
                                                 if let entry = store.subscriptionEntry(of: site, in: group) {
                                                     Button { openSubscription(entry) } label: {
@@ -816,6 +817,19 @@ struct HideSourceButton: View {
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
+    }
+}
+
+/// In a Telegram source's menu or bar: fold the channel's promo and scam posts out of its pages.
+/// The heuristic and the per-source choice live in `TelegramPromoFilter`; the next page the source
+/// loads reads filtered.
+struct TelegramPromosButton: View {
+    let site: Site
+    var body: some View {
+        let on = TelegramPromoFilter.hidesPromos(site)
+        Button { TelegramPromoFilter.setHidesPromos(site, !on) } label: {
+            Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), systemImage: on ? "eye" : "eye.slash")
+        }.accessibilityIdentifier("source.promos." + site.key)
     }
 }
 
@@ -1562,6 +1576,7 @@ struct SiteView: View {
                 Group {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
+                    if site.isTelegram { TelegramPromosButton(site: site) }
                 }
                 .environment(store)
             }
