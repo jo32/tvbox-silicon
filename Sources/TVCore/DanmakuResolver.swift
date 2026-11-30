@@ -24,7 +24,7 @@ public struct DanmakuResolver: Sendable {
     public static func episodeKey(_ context: PlaybackHistoryContext) -> String {
         guard let number = CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName) else { return context.episodeName }
         // "第01集" and "第1集" are the same episode and share a cache entry; "第1集(上)" and "第1集(下)" are
-        // different episodes with the same number, so their keys must differ (#danmaku-episode-cache).
+        // different episodes with the same number, so their keys must differ (#3253).
         let qualifier = CatalogDanmakuMatcher.episodeQualifier(context.episodeName)
         return qualifier.isEmpty ? "episode:\(number)" : "episode:\(number)|\(qualifier)"
     }
