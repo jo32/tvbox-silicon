@@ -128,6 +128,14 @@ private func list(_ upcoming: [(offset: Int, element: MusicTrack)], music: Music
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    // Long-press (right-click on the Mac) takes a song that plays later back out of the queue (#3329).
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            music.removeFromUpNext(at: index)
+                        } label: {
+                            Label(L10n.text("Remove"), systemImage: "trash")
+                        }
+                    }
                 }
             }
             .padding(.bottom, 12)
