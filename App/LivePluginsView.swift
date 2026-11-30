@@ -67,11 +67,8 @@ struct LivePluginsView: View {
             if !installed.isEmpty {
                 Section {
                     if !updates.isEmpty {
-                        Button { updateAll() } label: {
-                            HStack {
-                                Text(L10n.text("Update All (%lld)", updates.count))
-                                if updating { Spacer(); ProgressView().appControlSize(.small) }
-                            }
+                        SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Update All (%lld)", updates.count), busy: updating) {
+                            updateAll()
                         }
                         .disabled(updating)
                     }
@@ -90,7 +87,11 @@ struct LivePluginsView: View {
                 Section(L10n.text("Sources")) {
                     ForEach(sources) { source in
                         RouteLink { LivePluginSourcePage(source: source) } label: {
-                            LabeledContent(source.name) { Text(source.url.host() ?? "").foregroundStyle(.secondary) }
+                            LabeledContent {
+                                Text(source.url.host() ?? "").foregroundStyle(.secondary)
+                            } label: {
+                                FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name)
+                            }
                         }
                     }
                 }
@@ -102,13 +103,8 @@ struct LivePluginsView: View {
                     #endif
                     .autocorrectionDisabled()
                     .onSubmit(add)
-                Button { add() } label: {
-                    HStack {
-                        Text(L10n.text("Add"))
-                        if adding { Spacer(); ProgressView().appControlSize(.small) }
-                    }
-                }
-                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
+                SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add"), busy: adding) { add() }
+                    .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
             } header: {
                 Text(L10n.text("Add a Source"))
             } footer: {
@@ -208,11 +204,8 @@ struct LivePluginOfferSection: View {
         #else
         Section {
             if missing.count > 1 {
-                Button { install(missing) } label: {
-                    HStack {
-                        Text(L10n.text("Install All (%lld)", missing.count))
-                        if !busy.isEmpty { Spacer(); ProgressView().appControlSize(.small) }
-                    }
+                SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install All (%lld)", missing.count), busy: !busy.isEmpty) {
+                    install(missing)
                 }
                 .disabled(!busy.isEmpty)
             }
@@ -305,12 +298,14 @@ struct LivePluginSourcePage: View {
         Form {
             if let entries { LivePluginOfferSection(title: L10n.text("Plugins"), address: source.url, entries: entries) }
             else if let failure {
-                Section { Button(L10n.text("Try Again")) { Task { await load() } } } footer: { Text(failure).foregroundStyle(Brand.rose) }
+                Section {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } }
+                } footer: { Text(failure).foregroundStyle(Brand.rose) }
             } else {
                 Section { HStack { Spacer(); ProgressView(); Spacer() } }
             }
             Section {
-                Button(L10n.text("Remove Source"), role: .destructive) { remove() }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source"), destructive: true) { remove() }
             } footer: {
                 Text(L10n.text("Removing the source also removes the plugins installed from it."))
             }
@@ -371,21 +366,28 @@ struct LivePluginPage: View {
         Form {
             Section {
                 LivePluginRow(name: plugin.name, icon: LivePlugins.shared.iconFile(plugin), detail: plugin.summary, needsSignIn: plugin.requiresLogin, large: true)
-                LabeledContent(L10n.text("Version"), value: plugin.version)
-                if let host = plugin.source?.host() { LabeledContent(L10n.text("Source"), value: host) }
+                LabeledContent {
+                    Text(plugin.version)
+                } label: {
+                    FormLabel(symbol: "number", tint: .gray, title: L10n.text("Version"))
+                }
+                if let host = plugin.source?.host() {
+                    LabeledContent {
+                        Text(host)
+                    } label: {
+                        FormLabel(symbol: "link", tint: .blue, title: L10n.text("Source"))
+                    }
+                }
             }
             if account { LivePluginAccountSection(plugin: plugin) }
             Section {
                 if let update {
-                    Button { install(update) } label: {
-                        HStack {
-                            Text(L10n.text("Update to %@", update.version))
-                            if busy { Spacer(); ProgressView().appControlSize(.small) }
-                        }
+                    SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Update to %@", update.version), busy: busy) {
+                        install(update)
                     }
                     .disabled(busy)
                 }
-                Button(L10n.text("Remove Plugin"), role: .destructive) { remove() }
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Plugin"), destructive: true) { remove() }
             } footer: {
                 if let failure { Text(failure).foregroundStyle(Brand.rose) }
             }
