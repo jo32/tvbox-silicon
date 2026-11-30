@@ -2053,6 +2053,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(PlaybackTags.key) private var showsTags = true
     @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @AppStorage(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    @AppStorage(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -2181,6 +2182,18 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.keepControlsVisible")
                 .settingsAnchor(.playbackRow("keepControls"))
+                #if !os(tvOS)
+                // How long the controls stay up after the last interaction (#3108). 0 is each place's own delay.
+                // Not on Apple TV: AVKit's own transport bar decides when it hides there.
+                Picker(selection: $controlsHideDelay) {
+                    Text(L10n.text("Default")).tag(0.0)
+                    ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
+                }
+                .accessibilityIdentifier("settings.controlsHideDelay")
+                .settingsAnchor(.playbackRow("controlsHideDelay"))
+                #endif
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
