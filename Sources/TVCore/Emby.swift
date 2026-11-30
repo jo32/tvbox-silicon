@@ -135,8 +135,26 @@ public actor Emby {
             image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
             artwork = image.url
         }
+        // Derive a human-readable title for history / Continue Watching:
+        //   Episode  → series name (e.g. "Breaking Bad")
+        //   Movie    → movie name without the year suffix we just appended
+        //   Video    → item name as returned by the server (without file extension)
+        //   Folder   → no title (folder name used as fallback elsewhere)
+        let title: String?
+        if !isFolder {
+            switch item["Type"] as? String {
+            case "Episode":
+                title = (item["SeriesName"] as? String)?.trimmingCharacters(in: .whitespaces)
+            case "Movie":
+                title = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces)
+            default:
+                title = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces)
+            }
+        } else {
+            title = nil
+        }
         return CloudFile(id: id, name: name, isFolder: isFolder, size: Self.stored(source) ? (source?["Size"] as? NSNumber)?.int64Value ?? 0 : 0,
-                         artwork: artwork)
+                         artwork: artwork, title: title)
     }
 
     /// The extension of the file the server keeps, else one for the container it names (Jellyfin
