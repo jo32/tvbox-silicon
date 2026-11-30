@@ -329,7 +329,9 @@ private struct LiveRoomSearch: View {
             }
         }
         .task(id: query) {
-            searching = true; error = nil
+            // The view is reused as query changes; drop the last keyword's rooms so they don't show as this
+            // keyword's while the new search is debounced and in flight (as LiveSearchResults does below).
+            searching = true; error = nil; rooms = []
             // Wait for the typing to pause.
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
