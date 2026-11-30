@@ -47,7 +47,7 @@ public struct DanmakuMapping: Codable, Sendable {
                 let matches = tracks.filter { $0.number == number }
                 return matches.count == 1 ? matches.first : nil
             }
-            let movies = ["正片", "电影", "hd", "1080p", "720p", "完整版", "蓝光"]
+            let movies = CatalogDanmakuMatcher.movieTitles
             return tracks.count == 1 && movies.contains(CatalogDanmakuMatcher.normalized(context.episodeName)) ? tracks.first : nil
         }
         let selectedProvider = DanmakuProvider(source: source ?? provider)
