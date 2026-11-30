@@ -278,6 +278,16 @@ struct NovelSearchView: View {
                 #if os(tvOS)
                 scopeChips
                 #endif
+                // What the search matches: the title, or the author (#2974).
+                Picker(L10n.text("Search By"), selection: $store.searchDimension) {
+                    Text(L10n.text("Title")).tag(NovelSearchDimension.title)
+                    Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+                .padding(.horizontal, Layout.gutter)
+                .accessibilityIdentifier("novel.search.dimension")
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                  message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
@@ -323,6 +333,7 @@ struct NovelSearchView: View {
         #endif
         .onChange(of: store.searchGroup) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .onChange(of: store.searchSourceKey) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchDimension) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .task(id: "\(submitted)#\(round)#\(stopping)") { await search() }
         .onAppear {
             if submitted.isEmpty, !store.lastSearch.keyword.isEmpty {
@@ -446,7 +457,7 @@ struct NovelSearchView: View {
             searched += 1
             searchedKey = key
             switch answer.result {
-            case .success(let books): NovelBooks.merge(books, into: &hits, keyword: keyword)
+            case .success(let books): NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension)
             case .failure: failed += 1
             }
             store.lastSearch = (keyword, hits)
