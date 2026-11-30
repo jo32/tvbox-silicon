@@ -2904,3 +2904,5 @@
 "Back to Top" = "Back to Top";
 "Search By" = "Search By";
 "Author" = "Author";
+"Not Available" = "Not Available";
+"This build has no Trakt key, so Trakt sign-in is unavailable." = "This build has no Trakt key, so Trakt sign-in is unavailable.";

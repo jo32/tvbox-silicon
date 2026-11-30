@@ -2904,3 +2904,5 @@
 "Back to Top" = "回到顶部";
 "Search By" = "搜索方式";
 "Author" = "作者";
+"Not Available" = "不可用";
+"This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本没有 Trakt 密钥，无法登录 Trakt。";
