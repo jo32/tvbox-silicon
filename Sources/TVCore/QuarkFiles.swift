@@ -113,12 +113,107 @@ actor QuarkFiles {
 
     private var cdnHeaders: [String: String] { ["Cookie": jar.header, "User-Agent": Self.userAgent, "Referer": referer] }
 
-    private func call(_ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
-        let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
-        if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
+    // MARK: - Share links
+
+    /// A video in someone's share, with the token that saving it needs.
+    struct SharedVideo: Equatable, Sendable {
+        let fid: String
+        let token: String
+        let name: String
+    }
+
+    /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
+    /// down (a series is one folder, often with one folder per season or picture format inside), in episode order.
+    /// A share is public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
+    func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
+        let answer = try await call("/share/sharepage/token?\(query)", body: ["pwd_id": link.id, "passcode": link.passcode], signed: signed)
+        guard let stoken = (answer["data"] as? [String: Any])?["stoken"] as? String, !stoken.isEmpty else {
+            throw TVError.unsupported(L10n.text("%@ didn't open this share. The link may have expired.", name))
+        }
+        var folder = "0"
+        for _ in 0..<4 {
+            let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
+            let videos = items.compactMap(Self.sharedVideo)
+            if !videos.isEmpty { return (stoken, videos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
+            let folders = items.compactMap { item -> (fid: String, name: String)? in
+                guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
+                return (fid, name)
+            }
+            guard let next = folders.min(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) else { break }
+            folder = next.fid
+        }
+        return (stoken, [])
+    }
+
+    /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
+    /// someone else's files, so it has to be in this account's drive before the drive's APIs play it. A copy saved
+    /// from an earlier tap is reused, so playing a line twice makes no duplicate.
+    func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
+        let share = try await sharedVideos(link, signed: true)
+        let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
+        guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
+        if let saved = try? await list("0"), let copy = saved.first(where: { !$0.isFolder && $0.name == video.name }) {
+            Diagnostics.shared.record(.info, "files", "\(service) share: reusing the saved copy")
+            return copy
+        }
+        let task = try await call("/share/sharepage/save?\(query)", body: ["fid_list": [video.fid], "fid_token_list": [video.token],
+                                                                         "to_pdir_fid": "0", "pwd_id": link.id, "stoken": share.stoken,
+                                                                         "pdir_fid": "0", "scene": "link"])
+        guard let taskID = (task["data"] as? [String: Any])?["task_id"] as? String else {
+            throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
+        }
+        // Saving runs as a task on the drive: a single file is usually done by the first or second check.
+        for attempt in 0..<30 {
+            let answer = try await call("/task?\(query)&" + Self.form([("task_id", taskID), ("retry_index", String(attempt))]))
+            let data = answer["data"] as? [String: Any] ?? [:]
+            if (data["status"] as? NSNumber)?.intValue == 2 {
+                guard let fid = ((data["save_as"] as? [String: Any])?["save_as_top_fids"] as? [String])?.first else { break }
+                Diagnostics.shared.record(.info, "files", "\(service) share: saved to the drive")
+                return CloudFile(id: fid, name: video.name, isFolder: false)
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
+    }
+
+    /// Every file and folder of one folder of a share.
+    private func shareFolder(_ link: QuarkShareLink, stoken: String, folder: String, signed: Bool) async throws -> [[String: Any]] {
+        var items: [[String: Any]] = []
+        for page in 1...20 {
+            let answer = try await call("/share/sharepage/detail?\(query)&" + Self.form([
+                ("pwd_id", link.id), ("stoken", stoken), ("pdir_fid", folder), ("force", "0"), ("_page", String(page)),
+                ("_size", "50"), ("_fetch_total", "1"), ("_sort", "file_type:asc,file_name:asc")]), signed: signed)
+            let rows = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
+            items += rows
+            let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue ?? items.count
+            if rows.isEmpty || items.count >= total { break }
+        }
+        return items
+    }
+
+    /// A video file of a share listing; folders and other files are nil.
+    static func sharedVideo(_ item: [String: Any]) -> SharedVideo? {
+        guard item["dir"] as? Bool != true, let fid = item["fid"] as? String, let token = item["share_fid_token"] as? String,
+              let name = item["file_name"] as? String else { return nil }
+        let isVideo = item["obj_category"] as? String == "video" || CloudFile.kind(of: name) == .video
+        return isVideo ? SharedVideo(fid: fid, token: token, name: name) : nil
+    }
+
+    /// Query pairs with every value percent-encoded: a share's `stoken` holds `/`, `+` and `=`.
+    private static func form(_ pairs: [(String, String)]) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        return pairs.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.1)" }.joined(separator: "&")
+    }
+
+    /// `signed: false` reads a share's public pages, which anyone may: no account is needed and no cookie is sent.
+    private func call(_ path: String, body: [String: Any]? = nil, signed: Bool = true) async throws -> [String: Any] {
+        if signed {
+            let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
+            if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
+        }
         var request = URLRequest(url: URL(string: api + path)!)
-        request.setValue(jar.header, forHTTPHeaderField: "Cookie")
+        if signed { request.setValue(jar.header, forHTTPHeaderField: "Cookie") }
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(referer, forHTTPHeaderField: "Referer")
         if let body {
@@ -127,7 +222,7 @@ actor QuarkFiles {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse { jar.update(http) }
+        if signed, let http = response as? HTTPURLResponse { jar.update(http) }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (answer["code"] as? Int) == 0, (200..<300).contains(status) { return answer }
@@ -162,5 +257,36 @@ struct CookieJar: Sendable {
         var fields: [String: String] = [:]
         for (key, value) in response.allHeaderFields { if let key = key as? String, let value = value as? String { fields[key] = value } }
         for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) { set(cookie.name, cookie.value) }
+    }
+}
+
+/// A Quark share link (`pan.quark.cn/s/<id>`, with a `?pwd=` passcode when it has one) as a Telegram channel posts it.
+/// `file` is the video of the share an episode line plays (`&fid=`, added by `TelegramSource`); without it, the first.
+struct QuarkShareLink: Equatable {
+    let id: String
+    let passcode: String
+    let file: String?
+
+    init?(url: URL) {
+        guard url.host()?.lowercased() == "pan.quark.cn" else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2, parts[0] == "s", BaiduShareLink.isToken(parts[1]) else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let passcode = items.first { $0.name == "pwd" }?.value ?? ""
+        let file = items.first { $0.name == "fid" }?.value
+        // A channel's post is anyone's text: only values shaped like Quark's go into its requests.
+        guard passcode.isEmpty || (passcode.count <= 16 && BaiduShareLink.isToken(passcode)),
+              file.map(BaiduShareLink.isToken) ?? true else { return nil }
+        id = parts[1]
+        self.passcode = passcode
+        self.file = file
+    }
+
+    /// The line that plays one video of the share.
+    func address(file: String) -> String {
+        var components = URLComponents()
+        components.scheme = "https"; components.host = "pan.quark.cn"; components.path = "/s/" + id
+        components.queryItems = (passcode.isEmpty ? [] : [URLQueryItem(name: "pwd", value: passcode)]) + [URLQueryItem(name: "fid", value: file)]
+        return components.url?.absoluteString ?? "https://pan.quark.cn/s/" + id
     }
 }
