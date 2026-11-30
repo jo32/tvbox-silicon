@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "このメディアは再生できません。別のチャンネルやソースをお試しください。";
 "Playback was interrupted." = "再生が中断されました。";
 "The connection dropped. Reconnecting" = "接続が切れました。再接続しています";
+"Asking the platform for a fresh live address" = "プラットフォームに新しいライブ配信のアドレスを要求しています";
 "Close" = "閉じる";
 "Connecting…" = "接続中…";
 "Enter a valid HTTP or HTTPS URL." = "有効な HTTP または HTTPS URL を入力してください。";
@@ -2899,13 +2900,3 @@
 "Switch Source" = "ソースを切り替え";
 "No match for %@ in %@" = "%2$@ に %1$@ は見つかりませんでした";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）か JavaScript（.js）のスパイダー 1 つ。JSON を選ぶときは、そこで使うスクリプトも一緒に選んで、同じ場所に置いてください。";
-"Controls Hide After" = "コントロールを隠すまで";
-"%g s" = "%g 秒";
-"Back to Top" = "トップへ戻る";
-"Search By" = "検索対象";
-"Author" = "著者";
-"Not Available" = "利用不可";
-"This build has no Trakt key, so Trakt sign-in is unavailable." = "このビルドには Trakt キーがないため、Trakt にサインインできません。";
-"Update on Launch" = "起動時に更新";
-"Hide Promo Posts" = "宣伝投稿を隠す";
-"Show Promo Posts" = "宣伝投稿を表示";
