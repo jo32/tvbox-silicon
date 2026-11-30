@@ -19,6 +19,8 @@ struct GlobalSearchView: View {
     @Environment(Store.self) private var store
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
+    /// `SearchSourcesEditor`: which sources searches ask (#1552).
+    @State private var editingSearchSources = false
     /// The tab Search was opened from, taken from the Store on appear so a stale value can't send us back to the
     /// wrong tab later (#3242).
     @State private var swipeBackTo: AppSection?
@@ -138,6 +140,7 @@ struct GlobalSearchView: View {
             .screenBackdrop()
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
+            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -166,6 +169,7 @@ struct GlobalSearchView: View {
             .scrollDismissesKeyboard(.interactively)
             #endif
             .sheet(isPresented: $showFailures) { failureDetails }
+            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.
@@ -199,6 +203,8 @@ struct GlobalSearchView: View {
         guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription,
               let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
         model.draft = text; submit(config)
+        // `-qaSearchSources 1` opens Sources to Search over the results.
+        if UserDefaults.standard.bool(forKey: "qaSearchSources") { editingSearchSources = true }
     }
     #endif
 
@@ -237,6 +243,11 @@ struct GlobalSearchView: View {
                                              hasActions: true) {
                                     Button(L10n.text("Retry failed sources")) { model.resume(config: config, retryFailures: true) }
                                         .controlButton(prominent: true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 420)
+                            } else if store.searchSources.isLimited {
+                                EmptyResults(symbol: "checklist", title: L10n.text("None of the sources you chose can be searched."), hasActions: true) {
+                                    Button(L10n.text("Sources to Search")) { editingSearchSources = true }.controlButton(prominent: true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 420)
                             } else {
@@ -389,6 +400,18 @@ struct GlobalSearchView: View {
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
+                if store.searchSources.isLimited {
+                    Button { editingSearchSources = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checklist")
+                            Text(L10n.text("Search is limited to the sources you chose.")).foregroundStyle(.secondary)
+                            Text(L10n.text("Change")).fontWeight(.semibold).foregroundStyle(Brand.accent)
+                        }
+                        .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("search.sources.limited")
+                }
                 if let aiError, aiError.keyword == model.keyword {
                     Text(aiError.message).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
                 }
@@ -413,9 +436,9 @@ struct GlobalSearchView: View {
                     // from anywhere above lands on them (#481).
                     .focusSection()
                     #else
-                    SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "") { id in
-                        model.select(id.isEmpty ? nil : id)
-                    }
+                    SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
+                                select: { id in model.select(id.isEmpty ? nil : id) },
+                                actions: { id in AnyView(chipActions(id, config)) })
                     #endif
                 }
             }
@@ -494,6 +517,16 @@ struct GlobalSearchView: View {
     private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
     #endif
 
+    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
+    @ViewBuilder private func chipActions(_ id: String, _ config: Subscription) -> some View {
+        if let site = model.matches.first(where: { $0.id == id })?.site ?? config.sites.first(where: { $0.key == id }) {
+            Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
+                Label(L10n.text("Don't Search This Source"), systemImage: "minus.circle")
+            }
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+        }
+    }
+
     /// By title drops a picked source: its chip isn't on the page any more.
     private func showBySource(_ on: Bool) {
         // Every card changes, so there's nothing to animate from: animating hundreds of them in and out lagged.
@@ -548,6 +581,9 @@ struct GlobalSearchView: View {
                 Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
+            Divider()
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+                .accessibilityIdentifier("search.sources.open")
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
@@ -567,6 +603,8 @@ struct GlobalSearchView: View {
         Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
             .searchAction(selected: bySource)
             .accessibilityAddTraits(bySource ? .isSelected : [])
+        Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
+            .searchAction(selected: store.searchSources.isLimited)
         #endif
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
@@ -850,7 +888,7 @@ struct GlobalSearchView: View {
         entering = false
         #endif
         model.search(keyword, config: config) { [store] site in
-            store.hiddenSources.contains(site, origin: config.origin)
+            store.leftOutOfSearch(site, origin: config.origin)
         }
     }
 }
