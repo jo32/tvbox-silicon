@@ -2901,3 +2901,4 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或單一 Python（.py）或 JavaScript（.js）爬蟲。選擇 JSON 時，請同時選上它用到的腳本，讓它們放在一起。";
 "Controls Hide After" = "控制項自動隱藏";
 "%g s" = "%g 秒";
+"Back to Top" = "回到頂端";
