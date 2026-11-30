@@ -86,7 +86,7 @@ public actor Emby {
         }
         if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
     }
 
@@ -97,7 +97,7 @@ public actor Emby {
         libraries[server.id] = items.reduce(into: [:]) { kinds, item in
             if let id = item["Id"] as? String, let types = Self.itemTypes[(item["CollectionType"] as? String ?? "").lowercased()] { kinds[id] = types }
         }
-        return items.compactMap { Self.file($0, server: server) }
+        return items.compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
     }
 
     /// What a library of each type lists, by its `CollectionType`.
@@ -109,7 +109,7 @@ public actor Emby {
                                                     "Fields": "Path,MediaSources", "StartIndex": String((page - 1) * size), "Limit": String(size)]) {
             "/Users/\($0)/Items"
         } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
     }
 
@@ -117,7 +117,7 @@ public actor Emby {
     /// the file the server keeps, which says how it plays. A video whose file the server doesn't show
     /// (a `.strm` naming an address, or a path kept from this user) still plays: the player reads its
     /// container from its first bytes. Episodes lead with their number so the season lists in order.
-    static func file(_ item: [String: Any], server: AListServer) -> CloudFile? {
+    static func file(_ item: [String: Any], server: AListServer, token: String? = nil) -> CloudFile? {
         guard let id = item["Id"] as? String, var name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces),
               !name.isEmpty, item["CollectionType"] as? String != "livetv" else { return nil }
         let isFolder = item["IsFolder"] as? Bool ?? false
@@ -132,7 +132,9 @@ public actor Emby {
         var artwork: URL?
         if let tag = (item["ImageTags"] as? [String: Any])?["Primary"] as? String,
            var image = URLComponents(string: server.address + "/Items/\(id)/Images/Primary") {
-            image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
+            var items = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
+            if let token { items.append(URLQueryItem(name: "api_key", value: token)) }
+            image.queryItems = items
             artwork = image.url
         }
         return CloudFile(id: id, name: name, isFolder: isFolder, size: Self.stored(source) ? (source?["Size"] as? NSNumber)?.int64Value ?? 0 : 0,
@@ -156,9 +158,20 @@ public actor Emby {
     func stream(_ server: AListServer, id: String, name: String) async throws -> URL {
         guard CloudFile.playsOriginal(name) else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
         let source = try await source(server, id: id, name: name)
-        // A playlist, or a file whose size the server doesn't tell, plays from its address as it is,
-        // with the token in it: AVPlayer can't send headers.
-        if (name as NSString).pathExtension.lowercased() == "m3u8" || source.length <= 0 {
+        // A playlist, or a file whose size the server doesn't tell, or one whose server doesn't support
+        // byte ranges, plays from its address directly with the token in it: AVPlayer can't send headers,
+        // and CloudStreams needs 206 responses to serve ranges.
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ext == "m3u8" || source.length <= 0 {
+            guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
+            parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
+            return parts.url ?? source.url
+        }
+        // Probe range support: some Emby servers answer the stream endpoint with HTTP 200 (full content)
+        // instead of 206 (partial), which causes -17761 kFigPlayerModerator_UnhandledSourceType. When
+        // the probe gets a 200, fall back to direct URL playback.
+        let ranged = await SubtitleFileHash.range(source.url, headers: source.headers, from: 0, count: 1, session: session) != nil
+        if !ranged {
             guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
             parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
             return parts.url ?? source.url

@@ -2387,6 +2387,10 @@
 "Baidu couldn't save this share to your drive: %@" = "Baidu couldn't save this share to your drive: %@";
 "try again later" = "try again later";
 "Sign in to Baidu Netdisk under Cloud Drive Accounts to play this line." = "Sign in to Baidu Netdisk under Cloud Drive Accounts to play this line.";
+"%@ didn't open this share. The link may have expired." = "%@ didn't open this share. The link may have expired.";
+"This %@ share has no video Yingxia can play." = "This %@ share has no video Yingxia can play.";
+"%@ couldn't save this share to your drive. Try again." = "%@ couldn't save this share to your drive. Try again.";
+"Sign in to %@ under Cloud Drive Accounts to play this line." = "Sign in to %@ under Cloud Drive Accounts to play this line.";
 "This Telegram channel's public preview is empty. Only public channels can be added, and some public channels do not show their posts in the web preview." = "This Telegram channel's public preview is empty. Only public channels can be added, and some public channels do not show their posts in the web preview.";
 "Only public Telegram channels can be added. Invite links and private channels have no public preview." = "Only public Telegram channels can be added. Invite links and private channels have no public preview.";
 "Telegram post" = "Telegram post";
@@ -2895,3 +2899,6 @@
 "Switch Source" = "Switch Source";
 "No match for %@ in %@" = "No match for %@ in %@";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it.";
+"Controls Hide After" = "Controls Hide After";
+"%g s" = "%g s";
+"Back to Top" = "Back to Top";
