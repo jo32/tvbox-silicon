@@ -3,6 +3,7 @@ import AVKit
 import TVCore
 #if os(macOS)
 import IOKit.pwr_mgt
+import CoreAudio
 #endif
 
 @MainActor @Observable final class PlaybackSession: SkipTimesEditing {
@@ -52,6 +53,8 @@ import IOKit.pwr_mgt
     #if os(macOS)
     /// Keeps the Mac from dimming, starting the screen saver and locking while a video plays (#565).
     private let displayAwake = DisplayAwake()
+    /// Pauses when the headphones come out (#3053). iOS does this on its own; macOS needs the CoreAudio watch below.
+    private let headphoneUnplugPause = HeadphoneUnplugPause()
     #endif
     private let sleepFade = PlaybackSleepFade()
     private var sleepFadeRevision: UUID?
@@ -1412,6 +1415,14 @@ import IOKit.pwr_mgt
            let style = try? JSONDecoder().decode(SubtitleStyle.self, from: Data(json.utf8)) { style.save() }
         #endif
         self.player = player
+        #if os(macOS)
+        headphoneUnplugPause.onUnplug = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.player.currentItem != nil, self.player.rate > 0 else { return }
+                self.player.pause()
+            }
+        }
+        #endif
         enhancer = VideoEnhancer(player: player)
         queueObservation = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
@@ -3535,6 +3546,102 @@ final class DisplayAwake {
     }
 
     deinit { if let assertion { IOPMAssertionRelease(assertion) } }
+}
+
+/// Pauses playback when the headphones come out, as iOS does on its own (#3053). macOS has no AVAudioSession, so this
+/// watches CoreAudio: wired headphones are a data source of the built-in output, not a device of their own, so a
+/// device change alone would miss them. It listens for the default output device changing and for that device's data
+/// source changing, and fires when the source leaves the headphones ('hdpn') for anything else. Bluetooth headphones
+/// are a device of their own, so turning them off is caught by the device change. The listener behaviour was not
+/// verified on a device — there is no Swift toolchain here — and the 'hdpn' source id is the one CoreAudio reports
+/// for the built-in output's headphones.
+final class HeadphoneUnplugPause: @unchecked Sendable {
+    /// The built-in output's headphones data source ('hdpn').
+    private static let headphonesSource: UInt32 = 0x6864706e
+    private var listening = false
+    private var listenedDevice = AudioDeviceID(kAudioDeviceUnknown)
+    private var wasHeadphones = false
+    var onUnplug: (() -> Void)?
+
+    private var deviceAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    private var sourceAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyDataSource,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain)
+
+    init() {
+        wasHeadphones = isHeadphones()
+        start()
+    }
+
+    deinit {
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &deviceAddress, Self.listener, context)
+        if listenedDevice != kAudioDeviceUnknown {
+            var address = sourceAddress
+            AudioObjectRemovePropertyListener(listenedDevice, &address, Self.listener, context)
+        }
+    }
+
+    private func defaultDevice() -> AudioDeviceID {
+        var device = AudioDeviceID(kAudioDeviceUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(kAudioObjectSystemObject, &deviceAddress, 0, nil, &size, &device) == noErr else {
+            return AudioDeviceID(kAudioDeviceUnknown)
+        }
+        return device
+    }
+
+    private func isHeadphones() -> Bool {
+        let device = defaultDevice()
+        guard device != kAudioDeviceUnknown else { return false }
+        var source = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = sourceAddress
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr else { return false }
+        return source == Self.headphonesSource
+    }
+
+    private func start() {
+        guard !listening else { return }
+        listening = true
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AudioObjectAddPropertyListener(kAudioObjectSystemObject, &deviceAddress, Self.listener, context)
+        listenOnDefaultDevice()
+    }
+
+    private func listenOnDefaultDevice() {
+        let device = defaultDevice()
+        if device != listenedDevice {
+            if listenedDevice != kAudioDeviceUnknown {
+                var address = sourceAddress
+                AudioObjectRemovePropertyListener(listenedDevice, &address, Self.listener, Unmanaged.passUnretained(self).toOpaque())
+            }
+            listenedDevice = device
+            if device != kAudioDeviceUnknown {
+                var address = sourceAddress
+                AudioObjectAddPropertyListener(device, &address, Self.listener, Unmanaged.passUnretained(self).toOpaque())
+            }
+        }
+    }
+
+    private static let listener: AudioObjectPropertyListenerProc = { _, _, _, context in
+        guard let context else { return noErr }
+        Unmanaged<HeadphoneUnplugPause>.fromOpaque(context).takeUnretainedValue().deviceChanged()
+        return noErr
+    }
+
+    private func deviceChanged() {
+        // The default device may have changed: re-listen on the new device's data source.
+        listenOnDefaultDevice()
+        let headphones = isHeadphones()
+        defer { wasHeadphones = headphones }
+        guard wasHeadphones, !headphones else { return }
+        onUnplug?()
+    }
 }
 #endif
 
