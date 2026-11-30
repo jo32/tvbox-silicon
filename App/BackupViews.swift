@@ -20,6 +20,9 @@ enum BackupNote {
     static var jianguoyun: String {
         L10n.text("For 坚果云, use the address https://dav.jianguoyun.com/dav/, your account's email, and an app password made on its website under Account › Security › Third-party Apps.")
     }
+    static var danmakuToken: String {
+        L10n.text("This backup includes a danmaku server address that may hold a private access token in its path. Keep the file private and do not share it publicly.")
+    }
 }
 
 struct BackupSettingsView: View {
@@ -38,7 +41,7 @@ struct BackupSettingsView: View {
         SettingsPage(title: L10n.text("Backup & Restore"), symbol: "externaldrive.badge.timemachine",
                      subtitle: L10n.text("Move your setup to another device, or keep a copy of it.")) {
             #if !os(tvOS)
-            SettingsGroup(title: L10n.text("Backup File"), footer: fileMessage ?? BackupNote.contents) {
+            SettingsGroup(title: L10n.text("Backup File"), footer: fileFooter) {
                 Button { export() } label: {
                     BackupActionLabel(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Export Backup…"), busy: preparing)
                 }
@@ -118,6 +121,12 @@ struct BackupSettingsView: View {
     private func backUpNow() { Task { await center.backUp(store) } }
 
     #if !os(tvOS)
+    private var fileFooter: String {
+        var parts: [String] = [fileMessage ?? BackupNote.contents]
+        if DanmakuService.servers().contains(where: DanmakuService.carriesToken) { parts.append(BackupNote.danmakuToken) }
+        return parts.joined(separator: "\n\n")
+    }
+
     private func export() {
         preparing = true; fileMessage = nil
         Task {

@@ -41,6 +41,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var comicFavorites: [MangaLibrary.Favorite] = []
     /// Continue Reading for comics: where reading stopped in each.
     public var comicHistory: [MangaLibrary.Progress] = []
+    /// Danmaku servers asked in order, addresses only. A self-hosted one may carry a private token in its path.
+    public var danmakuServers: [String] = []
 
     public init(created: Date = Date(), device: String, appVersion: String) {
         self.created = created; self.device = device; self.appVersion = appVersion
@@ -48,7 +50,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
-             bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory
+             bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
+             danmakuServers
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -75,6 +78,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         bookShelf = c.lossy(.bookShelf)
         comicFavorites = c.lossy(.comicFavorites)
         comicHistory = c.lossy(.comicHistory)
+        danmakuServers = c.lossy(.danmakuServers)
     }
 
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
@@ -102,7 +106,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicRepositories.count + comicSources.count
-                        + livePluginSources.count + livePlugins.count,
+                        + livePluginSources.count + livePlugins.count + danmakuServers.count,
                       servers: servers.count,
                       books: bookShelf.count,
                       comics: Set(comicFavorites.map(\.id) + comicHistory.map(\.id)).count)
