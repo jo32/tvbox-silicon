@@ -3706,6 +3706,9 @@ struct ContributorsSection: View {
 /// for at most once an hour.
 @MainActor @Observable final class SupporterList {
     static let shared = SupporterList()
+    /// At most this many rows; like Contributors, the rest fold behind a Show All row (#3241).
+    static let shown = 20
+    static let collapsed = 3
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
@@ -3761,11 +3764,12 @@ private struct SupporterAvatar: View {
 #if os(tvOS)
 /// The last people to buy Pro, newest first; rows only show them, as Contributors' do.
 struct SupportersSection: View {
+    @State private var expanded = false
     private var list: SupporterList { .shared }
     var body: some View {
         if !list.people.isEmpty {
             TVSettingsSection(title: L10n.text("Supporters"), footer: L10n.text("The latest people to buy Yingxia Pro. Thank you for keeping it going.")) {
-                ForEach(list.people) { person in
+                ForEach(list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)) { person in
                     HStack(spacing: 18) {
                         SupporterAvatar(person: person, size: 52)
                         Text(person.name).font(.system(size: 29, weight: .medium)).lineLimit(1)
@@ -3777,6 +3781,9 @@ struct SupportersSection: View {
                     .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                     .accessibilityElement(children: .combine)
                 }
+                if list.people.count > SupporterList.collapsed {
+                    TVSettingsAction(title: L10n.text(expanded ? "Show Less" : "Show All")) { withAnimation { expanded.toggle() } }
+                }
             }
         }
     }
@@ -3784,11 +3791,12 @@ struct SupportersSection: View {
 #else
 /// The last people to buy Pro, newest first, with the day they did.
 struct SupportersSection: View {
+    @State private var expanded = false
     private var list: SupporterList { .shared }
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people) { person in
+                ForEach(list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)) { person in
                     HStack(spacing: 8) {
                         Label { Text(person.name).lineLimit(1) } icon: { SupporterAvatar(person: person, size: FormMetrics.icon) }
                             .layoutPriority(1)
@@ -3796,6 +3804,13 @@ struct SupportersSection: View {
                         Text(SupporterList.paid(person)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .accessibilityElement(children: .combine)
+                }
+                if list.people.count > SupporterList.collapsed {
+                    Button { withAnimation { expanded.toggle() } } label: {
+                        Label(L10n.text(expanded ? "Show Less" : "Show All"), systemImage: expanded ? "chevron.up" : "chevron.down")
+                            .foregroundStyle(.primary)
+                    }
+                    .formRowButton()
                 }
             } header: {
                 Text(L10n.text("Supporters"))
