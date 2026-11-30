@@ -2917,8 +2917,6 @@
 "Leave Out Unticked" = "チェックなしを除外";
 "Only Ticked" = "チェックしたものだけ";
 "Ticked sources are searched. Hidden sources are never searched." = "チェックしたソースを横断検索します。非表示のソースは検索しません。";
-"New sources from your subscriptions are searched too." = "サブスクリプションに追加された新しいソースも検索します。";
-"New sources from your subscriptions aren't searched until you tick them." = "サブスクリプションに追加された新しいソースは、チェックするまで検索しません。";
 "Not Searched" = "検索しない";
 "Search is limited to the sources you chose." = "選んだソースだけを検索しています。";
 "Change" = "変更";
@@ -2927,3 +2925,7 @@
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
 "Search Every Source" = "すべてのソースを検索";
+"New sources are searched automatically." = "新しいソースは自動で検索されます。";
+"New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
+"Searching %@ of %@ sources" = "%@ / %@ 個のソースを検索";
+"No Matching Sources" = "一致するソースはありません";
