@@ -2387,6 +2387,10 @@
 "Baidu couldn't save this share to your drive: %@" = "百度网盘无法将此分享转存到你的网盘：%@";
 "try again later" = "请稍后重试";
 "Sign in to Baidu Netdisk under Cloud Drive Accounts to play this line." = "请先在「网盘账号」中登录百度网盘，再播放这条线路。";
+"%@ didn't open this share. The link may have expired." = "%@无法打开此分享，链接可能已失效。";
+"This %@ share has no video Yingxia can play." = "此%@分享中没有映匣可以播放的视频。";
+"%@ couldn't save this share to your drive. Try again." = "%@无法将此分享转存到你的网盘，请重试。";
+"Sign in to %@ under Cloud Drive Accounts to play this line." = "请先在「网盘账号」中登录%@，再播放这条线路。";
 "This Telegram channel's public preview is empty. Only public channels can be added, and some public channels do not show their posts in the web preview." = "这个 Telegram 频道的公开预览是空的。只有公开频道能添加，而且有些公开频道不在网页预览中显示帖子。";
 "Only public Telegram channels can be added. Invite links and private channels have no public preview." = "只能添加公开的 Telegram 频道。邀请链接和私密频道没有公开预览。";
 "Telegram post" = "Telegram 帖子";

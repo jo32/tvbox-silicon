@@ -170,6 +170,10 @@ public struct CatalogDanmakuEpisode: Identifiable, Sendable, Hashable {
 
 /// Prefer no track to a track from the wrong season or episode.
 public enum CatalogDanmakuMatcher {
+    /// A movie's single episode carries one of these names (`episode(name:seriesTitle:in:)`, `DanmakuMapping.track`);
+    /// both places must use the same list, or a saved mapping misses the episode it was made for.
+    static let movieTitles = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie"]
+
     public static func anime(title: String, year: String? = nil, source: DanmakuProvider = .automatic,
                              in results: [CatalogDanmakuAnime]) -> CatalogDanmakuAnime? {
         let matches = animeCandidates(title: title, year: year, source: source, in: results)
@@ -218,7 +222,7 @@ public enum CatalogDanmakuMatcher {
             }
             return metadata.count == 1 ? metadata.first : nil
         }
-        let movies = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie"]
+        let movies = movieTitles
         return candidates.count == 1 && movies.contains(normalized(name)) ? candidates.first : nil
     }
 

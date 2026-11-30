@@ -19,6 +19,9 @@ struct GlobalSearchView: View {
     @Environment(Store.self) private var store
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
+    /// The tab Search was opened from, taken from the Store on appear so a stale value can't send us back to the
+    /// wrong tab later (#3242).
+    @State private var swipeBackTo: AppSection?
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
@@ -124,9 +127,21 @@ struct GlobalSearchView: View {
                 #if os(macOS)
                 if model.keyword.isEmpty { inputFocused = true }
                 #endif
+                #if os(iOS)
+                swipeBackTo = store.sectionBeforeSearch
+                store.sectionBeforeSearch = nil
+                #endif
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
             .onDisappear { endVisible = false; model.suspend() }
+            #if os(iOS)
+            // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
+            .background {
+                SearchTabEdgeSwipe(canBegin: { swipeBackTo != nil }) {
+                    if let back = swipeBackTo { store.section = back }
+                }
+            }
+            #endif
             #if DEBUG
             .task(id: store.subscription?.origin) { qaSearch() }
             #endif
@@ -1660,3 +1675,73 @@ struct SourceLabel {
         title = self.parts.joined(separator: " · ")
     }
 }
+
+#if os(iOS)
+/// A swipe from the left edge that returns from Global Search to the tab that opened it. Search is a tab root, not a
+/// pushed page, so it has no system swipe back; this mirrors DiscoverSearchEdgeSwipe but only reports the gesture's
+/// end (there is no view to drag aside). It sits on the window to get the edge touch before the sideways-scrolling
+/// source chips, and fires only while Search is the topmost page and was entered from another tab (#3242).
+private struct SearchTabEdgeSwipe: UIViewRepresentable {
+    var canBegin: () -> Bool
+    var goBack: @MainActor () -> Void
+
+    func makeUIView(context: Context) -> Anchor {
+        // Only a place to find the window from: the swipe lives on the window, and taps behind the results
+        // must reach them, not this view.
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+    func updateUIView(_ view: Anchor, context: Context) { context.coordinator.parent = self }
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.detach() }
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Anchor: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() { super.didMoveToWindow(); coordinator?.attach(self) }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: SearchTabEdgeSwipe
+        private weak var anchor: UIView?
+        private var pan: UIScreenEdgePanGestureRecognizer?
+        init(parent: SearchTabEdgeSwipe) { self.parent = parent }
+
+        func attach(_ anchor: UIView) {
+            guard anchor.window !== pan?.view else { return }
+            detach()
+            guard let window = anchor.window else { return }
+            let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            pan.edges = .left
+            pan.delegate = self
+            pan.name = "searchTab.edgeSwipe"
+            window.addGestureRecognizer(pan)
+            self.pan = pan
+            self.anchor = anchor
+        }
+
+        func detach() {
+            if let pan { pan.view?.removeGestureRecognizer(pan) }
+            pan = nil
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let anchor, let window = anchor.window, touch.location(in: window).x < 40, parent.canBegin() else { return false }
+            var top = window.rootViewController
+            while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+            return top.map { anchor.isDescendant(of: $0.view) } ?? false
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer && other !== pan
+        }
+
+        @objc private func handle(_ pan: UIScreenEdgePanGestureRecognizer) {
+            guard pan.state == .ended, let view = pan.view else { return }
+            let distance = pan.translation(in: view).x, speed = pan.velocity(in: view).x
+            if distance > 80 || (distance > 20 && speed > 400) { parent.goBack() }
+        }
+    }
+}
+#endif

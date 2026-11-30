@@ -151,6 +151,9 @@ import TVCore
     /// is resolved 30 seconds before its end for the queue, as before.
     static let nextAheadLength: Double = 10 * 60
     var section: AppSection = .home
+    /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
+    /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
+    var sectionBeforeSearch: AppSection?
     /// A page the assistant opened, waiting for its section's stack to push it (App/Agent/Tools/AgentNavigation.swift).
     var agentPage: AgentPageRequest?
     /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
@@ -1194,6 +1197,8 @@ import TVCore
         searchModel.search(keyword, config: config) { [hiddenSources] site in
             hiddenSources.contains(site, origin: config.origin)
         }
+        // Remember where this search came from so Global Search's edge swipe can go back (#3242).
+        if section != .search { sectionBeforeSearch = section }
         section = .search
     }
     func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
