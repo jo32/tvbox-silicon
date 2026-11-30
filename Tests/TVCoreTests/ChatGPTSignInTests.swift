@@ -255,6 +255,39 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(denied.status == .signedOut && denied.clientID == nil)
     }
 
+    /// A saved registration is one account's (and workspace's): a sign-in with it that never comes back (OpenAI stops on
+    /// "only available to members of its workspace") drops it, so the next attempt registers for the account chosen.
+    @Test func unansweredReusedRegistrationIsDropped() async throws {
+        let host = "auth-workspace.agent.test"
+        let auth = AgentLocked(FakeAuth())
+        fakeAuthServer(host, auth)
+        let signIn = make(host, ports: [18505, 18506])
+        try await signIn.signIn(open: browser(auth, query: callbackQuery))
+        #expect(await signIn.signOut())
+        #expect(signIn.clientID == "oaiapp_test")
+
+        // The viewer says no on OpenAI's page: the registration stays.
+        do {
+            try await signIn.signIn(open: browser(auth) { components in
+                [URLQueryItem(name: "error", value: "access_denied"), components.queryItems!.first { $0.name == "state" }!]
+            })
+            Issue.record("denied passed")
+        } catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
+        #expect(signIn.clientID == "oaiapp_test")
+
+        // OpenAI's page stops (another workspace) and the viewer closes the sheet: dropped, and the next one registers.
+        var opened: URL?
+        let task = Task { try await signIn.signIn { opened = $0 } }
+        for _ in 0..<200 where opened == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(opened?.absoluteString.contains("client_id=oaiapp_test") == true)
+        signIn.cancelSignIn()
+        do { try await task.value; Issue.record("cancel passed") }
+        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
+        #expect(signIn.clientID == nil)
+        try await signIn.signIn(open: browser(auth, query: callbackQuery))
+        #expect(signIn.clientID == "oaiapp_test" && signIn.status == .signedIn(email: "viewer@example.com"))
+    }
+
     @Test func cancelStopsTheWait() async throws {
         let host = "auth-cancel.agent.test"
         let auth = AgentLocked(FakeAuth())
