@@ -133,6 +133,18 @@ public enum PlayerControlsVisibility {
     }
 }
 
+/// How long the player's controls stay up after the last interaction, before hiding on their own (#3108).
+/// Unset (0) keeps each place's current delay: 3 s on iPhone, 3.5 s elsewhere in the player, 2.5 s on desktop.
+public enum PlayerControlsHideDelay {
+    public static let key = "player.controlsHideDelay"
+    public static let choices: [Double] = [1, 2, 2.5, 3, 3.5, 5]
+
+    public static func value(fallback: Double, _ defaults: UserDefaults = .standard) -> Double {
+        let saved = defaults.double(forKey: key)
+        return saved > 0 ? saved : fallback
+    }
+}
+
 /// The video's tags over the seek bar in full screen (HW, H265, 4K…): shown unless turned off (#1534).
 public enum PlaybackTags {
     public static let key = "player.showsTags"
