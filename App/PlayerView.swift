@@ -518,9 +518,9 @@ struct PlaybackView: View {
         // The controls stay while paused, and while VoiceOver runs, which can't reach controls that have faded out;
         // otherwise they leave about three seconds into playback.
         guard !session.paused, !UIAccessibility.isVoiceOverRunning else { return }
-        let delay = 3.0
+        let delay = PlayerControlsHideDelay.value(fallback: 3.0)
         #else
-        let delay = 3.5
+        let delay = PlayerControlsHideDelay.value(fallback: 3.5)
         #endif
         hideTask = Task {
             try? await Task.sleep(for: .seconds(delay))
@@ -2048,7 +2048,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         // Kept visible by Settings: the controls stay until the viewer hides them (#2486).
         guard !PlayerControlsVisibility.isOn() else { return }
         task = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(PlayerControlsHideDelay.value(fallback: 2.5)))
             // `-qaPlayerControls` keeps them up, for screenshots.
             guard !Task.isCancelled, let self, !self.held, !UserDefaults.standard.bool(forKey: "qaPlayerControls") else { return }
             withAnimation(.smooth(duration: 0.4)) { self.visible = false }
