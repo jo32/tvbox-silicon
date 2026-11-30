@@ -12,10 +12,13 @@ public actor ScriptRuntime {
     private var recent: [String] = []
     /// The script each session runs, by session key, so `forget` finds them.
     private var scripts: [String: String] = [:]
+    /// A local script's modification date and size when its sessions started, by address (#3118).
+    private var fingerprints: [String: String] = [:]
     private static let maximumSessions = 10
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
-    /// are kept by address, not content: the viewer's own file, edited in place (the assistant's `script_write`), kept
+    /// are kept by address, not content, except that a local file's session key also folds in its modification date
+    /// and size (#3118): the viewer's own file, edited in place (the assistant's `script_write`), kept
     /// running its old code until the app restarted.
     public func forget(scriptURL: URL) {
         let address = scriptURL.absoluteString
@@ -49,10 +52,28 @@ public actor ScriptRuntime {
         // JavaScript ext names a rule script, resolved like the source's own address. A lite port's ext is
         // its JAR spider's configuration (possibly encrypted text), so it reaches the port unchanged.
         if !ext.isEmpty, !ext.hasPrefix("{"), site.liteScript == nil { ext = (try? WebAddress.resolve(ext, relativeTo: origin).absoluteString) ?? ext }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext).utf8))
+        // A local file edited in place keeps its address, so its session key would never change
+        // (#3118): fold the file's modification date and size into the key, so an edit starts a
+        // fresh session instead of running the old code until the app restarts. Remote scripts
+        // keep the old key (their address already changes with a new version).
+        var fingerprint = ""
+        if scriptURL.isFileURL,
+           let values = try? scriptURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+           let modified = values.contentModificationDate {
+            fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
+        }
+        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             return existing
+        }
+        // A local file whose fingerprint changed: every site's session for it runs the old code, so close them like
+        // `forget` does. A miss for another site of the same script (one file shared by many sites, each with its
+        // own ext) is not an edit, and keeps theirs running.
+        if !fingerprint.isEmpty {
+            let address = scriptURL.absoluteString
+            if let last = fingerprints[address], last != fingerprint { forget(scriptURL: scriptURL) }
+            fingerprints[address] = fingerprint
         }
         let profile = ScriptAssets.profiles.appendingPathComponent(PluginChecksum.sha256(Data((site.key + "\n" + origin.absoluteString).utf8)), isDirectory: true)
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)

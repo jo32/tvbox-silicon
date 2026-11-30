@@ -1101,6 +1101,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = TitleSafePlayerController()
+        // SwiftUI's dark scheme does not reach UIKit's own transport-bar menus; without this the
+        // system menu flashes white for a frame as it is dismissed over the picture (#3179).
+        controller.overrideUserInterfaceStyle = .dark
         DisplayCriteria.playerOpened()
         // Decided before the controller is presented: AVKit refuses the change during playback.
         if VideoEnhancement.canSmooth || DisplayCriteria.qa, let enhancer {
