@@ -628,7 +628,7 @@ struct NovelSourcePicker: View {
                         ProgressView().appControlSize(.small)
                         Text(L10n.text("Searched %lld of %lld sources", searched, store.searchable.count)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                     } else {
-                        Button { Task { await search() } } label: { Label(L10n.text("Search All Sources"), systemImage: "magnifyingglass") }
+                        Button { Task { await search(refresh: true) } } label: { Label(L10n.text("Search All Sources"), systemImage: "magnifyingglass") }
                             .controlButton()
                             .accessibilityIdentifier("novel.source.search")
                     }
@@ -643,8 +643,14 @@ struct NovelSourcePicker: View {
         .task { if alternatives.count <= 1 { await search() } }
     }
 
-    private func search() async {
+    private func search(refresh: Bool = false) async {
         guard !searching else { return }
+        // Picking an unusable source and reopening the picker re-searched every source (#2971). Reuse what the
+        // last search found for this title; the button still forces a fresh search.
+        if !refresh, let cached = store.sourceAlternatives[book.name] {
+            found = cached
+            return
+        }
         searching = true; searched = 0
         defer { searching = false }
         for await answer in NovelBooks.search(book.name, in: store.searchable) {
@@ -653,6 +659,7 @@ struct NovelSourcePicker: View {
                 found += books.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
             }
         }
+        store.sourceAlternatives[book.name] = found
     }
 }
 
