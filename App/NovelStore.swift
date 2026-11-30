@@ -17,6 +17,17 @@ import TVCore
     var searchGroup: String? {
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
     }
+    /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
+    /// (big lists hold thousands), but the one being browsed is the one the viewer wants to search in.
+    var searchSourceKey: String? {
+        didSet { UserDefaults.standard.set(searchSourceKey, forKey: "novel.searchSourceKey"); recomputeScope() }
+    }
+    /// The source a "current source" search asks: the one being explored, when it is searchable.
+    var searchSource: NovelSource? { searchSourceKey.flatMap { key in searchable.first { $0.key == key } } }
+    /// The source the "current source" scope offers: the one being explored, when it is searchable.
+    var currentSearchSource: NovelSource? {
+        currentExplore.flatMap { explore in searchable.first { $0.key == explore.key } }
+    }
     /// The source whose explore page the section shows.
     var exploreSource: String? {
         didSet { UserDefaults.standard.set(exploreSource, forKey: "novel.exploreSource"); recomputeExplore() }
@@ -98,6 +109,7 @@ import TVCore
         let defaults = UserDefaults.standard
         exploreSource = defaults.string(forKey: "novel.exploreSource")
         searchGroup = defaults.string(forKey: "novel.searchGroup")
+        searchSourceKey = defaults.string(forKey: "novel.searchSourceKey")
         let size = defaults.double(forKey: "novel.fontSize")
         fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
         let height = defaults.double(forKey: "novel.lineHeight")
@@ -129,6 +141,7 @@ import TVCore
         recompute()
         if let key = exploreSource, !explorable.contains(where: { $0.key == key }) { exploreSource = nil }
         if let group = searchGroup, !searchGroups.contains(where: { $0.name == group }) { searchGroup = nil }
+        if let key = searchSourceKey, !searchable.contains(where: { $0.key == key }) { searchSourceKey = nil }
     }
 
     /// Lists hold thousands of sources, and views read these while scrolling, so they are worked out once per change
@@ -145,7 +158,11 @@ import TVCore
         recomputeExplore()
     }
     private func recomputeScope() {
-        searchScope = searchGroup.map { group in searchable.filter { $0.groups.contains(group) } } ?? searchable
+        if let source = searchSource {
+            searchScope = [source]
+        } else {
+            searchScope = searchGroup.map { group in searchable.filter { $0.groups.contains(group) } } ?? searchable
+        }
     }
     private func recomputeExplore() {
         currentExplore = explorable.first { $0.key == exploreSource } ?? explorable.first
