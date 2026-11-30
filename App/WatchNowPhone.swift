@@ -84,9 +84,14 @@ struct WatchNowPhonePage: View {
 
     @ViewBuilder private var rows: some View {
         if sections.contains(.continueWatching) {
-            // The hero already shows the newest unfinished titles; leave them out of the shelf below it (#2618).
-            let heroIDs = Set(upNext.map(\.id))
-            let history = store.visibleHistory.filter { !heroIDs.contains($0.id) }
+            // Only the hero's default page repeats here; the hero is a carousel and reading its selection
+            // into the rows would re-evaluate them on every swipe. Excluding every carousel page emptied
+            // Continue Watching on a short history and left mostly finished titles in it (#3165/#3160/#3178).
+            let heroID = upNext.first?.id
+            let history = store.visibleHistory.filter { entry in
+                guard let heroID else { return true }
+                return entry.id != heroID
+            }
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
