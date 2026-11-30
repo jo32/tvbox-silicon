@@ -691,21 +691,37 @@ import TVCore
     }
     /// Adds a subscription, or one spider script, from a file the viewer picked. The file is copied
     /// into the app (see `ImportedFiles`) and then added like an address.
-    func importSubscriptionFile(_ file: URL) async {
-        let scoped = file.startAccessingSecurityScopedResource()
-        let copied = Result { try ImportedFiles.add(file) }
-        if scoped { file.stopAccessingSecurityScopedResource() }
-        guard case .success(let url) = copied else {
-            if case .failure(let error) = copied {
-                Diagnostics.shared.failure("subscription", "import file ext=\(file.pathExtension)", error)
-                importError = L10n.text("Import failed: %@", error.localizedDescription)
+    func importSubscriptionFile(_ file: URL) async { await importSubscriptionFiles([file]) }
+
+    /// Adds subscriptions from files the viewer picked, taking every file into the app first (#2902): a JSON that
+    /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
+    /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
+    /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
+    /// A script picked on its own still imports as a spider, as before. Files that add nothing leave no copy behind.
+    func importSubscriptionFiles(_ files: [URL]) async {
+        guard !files.isEmpty else { return }
+        var copied: [URL] = []
+        for file in files {
+            let scoped = file.startAccessingSecurityScopedResource()
+            let result = Result { try ImportedFiles.add(file) }
+            if scoped { file.stopAccessingSecurityScopedResource() }
+            guard case .success(let url) = result else {
+                if case .failure(let error) = result {
+                    Diagnostics.shared.failure("subscription", "import file ext=\(file.pathExtension)", error)
+                    importError = L10n.text("Import failed: %@", error.localizedDescription)
+                }
+                for url in copied { removeImportedFile(url.absoluteString) }
+                return
             }
-            return
+            copied.append(url)
         }
-        let address = url.absoluteString, known = subscriptions.contains { $0.address == address }
+        let scripts = ["js", "py"]
+        let imported = copied.first { !scripts.contains($0.pathExtension.lowercased()) } ?? copied[0]
+        let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
         await importSubscription(address: address)
-        // A file that added no subscription of its own leaves no copy behind.
-        if !known, !subscriptions.contains(where: { $0.address == address }) { removeImportedFile(address) }
+        if !known, !subscriptions.contains(where: { $0.address == address }) {
+            for url in copied { removeImportedFile(url.absoluteString) }
+        }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
     func refreshSubscriptions() async {

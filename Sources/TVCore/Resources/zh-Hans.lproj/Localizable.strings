@@ -2889,3 +2889,9 @@
 "Removes it from My Shows." = "从追剧日历移除。";
 "Adds it to Favorites." = "加入收藏。";
 "Removes it from Favorites." = "取消收藏。";
+"Searches %@." = "在 %@ 中搜索。";
+"Current Source" = "当前书源";
+"Search Other Sources" = "在其他来源中搜索";
+"Switch Source" = "换源";
+"No match for %@ in %@" = "在 %2$@ 中没有找到 %1$@";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 订阅、M3U / TXT 直播列表，或单个 Python（.py）或 JavaScript（.js）爬虫。选择 JSON 时，请同时选上它用到的脚本，让它们放在一起。";
