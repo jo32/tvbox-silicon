@@ -2907,3 +2907,5 @@
 "Not Available" = "無法使用";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本沒有 Trakt 金鑰，無法登入 Trakt。";
 "Update on Launch" = "啟動時更新";
+"Hide Promo Posts" = "隱藏推廣貼文";
+"Show Promo Posts" = "顯示推廣貼文";
