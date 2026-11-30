@@ -1427,6 +1427,10 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var query = ""
+    #if os(tvOS)
+    /// The list itself, for the initial focus (#3170).
+    @FocusState private var contentFocused: Bool
+    #endif
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
     private var initialLoading: Bool { browser.videos.isEmpty && browser.error == nil && (browser.busy || !browser.loaded) }
@@ -1547,6 +1551,13 @@ struct SiteView: View {
                         }
                     }.pageContainer()
                 }
+                #if os(tvOS)
+                // Opening a source put the focus in the search field and opened the keyboard (#3170). The list
+                // itself takes the initial focus instead; the search field is still one swipe up. tvOS has no
+                // isPresented form of searchable, so focus is the only lever.
+                .focusable()
+                .focused($contentFocused)
+                #endif
                 .catalogSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
@@ -1554,6 +1565,9 @@ struct SiteView: View {
                 .onSearchSubmit { startRequest { await search() } }
             }
         }
+        #if os(tvOS)
+        .defaultFocus($contentFocused, true, priority: .userInitiated)
+        #endif
         .onDisappear { requestTask?.cancel(); browser.cancel() }
         .toolbar {
             // Handed the store: UIKit can size a bar item before SwiftUI gives it the page's environment, and these
