@@ -1427,6 +1427,9 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var query = ""
+    /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
+    @State private var scrolled = false
+    private static let pageTop = "site.top"
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
     private var initialLoading: Bool { browser.videos.isEmpty && browser.error == nil && (browser.busy || !browser.loaded) }
@@ -1457,8 +1460,10 @@ struct SiteView: View {
             } else if showsBilibiliTVSpace {
                 bilibiliTVSpace
             } else {
+                ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
+                        Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
                         // the Search tab, a focusable button below the keyboard runs the search.
@@ -1547,11 +1552,29 @@ struct SiteView: View {
                         }
                     }.pageContainer()
                 }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 120 } action: { _, value in scrolled = value }
+                #if !os(tvOS)
+                // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
+                // in the corner would steal the remote's focus while scrolling.
+                .overlay(alignment: .bottomTrailing) {
+                    if scrolled {
+                        Button { withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
+                            Image(systemName: "arrow.up").font(.headline.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .padding(16)
+                        .accessibilityLabel(L10n.text("Back to Top"))
+                        .transition(.opacity)
+                    }
+                }
+                #endif
                 .catalogSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
                 .onSearchSubmit { startRequest { await search() } }
+                }
             }
         }
         .onDisappear { requestTask?.cancel(); browser.cancel() }
