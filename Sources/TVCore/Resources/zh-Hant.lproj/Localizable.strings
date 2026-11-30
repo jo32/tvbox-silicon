@@ -2889,3 +2889,4 @@
 "Removes it from My Shows." = "從追劇日曆移除。";
 "Adds it to Favorites." = "加入收藏。";
 "Removes it from Favorites." = "取消收藏。";
+"This backup includes a danmaku server address that may hold a private access token in its path. Keep the file private and do not share it publicly." = "此備份包含一個彈幕來源位址，其路徑中可能帶有私人存取權杖。請妥善保管該檔案，不要公開分享。";
