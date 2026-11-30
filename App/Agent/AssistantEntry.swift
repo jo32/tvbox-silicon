@@ -138,8 +138,6 @@ private struct AssistantHost: ViewModifier {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var width: CGFloat = 0
-    /// The panel's own drag back to the right: decided on the first move, so a scroll isn't taken for it.
-    @State private var closing: Bool?
     #endif
 
     func body(content: Content) -> some View {
@@ -169,7 +167,7 @@ private struct AssistantHost: ViewModifier {
                         .allowsHitTesting(shown > 0.01)
                         .accessibilityHidden(!assistant.isOpen)
                         .opacity(shown > 0 ? 1 : 0)
-                        .simultaneousGesture(closeDrag(panelWidth))
+                        // Only ✕ and Escape close it; a swipe to the right does not.
                         .accessibilityAction(.escape) { assistant.setOpen(false) }
                 }
             }
@@ -204,24 +202,6 @@ private struct AssistantHost: ViewModifier {
     private var canPull: Bool {
         !assistant.isOpen && assistant.entryPages.contains(store.section) && store.playing == nil
             && store.catalogSearchSheets.isEmpty && !store.music.presentsPlayer
-    }
-
-    private func closeDrag(_ panelWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
-            .onChanged { value in
-                guard assistant.isOpen else { return }
-                if closing == nil {
-                    closing = value.translation.width > 0 && abs(value.translation.width) > abs(value.translation.height) * 1.4
-                }
-                guard closing == true else { return }
-                assistant.pull = min(1, max(0, 1 - value.translation.width / max(panelWidth, 1)))
-            }
-            .onEnded { value in
-                defer { closing = nil }
-                guard closing == true else { return }
-                let pulled = value.translation.width / max(panelWidth, 1)
-                assistant.setOpen(!(value.velocity.width > 500 || (pulled > 0.4 && value.velocity.width > -300)))
-            }
     }
     #endif
 }

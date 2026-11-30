@@ -254,9 +254,16 @@ struct RootView: View {
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
-            .onChange(of: store.section, initial: true) { _, section in
+            .onChange(of: store.section, initial: true) { previous, section in
                 if phoneTabs && section != .incognito && inMore.contains(section) {
-                    moreSection = section; moreStack.path = NavigationPath([section])
+                    moreSection = section
+                    if previous == .more {
+                        // From a page of More's own (Search Sources on a Discover detail, say), the section
+                        // joins the stack it came from, so Back returns to that page, not the More list.
+                        moreStack.path.append(section)
+                    } else {
+                        moreStack.path = NavigationPath([section])
+                    }
                     store.section = .more
                 }
             }

@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "このメディアは再生できません。別のチャンネルやソースをお試しください。";
 "Playback was interrupted." = "再生が中断されました。";
 "The connection dropped. Reconnecting" = "接続が切れました。再接続しています";
+"Asking the platform for a fresh live address" = "プラットフォームに新しいライブ配信のアドレスを要求しています";
 "Close" = "閉じる";
 "Connecting…" = "接続中…";
 "Enter a valid HTTP or HTTPS URL." = "有効な HTTP または HTTPS URL を入力してください。";
@@ -2909,3 +2910,5 @@
 "Update on Launch" = "起動時に更新";
 "Hide Promo Posts" = "宣伝投稿を隠す";
 "Show Promo Posts" = "宣伝投稿を表示";
+"Search the chosen source only" = "選択したソースのみを検索";
+"Search every source" = "すべてのソースを検索";
