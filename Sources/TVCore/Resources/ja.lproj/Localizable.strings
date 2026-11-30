@@ -2907,3 +2907,5 @@
 "Not Available" = "利用不可";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "このビルドには Trakt キーがないため、Trakt にサインインできません。";
 "Update on Launch" = "起動時に更新";
+"Hide Promo Posts" = "宣伝投稿を隠す";
+"Show Promo Posts" = "宣伝投稿を表示";
