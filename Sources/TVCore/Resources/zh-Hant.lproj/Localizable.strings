@@ -2889,3 +2889,8 @@
 "Removes it from My Shows." = "從追劇日曆移除。";
 "Adds it to Favorites." = "加入收藏。";
 "Removes it from Favorites." = "取消收藏。";
+"Searches %@." = "在 %@ 中搜尋。";
+"Current Source" = "目前書源";
+"Search Other Sources" = "在其他來源中搜尋";
+"Switch Source" = "換源";
+"No match for %@ in %@" = "在 %2$@ 中找不到 %1$@";
