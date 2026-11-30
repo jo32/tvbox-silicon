@@ -428,7 +428,7 @@ import TVCore
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
         Diagnostics.shared.record(.info, "profile", "opened \(profile.isMain ? "main" : "other") profile")
-        Task { await restoreSubscription() }
+        Task { await restoreSubscription(); await autoUpdateSubscriptions() }
     }
 
     /// Picks up a new name for the open profile.
@@ -735,6 +735,13 @@ import TVCore
         await NovelStore.shared.refreshLists()
         let failed = subscriptions.filter { $0.enabled && subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
         if failed > 0 { notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed) }
+    }
+    /// The key of Settings › Subscriptions › Update on Launch (a global setting, shared by profiles).
+    static let autoUpdateKey = "subscriptions.autoUpdate"
+    /// When the setting is on, refreshes every enabled subscription when the app opens (or a profile opens).
+    func autoUpdateSubscriptions() async {
+        guard UserDefaults.standard.bool(forKey: Self.autoUpdateKey) else { return }
+        await refreshSubscriptions()
     }
     /// Reloads one subscription on its own, leaving the others' copies untouched (#2198). Only an enabled
     /// one has a copy to replace; a switched-off one is fetched when it is switched on.

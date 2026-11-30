@@ -11,8 +11,13 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     public let modified: Date?
     /// The poster or still a media server keeps for the item.
     public let artwork: URL?
-    public init(id: String, name: String, isFolder: Bool, size: Int64 = 0, modified: Date? = nil, artwork: URL? = nil) {
-        self.id = id; self.name = name; self.isFolder = isFolder; self.size = size; self.modified = modified; self.artwork = artwork
+    /// The human-readable title for use in history and Continue Watching. Emby and Jellyfin set this
+    /// to the series name for episodes, the movie title for films, and the item name for other videos,
+    /// so Continue Watching shows "Breaking Bad" rather than the library or season folder name.
+    /// Nil for drives that don't supply title metadata (the folder name is used as a fallback).
+    public let title: String?
+    public init(id: String, name: String, isFolder: Bool, size: Int64 = 0, modified: Date? = nil, artwork: URL? = nil, title: String? = nil) {
+        self.id = id; self.name = name; self.isFolder = isFolder; self.size = size; self.modified = modified; self.artwork = artwork; self.title = title
     }
 
     public enum Kind: Sendable { case folder, video, audio, image, subtitle, other }
@@ -176,9 +181,13 @@ public enum CloudFiles {
     /// with an episode, so Continue Watching picks the folder up at the file last played.
     public static func channel(_ file: CloudFile, in drive: CloudFilesDrive, folder: String, folderName: String,
                                resumePosition: Double? = nil, subtitles: [ExternalSubtitle] = []) -> Channel {
-        let context = PlaybackHistoryContext(origin: URL(string: "\(scheme)://\(drive.key)")!, sourceKey: sourceKey, sourceName: drive.name,
-                                             videoID: folder, videoName: folderName, episodeID: file.id, episodeName: file.name,
-                                             episodeFlag: drive.key)
+        // Use the server-supplied title when available (Emby/Jellyfin: series name for episodes, movie
+        // title for films), so Continue Watching shows "Breaking Bad" instead of the library or season
+        // folder name. Fall back to folderName for drives that don't supply title metadata.
+        var context = PlaybackHistoryContext(origin: URL(string: "\(scheme)://\(drive.key)")!, sourceKey: sourceKey, sourceName: drive.name,
+                                             videoID: folder, videoName: file.title ?? folderName, poster: file.artwork,
+                                             episodeID: file.id, episodeName: file.name, episodeFlag: drive.key)
+        context.posterHeaders = [:]
         var channel = channel(context, resumePosition: resumePosition)
         channel.subtitles = subtitles
         return channel
