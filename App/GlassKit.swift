@@ -1334,9 +1334,11 @@ struct PosterCard: View {
                             .glassSurface(.regular.tint(.black.opacity(0.45)), in: Capsule()).padding(8)
                     }
                 }
-            // One line, cut with an ellipsis: a title that wrapped made its card taller than the rest of the row.
+            // One line, so a title that wrapped would not make its card taller than the rest of the row — but cut in
+            // the middle, not at the tail: the season number usually sits at the end of the title, and a tail cut
+            // hid exactly that (#3244). This changes a deliberate one-line choice, but only where the cut falls.
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(1).truncationMode(.tail).cardCaption()
+                .lineLimit(1).truncationMode(.middle).cardCaption()
         }
     }
 }
