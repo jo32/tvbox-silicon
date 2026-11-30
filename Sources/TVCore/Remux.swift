@@ -706,7 +706,9 @@ actor RemuxServer {
         let file = parts[2], name = (file as NSString).deletingPathExtension
         switch (file as NSString).pathExtension {
         case "m3u8":
-            let text = name == "master" ? session.master : Int(name).flatMap { session.playlists[$0] }
+            let text = name == "master" ? session.master
+                : name == RemuxPlan.iFramesBase ? session.iFrames
+                : Int(name).flatMap { session.playlists[$0] }
             guard let text else { return send(connection, status: 404) }
             send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")
         case "mp4":

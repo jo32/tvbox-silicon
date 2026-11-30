@@ -69,7 +69,8 @@ import Security
         return id
     }
 
-    /// The client id OpenAI issued on the first sign-in (`oaiapp_…`); kept after sign-out.
+    /// The client id OpenAI issued on the first sign-in (`oaiapp_…`); kept after sign-out, and dropped when a sign-in
+    /// with it never comes back (another account or workspace, see `signIn`).
     public var clientID: String? { defaults.string(forKey: Self.clientIDKey).flatMap { $0.isEmpty ? nil : $0 } }
 
     public var email: String? { credentials?.email }
@@ -91,6 +92,8 @@ import Security
             if mine == attempt { isSigningIn = false; listener = nil }
         }
         let started = Date()
+        // The saved registration this attempt reuses, and whether OpenAI answered for it (a code, or the viewer's no).
+        var reused: String?, answered = false
         do {
             let discovery = try await loadDiscovery()
             let verifier = Self.randomToken()
@@ -101,6 +104,7 @@ import Security
             self.listener = listener
             let redirect = "http://127.0.0.1:\(listener.port)/auth/callback"
             let saved = clientID
+            reused = saved
             let url = Self.authorizationURL(endpoint: discovery.authorization, clientID: saved, hostID: hostID, redirectURI: redirect,
                                             challenge: Self.challenge(verifier), state: state, nonce: nonce,
                                             resource: endpoints.resource, idTokenHint: credentials?.idToken)
@@ -109,10 +113,11 @@ import Security
             let answer = try await withTaskCancellationHandler { try await listener.callback() } onCancel: { listener.cancel() }
             if let error = answer["error"] {
                 Diagnostics.shared.record(.info, "assistant", "signin callback error=\(error.prefix(64))")
-                if error == "access_denied" { throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled."), code: error) }
+                if error == "access_denied" { answered = true; throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled."), code: error) }
                 throw AgentFailure(.unauthorized, L10n.text("Sign-in didn't finish. Try again."), code: error)
             }
             guard let code = answer["code"], !code.isEmpty else { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "no_code") }
+            answered = true
             let issued = answer["client_id"].flatMap { $0.isEmpty ? nil : $0 }
             let client: String
             if let saved {
@@ -144,6 +149,15 @@ import Security
             let failure = AgentFailures.failure(error)
             Diagnostics.shared.record(failure.kind == .cancelled ? .info : .warning, "assistant",
                                       "signin failed kind=\(failure.kind.rawValue) status=\(failure.status.map(String.init) ?? "-") code=\(failure.code ?? "-")")
+            // A registration belongs to the ChatGPT account and workspace that made it (OpenAI: reuse it only for that
+            // account). Choosing another one stops on OpenAI's own page ("only available to members of its workspace",
+            // 3p_login_workspace_scope_denied) and never calls back, so every retry with the saved id failed the same way.
+            // A reused registration that got no answer is dropped: the next attempt registers for whichever account is
+            // chosen. The viewer's plain no (access_denied) and failures after the code keep it.
+            if let reused, !answered, defaults.string(forKey: Self.clientIDKey) == reused {
+                defaults.removeObject(forKey: Self.clientIDKey)
+                Diagnostics.shared.record(.info, "assistant", "signin dropped registration")
+            }
             if failure.kind == .cancelled, failure.code == nil { throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled.")) }
             throw failure
         }

@@ -1808,9 +1808,14 @@ extension DoubanCatalog.Item {
 private struct DoubanCaption: View {
     let item: DoubanCatalog.Item
     var size = DiscoverLayout.secondary
-    var factsColor = Color.primary.opacity(0.56)
+    // These captions sit on the dark Discover backdrop (and its See All pages), so the year and the score must stay
+    // white whatever the surrounding color scheme: `Color.primary` resolves to black when a light scheme leaks in,
+    // leaving both unreadable on the dark cover (#3235).
+    var factsColor = Color.white.opacity(0.56)
+    var badgeColor = Color.white.opacity(0.8)
     var body: some View {
-        CardFactsLine(facts: [item.year.map(String.init) ?? ""], values: item.ratingValues, size: size, factsColor: factsColor)
+        CardFactsLine(facts: [item.year.map(String.init) ?? ""], values: item.ratingValues, size: size,
+                      factsColor: factsColor, badgeColor: badgeColor)
     }
 }
 

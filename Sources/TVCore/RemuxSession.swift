@@ -37,8 +37,29 @@ final class RemuxSession: @unchecked Sendable {
     private let device: RemuxPlan.Device?
     private(set) var plan: RemuxPlan!
     private(set) var master = ""
+    /// The segments as a trick-play playlist, when `qaIFramePlaylist` asks for one and the plan can give it
+    /// (`RemuxPlan.iFramePlaylist`). Served beside the master, which names it (Docs/fast-forward-plan.md).
+    private(set) var iFrames: String?
     /// The master playlist's picture attributes (`RemuxPlan.variantSummary`), for a failure report.
     var variant: String? { condition.withLock { RemuxPlan.variantSummary(master) } }
+
+    /// `-qaIFramePlaylist 1`: offer AVPlayer an I-frame playlist, so 3× and 4× stop being capped at 2× on a
+    /// repackaged file. Off by default: a stream AVPlayer takes the playlist for but can't scan would play as the
+    /// slideshow the 2× ceiling stopped (#2550, #2679), so it is measured on a real file first.
+    static var trickPlay: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "qaIFramePlaylist")
+        #else
+        false
+        #endif
+    }
+
+    /// The master playlist, and the trick-play one beside it.
+    private func makePlaylists() {
+        master = plan.masterPlaylist(codecs: codecs, supplemental: initializations[0].flatMap(plan.supplementalCodec),
+                                     fastForward: Self.trickPlay)
+        iFrames = Self.trickPlay ? plan.iFramePlaylist() : nil
+    }
     private(set) var playlists: [Int: String] = [:]
     private(set) var initializations: [Int: Data] = [:]
     private(set) var format = ""
@@ -183,7 +204,7 @@ final class RemuxSession: @unchecked Sendable {
             if let source = file.source { addedSources.insert(source) }
             playlists[track] = plan.mediaPlaylist(track: track)
         }
-        master = plan.masterPlaylist(codecs: codecs, supplemental: initializations[0].flatMap(plan.supplementalCodec))
+        makePlaylists()
         Diagnostics.shared.record(.info, "remux", "subtitle files=\(files.count) cues=\(files.map(\.cues.count))")
     }
 
@@ -206,7 +227,7 @@ final class RemuxSession: @unchecked Sendable {
                 translations[track] = Translation(source: source.track, language: source.language, translator: translator)
                 playlists[track] = plan.mediaPlaylist(track: track)
             }
-            master = plan.masterPlaylist(codecs: codecs, supplemental: initializations[0].flatMap(plan.supplementalCodec))
+            makePlaylists()
         }
         Diagnostics.shared.record(.info, "subtitles", "translations offered to=\(target.minimalIdentifier) from=\(sources.map { "\($0.track):\($0.language.minimalIdentifier)" })")
     }
@@ -425,7 +446,7 @@ final class RemuxSession: @unchecked Sendable {
             initializations[index] = data
             codecs[index] = plan.codec(track: index, initialization: data)
         }
-        master = plan.masterPlaylist(codecs: codecs, supplemental: initializations[0].flatMap(plan.supplementalCodec))
+        makePlaylists()
         for index in plan.tracks.indices where plan.tracks[index].kind != .other { playlists[index] = plan.mediaPlaylist(track: index) }
         let summary = plan.tracks.map { "\($0.stream.codec)\($0.mode == .copy ? "" : ">\($0.mode)")\($0.toneMap ? "(sdr)" : "")" }.joined(separator: ",")
         Diagnostics.shared.record(.info, "remux", "open format=\(format) tracks=\(summary) segments=\(plan.segments) keyframes=\(keyframes.count) size=\(source.length) transfer=\(plan.tracks[0].stream.colorTransfer) hdr=\(device.hdr) ms=\(Int(Date().timeIntervalSince(began) * 1000))")

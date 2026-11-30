@@ -874,3 +874,20 @@ private struct FakeCatalog: MusicCatalogSource {
     await health.record(key, error: nil)
     #expect(await provider.ordered(for: .qq).map(\.info.name) == ["first", "second", "third"])
 }
+
+// MARK: - Cover sizes
+
+@Test func coversAskTheCDNForTheSideTheyAreDrawnAt() throws {
+    // QQ serves up to 800 (1000 answered 404 in testing, 2026-11-30).
+    let qq = try #require(URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M0000024bjiL2aocxT.jpg"))
+    #expect(MusicCovers.upscaled(qq, side: 1020)?.path == "/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")
+    // NetEase answers its size query up to the source image.
+    let netease = try #require(URL(string: "https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg?param=300y300"))
+    #expect(MusicCovers.upscaled(netease, side: 450)?.query == "param=450y450")
+    // Already big enough, from another host, or no cover at all: unchanged.
+    let big = try #require(URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg"))
+    #expect(MusicCovers.upscaled(big, side: 450) == big)
+    let other = try #require(URL(string: "https://example.com/cover.jpg"))
+    #expect(MusicCovers.upscaled(other, side: 800) == other)
+    #expect(MusicCovers.upscaled(nil, side: 800) == nil)
+}

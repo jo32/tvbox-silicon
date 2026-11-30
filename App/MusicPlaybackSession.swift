@@ -520,6 +520,8 @@ typealias MusicTrack = TVCore.MusicTrack
         tearDownItem()
         selection = nil; attempts = []; failureDetail = nil; sourceStream = nil
         position = resumeAt ?? 0; duration = track.duration; seekingTo = nil
+        // A newly loaded song must save its own place from the first tick, not the previous one's.
+        lastSavedPosition = -10
         lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false
         lyricsOffset = savedLyricsOffset(for: track.id)
         cache = MusicStreamCache(); recovery = MusicRecovery()
