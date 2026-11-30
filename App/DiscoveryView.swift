@@ -1685,7 +1685,14 @@ private struct SearchTabEdgeSwipe: UIViewRepresentable {
     var canBegin: () -> Bool
     var goBack: @MainActor () -> Void
 
-    func makeUIView(context: Context) -> Anchor { let v = Anchor(); v.coordinator = context.coordinator; return v }
+    func makeUIView(context: Context) -> Anchor {
+        // Only a place to find the window from: the swipe lives on the window, and taps behind the results
+        // must reach them, not this view.
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
     func updateUIView(_ view: Anchor, context: Context) { context.coordinator.parent = self }
     static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.detach() }
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
