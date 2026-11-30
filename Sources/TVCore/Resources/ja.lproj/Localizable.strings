@@ -2892,3 +2892,5 @@
 "Searches %@." = "%@ で検索します。";
 "Current Source" = "現在のソース";
 "Search Other Sources" = "ほかのソースで検索";
+"Switch Source" = "ソースを切り替え";
+"No match for %@ in %@" = "%2$@ に %1$@ は見つかりませんでした";
