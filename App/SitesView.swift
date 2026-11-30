@@ -3170,6 +3170,25 @@ struct VideoDetailView: View {
                      aspect: $artAspect) { playControl }
             .frame(height: bannerHeight)
     }
+    /// The source's own tags (`vod_tag` / `vod_class` / `type_name`, folded into
+    /// `Video.category`): tappable capsules that search the same tag across
+    /// sources (#3222). The `folder` driver marker is not a tag. Same-type search
+    /// provided by the source itself is what #1354 asked for; this only asks the
+    /// source to return `vod_tag`.
+    private var tagCapsules: some View {
+        let tags = (video.category ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "folder" }
+        return Group {
+            if !tags.isEmpty {
+                ChipRow {
+                    ForEach(tags, id: \.self) { tag in
+                        Chip(title: tag) { store.searchVideos(tag) }
+                    }
+                }
+            }
+        }
+    }
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
             // TMDB's banner at any width, so a matched title's page looks the same everywhere.
@@ -3177,6 +3196,7 @@ struct VideoDetailView: View {
                 tmdbHero
                 playbackBanner
                 tmdbStatus
+                tagCapsules
                 if let detail, !synopsisText(detail).isEmpty {
                     synopsis(detail).font(.body).padding(.horizontal, 18).padding(.vertical, 14)
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -3191,6 +3211,7 @@ struct VideoDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(video.name).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                             if !video.remarks.isEmpty { Text(video.remarks).font(.subheadline).foregroundStyle(.secondary) }
+                            tagCapsules
                             if !ratingFacts.isEmpty || !ratingValues.isEmpty {
                                 FactsLine(values: ratingValues, size: 15) {
                                     Text(ratingFacts).font(.subheadline).foregroundStyle(.secondary)
