@@ -69,8 +69,8 @@ public enum TelegramSource {
         let endpoint = TelegramEndpoint.endpoint(of: site)
         if let address = params["play"] { return try await play(address, endpoint: endpoint, http: http) }
         if let ids = params["ids"], let id = Int(ids) {
-            return ["list": .array([.object(try details(try await post(channel: channel, id: id, endpoint: endpoint, http: http),
-                                                      channel: channel, endpoint: endpoint))])]
+            let post = try await post(channel: channel, id: id, endpoint: endpoint, http: http)
+            return ["list": .array([.object(try details(post, channel: channel, endpoint: endpoint, shares: await quarkShares(in: post)))])]
         }
         let page = max(1, Int(params["pg"] ?? "") ?? 1)
         let posts = try await fetchPage(channel: channel, page: page, endpoint: endpoint, http: http)
@@ -103,6 +103,10 @@ public enum TelegramSource {
     private static func play(_ address: String, endpoint: TelegramEndpoint, http: HTTPClient) async throws -> [String: JSONValue] {
         let header: JSONValue = .object(["Referer": .string("https://t.me/"), "User-Agent": .string(HTTPClient.userAgent)])
         if CatalogClient.isDirectMedia(address) { return ["parse": .number(0), "url": .string(address), "header": header] }
+        // A Quark share is someone else's files: save the video into the signed-in drive and play that copy.
+        if let url = try? WebAddress.resolve(address), let share = QuarkShareLink(url: url) {
+            return try await playQuarkShare(share, header: header)
+        }
         // A Baidu share link is a cloud file behind a login and an extraction code. Save its first
         // video into the signed-in drive and play that copy — web detection can never find a video
         // in a share page, so this is what makes the line actually play (#2811).
@@ -132,14 +136,42 @@ public enum TelegramSource {
             throw TVError.unsupported(L10n.text("Sign in to Baidu Netdisk under Cloud Drive Accounts to play this line."))
         }
         let saved = try await BaiduFiles.shared.saveFirstVideo(from: share)
+        return try cloudFile(drive: "baidu", id: saved.path, name: saved.name, header: header)
+    }
+
+    /// Save the Quark share's video into Cloud Files and point the line at the saved copy, as with Baidu's.
+    private static func playQuarkShare(_ share: QuarkShareLink, header: JSONValue) async throws -> [String: JSONValue] {
+        let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        guard !accounts.quarkCookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw TVError.unsupported(L10n.text("Sign in to %@ under Cloud Drive Accounts to play this line.", L10n.text("Quark")))
+        }
+        let saved = try await QuarkFiles.quark.saveSharedVideo(share)
+        return try cloudFile(drive: "quark", id: saved.id, name: saved.name, header: header)
+    }
+
+    /// The play answer for a file of a Cloud Files drive.
+    private static func cloudFile(drive: String, id: String, name: String, header: JSONValue) throws -> [String: JSONValue] {
         var address = URLComponents()
         address.scheme = CloudFiles.scheme
         address.host = "file"
-        address.queryItems = [URLQueryItem(name: "drive", value: "baidu"),
-                              URLQueryItem(name: "id", value: saved.path),
-                              URLQueryItem(name: "name", value: saved.name)]
+        address.queryItems = [URLQueryItem(name: "drive", value: drive), URLQueryItem(name: "id", value: id), URLQueryItem(name: "name", value: name)]
         guard let url = address.url else { throw TVError.invalidURL }
         return ["parse": .number(0), "url": .string(url.absoluteString), "header": header]
+    }
+
+    /// The videos of each Quark share a post links to, read from the share's public page, so each video is an
+    /// episode of its own: a series is posted as one share of the whole season. A share that can't be read stays one
+    /// line, which plays its first video.
+    static func quarkShares(in post: Post) async -> [String: [QuarkFiles.SharedVideo]] {
+        let links = post.links.compactMap { link in URL(string: link.url).flatMap(QuarkShareLink.init).map { (link.url, $0) } }.prefix(4)
+        return await withTaskGroup(of: (String, [QuarkFiles.SharedVideo])?.self) { group in
+            for (address, share) in links {
+                group.addTask { (try? await QuarkFiles.quark.sharedVideos(share)).map { (address, $0.videos) } }
+            }
+            var shares: [String: [QuarkFiles.SharedVideo]] = [:]
+            for await found in group { if let found, !found.1.isEmpty { shares[found.0] = found.1 } }
+            return shares
+        }
     }
 
     /// Cloud-drive share links (`/s/…`) point to files behind a login, not to web videos. They have
@@ -148,7 +180,7 @@ public enum TelegramSource {
     /// under Cloud Files, where a saved copy of the file can be played.
     private static func isNetdiskShareLink(_ address: String) -> Bool {
         guard let url = URL(string: address), let host = url.host()?.lowercased() else { return false }
-        let hosts = ["pan.baidu.com", "yun.baidu.com", "www.aliyundrive.com", "aliyundrive.com",
+        let hosts = ["pan.baidu.com", "yun.baidu.com", "www.aliyundrive.com", "aliyundrive.com", "www.alipan.com", "alipan.com",
                      "pan.quark.cn", "drive.uc.cn", "www.123pan.com", "115.com"]
         guard hosts.contains(host) || host.hasSuffix(".pan.baidu.com") else { return false }
         return url.path.hasPrefix("/s/")
@@ -210,23 +242,36 @@ public enum TelegramSource {
     }
 
     /// A post's details: its own video first, then its comment-thread episode ranges and
-    /// external lines, in the order the post writes them.
-    static func details(_ post: Post, channel: String, endpoint: TelegramEndpoint = .direct) throws -> [String: JSONValue] {
+    /// external lines, in the order the post writes them. A Quark share whose videos are in `shares` is a line group
+    /// of its own, one episode per video, and comes first when the post has no video of its own.
+    static func details(_ post: Post, channel: String, endpoint: TelegramEndpoint = .direct,
+                        shares: [String: [QuarkFiles.SharedVideo]] = [:]) throws -> [String: JSONValue] {
         var episodes: [(name: String, address: String)] = []
         var seen = Set<String>()
         func add(_ name: String, _ address: String) {
             guard seen.insert(address).inserted else { return }
             episodes.append((lineName(name.isEmpty ? L10n.text("Play") : name), address))
         }
+        var drives: [(name: String, episodes: [String])] = []
         if let video = post.video { add(L10n.text("Play"), video) }
-        for link in post.links { add(link.name, embedAddress(link.url, endpoint: endpoint)) }
-        guard !episodes.isEmpty else {
+        for link in post.links {
+            if let videos = shares[link.url], !videos.isEmpty, let share = URL(string: link.url).flatMap(QuarkShareLink.init),
+               seen.insert(link.url).inserted {
+                let name = drives.isEmpty ? L10n.text("Quark") : "\(L10n.text("Quark")) \(drives.count + 1)"
+                drives.append((name, videos.map { "\(lineName(($0.name as NSString).deletingPathExtension))$\(share.address(file: $0.fid))" }))
+                continue
+            }
+            add(link.name, embedAddress(link.url, endpoint: endpoint))
+        }
+        guard !episodes.isEmpty || !drives.isEmpty else {
             throw TVError.unsupported(L10n.text("This Telegram post has no playable video."))
         }
+        let telegram = episodes.isEmpty ? [] : [(name: "Telegram", episodes: episodes.map { "\($0.name)$\($0.address)" })]
+        let groups = post.video != nil ? telegram + drives : drives + telegram
         var fields = videoFields(post)
         fields["vod_content"] = .string(post.text)
-        fields["vod_play_from"] = .string("Telegram")
-        fields["vod_play_url"] = .string(episodes.map { "\($0.name)$\($0.address)" }.joined(separator: "#"))
+        fields["vod_play_from"] = .string(groups.map(\.name).joined(separator: "$$$"))
+        fields["vod_play_url"] = .string(groups.map { $0.episodes.joined(separator: "#") }.joined(separator: "$$$"))
         return fields
     }
 
