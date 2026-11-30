@@ -3069,8 +3069,8 @@ struct VideoDetailView: View {
                 let continues = first.id == continuation?.id
                 // Beside the poster on a phone there is no room for both labels: Download drops to its icon.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton }
                 }
             } else {
                 #if os(tvOS)
@@ -3142,6 +3142,26 @@ struct VideoDetailView: View {
         .controlButton().appControlSize(.large)
         .accessibilityLabel(title).help(title)
         .accessibilityIdentifier("detail.favorite")
+    }
+
+    /// Searches every source for this title and goes back; the Search tab shows the results (#2434).
+    private func searchOtherSources() {
+        store.searchVideos(currentVideo().name)
+        dismiss()
+    }
+
+    /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
+    /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
+    /// section to its search results, so the page goes back to show them.
+    private var searchOtherSourcesButton: some View {
+        let title = L10n.text("Search Other Sources")
+        return Button { searchOtherSources() } label: {
+            Text(Image(systemName: "magnifyingglass"))
+                .font(.headline).lineLimit(1).fixedSize()
+        }
+        .controlButton().appControlSize(.large)
+        .accessibilityLabel(title).help(title)
+        .accessibilityIdentifier("detail.searchOtherSources")
     }
     /// The source's cover in TMDB's banner shape, so the page keeps its layout when TMDB's backdrop fades in, and for
     /// titles TMDB doesn't have.
@@ -3770,6 +3790,8 @@ struct VideoDetailView: View {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
+            Button { searchOtherSources() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
+                .accessibilityLabel(L10n.text("Search Other Sources")).accessibilityIdentifier("detail.searchOtherSources")
         }
         .buttonStyle(.plain)
         .padding(.leading, -7)
@@ -4772,16 +4794,22 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
-                        tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
-                            choosingDownloads = true
+                        Group {
+                            tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
+                                choosingDownloads = true
+                            }
+                            let saved = store.favorites.contains(videoFavorite())
+                            tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
+                                    id: "detail.favorite", focus: .favorite) {
+                                store.favorites.toggle(videoFavorite())
+                            }
                         }
-                        let saved = store.favorites.contains(videoFavorite())
-                        tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
-                                id: "detail.favorite", focus: .favorite) {
-                            store.favorites.toggle(videoFavorite())
+                        .disabled(detail?.episodes.isEmpty ?? true)
+                        // On even when the source gave no episodes: that is when another source is wanted (#2434).
+                        tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
+                            searchOtherSources()
                         }
                     }
-                    .disabled(detail?.episodes.isEmpty ?? true)
                 }
                 .frame(width: TVDetailMetrics.actionsWidth)
                 .focusSection()
@@ -4983,7 +5011,7 @@ struct HeroTitleArt: View {
 #if os(tvOS)
 /// The cover behind Apple TV's loading page, as the Bilibili page's: a landscape cover across the screen, sharp; a
 /// poster, which would crop to a few enlarged pixels, as a soft blur of its colours. Darker toward the text.
-enum TVHeroItem: Hashable { case download, favorite, synopsis }
+enum TVHeroItem: Hashable { case download, favorite, search, synopsis }
 
 private enum TVDetailMetrics {
     static let gutter: CGFloat = 96
@@ -5115,13 +5143,17 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
-                    MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
-                    let saved = store.favorites.contains(videoFavorite())
-                    MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
-                        store.favorites.toggle(videoFavorite())
+                    Group {
+                        MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
+                        let saved = store.favorites.contains(videoFavorite())
+                        MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
+                            store.favorites.toggle(videoFavorite())
+                        }
                     }
+                    .disabled(detail?.episodes.isEmpty ?? true)
+                    // On even when the source gave no episodes: that is when another source is wanted (#2434).
+                    MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { searchOtherSources() }
                 }
-                .disabled(detail?.episodes.isEmpty ?? true)
             }
         } side: {
             if !text.isEmpty { MacHeroSynopsis(text: text) }

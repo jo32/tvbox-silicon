@@ -2889,3 +2889,6 @@
 "Removes it from My Shows." = "「フォロー中の番組」から削除します。";
 "Adds it to Favorites." = "お気に入りに追加します。";
 "Removes it from Favorites." = "お気に入りから削除します。";
+"Searches %@." = "%@ で検索します。";
+"Current Source" = "現在のソース";
+"Search Other Sources" = "ほかのソースで検索";
