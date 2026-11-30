@@ -324,8 +324,9 @@ struct HomeView: View {
     private func playlists(_ config: Subscription) -> some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Live TV")) { openSection(.live) }
-            // Every platform, then one row of playlists.
-            LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false)
+            // Every platform, then one row of playlists. Grouped (#3089): a playlist-only subscription's card
+            // shows the subscription's own name, as the Live tab does, instead of the playlist's generic one.
+            LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false, grouped: true)
         }
     }
 
