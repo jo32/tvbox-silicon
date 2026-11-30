@@ -98,6 +98,12 @@ struct SitesView: View {
                                                 PinSourceButton(site: site, origin: config.origin)
                                                 HideSourceButton(site: site, origin: config.origin)
                                                 if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
+                                                // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
+                                                // so a viewer long-pressing a source only ever saw left/right (#3148).
+                                                Button { arranging = true } label: {
+                                                    Label(L10n.text("Arrange Sources"), systemImage: "arrow.up.arrow.down")
+                                                }
+                                                .accessibilityIdentifier("source.arrange." + site.key)
                                                 if let entry = store.subscriptionEntry(of: site, in: group) {
                                                     Button { openSubscription(entry) } label: {
                                                         Label(L10n.text("Open Subscription"), systemImage: "list.bullet.rectangle")
