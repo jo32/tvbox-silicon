@@ -26,6 +26,12 @@ public enum Remux {
             .contains((name as NSString).pathExtension.lowercased())
     }
 
+    /// Whether a file starting with these bytes is an MP4 (ISO base media) file: one that begins with its `ftyp` box.
+    public static func isMP4(_ head: Data) -> Bool {
+        let bytes = [UInt8](head.prefix(8))
+        return bytes.count == 8 && bytes[4..<8].elementsEqual(Array("ftyp".utf8))
+    }
+
     /// Whether repackaging shows a picture AVPlayer can't decode in the file itself, from its sample entries:
     /// HEVC that an MP4 tags `hev1` (`dvhe`) plays inside HLS as it is, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
     /// are converted. AV1 isn't, as FFmpeg here has no decoder for it.
@@ -36,19 +42,21 @@ public enum Remux {
     /// Opens the file and returns the address of its HLS master playlist on a loopback server. `subtitles`, the
     /// files beside it, are fetched (with `headers`) while the file opens and join its own subtitles. The picture
     /// waits for them at most `subtitleGrace` after the file is open; any later the player shows them itself
-    /// (`subtitleSources`, #576).
-    public static func open(_ source: RemuxSource, subtitles: [ExternalSubtitle] = [], headers: [String: String] = [:]) async throws -> URL {
-        try await open(source, subtitles: subtitles, headers: headers, session: .shared)
+    /// (`subtitleSources`, #576). With `copyingPicture` it fails rather than convert the picture.
+    public static func open(_ source: RemuxSource, subtitles: [ExternalSubtitle] = [], headers: [String: String] = [:],
+                            copyingPicture: Bool = false) async throws -> URL {
+        try await open(source, subtitles: subtitles, headers: headers, session: .shared, copyingPicture: copyingPicture)
     }
 
     static func open(_ original: RemuxSource, subtitles: [ExternalSubtitle], headers: [String: String], session subtitleSession: URLSession,
-                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator, device: RemuxPlan.Device? = nil) async throws -> URL {
+                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator, device: RemuxPlan.Device? = nil,
+                     copyingPicture: Bool = false) async throws -> URL {
         // A Blu-ray or DVD image plays its main title.
         let source: RemuxSource
         do { source = try await DiscImage.title(original) ?? original }
         catch { await original.close(); throw error }
         let loading = Task { await SubtitleFile.load(subtitles, headers: headers, session: subtitleSession) }
-        let session = RemuxSession(source: source, device: device)
+        let session = RemuxSession(source: source, device: device, copyingPicture: copyingPicture)
         do { try await session.open() } catch { loading.cancel(); throw error }
         session.add(await waiting(for: loading, atMost: subtitleGrace))
         if let translator { await session.addTranslations(translator) }
@@ -221,18 +229,19 @@ public enum Remux {
     }
 
     /// The file behind a link when its first bytes are a container the repackager opens and AVPlayer doesn't
-    /// (`handles`); nil for anything else, and for a link that answers no byte ranges.
-    public static func sniffedSource(_ url: URL, headers: [String: String], renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
-        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, renewal: renewal)
+    /// (`handles`, or what `accepting` takes); nil for anything else, and for a link that answers no byte ranges.
+    public static func sniffedSource(_ url: URL, headers: [String: String], accepting: (Data) -> Bool = handles(_:),
+                                     renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
     }
 
     static func sniffedSource(_ url: URL, headers: [String: String], chunks: URLSession, configuration: URLSessionConfiguration,
-                              renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
         let counter = CloudCounter()
         guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
         while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
-        guard handles(head) else { probe.close(); return nil }
+        guard accepting(head) else { probe.close(); return nil }
         if probe.last > 15 {
             Diagnostics.shared.record(.info, "remux", "link sends the rest of the file host=\(url.host() ?? "-") length=\(probe.length)")
             return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: probe, renewal: renewal)
