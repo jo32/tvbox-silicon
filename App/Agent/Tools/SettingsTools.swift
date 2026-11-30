@@ -109,6 +109,13 @@ import TVCore
             try await AgentNavigator.push(Route { AnyView(PlaybackSettingsView()) }, in: .settings, store: store)
             return .obj(["opened": .str(id), "title": .str(title), "page": .str(setting?.page() ?? "")])
         }
+        // A row of the Appearance & Tab Bar page: that page, where the row is. The Color Theme link's row
+        // lives there now too, so the link's anchor counts.
+        if ["appIcon", "colorTheme", "appearance", "launchPage", "editTabBar", "tabBarLabels", "collapseTabBar"]
+            .contains(setting?.anchor ?? link?.anchor) {
+            try await AgentNavigator.push(Route { AnyView(AppearanceSettingsView()) }, in: .settings, store: store)
+            return .obj(["opened": .str(id), "title": .str(title)])
+        }
         #endif
         let changes = store.section != .settings
         try AgentNavigator.open(.settings, in: store)
