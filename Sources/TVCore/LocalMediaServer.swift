@@ -12,25 +12,6 @@ public actor LocalMediaServer {
     private var base: URL?
     private var starting: Task<URL, Error>?
     private var root: URL?
-    private var byteSources: [String: any RemuxSource] = [:]
-
-    /// A native byte source, served by the existing Range transport without re-encoding.
-    func address(of source: any RemuxSource) async throws -> URL {
-        let id = UUID().uuidString
-        // Byte sources need no files: an empty folder of its own keeps this listener from serving any.
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("yingxia-bytes-" + token, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        self.root = folder
-        let base = try await start(root: folder)
-        byteSources[id] = source
-        return base.appendingPathComponent("_bytes/\(id)/video.mp4")
-    }
-    private func byteSource(_ id: String) -> (any RemuxSource)? { byteSources[id] }
-    func release(_ address: URL) async {
-        let parts = address.pathComponents
-        guard serves(address), parts.count == 5, let source = byteSources.removeValue(forKey: parts[3]) else { return }
-        await source.close()
-    }
 
     /// The loopback address of `file`, which lies under `root`.
     public func address(of file: URL, root: URL) async throws -> URL {
@@ -81,10 +62,9 @@ public actor LocalMediaServer {
         let server = try NWListener(using: parameters)
         listener = server
         let token = token
-        let owner = self
         server.newConnectionHandler = { connection in
             connection.start(queue: .global(qos: .userInitiated))
-            Self.receive(connection, buffer: Data(), root: root, token: token, owner: owner)
+            Self.receive(connection, buffer: Data(), root: root, token: token)
         }
         let ready = OneShot<URL>()
         return try await withCheckedThrowingContinuation { continuation in
@@ -103,17 +83,17 @@ public actor LocalMediaServer {
         }
     }
 
-    private nonisolated static func receive(_ connection: NWConnection, buffer: Data, root: URL, token: String, owner: LocalMediaServer) {
+    private nonisolated static func receive(_ connection: NWConnection, buffer: Data, root: URL, token: String) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, complete, error in
             var bytes = buffer
             if let data { bytes.append(data) }
-            if bytes.range(of: Data("\r\n\r\n".utf8)) != nil { serve(connection, request: bytes, root: root, token: token, owner: owner) }
+            if bytes.range(of: Data("\r\n\r\n".utf8)) != nil { serve(connection, request: bytes, root: root, token: token) }
             else if error != nil || complete || bytes.count > 16384 { connection.cancel() }
-            else { receive(connection, buffer: bytes, root: root, token: token, owner: owner) }
+            else { receive(connection, buffer: bytes, root: root, token: token) }
         }
     }
 
-    private nonisolated static func serve(_ connection: NWConnection, request: Data, root: URL, token: String, owner: LocalMediaServer) {
+    private nonisolated static func serve(_ connection: NWConnection, request: Data, root: URL, token: String) {
         let lines = String(decoding: request, as: UTF8.self).components(separatedBy: "\r\n")
         let fields = (lines.first ?? "").split(separator: " ")
         guard fields.count >= 2, fields[0] == "GET" || fields[0] == "HEAD" else { send(connection, status: 405); return }
@@ -121,27 +101,6 @@ public actor LocalMediaServer {
         var parts = path.split(separator: "/").map(String.init)
         guard parts.first == token, parts.count > 1, !parts.contains("..") else { send(connection, status: 404); return }
         parts.removeFirst()
-        if parts.count == 3, parts[0] == "_bytes" {
-            let range = lines.first { $0.lowercased().hasPrefix("range: bytes=") }
-            let sourceID = parts[1]
-            let headRequest = fields[0] == "HEAD"
-            let task = Task {
-                guard let source = await owner.byteSource(sourceID) else { send(connection, status: 404); return }
-                Diagnostics.shared.record(.info, "telegram", "HTTP request range=\(range ?? "full") head=\(headRequest)")
-                await streamSource(connection, source, header: range, head: headRequest)
-            }
-            // Detect the player's abandoned HTTP read while it is waiting on Telegram,
-            // not only on the next socket write. A seek can then retarget promptly.
-            // iDuanJu LocalHLSProxy.serveTD: an abandoned AVPlayer request must
-            // release its oldest waiter, or a new tail/seek read cannot retarget TDLib.
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, done, error in
-                if done || error != nil { task.cancel() }
-            }
-            connection.stateUpdateHandler = { state in
-                switch state { case .cancelled, .failed: task.cancel(); default: break }
-            }
-            return
-        }
         let file = parts.reduce(root) { $0.appending(path: $1) }.standardizedFileURL
         guard file.path.hasPrefix(root.path + "/") else { send(connection, status: 404); return }
         let header = lines.first { $0.lowercased().hasPrefix("range: bytes=") }
@@ -170,32 +129,6 @@ public actor LocalMediaServer {
     }
 
     /// The bytes a `Range` header asks for out of `size`, and the status that answers it; nil when it asks for none.
-    private nonisolated static func streamSource(_ connection: NWConnection, _ source: any RemuxSource, header: String?, head: Bool) async {
-        defer { connection.cancel() }
-        guard let (range, status) = span(header, size: source.length) else {
-            send(connection, status: 416, extra: "Content-Range: bytes */\(source.length)\r\n"); return
-        }
-        let extra = status == 206 ? "Content-Range: bytes \(range.lowerBound)-\(range.upperBound)/\(source.length)\r\n" : ""
-        let top = "HTTP/1.1 \(status) \(status == 206 ? "Partial Content" : "OK")\r\nContent-Type: video/mp4\r\nContent-Length: \(range.count)\r\nAccept-Ranges: bytes\r\n\(extra)Connection: close\r\n\r\n"
-        guard await write(connection, Data(top.utf8)), !head else { return }
-        var position = range.lowerBound
-        do {
-            while position <= range.upperBound {
-                try Task.checkCancellation()
-                // Match the TDLib stream's 1 MiB chunk boundaries, including after a seek.
-                let chunk: Int64 = 1 << 20
-                let count = Int(min(chunk - position % chunk, range.upperBound - position + 1))
-                let bytes = try await source.read(at: position, count: count)
-                guard !bytes.isEmpty, await write(connection, bytes) else { return }
-                position += Int64(bytes.count)
-            }
-        } catch {
-            if Task.isCancelled {
-                Diagnostics.shared.record(.info, "telegram", "HTTP abandoned offset=\(position)")
-            } else { Diagnostics.shared.failure("telegram", "original stream offset=\(position)", error) }
-        }
-    }
-
     nonisolated static func span(_ header: String?, size: Int64) -> (range: ClosedRange<Int64>, status: Int)? {
         guard let header, size > 0 else { return (0...max(0, size - 1), 200) }
         let spec = header.dropFirst("range: bytes=".count).split(separator: "-", omittingEmptySubsequences: false)

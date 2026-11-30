@@ -124,9 +124,5 @@
 	<string>$(APPLE_SIGN_IN)</string>
 	<key>YingxiaTraktClientID</key>
 	<string>$(TRAKT_CLIENT_ID)</string>
-	<key>YingxiaTelegramAPIHash</key>
-	<string>$(TELEGRAM_API_HASH)</string>
-	<key>YingxiaTelegramAPIID</key>
-	<string>$(TELEGRAM_API_ID)</string>
 </dict>
 </plist>
