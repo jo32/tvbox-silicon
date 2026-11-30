@@ -272,6 +272,10 @@ import TVCore
                          anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(flag("keep_controls_visible", PlayerControlsVisibility.key, "Keep Controls Visible", page: controls,
                          standard: false, anchor: "playback"))
+        list.append(numbers("controls_hide_delay", PlayerControlsHideDelay.key, "Controls Hide After", page: controls,
+                            standard: 0, choices: { [0] + PlayerControlsHideDelay.choices },
+                            label: { $0 == 0 ? L10n.text("Default") : L10n.text("%g s", $0) },
+                            anchor: "playback", keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
         list.append(numbers("touch_and_hold_speed", SpeedBoost.key, "Touch and Hold Speed", page: gestures, standard: SpeedBoost.standard,

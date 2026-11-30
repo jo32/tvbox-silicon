@@ -13,6 +13,9 @@ import TVCore
     private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.distinct(NovelLibrary.load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
     /// What the last search found, kept while the app runs so Back to the search shows it again.
     var lastSearch: (keyword: String, hits: [NovelSearchHit]) = ("", [])
+    /// What a change-source search found for each book title, kept while the app runs so reopening the picker after
+    /// picking an unusable source reuses it instead of searching again (#2971).
+    var sourceAlternatives: [String: [NovelBook]] = [:]
     /// The group search is limited to (nil: every source that is on). Big lists hold thousands of sources.
     var searchGroup: String? {
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
