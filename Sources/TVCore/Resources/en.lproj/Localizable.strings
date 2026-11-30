@@ -2917,8 +2917,6 @@
 "Leave Out Unticked" = "Leave Out Unticked";
 "Only Ticked" = "Only Ticked";
 "Ticked sources are searched. Hidden sources are never searched." = "Ticked sources are searched. Hidden sources are never searched.";
-"New sources from your subscriptions are searched too." = "New sources from your subscriptions are searched too.";
-"New sources from your subscriptions aren't searched until you tick them." = "New sources from your subscriptions aren't searched until you tick them.";
 "Not Searched" = "Not Searched";
 "Search is limited to the sources you chose." = "Search is limited to the sources you chose.";
 "Change" = "Change";
@@ -2927,3 +2925,7 @@
 "Limited" = "Limited";
 "Sources to Search" = "Sources to Search";
 "Search Every Source" = "Search Every Source";
+"New sources are searched automatically." = "New sources are searched automatically.";
+"New sources wait until you tick them." = "New sources wait until you tick them.";
+"Searching %@ of %@ sources" = "Searching %@ of %@ sources";
+"No Matching Sources" = "No Matching Sources";
