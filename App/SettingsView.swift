@@ -2344,6 +2344,11 @@ struct AppearanceSettingsView: View {
                     .settingsAnchor(.collapseTabBar)
                 }
             }
+        }
+    }
+}
+#endif
+
 // Settings › Accounts: who is signed in, on one page — Bilibili, Douyin, the sources that take a
 // sign-in, the cloud drives, and Trakt. The rows are the Accounts section's own, moved here so the
 // main form stays short; a search result opens this page and scrolls to its row (#3098's pattern).
