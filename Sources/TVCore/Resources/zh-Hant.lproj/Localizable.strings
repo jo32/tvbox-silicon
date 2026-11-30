@@ -2911,5 +2911,31 @@
 "Update on Launch" = "啟動時更新";
 "Hide Promo Posts" = "隱藏推廣貼文";
 "Show Promo Posts" = "顯示推廣貼文";
+
+// Native Telegram account and playback.
+"Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in." = "Telegram 登入工作階段保存在此裝置。登入後，在訂閱中加入公開頻道位址。";
+"Phone number with country code" = "電話號碼（含國碼）";
+"Sign in with QR code" = "掃碼登入";
+"Telegram login code" = "Telegram 登入驗證碼";
+"Two-step verification password" = "兩步驟驗證密碼";
+"In Telegram, open Settings → Devices → Link Desktop Device and scan this code." = "在 Telegram 中開啟設定 → 裝置 → 連結桌面裝置，然後掃描此 QR 碼。";
+"Use phone number" = "使用電話號碼";
+"Telegram sign-in is unavailable in this build." = "此版本暫不提供 Telegram 登入。";
+"Opening the Telegram video" = "正在開啟 Telegram 影片";
+"This Telegram video could not be opened." = "無法開啟此 Telegram 影片。";
+"Sign in to Telegram under Settings → Accounts → Telegram." = "請在設定 → 帳號 → Telegram 中登入。";
+"This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "此 Telegram 頻道沒有網頁預覽。請在設定 → 帳號 → Telegram 中登入，以讀取影片。";
+
+"No more videos" = "沒有更多影片了";
 "Search the chosen source only" = "只搜尋選中的來源";
 "Search every source" = "搜尋全部來源";
+"This account requires email verification. Email sign-in is not supported yet." = "此帳戶需要電郵驗證，暫不支援電郵登入。";
+"Use an existing Telegram account." = "請使用已有的 Telegram 帳戶。";
+"Telegram requires a Premium login purchase for this account." = "Telegram 要求此帳戶購買 Premium 才能登入。";
+"Enter the address of a public Telegram channel or supergroup." = "請輸入公開 Telegram 頻道或超級群組的地址。";
+"This Telegram message has no available video." = "這則 Telegram 訊息沒有可用的影片。";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram 尚未下載完所需的部分，請重試播放。";
+"The Telegram video has been closed." = "該 Telegram 影片已關閉。";
+"Telegram did not report the size of this video." = "Telegram 未提供此影片的大小。";
+"Telegram took too long to send part of this video." = "Telegram 傳送此影片的部分內容逾時。";
+"Telegram Video" = "Telegram 影片";
