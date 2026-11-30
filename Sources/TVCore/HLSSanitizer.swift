@@ -44,7 +44,7 @@ public enum HLSSanitizer {
             fixed("header")
         }
 
-        let master = lines.contains { $0.hasPrefix("#EXT-X-STREAM-INF") }
+        let master = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-STREAM-INF") }
         var longest = 0.0, target: (index: Int, value: Int)?, segments = 0
         var renditions: [String: Set<String>] = [:]
         for index in lines.indices {

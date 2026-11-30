@@ -1439,12 +1439,12 @@ struct FormSettingsView: View {
             Spacer()
             if store.importing { ProgressView().appControlSize(.small); ElapsedTime() }
             Button(L10n.text("Add from File…")) { choosesFile = true }.disabled(store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
+                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it."))
             Button(store.importing ? L10n.text("Importing…") : L10n.text("Add Subscription")) { add() }
                 .prominentButton().disabled(!canAdd)
         }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types) { result in
-            if case .success(let file) = result { Task { await store.importSubscriptionFile(file) } }
+        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { Task { await store.importSubscriptionFiles(files) } }
         }
     }
     #endif
@@ -2326,10 +2326,10 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types) { result in
-            guard case .success(let file) = result else { return }
+        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+            guard case .success(let files) = result else { return }
             Task {
-                await store.importSubscriptionFile(file)
+                await store.importSubscriptionFiles(files)
                 if store.importError == nil { dismiss() }
             }
         }
