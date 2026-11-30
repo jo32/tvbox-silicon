@@ -2,7 +2,7 @@ import SwiftUI
 import TVCore
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
+    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", telegram = "Telegram", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
@@ -26,6 +26,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .music: "music.note"
         case .manga: "book.fill"
         case .novels: "text.book.closed.fill"
+        case .telegram: "paperplane.fill"
         case .sites: "square.grid.2x2.fill"
         case .files: "folder.fill"
         case .favorites: "heart.fill"
@@ -83,7 +84,7 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .telegram, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -435,6 +436,7 @@ struct SectionPage: View {
         case .music: MusicView()
         case .manga: MangaView()
         case .novels: NovelView()
+        case .telegram: TelegramView()
         case .sites: SitesView()
         case .files: CloudFilesView()
         case .favorites: FavoritesView()

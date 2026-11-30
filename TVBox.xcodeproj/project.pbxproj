@@ -24,6 +24,9 @@
 		090916F463B64788E8F69468 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D706229ED242AE96AE52F8 /* Updates.swift */; };
 		092273A045D5CE34648001FB /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1819C3301453239179637903 /* AppLock.swift */; };
 		097AD9094FA7E5DAD5E5391A /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF91FA9A33437C335253F10 /* MangaView.swift */; };
+		ECD507CC0607CDA8C1322F2D /* TelegramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ADA665016421AB833023FB /* TelegramView.swift */; };
+		A88F1A246807DB950EF84D39 /* TelegramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ADA665016421AB833023FB /* TelegramView.swift */; };
+		40F978C411937AA99DD10957 /* TelegramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ADA665016421AB833023FB /* TelegramView.swift */; };
 		0AF3C56A9798DD0C68EC63D8 /* QALaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B842401113B0BDFA7B532B4 /* QALaunch.swift */; };
 		0BAEA44063C146779B061BB1 /* ApplePython.c in Sources */ = {isa = PBXBuildFile; fileRef = E740CFD276F4B76892EB0AF1 /* ApplePython.c */; };
 		0C0C1635A470DA8991B733D8 /* NovelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */; };
@@ -618,6 +621,7 @@
 		6876ACF1E9D9F80BBC4F22C4 /* PlaybackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackView.swift; sourceTree = "<group>"; };
 		688641B892E4732AFEB875A3 /* CatPawSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatPawSignInView.swift; sourceTree = "<group>"; };
 		6FF91FA9A33437C335253F10 /* MangaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaView.swift; sourceTree = "<group>"; };
+		B6ADA665016421AB833023FB /* TelegramView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramView.swift; sourceTree = "<group>"; };
 		72830F1F2EF52362002EBA43 /* LiveGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuide.swift; sourceTree = "<group>"; };
 		7383E296A9A1A224EE71FA94 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		73945256FDDE0952A22BF98C /* releases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = releases.json; sourceTree = "<group>"; };
@@ -877,6 +881,7 @@
 				A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */,
 				C05256E7BDC34745BDE22193 /* MangaStore.swift */,
 				6FF91FA9A33437C335253F10 /* MangaView.swift */,
+				B6ADA665016421AB833023FB /* TelegramView.swift */,
 				6858B2841CFD277A56DB119C /* MemberCard.swift */,
 				08D7BF6713A8519BEED17EE3 /* MobilePlayer.swift */,
 				25859CA4F71FAAD347B667B7 /* MobilePlayerKeyboard.swift */,
@@ -1573,6 +1578,7 @@
 				A125C19021DB4DC7DFADCBDA /* MangaSourcesView.swift in Sources */,
 				D7ABE3CCA68742E00CE3AB6D /* MangaStore.swift in Sources */,
 				2C6D239842DA86D6B4908569 /* MangaView.swift in Sources */,
+				ECD507CC0607CDA8C1322F2D /* TelegramView.swift in Sources */,
 				01E0A74FCCB0D27678D4CAE5 /* MediaTools.swift in Sources */,
 				5E0A739AAF2AA786DBC9E023 /* MemberCard.swift in Sources */,
 				74CAE612DB09FB67343FE8B4 /* MobilePlayer.swift in Sources */,
@@ -1728,6 +1734,7 @@
 				FF931676C5626AB647CDCF03 /* MangaSourcesView.swift in Sources */,
 				C205444953E700EF5D4FBFA4 /* MangaStore.swift in Sources */,
 				097AD9094FA7E5DAD5E5391A /* MangaView.swift in Sources */,
+				A88F1A246807DB950EF84D39 /* TelegramView.swift in Sources */,
 				9534B47F3A03859E20FAA1C1 /* MediaTools.swift in Sources */,
 				3C61E485B73CBA13B9C441D3 /* MemberCard.swift in Sources */,
 				633726D6D289775DF1910809 /* MobilePlayer.swift in Sources */,
@@ -1885,6 +1892,7 @@
 				7BD36EB4555214FD392DAFEE /* MangaSourcesView.swift in Sources */,
 				C346F634AB0A855E298A759D /* MangaStore.swift in Sources */,
 				545262EEE6798D31D5522FF5 /* MangaView.swift in Sources */,
+				40F978C411937AA99DD10957 /* TelegramView.swift in Sources */,
 				CB7B213A62876D06B4A452A1 /* MediaTools.swift in Sources */,
 				275BDA8CFC2A2E03B4CEC397 /* MemberCard.swift in Sources */,
 				7F3C4D27F233572323FAA9A4 /* MobilePlayer.swift in Sources */,
