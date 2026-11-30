@@ -2904,3 +2904,5 @@
 "Back to Top" = "トップへ戻る";
 "Search By" = "検索対象";
 "Author" = "著者";
+"Not Available" = "利用不可";
+"This build has no Trakt key, so Trakt sign-in is unavailable." = "このビルドには Trakt キーがないため、Trakt にサインインできません。";
