@@ -613,6 +613,8 @@ struct FormSettingsView: View {
     @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
+    /// Settings › Subscriptions › Update on Launch (read by the store when the app opens).
+    @AppStorage(Store.autoUpdateKey) private var autoUpdateSubscriptions = false
     #if os(macOS)
     @State private var choosesFile = false
     #endif
@@ -755,6 +757,14 @@ struct FormSettingsView: View {
                             .tint(.red)
                     }
                     .settingsAnchor(.subscription(entry.address))
+                }
+                // Refreshes every enabled subscription when the app opens; off by default.
+                if !store.subscriptions.isEmpty {
+                    Toggle(isOn: $autoUpdateSubscriptions) {
+                        FormLabel(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Update on Launch"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                 }
                 // Right under the list it removes from, with the other subscription actions (#2563).
                 if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
