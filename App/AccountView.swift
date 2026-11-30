@@ -183,9 +183,9 @@ struct AccountView: View {
                 .padding(.vertical, 8)
                 #endif
                 #if !os(tvOS)
-                Button(L10n.text("Open Telegram")) { openURL(login.url) }.formRowButton()
+                Button { openURL(login.url) } label: { FormActionLabel(symbol: "paperplane.fill", title: L10n.text("Open Telegram")) }.formRowButton()
                 #endif
-                SettingsActionRow(title: L10n.text("Cancel")) { accounts.cancelTelegram() }
+                SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { accounts.cancelTelegram() }
             }
         }
     }
@@ -570,7 +570,7 @@ struct AccountView: View {
 
     @ViewBuilder private var endSection: some View {
         SettingsGroup {
-            SettingsActionRow(title: L10n.text("Sign Out")) {
+            SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out")) {
                 Task { await accounts.signOut() }
             }
             #if os(tvOS)
@@ -580,7 +580,7 @@ struct AccountView: View {
                 if confirmsDeletion { deleteAccount() } else { confirmsDeletion = true }
             }
             #else
-            SettingsActionRow(title: L10n.text("Delete Account"), destructive: true) { confirmsDeletion = true }
+            SettingsActionRow(symbol: "person.crop.circle.badge.xmark", title: L10n.text("Delete Account"), destructive: true) { confirmsDeletion = true }
             #endif
         }
     }

@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "このメディアは再生できません。別のチャンネルやソースをお試しください。";
 "Playback was interrupted." = "再生が中断されました。";
 "The connection dropped. Reconnecting" = "接続が切れました。再接続しています";
+"Asking the platform for a fresh live address" = "プラットフォームに新しいライブ配信のアドレスを要求しています";
 "Close" = "閉じる";
 "Connecting…" = "接続中…";
 "Enter a valid HTTP or HTTPS URL." = "有効な HTTP または HTTPS URL を入力してください。";
@@ -639,6 +640,7 @@
 "Hidden Sources" = "隠したソース";
 "Hidden" = "非表示";
 "Hide or Show Sources" = "ソースの表示と非表示";
+"Appearance & Tab Bar" = "外観とタブバー";
 "%lld hidden" = "%lld 件非表示";
 "Choose many sources at once, or a whole subscription." = "複数のソースや配信設定全体をまとめて選べます。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "チェックしたソースが表示されます。非表示のソースは「今すぐ観る」と検索に表示されません。";
@@ -2925,3 +2927,5 @@
 "This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "この Telegram チャンネルにはウェブプレビューがありません。設定 → アカウント → Telegram でログインして動画を読み込んでください。";
 
 "No more videos" = "これ以上動画はありません";
+"Search the chosen source only" = "選択したソースのみを検索";
+"Search every source" = "すべてのソースを検索";

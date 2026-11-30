@@ -883,6 +883,20 @@ struct MobilePlayerView: View {
                     playingOn = receiver
                 }
             }
+            // A live room the stream dropped out of keeps playing silence or a frozen frame until a failure is
+            // reported; one button asks its platform for a fresh address right now, the way the automatic retry
+            // does (`refreshLive`). Only a live room: a video's refresh is its timeline's scrub or Retry.
+            if session.isLive {
+                Button {
+                    session.refreshLive()
+                } label: {
+                    Image(systemName: "arrow.clockwise").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .disabled(session.loading)
+                .accessibilityLabel(L10n.text("Refresh"))
+                .accessibilityIdentifier("player.liveRefresh")
+            }
             if pip.supported && allowsPictureInPicture {
                 Button { pip.toggle() } label: {
                     Image(systemName: pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
@@ -940,6 +954,21 @@ struct MobilePlayerView: View {
                 .chromeButton()
                 .accessibilityLabel(L10n.text(landscape ? "Rotate to Portrait" : "Rotate to Landscape"))
                 .accessibilityIdentifier("player.rotate")
+            }
+            // A live room's qualities are stream addresses fetched on the spot (#679), and a stalled one asks for
+            // them often — a menu dug out of the options each time wears thin (#3269). One button beside the rest,
+            // the way a TV player already has one (`PlayerView`). A video's qualities stay in the options menu,
+            // where they change once and stay.
+            if session.isLive, menuFreeze?.qualities ?? (session.qualities.count > 1) {
+                Menu {
+                    QualityPicker(session: session)
+                } label: {
+                    Image(systemName: "sparkles.tv").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Quality"))
+                .accessibilityIdentifier("player.qualityMenu")
+                .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
             }
         }
     }

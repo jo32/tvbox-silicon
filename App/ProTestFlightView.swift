@@ -37,7 +37,7 @@ struct ProTestFlightView: View {
                     }
                 }
             } else {
-                SettingsGroup { SettingsActionRow(title: L10n.text("Try Again")) { Task { await load() } } }
+                SettingsGroup { SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } } }
             }
         }
         .task { await load() }
@@ -107,7 +107,7 @@ struct ProTestFlightView: View {
             }
             .padding(.vertical, 2)
             if anotherAddress {
-                SettingsActionRow(title: L10n.text("Cancel")) { anotherAddress = false }
+                SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { anotherAddress = false }
             }
         }
     }
@@ -136,7 +136,7 @@ struct ProTestFlightView: View {
                     .disabled(code.count != 6 || accounts.busy)
             }
             .padding(.vertical, 2)
-            SettingsActionRow(title: L10n.text("Use Another Address")) {
+            SettingsActionRow(symbol: "envelope.badge", title: L10n.text("Use Another Address")) {
                 email = ""
                 anotherAddress = true
             }

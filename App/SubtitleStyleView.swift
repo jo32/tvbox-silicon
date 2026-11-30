@@ -310,8 +310,7 @@ private struct FormSubtitleStylePage: View {
                         .labelsHidden()
                     }
                     if delay != 0 {
-                        Button(L10n.text("Reset")) { delay = 0 }
-                            .formRowButton()
+                        SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Reset")) { delay = 0 }
                     }
                 } header: {
                     Text(L10n.text("Timing"))
@@ -319,8 +318,7 @@ private struct FormSubtitleStylePage: View {
                     Text(L10n.text("Positive values show subtitles later. Applies to the video playing now."))
                 }
                 Section {
-                    Button(L10n.text("Reset to Standard")) { style = SubtitleStyle() }
-                        .formRowButton()
+                    SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { style = SubtitleStyle() }
                         .disabled(style == SubtitleStyle())
                 } footer: {
                     Text(L10n.text("Applies to subtitles in every video, including one that is playing."))
