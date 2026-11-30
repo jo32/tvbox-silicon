@@ -47,6 +47,16 @@ import Testing
         #expect(read.summary.profiles == 2)
     }
 
+    @Test func danmakuServersRoundTripAndTokenNote() throws {
+        var document = sample()
+        document.danmakuServers = ["https://api.dandanplay.net", "https://host.example/SECRET123"]
+        let read = try BackupDocument.decode(document.encoded())
+        #expect(read.danmakuServers == document.danmakuServers)
+        #expect(!DanmakuService.carriesToken("https://api.dandanplay.net"))
+        #expect(DanmakuService.carriesToken("https://host.example/SECRET123"))
+        #expect(!DanmakuService.carriesToken("https://host.example/api/v2"))
+    }
+
     @Test func neverHoldsSecrets() throws {
         var document = sample()
         document.profiles[0].favorites = [.live(Channel(name: "Room", url: URL(string: "https://live.example/2.flv")!,
