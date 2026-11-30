@@ -2909,3 +2909,19 @@
 "Update on Launch" = "Update on Launch";
 "Hide Promo Posts" = "Hide Promo Posts";
 "Show Promo Posts" = "Show Promo Posts";
+
+// Native Telegram account and playback.
+"Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in." = "Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in.";
+"Phone number with country code" = "Phone number with country code";
+"Sign in with QR code" = "Sign in with QR code";
+"Telegram login code" = "Telegram login code";
+"Two-step verification password" = "Two-step verification password";
+"In Telegram, open Settings → Devices → Link Desktop Device and scan this code." = "In Telegram, open Settings → Devices → Link Desktop Device and scan this code.";
+"Use phone number" = "Use phone number";
+"Telegram sign-in is unavailable in this build." = "Telegram sign-in is unavailable in this build.";
+"Opening the Telegram video" = "Opening the Telegram video";
+"This Telegram video could not be opened." = "This Telegram video could not be opened.";
+"Sign in to Telegram under Settings → Accounts → Telegram." = "Sign in to Telegram under Settings → Accounts → Telegram.";
+"This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos.";
+
+"No more videos" = "No more videos";

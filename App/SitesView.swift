@@ -1582,7 +1582,7 @@ struct SiteView: View {
                             }
                         }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
-                        if !browser.videos.isEmpty && (browser.hasMore || browser.loadingMore || browser.moreError != nil) {
+                        if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
                             // A focus section, so moving down from a cover in any column reaches Load More or Try Again.
                             loadMoreFooter.tvFocusSection()
                         }
@@ -1707,7 +1707,7 @@ struct SiteView: View {
             }
             .frame(maxWidth: .infinity).padding(.vertical, 16)
         } else if browser.loadingMore {
-            ProgressView().appControlSize(.large)
+            ProgressView(L10n.text("Loading…")).appControlSize(.large)
                 .frame(maxWidth: .infinity).padding(.vertical, 24)
                 .accessibilityLabel(L10n.text("Loading…"))
         } else if browser.hasMore {
@@ -1715,6 +1715,11 @@ struct SiteView: View {
                 .controlButton()
                 .frame(maxWidth: .infinity).padding(.vertical, 16)
                 .accessibilityIdentifier("site.loadMore")
+        } else if site.isTelegram && !browser.busy {
+            Text(L10n.text("No more videos"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).padding(.vertical, 16)
         }
     }
     private func home() async { await browser.load(folder.map { .list(category: $0.id, query: "", page: 1) } ?? .home, client: client) }

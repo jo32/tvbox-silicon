@@ -11,6 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CACHE="${TVBOX_FFMPEG_CACHE:-$HOME/Library/Caches/tvbox-ffmpeg}"
 SIGNATURE="$(sed -n '/^# RECIPE$/,/^# END$/p' "$0" | shasum -a 256 | cut -c1-16)"
+if [ "${TVBOX_APPLE_PLATFORM:-all}" = ios-simulator ]; then SIGNATURE="$SIGNATURE-ios-simulator"; fi
 OUTPUT="$CACHE/$SIGNATURE/FFmpeg.xcframework"
 LINK="$PWD/build/FFmpeg/FFmpeg.xcframework"
 link() {
@@ -126,6 +127,21 @@ CROSS
     "$prefix"/lib/libswscale.a "$prefix"/lib/libavutil.a "$prefix"/lib/libdav1d.a
   echo "FFmpeg $name built"
 }
+
+# Reuse the production recipe for the isolated iOS Simulator QA build only.
+if [ "${TVBOX_APPLE_PLATFORM:-all}" = ios-simulator ]; then
+  build_slice ios-simulator iphonesimulator aarch64 arm64-apple-ios17.0-simulator
+  PARTIAL="$CACHE/$SIGNATURE.partial"
+  mkdir -p "$PARTIAL"
+  xcodebuild -create-xcframework -library "$WORK/install-ios-simulator/libFFmpeg.a" \
+    -headers "$WORK/install-ios-simulator/include" -output "$PARTIAL/FFmpeg.xcframework" > /dev/null
+  mkdir -p "$(dirname "$OUTPUT")"
+  mv "$PARTIAL/FFmpeg.xcframework" "$OUTPUT"
+  rmdir "$PARTIAL"
+  link
+  echo "FFmpeg: iOS Simulator slice ready"
+  exit 0
+fi
 
 build_slice macos-arm64 macosx aarch64 arm64-apple-macos14.0
 build_slice macos-x86_64 macosx x86_64 x86_64-apple-macos14.0

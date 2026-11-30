@@ -66,6 +66,18 @@ public enum TelegramSource {
     /// Answers a spider request (`play`, `ids`, `wd`, or the home page) in TVBox's JSON.
     static func request(_ site: Site, params: [String: String], http: HTTPClient) async throws -> [String: JSONValue] {
         guard let channel = channel(of: site) else { throw TVError.invalidURL }
+        let nativePlay = params["play"].flatMap(URL.init(string:)).map(TelegramMedia.isFile) ?? false
+        if params["play"] == nil || nativePlay, try await TelegramAccount.shared.availableForSource() {
+            do { return try await TelegramNativeCatalog.request(channel: channel, params: params) }
+            catch {
+                // Preserve old web-preview favorites that contain external/cloud-drive lines.
+                // Native entries use an explicit td: namespace and never fall back to web IDs.
+                guard let id = params["ids"], Int64(id) != nil else { throw error }
+            }
+        }
+        if nativePlay {
+            throw TVError.unsupported(L10n.text("Sign in to Telegram under Settings → Accounts → Telegram."))
+        }
         let endpoint = TelegramEndpoint.endpoint(of: site)
         if let address = params["play"] { return try await play(address, endpoint: endpoint, http: http) }
         if let ids = params["ids"], let id = Int(ids) {
@@ -77,6 +89,9 @@ public enum TelegramSource {
         // The empty check stays on the unfiltered page: a source that folds every promo post must not
         // read as a channel whose preview exposes nothing. Off unless asked for, per source (#3308).
         let shown = posts.isEmpty ? posts : TelegramPromoFilter.filtered(posts, channel: channel, site: site)
+        if page == 1, posts.isEmpty {
+            throw TVError.unsupported(L10n.text("This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos."))
+        }
         if let query = params["wd"]?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
             let found = shown.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.text.localizedCaseInsensitiveContains(query) }
             return ["list": .array(found.map { .object(videoFields($0)) }), "pagecount": .number(1)]

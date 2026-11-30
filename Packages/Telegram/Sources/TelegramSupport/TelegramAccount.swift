@@ -1,0 +1,333 @@
+import Foundation
+import Combine
+import Security
+@preconcurrency import TDLibKit
+
+public struct TelegramVideo: Identifiable, Sendable {
+    public let chatID: Int64
+    public let id: Int64
+    public let title: String
+    public let caption: String
+    public let name: String
+    public let fileID: Int
+    public let size: Int64
+    public let date: Foundation.Date
+    public let duration: Int
+    public let thumbnail: Data?
+    public let thumbnailFileID: Int?
+
+    public static func acceptsDocument(name: String, mime: String) -> Bool {
+        mime.hasPrefix("video/") || ["mp4", "mkv", "mov", "m4v", "avi", "webm", "ts", "wmv"].contains((name as NSString).pathExtension.lowercased())
+    }
+
+    static func from(_ message: Message) -> Self? {
+        let file: TDLibKit.File, caption: String, name: String, duration: Int, thumbnail: Data?
+        let thumbnailFileID: Int?
+        switch message.content {
+        case .messageVideo(let content):
+            file = content.video.video; caption = content.caption.text; name = content.video.fileName
+            duration = content.video.duration; thumbnail = content.video.minithumbnail?.data
+            thumbnailFileID = content.video.thumbnail?.file.id
+        case .messageDocument(let content):
+            let document = content.document
+            guard acceptsDocument(name: document.fileName, mime: document.mimeType) else { return nil }
+            file = document.document; caption = content.caption.text; name = document.fileName
+            duration = 0; thumbnail = document.minithumbnail?.data
+            thumbnailFileID = document.thumbnail?.file.id
+        default: return nil
+        }
+        let title = caption.split(separator: "\n").first.map(String.init) ?? name
+        return Self(chatID: message.chatId, id: message.id, title: title.isEmpty ? "Telegram video" : title,
+                    caption: caption, name: name, fileID: file.id, size: file.size,
+                    date: Foundation.Date(timeIntervalSince1970: TimeInterval(message.date)), duration: duration,
+                    thumbnail: thumbnail, thumbnailFileID: thumbnailFileID)
+    }
+}
+
+public struct TelegramPage: Sendable {
+    public let videos: [TelegramVideo]
+    public let nextMessageID: Int64
+}
+
+public enum TelegramLoginState: Equatable, Sendable {
+    case stopped, starting, phone, code, password(String), qr(String), ready, closing, unavailable, other(String)
+}
+
+public enum TelegramFailure: LocalizedError, Sendable {
+    case notSignedIn, invalidTarget, invalidFile, incompleteRange, closed
+    public var errorDescription: String? {
+        switch self {
+        case .notSignedIn: "Sign in to Telegram under Settings → Accounts → Telegram."
+        case .invalidTarget: "Enter the address of a public Telegram channel or supergroup."
+        case .invalidFile: "This Telegram message has no available video."
+        case .incompleteRange: "Telegram has not finished downloading the requested part. Retry playback."
+        case .closed: "The Telegram video has been closed."
+        }
+    }
+}
+
+/// Native account/session support delegates the protocol, authentication, networking,
+/// file cache and response routing to TDLibKit/TDLib. No custom MTProto implementation.
+@MainActor
+public final class TelegramAccount: ObservableObject {
+    public static let shared = TelegramAccount()
+    @Published public private(set) var state: TelegramLoginState = .stopped
+    @Published public private(set) var error: String?
+    public var signedIn: Bool { state == .ready }
+    private let manager = TDLibClientManager()
+    private var client: TDLibClient?
+    private var parameters: (Int, String)?
+    private var chats: [String: Int64] = [:]
+    private var playbackFiles: [Int: Int] = [:]
+    private var trimming: (UUID, Task<Void, Never>)?
+    private var root: URL!
+
+    private init() {}
+
+    public func cover(channel: String, messageID: Int64) async throws -> Data {
+        let message = try await video(channel: channel, messageID: messageID)
+        guard signedIn, let client, let id = message.thumbnailFileID else { throw TelegramFailure.invalidFile }
+        let limit = 2 * 1024 * 1024
+        let file = try await client.downloadFile(fileId: id, limit: Int64(limit), offset: 0, priority: 8, synchronous: true)
+        guard file.local.isDownloadingCompleted, file.size > 0, file.size <= Int64(limit) else { throw TelegramFailure.invalidFile }
+        return try await client.readFilePart(count: file.size, fileId: id, offset: 0).data
+    }
+
+    public func start(bundle: Bundle = .main) {
+        guard client == nil else { return }
+        guard let rawID = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIID") as? String,
+              let id = Int(rawID), id > 0,
+              let hash = bundle.object(forInfoDictionaryKey: "YingxiaTelegramAPIHash") as? String,
+              hash.range(of: "^[0-9a-fA-F]{32}$", options: .regularExpression) != nil else {
+            state = .unavailable; return
+        }
+        parameters = (id, hash)
+        root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(bundle.bundleIdentifier ?? "Yingxia").appendingPathComponent("Telegram", isDirectory: true)
+        state = .starting
+        client = manager.createClient { [weak self] data, _ in
+            // File/message updates stay inside TDLib. Only auth state belongs on the UI actor.
+            struct Header: Decodable {
+                let type: String
+                enum CodingKeys: String, CodingKey { case type = "@type" }
+            }
+            guard (try? JSONDecoder().decode(Header.self, from: data).type) == "updateAuthorizationState" else { return }
+            Task { @MainActor in self?.update(data) }
+        }
+        if let client { _ = try? client.execute(query: DTO(SetLogVerbosityLevel(newVerbosityLevel: 0))) }
+    }
+
+    private func update(_ data: Data) {
+        guard let update = try? client?.decoder.decode(Update.self, from: data),
+              case .updateAuthorizationState(let change) = update else { return }
+        switch change.authorizationState {
+        case .authorizationStateWaitTdlibParameters:
+            Task { await configure() }
+        case .authorizationStateWaitPhoneNumber: state = .phone
+        case .authorizationStateWaitCode: state = .code
+        case .authorizationStateWaitPassword(let info): state = .password(info.passwordHint)
+        case .authorizationStateWaitOtherDeviceConfirmation(let info): state = .qr(info.link)
+        case .authorizationStateReady: state = .ready; error = nil
+        case .authorizationStateLoggingOut, .authorizationStateClosing: state = .closing
+        case .authorizationStateClosed:
+            client = nil; chats.removeAll(); state = .stopped
+        case .authorizationStateWaitEmailAddress, .authorizationStateWaitEmailCode:
+            state = .other("This account requires email verification. Email sign-in is not supported yet.")
+        case .authorizationStateWaitRegistration: state = .other("Use an existing Telegram account.")
+        case .authorizationStateWaitPremiumPurchase: state = .other("Telegram requires a Premium login purchase for this account.")
+        }
+    }
+
+    private func configure() async {
+        guard let client, let (id, hash) = parameters else { return }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
+                                                     attributes: [.posixPermissions: 0o700])
+            try await client.setTdlibParameters(apiHash: hash, apiId: id, applicationVersion: "Yingxia",
+                databaseDirectory: root.appendingPathComponent("database").path,
+                databaseEncryptionKey: databaseKey(), deviceModel: "Apple", filesDirectory: root.appendingPathComponent("files").path,
+                systemLanguageCode: Locale.current.language.languageCode?.identifier ?? "en", systemVersion: "",
+                useChatInfoDatabase: true, useFileDatabase: true, useMessageDatabase: true,
+                useSecretChats: false, useTestDc: false)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    public func phone(_ value: String) async throws {
+        guard let client else { throw TelegramFailure.notSignedIn }
+        try await client.setAuthenticationPhoneNumber(phoneNumber: value, settings: nil)
+    }
+    public func code(_ value: String) async throws {
+        guard let client else { throw TelegramFailure.notSignedIn }
+        try await client.checkAuthenticationCode(code: value)
+    }
+    public func password(_ value: String) async throws {
+        guard let client else { throw TelegramFailure.notSignedIn }
+        try await client.checkAuthenticationPassword(password: value)
+    }
+    public func qr() async throws {
+        guard let client else { throw TelegramFailure.notSignedIn }
+        try await client.requestQrCodeAuthentication(otherUserIds: [])
+    }
+    public func signOut() async throws {
+        guard let client else { return }
+        try await client.logOut()
+    }
+    public func close() {
+        guard let client else { return }
+        // The manager continues receiving until authorizationStateClosed; no blocking main-thread loop.
+        try? client.close(completion: { _ in })
+    }
+
+    public func retainPlayback(fileID: Int) async {
+        if let job = trimming {
+            await job.1.value
+            if trimming?.0 == job.0 { trimming = nil }
+        }
+        playbackFiles[fileID, default: 0] += 1
+    }
+    public func releasePlayback(fileID: Int) async {
+        if let count = playbackFiles[fileID], count > 1 { playbackFiles[fileID] = count - 1 }
+        else { playbackFiles[fileID] = nil }
+        guard playbackFiles.isEmpty, signedIn, let client else { return }
+        // Reuse TDLib's eviction policy, like TelegramVideoTV; never trim an active stream.
+        let owner = UUID()
+        let task = Task { @MainActor in
+            _ = try? await client.optimizeStorage(chatIds: [], chatLimit: 0, count: -1,
+                excludeChatIds: [], fileTypes: [], immunityDelay: 60, returnDeletedFileStatistics: false,
+                size: 2 << 30, ttl: -1)
+        }
+        trimming = (owner, task)
+        await task.value
+        if trimming?.0 == owner { trimming = nil }
+    }
+
+    public func resolve(_ username: String) async throws -> Int64 {
+        guard signedIn, let client else { throw TelegramFailure.notSignedIn }
+        let key = username.lowercased()
+        if let id = chats[key] { return id }
+        let chat = try await client.searchPublicChat(username: username)
+        guard case .chatTypeSupergroup = chat.type else { throw TelegramFailure.invalidTarget }
+        _ = try? await client.openChat(chatId: chat.id)
+        chats[key] = chat.id
+        return chat.id
+    }
+
+    /// Give an existing local session time to restore before falling back to web preview.
+    public func availableForSource() async throws -> Bool {
+        start()
+        for _ in 0..<100 {
+            if state != .starting || error != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return signedIn
+    }
+
+    public func page(channel: String, before: Int64 = 0, query: String = "") async throws -> TelegramPage {
+        let chat = try await resolve(channel)
+        guard let client else { throw TelegramFailure.notSignedIn }
+        // TDLib's video filter excludes videos posted as documents. Read both and map
+        // their actual content, as VideoMapper does in TelegramVideoTV.
+        let result: [Message]
+        if query.isEmpty {
+            var history = try await client.getChatHistory(chatId: chat, fromMessageId: before, limit: 100,
+                                                         offset: 0, onlyLocal: false).messages ?? []
+            // Same cold-cache handling as iDuanJu: the first response can contain
+            // just one local message while remote history is being populated.
+            for _ in 0..<2 where history.count < 5 {
+                try await Task.sleep(for: .milliseconds(150))
+                let refreshed = try await client.getChatHistory(chatId: chat, fromMessageId: before,
+                    limit: 100, offset: 0, onlyLocal: false).messages ?? []
+                if refreshed.count > history.count { history = refreshed }
+            }
+            result = history
+        } else {
+            result = try await client.searchChatMessages(chatId: chat, filter: nil, fromMessageId: before,
+                limit: 100, offset: 0, query: query, senderId: nil, topicId: nil).messages
+        }
+        let fresh = result.filter { before == 0 || $0.id < before }
+        return TelegramPage(videos: fresh.compactMap(TelegramVideo.from), nextMessageID: fresh.last?.id ?? 0)
+    }
+
+    public func video(channel: String, messageID: Int64) async throws -> TelegramVideo {
+        let chat = try await resolve(channel)
+        guard let client else { throw TelegramFailure.notSignedIn }
+        let message = try await client.getMessage(chatId: chat, messageId: messageID)
+        guard let video = TelegramVideo.from(message) else { throw TelegramFailure.invalidFile }
+        return video
+    }
+
+    /// Web preview favorites contain public post IDs, which aren't TDLib message IDs.
+    /// Let TDLib resolve the public link; do not guess shifts or reinterpret a numeric ID.
+    public func videoLink(channel: String, postID: Int64) async throws -> TelegramVideo {
+        let chat = try await resolve(channel)
+        guard let client else { throw TelegramFailure.notSignedIn }
+        let link = try await client.getMessageLinkInfo(url: "https://t.me/\(channel)/\(postID)")
+        guard link.isPublic, link.chatId == chat, let message = link.message,
+              let video = TelegramVideo.from(message) else { throw TelegramFailure.invalidFile }
+        return video
+    }
+
+    // TDLibKitEngine's streaming adapter, ported from iDuanJu.
+    func streamFileState(_ id: Int32) async throws -> TDFileState {
+        guard signedIn, let client else { throw TelegramFailure.notSignedIn }
+        var file = try await client.getFile(fileId: Int(id))
+        // Simulator reinstalls can move the app container while TDLib retains an
+        // absolute cache path. Invalidate only that missing cached download.
+        if !file.local.path.isEmpty, file.local.downloadedSize > 0,
+           !FileManager.default.fileExists(atPath: file.local.path) {
+            _ = try await client.deleteFile(fileId: Int(id))
+            file = try await client.getFile(fileId: Int(id))
+        }
+        return TDFileState(size: Int(file.size), expectedSize: Int(file.expectedSize),
+                           completed: file.local.isDownloadingCompleted, path: file.local.path)
+    }
+    func streamRequest(_ id: Int32, offset: Int, limit: Int, priority: Int) async throws {
+        guard signedIn, let client else { throw TelegramFailure.notSignedIn }
+        _ = try await client.downloadFile(fileId: Int(id), limit: Int64(limit), offset: Int64(offset), priority: priority, synchronous: false)
+    }
+    func streamPrefix(_ id: Int32, offset: Int) async throws -> Int {
+        guard signedIn, let client else { throw TelegramFailure.notSignedIn }
+        return Int(try await client.getFileDownloadedPrefixSize(fileId: Int(id), offset: Int64(offset)).size)
+    }
+    func streamRead(_ id: Int32, offset: Int, count: Int) async throws -> Data {
+        guard signedIn, let client else { throw TelegramFailure.notSignedIn }
+        return try await client.readFilePart(count: Int64(count), fileId: Int(id), offset: Int64(offset)).data
+    }
+    func streamCancel(_ id: Int32) async {
+        _ = try? await client?.cancelDownloadFile(fileId: Int(id), onlyIfPending: false)
+    }
+
+    private func databaseKey() throws -> Data {
+        #if targetEnvironment(simulator)
+        // The isolated unsigned Simulator QA target has no Keychain entitlement.
+        // Keep its key inside its own private sandbox; device builds use Keychain below.
+        let path = root.appendingPathComponent("simulator-database.key")
+        if FileManager.default.fileExists(atPath: path.path) {
+            let saved = try Data(contentsOf: path)
+            guard saved.count == 32 else { throw TelegramFailure.invalidFile }
+            return saved
+        }
+        var key = Data(count: 32)
+        let status = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        try key.write(to: path, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
+        return key
+        #else
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "Yingxia.Telegram.Database", kSecAttrAccount as String: "key"]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &item)
+        if status == errSecSuccess, let data = item as? Data { return data }
+        guard status == errSecItemNotFound else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        var data = Data(count: 32)
+        let random = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
+        guard random == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(random)) }
+        let addition = query.merging([kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
+        let saved = SecItemAdd(addition as CFDictionary, nil)
+        guard saved == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(saved)) }
+        return data
+        #endif
+    }
+}

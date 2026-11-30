@@ -125,6 +125,20 @@ import VideoToolbox
         #expect(converted.bitRate == 1_500_000)
     }
 
+    @Test func simulatorConversionIsBoundedButCopiedVideoKeepsItsSize() {
+        let stream = Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 2160, bitDepth: 10, frameRate: 30)
+        var device = RemuxPlan.Device(hevc: false, hevcEncoder: false)
+        device.conversionWidth = 1280; device.conversionHeight = 720
+        let track = RemuxPlan.videoTrack(stream, device: device)
+        #expect(track.mode == .h264 && track.width == 1280 && track.height == 720)
+        device.hevc = true
+        let copied = RemuxPlan.videoTrack(stream, device: device)
+        #expect(copied.mode == .copy && copied.width == 0 && copied.height == 0)
+        device.hevc = false
+        var small = stream; small.width = 640; small.height = 360
+        #expect(RemuxPlan.videoTrack(small, device: device).width == 0)
+    }
+
     @Test func segmentsRunFromKeyframeToKeyframe() {
         let keys = stride(from: Int64(0), to: 20_000_000, by: 2_000_000).map { $0 }
         #expect(RemuxPlan.segmentBounds(keyframes: keys, start: 0, duration: 20_000_000, copied: true)

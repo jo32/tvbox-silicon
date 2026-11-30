@@ -2968,6 +2968,28 @@ extension PlaybackSession {
     }
 
     fileprivate func prepare(_ channel: Channel) async throws -> Prepared {
+        if TelegramMedia.isFile(channel.url) {
+            note(L10n.text("Opening the Telegram video"))
+            let source = try await TelegramMedia.source(channel.url)
+            do {
+                let header = try await source.read(at: 0, count: 64)
+                try Task.checkCancellation()
+                if header.count >= 12, header.subdata(in: 4..<8) == Data("ftyp".utf8) {
+                    let url = try await TelegramMedia.original(source)
+                    Diagnostics.shared.record(.info, "telegram", "native MP4 Range playback; no remux or transcode")
+                    return Prepared(url: url)
+                }
+                guard let url = try await Self.remux(source, channel: channel) else {
+                    await source.close()
+                    throw TVError.unsupported(L10n.text("This Telegram video could not be opened."))
+                }
+                return Prepared(url: url)
+            } catch {
+                Diagnostics.shared.failure("telegram", "prepare video", error)
+                await source.close()
+                throw error
+            }
+        }
         #if os(tvOS)
         // An HDR refusal while the TV stayed in SDR says nothing once Match Dynamic Range is switched (and back).
         if Remux.refusesHDR || Remux.refusesDolbyVision, Self.refusedMatching != HDRDisplay.matching {
@@ -3312,7 +3334,7 @@ extension PlaybackSession {
         Diagnostics.shared.record(.info, "player", "advance name=\(channel.name) ready=\(upcoming.item.status == .readyToPlay) route=\(Self.audioRoute())")
         // Let go of the finished episode's stream; the queued one's becomes the session's.
         if let url = playing?.url { CENCStreams.stop(url) }
-        if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
+        if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic); TelegramMedia.stop(automatic) }
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         rescueAttempt.ready = upcoming.item.status == .readyToPlay
         if let proxy { Task { await proxy.stop() } }

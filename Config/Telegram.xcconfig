@@ -1,0 +1,4 @@
+// Developer application credentials; end users log in with their own Telegram account.
+TELEGRAM_API_ID =
+TELEGRAM_API_HASH =
+#include? "Telegram.local.xcconfig"
