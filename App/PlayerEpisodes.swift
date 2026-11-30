@@ -216,10 +216,12 @@ struct PlayerEpisodesSheet: View {
         .animation(nil, value: showsStills)
     }
 
+    // A short tile holds a compact episode label such as 第307集. Landscape fits more columns than portrait, so
+    // adaptive() shrinks each one toward this minimum: 76pt left a three-digit Chinese label cut to 第 3… (#3153).
     #if os(macOS)
-    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 96, longTile: CGFloat = 220
     #else
-    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
     /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
