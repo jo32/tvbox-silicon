@@ -2900,3 +2900,15 @@
 "Switch Source" = "換源";
 "No match for %@ in %@" = "在 %2$@ 中找不到 %1$@";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或單一 Python（.py）或 JavaScript（.js）爬蟲。選擇 JSON 時，請同時選上它用到的腳本，讓它們放在一起。";
+"Controls Hide After" = "控制項自動隱藏";
+"%g s" = "%g 秒";
+"Back to Top" = "回到頂端";
+"Search By" = "搜尋方式";
+"Author" = "作者";
+"Not Available" = "無法使用";
+"This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本沒有 Trakt 金鑰，無法登入 Trakt。";
+"Update on Launch" = "啟動時更新";
+"Hide Promo Posts" = "隱藏推廣貼文";
+"Show Promo Posts" = "顯示推廣貼文";
+"Search the chosen source only" = "只搜尋選中的來源";
+"Search every source" = "搜尋全部來源";
