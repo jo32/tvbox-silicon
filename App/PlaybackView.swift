@@ -718,6 +718,32 @@ import CoreAudio
         return true
     }
 
+    /// The viewer asked for a fresh live address themselves (#3268): the same path a dropped room takes
+    /// (`retryLive`), but on demand and without waiting for a failure to report itself. False when nothing
+    /// live is playing to refresh, or one is already being fetched.
+    @discardableResult
+    func refreshLive() -> Bool {
+        guard !liveRetrying, let room = liveRoom else { return false }
+        liveRetrying = true; loading = true; retrying(via: "live")
+        detachItem(); observation = nil
+        let active = generation
+        Diagnostics.shared.record(.warning, "player", "live refresh room=\(room.url.absoluteString)")
+        note(L10n.text("Asking the platform for a fresh live address"))
+        Task {
+            do {
+                let resolved = try await LiveCatalog.resolve(room)
+                guard self.generation == active else { return }
+                self.liveRetrying = false
+                self.configure(resolved.channel, url: resolved.channel.url, generation: active)
+            } catch {
+                guard self.generation == active else { return }
+                self.liveRetrying = false
+                self.error = error.localizedDescription; self.loading = false
+            }
+        }
+        return true
+    }
+
     /// A server that answers the first request for a file with the whole file, ignoring the two bytes
     /// AVPlayer asked for (CoreMedia -12939), can answer properly the next time: 立播's v.vimsec.app does
     /// this for every episode nobody has opened lately. One more try, at once, does what Retry would.
@@ -3776,3 +3802,4 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     }
 }
 #endif
+
