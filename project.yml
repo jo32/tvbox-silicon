@@ -52,6 +52,9 @@ packages:
 targetTemplates:
   SharedApp:
     type: application
+    configFiles:
+      Debug: Config/Telegram.xcconfig
+      Release: Config/Telegram.xcconfig
     sources:
       - path: App
       # Release notes the website publishes; the bundled copy shows What's New offline.
@@ -77,6 +80,8 @@ targetTemplates:
         YingxiaAccountsServer: $(ACCOUNTS_SERVER)
         # Trakt sign-in (Sources/TVCore/Trakt.swift): the TRAKT_CLIENT_ID build setting.
         YingxiaTraktClientID: $(TRAKT_CLIENT_ID)
+        YingxiaTelegramAPIID: $(TELEGRAM_API_ID)
+        YingxiaTelegramAPIHash: $(TELEGRAM_API_HASH)
 targets:
   TVBox-macOS:
     templates: [SharedApp]

@@ -901,6 +901,7 @@ struct FormSettingsView: View {
             }
 
             Section(L10n.text("Accounts")) {
+                TelegramSettingsRow()
                 if store.extrasUnlocked {
                     FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
                         .settingsAnchor(.bilibili)
@@ -3071,6 +3072,7 @@ struct TVSettingsView: View {
             if !MangaStore.shared.repositories.isEmpty { comicSection }
             if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty { novelSection }
             TVSettingsSection(title: L10n.text("Accounts")) {
+                TelegramSettingsRow()
                 if store.extrasUnlocked {
                     TVSettingsLink(title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
                     TVSettingsLink(title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }

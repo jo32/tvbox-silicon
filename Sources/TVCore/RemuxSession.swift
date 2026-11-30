@@ -684,6 +684,12 @@ final class RemuxSession: @unchecked Sendable {
         device.toneMapWidth = 1920
         device.toneMapHeight = 1080
         #endif
+        #if targetEnvironment(simulator)
+        device.conversionWidth = 1280
+        device.conversionHeight = 720
+        device.toneMapWidth = 1280
+        device.toneMapHeight = 720
+        #endif
         return device
     }
 

@@ -59,6 +59,8 @@ struct RemuxPlan: Sendable, Equatable {
         var dolbyVision = true
         /// The largest picture tone mapping makes, which costs the CPU by the pixel; 0 for no limit.
         var toneMapWidth = 0, toneMapHeight = 0
+        /// Bound software conversion on the Simulator; copied video keeps its original size.
+        var conversionWidth = 0, conversionHeight = 0
         /// Whether the player draws bitmap subtitles (PGS, VobSub) itself, so they are offered as (empty) renditions.
         var bitmapSubtitles = false
         /// Whether a repackaged live picture that is interlaced is deinterlaced: AVPlayer on an iPhone, iPad or Apple
@@ -172,7 +174,14 @@ struct RemuxPlan: Sendable, Equatable {
         }
         let deep = stream.bitDepth > 8 || [16, 18].contains(stream.colorTransfer)
         track.mode = deep && device.hevcEncoder ? .hevc : .h264
-        track.bitRate = videoBitRate(stream, hevc: track.mode == .hevc)
+        var sized = stream
+        if device.conversionWidth > 0, device.conversionHeight > 0,
+           stream.width > device.conversionWidth || stream.height > device.conversionHeight {
+            let scale = min(Double(device.conversionWidth) / Double(stream.width), Double(device.conversionHeight) / Double(stream.height))
+            (track.width, track.height) = (Int(Double(stream.width) * scale / 2) * 2, Int(Double(stream.height) * scale / 2) * 2)
+            (sized.width, sized.height) = (track.width, track.height)
+        }
+        track.bitRate = videoBitRate(sized, hevc: track.mode == .hevc)
         return track
     }
 

@@ -110,3 +110,12 @@ metadata removed); shapes and colors are unchanged. Each mark is a trademark of 
 | `RatingPopcornUpright`, `RatingPopcornSpilled` | [Rotten Tomatoes positive audience.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes_positive_audience.svg), [Rotten Tomatoes negative audience.svg](https://commons.wikimedia.org/wiki/File:Rotten_Tomatoes_negative_audience.svg) (Wikimedia Commons) | Public domain on Commons; Rotten Tomatoes trademark |
 | `RatingMetacritic` | [Metacritic logo Roundel.svg](https://commons.wikimedia.org/wiki/File:Metacritic_logo_Roundel.svg) (Wikimedia Commons) | Public domain on Commons; Metacritic trademark |
 | `RatingLetterboxd` | [Letterboxd-Logo-H-Pos-RGB.svg](https://commons.wikimedia.org/wiki/File:Letterboxd-Logo-H-Pos-RGB.svg) (Wikimedia Commons), cropped to its three dots | Public domain on Commons; Letterboxd trademark |
+
+## Native Telegram account sources
+
+The native account integration uses [TDLibKit](https://github.com/Swiftgram/TDLibKit) (MIT), its matching [TDLibFramework](https://github.com/Swiftgram/TDLibFramework) (MIT packaging), and [TDLib](https://github.com/tdlib/td) (Boost Software License 1.0). The partial-file range adapter follows the design of [TelegramVideoTV](https://github.com/aravindbuilds/TelegramVideoTV) (MIT, Copyright (c) 2026 Aravind E S). Swift wrapper and binary versions are pinned in `Packages/Telegram`. The app includes the license texts in `App/Resources/ThirdPartyNotices.txt`; copies and provenance are in `Packages/Telegram/THIRD_PARTY.md`. See `Docs/telegram-native.md` for the integration boundary.
+
+
+iDuanJu — https://github.com/my-name-is-alan/iDuanJu
+GPL-3.0. TDLibStream.swift and streaming adapter ported from commit 2fe0b49.
+Full license: Packages/Telegram/LICENSE-iDuanJu.
