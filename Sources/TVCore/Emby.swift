@@ -156,9 +156,20 @@ public actor Emby {
     func stream(_ server: AListServer, id: String, name: String) async throws -> URL {
         guard CloudFile.playsOriginal(name) else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
         let source = try await source(server, id: id, name: name)
-        // A playlist, or a file whose size the server doesn't tell, plays from its address as it is,
-        // with the token in it: AVPlayer can't send headers.
-        if (name as NSString).pathExtension.lowercased() == "m3u8" || source.length <= 0 {
+        // A playlist, or a file whose size the server doesn't tell, or one whose server doesn't support
+        // byte ranges, plays from its address directly with the token in it: AVPlayer can't send headers,
+        // and CloudStreams needs 206 responses to serve ranges.
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ext == "m3u8" || source.length <= 0 {
+            guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
+            parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
+            return parts.url ?? source.url
+        }
+        // Probe range support: some Emby servers answer the stream endpoint with HTTP 200 (full content)
+        // instead of 206 (partial), which causes -17761 kFigPlayerModerator_UnhandledSourceType. When
+        // the probe gets a 200, fall back to direct URL playback.
+        let ranged = await SubtitleFileHash.range(source.url, headers: source.headers, from: 0, count: 1, session: session) != nil
+        if !ranged {
             guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
             parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
             return parts.url ?? source.url
