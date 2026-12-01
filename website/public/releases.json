@@ -1,6 +1,125 @@
 {
   "releases": [
     {
+      "version": "1.8.37",
+      "build": 76,
+      "date": "2026-12-01",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "rectangle.stack",
+          "title": {
+            "en": "Search by Title",
+            "zh-Hans": "按影片搜索",
+            "zh-Hant": "按影片搜尋",
+            "ja": "作品ごとの検索結果"
+          },
+          "detail": {
+            "en": "Global Search now shows each title once, as one card with every source that has it. View Options switches between By Title and By Source, AI Sort puts the closest matches first, and Sources to Search chooses which sources are searched.",
+            "zh-Hans": "全局搜索现在把同一部影片合成一张卡片，点开就能看到所有有它的来源。“显示选项”可以在“按影片”和“按来源”之间切换，“AI 排序”会把最相关的结果排在前面，“搜索范围”可以选择要搜索哪些来源。",
+            "zh-Hant": "全域搜尋現在把同一部影片合成一張卡片，點開就能看到所有有它的來源。「顯示選項」可以在「按影片」和「按來源」之間切換，「AI 排序」會把最相關的結果排在前面，「搜尋範圍」可以選擇要搜尋哪些來源。",
+            "ja": "横断検索では同じ作品が 1 枚のカードにまとまり、その作品があるソースをまとめて確認できます。「表示オプション」で「作品別」と「ソース別」を切り替え、「AI で並べ替え」で近い結果を先頭に表示し、「検索対象」で検索するソースを選べます。"
+          }
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": {
+            "en": "Subtitle Settings in the Player",
+            "zh-Hans": "播放器里的字幕设置",
+            "zh-Hant": "播放器裡的字幕設定",
+            "ja": "プレーヤーで字幕設定"
+          },
+          "detail": {
+            "en": "The player's subtitle menu now has Subtitle Settings. Change the size, position, opacity, font, colors, outline and shadow with a live preview, and style the primary and second subtitles separately.",
+            "zh-Hans": "播放器的字幕菜单里新增了“字幕设置”，可以直接调整字幕的大小、位置、透明度、字体、颜色、描边和阴影，并实时预览；主字幕和第二字幕可以分别设置。",
+            "zh-Hant": "播放器的字幕選單裡新增了「字幕設定」，可以直接調整字幕的大小、位置、透明度、字體、顏色、描邊和陰影，並即時預覽；主字幕和第二字幕可以分別設定。",
+            "ja": "プレーヤーの字幕メニューに「字幕設定」が加わりました。サイズ、位置、不透明度、フォント、色、縁取り、影をプレビューを見ながら調整でき、メイン字幕と 2 つ目の字幕を別々に設定できます。"
+          }
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "More Reliable Global Search",
+            "zh-Hans": "更可靠的全局搜索",
+            "zh-Hant": "更可靠的全域搜尋",
+            "ja": "より確実な横断検索"
+          },
+          "detail": {
+            "en": "A source is no longer skipped in Global Search just because one of its lines failed to play, for example when a cloud drive is full or signed out. Retry failed sources now works while a search is still running.",
+            "zh-Hans": "片源不会再因为某条线路播放失败（比如网盘空间已满或未登录）就在全局搜索里被跳过。“重试失败来源”在搜索进行中也可以使用了。",
+            "zh-Hant": "片源不會再因為某條線路播放失敗（例如網盤空間已滿或未登入）就在全域搜尋裡被跳過。「重試失敗來源」在搜尋進行中也可以使用了。",
+            "ja": "ある回線の再生に失敗しただけ（クラウドドライブの容量不足やサインアウトなど）で、そのソースが横断検索から外されることはなくなりました。「失敗したソースを再検索」は検索中でも使えます。"
+          }
+        },
+        {
+          "symbol": "speedometer",
+          "title": {
+            "en": "Smoother Discover and Watch Now",
+            "zh-Hans": "更流畅的发现和现在观看",
+            "zh-Hant": "更流暢的探索和立即觀看",
+            "ja": "「見つける」と「今すぐ観る」がなめらかに"
+          },
+          "detail": {
+            "en": "Discover no longer stutters or freezes when you follow many shows, Watch Now no longer jumps while you pull it down, and danmaku on iPhone and iPad moves at 60 frames per second.",
+            "zh-Hans": "追的剧再多，发现页也不会再卡顿或卡死；现在观看页下拉时不再来回跳动；iPhone 和 iPad 上的弹幕以每秒 60 帧滚动。",
+            "zh-Hant": "追的劇再多，探索頁也不會再卡頓或卡死；立即觀看頁下拉時不再來回跳動；iPhone 和 iPad 上的彈幕以每秒 60 幀捲動。",
+            "ja": "フォロー中の番組が多くても「見つける」が引っかかったり固まったりしなくなり、「今すぐ観る」を引き下げてもページが跳ねなくなりました。iPhone と iPad の弾幕コメントは毎秒 60 フレームで流れます。"
+          }
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Playback Improvements",
+            "zh-Hans": "播放改进",
+            "zh-Hant": "播放改進",
+            "ja": "再生の改善"
+          },
+          "detail": {
+            "en": "2.5× playback speed. Resuming from Continue Watching keeps the quality you chose. A title in Playback History whose source was removed is looked for on your other sources. A live playlist that fails to load can be removed right there.",
+            "zh-Hans": "新增 2.5 倍速播放。从“继续观看”恢复播放时保留你选的清晰度。播放历史里来源已被删除的影片，会在你的其他来源中查找。加载失败的直播列表可以直接在失败页面移除。",
+            "zh-Hant": "新增 2.5 倍速播放。從「繼續觀看」恢復播放時保留你選的畫質。播放記錄裡來源已被刪除的影片，會在你的其他來源中尋找。載入失敗的直播清單可以直接在失敗頁面移除。",
+            "ja": "2.5 倍速再生に対応しました。「続きを観る」から再開すると、選んだ画質がそのまま使われます。ソースが削除された再生履歴の作品は、ほかのソースから探します。読み込みに失敗したライブの再生リストは、その画面から削除できます。"
+          }
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Apple TV Fixes",
+            "zh-Hans": "Apple TV 修复",
+            "zh-Hant": "Apple TV 修正",
+            "ja": "Apple TV の修正"
+          },
+          "detail": {
+            "en": "Opening See All on a Discover row no longer closes the app. The danmaku server page and the danmaku title field work properly with the Siri Remote.",
+            "zh-Hans": "在发现页的行中打开“查看全部”不再导致 App 退出。弹幕服务器页面和弹幕标题输入框可以正常用 Siri 遥控器操作。",
+            "zh-Hant": "在探索頁的列中打開「查看全部」不再導致 App 結束。彈幕伺服器頁面和彈幕標題輸入框可以正常用 Siri 遙控器操作。",
+            "ja": "「見つける」の行で「すべて表示」を開いてもアプリが終了しなくなりました。弾幕コメントのサーバーページとタイトル入力欄を Siri Remote で正しく操作できます。"
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "More Fixes",
+            "zh-Hans": "更多修复",
+            "zh-Hant": "更多修正",
+            "ja": "そのほかの修正"
+          },
+          "detail": {
+            "en": "The Bilibili following feed keeps loading past the first 20 videos. On iPad, tabs removed in Edit Tab Bar stay removed, and the Playback History delete prompt shows in full. You May Like cards open the title's page. Picking several categories in Discover finds titles in any of them. Music has a lyrics text size setting.",
+            "zh-Hans": "B 站关注动态可以继续加载 20 条以后的内容。iPad 上在“编辑标签栏”里移除的标签不会再自动回来，播放历史的删除确认也能完整显示。“猜你喜欢”的卡片会打开影片详情。发现页选择多个分类时，会列出属于其中任意一个分类的影片。音乐新增歌词字号设置。",
+            "zh-Hant": "B 站關注動態可以繼續載入 20 條以後的內容。iPad 上在「編輯標籤列」裡移除的標籤不會再自動回來，播放記錄的刪除確認也能完整顯示。「猜你喜歡」的卡片會打開影片詳情。探索頁選擇多個分類時，會列出屬於其中任意一個分類的影片。音樂新增歌詞字號設定。",
+            "ja": "bilibili のフォロー中フィードが最初の 20 件以降も読み込まれます。iPad の「タブバーを編集」で外したタブが元に戻らなくなり、再生履歴の削除確認も正しく表示されます。「あなたへのおすすめ」のカードは作品ページを開きます。「見つける」で複数のジャンルを選ぶと、いずれかに当てはまる作品が表示されます。ミュージックに歌詞の文字サイズ設定が加わりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.36",
       "build": 74,
       "date": "2026-12-01",
