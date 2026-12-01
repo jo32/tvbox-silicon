@@ -3215,10 +3215,14 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("detail.favorite")
     }
 
-    /// Searches every source for this title and goes back; the Search tab shows the results (#2434).
+    /// Searches every source for this title; Search shows the results (#2434). Selecting Search is the
+    /// navigation: it switches tab, or pushes the page when Search lives under More. Dismissing as well
+    /// popped that page and left a blank Search behind (#3382). Only a detail already on Search's own
+    /// stack needs a dismiss to reveal the results underneath.
     private func searchOtherSources() {
+        let wasOnSearch = store.section == .search
         store.searchVideos(currentVideo().name)
-        dismiss()
+        if wasOnSearch { dismiss() }
     }
 
     /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the

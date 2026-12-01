@@ -19,8 +19,8 @@ struct GlobalSearchView: View {
     @Environment(Store.self) private var store
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
-    /// The tab Search was opened from, taken from the Store on appear so a stale value can't send us back to the
-    /// wrong tab later (#3242).
+    /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
+    /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
@@ -132,7 +132,6 @@ struct GlobalSearchView: View {
                 #endif
                 #if os(iOS)
                 swipeBackTo = store.sectionBeforeSearch
-                store.sectionBeforeSearch = nil
                 #endif
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
