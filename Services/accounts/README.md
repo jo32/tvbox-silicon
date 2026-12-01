@@ -64,7 +64,7 @@ From this folder, with `W=../../website/node_modules/.bin/wrangler`:
 4. `$W deploy`
 5. `curl https://yingxia-accounts.getmegaportal.com/v1/health` should show `true` for everything you set.
 
-Sign in with Apple also needs the capability on the App IDs `com.jo32.yingxia.ios`, `.tv` and `.macos`, and
+Sign in with Apple also needs the capability on the App IDs `com.jo32.yingxia.ios`, `.tv`, `.macos`, `.ios.beta` and `.ios.pro` (all in `APPLE_AUDIENCES`), and
 regenerated profiles. After that:
 - TestFlight: `APPLE_SIGN_IN=1 Scripts/testflight-upload.sh <build>`.
 - The Mac release: `Scripts/package-mac-release.sh` turns it on by itself when the Developer ID profile has it.
