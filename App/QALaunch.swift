@@ -118,6 +118,7 @@ enum QALaunch {
         if let enhance = UserDefaults.standard.string(forKey: "qaEnhance") {
             UserDefaults.standard.set(enhance.contains("up"), forKey: VideoEnhancement.upscaleKey)
             UserDefaults.standard.set(enhance.contains("smooth"), forKey: VideoEnhancement.smoothKey)
+            UserDefaults.standard.set(enhance.contains("hdr"), forKey: VideoEnhancement.hdrKey)
         }
         if UserDefaults.standard.bool(forKey: "qaResetPlayerSettings") {
             EpisodeSkipSettings().saveGlobal(defaults: store.playbackDefaults)

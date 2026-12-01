@@ -1042,7 +1042,7 @@ import TVCore
     /// App-wide preferences a backup carries: how the app looks and plays, not caches or sign-ins.
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
-        TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
     ]
 
     /// The open profile's library, through the objects the app shows.

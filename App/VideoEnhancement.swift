@@ -13,15 +13,22 @@ import TVCore
 /// through the processors on a queue of their own, and are drawn by a sample-buffer layer above AVKit's
 /// picture (under danmaku and the controls), on the item's own timebase so sound stays in sync. When
 /// there is nothing to improve (HDR, AirPlay, a hot device, a picture already big and fast enough, an
-/// older system) that layer steps aside and AVKit's own picture shows.
+/// older system) that layer steps aside and AVKit's own picture shows. SDR to HDR turns SDR frames into HLG HDR
+/// ones on the GPU, for a screen that shows HDR (#3494).
 enum VideoEnhancement {
     static let upscaleKey = "videoUpscale"
     static let smoothKey = "videoSmoothMotion"
+    static let hdrKey = "videoSDRToHDR"
 
     static var upscaleNote: String { L10n.text("Upscales video smaller than your screen with on-device machine learning.") }
     static var smoothNote: String { L10n.text("Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.") }
-    /// Both notes, for a settings group that explains its switches underneath.
-    static var note: String { [canUpscale ? upscaleNote : nil, canSmooth ? smoothNote : nil].compactMap { $0 }.joined(separator: " ") }
+    static var hdrNote: String { L10n.text("Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery.") }
+    /// Every note, for a settings group that explains its switches underneath.
+    static var note: String {
+        [canUpscale ? upscaleNote : nil, canSmooth ? smoothNote : nil, canConvertHDR ? hdrNote : nil].compactMap { $0 }.joined(separator: " ")
+    }
+    /// Whether any picture switch is offered on this device.
+    static var offered: Bool { canUpscale || canSmooth || canConvertHDR }
 
     /// Whether this device can upscale: OS 26 on a real device (the Simulator has no processors), unless the scaler
     /// failed every size it was started at on this system before (`EnhancementHealth`): the switch then isn't offered.
@@ -39,6 +46,19 @@ enum VideoEnhancement {
         return false
         #else
         if #available(macOS 26, iOS 26, tvOS 26, *) { return VTLowLatencyFrameInterpolationConfiguration.isSupported && usable(.smooth) }
+        return false
+        #endif
+    }()
+
+    /// SDR to HDR: OS 26 on a real device with a GPU and a screen that shows HDR (on a Mac or an Apple TV, one
+    /// connected that does). The conversion is a Metal pass, not a machine-learning model, so it has no health record.
+    /// Read each time: a Mac can move to another display and an Apple TV to another TV.
+    static var canConvertHDR: Bool { hasGPU && AVPlayer.eligibleForHDRPlayback }
+    private static let hasGPU: Bool = {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        if #available(macOS 26, iOS 26, tvOS 26, *) { return MTLCreateSystemDefaultDevice() != nil }
         return false
         #endif
     }()
@@ -76,6 +96,8 @@ struct VideoEnhancementOptions: Equatable, Sendable {
     var mark = false
     /// The grid smoothed frames are drawn on: the screen's refresh rate while smoothing.
     var outputRate = 60.0
+    /// SDR frames converted to HLG HDR before they are drawn.
+    var hdr = false
 }
 
 /// A frame format handed from the pipeline's queue to the main actor; format descriptions are immutable.
@@ -86,7 +108,9 @@ struct VideoEnhancementStatus: Equatable, Sendable {
     var smoothing = false
     /// The source's frames per second, to the hundredth; 0 until two frames have been seen.
     var sourceRate = 0.0
-    var active: Bool { upscaling || smoothing }
+    /// The frames drawn are SDR made HDR.
+    var converting = false
+    var active: Bool { upscaling || smoothing || converting }
 }
 
 private protocol EnhancementEngine: AnyObject, Sendable {
@@ -121,10 +145,28 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     /// enhancement surface steps aside instead of drawing a second picture or running ML frames off screen (#2318, #1847).
     @ObservationIgnored var suspended = false { didSet { if suspended != oldValue { refresh() } } }
 
-    /// Smoothed frames need the screen at `rate`; nil when the screen should follow the video as usual.
+    /// The rate converted frames ask the screen for, fixed once known: the measured rate wobbles in its last digits,
+    /// and every change would switch the TV's mode again.
+    @ObservationIgnored private var convertedRate: Double?
+
+    /// Smoothed frames need the screen at `rate`, and frames made HDR need an HDR mode at the video's own rate;
+    /// nil when the screen should follow the video as usual.
     var displayRequest: (rate: Double, format: CMFormatDescription)? {
-        guard status.smoothing, let format else { return nil }
-        return (options.outputRate, format)
+        guard let format else { return nil }
+        if status.smoothing { return (options.outputRate, format) }
+        if status.converting, let convertedRate, Self.isHLG(format) { return (convertedRate, format) }
+        return nil
+    }
+
+    /// The common frame rate nearest a measured one.
+    static func displayRate(source: Double) -> Double {
+        let rates = [24000 / 1001.0, 24, 25, 30000 / 1001.0, 30, 50, 60000 / 1001.0, 60]
+        return rates.min { abs($0 - source) < abs($1 - source) } ?? 60
+    }
+
+    static func isHLG(_ format: CMFormatDescription) -> Bool {
+        let transfer = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+        return transfer == kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String
     }
 
     /// The grid for smoothed frames. 25 fps doubles to 50 when the TV follows the video's rate (Match Frame
@@ -141,7 +183,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         layer.videoGravity = .resizeAspect
         layer.isHidden = true
         layer.backgroundColor = nil
-        guard VideoEnhancement.canUpscale || VideoEnhancement.canSmooth else { return }
+        guard VideoEnhancement.offered else { return }
         #if !targetEnvironment(simulator)
         if #available(macOS 26, iOS 26, tvOS 26, *) {
             engine = EnhancementPipeline(renderer: layer.sampleBufferRenderer) { [weak self] status, summary, note, format in
@@ -178,11 +220,13 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                                            smooth: VideoEnhancement.canSmooth && defaults.bool(forKey: VideoEnhancement.smoothKey)
                                                && VideoEnhancement.usable(.smooth),
                                            target: displaySize)
-        if !allowed(player) { next.upscale = false; next.smooth = false }
+        // Read on every refresh: HDR only while the screen showing the picture takes it.
+        next.hdr = VideoEnhancement.canConvertHDR && defaults.bool(forKey: VideoEnhancement.hdrKey)
+        if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }
         #if DEBUG
         next.mark = defaults.bool(forKey: "qaEnhanceHUD")
         #endif
-        let current = (next.upscale || next.smooth) ? player.currentItem : nil
+        let current = (next.upscale || next.smooth || next.hdr) ? player.currentItem : nil
         if current !== item || (current != nil && output == nil) {
             if let item, let output { item.remove(output) }
             if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
@@ -224,7 +268,9 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     }
 
     private func announceDisplay() {
-        let key = displayRequest.map { "\($0.rate)" }
+        if !status.converting { convertedRate = nil }
+        else if convertedRate == nil, status.sourceRate > 0 { convertedRate = Self.displayRate(source: status.sourceRate) }
+        let key = displayRequest.map { "\($0.rate) \(Self.isHLG($0.format) ? "hlg" : "sdr")" }
         guard key != announced else { return }
         announced = key
         onDisplayChange?()
@@ -340,7 +386,7 @@ struct EnhancedVideoSurface: View {
     /// watch page it keeps to its frame, so the enhanced picture must too.
     var bleeds = true
     var body: some View {
-        if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
+        if VideoEnhancement.offered {
             // The same area as AVKit's own picture: inside the safe area (under the Mac's title bar) the fitted
             // picture came out smaller than AVKit's, and under the status bar above a watch page's player it came out
             // taller and higher; either way AVKit's picture showed around its edges.
@@ -495,8 +541,13 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
 
     /// Keeps still parts of in-between frames (subtitles, logos, background) at the video's own sharpness.
     private var stillRegions: StillRegions?
+    /// Makes SDR frames HLG HDR; nil until its shader is compiled, or where it can't be.
+    private var converter: HDRConverter?
+    /// Conversions that failed in a row, and whether this item gave up on converting (too slow or failing).
+    private var convertFailures = 0
+    private var convertRuledOut = false
     /// Seconds spent per step since the item started (QA).
-    private var timing = (shrink: 0.0, interpolate: 0.0, compose: 0.0, scale: 0.0)
+    private var timing = (shrink: 0.0, interpolate: 0.0, compose: 0.0, scale: 0.0, convert: 0.0)
 
     init(renderer: AVSampleBufferVideoRenderer, report: @escaping @Sendable (VideoEnhancementStatus, String, String?, VideoFormatBox?) -> Void) {
         self.renderer = renderer
@@ -504,7 +555,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         // Compiling the shader takes a moment: off the frame queue.
         setup.async { [weak self] in
             let regions = StillRegions()
-            self?.queue.async { [weak self] in self?.stillRegions = regions }
+            let converter = HDRConverter()
+            self?.queue.async { [weak self] in self?.stillRegions = regions; self?.converter = converter }
         }
     }
 
@@ -544,7 +596,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             previous = nil; interval = nil; hdr = false; slow = 0; workBudget = 1280 * 720
             limitedFor = 0; smoothingRuledOut = false
             scaler = nil; interpolator = nil; refused = []
-            counts = (0, 0, 0, 0, 0, 0, 0); timing = (0, 0, 0, 0)
+            convertFailures = 0; convertRuledOut = false
+            counts = (0, 0, 0, 0, 0, 0, 0); timing = (0, 0, 0, 0, 0)
             flush(removingImage: true)
             update(VideoEnhancementStatus())
             if output == nil { presentTimer?.cancel(); presentTimer = nil }
@@ -607,9 +660,9 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
     }
 
     private func handle(_ frame: Frame, output: AVPlayerItemVideoOutput) {
-        guard options.upscale || options.smooth else { return update(VideoEnhancementStatus()) }
+        guard options.upscale || options.smooth || options.hdr else { return update(VideoEnhancementStatus()) }
         if Self.isHDR(frame.buffer) {
-            // Processing is 8-bit SDR; HDR keeps AVKit's own picture and the TV's HDR mode.
+            // Processing is 8-bit SDR; HDR keeps AVKit's own picture and the TV's HDR mode (and needs no converting).
             if !hdr { hdr = true; update(VideoEnhancementStatus(), note: "hdr source, left to AVKit") }
             return
         }
@@ -669,11 +722,29 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
                 return source
             }
         }
+        // Last, on the frames as drawn: the processors take 8-bit SDR, and converting is cheapest done once per frame shown.
+        var converting = false
+        if options.hdr, !convertRuledOut, let converter {
+            let converted = CACurrentMediaTime()
+            if let made = converter.convert(frames.map(\.buffer)) {
+                frames = zip(frames, made).map { Frame(buffer: $1, time: $0.time, real: $0.real) }
+                converting = true
+                convertFailures = 0
+            } else {
+                convertFailures += 1
+                if convertFailures >= 30 {
+                    convertRuledOut = true
+                    note("sdr to hdr failed \(convertFailures) frames in a row (\(Self.fourCC(frame.buffer))), dropped")
+                }
+            }
+            timing.convert += CACurrentMediaTime() - converted
+        }
         let spent = CACurrentMediaTime() - started
         counts.busy += spent
         if counts.frames % 15 == 0 { inspect() } else { inspection = nil }
         previous = current
-        update(VideoEnhancementStatus(upscaling: upscaling, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0))
+        update(VideoEnhancementStatus(upscaling: upscaling, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
+                                      converting: converting))
         budget(spent)
         guard status.active, timebaseReady else { return }
         enqueue(frames, now: output.itemTime(forHostTime: CACurrentMediaTime()).seconds)
@@ -702,7 +773,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             // isReadyForMoreMediaData is advice for a source that could run ahead; frames here arrive at
             // playback speed, at most a few dozen milliseconds early, so the queue stays short.
             var buffer = frame.buffer
-            if options.mark {
+            // The marker is drawn and read as 8-bit luma: converted frames go without it.
+            if options.mark, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange {
                 // A source frame is shared with AVKit's own picture, so it is marked on a copy.
                 if !status.upscaling, let copy = markCopy(buffer) { buffer = copy }
                 if status.upscaling || buffer !== frame.buffer { Self.mark(buffer, index: counts.shown) }
@@ -1002,6 +1074,9 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         if let scaler {
             refused.insert(scaler.key); self.scaler = nil
             note("\(scaler.key) too slow (\(Int(spent * 1000)) ms a frame), dropped")
+        } else if interpolator == nil, status.converting {
+            convertRuledOut = true
+            note("sdr to hdr too slow (\(Int(spent * 1000)) ms a frame), dropped")
         } else if let interpolator {
             refused.insert(interpolator.key); self.interpolator = nil
             let pixels = limitedFor, tried = workBudget
@@ -1093,7 +1168,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
 
     private var summary: String {
         let average = counts.frames > 0 ? counts.busy / Double(counts.frames) * 1000 : 0
-        let parts = [scaler?.key, interpolator?.key, hdr ? "hdr" : nil].compactMap { $0 }
+        let parts = [scaler?.key, interpolator?.key, status.converting ? "sdr to hdr" : nil, hdr ? "hdr" : nil].compactMap { $0 }
         return (parts.isEmpty ? "idle" : parts.joined(separator: ", "))
             + String(format: " · %.1f → %.1f fps", interval.map { 1 / $0 } ?? 0, drawnRate)
             + rendererState
@@ -1101,8 +1176,9 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
                                      distance.previous / Double(max(1, distance.count)), distance.current / Double(max(1, distance.count)),
                                      distance.between / Double(max(1, distance.count)))
                            + String(format: " · luma prev %.1f mid %.1f next %.1f ", brightness.previous, brightness.middle, brightness.current) + brightness.range : "")
-            + String(format: " · shrink %.1f interp %.1f compose %.1f ms", timing.shrink / Double(max(1, counts.frames)) * 1000,
-                            timing.interpolate / Double(max(1, counts.frames)) * 1000, timing.compose / Double(max(1, counts.frames)) * 1000)
+            + String(format: " · shrink %.1f interp %.1f compose %.1f convert %.1f ms", timing.shrink / Double(max(1, counts.frames)) * 1000,
+                            timing.interpolate / Double(max(1, counts.frames)) * 1000, timing.compose / Double(max(1, counts.frames)) * 1000,
+                            timing.convert / Double(max(1, counts.frames)) * 1000)
             + String(format: " · in %d shown %d late %d failed %d cuts %d (max %.2f/%.0f) · %.1f ms, lead %.0f ms", counts.frames, counts.shown, counts.late,
                             counts.failed, counts.cuts, changeMax.histogram, changeMax.difference, average, counts.shown > 0 ? counts.lead / Double(counts.shown) * 1000 : 0)
     }
@@ -1227,6 +1303,160 @@ private final class StillRegions: @unchecked Sendable {
             var made: CVPixelBufferPool?
             let attributes: [String: Any] = [kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
                                              kCVPixelBufferPixelFormatTypeKey as String: format,
+                                             kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
+                                             kCVPixelBufferMetalCompatibilityKey as String: true]
+            CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &made)
+            pool = made.map { (width, height, $0) }
+        }
+        guard let pool else { return nil }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool.pool, &buffer)
+        return buffer
+    }
+}
+
+/// SDR frames made HLG HDR, so an HDR screen shows them with brighter highlights (#3494). One Metal pass per frame,
+/// a thread per 2x2 block of pixels: 8-bit BT.709 (or 601) YCbCr in, decoded to display light with the SDR
+/// reference display's 2.4 gamma, moved to BT.2020 primaries and lifted by an inverse tone map that keeps SDR
+/// white near HDR reference white (BT.2408, 203 of 1,000 nits) and stretches only the brightest part of the picture
+/// towards the peak; then HLG encoded (BT.2100, with its 1.2 system gamma undone) into 10-bit BT.2020 YCbCr.
+@available(macOS 26, iOS 26, tvOS 26, *)
+private final class HDRConverter: @unchecked Sendable {
+    private static let shader = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct Params {
+        float4 decode;      // luma offset, luma scale, chroma offset, chroma scale
+        float4 matrix;      // Cr to R, Cb to G, Cr to G, Cb to B
+        float4 row0, row1, row2;    // source primaries to BT.2020, in linear light
+        float4 curve;       // knee, strength, reference white (of the HDR peak)
+    };
+    static float oetf(float e) {
+        const float a = 0.17883277, b = 0.28466892, c = 0.55991073;
+        return e <= 1.0 / 12.0 ? sqrt(3.0 * e) : a * log(12.0 * e - b) + c;
+    }
+    kernel void convert(texture2d<float, access::read> lumaIn [[texture(0)]], texture2d<float, access::read> chromaIn [[texture(1)]],
+                        texture2d<float, access::write> lumaOut [[texture(2)]], texture2d<float, access::write> chromaOut [[texture(3)]],
+                        constant Params &p [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+        if (gid.x >= chromaOut.get_width() || gid.y >= chromaOut.get_height()) return;
+        float2 c = (chromaIn.read(gid).rg - p.decode.z) * p.decode.w;
+        uint2 size = uint2(lumaOut.get_width(), lumaOut.get_height());
+        float2 sum = float2(0.0);
+        float count = 0.0;
+        for (uint dy = 0; dy < 2; dy++) for (uint dx = 0; dx < 2; dx++) {
+            uint2 pos = gid * 2 + uint2(dx, dy);
+            if (pos.x >= size.x || pos.y >= size.y) continue;
+            float y = (lumaIn.read(pos).r - p.decode.x) * p.decode.y;
+            float3 rgb = clamp(float3(y + p.matrix.x * c.y, y - p.matrix.y * c.x - p.matrix.z * c.y, y + p.matrix.w * c.x), float3(0.0), float3(1.0));
+            float3 light = pow(rgb, float3(2.4));
+            light = max(float3(dot(p.row0.xyz, light), dot(p.row1.xyz, light), dot(p.row2.xyz, light)), float3(0.0));
+            float lum = dot(float3(0.2627, 0.6780, 0.0593), light);
+            float lift = max(0.0, (lum - p.curve.x) / (1.0 - p.curve.x));
+            float target = p.curve.z * lum + (1.0 - p.curve.z) * p.curve.y * lift * lift;
+            // Display light of that luminance, back to HLG scene light: the display applies Ys^0.2 on top.
+            float3 scene = lum > 1e-5 ? light * (target / lum) * pow(max(target, 1e-5), -0.2 / 1.2) : float3(0.0);
+            float peak = max(scene.r, max(scene.g, scene.b));
+            if (peak > 1.0) scene /= peak;
+            float3 e = float3(oetf(scene.r), oetf(scene.g), oetf(scene.b));
+            float luma = dot(float3(0.2627, 0.6780, 0.0593), e);
+            sum += float2((e.b - luma) / 1.8814, (e.r - luma) / 1.4746);
+            count += 1.0;
+            // 10-bit narrow range codes in the top bits of 16.
+            lumaOut.write(float4((64.0 + 876.0 * luma) * 64.0 / 65535.0), pos);
+        }
+        float2 chroma = sum / max(count, 1.0);
+        chromaOut.write(float4((512.0 + 896.0 * chroma) * 64.0 / 65535.0, 0.0, 1.0), gid);
+    }
+    """
+    private struct Params {
+        var decode: SIMD4<Float>
+        var matrix: SIMD4<Float>
+        var row0: SIMD4<Float>
+        var row1: SIMD4<Float>
+        var row2: SIMD4<Float>
+        var curve: SIMD4<Float>
+    }
+    /// Where the highlight lift starts (SDR display light, 0...1), and how far it takes SDR peak white above
+    /// reference white: 0.35 puts it at about 480 nits on a 1,000-nit screen, so faces and skies stay where they were.
+    private static let curve = SIMD4<Float>(0.5, 0.35, 0.203, 0)
+
+    private let queue: MTLCommandQueue
+    private let pipeline: MTLComputePipelineState
+    private let cache: CVMetalTextureCache
+    private var pool: (width: Int, height: Int, pool: CVPixelBufferPool)?
+
+    init?() {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let library = try? device.makeLibrary(source: Self.shader, options: nil),
+              let pipeline = library.makeFunction(name: "convert").flatMap({ try? device.makeComputePipelineState(function: $0) }) else { return nil }
+        var cache: CVMetalTextureCache?
+        guard CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache) == kCVReturnSuccess, let cache else { return nil }
+        self.queue = queue; self.pipeline = pipeline; self.cache = cache
+    }
+
+    /// Every frame in one GPU submission; nil when any of it fails or a frame isn't 8-bit 4:2:0.
+    func convert(_ buffers: [CVPixelBuffer]) -> [CVPixelBuffer]? {
+        guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { return nil }
+        encoder.setComputePipelineState(pipeline)
+        var textures: [CVMetalTexture] = []   // kept until the GPU is done
+        var outputs: [CVPixelBuffer] = []
+        for buffer in buffers {
+            let format = CVPixelBufferGetPixelFormatType(buffer)
+            guard CVPixelBufferGetPlaneCount(buffer) == 2,
+                  format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                  let out = makeBuffer(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
+                  let lumaIn = texture(buffer, 0, .r8Unorm, &textures), let chromaIn = texture(buffer, 1, .rg8Unorm, &textures),
+                  let lumaOut = texture(out, 0, .r16Unorm, &textures), let chromaOut = texture(out, 1, .rg16Unorm, &textures)
+            else { encoder.endEncoding(); return nil }
+            var params = Self.params(for: buffer, fullRange: format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+            for (index, item) in [lumaIn, chromaIn, lumaOut, chromaOut].enumerated() { encoder.setTexture(item, index: index) }
+            encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
+            encoder.dispatchThreads(MTLSize(width: chromaOut.width, height: chromaOut.height, depth: 1),
+                                    threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+            CVBufferPropagateAttachments(buffer, out)
+            CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
+            CVBufferSetAttachment(out, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
+            CVBufferSetAttachment(out, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
+            CVBufferRemoveAttachment(out, kCVImageBufferGammaLevelKey)
+            CVBufferRemoveAttachment(out, kCVImageBufferICCProfileKey)
+            outputs.append(out)
+        }
+        encoder.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        withExtendedLifetime(textures) {}
+        return commands.status == .completed ? outputs : nil
+    }
+
+    /// How to read this frame: its range, its matrix (BT.601 for SD video tagged so, BT.709 otherwise) and its primaries.
+    private static func params(for buffer: CVPixelBuffer, fullRange: Bool) -> Params {
+        let attachments = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any]
+        let matrix = attachments?[kCVImageBufferYCbCrMatrixKey as String] as? String
+        let primaries = attachments?[kCVImageBufferColorPrimariesKey as String] as? String
+        let decode = fullRange ? SIMD4<Float>(0, 1, 128 / 255, 1) : SIMD4<Float>(16 / 255, 255 / 219, 128 / 255, 255 / 224)
+        let coefficients = matrix == kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String
+            ? SIMD4<Float>(1.402, 0.344136, 0.714136, 1.772) : SIMD4<Float>(1.5748, 0.187324, 0.468124, 1.8556)
+        if primaries == kCVImageBufferColorPrimaries_ITU_R_2020 as String {
+            return Params(decode: decode, matrix: coefficients, row0: [1, 0, 0, 0], row1: [0, 1, 0, 0], row2: [0, 0, 1, 0], curve: curve)
+        }
+        return Params(decode: decode, matrix: coefficients, row0: [0.6274, 0.3293, 0.0433, 0], row1: [0.0691, 0.9195, 0.0114, 0],
+                      row2: [0.0164, 0.0880, 0.8956, 0], curve: curve)
+    }
+
+    private func texture(_ buffer: CVPixelBuffer, _ plane: Int, _ format: MTLPixelFormat, _ keep: inout [CVMetalTexture]) -> MTLTexture? {
+        var made: CVMetalTexture?
+        CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, cache, buffer, nil, format,
+                                                  CVPixelBufferGetWidthOfPlane(buffer, plane), CVPixelBufferGetHeightOfPlane(buffer, plane), plane, &made)
+        guard let made, let texture = CVMetalTextureGetTexture(made) else { return nil }
+        keep.append(made)
+        return texture
+    }
+
+    private func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
+        if pool?.width != width || pool?.height != height {
+            var made: CVPixelBufferPool?
+            let attributes: [String: Any] = [kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+                                             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
                                              kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
                                              kCVPixelBufferMetalCompatibilityKey as String: true]
             CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &made)
