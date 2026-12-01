@@ -866,7 +866,7 @@ struct GlobalSearchView: View {
                     Button(L10n.text("Retry failed sources")) {
                         if let config = store.subscription { model.resume(config: config, retryFailures: true) }
                         showFailures = false
-                    }.controlButton(prominent: true).disabled(model.busy || (model.failures.isEmpty && model.paused.isEmpty))
+                    }.controlButton(prominent: true).disabled(model.failures.isEmpty && model.paused.isEmpty)
                     Spacer()
                     Button(L10n.text("Done")) { showFailures = false }.controlButton()
                 }.padding(32).controlBackdrop()
@@ -878,7 +878,7 @@ struct GlobalSearchView: View {
                     Button(L10n.text("Retry failed sources")) {
                         if let config = store.subscription { model.resume(config: config, retryFailures: true) }
                         showFailures = false
-                    }.disabled(model.busy || (model.failures.isEmpty && model.paused.isEmpty))
+                    }.disabled(model.failures.isEmpty && model.paused.isEmpty)
                 }
             }
             #endif
