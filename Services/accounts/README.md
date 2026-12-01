@@ -206,9 +206,11 @@ ifdian's webhook isn't used (it isn't signed). Without `AFDIAN_TOKEN`, `/afdian`
 wrangler secret put AFDIAN_TOKEN < ~/.config/yingxia/afdian-token
 ```
 
-Buyers without Telegram claim on the website instead (the Pro card's Claim Pro, `src/proweb.ts`): `POST
+Buyers without Telegram or the app claim on the website instead (the Pro card's Claim Pro, `src/proweb.ts`): `POST
 /v1/pro/web/claim {order}` makes the order's codes the same way (owner `web:<account>` in `purchases`) and redeems the
 first for a new Yingxia account of the order's own, with no sign-in; the order number is its key. More codes are shown
-as gifts. `POST /v1/pro/web/email {order, email}` and `POST /v1/pro/web/confirm {order, code}` then invite an address
-to Yingxia Pro with the app's rules (one address, changeable every `TF_PRO_CHANGE_DAYS`). Only `TF_WEB_ORIGINS` may
-call them from a browser. An order claimed in the bot stays the bot's, and the other way round.
+as gifts. `POST /v1/pro/web/invite {order, email}` then invites the address to Yingxia Pro right away (no emailed
+code: the paid order proves it), with the app's rules otherwise (one address, changeable every `TF_PRO_CHANGE_DAYS`).
+Any address that gets mail is taken: not on the `disposable-email-domains` list (npm, so run `npm ci` here before
+`wrangler deploy`) and with mail servers in DNS (DNS-over-HTTPS, `DNS_API`). Only `TF_WEB_ORIGINS` may call them from a
+browser. An order claimed in the bot stays the bot's, and the other way round.

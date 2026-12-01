@@ -38,6 +38,7 @@ export interface Env {
   AFDIAN_PLANS?: string; // the ifdian plans/items that sell lifetime Pro, comma-separated plan_id values
   AFDIAN_API?: string; // https://afdian.com (tests point it at a stand-in)
   STORE_SUPPORT?: string; // who /paysupport tells buyers to write to (src/store.ts), e.g. "@name"; empty: the Yingxia group's admins
+  DNS_API?: string; // DNS-over-HTTPS JSON endpoint for the Pro address check (src/tf.ts); tests point it at a stand-in
   TF_WEB_ORIGINS?: string; // the website origins that may hold places and ask for invitations (src/tfweb.ts)
   TF_HOLD_MINUTES?: string; // how long a place held on the website lasts (10)
   TF_PRO_GRACE_DAYS?: string; // days after Pro ends before the address leaves Yingxia Pro (3)
