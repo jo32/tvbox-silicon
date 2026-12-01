@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-hand-orange.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

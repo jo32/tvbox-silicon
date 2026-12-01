@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-playlist-plus-teal.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

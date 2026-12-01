@@ -108,6 +108,29 @@ extension AppSection {
     }
 }
 
+extension AppSection {
+    /// The section's Kubai artwork on its More tile (Assets.xcassets/Kubai), in its `glyphTint`.
+    var kubai: String {
+        switch self {
+        case .home: "k-play-cyan"
+        case .discover: "k-compass-violet"
+        case .live: "k-radio-tower-coral"
+        case .music, .nowPlaying: "k-music-pink"
+        case .manga: "k-book-open-orange"
+        case .novels: "k-book-green"
+        case .search: "k-search-blue"
+        case .sites: "k-grid-violet"
+        case .history: "k-history-amber"
+        case .favorites: "k-heart-rose"
+        case .downloads: "k-download-teal"
+        case .messages: "k-megaphone-orange"
+        case .files: "k-folder-blue"
+        case .settings, .more: "k-settings-gray"
+        case .incognito: "k-eye-off-violet"
+        }
+    }
+}
+
 /// A section's symbol on a gradient squircle in its own colour.
 struct SectionGlyph: View {
     let section: AppSection
@@ -233,7 +256,8 @@ private struct MoreTile: View {
     private func tile(switchedOn: Bool?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 8) {
-                SectionGlyph(section: section, size: 38)
+                // Kubai artwork, which moves while the tile is pressed (`GlyphTile`).
+                GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 42)
                 Spacer(minLength: 0)
                 if let switchedOn {
                     // Shows the state; the tile is the button.

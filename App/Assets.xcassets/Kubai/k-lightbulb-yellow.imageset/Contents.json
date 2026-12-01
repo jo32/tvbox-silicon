@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-lightbulb-yellow.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
