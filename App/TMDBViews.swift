@@ -664,19 +664,20 @@ struct TMDBStudioRow: View {
 }
 #endif
 
-/// TMDB's "you may like". A title here isn't from any source, so choosing one searches the viewer's sources for
-/// it, as an index source's titles do.
+/// TMDB's "you may like". A title here isn't from any source, so choosing one opens its Discover page, which looks for
+/// it on the viewer's sources, as Discover's own "You May Like" does. It used to search them in Global Search, which
+/// on a page already pushed onto Global Search changed nothing on screen: the cards seemed dead (#3507).
 struct TMDBRelatedRow: View {
     let titles: [TMDBMatch.Candidate]
-    let search: (String) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L10n.text("You May Like")).font(.headline)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: TMDBMetrics.spacing) {
                     ForEach(titles, id: \.key) { title in
-                        Button { search(title.name) } label: { TMDBCandidateTile(candidate: title) }
+                        RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { TMDBCandidateTile(candidate: title) }
                             .tmdbCardButton()
+                            .accessibilityIdentifier("tmdb.related.\(title.key)")
                     }
                 }
                 .padding(.vertical, TMDBMetrics.focusRoom)
