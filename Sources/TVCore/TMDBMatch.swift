@@ -26,6 +26,7 @@ public enum TMDBMatch {
         case "zh-Hans": "zh-CN"
         case "zh-Hant": "zh-TW"
         case "ja": "ja-JP"
+        case "ko": "ko-KR"
         default: "en-US"
         }
     }
