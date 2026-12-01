@@ -939,6 +939,10 @@ struct ChannelCard: View {
 struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
+    /// only a yellow warning sign. Pushed, it leaves Done out too, as Back takes the viewer out.
+    private let presented: Bool
+    init(presented: Bool = true) { self.presented = presented }
     @State private var removing: SubscriptionEntry?
     #if os(iOS)
     @State private var adding = false
@@ -989,58 +993,68 @@ struct LiveSourcesEditor: View {
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
         #else
-        NavigationStack {
-            List {
-                Section {
-                    Text(L10n.text("Ticked platforms and playlists show in Live TV and Watch Now."))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        #if os(iOS)
-                        .listRowBackground(Surface())
-                        #endif
-                } footer: {
-                    Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
-                }
-                ForEach(sections, id: \.id) { section in
-                    let hidden = section.sources.filter { !shown($0) }
-                    Section {
-                        ForEach(section.sources) { source in row(source) }
-                    } header: {
-                        HStack(spacing: 12) {
-                            Text(section.title).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Button(L10n.text("Show All")) { setHidden(section.sources, false) }.disabled(hidden.isEmpty)
-                            Button(L10n.text("Hide All")) { setHidden(section.sources, true) }.disabled(hidden.count == section.sources.count)
-                        }
-                        .buttonStyle(.borderless)
-                        .textCase(nil)
-                    }
-                }
-                addSection
-            }
-            #if os(iOS)
-            .scrollContentBackground(.hidden)
-            .background { Backdrop() }
-            .navigationBarTitleDisplayMode(.inline)
+        if presented {
+            NavigationStack { editor }
+            #if os(macOS)
+            .frame(width: 480, height: 600)
             #endif
-            .navigationTitle(L10n.text("Hide or Show Live TV"))
-            .toolbar {
+        } else {
+            editor
+        }
+        #endif
+    }
+
+    #if !os(tvOS)
+    private var editor: some View {
+        List {
+            Section {
+                Text(L10n.text("Ticked platforms and playlists show in Live TV and Watch Now."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    #if os(iOS)
+                    .listRowBackground(Surface())
+                    #endif
+            } footer: {
+                Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
+            }
+            ForEach(sections, id: \.id) { section in
+                let hidden = section.sources.filter { !shown($0) }
+                Section {
+                    ForEach(section.sources) { source in row(source) }
+                } header: {
+                    HStack(spacing: 12) {
+                        Text(section.title).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button(L10n.text("Show All")) { setHidden(section.sources, false) }.disabled(hidden.isEmpty)
+                        Button(L10n.text("Hide All")) { setHidden(section.sources, true) }.disabled(hidden.count == section.sources.count)
+                    }
+                    .buttonStyle(.borderless)
+                    .textCase(nil)
+                }
+            }
+            addSection
+        }
+        #if os(iOS)
+        .scrollContentBackground(.hidden)
+        .background { Backdrop() }
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .navigationTitle(L10n.text("Hide or Show Live TV"))
+        .toolbar {
+            if presented {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold).accessibilityIdentifier("live.edit.done")
                 }
             }
-            .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
-            .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-                if case .success(let files) = result { Task { await store.importSubscriptionFiles(files) } }
-            }
-            #if os(iOS)
-            .sheet(isPresented: $adding) { AddSubscriptionSheet() }
-            #endif
         }
-        #if os(macOS)
-        .frame(width: 480, height: 600)
-        #endif
+        .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
+        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { Task { await store.importSubscriptionFiles(files) } }
+        }
+        #if os(iOS)
+        .sheet(isPresented: $adding) { AddSubscriptionSheet() }
         #endif
     }
+    #endif
 
     @ViewBuilder private var removeActions: some View {
         Button(L10n.text("Remove Playlist"), role: .destructive) { if let removing { store.removeSubscription(removing) } }
