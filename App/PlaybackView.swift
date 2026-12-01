@@ -482,6 +482,17 @@ import CoreAudio
     private var switchNotice: String?
     /// Qualities the stream can switch between (Bilibili), and the one chosen; nil is automatic.
     private(set) var qualities: [StreamQuality] = []
+    /// The quality label the viewer last picked in the player (#3274), remembered across playbacks so a
+    /// resume from Continue Watching — and any new playback — starts at the same label when the stream
+    /// offers it. Matched by label, not id: ids are source-specific, labels are heights ("1080P", "4K").
+    /// Picking Auto clears it. A label that matches nothing is simply not applied.
+    private enum PreferredQuality {
+        static let key = "preferredQualityLabel"
+        static var label: String? {
+            get { UserDefaults.standard.string(forKey: key) }
+            set { UserDefaults.standard.set(newValue, forKey: key) }
+        }
+    }
     /// A live channel's lines (#679), the one playing, and those tried since the channel or the line was chosen. Empty
     /// for a channel of one address.
     private(set) var lines: [Channel] = []
@@ -656,6 +667,12 @@ import CoreAudio
     func choose(quality: Int?) {
         guard let channel = playing, quality != self.quality,
               let url = quality.flatMap({ id in qualities.first { $0.id == id }?.url }) ?? automatic else { return }
+        // Remember the pick (#3274): its label, or clear the preference when Auto is picked.
+        if let quality, let label = qualities.first(where: { $0.id == quality })?.label {
+            PreferredQuality.label = label
+        } else if quality == nil {
+            PreferredQuality.label = nil
+        }
         if LiveCatalog.isRoom(url) {
             // A live quality is another stream address, fetched now; live has no position to keep.
             let active = generation
@@ -675,6 +692,15 @@ import CoreAudio
         configure(Channel(name: channel.name, group: channel.group, url: url, logo: channel.logo, headers: channel.headers), url: url, generation: generation)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         if paused { player.pause() }
+    }
+
+    /// Start at the quality the viewer last picked (#3274), when this stream offers that label.
+    /// Safe to call right after `qualities` is populated: `choose` detaches and reconfigures but
+    /// leaves `pendingResume` alone, so the resume seek still lands when the new item is ready.
+    private func applyRememberedQuality() {
+        guard quality == nil, let label = PreferredQuality.label,
+              let match = qualities.first(where: { $0.label == label }) else { return }
+        choose(quality: match.id)
     }
 
     /// Stops listening to the current item, before another replaces it in the same playback.
@@ -1883,6 +1909,7 @@ import CoreAudio
             self.loadPartExtras(channel, generation: activeGeneration)
             self.qualities = liveQualities.isEmpty ? DashStreams.qualities(for: address) : liveQualities
             self.quality = liveQuality
+            applyRememberedQuality()
             if DanmakuSource.has(channel.url), let comments = await DanmakuSource.comments(for: channel.url),
                self.generation == activeGeneration { self.sourceDanmaku = comments }
         }
@@ -3366,6 +3393,7 @@ extension PlaybackSession {
         loadPartExtras(channel, generation: activeGeneration)
         player.allowsExternalPlayback = Self.allowsExternalPlayback(upcoming.prepared.url, relayed: false)
         qualities = DashStreams.qualities(for: upcoming.prepared.url)
+        applyRememberedQuality()
         watch(upcoming.item, channel: channel, url: upcoming.prepared.url, generation: activeGeneration)
         #if os(iOS)
         airPlayRelay?.cancel(); airPlayRelay = nil
