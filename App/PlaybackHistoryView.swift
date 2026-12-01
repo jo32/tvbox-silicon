@@ -43,14 +43,13 @@ struct PlaybackHistoryView: View {
         #endif
         // Leaving the page gives up a title still being prepared.
         .onDisappear { if store.playing == nil { store.cancelResume() } }
-        .confirmationDialog(L10n.text("Remove selected history and its cached content?"), isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(L10n.text("Remove from history"), role: .destructive) {
-                history.remove(deletionIDs); selected.subtract(deletionIDs); deletionIDs.removeAll()
-            }
-            .accessibilityIdentifier("history.confirmDelete")
-        } message: {
-            Text(L10n.text("Removing a title also clears its cached content and skip times."))
-        }
+        #if os(tvOS)
+        .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
+        #endif
+    }
+
+    private func deleteChosen() {
+        history.remove(deletionIDs); selected.subtract(deletionIDs); deletionIDs.removeAll()
     }
 
     private var content: some View {
@@ -112,6 +111,7 @@ struct PlaybackHistoryView: View {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
+                .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
             }
         }
     }
@@ -127,6 +127,7 @@ struct PlaybackHistoryView: View {
                     Label(L10n.text("Delete selected (%lld)", selected.count), systemImage: "trash").lineLimit(1).fixedSize()
                 }
                 .controlButton(prominent: true).disabled(selected.isEmpty).accessibilityIdentifier("history.deleteSelected")
+                .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
             }
         }
         .appControlSize(.large)
@@ -386,6 +387,20 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         Button(L10n.text("Remove from history"), systemImage: "trash", role: .destructive) { store.playbackHistory.remove(entry.id) }
+    }
+}
+
+private extension View {
+    /// Asks before removing history. Off Apple TV it hangs on the button that asked (the selection bar's Delete or
+    /// the bar's More menu, never both on screen): an iPad shows it as a popover pointing at its source, and hung on
+    /// the whole page it pointed at the top edge, under the tab bar, its title cut off and its message gone (#3446).
+    func historyDeleteConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        confirmationDialog(L10n.text("Remove selected history and its cached content?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L10n.text("Remove from history"), role: .destructive, action: perform)
+                .accessibilityIdentifier("history.confirmDelete")
+        } message: {
+            Text(L10n.text("Removing a title also clears its cached content and skip times."))
+        }
     }
 }
 
