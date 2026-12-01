@@ -121,9 +121,7 @@ public actor CloudPosters {
             }
             let id = UUID()
             let resumed = await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    enqueueWaiter(id: id, key: key, continuation: continuation)
-                }
+                await suspend(id: id, key: key)
             } onCancel: {
                 Task { await self.cancelWaiter(id) }
             }
@@ -131,6 +129,16 @@ public actor CloudPosters {
                 wakeNextWaiter()
                 return false
             }
+        }
+    }
+
+    /// Parks the caller in `waiters`. The continuation lives in its own actor method on purpose: written inline
+    /// inside `withTaskCancellationHandler`, both resolve to `nonisolated(nonsending)` overloads, and optimized builds
+    /// could resume a woken waiter off this actor, which aborted ("Incorrect actor executor assumption") or raced
+    /// `waiters`.
+    private func suspend(id: UUID, key: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            enqueueWaiter(id: id, key: key, continuation: continuation)
         }
     }
 
