@@ -12,7 +12,8 @@ import XCTest
     }
 
     func testDoubanCardSearchesByDoubanName() {
-        let page = DiscoverDetailView(item: item(name: "假如愛有如果"), doubanName: "可能的爱")
+        let douban = DoubanCatalog.Item(id: "1", title: "可能的爱", year: 2023, rating: nil, cover: nil, mediaType: .movie)
+        let page = DiscoverDetailView(item: item(name: "假如愛有如果"), doubanItem: douban)
         XCTAssertEqual(page.searchName, "可能的爱")
         // The page still shows TMDB's name; only the search uses Douban's.
         XCTAssertEqual(page.item.name, "假如愛有如果")

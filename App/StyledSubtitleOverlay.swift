@@ -91,12 +91,21 @@ struct StyledSubtitleCanvas: View {
         Group {
             if let frame = styled.frame, frame.fitsCanvas || anchorsToStyle {
                 PGSSubtitleImage(frame: frame, style: style, picture: picture, visible: visible)
+            } else if style.hdrEnabled, let frame = styled.frame, let image = frame.image, frame.size.width > 0, frame.size.height > 0 {
+                // A native CALayer cannot be captured by drawingGroup; the HDR path uses the same authored rectangle.
+                let x = picture.width / frame.size.width, y = picture.height / frame.size.height
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .frame(width: frame.rect.width * x, height: frame.rect.height * y)
+                    .subtitleDynamicRange(style)
+                    .position(x: picture.minX + frame.rect.midX * x, y: picture.minY + frame.rect.midY * y)
             } else {
                 StyledSubtitleLayer(frame: styled.frame)
                     .frame(width: picture.width, height: picture.height)
                     .position(x: picture.midX, y: picture.midY)
             }
         }
+        .opacity(style.clamped.opacity)
         .onAppear { resize() }
         .onChange(of: picture.size) { resize() }
         .onChange(of: scale) { resize() }
@@ -122,6 +131,7 @@ struct PGSSubtitleImage: View {
             Image(decorative: image, scale: 1)
                 .resizable()
                 .frame(width: rect.width, height: rect.height)
+                .subtitleDynamicRange(style)
                 .position(x: rect.midX, y: rect.midY)
         }
     }
