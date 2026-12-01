@@ -390,7 +390,7 @@ struct SubtitleLines: View {
     var oneLine = false
 
     var body: some View {
-        let style = style.effectiveTextStyle
+        let style = self.style.effectiveTextStyle
         let backdrop = style.backgroundRGBA
         VStack(spacing: letters * 0.15) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -412,7 +412,7 @@ struct SubtitleLines: View {
     }
 
     private var font: Font {
-        let style = style.effectiveTextStyle
+        let style = self.style.effectiveTextStyle
         var font = style.font.map { Font.custom($0, fixedSize: letters) } ?? .system(size: letters)
         if style.bold { font = font.bold() }
         if style.italic { font = font.italic() }
