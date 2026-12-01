@@ -393,7 +393,7 @@ struct SourcesLibraryView: View {
                 }
                 ForEach(store.livePlugins.map(SubscriptionExtra.livePlugin)) { extraRow($0) }
                 if !store.allLiveSources.isEmpty {
-                    RouteLink { LiveSourcesEditor() } label: {
+                    RouteLink { LiveSourcesEditor(presented: false) } label: {
                         LibraryRow(symbol: "k-monitor-rose", tint: Brand.rose, title: L10n.text("Hide or Show Live TV"),
                                    value: hidden > 0 ? L10n.text("%lld hidden", hidden) : L10n.text("%lld live playlists", store.allLiveSources.count))
                     }
