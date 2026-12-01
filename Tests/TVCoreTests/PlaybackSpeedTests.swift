@@ -17,6 +17,8 @@ import Testing
     #expect(PlaybackSpeed.load(defaults: defaults) == 2)
     PlaybackSpeed.save(1.5, defaults: defaults)
     #expect(PlaybackSpeed.load(defaults: defaults) == 1.5)
+    PlaybackSpeed.save(2.5, defaults: defaults)
+    #expect(PlaybackSpeed.load(defaults: defaults) == 2.5)
 }
 
 @Test func playbackSpeedRejectsValuesOutsideTheMenu() throws {
@@ -64,5 +66,7 @@ import Testing
     #expect(PlaybackSpeed.speedLabel(1) == "1×")
     #expect(PlaybackSpeed.speedLabel(1.5) == "1.5×")
     #expect(PlaybackSpeed.speedLabel(2) == "2×")
+    #expect(PlaybackSpeed.speedLabel(2.5) == "2.5×")
     #expect(PlaybackSpeed.speeds.contains(PlaybackSpeed.standard))
+    #expect(PlaybackSpeed.speeds.contains(2.5))
 }

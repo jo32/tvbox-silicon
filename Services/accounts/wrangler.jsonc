@@ -20,7 +20,7 @@
   ],
   "vars": {
     "FEEDBACK_REPO": "jo32/tvbox-silicon",
-    "APPLE_AUDIENCES": "com.jo32.yingxia.ios,com.jo32.yingxia.tv,com.jo32.yingxia.macos",
+    "APPLE_AUDIENCES": "com.jo32.yingxia.ios,com.jo32.yingxia.tv,com.jo32.yingxia.macos,com.jo32.yingxia.ios.beta,com.jo32.yingxia.ios.pro",
     "APPLE_TEAM_ID": "WWNM49L69R",
     "TELEGRAM_BOT": "yingxia_sup_bot",
     // Points (src/points.ts) for a day of use, a feedback message (at most 3 a day), an adopted one, a merged pull

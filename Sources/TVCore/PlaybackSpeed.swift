@@ -12,7 +12,7 @@ public enum PlaybackSpeed {
     public static let standard: Float = 1.0
 
     /// The speeds offered by the in-player menus, the only legal values.
-    public static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    public static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4]
 
     /// The speed a new player should start at.
     public static func load(defaults: UserDefaults = .standard) -> Float {
