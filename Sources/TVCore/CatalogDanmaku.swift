@@ -349,7 +349,12 @@ public enum CatalogDanmakuMatcher {
     public static func episodeNumber(_ name: String) -> Int? {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         for pattern in [#"^(?:第\s*)?([0-9]{1,4})\s*(?:[集话話回]|$)"#,
-                        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#] {
+                        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#,
+                        // Drive sources name an episode by its file, e.g. "[5.1GB]E14.mkv【谷YU2026】".
+                        // A bare E/EP marker gives the episode without guessing a season; S##E## stays
+                        // unsupported (a season number would risk matching the wrong episode). The bounds
+                        // keep sizes, years and source tags ("5.1GB", "2026", "谷YU2026") from matching.
+                        #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#] {
             if let expression = try? NSRegularExpression(pattern: pattern),
                let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
                let range = Range(match.range(at: 1), in: value), let number = Int(value[range]), number > 0 { return number }
