@@ -2911,6 +2911,26 @@
 "Update on Launch" = "起動時に更新";
 "Hide Promo Posts" = "宣伝投稿を隠す";
 "Show Promo Posts" = "宣伝投稿を表示";
+"AI Sort" = "AI で並べ替え";
+"Trending Searches" = "人気の検索";
+"By Title" = "作品別";
+"By Source" = "ソース別";
+"View Options" = "表示オプション";
+"Leave Out Unticked" = "チェックなしを除外";
+"Only Ticked" = "チェックしたものだけ";
+"Ticked sources are searched. Hidden sources are never searched." = "チェックしたソースを横断検索します。非表示のソースは検索しません。";
+"Not Searched" = "検索しない";
+"Search is limited to the sources you chose." = "選んだソースだけを検索しています。";
+"Change" = "変更";
+"None of the sources you chose can be searched." = "選んだソースはどれも検索できません。";
+"Don't Search This Source" = "このソースを検索しない";
+"Limited" = "限定中";
+"Sources to Search" = "検索対象";
+"Search Every Source" = "すべてのソースを検索";
+"New sources are searched automatically." = "新しいソースは自動で検索されます。";
+"New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
+"Searching %@ of %@ sources" = "%@ / %@ 個のソースを検索";
+"No Matching Sources" = "一致するソースはありません";
 
 // Native Telegram account and playback.
 

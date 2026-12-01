@@ -1,0 +1,191 @@
+import SwiftUI
+import TVCore
+
+/// One work among the results of a search of every source, with every copy of it the sources gave, best first
+/// (`SearchTitleGroups`). A card on the results page; with more than one copy it opens `SearchWorkSourcesView`.
+struct SearchCard: Identifiable {
+    let id: String
+    /// Best first; never empty.
+    let posters: [SearchPoster]
+    var best: SearchPoster { posters[0] }
+    /// Another card on the page has the same name (a remake): the caption leads with the year to tell them apart.
+    var showsYear = false
+    /// The cover: the plainest-named copy that has one (a forum post titled with every note came with its poster's
+    /// avatar), so a source without covers never leaves the work blank.
+    var cover: Video {
+        posters.filter { $0.video.poster != nil }.min { $0.video.name.count < $1.video.name.count }?.video ?? best.video
+    }
+    /// The work's name: the plainest any copy gives ("凡人修仙传", not "凡人修仙传【4K高码】"), which the copies' own
+    /// names only add notes to.
+    var title: String {
+        posters.map(\.video.name).min { $0.count < $1.count } ?? best.video.name
+    }
+    /// The first year a copy gives: a remake of the same name is another card, and the year tells the two apart.
+    var year: String? {
+        posters.lazy.compactMap { (SearchTitleGroups.firstYear($0.video.year) ?? SearchTitleGroups.titleYear($0.video.name)).map(String.init) }.first
+    }
+    /// "4K", "1080P HDR": what the best copy says of its picture.
+    var quality: String? { VideoQualityHint.label(best.video.name + " " + best.video.remarks) }
+
+    /// What goes under the card: the source for a single copy; for several, how many and the best picture.
+    var caption: String { caption(withYear: showsYear) }
+
+    /// A row already gives the year on a line of its own, so its caption never repeats it.
+    func caption(withYear: Bool) -> String {
+        guard posters.count > 1 else { return SourceLabel(best.site.name).text }
+        // Three short parts don't fit under a phone's poster: the year, when it's needed, wins over the picture.
+        return (withYear ? [year, L10n.text("%lld sources", posters.count)] : [L10n.text("%lld sources", posters.count), quality]).compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// `posters` (in page order) as one card per work, or one card per result while a single source is shown.
+    @MainActor static func cards(_ posters: [SearchPoster], merged: Bool, health: (Site) -> SourceHealth.Status) -> [SearchCard] {
+        guard merged else { return posters.map { SearchCard(id: $0.id, posters: [$0]) } }
+        var cards = SearchTitleGroups.group(
+            posters, id: \.id, name: \.video.name, year: \.video.year, note: \.video.remarks,
+            // A plugin's setting or button stays a card of its own; a source's folder is one more copy.
+            mergeable: { $0.video.action == nil },
+            // A source answering slowly or failing lately goes after the others with the same picture.
+            sourceRank: { item in
+                switch health(item.site) {
+                case .failing: 2
+                case .unstable: 1
+                default: 0
+                }
+            }
+        ).map { SearchCard(id: $0.id, posters: $0.items) }
+        let names = Dictionary(grouping: cards.indices) { TitleMatch.normalize(cards[$0].title) }
+        for indices in names.values where indices.count > 1 {
+            for index in indices { cards[index].showsYear = true }
+        }
+        return cards
+    }
+}
+
+/// Every source's copy of one work, best first: the sharpest picture the source admits to, then the healthy
+/// sources. Choosing one opens it as the results page would.
+struct SearchWorkSourcesView: View {
+    @Environment(Store.self) private var store
+    let card: SearchCard
+    let config: Subscription
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                LazyVStack(spacing: rowSpacing) {
+                    ForEach(card.posters) { item in
+                        RouteLink {
+                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
+                        } label: { row(item) }
+                        .glassRow()
+                        .accessibilityIdentifier("search.work.source")
+                    }
+                }
+                .glassRowInsets()
+                .tvFocusSection()
+            }
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(card.title)
+    }
+
+    private var rowSpacing: CGFloat {
+        #if os(tvOS)
+        16
+        #else
+        10
+        #endif
+    }
+
+    private var posterWidth: CGFloat {
+        #if os(tvOS)
+        150
+        #else
+        96
+        #endif
+    }
+
+    private var header: some View {
+        let video = card.best.video
+        let detail = [video.year, video.category?.split(separator: ",").first.map(String.init)].compactMap { $0 }.filter { !$0.isEmpty }
+        return HStack(alignment: .bottom, spacing: 18) {
+            Color.clear.frame(width: posterWidth, height: posterWidth * 1.5)
+                .overlay { PosterImage(url: card.cover.poster, headers: card.cover.posterHeaders) }
+                .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                #if os(tvOS)
+                // The TV's page title is a small label at the top; the work's name leads here, beside its cover.
+                Text(card.title).font(.title2.weight(.bold)).lineLimit(2)
+                #endif
+                if !detail.isEmpty {
+                    Text(detail.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Text(L10n.text("%lld sources", card.posters.count)).font(.headline)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func row(_ item: SearchPoster) -> some View {
+        let video = item.video
+        let quality = VideoQualityHint.label(video.name + " " + video.remarks)
+        let detail = [video.remarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack(alignment: .center, spacing: 14) {
+            Color.clear.frame(width: posterWidth / 2, height: posterWidth * 0.75)
+                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders) }
+                .posterClip(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(SourceLabel(item.site.name).text).font(.headline).lineLimit(1)
+                    SourceHealthDot(status: store.health(of: item.site))
+                }
+                // The copy's own title: 【4K高码】, [国语] and the like tell copies apart.
+                Text(video.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                if !detail.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let quality {
+                Text(quality).font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.1), in: Capsule())
+            }
+            #if !os(tvOS)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            #endif
+        }
+        .padding(10)
+        #if !os(tvOS)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        #endif
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// ✨ AI Sort on the search page: the assistant's model orders the cards (`SearchAIRanking`). Offered only when the
+/// assistant is on and connected, so it never asks anyone to set something up.
+@MainActor enum SearchAISort {
+    static var isAvailable: Bool { AgentSettings.isEnabled && AgentSettings.connection != nil }
+
+    static func rank(keyword: String, cards: [SearchCard]) async throws -> SearchAIRanking.Ranking {
+        guard let connection = AgentSettings.connection else {
+            throw AgentFailure(.notSignedIn, L10n.text("Choose how the assistant connects to a model in Settings › Assistant."))
+        }
+        let client = try AgentClients.make(connection)
+        var model = AgentSettings.model ?? ""
+        if model.isEmpty { model = try await client.models().first?.id ?? "" }
+        let entries = cards.map { card in
+            SearchAIRanking.Entry(id: card.id, title: card.title, year: card.best.video.year, note: card.best.video.remarks,
+                                  kind: card.best.video.category, sources: card.posters.count, quality: card.quality)
+        }
+        return try await SearchAIRanking.rank(keyword: keyword, entries: entries, client: client, model: model)
+    }
+}
+
+/// `GlobalSearchView`'s last cards (not observed: filling it while drawing must not draw again).
+final class SearchCardCache {
+    var key: String?
+    var value: (cards: [SearchCard], others: Int) = ([], 0)
+}

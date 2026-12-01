@@ -2911,6 +2911,26 @@
 "Update on Launch" = "啟動時更新";
 "Hide Promo Posts" = "隱藏推廣貼文";
 "Show Promo Posts" = "顯示推廣貼文";
+"AI Sort" = "AI 排序";
+"Trending Searches" = "熱門搜尋";
+"By Title" = "按影片";
+"By Source" = "按來源";
+"View Options" = "顯示選項";
+"Leave Out Unticked" = "排除未勾選的來源";
+"Only Ticked" = "只搜尋勾選的來源";
+"Ticked sources are searched. Hidden sources are never searched." = "勾選的來源會參與全域搜尋，已隱藏的來源不會參與。";
+"Not Searched" = "不搜尋";
+"Search is limited to the sources you chose." = "只搜尋你選定的來源。";
+"Change" = "更改";
+"None of the sources you chose can be searched." = "你選定的來源都無法搜尋。";
+"Don't Search This Source" = "不搜尋此來源";
+"Limited" = "已限定";
+"Sources to Search" = "搜尋範圍";
+"Search Every Source" = "搜尋全部來源";
+"New sources are searched automatically." = "新增的來源會自動參與搜尋。";
+"New sources wait until you tick them." = "新增的來源要勾選後才搜尋。";
+"Searching %@ of %@ sources" = "搜尋 %@ / %@ 個來源";
+"No Matching Sources" = "沒有符合的來源";
 
 // Native Telegram account and playback.
 

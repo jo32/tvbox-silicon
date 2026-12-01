@@ -2911,6 +2911,26 @@
 "Update on Launch" = "Update on Launch";
 "Hide Promo Posts" = "Hide Promo Posts";
 "Show Promo Posts" = "Show Promo Posts";
+"AI Sort" = "AI Sort";
+"Trending Searches" = "Trending Searches";
+"By Title" = "By Title";
+"By Source" = "By Source";
+"View Options" = "View Options";
+"Leave Out Unticked" = "Leave Out Unticked";
+"Only Ticked" = "Only Ticked";
+"Ticked sources are searched. Hidden sources are never searched." = "Ticked sources are searched. Hidden sources are never searched.";
+"Not Searched" = "Not Searched";
+"Search is limited to the sources you chose." = "Search is limited to the sources you chose.";
+"Change" = "Change";
+"None of the sources you chose can be searched." = "None of the sources you chose can be searched.";
+"Don't Search This Source" = "Don't Search This Source";
+"Limited" = "Limited";
+"Sources to Search" = "Sources to Search";
+"Search Every Source" = "Search Every Source";
+"New sources are searched automatically." = "New sources are searched automatically.";
+"New sources wait until you tick them." = "New sources wait until you tick them.";
+"Searching %@ of %@ sources" = "Searching %@ of %@ sources";
+"No Matching Sources" = "No Matching Sources";
 
 // Native Telegram account and playback.
 
