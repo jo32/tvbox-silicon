@@ -3048,7 +3048,7 @@ struct VideoDetailView: View {
                 if !details.genres.isEmpty { TMDBGenreRow(details: details) }
                 TMDBInfoGrid(details: details, studiosShown: studiosShown)
                 if let related = details.recommendations, !related.isEmpty {
-                    TMDBRelatedRow(titles: related) { store.searchVideos($0) }
+                    TMDBRelatedRow(titles: related)
                 }
                 TMDBFooter(lookup: tmdb, title: currentVideo().name)
             }
