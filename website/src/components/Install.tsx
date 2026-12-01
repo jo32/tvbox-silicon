@@ -20,8 +20,9 @@ const MODES: { id: Mode; icon: string }[] = [
   { id: "app", icon: "laptopcomputer.and.iphone" },
 ];
 
-// Links like /#install-tv open a specific tab.
+// Links like /#install-tv open a specific tab; /#pro opens iPhone & iPad at the Pro card (the bot links there).
 function hashPlatform(): Platform | null {
+  if (location.hash === "#pro") return "ios";
   const match = /^#install-(mac|ios|tv)$/.exec(location.hash);
   return match ? (match[1] as Platform) : null;
 }
@@ -71,6 +72,11 @@ export function Install() {
   const howRef = useRef<HTMLDivElement>(null);
   const sideload = platform !== "mac";
   const testflight = sideload && mode === "testflight";
+
+  // /#pro: once the iPhone & iPad tab shows the Pro card, bring it into view.
+  useEffect(() => {
+    if (testflight && platform === "ios" && location.hash === "#pro") requestAnimationFrame(() => document.getElementById("pro")?.scrollIntoView({ block: "start" }));
+  }, [testflight, platform]);
 
   useEffect(() => {
     setPlatform(initialPlatform());
@@ -266,6 +272,7 @@ export function Install() {
                 {copy.tf.pro.stars} <SFSymbol name="chevron.right" />
               </a>
             </div>
+            <ProClaim copy={copy} />
             <p className="pro-after">{copy.tf.pro.after}</p>
           </div>
         )}
@@ -600,6 +607,166 @@ function wait(seconds: number, [h, m]: [string, string]) {
 
 /** Today's Yingxia Beta places from the accounts Worker, every minute; null until known (or when it can't be reached).
  * `reload(answer)` takes the counts from a claim API answer, or fetches them when it has none. */
+/** The Pro card's Claim Pro (Services/accounts src/proweb.ts): an ifdian order number gives Pro on the page, then the
+ * Yingxia Pro invitation goes to any address that gets mail, after one look at its spelling. No Telegram, no app and
+ * no emailed code: the order proves it's the buyer. The order number is kept for the tab (sessionStorage), so a reload
+ * comes back to the same claim. */
+const PRO_KEY = "yingxia-pro-order";
+
+type ProState = {
+  pro: boolean;
+  gifts: string[];
+  testflight: { invite: { email: string; invited: number; changeFrom: number } | null };
+};
+type ProView =
+  | { step: "order"; error?: string }
+  | { step: "email"; state: ProState; change?: boolean; error?: string }
+  | { step: "check"; state: ProState; email: string }
+  | { step: "done"; state: ProState; email: string };
+
+async function proAPI(path: "claim" | "invite", body: object): Promise<any> {
+  try {
+    const response = await fetch(`${TF_API}/v1/pro/web/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return (await response.json().catch(() => null)) ?? { error: "other" };
+  } catch {
+    return { error: "other" };
+  }
+}
+
+function ProClaim({ copy }: { copy: InstallCopy }) {
+  const p = copy.tf.proClaim;
+  const c = copy.tf.claim;
+  const [order, setOrder] = useState("");
+  const [view, setView] = useState<ProView>({ step: "order" });
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const focus = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+  const number = () => order.replace(/\s+/g, "");
+
+  // The API's own errors first, then the ones the Beta claim shares (invalid, slow_down, other).
+  const say = (answer: any) => {
+    const key = answer?.error as string;
+    const text = (p.err as Record<string, string>)[key] ?? (c.err as Record<string, string>)[key] ?? c.err.other;
+    return text.replace("{date}", answer?.changeFrom ? dayOf(answer.changeFrom) : "");
+  };
+
+  const claim = async (value: string, quiet = false) => {
+    setBusy(true);
+    const answer = await proAPI("claim", { order: value });
+    setBusy(false);
+    if (answer.error) {
+      if (quiet) { try { sessionStorage.removeItem(PRO_KEY); } catch {} return; }
+      setView({ step: "order", error: say(answer) });
+      return;
+    }
+    try { sessionStorage.setItem(PRO_KEY, value); } catch {}
+    setView({ step: "email", state: answer });
+    if (!answer.testflight.invite) focus("pro-email");
+  };
+
+  useEffect(() => {
+    let saved = "";
+    try { saved = sessionStorage.getItem(PRO_KEY) ?? ""; } catch {}
+    if (saved) { setOrder(saved); void claim(saved, true); }
+  }, []);
+
+  const submitOrder = (event: FormEvent) => {
+    event.preventDefault();
+    if (!busy) void claim(number());
+  };
+
+  const check = (event: FormEvent) => {
+    event.preventDefault();
+    if (view.step === "email" && email.includes("@")) setView({ step: "check", state: view.state, email: email.trim() });
+  };
+
+  const invite = async () => {
+    if (busy || view.step !== "check") return;
+    setBusy(true);
+    const answer = await proAPI("invite", { order: number(), email: view.email });
+    setBusy(false);
+    if (answer.invited) setView({ step: "done", state: answer, email: answer.invited });
+    else { setView({ step: "email", state: view.state, change: true, error: say(answer) }); focus("pro-email"); }
+  };
+
+  const restart = () => {
+    try { sessionStorage.removeItem(PRO_KEY); } catch {}
+    setOrder("");
+    setEmail("");
+    setView({ step: "order" });
+    focus("pro-order");
+  };
+
+  if (view.step === "order") {
+    return (
+      <div className="pro-claim" aria-live="polite">
+        <h4 className="pro-claim-t">{p.t}</h4>
+        <p className="tf-claim-hint">{p.b}</p>
+        <form className="tf-claim-form" onSubmit={submitOrder} noValidate>
+          <label htmlFor="pro-order">{p.order}</label>
+          <input id="pro-order" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="20261201…"
+            value={order} onChange={(event) => setOrder(event.target.value.replace(/[^\d\s]/g, "").slice(0, 60))} />
+          {view.error && <p className="tf-claim-err" role="alert">{view.error}</p>}
+          <button className="btn-blue" type="submit" disabled={busy || order.replace(/\D/g, "").length < 10}>{p.go}</button>
+        </form>
+      </div>
+    );
+  }
+
+  const { state } = view;
+  const invited = state.testflight.invite;
+  const asking = view.step === "email" && (!invited || view.change);
+  return (
+    <div className="pro-claim" aria-live="polite">
+      {state.pro ? (
+        <>
+          <span className="tf-claim-ok"><SFSymbol name="checkmark" /></span>
+          <h4 className="tf-claim-title">{view.step === "done" ? p.done : p.ok}</h4>
+        </>
+      ) : (
+        <p className="tf-claim-err" role="alert">{p.noPro}</p>
+      )}
+      {view.step === "done" && <p className="tf-claim-hint pro-claim-big">{p.doneB.replace("{email}", view.email)}</p>}
+      {state.pro && view.step === "email" && invited && !view.change && (
+        <>
+          <p className="tf-claim-hint pro-claim-big">{p.invited.replace("{email}", invited.email)}</p>
+          {invited.changeFrom > seconds() ? (
+            <p className="tf-claim-hint">{p.changeFrom.replace("{date}", dayOf(invited.changeFrom))}</p>
+          ) : (
+            <button type="button" className="tf-claim-link" onClick={() => setView({ ...view, change: true })}>{c.other}</button>
+          )}
+        </>
+      )}
+      {state.pro && asking && (
+        <form className="tf-claim-form" onSubmit={check} noValidate>
+          <p className="tf-claim-sent">{p.next}</p>
+          <label htmlFor="pro-email">{c.email}</label>
+          <input id="pro-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+            placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <p className="tf-claim-hint">{p.hint}</p>
+          {view.error && <p className="tf-claim-err" role="alert">{view.error}</p>}
+          <button className="btn-blue" type="submit" disabled={!email.includes("@")}>{p.send}</button>
+        </form>
+      )}
+      {view.step === "check" && (
+        <div className="tf-claim-form pro-check">
+          <p className="tf-claim-sent">{p.check} <b>{view.email}</b></p>
+          <p className="tf-claim-hint">{p.checkB}</p>
+          <button className="btn-blue" type="button" onClick={() => void invite()} disabled={busy}>{p.send}</button>
+          <button type="button" className="tf-claim-link" onClick={() => { setView({ step: "email", state: view.state, change: true }); focus("pro-email"); }}>{p.edit}</button>
+        </div>
+      )}
+      {state.gifts.length > 0 && (
+        <div className="pro-gifts">
+          <p className="tf-claim-hint">{p.gifts.replace("{n}", String(state.gifts.length))}</p>
+          <ul>{state.gifts.map((gift) => <li key={gift}><code>{gift}</code></li>)}</ul>
+        </div>
+      )}
+      <button type="button" className="tf-claim-link" onClick={restart}>{p.again}</button>
+    </div>
+  );
+}
+
 function useSlots(on: boolean) {
   const [slots, setSlots] = useState<Slots | null>(null);
   const reload = useCallback((answer?: any) => {

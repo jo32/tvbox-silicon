@@ -220,6 +220,15 @@ h1, h2, h3, h4, p { margin: 0; }
 .pro-ifdian { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .keep .pro-buy .link-blue { margin-top: 11px; }
 .pro-pay { font-size: 13px; color: var(--muted); }
+.pro-claim { max-width: 400px; margin: 32px auto 0; padding: 32px 26px 22px; border-radius: 24px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.08); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pro-claim-t { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.pro-claim .tf-claim-form { margin-top: 20px; }
+.pro-claim .tf-claim-ok { width: 56px; height: 56px; font-size: 24px; }
+.pro-claim .tf-claim-title { margin-top: 16px; }
+.pro-claim-big { font-size: 15px; overflow-wrap: anywhere; }
+.pro-gifts { width: 100%; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e5e5ea; }
+.pro-gifts ul { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.pro-gifts code { font: 600 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; user-select: all; }
 .pro-after { max-width: 34em; margin: 28px auto 0; padding-top: 24px; border-top: 1px solid #d2d2d7; font-size: 14px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 
 /* Install mode switcher: a segmented control under the Download button; TestFlight is recommended. */
