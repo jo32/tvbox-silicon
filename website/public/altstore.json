@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.36",
+          "buildVersion": "74",
+          "date": "2026-12-01",
+          "localizedDescription": "• 在其他来源中搜索\n• 直播间的刷新和画质按钮\n• 播放器更顺手\n• 订阅启动时更新\n• Telegram 频道：夸克线路和推广过滤\n• 小说搜索：当前书源、按作者\n• 设置重新整理\n• 弹幕改进\n• 更多修复\n\n• Search Other Sources\n• Refresh and Quality for live rooms\n• Player controls your way\n• Subscriptions update on launch\n• Telegram channels: Quark lines and a promo filter\n• Novel search: this source, or by author\n• Settings, reorganized\n• Better danmaku\n• More fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.36/Yingxia-1.8.36-ios.ipa",
+          "size": 190102249,
+          "sha256": "902ab4501801178bf8427ee5e92fd001a4d35214a5a4deb6dd216a140c93b85a",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.35",
           "buildVersion": "73",
           "date": "2026-11-30",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.32/Yingxia-1.8.32-ios.ipa",
           "size": 187033358,
           "sha256": "520cbcd3f19f47a29ec095a7d47f14241afa6573ae91f0771e476034756d4dfc",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.31",
-          "buildVersion": "69",
-          "date": "2026-11-25",
-          "localizedDescription": "• 在设置里搜索\n• 自选默认倍速\n• 离线缓存按集管理\n• 漫画已读标记\n• Telegram 频道正常显示\n• 其他修复\n\n• Search in Settings\n• Pick the speed videos start at\n• Offline Cache, episode by episode\n• Read marks for manga\n• Telegram channels show up\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.31/Yingxia-1.8.31-ios.ipa",
-          "size": 186266299,
-          "sha256": "60bdadba378613c249d30fbe259448fde2cb6f23c4c7580c255231b667fdf7ae",
           "minOSVersion": "17.0"
         }
       ],

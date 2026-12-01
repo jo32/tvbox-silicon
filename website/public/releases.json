@@ -1,6 +1,154 @@
 {
   "releases": [
     {
+      "version": "1.8.36",
+      "build": 74,
+      "date": "2026-12-01",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.36/Yingxia-1.8.36-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.36/Yingxia-1.8.36-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Search Other Sources",
+            "zh-Hans": "在其他来源中搜索",
+            "zh-Hant": "在其他來源中搜尋",
+            "ja": "ほかのソースで検索"
+          },
+          "detail": {
+            "en": "When a line won't play or is slow, tap Search Other Sources on the video's page to find the same title in your other sources. Manga pages have Switch Source too. Global Search can now ask only the source you picked instead of every source, and the tags a source gives a video show on its page.",
+            "zh-Hans": "某条线路播不了或太慢时，在影片页点“在其他来源中搜索”，就能在你的其他来源里找到同一部影片。漫画详情页也有了“换源”。全局搜索现在可以只搜索选中的源，不必每次搜索全部源；来源给影片的标签也会显示在影片页上。",
+            "zh-Hant": "某條線路播不了或太慢時，在影片頁點「在其他來源中搜尋」，就能在你的其他來源裡找到同一部影片。漫畫詳情頁也有了「換源」。全域搜尋現在可以只搜尋選中的來源，不必每次搜尋全部來源；來源給影片的標籤也會顯示在影片頁上。",
+            "ja": "再生できない、または遅いときは、作品ページの「ほかのソースで検索」で、ほかのソースから同じ作品を探せます。漫画の詳細ページにも「ソースを切り替え」が加わりました。横断検索では、すべてのソースではなく選んだソースだけを検索できるようになり、ソースが付けたタグも作品ページに表示されます。"
+          }
+        },
+        {
+          "symbol": "dot.radiowaves.left.and.right",
+          "title": {
+            "en": "Refresh and Quality for live rooms",
+            "zh-Hans": "直播间的刷新和画质按钮",
+            "zh-Hant": "直播間的重新整理和畫質按鈕",
+            "ja": "ライブ配信に更新と画質ボタン"
+          },
+          "detail": {
+            "en": "If a live room freezes or goes silent, tap Refresh in the player: Yingxia asks the platform for a fresh address without closing the room. Rooms with more than one quality have a Quality button right in the player, so you don't dig through the options menu while the stream struggles. Live list groups can be folded away. On iPhone, iPad and Mac.",
+            "zh-Hans": "直播间卡住或没声音时，点播放器里的“刷新”，映匣会向平台获取新的直播地址，不用退出直播间。有多种画质的直播间，播放器上直接有“画质”按钮，不用在卡顿时翻选项菜单。直播列表的分组也可以折叠。适用于 iPhone、iPad 和 Mac。",
+            "zh-Hant": "直播間卡住或沒聲音時，點播放器裡的「重新整理」，映匣會向平台取得新的直播位址，不用退出直播間。有多種畫質的直播間，播放器上直接有「畫質」按鈕，不用在卡頓時翻選項選單。直播列表的分組也可以收合。適用於 iPhone、iPad 和 Mac。",
+            "ja": "ライブが止まったり音が出なくなったりしたら、プレーヤーの「更新」をタップ。部屋を閉じずに、プラットフォームから新しい配信アドレスを取得します。複数の画質がある配信では、プレーヤーに「画質」ボタンが表示されるので、オプションメニューを探す必要はありません。ライブ一覧のグループも折りたためます。iPhone、iPad、Mac で利用できます。"
+          }
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Player controls your way",
+            "zh-Hans": "播放器更顺手",
+            "zh-Hant": "播放器更順手",
+            "ja": "使いやすくなったプレーヤー"
+          },
+          "detail": {
+            "en": "Choose how long the player controls stay on screen with Controls Hide After in Settings (iPhone, iPad and Mac). The small player at the top of a video's page now has skip-back and skip-forward buttons, and Picture in Picture returns to that page instead of opening a full-screen player. On the Mac, playback pauses when you unplug headphones or a Bluetooth headset disconnects.",
+            "zh-Hans": "在“设置”里用“控件自动隐藏”选择播放控件显示多久（iPhone、iPad 和 Mac）。影片页顶部的小播放器有了快退和快进按钮；画中画恢复时会回到这个页面，而不是打开全屏播放器。在 Mac 上，拔下耳机或蓝牙耳机断开时会暂停播放。",
+            "zh-Hant": "在「設定」裡用「控制項自動隱藏」選擇播放控制項顯示多久（iPhone、iPad 和 Mac）。影片頁頂端的小播放器有了倒轉和快轉按鈕；子母畫面恢復時會回到這個頁面，而不是打開全螢幕播放器。在 Mac 上，拔下耳機或藍牙耳機斷線時會暫停播放。",
+            "ja": "「設定」の「コントロールを隠すまで」で、プレーヤーのコントロールを表示しておく時間を選べます（iPhone、iPad、Mac）。作品ページ上部の小さなプレーヤーに早戻し・早送りボタンが付き、ピクチャ・イン・ピクチャから戻るとフルスクリーンではなくそのページに戻ります。Mac では、ヘッドフォンを抜いたり Bluetooth ヘッドセットが切断されたりすると再生が一時停止します。"
+          }
+        },
+        {
+          "symbol": "arrow.triangle.2.circlepath",
+          "title": {
+            "en": "Subscriptions update on launch",
+            "zh-Hans": "订阅启动时更新",
+            "zh-Hant": "訂閱啟動時更新",
+            "ja": "起動時に配信設定を更新"
+          },
+          "detail": {
+            "en": "Turn on Update on Launch under Settings › Subscriptions and every enabled subscription refreshes when Yingxia opens, so changes upstream arrive without refreshing by hand. When you import a JSON subscription from Files, pick the scripts it names along with it and they're kept beside it. A local .js source reloads after you edit it.",
+            "zh-Hans": "在“设置 › 订阅”里打开“启动时更新”，每次打开映匣都会自动刷新所有已启用的订阅，上游有变化不用再手动刷新。从文件导入 JSON 订阅时，可以把它用到的脚本一起选上，它们会放在订阅旁边。本地 .js 源修改后会自动重新载入。",
+            "zh-Hant": "在「設定 › 訂閱」裡開啟「啟動時更新」，每次開啟映匣都會自動重新整理所有已啟用的訂閱，上游有變化不用再手動重新整理。從檔案匯入 JSON 訂閱時，可以把它用到的腳本一起選上，它們會放在訂閱旁邊。本機 .js 來源修改後會自動重新載入。",
+            "ja": "「設定 › 配信設定」で「起動時に更新」をオンにすると、映匣を開くたびに有効な配信設定がすべて自動で更新されます。ファイルから JSON の配信設定を読み込むときは、使うスクリプトも一緒に選べば、その隣に保存されます。ローカルの .js ソースは編集後に自動で読み込み直されます。"
+          }
+        },
+        {
+          "symbol": "paperplane",
+          "title": {
+            "en": "Telegram channels: Quark lines and a promo filter",
+            "zh-Hans": "Telegram 频道：夸克线路和推广过滤",
+            "zh-Hant": "Telegram 頻道：夸克線路和推廣過濾",
+            "ja": "Telegram チャンネル：Quark の回線と宣伝フィルター"
+          },
+          "detail": {
+            "en": "Posts that link a Quark share now play: Yingxia saves the share to your Quark drive and plays it, one episode per video. Sign in to Quark under Cloud Drive Accounts first. Hide Promo Posts, in a Telegram source's menu, folds ads and promotions out of its list.",
+            "zh-Hans": "链接了夸克分享的帖子现在可以播放：映匣会把分享转存到你的夸克网盘再播放，每个视频一集。请先在“网盘账号”中登录夸克。Telegram 来源的菜单里新增“隐藏推广帖”，可以把广告和推广帖从列表中收起。",
+            "zh-Hant": "連結了夸克分享的貼文現在可以播放：映匣會把分享轉存到你的夸克網盤再播放，每個影片一集。請先在「網盤帳號」中登入夸克。Telegram 來源的選單裡新增「隱藏推廣貼文」，可以把廣告和推廣貼文從列表中收起。",
+            "ja": "Quark の共有リンクを含む投稿が再生できるようになりました。映匣が共有をあなたの Quark ドライブに保存して再生し、1 本の動画が 1 話になります。先に「クラウドドライブのアカウント」で Quark にサインインしてください。Telegram ソースのメニューの「宣伝投稿を隠す」で、広告や宣伝の投稿を一覧から隠せます。"
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novel search: this source, or by author",
+            "zh-Hans": "小说搜索：当前书源、按作者",
+            "zh-Hant": "小說搜尋：目前書源、按作者",
+            "ja": "小説検索：現在のソース、著者で検索"
+          },
+          "detail": {
+            "en": "Novel search can look in Current Source only, and Search By lets you search titles or authors. Results stay while you switch between sources, so going back doesn't search again, and chapter numbers of three digits or more have room. Manga search no longer starts over when you come back from a result.",
+            "zh-Hans": "小说搜索可以只搜“当前书源”，“搜索方式”可选按书名或作者搜索。切换书源时会保留搜索结果，返回时不用重新搜索；三位数以上的章节号也能完整显示。漫画搜索从结果返回时不会再重新搜索。",
+            "zh-Hant": "小說搜尋可以只搜「目前書源」，「搜尋方式」可選按書名或作者搜尋。切換書源時會保留搜尋結果，返回時不用重新搜尋；三位數以上的章節號也能完整顯示。漫畫搜尋從結果返回時不會再重新搜尋。",
+            "ja": "小説の検索で「現在のソース」だけを検索でき、「検索対象」でタイトルか著者かを選べます。ソースを切り替えても検索結果が残るので、戻っても検索し直しません。3 桁以上の章番号も切れずに表示されます。漫画の検索も、結果から戻ったときに検索し直さなくなりました。"
+          }
+        },
+        {
+          "symbol": "gearshape",
+          "title": {
+            "en": "Settings, reorganized",
+            "zh-Hans": "设置重新整理",
+            "zh-Hant": "設定重新整理",
+            "ja": "設定を整理"
+          },
+          "detail": {
+            "en": "On iPhone and iPad, your accounts have their own Accounts page, and the look and the tabs moved to Appearance & Tab Bar. Every row under Settings has an icon, and the thanks to supporters now end the page, showing three with the rest a tap away.",
+            "zh-Hans": "在 iPhone 和 iPad 上，账号有了单独的“账户”页面，外观和标签栏设置移到了“外观与标签栏”。设置里的每一行都有图标；致谢移到了页面最后，默认显示三位支持者，其余点一下就能看到。",
+            "zh-Hant": "在 iPhone 和 iPad 上，帳號有了單獨的「帳戶」頁面，外觀和標籤列設定移到了「外觀與標籤列」。設定裡的每一行都有圖示；致謝移到了頁面最後，預設顯示三位支持者，其餘點一下就能看到。",
+            "ja": "iPhone と iPad では、アカウントが専用の「アカウント」ページにまとまり、外観とタブの設定は「外観とタブバー」に移りました。設定のすべての行にアイコンが付き、サポーターへの謝辞はページの最後に移って、最初は 3 人を表示し、残りはタップで見られます。"
+          }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": {
+            "en": "Better danmaku",
+            "zh-Hans": "弹幕改进",
+            "zh-Hant": "彈幕改進",
+            "ja": "弾幕コメントの改善"
+          },
+          "detail": {
+            "en": "A source that brings its own danmaku feed now shows it. On Apple TV, danmaku moves at 60 frames a second or more. Split episodes like 第1集(上) and 第1集(下) each get their own danmaku, and Find Danmaku no longer covers the video or interrupts playback. Backups now include your danmaku servers and warn you when the file holds a token.",
+            "zh-Hans": "自带弹幕的来源，现在会显示它的弹幕。Apple TV 上的弹幕以每秒 60 帧或更高的帧率移动。“第1集(上)”和“第1集(下)”这样的分集各有自己的弹幕；“查找弹幕”不会再遮住画面或打断播放。备份现在包含弹幕服务器，文件里有令牌时会提醒你。",
+            "zh-Hant": "自帶彈幕的來源，現在會顯示它的彈幕。Apple TV 上的彈幕以每秒 60 格或更高的影格率移動。「第1集(上)」和「第1集(下)」這樣的分集各有自己的彈幕；「尋找彈幕」不會再遮住畫面或打斷播放。備份現在包含彈幕伺服器，檔案裡有權杖時會提醒你。",
+            "ja": "独自の弾幕フィードを持つソースでは、そのコメントが表示されるようになりました。Apple TV では弾幕コメントが毎秒 60 フレーム以上で流れます。「第1集(上)」「第1集(下)」のような分割エピソードはそれぞれ別のコメントになり、「弾幕を検索」が映像を覆ったり再生を止めたりしなくなりました。バックアップには弾幕サーバーも含まれ、トークンが入っているときは警告します。"
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "More fixes",
+            "zh-Hans": "更多修复",
+            "zh-Hant": "更多修正",
+            "ja": "そのほかの修正"
+          },
+          "detail": {
+            "en": "Emby and Jellyfin: videos play on servers without byte-range support, covers show up, and Continue Watching has the right titles. Music: touch and hold a song in Up Next to remove it. A source's video list has Back to Top, and a source's long-press menu can reorder your sources. On Apple TV, opening a source no longer brings up the keyboard. Poster titles keep the season visible, IMDb trailers play again, and switching episodes quickly keeps what was already buffered.",
+            "zh-Hans": "Emby 和 Jellyfin：不支持分段请求的服务器也能播放，封面正常显示，“继续观看”的标题正确。音乐：在“待播清单”里长按歌曲即可移除。来源的视频列表有了“回到顶部”，长按来源的菜单可以调整来源顺序。在 Apple TV 上打开来源时不会再弹出键盘。海报标题会保留季数，IMDb 预告片恢复播放，快速切换剧集时会保留已缓冲的内容。",
+            "zh-Hant": "Emby 和 Jellyfin：不支援分段請求的伺服器也能播放，封面正常顯示，「繼續觀看」的標題正確。音樂：在「待播清單」裡長按歌曲即可移除。來源的影片列表有了「回到頂端」，長按來源的選單可以調整來源順序。在 Apple TV 上打開來源時不會再跳出鍵盤。海報標題會保留季數，IMDb 預告片恢復播放，快速切換劇集時會保留已緩衝的內容。",
+            "ja": "Emby と Jellyfin：範囲リクエストに対応しないサーバーでも再生でき、カバー画像が表示され、「続きを見る」のタイトルも正しくなりました。音楽：「次に再生」の曲を長押しすると削除できます。ソースの動画一覧に「トップへ戻る」が付き、ソースの長押しメニューから並べ替えもできます。Apple TV ではソースを開いたときにキーボードが出なくなりました。ポスターのタイトルはシーズン番号が見えるように省略され、IMDb の予告編が再び再生でき、エピソードをすばやく切り替えてもバッファ済みの内容が残ります。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.35",
       "build": 73,
       "date": "2026-11-30",
@@ -6448,11 +6596,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 73,
+      "build": 74,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 73,
+      "build": 74,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

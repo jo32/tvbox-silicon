@@ -169,6 +169,11 @@ struct MoreView: View {
         }
         .scrollIndicators(.hidden)
         .screenBackdrop()
+        // The floating music mini player pill overlapped the bottom wide tile (#3375): music pages
+        // clear the strip with this inset, MoreView did not. Note: on iOS 26.1+ the system
+        // tabViewBottomAccessory path makes the inset empty (the strip is drawn by the system,
+        // not the modifier), so this may not help a reporter on 26.1+.
+        .musicPlayerInset()
         .screenTitle(L10n.text("More"))
     }
 

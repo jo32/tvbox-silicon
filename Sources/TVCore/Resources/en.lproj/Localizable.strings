@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "This media cannot be played. Try another channel or source.";
 "Playback was interrupted." = "Playback was interrupted.";
 "The connection dropped. Reconnecting" = "The connection dropped. Reconnecting";
+"Asking the platform for a fresh live address" = "Asking the platform for a fresh live address";
 "Close" = "Close";
 "Connecting…" = "Connecting…";
 "Enter a valid HTTP or HTTPS URL." = "Enter a valid HTTP or HTTPS URL.";
@@ -640,6 +641,7 @@
 "Hidden Sources" = "Hidden Sources";
 "Hidden" = "Hidden";
 "Hide or Show Sources" = "Hide or Show Sources";
+"Appearance & Tab Bar" = "Appearance & Tab Bar";
 "%lld hidden" = "%lld hidden";
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "Ticked sources are shown. Hidden sources stay out of Watch Now and search.";
@@ -2929,3 +2931,10 @@
 "New sources wait until you tick them." = "New sources wait until you tick them.";
 "Searching %@ of %@ sources" = "Searching %@ of %@ sources";
 "No Matching Sources" = "No Matching Sources";
+
+// Native Telegram account and playback.
+
+"No more videos" = "No more videos";
+"Search the chosen source only" = "Search the chosen source only";
+"Search every source" = "Search every source";
+"Lyrics Text Size" = "Lyrics Text Size";

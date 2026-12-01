@@ -21,11 +21,14 @@ struct GlobalSearchView: View {
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
     @State private var editingSearchSources = false
-    /// The tab Search was opened from, taken from the Store on appear so a stale value can't send us back to the
-    /// wrong tab later (#3242).
+    /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
+    /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
+    /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
+    /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
+    @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
     /// The loosely related results of this search are on the page too, after "Show Other Results".
@@ -178,7 +181,6 @@ struct GlobalSearchView: View {
                 #endif
                 #if os(iOS)
                 swipeBackTo = store.sectionBeforeSearch
-                store.sectionBeforeSearch = nil
                 #endif
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
@@ -606,6 +608,46 @@ struct GlobalSearchView: View {
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
+        // #3307: a chosen chip usually only filters the results while every source is asked anyway. This makes
+        // the choice the whole search — a page of a few hundred answers in the time of one. Searching again at
+        // once applies it; the restriction persists, and every source comes back with one tap of the button.
+        // #3400: a funnel that was disabled until a chip was picked looked broken and gave no hint how to filter.
+        // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
+        // everyone again. The chip strip stays as the quick filter over the results already on the page.
+        let restrictTitle = L10n.text(restrictsToSource ? "Search every source" : "Search the chosen source only")
+        Menu {
+            Button {
+                model.select(nil)
+                restrictsToSource = false
+                submit(config)
+            } label: {
+                Label {
+                    Text(L10n.text("All Sources"))
+                } icon: {
+                    if !restrictsToSource || model.selectedSource == nil { Image(systemName: "checkmark") }
+                }
+            }
+            ForEach(sourceItems.filter { !$0.id.isEmpty }) { item in
+                Button {
+                    model.select(item.id)
+                    restrictsToSource = true
+                    submit(config)
+                } label: {
+                    Label {
+                        Text(item.name)
+                    } icon: {
+                        if restrictsToSource && model.selectedSource == item.id { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: restrictsToSource && model.selectedSource != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.footnote.weight(.semibold))
+                .frame(minWidth: 16)
+        }
+        .searchAction()
+        .accessibilityLabel(restrictTitle).help(restrictTitle)
+        .accessibilityIdentifier("search.restrict")
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
             let title = L10n.text(showsActivity ? "Hide Details" : "Show Details")

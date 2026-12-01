@@ -21,8 +21,8 @@
 # first. Without it the app still signs in with Telegram.
 # TF_PLATFORMS picks the apps, by default "iOS tvOS Beta Pro"; e.g. "tvOS" for a release of the Apple TV app only, or
 # "Beta Pro" to add a build to the extra apps later. Beta and Pro are the iOS app under their own bundle ID, App Store
-# profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...), always without Sign in with
-# Apple (the accounts Worker only accepts the original bundle ID's Apple tokens).
+# profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...); they sign in with Apple like the
+# iOS app (their App IDs and profiles have the capability since 12-01, and the accounts Worker's APPLE_AUDIENCES lists them).
 set -euo pipefail
 
 TESTFLIGHT_VERSION=${TESTFLIGHT_VERSION:-1.7.7}
@@ -85,8 +85,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
       bundle=com.jo32.yingxia.ios.$(printf %s "$platform" | tr '[:upper:]' '[:lower:]')
       profile="Yingxia $platform iOS App Store"; type=ios
       case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
-      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" APPLE_SIGN_IN=NO "${TRAKT_SETTINGS[@]}")
-      [ "$ICLOUD" = 1 ] && settings+=(ICLOUD_ENTITLEMENTS=Config/iCloud.entitlements)
+      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
       ;;
     *) echo "unknown TF_PLATFORMS entry: $platform (iOS, tvOS, Beta or Pro)" >&2; exit 1 ;;
   esac

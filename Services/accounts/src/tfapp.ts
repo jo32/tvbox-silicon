@@ -18,11 +18,12 @@ import { Env, error, json, now, parse, text } from "./util";
 
 const keyOf = (user: User) => `app:${user.id}`;
 
-async function status(env: Env, user: User) {
+// The account's Yingxia Pro invitation, and a code waiting for confirmation under `key` (the website's is "web:<account>").
+export async function status(env: Env, user: User, key = keyOf(user)) {
   const current = await proInvite(env, user);
   const pending = await env.DB.prepare(
     "SELECT email, code_sent FROM tf_invites WHERE telegram = ? AND app = 'pro' AND state = 'pending' AND code_sent > ? AND tries < ? ORDER BY code_sent DESC LIMIT 1",
-  ).bind(keyOf(user), now() - CODE_MINUTES * 60, CODE_TRIES).first<{ email: string; code_sent: number }>();
+  ).bind(key, now() - CODE_MINUTES * 60, CODE_TRIES).first<{ email: string; code_sent: number }>();
   return {
     pro: isPro(user),
     invite: current ? { email: current.email, invited: current.invited, changeFrom: proChangeFrom(env, current) } : null,

@@ -15,6 +15,7 @@
 // Beta: one invitation per mailbox and per Telegram account, and each Telegram account uses one address only (the
 // first one it asked a code for, tf_telegram): it may get new codes for it, never for another.
 
+import DISPOSABLE from "disposable-email-domains";
 import { isPro } from "./pro";
 import { User } from "./session";
 import { DAY, Env, error, json, jwtES256, list, now, number, parse, randomText, same, say, sha256 } from "./util";
@@ -99,12 +100,51 @@ export function mailbox(env: Env, input: string): { email: string; canonical: st
     ? domain === d.slice(0, -1) || (domain.startsWith(d.slice(0, -1) + ".") && /^[a-z]{2}$/.test(domain.slice(d.length)))
     : domain === d);
   if (!allowed) return "domain";
+  return fold(email, local, domain);
+}
+
+function fold(email: string, local: string, domain: string): { email: string; canonical: string } | "invalid" {
   local = local.split("+")[0];
   if (domain === "yahoo.com" || domain.startsWith("yahoo.com.")) local = local.split("-")[0];
   if (GMAIL.has(domain)) [local, domain] = [local.replace(/\./g, ""), "gmail.com"];
   if (APPLE.has(domain)) domain = "icloud.com";
   if (!local) return "invalid";
   return { email, canonical: `${local}@${domain}` };
+}
+
+// Pro bought on the website (src/proweb.ts) takes any address that gets mail, not only TF_DOMAINS: not a throwaway
+// domain (the disposable-email-domains list, its subdomains too) and one whose DNS has mail servers (MX, else an
+// address), asked over DNS-over-HTTPS. When DNS can't be asked, the address is let through.
+let throwaway: Set<string> | null = null;
+
+export async function openMailbox(env: Env, input: string): Promise<{ email: string; canonical: string } | "invalid" | "disposable" | "no_mail"> {
+  const email = input.trim().toLowerCase();
+  if (email.length > 254 || !ADDRESS.test(email)) return "invalid";
+  const [local, domain] = email.split("@");
+  throwaway ??= new Set(DISPOSABLE as string[]);
+  const labels = domain.split(".");
+  for (let i = 0; i < labels.length - 1; i++) if (throwaway.has(labels.slice(i).join("."))) return "disposable";
+  if (!(await getsMail(env, domain))) return "no_mail";
+  return fold(email, local, domain);
+}
+
+async function getsMail(env: Env, domain: string) {
+  const ask = async (type: string) => {
+    const response = await fetch(`${env.DNS_API || "https://cloudflare-dns.com/dns-query"}?name=${encodeURIComponent(domain)}&type=${type}`,
+      { headers: { accept: "application/dns-json" } });
+    if (!response.ok) throw new Error(`DNS ${response.status}`);
+    return (await response.json()) as { Status: number; Answer?: { type: number; data: string }[] };
+  };
+  try {
+    const mx = await ask("MX");
+    if (mx.Status === 3) return false; // no such domain
+    const servers = (mx.Answer ?? []).filter((answer) => answer.type === 15);
+    if (servers.length) return servers.some((answer) => !/^\d+\s+\.?$/.test(answer.data.trim())); // "0 ." = takes no mail
+    return ((await ask("A")).Answer ?? []).some((answer) => answer.type === 1);
+  } catch (problem) {
+    console.error(`dns ${domain}: ${problem}`);
+    return true;
+  }
 }
 
 export const mask = (email: string) => {

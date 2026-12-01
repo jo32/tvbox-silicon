@@ -37,6 +37,9 @@ actor DiscoverTrailerResolver {
         request.setValue("https://www.imdb.com/", forHTTPHeaderField: "Referer")
         // IMDb's CloudFront WAF 403s bare bot-style user agents; its own web player sends a full browser one.
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        // The web player also names its client. Without this header the GraphQL endpoint now answers 403 to
+        // every trailer lookup, leaving "Trailer Unavailable" on the detail page.
+        request.setValue("imdb-web-next", forHTTPHeaderField: "x-imdb-client-name")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["query": query])
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,

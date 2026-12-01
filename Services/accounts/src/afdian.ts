@@ -3,7 +3,8 @@
 // Worker asks ifdian's API about that order (AFDIAN_USER_ID + the AFDIAN_TOKEN secret), and when it is paid and for one
 // of AFDIAN_PLANS, makes one lifetime code per item bought. The codes are kept in `purchases` (charge
 // "afdian:<order>", then "afdian:<order>:2" and so on), so the order can be claimed once, by one Telegram account,
-// and /paysupport shows the codes again. ifdian's webhook isn't used: it isn't signed, and the API answers the same.
+// and /paysupport shows the codes again. The website claims orders too (src/proweb.ts), with the same checks.
+// ifdian's webhook isn't used: it isn't signed, and the API answers the same.
 //   POST /v1/telegram/afdian {from, order} -> {text}
 import { createCodes } from "./pro";
 import { Env, json, now, same, say } from "./util";
@@ -57,13 +58,61 @@ function codesText(from: any, codes: string[], order: string) {
       `每个兑换码只能用一次，也可以送给别人。有问题请发 /paysupport`);
 }
 
-async function claimed(env: Env, order: string) {
-  return (await env.DB.prepare("SELECT telegram, code FROM purchases WHERE charge = ? OR charge LIKE ? ORDER BY rowid")
-    .bind(`afdian:${order}`, `afdian:${order}:%`).all<{ telegram: string; code: string }>()).results;
+export async function claimed(env: Env, order: string) {
+  return (await env.DB.prepare("SELECT telegram, code, code_id FROM purchases WHERE charge = ? OR charge LIKE ? ORDER BY rowid")
+    .bind(`afdian:${order}`, `afdian:${order}:%`).all<{ telegram: string; code: string; code_id: string }>()).results;
+}
+
+export const ORDER_NUMBER = /^\d{10,40}$/;
+
+// What ifdian says about an order: paid for Pro (with the number of items), or why it can't be claimed.
+export type OrderCheck = { order: Order; count: number } | "not_found" | "unpaid" | "other_item" | "unreachable";
+
+export async function paidOrder(env: Env, number: string): Promise<OrderCheck> {
+  let found: Order | null;
+  try {
+    found = await afdianOrder(env, number);
+  } catch (error) {
+    console.error(`afdian ${number}: ${error}`);
+    return "unreachable";
+  }
+  if (!found) return "not_found";
+  if (found.status !== 2) return "unpaid";
+  const plans = (env.AFDIAN_PLANS ?? "").split(",").map((plan) => plan.trim()).filter(Boolean);
+  if (!plans.includes(found.plan_id ?? "")) {
+    console.error(`afdian ${number}: plan ${found.plan_id} isn't in AFDIAN_PLANS`);
+    return "other_item";
+  }
+  return { order: found, count: items(found) };
+}
+
+// Makes the paid order's codes and keeps them in `purchases` for `owner` (a Telegram user ID, or "web:<account>" for
+// the website, src/proweb.ts). Null when another claim of the same order got there first (its codes stay).
+export async function claimOrder(env: Env, paid: { order: Order; count: number }, owner: string, who: string) {
+  const order = paid.order.out_trade_no;
+  const made = (await createCodes(env, {
+    days: null, count: paid.count, batch: "afdian",
+    note: `ifdian order ${order}, ¥${paid.order.total_amount ?? "?"}, ifdian user ${paid.order.user_id ?? "?"}, ${who}`,
+  })).codes;
+  const time = now();
+  const insert = (index: number) => env.DB.prepare(
+    "INSERT OR IGNORE INTO purchases (charge, telegram, product, stars, code_id, code, created) VALUES (?, ?, ?, 0, ?, ?, ?)",
+  ).bind(index ? `afdian:${order}:${index + 1}` : `afdian:${order}`, owner, AFDIAN_PRODUCT, made[index].id, made[index].code, time);
+  if (!(await insert(0).run()).meta.changes) {
+    await env.DB.batch(made.map((code) => env.DB.prepare("UPDATE codes SET revoked = 1 WHERE id = ?").bind(code.id)));
+    return null;
+  }
+  if (made.length > 1) await env.DB.batch(made.slice(1).map((_, index) => insert(index + 1)));
+  return made;
 }
 
 function answerClaimed(from: any, rows: { telegram: string; code: string }[], order: string) {
   if (rows[0].telegram === String(from.id)) return json({ text: codesText(from, rows.map((row) => row.code), order), again: true });
+  if (rows[0].telegram.startsWith("web:")) {
+    return json({ text: say(from,
+      `ifdian order ${order} was claimed on the Yingxia website. Enter the order number there again to see it: https://yingxia.getmegaportal.com/#pro`,
+      `爱发电订单 ${order} 已在映匣网站上领取。请在网站上再次输入订单号查看：https://yingxia.getmegaportal.com/#pro`), taken: true });
+  }
   return json({ text: say(from,
     `ifdian order ${order} was already claimed by another Telegram account. If that wasn't you, send /paysupport.`,
     `爱发电订单 ${order} 已被另一个 Telegram 账号领取。如果不是你领的，请发 /paysupport。`), taken: true });
@@ -79,7 +128,7 @@ export async function afdianClaim(request: Request, env: Env): Promise<Response>
   if (!env.AFDIAN_TOKEN || !env.AFDIAN_USER_ID) {
     return json({ text: say(from, "Claiming ifdian orders isn't open yet. Try again later, or send /paysupport.", "爱发电订单领取暂未开放，请稍后再试，或发 /paysupport。") });
   }
-  if (!/^\d{10,40}$/.test(order)) {
+  if (!ORDER_NUMBER.test(order)) {
     return json({ text: say(from,
       "Send /afdian followed by your ifdian order number (订单号, a long number in ifdian › My orders), e.g. /afdian 202611291234567890123456789",
       "请发送 /afdian 加爱发电订单号（在爱发电「我的订单」里，一串很长的数字），例如 /afdian 202611291234567890123456789") });
@@ -89,42 +138,23 @@ export async function afdianClaim(request: Request, env: Env): Promise<Response>
   if (!(await env.REDEEM_LIMITER.limit({ key: `afdian:${from.id}` })).success) {
     return json({ text: say(from, "Too many tries. Wait a minute and send it again.", "尝试太频繁了，请等一分钟再发。") });
   }
-  let found: Order | null;
-  try {
-    found = await afdianOrder(env, order);
-  } catch (error) {
-    console.error(`afdian ${order}: ${error}`);
-    return json({ text: say(from, "ifdian can't be reached right now. Send the order number again in a few minutes.", "暂时连不上爱发电，请过几分钟再发一次订单号。") });
+  const paid = await paidOrder(env, order);
+  switch (paid) {
+    case "unreachable":
+      return json({ text: say(from, "ifdian can't be reached right now. Send the order number again in a few minutes.", "暂时连不上爱发电，请过几分钟再发一次订单号。") });
+    case "not_found":
+      return json({ text: say(from,
+        `There's no ifdian order ${order} for Yingxia. Check the number: it's the 订单号 in ifdian › My orders.`,
+        `没有找到映匣的爱发电订单 ${order}。请检查订单号：在爱发电「我的订单」里。`) });
+    case "unpaid":
+      return json({ text: say(from, `ifdian order ${order} isn't paid yet.`, `爱发电订单 ${order} 还没有付款成功。`) });
+    case "other_item":
+      return json({ text: say(from,
+        `ifdian order ${order} isn't for Yingxia Pro. If you bought Pro, send /paysupport.`,
+        `爱发电订单 ${order} 不是映匣 Pro 的订单。如果你购买的是 Pro，请发 /paysupport。`) });
   }
-  if (!found) {
-    return json({ text: say(from,
-      `There's no ifdian order ${order} for Yingxia. Check the number: it's the 订单号 in ifdian › My orders.`,
-      `没有找到映匣的爱发电订单 ${order}。请检查订单号：在爱发电「我的订单」里。`) });
-  }
-  if (found.status !== 2) {
-    return json({ text: say(from, `ifdian order ${order} isn't paid yet.`, `爱发电订单 ${order} 还没有付款成功。`) });
-  }
-  const plans = (env.AFDIAN_PLANS ?? "").split(",").map((plan) => plan.trim()).filter(Boolean);
-  if (!plans.includes(found.plan_id ?? "")) {
-    console.error(`afdian ${order}: plan ${found.plan_id} isn't in AFDIAN_PLANS`);
-    return json({ text: say(from,
-      `ifdian order ${order} isn't for Yingxia Pro. If you bought Pro, send /paysupport.`,
-      `爱发电订单 ${order} 不是映匣 Pro 的订单。如果你购买的是 Pro，请发 /paysupport。`) });
-  }
-  const count = items(found);
-  const made = (await createCodes(env, {
-    days: null, count, batch: "afdian",
-    note: `ifdian order ${order}, ¥${found.total_amount ?? "?"}, ifdian user ${found.user_id ?? "?"}, Telegram ${from.id}`,
-  })).codes;
-  const time = now();
-  const insert = (index: number) => env.DB.prepare(
-    "INSERT OR IGNORE INTO purchases (charge, telegram, product, stars, code_id, code, created) VALUES (?, ?, ?, 0, ?, ?, ?)",
-  ).bind(index ? `afdian:${order}:${index + 1}` : `afdian:${order}`, String(from.id), AFDIAN_PRODUCT, made[index].id, made[index].code, time);
-  if (!(await insert(0).run()).meta.changes) {
-    // Claimed at the same moment by another message: keep the first claim's codes.
-    await env.DB.batch(made.map((code) => env.DB.prepare("UPDATE codes SET revoked = 1 WHERE id = ?").bind(code.id)));
-    return answerClaimed(from, await claimed(env, order), order);
-  }
-  if (made.length > 1) await env.DB.batch(made.slice(1).map((_, index) => insert(index + 1)));
+  const made = await claimOrder(env, paid, String(from.id), `Telegram ${from.id}`);
+  // Claimed at the same moment by another message: keep the first claim's codes.
+  if (!made) return answerClaimed(from, await claimed(env, order), order);
   return json({ text: codesText(from, made.map((code) => code.code), order), codes: made.map((code) => code.code) });
 }
