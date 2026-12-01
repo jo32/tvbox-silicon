@@ -85,6 +85,7 @@ public actor AppleMusicCatalog {
         case "zh-Hans": "cn"
         case "zh-Hant": "tw"
         case "ja": "jp"
+        case "ko": "kr"
         default: "us"
         }
     }
