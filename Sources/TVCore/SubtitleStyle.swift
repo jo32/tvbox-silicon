@@ -10,6 +10,45 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// Posted on the main thread when `save()` stores a new style, so a playing video takes it at once.
     public static let changed = Notification.Name("SubtitleStyleChanged")
 
+    /// Each reading band keeps its own appearance; the primary retains the original persistence key.
+    public enum Slot: String, Codable, CaseIterable, Sendable {
+        case primary, secondary
+
+        public var key: String { self == .primary ? SubtitleStyle.key : SubtitleStyle.key + ".secondary" }
+    }
+
+    /// An sRGB colour with independent opacity. Components are kept in 0...1 at the rendering/storage boundary.
+    public struct RGBA: Codable, Equatable, Sendable {
+        public var red: Double
+        public var green: Double
+        public var blue: Double
+        public var alpha: Double
+
+        public init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
+            self.red = red; self.green = green; self.blue = blue; self.alpha = alpha
+        }
+
+        public static let black = RGBA(red: 0, green: 0, blue: 0)
+        public static let white = RGBA(red: 1, green: 1, blue: 1)
+
+        public var clamped: RGBA {
+            func channel(_ value: Double, fallback: Double = 0) -> Double {
+                min(max(value.isFinite ? value : fallback, 0), 1)
+            }
+            return RGBA(red: channel(red), green: channel(green), blue: channel(blue), alpha: channel(alpha, fallback: 1))
+        }
+
+        private enum CodingKeys: String, CodingKey { case red, green, blue, alpha }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            red = (try? container.decode(Double.self, forKey: .red)) ?? 0
+            green = (try? container.decode(Double.self, forKey: .green)) ?? 0
+            blue = (try? container.decode(Double.self, forKey: .blue)) ?? 0
+            alpha = (try? container.decode(Double.self, forKey: .alpha)) ?? 1
+        }
+    }
+
     public enum TextColor: String, Codable, CaseIterable, Sendable {
         case white, yellow, cyan, green, pink
         /// Red, green and blue from 0 to 1.
@@ -35,12 +74,13 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
 
     /// What sets the letters off from the picture.
     public enum Edge: String, Codable, CaseIterable, Sendable {
-        case none, shadow, outline, raised, depressed
+        case none, shadow, outline, outlineAndShadow, raised, depressed
         public var title: String {
             switch self {
             case .none: L10n.text("None")
             case .shadow: L10n.text("Drop Shadow")
             case .outline: L10n.text("Outline")
+            case .outlineAndShadow: L10n.text("Outline and Shadow")
             case .raised: L10n.text("Raised")
             case .depressed: L10n.text("Depressed")
             }
@@ -49,7 +89,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
             switch self {
             case .none: kCMTextMarkupCharacterEdgeStyle_None
             case .shadow: kCMTextMarkupCharacterEdgeStyle_DropShadow
-            case .outline: kCMTextMarkupCharacterEdgeStyle_Uniform
+            case .outline, .outlineAndShadow: kCMTextMarkupCharacterEdgeStyle_Uniform
             case .raised: kCMTextMarkupCharacterEdgeStyle_Raised
             case .depressed: kCMTextMarkupCharacterEdgeStyle_Depressed
             }
@@ -102,6 +142,24 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public var color = TextColor.white
     public var edge = Edge.shadow
     public var backdrop = Backdrop.none
+    /// Applies to the final overlay, including ASS and bitmap subtitles.
+    public var opacity = 1.0
+    /// Custom typography applies to plain text; ASS and bitmap subtitles retain their authored appearance.
+    public var usesCustomStyle = true
+    /// Nil preserves the legacy preset until a free colour is chosen.
+    public var customColor: RGBA?
+    public var backgroundColor: RGBA?
+    public var outlineColor = RGBA.black
+    public var shadowColor = RGBA.black
+    /// Multipliers of the existing edge step, so 1 keeps the original outline/shadow appearance.
+    public var outlineWidth = 1.0
+    public var shadowRadius = 1.0
+    /// Keep square PGS pixels when the video and subtitle canvas have different aspect ratios.
+    public var correctsPGSAspectRatio = true
+    /// Outputs extended linear RGB values; a compatible HDR display is required to show values above SDR white.
+    public var hdrEnabled = false
+    /// Luminance relative to SDR white, applied to text and decoded subtitle pictures alike.
+    public var hdrBrightness = 2.0
     /// The script the lines are shown in (#2725): a Simplified Chinese subtitle can be read in Traditional characters,
     /// and the other way round. Converted after `lines(_:)` has broken the cues up, by `NovelScript`'s own transform.
     public var script = NovelScript.original
@@ -109,6 +167,41 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public init() {}
 
     public static let sizes: ClosedRange<Double> = 3...9
+    public static let opacities: ClosedRange<Double> = 0...1
+    public static let outlineWidths: ClosedRange<Double> = 0...5
+    public static let shadowRadii: ClosedRange<Double> = 0...5
+    public static let hdrBrightnesses: ClosedRange<Double> = 1...4
+
+    public var foregroundRGBA: RGBA {
+        let (red, green, blue) = color.rgb
+        return customColor?.clamped ?? RGBA(red: red, green: green, blue: blue)
+    }
+
+    public var backgroundRGBA: RGBA {
+        backgroundColor?.clamped ?? RGBA(red: 0, green: 0, blue: 0, alpha: backdrop.opacity)
+    }
+
+    /// Plain text has no retained source typography; switching custom styling off restores its standard appearance.
+    /// Size, placement, script conversion, HDR and final opacity remain independent of the typography switch.
+    public var effectiveTextStyle: SubtitleStyle {
+        var style = clamped
+        guard !usesCustomStyle else { return style }
+        let standard = Self()
+        style.font = standard.font
+        style.bold = standard.bold; style.italic = standard.italic; style.color = standard.color
+        style.edge = standard.edge; style.backdrop = standard.backdrop
+        style.customColor = nil; style.backgroundColor = nil
+        style.outlineColor = standard.outlineColor; style.shadowColor = standard.shadowColor
+        style.outlineWidth = standard.outlineWidth; style.shadowRadius = standard.shadowRadius
+        return style
+    }
+
+    /// Until a secondary style is saved, retain the legacy opposite reading band and inherit the main appearance.
+    public static func defaultStyle(for slot: Slot, primary: SubtitleStyle = SubtitleStyle()) -> SubtitleStyle {
+        var style = primary.clamped
+        if slot == .secondary { style.place(at: CGPoint(x: style.x, y: style.y >= 0.5 ? 0.08 : bottom)) }
+        return style
+    }
     /// Positions a subtitle can be put back to with one choice: the bottom and top inside the title-safe area.
     public static let top = 0.06, middle = 0.5, bottom = 0.92
 
@@ -121,6 +214,12 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         style.x = min(max(x.isFinite ? x : 0.5, 0.15), 0.85)
         style.y = min(max(y.isFinite ? y : Self.bottom, 0), 1)
         style.size = min(max(size.isFinite ? size : 5, Self.sizes.lowerBound), Self.sizes.upperBound)
+        style.opacity = min(max(opacity.isFinite ? opacity : 1, Self.opacities.lowerBound), Self.opacities.upperBound)
+        style.outlineWidth = min(max(outlineWidth.isFinite ? outlineWidth : 1, Self.outlineWidths.lowerBound), Self.outlineWidths.upperBound)
+        style.shadowRadius = min(max(shadowRadius.isFinite ? shadowRadius : 1, Self.shadowRadii.lowerBound), Self.shadowRadii.upperBound)
+        style.hdrBrightness = min(max(hdrBrightness.isFinite ? hdrBrightness : 2, Self.hdrBrightnesses.lowerBound), Self.hdrBrightnesses.upperBound)
+        style.customColor = customColor?.clamped; style.backgroundColor = backgroundColor?.clamped
+        style.outlineColor = outlineColor.clamped; style.shadowColor = shadowColor.clamped
         if let font, font.trimmingCharacters(in: .whitespaces).isEmpty { style.font = nil }
         return style
     }
@@ -129,10 +228,10 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// the letters' size, font, weight, colour and edge. It leaves the place to the cue and draws the system's
     /// box whatever a rule says, so neither is set.
     public var attributes: [String: Any] {
-        let style = clamped
-        let (red, green, blue) = style.color.rgb
+        let style = effectiveTextStyle
+        let foreground = style.foregroundRGBA
         var attributes: [String: Any] = [
-            kCMTextMarkupAttribute_ForegroundColorARGB as String: [1, red, green, blue],
+            kCMTextMarkupAttribute_ForegroundColorARGB as String: [foreground.alpha * style.opacity, foreground.red, foreground.green, foreground.blue],
             kCMTextMarkupAttribute_CharacterEdgeStyle as String: style.edge.markup as String,
             kCMTextMarkupAttribute_BaseFontSizePercentageRelativeToVideoHeight as String: style.size,
             kCMTextMarkupAttribute_BoldStyle as String: style.bold,
@@ -144,13 +243,21 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
 
     /// The saved style, or the standard one.
     public static func load(_ defaults: UserDefaults = .standard) -> SubtitleStyle {
-        guard let data = defaults.data(forKey: key), let style = try? JSONDecoder().decode(SubtitleStyle.self, from: data) else { return SubtitleStyle() }
-        return style.clamped
+        load(for: .primary, defaults: defaults)
+    }
+
+    public static func load(for slot: Slot, defaults: UserDefaults = .standard) -> SubtitleStyle {
+        if let data = defaults.data(forKey: slot.key), let style = try? JSONDecoder().decode(SubtitleStyle.self, from: data) { return style.clamped }
+        return defaultStyle(for: slot, primary: slot == .primary ? SubtitleStyle() : load(defaults))
     }
 
     public func save(_ defaults: UserDefaults = .standard) {
+        save(for: .primary, defaults: defaults)
+    }
+
+    public func save(for slot: Slot, defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(clamped) else { return }
-        defaults.set(data, forKey: Self.key)
+        defaults.set(data, forKey: slot.key)
         NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 
@@ -162,7 +269,11 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
             .filter { !$0.isEmpty }
     }
 
-    private enum CodingKeys: String, CodingKey { case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen }
+    private enum CodingKeys: String, CodingKey {
+        case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen
+        case opacity, usesCustomStyle, customColor, backgroundColor, outlineColor, shadowColor, outlineWidth, shadowRadius, correctsPGSAspectRatio
+        case hdrEnabled, hdrBrightness
+    }
 
     /// Fields a newer or older app didn't save keep their standard values, and unknown choices fall back to them.
     public init(from decoder: any Decoder) throws {
@@ -178,6 +289,17 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         color = (try? container.decodeIfPresent(TextColor.self, forKey: .color)) ?? standard.color
         edge = (try? container.decodeIfPresent(Edge.self, forKey: .edge)) ?? standard.edge
         backdrop = (try? container.decodeIfPresent(Backdrop.self, forKey: .backdrop)) ?? standard.backdrop
+        opacity = (try? container.decodeIfPresent(Double.self, forKey: .opacity)) ?? standard.opacity
+        usesCustomStyle = (try? container.decodeIfPresent(Bool.self, forKey: .usesCustomStyle)) ?? standard.usesCustomStyle
+        customColor = try? container.decodeIfPresent(RGBA.self, forKey: .customColor)
+        backgroundColor = try? container.decodeIfPresent(RGBA.self, forKey: .backgroundColor)
+        outlineColor = (try? container.decodeIfPresent(RGBA.self, forKey: .outlineColor)) ?? standard.outlineColor
+        shadowColor = (try? container.decodeIfPresent(RGBA.self, forKey: .shadowColor)) ?? standard.shadowColor
+        outlineWidth = (try? container.decodeIfPresent(Double.self, forKey: .outlineWidth)) ?? standard.outlineWidth
+        shadowRadius = (try? container.decodeIfPresent(Double.self, forKey: .shadowRadius)) ?? standard.shadowRadius
+        correctsPGSAspectRatio = (try? container.decodeIfPresent(Bool.self, forKey: .correctsPGSAspectRatio)) ?? standard.correctsPGSAspectRatio
+        hdrEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .hdrEnabled)) ?? standard.hdrEnabled
+        hdrBrightness = (try? container.decodeIfPresent(Double.self, forKey: .hdrBrightness)) ?? standard.hdrBrightness
         // Saved before #2725, so the key is missing: the subtitle keeps the script it arrived in.
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
     }
