@@ -450,11 +450,242 @@ private enum FormMetrics {
     #endif
 }
 
-/// The tile that leads a row: a coloured symbol on grey on iPhone and iPad, white on colour on the Mac.
+/// The Kubai artwork (Assets.xcassets/Kubai, a still of kubai-icons in one colour) standing for each SF Symbol that
+/// Settings rows use. A symbol missing here keeps the SF Symbol. Made from build/sm/kubai/settings-map.py.
+enum KubaiSymbols {
+    static let settings: [String: String] = [
+        "123.rectangle.fill": "k-hash-indigo",
+        "airplane": "k-plane-amber",
+        "app.badge": "k-bell-red",
+        "app.badge.fill": "k-bell-red",
+        "apple.logo": "k-apple-gray",
+        "appletv.fill": "k-tv-gray",
+        "archivebox.fill": "k-archive-orange",
+        "arrow.clockwise": "k-rotate-cw-green",
+        "arrow.counterclockwise": "k-rotate-ccw-orange",
+        "arrow.counterclockwise.circle": "k-rotate-ccw-orange",
+        "arrow.down.circle": "k-download-blue",
+        "arrow.down.circle.fill": "k-download-blue",
+        "arrow.down.right.and.arrow.up.left": "k-minimize-gray",
+        "arrow.down.to.line": "k-arrow-down-blue",
+        "arrow.left": "k-arrow-left-blue",
+        "arrow.right.to.line": "k-arrow-right-mint",
+        "arrow.triangle.2.circlepath": "k-repeat-gray",
+        "arrow.triangle.merge": "k-merge-indigo",
+        "arrow.up.and.down": "k-move-orange",
+        "arrow.up.arrow.down": "k-arrow-up-down-indigo",
+        "arrow.up.circle.fill": "k-cloud-upload-blue",
+        "arrow.up.left.and.arrow.down.right": "k-maximize-indigo",
+        "arrow.up.to.line": "k-arrow-up-blue",
+        "arrow.uturn.backward": "k-undo-orange",
+        "bold": "k-bold-pink",
+        "bold.italic.underline": "k-bold-pink",
+        "bolt.fill": "k-zap-yellow",
+        "book": "k-book-green",
+        "book.closed.fill": "k-book-orange",
+        "book.fill": "k-book-open-orange",
+        "books.vertical": "k-library-orange",
+        "books.vertical.fill": "k-library-orange",
+        "bubble.left.and.text.bubble.right": "k-messages-square-indigo",
+        "bubble.left.and.text.bubble.right.fill": "k-messages-square-indigo",
+        "calendar": "k-calendar-red",
+        "calendar.badge.clock": "k-calendar-clock-purple",
+        "calendar.circle.fill": "k-calendar-purple",
+        "captions.bubble": "k-subtitles-orange",
+        "captions.bubble.fill": "k-subtitles-orange",
+        "character.book.closed": "k-languages-brown",
+        "character.bubble": "k-languages-blue",
+        "character.cursor.ibeam": "k-text-cursor-gray",
+        "checkmark.circle": "k-circle-check-green",
+        "checkmark.circle.fill": "k-circle-check-green",
+        "checkmark.seal.fill": "k-badge-verified-green",
+        "circle.dotted": "k-circle-gray",
+        "circle.fill": "k-circle-gray",
+        "circle.lefthalf.filled": "k-moon-gray",
+        "clock.arrow.circlepath": "k-history-orange",
+        "cloud.fill": "k-cloud-blue",
+        "cloud.sun.fill": "k-cloud-sun-orange",
+        "cpu": "k-cpu-teal",
+        "cpu.fill": "k-cpu-teal",
+        "desktopcomputer": "k-monitor-blue",
+        "doc.badge.plus": "k-file-plus-orange",
+        "doc.on.doc": "k-copy-blue",
+        "doc.plaintext": "k-file-text-gray",
+        "doc.plaintext.fill": "k-file-text-gray",
+        "doc.text": "k-file-text-blue",
+        "doc.text.fill": "k-file-text-blue",
+        "doc.text.magnifyingglass": "k-file-search-gray",
+        "doc.zipper": "k-file-archive-orange",
+        "dock.rectangle": "k-panel-bottom-gray",
+        "dot.radiowaves.left.and.right": "k-radio-tower-red",
+        "ellipsis.bubble.fill": "k-message-circle-teal",
+        "envelope.badge": "k-mail-blue",
+        "envelope.fill": "k-mail-blue",
+        "exclamationmark.triangle": "k-triangle-alert-orange",
+        "exclamationmark.triangle.fill": "k-triangle-alert-orange",
+        "externaldrive": "k-hard-drive-gray",
+        "externaldrive.badge.timemachine": "k-hard-drive-indigo",
+        "externaldrive.fill": "k-hard-drive-gray",
+        "eye": "k-eye-blue",
+        "eye.fill": "k-eye-blue",
+        "eye.slash": "k-eye-off-teal",
+        "eye.slash.fill": "k-eye-off-violet",
+        "film": "k-film-indigo",
+        "film.stack": "k-film-indigo",
+        "film.stack.fill": "k-film-teal",
+        "folder": "k-folder-blue",
+        "folder.fill": "k-folder-blue",
+        "forward.end.fill": "k-skip-forward-red",
+        "forward.fill": "k-fast-forward-orange",
+        "gearshape": "k-settings-gray",
+        "gift.fill": "k-gift-cyan",
+        "globe": "k-globe-mint",
+        "hand.raised.fill": "k-hand-orange",
+        "hand.tap": "k-pointer-green",
+        "hand.tap.fill": "k-pointer-green",
+        "hare.fill": "k-rabbit-orange",
+        "heart": "k-heart-pink",
+        "heart.fill": "k-heart-amber",
+        "house.fill": "k-home-gray",
+        "icloud.fill": "k-cloud-blue",
+        "info.circle": "k-info-blue",
+        "info.circle.fill": "k-info-blue",
+        "internaldrive": "k-hard-drive-gray",
+        "ipad": "k-tablet-blue",
+        "iphone": "k-smartphone-blue",
+        "italic": "k-italic-pink",
+        "key": "k-key-orange",
+        "key.fill": "k-key-orange",
+        "ladybug.fill": "k-bug-red",
+        "lightbulb.fill": "k-lightbulb-yellow",
+        "line.3.horizontal.decrease": "k-filter-teal",
+        "link": "k-link-blue",
+        "list.and.film": "k-playlist-indigo",
+        "list.bullet": "k-list-blue",
+        "list.bullet.rectangle": "k-scroll-blue",
+        "list.bullet.rectangle.fill": "k-scroll-blue",
+        "lock": "k-lock-gray",
+        "lock.fill": "k-lock-blue",
+        "lock.open": "k-lock-open-green",
+        "lock.rotation": "k-lock-orange",
+        "macwindow": "k-app-window-blue",
+        "magnifyingglass": "k-search-blue",
+        "megaphone.fill": "k-megaphone-orange",
+        "minus.circle.fill": "k-circle-minus-red",
+        "music.note": "k-music-pink",
+        "nosign": "k-ban-red",
+        "number": "k-hash-gray",
+        "number.circle.fill": "k-hash-indigo",
+        "paintbrush.fill": "k-paintbrush-purple",
+        "paintpalette.fill": "k-palette-purple",
+        "paperclip": "k-paperclip-gray",
+        "paperplane": "k-send-cyan",
+        "paperplane.circle.fill": "k-send-cyan",
+        "paperplane.fill": "k-send-cyan",
+        "pause.circle": "k-pause-orange",
+        "pencil": "k-pencil-gray",
+        "person.2": "k-users-teal",
+        "person.2.fill": "k-users-teal",
+        "person.badge.key": "k-key-round-orange",
+        "person.crop.circle": "k-user-round-blue",
+        "person.crop.circle.badge.checkmark": "k-user-check-green",
+        "person.crop.circle.badge.plus": "k-user-plus-green",
+        "person.crop.circle.badge.questionmark": "k-user-search-orange",
+        "person.crop.circle.badge.xmark": "k-user-x-red",
+        "person.crop.circle.fill": "k-user-round-indigo",
+        "person.crop.circle.fill.badge.checkmark": "k-user-check-green",
+        "person.fill": "k-user-gray",
+        "photo": "k-image-blue",
+        "photo.fill": "k-image-blue",
+        "pin.fill": "k-pin-purple",
+        "pip": "k-picture-in-picture-purple",
+        "pip.fill": "k-picture-in-picture-purple",
+        "play.circle.fill": "k-play-cyan",
+        "play.fill": "k-play-pink",
+        "play.rectangle": "k-play-red",
+        "play.rectangle.fill": "k-play-cyan",
+        "play.tv": "k-tv-indigo",
+        "play.tv.fill": "k-tv-indigo",
+        "plus": "k-circle-plus-green",
+        "plus.circle.fill": "k-circle-plus-green",
+        "plus.rectangle.on.rectangle": "k-copy-plus-blue",
+        "plus.square.on.square": "k-copy-plus-blue",
+        "puzzlepiece.extension": "k-puzzle-purple",
+        "puzzlepiece.extension.fill": "k-puzzle-purple",
+        "qrcode": "k-scan-qr-gray",
+        "rectangle.bottomthird.inset.filled": "k-panel-bottom-teal",
+        "rectangle.expand.vertical": "k-expand-indigo",
+        "rectangle.fill": "k-square-gray",
+        "rectangle.on.rectangle": "k-copy-indigo",
+        "rectangle.portrait.and.arrow.right": "k-log-out-red",
+        "rectangle.tophalf.inset.filled": "k-app-window-teal",
+        "safari": "k-compass-blue",
+        "safari.fill": "k-compass-violet",
+        "server.rack": "k-server-blue",
+        "shadow": "k-layers-gray",
+        "shippingbox": "k-package-orange",
+        "shippingbox.fill": "k-package-orange",
+        "sidebar.left": "k-sidebar-gray",
+        "slider.horizontal.3": "k-sliders-gray",
+        "slider.horizontal.below.rectangle": "k-sliders-indigo",
+        "sparkles": "k-sparkles-purple",
+        "speedometer": "k-gauge-orange",
+        "square.and.arrow.down": "k-download-green",
+        "square.and.arrow.up": "k-share-blue",
+        "square.bottomhalf.filled": "k-panel-bottom-gray",
+        "square.grid.2x2": "k-grid-indigo",
+        "square.grid.2x2.fill": "k-grid-indigo",
+        "square.tophalf.filled": "k-app-window-gray",
+        "star.circle": "k-star-amber",
+        "star.circle.fill": "k-star-amber",
+        "star.fill": "k-star-orange",
+        "sun.max.fill": "k-sun-yellow",
+        "swatchpalette": "k-palette-purple",
+        "swatchpalette.fill": "k-paintbrush-purple",
+        "switch.2": "k-toggle-green",
+        "tag.fill": "k-tag-blue",
+        "text.badge.plus": "k-playlist-plus-teal",
+        "text.book.closed": "k-book-green",
+        "text.book.closed.fill": "k-book-green",
+        "text.bubble": "k-message-square-teal",
+        "text.bubble.fill": "k-message-square-teal",
+        "text.cursor": "k-text-cursor-gray",
+        "text.magnifyingglass": "k-scan-text-blue",
+        "textformat": "k-type-indigo",
+        "textformat.size": "k-type-orange",
+        "textformat.size.larger": "k-type-orange",
+        "textformat.size.smaller": "k-type-orange",
+        "timer": "k-timer-blue",
+        "tortoise.fill": "k-turtle-green",
+        "trash": "k-trash-red",
+        "trash.fill": "k-trash-red",
+        "tray": "k-inbox-blue",
+        "tv.and.mediabox.fill": "k-tv-cyan",
+        "wand.and.sparkles": "k-wand-purple",
+        "wand.and.stars": "k-wand-purple",
+        "waveform.path": "k-audio-lines-pink",
+        "wifi": "k-wifi-blue",
+        "xmark.circle": "k-circle-x-red"
+    ]
+}
+
+/// The tile that leads a row: its Kubai artwork where `KubaiSymbols` has one (grey when the row is off, a grey tint on
+/// artwork that has a colour of its own); otherwise a coloured symbol on grey on iPhone and iPad, white on colour on the Mac.
 struct SettingsIcon: View {
     let symbol: String
     var tint: Color = .gray
     var body: some View {
+        if let artwork = KubaiSymbols.settings[symbol] {
+            Image(artwork).resizable().interpolation(.high).scaledToFit()
+                .frame(width: FormMetrics.icon * 1.12, height: FormMetrics.icon * 1.12)
+                .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
+                .frame(width: FormMetrics.icon, height: FormMetrics.icon)
+                .accessibilityHidden(true)
+        } else {
+            symbolTile
+        }
+    }
+    @ViewBuilder private var symbolTile: some View {
         #if os(iOS)
         // Black (Douyin) would vanish in dark mode, so it follows the text colour.
         Image(systemName: symbol)
@@ -558,7 +789,8 @@ extension View {
     /// grouped background and row fills, and the system accent on switches and buttons instead of
     /// the app's neutral one. The scroll view spans the page and margins centre the rows; a narrowed
     /// frame left the toolbar's scroll edge as a band over the middle column only.
-    func settingsForm(_ title: String) -> some View {
+    /// `glow`: the soft light behind the main Settings page on iPhone and iPad.
+    func settingsForm(_ title: String, glow: Bool = false) -> some View {
         GeometryReader { proxy in
             let form = formStyle(.grouped).tint(systemAccent)
                 #if os(iOS)
@@ -574,7 +806,10 @@ extension View {
             // frame+backdrop pattern the More page uses. iPhone is already narrower, so unchanged.
             form.frame(maxWidth: Layout.settingsWidth)
                 .frame(maxWidth: .infinity)
-                .background { Backdrop() }
+                .background {
+                    Backdrop()
+                    if glow { SettingsGlow() }
+                }
             #else
             let extra = (proxy.size.width - Layout.settingsWidth) / 2
             // Only when there is room to spare: a zero margin would replace the system's own insets.
@@ -584,9 +819,10 @@ extension View {
         .screenTitle(title, width: Layout.settingsWidth)
     }
     /// Rows in the app's fill on iPhone and iPad; the Mac keeps System Settings' own.
-    @ViewBuilder func settingsRows() -> some View {
+    /// `glass`: a little see-through, over the glow of the main Settings page.
+    @ViewBuilder func settingsRows(glass: Bool = false) -> some View {
         #if os(iOS)
-        listRowBackground(SettingsStyle.rowFill)
+        listRowBackground(glass ? SettingsStyle.glassFill : SettingsStyle.rowFill)
         #else
         self
         #endif
@@ -603,7 +839,7 @@ extension View {
 }
 
 /// The notes under settings switches, shared by Settings and the pages under it.
-private enum SettingsNote {
+enum SettingsNote {
     static var playbackInfo: String { L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") }
     static var danmaku: String { L10n.text("Bilibili's bullet comments, drawn over the video. You can also switch them in the player.") }
     /// Where a title's intro and outro times are set: in the player, not here (#1284, #1488).
@@ -641,13 +877,8 @@ struct FormSettingsView: View {
     @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
-    /// Settings › Subscriptions › Update on Launch (read by the store when the app opens).
-    @AppStorage(Store.autoUpdateKey) private var autoUpdateSubscriptions = false
-    #if os(macOS)
-    @State private var choosesFile = false
-    #endif
+    private var openSection = SectionOpener()
     #if os(iOS)
-    @State private var addingSubscription = false
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openURL) private var openURL
     #endif
@@ -662,13 +893,10 @@ struct FormSettingsView: View {
     /// The language picked here, "" for the system's.
     @State private var language = MacLanguage.launched
     #endif
-    /// `HiddenSourcesEditor`, opened from the subscriptions.
-    @State private var editingSources = false
-    @State private var editingLive = false
-    /// A subscription its menu asked to remove, waiting for the confirmation.
-    @State private var removingSubscription: SubscriptionEntry?
-    /// A source list, LX Music source or live plugin its menu asked to remove, waiting for the confirmation.
-    @State private var removingExtra: SubscriptionExtra?
+    #if os(iOS)
+    /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
+    @State private var traktSignedIn = false
+    #endif
     @State private var searchQuery = ""
     @State private var searching = false
     /// The row a search result asked for, scrolled to once the page shows again.
@@ -676,24 +904,12 @@ struct FormSettingsView: View {
     /// Temporarily highlights the jumped-to row and clears automatically.
     @State private var highlightedTarget: String?
 
-    /// A live plugin, LX Music source, or comic or book source list, in its kind's section: its page, and in its menu
-    /// on or off (music) and Remove.
-    private func extraRow(_ extra: SubscriptionExtra) -> some View {
-        FormLink(symbol: extra.symbol, tint: extra.tint, title: extra.title, value: extra.sectionValue) { extra.page }
-            .contextMenu {
-                if let source = extra.lxSource {
-                    Button {
-                        LXSourceLibrary.shared.setEnabled(source.id, !source.enabled)
-                    } label: {
-                        Label(L10n.text(source.enabled ? "Turn Off" : "Turn On"), systemImage: source.enabled ? "pause.circle" : "play.circle")
-                    }
-                }
-                Button(role: .destructive) { removingExtra = extra } label: { Label(L10n.text("Remove"), systemImage: "trash") }
-                    .tint(.red)
-            }
-    }
-    private var hiddenSourceCount: Int {
-        store.sourceGroups(includeHidden: false).first { $0.kind == .hidden }?.sites.count ?? 0
+    /// The pointer row's line: what the Sources tab holds.
+    private var sourcesSummary: String {
+        let count = store.subscriptions.count
+        let subscriptions = count == 1 ? L10n.text("1 subscription") : L10n.text("%lld subscriptions", count)
+        // The drives only once one is signed in: "Not Signed In" beside a count read as the subscriptions' state.
+        return cloudSummary.isEmpty || cloudSummary == L10n.text("Not Signed In") ? subscriptions : subscriptions + " · " + cloudSummary
     }
     private var version: String? {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { $0.isEmpty ? nil : L10n.text("Version %@", $0) }
@@ -707,11 +923,51 @@ struct FormSettingsView: View {
             Form { Group {
                 heroSection
 
+            #if !os(iOS)
             // Who is signed in: their feedback points, and Pro.
             Section { AccountSettingsRow().settingsAnchor(.account) }
+            #endif
 
-            // Right under the app, so a problem or an idea is never more than one click away.
+            #if !os(iOS)
+            Section {
+                SettingsLinkRow(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
+                                subtitle: L10n.text("Report a problem or share an idea")) { FeedbackView() }
+                    .settingsAnchor(.feedback)
+                SettingsWebRow(symbol: "paperplane.fill", tint: Brand.cyan, title: L10n.text("Telegram Group"),
+                               subtitle: L10n.text("Chat with the developer and other users"), url: Support.telegram)
+                    .settingsAnchor(.telegram)
+            }
+            #endif
+
             #if os(iOS)
+            // The library and where it lives, one line each with its state on the right, as in the Settings app.
+            Section {
+                Button { openSection(.sites) } label: {
+                    HStack(spacing: 8) {
+                        FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"))
+                            .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
+                        Spacer(minLength: 8)
+                        // The count alone, as the Settings app's values are: the row's name says what it counts.
+                        if !store.subscriptions.isEmpty {
+                            Text(store.subscriptions.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .formRowButton()
+                .tint(.primary)
+                .accessibilityIdentifier("settings.sources")
+                .settingsAnchor(.sources)
+                FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
+                    .settingsAnchor(.profiles)
+                FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
+                         value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                    .accessibilityIdentifier("settings.backup")
+                    .settingsAnchor(.backup)
+            } header: {
+                Text(L10n.text("Library"))
+            }
             // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
             Section {
                 HStack(spacing: 12) {
@@ -732,223 +988,29 @@ struct FormSettingsView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .settingsAnchor(.feedback)
-            }
-            #else
-            Section {
-                SettingsLinkRow(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
-                                subtitle: L10n.text("Report a problem or share an idea")) { FeedbackView() }
-                    .settingsAnchor(.feedback)
-                SettingsWebRow(symbol: "paperplane.fill", tint: Brand.cyan, title: L10n.text("Telegram Group"),
-                               subtitle: L10n.text("Chat with the developer and other users"), url: Support.telegram)
-                    .settingsAnchor(.telegram)
-            }
-            #endif
-
-            Section {
-                #if os(iOS)
-                // Keep adding a subscription within reach even when the list is long (#2530).
-                Button { addingSubscription = true } label: {
-                    FormLabel(symbol: "plus", tint: .green, title: L10n.text("Add Subscription")).foregroundStyle(.primary)
-                }
-                .settingsAnchor(.addSubscription)
-                #endif
-                ForEach(store.subscriptions) { entry in
-                    let failure = store.subscriptionErrors[entry.address]
-                    FormLink(symbol: failure == nil ? "list.bullet.rectangle.fill" : "exclamationmark.triangle.fill",
-                             tint: failure != nil ? .orange : entry.enabled ? .blue : .gray,
-                             title: entry.title, value: store.subscriptionValue(entry), warning: failure != nil) {
-                        SubscriptionDetailView(entry: entry)
-                    }
-                    // Removing one no longer means finding Remove at the bottom of its page (#669): its menu, a long
-                    // press or a right click on the Mac. Not a swipe: these rows wear the app's own fill, which a
-                    // swipe leaves behind as a square slab while the row slides out of its rounded card.
-                    .contextMenu {
-                        // One list changed upstream; no need to Refresh All and wait for the rest (#2198).
-                        Button {
-                            Task { await store.refreshSubscription(entry) }
-                        } label: {
-                            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
-                        }
-                        // A switched-off list isn't refreshed (the store skips it), so the item isn't offered.
-                        .disabled(store.importing || !entry.enabled)
-                        // On or off without opening the subscription (#730).
-                        Button {
-                            Task { await store.setSubscription(entry, enabled: !entry.enabled) }
-                        } label: {
-                            Label(L10n.text(entry.enabled ? "Turn Off" : "Turn On"), systemImage: entry.enabled ? "pause.circle" : "play.circle")
-                        }
-                        .disabled(store.importing)
-                        // Red, icon too: the form's accent would draw the trash in blue beside a red title.
-                        Button(role: .destructive) { removingSubscription = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
-                            .tint(.red)
-                    }
-                    .settingsAnchor(.subscription(entry.address))
-                }
-                // Refreshes every enabled subscription when the app opens; off by default.
-                if !store.subscriptions.isEmpty {
-                    Toggle(isOn: $autoUpdateSubscriptions) {
-                        FormLabel(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Update on Launch"))
-                    }
-                    .settingsSwitch()
-                    .accessibilityIdentifier("settings.autoUpdateSubscriptions")
-                }
-                // Right under the list it removes from, with the other subscription actions (#2563).
-                if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
-                    FormLink(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Subscriptions")) { RemoveSubscriptionsView() }
-                    .settingsAnchor(.removeSubscriptions)
-                }
-                // Next to the subscriptions they come from: hiding a source that stopped working, and showing again
-                // one hidden by mistake (#669, #704). The same list as the Sources page's Edit.
-                if store.subscription != nil {
-                    Button { editingSources = true } label: {
-                        HStack(spacing: 8) {
-                            FormLabel(symbol: "eye.slash.fill", tint: .teal, title: L10n.text("Hide or Show Sources")).lineLimit(1).layoutPriority(1)
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
-                            if hiddenSourceCount > 0 {
-                                Text(L10n.text("%lld hidden", hiddenSourceCount)).lineLimit(1).foregroundStyle(.secondary)
-                            }
-                            #if os(iOS)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            #endif
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .formRowButton()
-                    // A row like the subscriptions above it, not the accent the form gives a button.
-                    .tint(.primary)
-                    .accessibilityIdentifier("settings.hiddenSources")
-                    .settingsAnchor(.hiddenSources)
-                }
-                // The same for Live TV: the built-in platforms aren't in any subscription that can be removed (#837).
-                if !store.allLiveSources.isEmpty {
-                    let hidden = store.allLiveSources.filter(store.hiddenLiveSources.contains).count
-                    Button { editingLive = true } label: {
-                        HStack(spacing: 8) {
-                            FormLabel(symbol: "tv.fill", tint: .red, title: L10n.text("Hide or Show Live TV")).lineLimit(1).layoutPriority(1)
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
-                            if hidden > 0 { Text(L10n.text("%lld hidden", hidden)).lineLimit(1).foregroundStyle(.secondary) }
-                            #if os(iOS)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            #endif
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .formRowButton()
-                    .tint(.primary)
-                    .accessibilityIdentifier("settings.hiddenLive")
-                    .settingsAnchor(.hiddenLive)
-                }
-                // Dragging, rather than Move Up and Move Down on each one's page (#1184).
-                if store.subscriptions.count > 1 {
-                    FormLink(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Arrange Subscriptions")) { ArrangeSubscriptionsView() }
-                    .settingsAnchor(.arrangeSubscriptions)
-                }
-                #if !os(iOS)
-                TextField(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress, prompt: Text(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)")))
-                    .labelsHidden()
-                    .autocorrectionDisabled()
-                    .onSubmit { add() }
-                    .settingsAnchor(.addSubscription)
-                TextField(L10n.text("Name (optional)"), text: $store.subscriptionName, prompt: Text(L10n.text("Name (optional)")))
-                    .labelsHidden()
-                    .onSubmit { add() }
-                subscriptionActions
-                #endif
             } header: {
-                #if os(iOS)
-                HStack {
-                    Text(L10n.text("Subscriptions"))
-                    Spacer()
-                    if store.importing {
-                        ProgressView().appControlSize(.small)
-                    } else if !store.subscriptions.isEmpty {
-                        // Quiet, in the header's own grey: a page of settings has no one blue action.
-                        Button { Task { await store.refreshSubscriptions() } } label: {
-                            Label(L10n.text("Refresh All"), systemImage: "arrow.clockwise")
-                        }
-                        .font(.footnote.weight(.semibold)).textCase(nil).tint(.secondary)
-                    }
-                }
-                #else
-                Text(L10n.text("Subscriptions"))
-                #endif
-            } footer: {
-                if let message = store.importError ?? store.notice { Text(message) }
-            }
-
-            // Live plugins, music, comic and book source lists are added with Add Subscription too, but each is listed in
-            // its own kind's section rather than mixed in with the subscriptions (#1261), and managed and removed there.
-            if store.extrasUnlocked || !store.livePlugins.isEmpty {
-                Section {
-                    ForEach(store.livePlugins.map(SubscriptionExtra.livePlugin)) { extraRow($0).settingsAnchor(.extra($0)) }
-                    let count = store.livePluginPlatforms.count
-                    FormLink(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Plugins"),
-                             value: count == 0 ? nil : String(count)) { LivePluginsView() }
-                        .settingsAnchor(.livePlugins)
-                } footer: {
-                    Text(L10n.text("Live platforms added as AngelLive plugins show in Live TV."))
-                }
-            }
-
-            if !store.lxSources.isEmpty {
-                Section(L10n.text("Music")) {
-                    ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0).settingsAnchor(.extra($0)) }
-                }
-            }
-
-            if !MangaStore.shared.repositories.isEmpty {
-                Section {
-                    ForEach(MangaStore.shared.repositories.map(SubscriptionExtra.manga)) { extraRow($0).settingsAnchor(.extra($0)) }
-                    let sources = MangaStore.shared.sources
-                    FormLink(symbol: "books.vertical.fill", tint: .orange, title: L10n.text("Comic Sources"),
-                             value: sources.isEmpty ? nil : String(sources.count)) { MangaSourcesView() }
-                        .settingsAnchor(.comicSources)
-                } header: {
-                    Text(L10n.text("Manga"))
-                } footer: {
-                    Text(L10n.text("Manga shows while a Venera comic source list is among your subscriptions."))
-                }
-            }
-
-            if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty {
-                Section {
-                    ForEach(NovelStore.shared.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0).settingsAnchor(.extra($0)) }
-                    let store = NovelStore.shared
-                    FormLink(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Book Sources"),
-                             value: L10n.text("%lld on", store.enabledKeys.count)) { NovelSourcesView() }
-                        .settingsAnchor(.bookSources)
-                } header: {
-                    Text(L10n.text("Novels"))
-                } footer: {
-                    Text(L10n.text("Novels shows while a Legado book source list is among your subscriptions."))
-                }
-            }
-
-            #if os(iOS)
-            // The accounts live on a page of their own, so this form stays a page of places. The row shows
-            // the cloud summary, the page's rows keep their own values, and a search result opens the page
-            // and scrolls to the row, as it does on the Playback page (#3098).
-            Section(L10n.text("Accounts")) {
-                FormLink(symbol: "person.crop.circle", tint: .teal, title: L10n.text("Accounts"), value: cloudSummary) { AccountsSettingsView() }
+                Text(L10n.text("Help & Feedback"))
             }
             #else
-            Section(L10n.text("Accounts")) {
-                if store.extrasUnlocked {
-                    FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
-                        .settingsAnchor(.bilibili)
-                    FormLink(symbol: "music.note", tint: .black, title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }
-                        .settingsAnchor(.douyin)
-                    ForEach(sourceSignIns, id: \.signIn.id) { entry in
-                        FormLink(symbol: "play.rectangle.on.rectangle.fill", tint: .red, title: entry.signIn.name, value: entry.summary) { SourceAccountView(signIn: entry.signIn) }
-                            .settingsAnchor(.sourceSignIn(entry.signIn.id))
+            // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
+            // added and managed on the Sources tab; this row takes you there.
+            Section {
+                Button { openSection(.sites) } label: {
+                    HStack(spacing: 8) {
+                        FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"), subtitle: sourcesSummary)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
-                FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
-                    .settingsAnchor(.cloudDrive)
+                .formRowButton()
+                .tint(.primary)
+                .accessibilityIdentifier("settings.sources")
+                .settingsAnchor(.sources)
+            } footer: {
+                Text(L10n.text("Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab."))
             }
-            #endif
 
             Section {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
@@ -959,11 +1021,13 @@ struct FormSettingsView: View {
                     .accessibilityIdentifier("settings.backup")
                     .settingsAnchor(.backup)
             }
+            #endif
             #if os(macOS)
             // On iPhone and iPad it is in Privacy, with the other switches about who sees what.
             AppLockSettingsSection()
             #endif
 
+            #if !os(iOS)
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
                 Section {
@@ -979,7 +1043,6 @@ struct FormSettingsView: View {
                 // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
                 // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
-                #if os(macOS)
                 Section {
                     FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
                              value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
@@ -989,29 +1052,11 @@ struct FormSettingsView: View {
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
-                #endif
             }
 
-            #if os(iOS)
-            // The app's own pages in one group, as in the Settings app. Playback's switches and notes live a level
-            // deeper, so this page stays a short list of places.
-            Section {
-                FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
-                    .settingsAnchor(.watchNow)
-                FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
-                    AssistantSettingsView()
-                }
-                .accessibilityIdentifier("settings.assistant")
-                .settingsAnchor(.assistant)
-                FormLink(symbol: "slider.horizontal.below.rectangle", tint: .orange, title: L10n.text("Playback")) { PlaybackSettingsView() }
-                    .settingsAnchor(.playback)
-                FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
-                    .settingsAnchor(.playURL)
-                // The app's look and its tabs, on a page of their own, so this list stays short. A search
-                // result opens the page and scrolls to the row, as it does on the Playback page (#3098).
-                FormLink(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Appearance & Tab Bar")) { AppearanceSettingsView() }
-            }
-            #else
+            #endif
+
+            #if !os(iOS)
             Section {
                 FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                     .settingsAnchor(.watchNow)
@@ -1151,8 +1196,14 @@ struct FormSettingsView: View {
             #endif
 
             Section {
+                #if os(iOS)
+                // Local Cache is the storage card at the top.
+                FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
+                    .settingsAnchor(.playURL)
+                #else
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                     .settingsAnchor(.localCache)
+                #endif
                 if store.extrasUnlocked {
                     FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
                         .settingsAnchor(.jarRuntime)
@@ -1178,33 +1229,24 @@ struct FormSettingsView: View {
                 #endif
             } header: {
                 Text(L10n.text("Advanced"))
-            } footer: {
-                #if os(iOS)
-                if store.extrasUnlocked { Text(supportNote) }
-                #endif
             }
 
             #if os(iOS)
             // As in the Settings app: one-line rows with their state on the right, and the notes under
             // each group instead of a second line and a small link inside the row.
             Section {
+                // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
+                // update, or shows the one that's waiting. Builds without an update channel show the app alone.
                 if Updates.channel != .none {
-                Button {
-                    if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
-                } label: {
-                    HStack(spacing: 8) {
-                        FormLabel(symbol: "arrow.triangle.2.circlepath", tint: .gray, title: L10n.text("Software Update"))
-                            .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: 0)
-                        if updates.checking { ProgressView() }
-                        else if !updates.available.isEmpty { NewBadge() }
-                        else { Text(updates.lastChecked == nil ? L10n.text("Check Now") : L10n.text("Up to Date")).foregroundStyle(.secondary).lineLimit(1) }
-                    }
-                }
-                // Rows that act in place still read like the rows around them, not like links.
-                .tint(.primary)
-                .disabled(updates.checking)
-                .settingsAnchor(.softwareUpdate)
+                    Button {
+                        if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
+                    } label: { appRow(status: true) }
+                    // Rows that act in place still read like the rows around them, not like links.
+                    .tint(.primary)
+                    .disabled(updates.checking)
+                    .settingsAnchor(.softwareUpdate)
+                } else {
+                    appRow(status: false)
                 }
                 if !updates.currentNotes.isEmpty {
                     Button(action: updates.showCurrentNotes) {
@@ -1277,7 +1319,13 @@ struct FormSettingsView: View {
             // leads with the settings and ends with the credit.
             if store.extrasUnlocked { ContributorsSection() }
             if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
-        }.settingsRows() }
+        }.settingsRows(glass: true) }
+        #if os(iOS)
+        // Cards a little closer together than the system's spacing, as the page now leads with cards.
+        .listSectionSpacing(20)
+        // Room between the search field and the account card (the system's top inset left them almost touching).
+        .contentMargins(.top, 14, for: .scrollContent)
+        #endif
         .environment(\.settingsHighlight, highlightedTarget)
         .environment(\.settingsJumpRequest, jumpRequest)
         .task(id: jumpRequest) {
@@ -1336,32 +1384,13 @@ struct FormSettingsView: View {
             .settingsRows()
         }
         }
-        .settingsForm(L10n.text("Settings"))
+        .settingsForm(L10n.text("Settings"), glow: true)
         .pageSearchable(text: $searchQuery, isPresented: $searching, prompt: L10n.text("Search settings"))
-        .sheet(isPresented: $editingSources) { HiddenSourcesEditor() }
-        .sheet(isPresented: $editingLive) { LiveSourcesEditor() }
-        // An alert rather than a dialog: a dialog on the row never appeared after a swipe, and on the page it pointed
-        // at the top of Settings.
-        .alert(L10n.text("Remove “%@”", removingSubscription?.title ?? ""),
-               isPresented: Binding(get: { removingSubscription != nil }, set: { if !$0 { removingSubscription = nil } }),
-               presenting: removingSubscription) { entry in
-            Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
-        .alert(L10n.text("Remove “%@”", removingExtra?.title ?? ""),
-               isPresented: Binding(get: { removingExtra != nil }, set: { if !$0 { removingExtra = nil } }),
-               presenting: removingExtra) { extra in
-            Button(L10n.text("Remove"), role: .destructive) { extra.remove() }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
-        #if os(iOS)
-        .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
-        #if DEBUG
-        // `-qaAddSubscription 1` opens the sheet for screenshots.
-        .onAppear { if UserDefaults.standard.bool(forKey: "qaAddSubscription") { addingSubscription = true } }
-        #endif
-        #endif
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
+        #if os(iOS)
+        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
+        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
+        #endif
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
         .task(id: store.extrasUnlocked) {
             guard store.extrasUnlocked else { return }
@@ -1372,41 +1401,76 @@ struct FormSettingsView: View {
 
     @ViewBuilder private var heroSection: some View {
         #if os(iOS)
-        // The app on the page's own canvas, not in a card: its icon lit by a glow of itself, the name large, and the
-        // version with the update state in one glass chip. A waiting release is the one prominent button.
+        // Who is signed in leads, large, like the account card at the top of the Settings app; the app's own name and
+        // version are the first row of About. A waiting release is a banner right under the account.
         Section {
-            VStack(spacing: 0) {
-                // The row clips what it draws, so the glow stays small enough to fade out inside it.
-                AppMark(size: 96)
-                    .background { AppMark(size: 96).blur(radius: 22).opacity(0.7).accessibilityHidden(true) }
-                    .padding(.top, 36).padding(.bottom, 18)
-                Text(L10n.text("Yingxia")).font(.system(size: 32, weight: .bold, design: .rounded))
-                HStack(spacing: 6) {
-                    if let version { Text(version) }
-                    if updates.availableTitle == nil, Updates.channel != .none, updates.lastChecked != nil {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                        Text(L10n.text("Up to Date"))
-                    }
-                }
-                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .glassSurface(.regular, in: Capsule())
-                .padding(.top, 10)
-                if let title = updates.availableTitle {
-                    Button(action: updates.show) {
-                        Label(title, systemImage: "gift.fill")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent)
-                            .padding(.horizontal, 18).padding(.vertical, 10)
+            AccountHeaderRow().settingsAnchor(.account)
+        }
+        if let title = updates.availableTitle {
+            Section {
+                Button(action: updates.show) {
+                    HStack(spacing: 12) {
+                        SettingsIcon(symbol: "gift.fill", tint: Brand.cyan)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                            Text(L10n.text("New features are waiting for you.")).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(L10n.text("Update")).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
                             .background(Brand.accent, in: Capsule())
                     }
-                    .buttonStyle(PressableStyle())
-                    .padding(.top, 14)
+                    .padding(.vertical, 4)
                 }
+                .tint(.primary)
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 10)
+        }
+        // What the app keeps on this device; opens Local Cache.
+        Section {
+            Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
+                .tint(.primary)
+                .accessibilityIdentifier("settings.storage")
+                .settingsAnchor(.localCache)
+        }
+        // Only the main profile's library syncs (#1456): iCloud and Trakt side by side, each with its state.
+        if store.profile.isMain {
+            Section {
+                HStack(spacing: 12) {
+                    Button { openRoute?(Route { AnyView(ICloudSyncSettingsView()) }) } label: {
+                        StatusTile(artwork: "k-cloud-blue", title: L10n.text("iCloud Sync"),
+                                   status: L10n.text(syncsWithICloud ? "On" : "Off"), on: syncsWithICloud)
+                    }
+                    .accessibilityIdentifier("settings.iCloud")
+                    .settingsAnchor(.iCloudSync)
+                    // Builds without a Trakt app ID show it greyed out with why, instead of hiding it (#3116).
+                    Button { openRoute?(Route { AnyView(TraktAccountView()) }) } label: {
+                        StatusTile(artwork: "k-clapperboard-indigo", title: L10n.text("Trakt"),
+                                   status: !Trakt.isAvailable ? L10n.text("Not Available") : L10n.text(traktSignedIn ? "Signed In" : "Not Signed In"),
+                                   on: Trakt.isAvailable && traktSignedIn)
+                    }
+                    .disabled(!Trakt.isAvailable)
+                    .accessibilityIdentifier("settings.trakt")
+                    .settingsAnchor(.trakt)
+                }
+                .buttonStyle(LiftButtonStyle())
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+        }
+        // The app's own pages as a grid of tiles, as a place rather than four more rows.
+        Section {
+            HStack(spacing: 10) {
+                shortcut("k-play-cyan", L10n.text("Watch Now"), id: "settings.watchNow", anchor: .watchNow) { WatchNowSettingsView() }
+                shortcut("k-sliders-indigo", L10n.text("Playback"), id: "settings.playback", anchor: .playback) { PlaybackSettingsView() }
+                shortcut("k-palette-purple", L10n.text("Appearance"), id: "settings.appearance", anchor: .appearance) { AppearanceSettingsView() }
+                shortcut("k-sparkles-indigo", L10n.text("Assistant"), id: "settings.assistant", anchor: .assistant) { AssistantSettingsView() }
+            }
+            .buttonStyle(LiftButtonStyle())
             .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        } header: {
+            Text(L10n.text("General"))
         }
         #else
         // The app leads, like the account card in Settings; a waiting release sits right under it.
@@ -1436,40 +1500,55 @@ struct FormSettingsView: View {
         #endif
     }
 
-    private var canAdd: Bool { !store.importing && !store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    #if os(iOS)
+    /// A tile in the grid of the app's own pages, pushed on the stack like the feedback tile (#2527).
+    private func shortcut<Page: View>(_ artwork: String, _ title: String, id: String, anchor: SettingsSearchTarget,
+                                      @ViewBuilder page: @escaping @MainActor () -> Page) -> some View {
+        Button { openRoute?(Route { AnyView(page()) }) } label: { ShortcutTile(artwork: artwork, title: title) }
+            .accessibilityIdentifier(id)
+            .settingsAnchor(anchor)
+    }
+
+    /// About's first row: the app's icon, name and version, and with `status` the update state on the right.
+    private func appRow(status: Bool) -> some View {
+        HStack(spacing: 12) {
+            AppMark(size: 44)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(L10n.text("Yingxia")).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                if let version { Text(version).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            if status {
+                if updates.checking { ProgressView() }
+                else if !updates.available.isEmpty { NewBadge() }
+                else if updates.lastChecked == nil { Text(L10n.text("Check Now")).foregroundStyle(.secondary).lineLimit(1) }
+                else {
+                    Label(L10n.text("Up to Date"), systemImage: "checkmark.seal.fill")
+                        .labelStyle(UpToDateLabel()).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+    #endif
+
     private var danmakuNote: String { SettingsNote.danmaku }
     private var upscaleNote: String { VideoEnhancement.upscaleNote }
     private var smoothNote: String { VideoEnhancement.smoothNote }
     private var tmdbNote: String { SettingsNote.tmdb }
     private var supportNote: String { SettingsNote.support }
     private var errorReportsNote: String { SettingsNote.errorReports }
-    private func add() { if canAdd { Task { await store.importSubscription() } } }
 
-    #if os(macOS)
-    @ViewBuilder private var subscriptionActions: some View {
-        // System Settings style: the actions as buttons at the trailing edge, the default one prominent.
-        HStack {
-            if !store.subscriptions.isEmpty {
-                Button(L10n.text("Refresh All")) { Task { await store.refreshSubscriptions() } }.disabled(store.importing)
-            }
-            Spacer()
-            if store.importing { ProgressView().appControlSize(.small); ElapsedTime() }
-            Button(L10n.text("Add from File…")) { choosesFile = true }.disabled(store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it."))
-            Button(store.importing ? L10n.text("Importing…") : L10n.text("Add Subscription")) { add() }
-                .prominentButton().disabled(!canAdd)
-        }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { Task { await store.importSubscriptionFiles(files) } }
-        }
-    }
-    #endif
 }
 
 private enum SettingsSearchTarget: Hashable, Sendable {
     case account
     case feedback
     case telegram
+    /// The row that opens the Sources tab, where everything below up to `cloudDrive` now lives.
+    case sources
     case subscription(String)
     case hiddenSources
     case hiddenLive
@@ -1552,13 +1631,11 @@ private enum SettingsSearchTarget: Hashable, Sendable {
 private enum SettingsSubpage {
     case playback
     case appearanceTabs
-    case accounts
 
     @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
         case .appearanceTabs: AppearanceSettingsView()
-        case .accounts: AccountsSettingsView()
         }
     }
 }
@@ -1569,20 +1646,29 @@ private extension SettingsSearchTarget {
         if case .playbackRow = self { return .playback }
         switch self {
         case .appIcon, .colorTheme, .appearance, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
-        case .bilibili, .douyin, .sourceSignIn, .cloudDrive, .trakt: return .accounts
         default: return nil
         }
     }
 }
 #endif
 
+extension SettingsSearchTarget {
+    /// Managed on the Sources tab: a search result for it opens that tab.
+    var inSourcesTab: Bool {
+        switch self {
+        case .subscription, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions, .addSubscription,
+             .livePlugins, .comicSources, .bookSources, .extra, .bilibili, .douyin, .sourceSignIn, .cloudDrive: true
+        default: false
+        }
+    }
+}
+
 /// A Settings row's anchor by the name of its search target (`"playOn"`, `"iCloudSync"`), for the assistant's
 /// `settings_open` (App/Agent/Tools/SettingsCatalog.swift); nil for a name with no row.
 enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
-            .account, .feedback, .telegram, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions,
-            .addSubscription, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles, .backup,
+            .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
@@ -1743,6 +1829,10 @@ private extension FormSettingsView {
     func jump(to target: SettingsSearchTarget) {
         searching = false
         searchQuery = ""
+        if target.inSourcesTab {
+            openSection(.sites)
+            return
+        }
         let request = SettingsJumpRequest(anchor: target.anchor)
         jumpRequest = request
         // A row on a pushed page isn't in this form's scroll view. Open that page and carry the request
@@ -1763,7 +1853,7 @@ private extension FormSettingsView {
         }
 
         let secGeneral = L10n.text("Settings")
-        let secSubs = L10n.text("Subscriptions")
+        let secSubs = L10n.text("Sources")
         let secAccounts = L10n.text("Accounts")
         let secPlayback = L10n.text("Playback")
         let secPicture = L10n.text("Picture")
@@ -1777,6 +1867,8 @@ private extension FormSettingsView {
         add(.telegram, title: L10n.text("Telegram Group"), section: secGeneral, subtitle: L10n.text("Chat with the developer and other users"),
             keywords: ["telegram", "tg", "group", "chat", "电报", "群组"])
 
+        add(.sources, title: L10n.text("Sources & Accounts"), section: secGeneral, subtitle: sourcesSummary,
+            keywords: ["sources", "subscriptions", "accounts", "cloud", "drive", "片源", "订阅", "账号", "网盘"])
         for entry in store.subscriptions {
             add(.subscription(entry.address), title: entry.title, section: secSubs, subtitle: store.subscriptionValue(entry),
                 keywords: ["subscription", "source", "tvbox", "m3u", "订阅", "源", entry.address])
@@ -1830,16 +1922,16 @@ private extension FormSettingsView {
         }
 
         if store.extrasUnlocked {
-            add(.bilibili, title: L10n.text("Bilibili"), section: secAccounts, subtitle: bilibiliSummary,
+            add(.bilibili, title: L10n.text("Bilibili"), section: secSubs, subtitle: bilibiliSummary,
                 keywords: ["bilibili", "b站", "哔哩哔哩", "大会员"])
-            add(.douyin, title: L10n.text("Douyin"), section: secAccounts, subtitle: douyinSummary,
+            add(.douyin, title: L10n.text("Douyin"), section: secSubs, subtitle: douyinSummary,
                 keywords: ["douyin", "抖音", "直播"])
             for entry in sourceSignIns {
-                add(.sourceSignIn(entry.signIn.id), title: entry.signIn.name, section: secAccounts, subtitle: entry.summary,
+                add(.sourceSignIn(entry.signIn.id), title: entry.signIn.name, section: secSubs, subtitle: entry.summary,
                     keywords: ["account", "sign in", "登录", "账号"])
             }
         }
-        add(.cloudDrive, title: L10n.text("Cloud Drive Accounts"), section: secAccounts, subtitle: cloudSummary,
+        add(.cloudDrive, title: L10n.text("Cloud Drive Accounts"), section: secSubs, subtitle: cloudSummary,
             keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里"])
 
         add(.profiles, title: L10n.text("Profiles"), section: secGeneral, subtitle: store.profile.title,
@@ -2034,13 +2126,18 @@ private struct SettingsTile: View {
     let subtitle: String
     var external = false
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                    .frame(width: 40, height: 40)
-                    .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                if let artwork = KubaiSymbols.settings[symbol] {
+                    Image(artwork).resizable().interpolation(.high).scaledToFit().frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
+                        .frame(width: 40, height: 40)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                }
                 Spacer(minLength: 0)
                 Image(systemName: external ? "arrow.up.right" : "chevron.forward")
                     .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -2052,10 +2149,21 @@ private struct SettingsTile: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SettingsStyle.rowFill, in: shape)
-        .contentShape(shape)
+        .settingsCard()
     }
 }
+
+#if os(iOS)
+/// "Up to Date" with a green seal before it.
+private struct UpToDateLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.foregroundStyle(.green).imageScale(.small)
+            configuration.title
+        }
+    }
+}
+#endif
 
 /// Answers the press itself, not the release: a slight sink on a critically damped spring, so a quick tap still shows.
 private struct PressableStyle: ButtonStyle {
@@ -2344,56 +2452,6 @@ struct AppearanceSettingsView: View {
                     .settingsAnchor(.collapseTabBar)
                 }
             }
-        }
-    }
-}
-#endif
-
-// Settings › Accounts: who is signed in, on one page — Bilibili, Douyin, the sources that take a
-// sign-in, the cloud drives, and Trakt. The rows are the Accounts section's own, moved here so the
-// main form stays short; a search result opens this page and scrolls to its row (#3098's pattern).
-#if os(iOS)
-struct AccountsSettingsView: View {
-    @Environment(Store.self) private var store
-    @State private var cloudSummary = ""
-    @State private var bilibiliSummary = ""
-    @State private var douyinSummary = ""
-    /// The recommended sources that take a sign-in, each with its row's subtitle.
-    @State private var sourceSignIns: [(signIn: SourceSignIn, summary: String)] = []
-    var body: some View {
-        SettingsPage(title: L10n.text("Accounts"), symbol: "person.crop.circle") {
-            if store.extrasUnlocked {
-                SettingsGroup {
-                    FormLink(symbol: "play.tv.fill", tint: .pink, title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
-                        .settingsAnchor(.bilibili)
-                    FormLink(symbol: "music.note", tint: .black, title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }
-                        .settingsAnchor(.douyin)
-                    ForEach(sourceSignIns, id: \.signIn.id) { entry in
-                        FormLink(symbol: "play.rectangle.on.rectangle.fill", tint: .red, title: entry.signIn.name, value: entry.summary) { SourceAccountView(signIn: entry.signIn) }
-                            .settingsAnchor(.sourceSignIn(entry.signIn.id))
-                    }
-                }
-            }
-            SettingsGroup {
-                FormLink(symbol: "externaldrive.fill.badge.person.crop", tint: .brown, title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
-                    .settingsAnchor(.cloudDrive)
-            }
-            // Only the main profile's library syncs (#1456).
-            if store.profile.isMain {
-                SettingsGroup(footer: Trakt.isAvailable ? nil : L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) {
-                    FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
-                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
-                        .disabled(!Trakt.isAvailable)
-                        .settingsAnchor(.trakt)
-                        .accessibilityIdentifier("settings.trakt")
-                }
-            }
-        }
-        .onAppear {
-            bilibiliSummary = BilibiliAccount.load().summary
-            douyinSummary = DouyinAccount.load().summary
-            sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }
-            cloudSummary = CloudProvider.summary()
         }
     }
 }
@@ -2696,7 +2754,7 @@ struct ArrangeSubscriptionsView: View {
     }
 }
 
-private struct RemoveSubscriptionsView: View {
+struct RemoveSubscriptionsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
@@ -3158,11 +3216,7 @@ private struct DiagnosticDetail: View {
 struct TVSettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
-    @State private var cloudSummary = ""
-    @State private var bilibiliSummary = ""
-    @State private var douyinSummary = ""
-    /// The recommended sources that take a sign-in, each with its row's subtitle.
-    @State private var sourceSignIns: [(signIn: SourceSignIn, summary: String)] = []
+    private var openSection = SectionOpener()
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -3187,29 +3241,13 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Send Feedback")) { FeedbackView() }
                 TVSettingsLink(title: L10n.text("Telegram Group")) { TelegramGroupView() }
             }
-            subscriptionSection
-            // Each kind in its own section rather than mixed in with the subscriptions (#1261).
-            if store.extrasUnlocked || !store.livePlugins.isEmpty {
-                TVSettingsSection(footer: L10n.text("Live platforms added as AngelLive plugins show in Live TV.")) {
-                    extraLinks(store.livePlugins.map(SubscriptionExtra.livePlugin))
-                    let count = store.livePluginPlatforms.count
-                    TVSettingsLink(title: L10n.text("Live Plugins"), value: count == 0 ? nil : String(count)) { LivePluginsView() }
+            // Subscriptions, live plugins, cloud drives and platform sign-ins live on the Sources tab now.
+            TVSettingsSection(footer: L10n.text("Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab.")) {
+                Button { openSection(.sites) } label: {
+                    TVSettingsRowLabel(title: L10n.text("Sources & Accounts"), value: sourcesSummary, chevron: true)
                 }
-            }
-            if !store.lxSources.isEmpty {
-                TVSettingsSection(title: L10n.text("Music")) { extraLinks(store.lxSources.map(SubscriptionExtra.lxSource)) }
-            }
-            if !MangaStore.shared.repositories.isEmpty { comicSection }
-            if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty { novelSection }
-            TVSettingsSection(title: L10n.text("Accounts")) {
-                if store.extrasUnlocked {
-                    TVSettingsLink(title: L10n.text("Bilibili"), value: bilibiliSummary) { BilibiliAccountView() }
-                    TVSettingsLink(title: L10n.text("Douyin"), value: douyinSummary) { DouyinAccountView() }
-                    ForEach(sourceSignIns, id: \.signIn.id) { entry in
-                        TVSettingsLink(title: entry.signIn.name, value: entry.summary) { SourceAccountView(signIn: entry.signIn) }
-                    }
-                }
-                TVSettingsLink(title: L10n.text("Cloud Drive Accounts"), value: cloudSummary) { CloudDriveView() }
+                .glassRow()
+                .accessibilityIdentifier("settings.sources")
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
@@ -3290,8 +3328,6 @@ struct TVSettingsView: View {
             }
         }
         .tabTitle(L10n.text("Settings"))
-        // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
-        .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
         .task(id: store.extrasUnlocked) {
             guard store.extrasUnlocked else { return }
             await ContributorList.shared.check()
@@ -3305,49 +3341,9 @@ struct TVSettingsView: View {
         return L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")) + "\n" + phones
     }
 
-    private var novelSection: some View {
-        TVSettingsSection(title: L10n.text("Novels"), footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
-            extraLinks(NovelStore.shared.lists.map { SubscriptionExtra.novel($0.address) })
-            TVSettingsLink(title: L10n.text("Book Sources"), value: L10n.text("%lld on", NovelStore.shared.enabledKeys.count)) { NovelSourcesView() }
-        }
-    }
-
-    /// Live plugins, LX Music sources, comic or book source lists: each page removes its own, Remove Subscriptions several.
-    private func extraLinks(_ extras: [SubscriptionExtra]) -> some View {
-        ForEach(extras) { extra in
-            TVSettingsLink(title: extra.title, value: extra.sectionValue) { extra.page }
-        }
-    }
-
-    private var comicSection: some View {
-        TVSettingsSection(title: L10n.text("Manga"), footer: L10n.text("Manga shows while a Venera comic source list is among your subscriptions.")) {
-            extraLinks(MangaStore.shared.repositories.map(SubscriptionExtra.manga))
-            let sources = MangaStore.shared.sources
-            TVSettingsLink(title: L10n.text("Comic Sources"), value: sources.isEmpty ? nil : String(sources.count)) { MangaSourcesView() }
-        }
-    }
-
-    private var subscriptionSection: some View {
-        TVSettingsSection(title: L10n.text("Subscriptions"), footer: store.notice) {
-            ForEach(store.subscriptions) { entry in
-                let failed = store.subscriptionErrors[entry.address] != nil
-                TVSettingsLink(title: entry.title, value: store.subscriptionValue(entry), warning: failed) { TVSubscriptionPage(entry: entry) }
-            }
-            TVSettingsLink(title: L10n.text("Add Subscription")) { TVAddSubscriptionPage() }
-            if !store.allLiveSources.isEmpty {
-                let hidden = store.allLiveSources.filter(store.hiddenLiveSources.contains).count
-                TVSettingsLink(title: L10n.text("Hide or Show Live TV"), value: hidden > 0 ? L10n.text("%lld hidden", hidden) : nil) { LiveSourcesEditor() }
-            }
-            if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
-                TVSettingsLink(title: L10n.text("Remove Subscriptions")) { TVRemoveSubscriptionsPage() }
-            }
-            if !store.subscriptions.isEmpty {
-                TVSettingsAction(title: L10n.text("Refresh All"),
-                                 value: store.importing ? L10n.text("Importing…") : store.subscription.map { $0.importedAt.formatted(date: .abbreviated, time: .shortened) },
-                                 busy: store.importing) { Task { await store.refreshSubscriptions() } }
-                    .disabled(store.importing)
-            }
-        }
+    private var sourcesSummary: String {
+        let count = store.subscriptions.count
+        return count == 1 ? L10n.text("1 subscription") : L10n.text("%lld subscriptions", count)
     }
 
     private var updateSection: some View {
@@ -3648,7 +3644,7 @@ struct TVSubscriptionPage: View {
 }
 
 /// Removing many subscriptions at once: tick them, or take all or the switched-off ones, then remove.
-private struct TVRemoveSubscriptionsPage: View {
+struct TVRemoveSubscriptionsPage: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
@@ -3842,9 +3838,16 @@ struct ContributorsSection: View {
                 }
                 if list.people.count > ContributorList.collapsed {
                     Button { withAnimation { expanded.toggle() } } label: {
-                        Label(L10n.text(expanded ? "Show Less" : "Show All"), systemImage: expanded ? "chevron.up" : "chevron.down")
-                            .foregroundStyle(.primary)
+                        // Text in the row's own colour with a quiet chevron, not the form's tint.
+                        HStack {
+                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .tint(.primary)
                     .formRowButton()
                 }
             } header: {
@@ -3897,10 +3900,6 @@ struct ContributorsSection: View {
 
     /// The viewer joined or left the list (Settings › Account): ask again next time.
     func forget() { defaults.removeObject(forKey: Keys.checked) }
-
-    static func paid(_ person: Supporter) -> String {
-        person.paidDate?.formatted(.dateTime.month(.abbreviated).day()) ?? person.paid
-    }
 }
 
 /// A supporter's Telegram picture in a circle, or their initial without one.
@@ -3931,8 +3930,7 @@ struct SupportersSection: View {
                     HStack(spacing: 18) {
                         SupporterAvatar(person: person, size: 52)
                         Text(person.name).font(.system(size: 29, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 32)
-                        Text(SupporterList.paid(person)).font(.system(size: 27)).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
                     // The insets of a `glassRow()`, so these line up with the rows that can be selected.
                     .padding(.horizontal, 28).padding(.vertical, 12)
@@ -3947,7 +3945,7 @@ struct SupportersSection: View {
     }
 }
 #else
-/// The last people to buy Pro, newest first, with the day they did.
+/// The last people to buy Pro, newest first. Names only: the user asked for no dates.
 struct SupportersSection: View {
     @State private var expanded = false
     private var list: SupporterList { .shared }
@@ -3959,15 +3957,21 @@ struct SupportersSection: View {
                         Label { Text(person.name).lineLimit(1) } icon: { SupporterAvatar(person: person, size: FormMetrics.icon) }
                             .layoutPriority(1)
                         Spacer(minLength: 0)
-                        Text(SupporterList.paid(person)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .accessibilityElement(children: .combine)
                 }
                 if list.people.count > SupporterList.collapsed {
                     Button { withAnimation { expanded.toggle() } } label: {
-                        Label(L10n.text(expanded ? "Show Less" : "Show All"), systemImage: expanded ? "chevron.up" : "chevron.down")
-                            .foregroundStyle(.primary)
+                        // Text in the row's own colour with a quiet chevron, not the form's tint.
+                        HStack {
+                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .tint(.primary)
                     .formRowButton()
                 }
             } header: {
