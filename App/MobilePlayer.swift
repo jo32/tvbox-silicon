@@ -2033,6 +2033,9 @@ private struct BatteryGauge: View {
         // A video can keep floating after its player screen closed. Settings changes while it is away
         // would otherwise leave this PiP holding the old flag and start on the next exit (#3368).
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UserDefaults.didChangeNotification, object: nil)
+        // The setting is read once more as the app is about to leave (#3554): however a stale flag got
+        // here, a start decision must not float the window over another app with Picture in Picture off.
+        NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -2049,14 +2052,17 @@ private struct BatteryGauge: View {
             // A new layer for the same player: Picture in Picture follows the one on screen.
             if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {
                 controller.contentSource = .init(playerLayer: layer)
+                // A new content source: state the setting again, so the layer now shown starts only
+                // as it is allowed to (#3554).
+                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
             }
             return
         }
         let controller = AVPictureInPictureController(contentSource: .init(playerLayer: layer))
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
-        // Settings turned Picture in Picture off (#1731).
-        controller.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving
+        // Settings turned Picture in Picture off (#1731). Read live, not from a flag an earlier session left.
+        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
         observation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             let possible = controller.isPictureInPicturePossible
             Task { @MainActor [weak self] in self?.possible = possible }
