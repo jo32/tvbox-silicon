@@ -1495,10 +1495,12 @@ final class HDRConverter: @unchecked Sendable {
         let primaries = attachments?[kCVImageBufferColorPrimariesKey as String] as? String
         let decode = fullRange ? SIMD4<Float>(0, 1, 128 / 255, 1) : SIMD4<Float>(16 / 255, 255 / 219, 128 / 255, 255 / 224)
         let coefficients: SIMD4<Float>
-        switch matrix {
-        case kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String: coefficients = [1.402, 0.344136, 0.714136, 1.772]
-        case kCVImageBufferYCbCrMatrix_ITU_R_2020 as String: coefficients = [1.4746, 0.164553, 0.571353, 1.8814]
-        default: coefficients = [1.5748, 0.187324, 0.468124, 1.8556]
+        if matrix == kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String {
+            coefficients = [1.402, 0.344136, 0.714136, 1.772]
+        } else if matrix == kCVImageBufferYCbCrMatrix_ITU_R_2020 as String {
+            coefficients = [1.4746, 0.164553, 0.571353, 1.8814]
+        } else {
+            coefficients = [1.5748, 0.187324, 0.468124, 1.8556]
         }
         if primaries == kCVImageBufferColorPrimaries_ITU_R_2020 as String {
             return Params(decode: decode, matrix: coefficients, row0: [1, 0, 0, 0], row1: [0, 1, 0, 0], row2: [0, 0, 1, 0], curve: curve)
