@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.38",
+          "buildVersion": "77",
+          "date": "2026-12-02",
+          "localizedDescription": "• 全新的点播源\n• 会动的图标\n• 全新设计的设置\n\n• A New Sources Tab\n• Animated Icons\n• Redesigned Settings",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.38/Yingxia-1.8.38-ios.ipa",
+          "size": 195744137,
+          "sha256": "3293cace83b5ef3907f11ed3c6e1c46de773164f61041f41bc146b120fbbfe64",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.37",
           "buildVersion": "76",
           "date": "2026-12-01",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-ios.ipa",
           "size": 188599314,
           "sha256": "83dbe22d4a7c92fbb72fc0f0a4fb6fbb5a4ed98533b7fc2d1a94f20082c54e03",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.33",
-          "buildVersion": "71",
-          "date": "2026-11-28",
-          "localizedDescription": "• 在线查找片头片尾时间\n• 更整洁的 iPhone 和 iPad 播放器\n• 播放更能自我恢复\n• 记住音轨语言\n• 画中画修复\n• 更多设置\n• 音乐、小说和网盘\n• 其他修复\n\n• Intro and outro times found online\n• A tidier iPhone and iPad player\n• Playback that recovers\n• Audio language remembered\n• Picture in Picture fixes\n• More settings\n• Music, novels and cloud files\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.33/Yingxia-1.8.33-ios.ipa",
-          "size": 187331317,
-          "sha256": "e54d75b14ff2d380edd4cb4afc5b1b28b167ecb3dec96d160d24f33e5f5ed8d4",
           "minOSVersion": "17.0"
         }
       ],
