@@ -649,6 +649,62 @@ private struct SignInButton: View {
 #endif
 
 /// The row on Settings that opens the Account page: the name when signed in, otherwise what signing in is for.
+#if os(iOS)
+/// The top of Settings on iPhone and iPad: who is signed in, large, like the account card in the Settings app. Signed out,
+/// it says what an account is for.
+struct AccountHeaderRow: View {
+    @State private var accounts = AccountStore.shared
+    var body: some View {
+        RouteLink { AccountView() } label: {
+            HStack(spacing: 14) {
+                avatar
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(accounts.account?.displayName ?? L10n.text("Sign In"))
+                            .font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                        if accounts.isPro {
+                            Text(L10n.text("Pro")).font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(LinearGradient(colors: [Color(red: 1, green: 0.72, blue: 0.2), Color(red: 1, green: 0.5, blue: 0.2)],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                        }
+                    }
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+            }
+            .padding(.vertical, 8)
+        }
+        .accessibilityIdentifier("settings.account")
+        .task { await accounts.refresh() }
+        .task { await accounts.checkAppTransaction() }
+    }
+
+    /// The signed-in person's initial on a gradient disc; signed out, the account artwork.
+    @ViewBuilder private var avatar: some View {
+        if let name = accounts.account?.displayName, let initial = name.trimmingCharacters(in: .whitespaces).first {
+            Text(String(initial).uppercased())
+                .font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(LinearGradient(colors: [Color(red: 0.45, green: 0.47, blue: 1), Color(red: 0.32, green: 0.3, blue: 0.86)],
+                                           startPoint: .top, endPoint: .bottom), in: Circle())
+                .accessibilityHidden(true)
+        } else {
+            Image("k-user-round-indigo").resizable().interpolation(.high).scaledToFit()
+                .frame(width: 64, height: 64).frame(width: 58, height: 58)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var subtitle: String {
+        guard let account = accounts.account else {
+            return accounts.proAvailable ? L10n.text("Feedback points and Pro codes") : L10n.text("Feedback points")
+        }
+        return L10n.text("%lld points", account.feedback.points)
+    }
+}
+#endif
+
 struct AccountSettingsRow: View {
     @State private var accounts = AccountStore.shared
     var body: some View {

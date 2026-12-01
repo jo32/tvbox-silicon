@@ -442,7 +442,7 @@ struct SectionPage: View {
         case .music: MusicView()
         case .manga: MangaView()
         case .novels: NovelView()
-        case .sites: SitesView()
+        case .sites: SourcesLibraryView()
         case .files: CloudFilesView()
         case .favorites: FavoritesView()
         case .downloads: DownloadsView()

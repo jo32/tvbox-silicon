@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-share-blue.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

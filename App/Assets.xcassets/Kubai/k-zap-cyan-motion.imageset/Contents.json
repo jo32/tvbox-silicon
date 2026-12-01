@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-zap-cyan-motion.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

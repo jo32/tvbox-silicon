@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-plane-amber.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

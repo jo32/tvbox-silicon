@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-arrow-right-mint.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

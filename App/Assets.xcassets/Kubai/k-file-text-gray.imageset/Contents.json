@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-file-text-gray.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

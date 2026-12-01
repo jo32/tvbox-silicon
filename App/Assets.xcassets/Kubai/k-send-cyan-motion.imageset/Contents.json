@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-send-cyan-motion.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

@@ -719,6 +719,14 @@ extension View {
 }
 
 private struct InCardButtonKey: EnvironmentKey { static let defaultValue = false }
+private struct IconActiveKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Inside a button that's pressed or under the pointer, for icons that move then (`GlyphTile`'s Kubai artwork).
+    var iconActive: Bool {
+        get { self[IconActiveKey.self] }
+        set { self[IconActiveKey.self] = newValue }
+    }
+}
 extension EnvironmentValues {
     /// Inside a `cardButton` on Apple TV.
     var inCardButton: Bool {
@@ -854,6 +862,7 @@ struct LiftButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
+                .environment(\.iconActive, configuration.isPressed || hovering)
                 .opacity(configuration.isPressed ? 0.72 : (hovering ? 0.88 : 1))
                 .animation(.smooth(duration: 0.22), value: hovering)
                 .animation(.smooth(duration: 0.15), value: configuration.isPressed)
@@ -1015,6 +1024,8 @@ struct Chip: View {
     var fill = false
     /// Leads with the Bilibili mark.
     var mark = false
+    /// Leads with this SF Symbol, such as a filter's kind.
+    var symbol: String? = nil
     /// A status dot after the title, such as a source's health.
     var dot: Color? = nil
     /// A small line under the title, such as an episode's file (4K · 5.2G).
@@ -1028,6 +1039,7 @@ struct Chip: View {
             HStack(spacing: 5) {
                 if mark { BilibiliGlyph(size: 22).foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(BilibiliMark.blue)) }
                 if read { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
+                if let symbol { Image(systemName: symbol).imageScale(.medium) }
                 if let subtitle {
                     VStack(spacing: 0) { Text(title).lineLimit(1); EpisodeFileDetail(text: subtitle) }
                 } else {
@@ -1610,6 +1622,7 @@ private struct TVTileStyle: ButtonStyle {
         @Environment(\.isFocused) private var focused
         var body: some View {
             configuration.label
+                .environment(\.iconActive, focused || configuration.isPressed)
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.05 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
                 .animation(.easeOut(duration: 0.18), value: focused)

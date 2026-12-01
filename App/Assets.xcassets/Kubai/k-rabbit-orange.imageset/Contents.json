@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-rabbit-orange.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
