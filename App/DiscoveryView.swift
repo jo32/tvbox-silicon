@@ -60,6 +60,8 @@ struct GlobalSearchView: View {
     /// Titles iQiyi suggests for the draft, and 360kan's chart for an empty field (`SearchSuggestions`).
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
+    /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
+    @AppStorage("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
     #if os(tvOS)
     /// The keyboard's own screen, opened from the search field.
     @State private var entering = false
@@ -776,11 +778,24 @@ struct GlobalSearchView: View {
                     }
                     queryList(history.map { ($0, "clock.arrow.circlepath") }, removable: true)
                 }
-                // What people are watching now (#1110), under the viewer's own searches.
-                if !trending.isEmpty {
-                    Text(L10n.text("Trending Searches")).font(.title3.weight(.bold))
-                        .frame(minHeight: 44).padding(.top, history.isEmpty ? 0 : 16)
+                // What people are watching now (#1110), under the viewer's own searches. The viewer can turn it
+                // off here and ask for it back in the same place (#3556).
+                if !trendingOff, !trending.isEmpty {
+                    HStack {
+                        Text(L10n.text("Trending Searches")).font(.title3.weight(.bold))
+                        Spacer()
+                        Button { trendingOff = true } label: { Image(systemName: "eye.slash") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).frame(minHeight: 44).padding(.leading, 12)
+                            .accessibilityLabel(L10n.text("Hide Trending Searches"))
+                    }
+                    .padding(.top, history.isEmpty ? 0 : 16)
                     queryList(trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }, removable: false)
+                }
+                if trendingOff {
+                    Button { trendingOff = false } label: { Label(L10n.text("Show Trending Searches"), systemImage: "eye") }
+                        .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, history.isEmpty ? 0 : 16)
                 }
             }
             #endif
@@ -911,7 +926,7 @@ struct GlobalSearchView: View {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else {
             suggested = []
-            if trending.isEmpty { trending = await SearchSuggestions.trending() }
+            if trending.isEmpty, !trendingOff { trending = await SearchSuggestions.trending() }
             return
         }
         try? await Task.sleep(for: .milliseconds(250))
