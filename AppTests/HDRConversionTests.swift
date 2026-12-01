@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMedia
 import CoreVideo
 import Metal
@@ -138,6 +139,18 @@ final class HDRConversionTests: XCTestCase {
         for sample in samples.dropFirst() {
             for (actual, expected) in zip(sample, samples[0]) { XCTAssertEqual(Double(actual >> 6), Double(expected >> 6), accuracy: 4) }
         }
+    }
+
+    @MainActor func testNativeHDRTracksAreDetectedBeforeConversion() async throws {
+        for name in ["smpte2084", "arib-std-b67"] {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "mp4"))
+            let hdr = try await VideoEnhancer.containsHDRVideo(AVURLAsset(url: url))
+            XCTAssertTrue(hdr, "Native \(name) must remain on AVKit even when output pixels are tone mapped")
+            print("Native HDR source bypass: \(name)=\(hdr)")
+        }
+        let sdrURL = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "clip", withExtension: "mp4"))
+        let sdr = try await VideoEnhancer.containsHDRVideo(AVURLAsset(url: sdrURL))
+        XCTAssertFalse(sdr, "SDR tracks must still be eligible for conversion")
     }
 
     func testNativeHDRAndUnsupportedPixelFormatsAreRefused() throws {

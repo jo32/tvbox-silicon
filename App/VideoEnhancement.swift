@@ -134,6 +134,9 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     @ObservationIgnored private var engine: (any EnhancementEngine)?
     @ObservationIgnored private var item: AVPlayerItem?
     @ObservationIgnored private var output: AVPlayerItemVideoOutput?
+    @ObservationIgnored private var inspectedItem: AVPlayerItem?
+    @ObservationIgnored private var inspectingHDR: Task<Void, Never>?
+    @ObservationIgnored private var sourceHDR: Bool?
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
     @ObservationIgnored private var jumpObserver: NSObjectProtocol?
     @ObservationIgnored private var options = VideoEnhancementOptions()
@@ -165,6 +168,12 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     static func displayRate(source: Double) -> Double {
         let rates = [24000 / 1001.0, 24, 25, 30000 / 1001.0, 30, 50, 60000 / 1001.0, 60]
         return rates.min { abs($0 - source) < abs($1 - source) } ?? 60
+    }
+
+    /// Inspect the source track as well as output pixels: an 8-bit video output may already be tone mapped.
+    static func containsHDRVideo(_ asset: AVAsset) async throws -> Bool {
+        let tracks = try await asset.loadTracks(withMediaCharacteristic: .containsHDRVideo)
+        return !tracks.isEmpty
     }
 
     static func isHLG(_ format: CMFormatDescription) -> Bool {
@@ -235,6 +244,19 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     private func refresh() {
         guard let engine, let player else { return }
+        if inspectedItem !== player.currentItem {
+            inspectingHDR?.cancel()
+            inspectedItem = player.currentItem
+            sourceHDR = nil
+            if let inspectedItem {
+                inspectingHDR = Task { [weak self] in
+                    let hdr = try? await Self.containsHDRVideo(inspectedItem.asset)
+                    guard !Task.isCancelled, let self, self.inspectedItem === inspectedItem else { return }
+                    self.sourceHDR = hdr
+                    self.refresh()
+                }
+            }
+        }
         let defaults = UserDefaults.standard
         // A kind found unusable during this run is off from then on: no frames pulled for it, no output on the item.
         var next = VideoEnhancementOptions(upscale: VideoEnhancement.canUpscale && defaults.bool(forKey: VideoEnhancement.upscaleKey)
@@ -243,7 +265,10 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                                                && VideoEnhancement.usable(.smooth),
                                            target: displaySize)
         // Read on every refresh: HDR only while the screen showing the picture takes it.
-        next.hdr = VideoEnhancement.canConvertHDR && displaysHDR && defaults.bool(forKey: VideoEnhancement.hdrKey)
+        next.hdr = VideoEnhancement.canConvertHDR && displaysHDR && sourceHDR == false
+            && defaults.bool(forKey: VideoEnhancement.hdrKey)
+        // Keep native HDR on AVKit even if its 8-bit video output loses the original transfer metadata.
+        if sourceHDR == true { next.upscale = false; next.smooth = false }
         if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }
         #if DEBUG
         next.mark = defaults.bool(forKey: "qaEnhanceHUD")
