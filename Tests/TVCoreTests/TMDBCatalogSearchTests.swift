@@ -45,6 +45,9 @@ struct TMDBCatalogSearchTests {
         let fields = try JSONDecoder().decode([String: String].self, from: Data(page.items[0].overview.utf8))
         #expect(fields["mode"] == "discover"); #expect(fields["networks"] == "213"); #expect(fields["companies"] == nil)
         #expect(fields["genres"] == "18,80"); #expect(fields["from"] == "2020"); #expect(page.page == 4)
+        // Discover's chips match any genre (#3442); only the assistant asks for all of them.
+        #expect(fields["genreMatch"] == nil)
+        filter.matchAllGenres = true; #expect(filter.parameters["genreMatch"] == "all"); filter.matchAllGenres = false
         filter.to = "2010"; #expect(!filter.isValid)
         filter.to = "hello"; #expect(!filter.isValid)
         filter.to = "2026"; filter.minRuntime = "150"; filter.maxRuntime = "90"; #expect(!filter.isValid)
