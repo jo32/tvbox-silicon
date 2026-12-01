@@ -12,7 +12,13 @@ public struct ChatCompletionsClient: AgentModelClient {
     }
 
     public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> AsyncThrowingStream<AgentEvent, Error> {
-        let body = Self.body(model: model, instructions: instructions, messages: messages, tools: tools)
+        stream(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: nil)
+    }
+
+    /// Only OpenAI's own server gets `cacheKey`: some compatible servers refuse a field they don't know. The others
+    /// that cache (DeepSeek, for one) do it by prefix alone.
+    public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
+        let body = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: AgentHTTP.isOpenAI(baseURL) ? cacheKey : nil)
         let url = baseURL.appending(path: "chat/completions")
         let authorization = authorization
         Diagnostics.shared.record(.info, "assistant", "chat request model=\(model) messages=\(messages.count) tools=\(tools.count)")
@@ -25,7 +31,7 @@ public struct ChatCompletionsClient: AgentModelClient {
         try await AgentHTTP.models(base: baseURL, session: session, authorization: authorization)
     }
 
-    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> JSONValue {
+    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil) -> JSONValue {
         var list: [JSONValue] = []
         if !instructions.isEmpty { list.append(["role": "system", "content": .string(instructions)]) }
         for message in AgentConversation.wireMessages(messages) {
@@ -47,6 +53,7 @@ public struct ChatCompletionsClient: AgentModelClient {
         }
         var body: [String: JSONValue] = ["model": .string(model), "messages": .array(list), "stream": true,
                                          "stream_options": ["include_usage": true]]
+        if let cacheKey { body["prompt_cache_key"] = .string(cacheKey) }
         // An empty `tools` list is refused by some servers, so it is left out.
         if !tools.isEmpty {
             body["tools"] = .array(tools.map {
@@ -81,6 +88,8 @@ struct ChatCompletionsDecoder: AgentStreamDecoder, Sendable {
         if let usage = json["usage"], usage.object != nil {
             inputTokens = usage["prompt_tokens"]?.int ?? inputTokens
             outputTokens = usage["completion_tokens"]?.int ?? outputTokens
+            // OpenAI's field, else DeepSeek's.
+            AgentHTTP.recordCached(usage[path: "prompt_tokens_details", "cached_tokens"]?.int ?? usage["prompt_cache_hit_tokens"]?.int, of: usage["prompt_tokens"]?.int)
         }
         var events: [AgentEvent] = []
         for choice in json["choices"]?.array ?? [] {

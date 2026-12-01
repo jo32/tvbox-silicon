@@ -3042,3 +3042,6 @@
 "Slow" = "较慢";
 "Failing" = "失效";
 "Not Checked" = "未检测";
+"Translate with Assistant" = "用助手翻译";
+"Translating…" = "正在翻译…";
+"These subtitles are already in %@." = "这些字幕已经是%@。";
