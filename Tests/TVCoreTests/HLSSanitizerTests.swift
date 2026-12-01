@@ -51,6 +51,11 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(result.text.contains("\na%7Cb.ts\n"))
     #expect(result.text.contains("\nok%20already.ts\n"))
     #expect(result.text.contains("\n100%25.ts\n"))
+    // A literal `#` in a segment starts a fragment and is never sent to the server (#3457).
+    let fragment = HLSSanitizer.sanitize(media(["seg#1.ts", "sig.ts?x=1#2"]))
+    #expect(fragment.fixes == ["uri-encoding"])
+    #expect(fragment.text.contains("\nseg%231.ts\n"))
+    #expect(fragment.text.contains("\nsig.ts?x=1%232\n"))
     let key = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-KEY:METHOD=AES-128,URI=\"key 1.key\",IV=0x1\n#EXTINF:10,\ns.ts\n")
     #expect(key.text.contains("URI=\"key%201.key\",IV=0x1"))
 }
