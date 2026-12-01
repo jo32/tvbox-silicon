@@ -395,6 +395,25 @@ import VideoToolbox
         #expect(!String(decoding: try await fetch(plain), as: UTF8.self).contains("AUTOSELECT=NO"))
     }
 
+    @Test func mp4FilesAreKnownByTheirFirstBytes() throws {
+        #expect(Remux.isMP4(Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])))
+        #expect(Remux.isMP4(try Data(contentsOf: fixture("remux-hev1.mp4")).prefix(16)))
+        #expect(!Remux.isMP4(try Data(contentsOf: fixture("remux-copy.mkv")).prefix(16)))
+        #expect(!Remux.isMP4(Data(repeating: 0x47, count: 16)) && !Remux.isMP4(Data("ftyp".utf8)))
+    }
+
+    /// An MP4 repackaged only for AirPlay (#2072) opens when its picture is copied, and fails, to play as it is, when
+    /// the picture would be converted.
+    @Test func copyingThePictureOnlyOpensWhatItCopies() async throws {
+        let copied = try await Remux.open(try Remux.fileSource(fixture("remux-hev1.mp4")), copyingPicture: true)
+        defer { Remux.stop(copied) }
+        #expect(String(decoding: try await fetch(copied), as: UTF8.self).contains("CODECS=\"hvc1."))
+        await #expect(throws: TVError.self) {
+            let url = try await Remux.open(try Remux.fileSource(fixture("remux-bvc2.mp4")), copyingPicture: true)
+            Remux.stop(url)
+        }
+    }
+
     @Test func picturesAVPlayerCantDecodeAreRepackagedWhenThatShowsThem() {
         #expect(Remux.showsPicture(["hev1"]) && Remux.showsPicture(["dvhe"]) && Remux.showsPicture(["vp09"]) && Remux.showsPicture(["bvc2"]))
         #expect(!Remux.showsPicture([]) && !Remux.showsPicture(["av01"]) && !Remux.showsPicture(["hev1", "av01"]))

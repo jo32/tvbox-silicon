@@ -19,6 +19,17 @@ import Testing
     }
 }
 
+@Test func catalogAutomaticDanmakuReadsBareEMarkersInDriveFileNames() {
+    // Drive sources pass a whole file name as the episode (#3369); a bare E/EP marker is unambiguous.
+    for (name, expected) in [("E14", 14), ("EP14", 14), ("e08", 8), ("[5.1GB]E14.mkv【谷YU2026】", 14)] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
+    }
+    // A season number still must not be guessed: sizes, years and S##E## stay unmatched.
+    for name in ["[5.1GB]S01E08.mkv", "谷YU2026", "5.1GB", "1080P"] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
+    }
+}
+
 @Test func catalogAutomaticDanmakuMatchesCurrentEpisodeAndKeepsMissingTracksEmpty() {
     let episodes = [CatalogDanmakuEpisode(id: "1", title: "第1话 冒险结束"), CatalogDanmakuEpisode(id: "2", title: "第2话")]
     #expect(CatalogDanmakuMatcher.episode(name: "第 2 集", in: episodes)?.id == "2")

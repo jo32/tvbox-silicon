@@ -96,6 +96,7 @@
 "This media cannot be played. Try another channel or source." = "媒体无法播放，请尝试其他频道或线路。";
 "Playback was interrupted." = "播放中断。";
 "The connection dropped. Reconnecting" = "连接已中断，正在重新连接";
+"Asking the platform for a fresh live address" = "正在向平台获取新的直播地址";
 "Close" = "关闭";
 "Connecting…" = "正在连接…";
 "Enter a valid HTTP or HTTPS URL." = "请输入有效的 HTTP 或 HTTPS 地址。";
@@ -639,6 +640,7 @@
 "Hidden Sources" = "已隐藏的源";
 "Hidden" = "已隐藏";
 "Hide or Show Sources" = "隐藏或显示源";
+"Appearance & Tab Bar" = "外观与标签栏";
 "%lld hidden" = "已隐藏 %lld 个";
 "Choose many sources at once, or a whole subscription." = "一次选择多个源，或整个订阅。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "勾选的源会显示。已隐藏的源不会出现在“现在观看”和搜索中。";
@@ -2929,3 +2931,10 @@
 "New sources wait until you tick them." = "新增的源要勾选后才搜索。";
 "Searching %@ of %@ sources" = "搜索 %@ / %@ 个源";
 "No Matching Sources" = "没有匹配的源";
+
+// Native Telegram account and playback.
+
+"No more videos" = "没有更多视频了";
+"Search the chosen source only" = "只搜索选中的源";
+"Search every source" = "搜索全部源";
+"Lyrics Text Size" = "歌词文字大小";

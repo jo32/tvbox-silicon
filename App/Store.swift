@@ -1614,7 +1614,16 @@ import TVCore
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
         if entry.context.sourceKey == CloudFiles.sourceKey { return resumeFile(entry) }
         guard let config = subscription, let client = historyClient(entry) else {
-            error = L10n.text("This history source is no longer in the current subscription. Restore that subscription to continue.")
+            // The source is gone (#3410): instead of dead-ending with an error, search the current
+            // sources by the saved title and let the user pick one — the same route Discover's
+            // detail pages take. Not auto-playing the first match: it might be the wrong title.
+            // The search page itself shows no results when no current source has it, so the old
+            // error is only kept when there is nothing to search for at all.
+            if subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                searchVideos(entry.context.videoName)
+            } else {
+                error = L10n.text("This history source is no longer in the current subscription. Restore that subscription to continue.")
+            }
             return
         }
         let site = client.site

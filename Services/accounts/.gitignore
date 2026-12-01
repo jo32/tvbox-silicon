@@ -3,3 +3,4 @@
 .wrangler/
 test/.state/
 test/.qa-state/
+node_modules/

@@ -14,6 +14,7 @@ import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
 import { afdianClaim } from "./afdian";
 import { paySupport, proMembers, purchase, refund } from "./store";
 import { tfWeb } from "./tfweb";
+import { proWeb } from "./proweb";
 import { testFlightRoute } from "./tfapp";
 import { setShown, supporterAvatar, supporterOf, supporters } from "./supporters";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
@@ -229,6 +230,7 @@ export default {
       return out;
     }
     if (path.startsWith("/v1/tf/web/")) return tfWeb(request, env, path);
+    if (path.startsWith("/v1/pro/web/")) return proWeb(request, env, path);
     if (path === "/v1/me/testflight" || path.startsWith("/v1/me/testflight/")) return testFlightRoute(request, env, path);
     if (path.startsWith("/v1/supporters/avatar/") && request.method === "GET") {
       return edgeCached(request, () => supporterAvatar(env, path.slice("/v1/supporters/avatar/".length)));

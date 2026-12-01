@@ -55,6 +55,15 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// Puts `new` at the end.
     public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
 
+    /// Removes a song that still plays after the current one (#3329). Everything after it moves up a place; the
+    /// current song and the ones before it keep theirs. False for the current song or any before it — those are
+    /// the player's to move through — or a position outside the queue.
+    @discardableResult public mutating func removeUpcoming(at position: Int) -> Bool {
+        guard tracks.indices.contains(position), position > index else { return false }
+        tracks.remove(at: position)
+        return true
+    }
+
     /// `list` already ends with the songs of `new`, a list of two or more: the album or playlist playing, or one just
     /// added. Adding it to Up Next again adds nothing, since a second tap on a list's add button queued it twice (#1896).
     /// One song may still go in again, to hear it once more.

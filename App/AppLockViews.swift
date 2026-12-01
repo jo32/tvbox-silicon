@@ -460,7 +460,7 @@ struct AppLockSettingsSection: View {
                 } label: {
                     FormLabel(symbol: "timer", tint: .orange, title: L10n.text("Require Passcode"))
                 }
-                SettingsActionRow(title: L10n.text("Change Passcode")) { Task { await changePasscode() } }
+                SettingsActionRow(symbol: "lock.rotation", title: L10n.text("Change Passcode")) { Task { await changePasscode() } }
             }
             #endif
         }
