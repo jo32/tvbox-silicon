@@ -45,6 +45,32 @@ never is (passwords, cookies, keys, tokens), and that the provider's own terms a
 - Logging: `Diagnostics` category `assistant`: request ids, status, error codes, tool names and durations. Never
   the viewer's words, tool results, keys or tokens.
 
+### Subtitle translation (`SubtitleAITranslation.swift`)
+
+The player's Subtitles menu › **Translate with Assistant** (per slot, remembered; offered only while the assistant is
+on and connected, iPhone, iPad and Mac) translates the subtitle the app draws itself, a subtitle file or a repackaged
+embedded text track, into the app's language. `LiveSubtitleTranslator` runs off the player clock (`SubtitleCues.advance`):
+
+- **Batches at the playhead.** Up to 40 lines (2,400 characters) from the first untranslated line on screen or to
+  come, within 3 minutes ahead; one request at a time. Fewer than 20 lines wait unless the first is within a minute,
+  so steady playback sends a batch every minute or so, not a request per new line.
+- **Streamed.** The model answers `N: translation` per line; each line is applied as soon as its line break arrives,
+  so the picture shows it before the batch ends. A line the model leaves out twice shows as it was.
+- **Seeks.** A batch whose lines the playhead has passed, or that lies past the lookahead, is cancelled (lines that
+  already arrived are kept) and the next batch starts at the new place.
+- **Cache.** Every translated line is kept by target language and exact words (`SubtitleTranslationMemory`,
+  Caches/com.tvbox.yingxia/subtitle-translations/<lang>.json, 40,000 lines per language): watched again, or met in
+  another video, it costs nothing.
+- **Prompt cache.** The instructions (with the video's name) are the same for every request of a video. The
+  batches of one stretch of playback form one conversation, so each request repeats the previous one word for word
+  and adds only its new lines: providers that cache by prefix (OpenAI, DeepSeek, …) bill most of it as cached input.
+  The conversation keeps 8 batches, then drops to the last 2 (one uncached request); a seek starts a new one.
+  OpenAI and ChatGPT requests carry `prompt_cache_key` (a hash of the language and video name); other servers don't
+  get the field. Requests are encoded with sorted keys. `assistant` logs `prompt cache hit=N of=M` when the server reports it.
+- Already in the target language (NaturalLanguage on the first lines): nothing is sent; the menu says so.
+- Not yet: AVPlayer-drawn subtitles (HLS WebVTT renditions, the primary slot's embedded tracks: pick the track under
+  Secondary Subtitles instead), and Apple TV. The on-device translated twin (`SubtitleTranslation`) stays as it was.
+
 ### Eligibility
 
 OpenAI offers plan usage to open-source and locally run apps; paid or hosted apps are asked to use the interest

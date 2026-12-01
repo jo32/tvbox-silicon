@@ -15,7 +15,12 @@ public struct ResponsesClient: AgentModelClient {
     }
 
     public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> AsyncThrowingStream<AgentEvent, Error> {
-        let body = Self.body(model: model, instructions: instructions, messages: messages, tools: tools)
+        stream(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: nil)
+    }
+
+    public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
+        let body = Self.body(model: model, instructions: instructions, messages: messages, tools: tools,
+                             cacheKey: signsInWithChatGPT || AgentHTTP.isOpenAI(baseURL) ? cacheKey : nil)
         let url = baseURL.appending(path: "responses")
         let authorization = authorization
         Diagnostics.shared.record(.info, "assistant", "responses request model=\(model) items=\(messages.count) tools=\(tools.count)")
@@ -38,7 +43,7 @@ public struct ResponsesClient: AgentModelClient {
 
     /// The request body: the conversation as input items (messages, `function_call`s and their
     /// `function_call_output`s) and the tools as function tools.
-    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> JSONValue {
+    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil) -> JSONValue {
         var input: [JSONValue] = []
         for message in AgentConversation.wireMessages(messages) {
             switch message.role {
@@ -58,6 +63,7 @@ public struct ResponsesClient: AgentModelClient {
         }
         var body: [String: JSONValue] = ["model": .string(model), "input": .array(input), "stream": true, "store": false]
         if !instructions.isEmpty { body["instructions"] = .string(instructions) }
+        if let cacheKey { body["prompt_cache_key"] = .string(cacheKey) }
         if !tools.isEmpty {
             body["tools"] = .array(tools.map { ["type": "function", "name": .string($0.name), "description": .string($0.description),
                                                 "parameters": $0.parameters, "strict": false] })
@@ -99,6 +105,7 @@ struct ResponsesDecoder: AgentStreamDecoder, Sendable {
         case "response.completed":
             isDone = true
             let usage = json[path: "response", "usage"]
+            AgentHTTP.recordCached(usage?[path: "input_tokens_details", "cached_tokens"]?.int, of: usage?["input_tokens"]?.int)
             finished = .finished(inputTokens: usage?["input_tokens"]?.int, outputTokens: usage?["output_tokens"]?.int)
             return []
         case "response.failed":

@@ -78,7 +78,8 @@ enum AgentHTTP {
         request.timeoutInterval = 120
         if let body {
             let encoder = JSONEncoder()
-            encoder.outputFormatting = [.withoutEscapingSlashes]
+            // Sorted: the same request is the same bytes each time, for providers that cache by them.
+            encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
             request.httpBody = try encoder.encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
@@ -203,6 +204,15 @@ enum AgentHTTP {
     }
 
     static func elapsed(_ started: Date) -> String { String(format: "%.2fs", Date().timeIntervalSince(started)) }
+
+    /// Whether `base` is OpenAI's own API, which takes `prompt_cache_key`.
+    static func isOpenAI(_ base: URL) -> Bool { base.host()?.lowercased() == APIKeyConnection.openAI.baseURL.host() }
+
+    /// Logs how much of a request's input the provider's prompt cache served, when it says.
+    static func recordCached(_ cached: Int?, of input: Int?) {
+        guard let cached else { return }
+        Diagnostics.shared.record(.info, "assistant", "prompt cache hit=\(cached) of=\(input.map(String.init) ?? "-")")
+    }
 }
 
 extension AgentFailure {
