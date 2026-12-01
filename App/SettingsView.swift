@@ -808,6 +808,17 @@ struct FormSettingsView: View {
                             Label(L10n.text(entry.enabled ? "Turn Off" : "Turn On"), systemImage: entry.enabled ? "pause.circle" : "play.circle")
                         }
                         .disabled(store.importing)
+                        // The address to share or paste elsewhere (#3466).
+                        Button {
+                            #if os(macOS)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(entry.address, forType: .string)
+                            #else
+                            UIPasteboard.general.string = entry.address
+                            #endif
+                        } label: {
+                            Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                        }
                         // Red, icon too: the form's accent would draw the trash in blue beside a red title.
                         Button(role: .destructive) { removingSubscription = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                             .tint(.red)
@@ -2803,6 +2814,17 @@ struct SubscriptionSourcesView: View {
                             Label(L10n.text(entry.enabled ? "Turn Off" : "Turn On"), systemImage: entry.enabled ? "pause.circle" : "play.circle")
                         }
                         .disabled(store.importing)
+                        // The address to share or paste elsewhere (#3466).
+                        Button {
+                            #if os(macOS)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(entry.address, forType: .string)
+                            #else
+                            UIPasteboard.general.string = entry.address
+                            #endif
+                        } label: {
+                            Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                        }
                         // Red, icon too: the form's accent would draw the trash in blue beside a red title.
                         Button(role: .destructive) { removingSubscription = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                             .tint(.red)
