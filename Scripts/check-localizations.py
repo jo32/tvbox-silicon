@@ -6,7 +6,7 @@ import pathlib
 import re
 
 root = pathlib.Path(__file__).resolve().parents[1]
-languages = ("en", "zh-Hans", "zh-Hant", "ja")
+languages = ("en", "zh-Hans", "zh-Hant", "ja", "ko")
 entry = re.compile(r'^("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*");$', re.M)
 formats = re.compile(r'%(?:\d+\$)?(?:ll)?[@du]')
 def arguments(text):

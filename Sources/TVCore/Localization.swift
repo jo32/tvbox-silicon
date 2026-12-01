@@ -4,7 +4,7 @@ import Foundation
 /// Production follows Apple's per-app language selection; explicit languages are
 /// useful for previews and tests and do not mutate global preferences.
 public enum L10n {
-    public static let supportedLanguages = ["en", "zh-Hans", "zh-Hant", "ja"]
+    public static let supportedLanguages = ["en", "zh-Hans", "zh-Hant", "ja", "ko"]
 
     /// One of `supportedLanguages`: the match for `language`, or the language the app's UI is shown in.
     public static func resolvedLanguage(_ language: String? = nil) -> String {

@@ -2,7 +2,7 @@ name: TVBox
 options:
   bundleIdPrefix: com.tvbox
   developmentLanguage: en
-  knownRegions: [en, zh-Hans, zh-Hant, ja]
+  knownRegions: [en, zh-Hans, zh-Hant, ja, ko]
   deploymentTarget:
     macOS: '15.0'
     iOS: '17.0'

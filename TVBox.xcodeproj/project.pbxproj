@@ -143,6 +143,7 @@
 		3E39031243C9BC9870C143E4 /* OpenJDK.txt in Resources */ = {isa = PBXBuildFile; fileRef = BD71FD8B3E72803C426D91CC /* OpenJDK.txt */; };
 		3E3FA848D0BF2855FEAE2577 /* OpenJDK.txt in Resources */ = {isa = PBXBuildFile; fileRef = BD71FD8B3E72803C426D91CC /* OpenJDK.txt */; };
 		3E782ECA07220E19F2EBDB7C /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = A3012FC04D8DAD058B1A5168 /* ThirdPartyNotices.txt */; };
+		3EB0733F0CB6B3AC9A6030F8 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */; };
 		3EB6FA7B5433D71F572D0C16 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A16B4FE6CB6B1946969D5BE /* AccountView.swift */; };
 		3EB79F655F119BDD19F30726 /* ColorfulX in Frameworks */ = {isa = PBXBuildFile; productRef = 185E90685A8AF7EB8AD7A768 /* ColorfulX */; };
 		3ED898D04E49F78F4DD57109 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D1816B8ED53D49478FD843 /* MoreView.swift */; };
@@ -160,6 +161,7 @@
 		471F28358D8DB4D23148F737 /* AppLockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0A36B1CE4A39AEDB3A3A80 /* AppLockViews.swift */; };
 		4861B86C4B02394CE7FF3DC0 /* PythonHost in Resources */ = {isa = PBXBuildFile; fileRef = 0558AED26E6028C2881DD044 /* PythonHost */; };
 		4889C66DBE8C2DAEB4821551 /* SettingsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3BEBE02E8261CD7A093EE3 /* SettingsCatalog.swift */; };
+		48D65BBFA749F2D00B701587 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */; };
 		49FAE12E9DA2ED063E9C4754 /* PlaybackHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334B106CCFB47B5E27376A16 /* PlaybackHistoryView.swift */; };
 		4AD33BC511A505CF68F16EA0 /* VideoTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51ACE1F21020A202520B0CDC /* VideoTools.swift */; };
 		4B34C185D1E4BCC04927A562 /* NovelTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */; };
@@ -184,6 +186,7 @@
 		522603702A50B36D66B9470E /* Keystone-GPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = 084C8344E2997DB3ED8FE974 /* Keystone-GPL2.txt */; };
 		525911655642125513C947A1 /* DiscoverCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6941C03B313E9FC30883FFE /* DiscoverCalendarView.swift */; };
 		53326BA6822509A329722A59 /* AppAgentTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F12721B869BDEF097E482F /* AppAgentTools.swift */; };
+		5341DF6970563CC1A5DB3315 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */; };
 		5389383E76A0D20F8A86317A /* DateComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9644627CBD3EF1CE6A06E228 /* DateComparison.swift */; };
 		538A2EE66BFFC50E104AEFC4 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
 		53F697A2DD9E8D5443E43646 /* SitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75124CC2471CF95C1FFB168A /* SitesView.swift */; };
@@ -195,6 +198,7 @@
 		5523525AD07A0D296228E18D /* BackupCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C06470B51742C438930127B /* BackupCenter.swift */; };
 		556C5D64B9A97EFB038F0747 /* MusicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F678BCB59DDEA3AD1329B11 /* MusicDownloadsView.swift */; };
 		55C41E0E739A11AA44235092 /* MusicTVPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5733BA144503E76421BCFD /* MusicTVPlayer.swift */; };
+		567CBB090608F47143B23475 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */; };
 		56A6EE507B32FD9A832FB255 /* MusicNowPlayingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B0131105AAF88C36366936A /* MusicNowPlayingScreen.swift */; };
 		57564C01CEC3BA2D6EC610C8 /* DiscoverTVLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA3D261D268813DF5C90B82 /* DiscoverTVLayout.swift */; };
 		57920B216F4A81A901A757C8 /* MusicNowPlayingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B0131105AAF88C36366936A /* MusicNowPlayingScreen.swift */; };
@@ -321,6 +325,7 @@
 		8DC762240D57D529EF917F2E /* MusicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235375CC2420B76124FCEBC2 /* MusicView.swift */; };
 		8EB254B55B70CF8A923D1CD0 /* CloudFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */; };
 		8EB7EB5EBBC543C38958F165 /* ScriptHost in Resources */ = {isa = PBXBuildFile; fileRef = BB24E05B7991A6EC8248BB34 /* ScriptHost */; };
+		8EE42FD3B732D9EAD862BED4 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */; };
 		8F64ACD8353C8B57C8A5427C /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24C3A21F10F41307AF2937E /* MusicIntents.swift */; };
 		8F795717D0D0DC2F6996B47A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C911ACB6C027C8F9A096409 /* RootView.swift */; };
 		8F8F8550D3703EBC54FA127C /* ProgrammeCatchupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDDAC928E6A409C758FC823 /* ProgrammeCatchupView.swift */; };
@@ -455,6 +460,7 @@
 		D10B5A0245BDE1A5E05A6BD7 /* CloudDriveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE19E104EAA6C4F620B8E53 /* CloudDriveView.swift */; };
 		D3FE45482C06E72D246A65A4 /* SettingsDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7638BD2C52DFF6521545A485 /* SettingsDashboard.swift */; };
 		D44F6CC2D66B18E2DABE56CD /* releases.json in Resources */ = {isa = PBXBuildFile; fileRef = 73945256FDDE0952A22BF98C /* releases.json */; };
+		D45CE16A48F5B1DDFEDDE01A /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */; };
 		D49ADFDBA6EF68256F8B500B /* SubscriptionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365A964FC0498458DC21A262 /* SubscriptionTools.swift */; };
 		D4A131B02DE0A206E18B4F0A /* FavoriteControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD8F5818C392424F43FF0C9 /* FavoriteControls.swift */; };
 		D4D34F2AEEDF78BC5AB296C1 /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
@@ -556,7 +562,7 @@
 
 /* Begin PBXFileReference section */
 		00C471D2D671003876D2A4F9 /* XunleiSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XunleiSignInView.swift; sourceTree = "<group>"; };
-		012E43A47FBC47CA69821674 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
+		012E43A47FBC47CA69821674 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hans.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 		04E8471F5AF8D64B17693833 /* TVBox-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "TVBox-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0558AED26E6028C2881DD044 /* PythonHost */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PythonHost; path = build/PythonHost; sourceTree = SOURCE_ROOT; };
 		06D9469858E5C5A118DED875 /* libffi.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = libffi.txt; sourceTree = "<group>"; };
@@ -607,7 +613,7 @@
 		4764F84335D39C05AED00CE9 /* PlayerChannels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerChannels.swift; sourceTree = "<group>"; };
 		49F3577BBD5630331F34E84E /* OpenJDK-additional.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OpenJDK-additional.txt"; sourceTree = "<group>"; };
 		4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudFilesView.swift; sourceTree = "<group>"; };
-		4AF41DB8DD88A4FACE380494 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		4AF41DB8DD88A4FACE380494 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		4D5F41819EAA3AFE7BD6E5AD /* WebSniffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSniffer.swift; sourceTree = "<group>"; };
 		4EF42E1957EFE569C0D2CF7D /* OpenJDK-assembly-exception.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OpenJDK-assembly-exception.txt"; sourceTree = "<group>"; };
 		51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverPersonView.swift; sourceTree = "<group>"; };
@@ -631,16 +637,17 @@
 		6858B2841CFD277A56DB119C /* MemberCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemberCard.swift; sourceTree = "<group>"; };
 		6876ACF1E9D9F80BBC4F22C4 /* PlaybackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackView.swift; sourceTree = "<group>"; };
 		688641B892E4732AFEB875A3 /* CatPawSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatPawSignInView.swift; sourceTree = "<group>"; };
+		69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 		6FF91FA9A33437C335253F10 /* MangaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaView.swift; sourceTree = "<group>"; };
 		72830F1F2EF52362002EBA43 /* LiveGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuide.swift; sourceTree = "<group>"; };
-		7383E296A9A1A224EE71FA94 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		7383E296A9A1A224EE71FA94 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
 		73945256FDDE0952A22BF98C /* releases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = releases.json; sourceTree = "<group>"; };
 		739A64FB51780D4314D2DDF8 /* GlassKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassKit.swift; sourceTree = "<group>"; };
 		73C9A2A4F2D8A180EBDF8C8E /* MusicMacPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMacPlayer.swift; sourceTree = "<group>"; };
 		74376E0596FEAF3CE3FBE7C8 /* DiscoverTrailer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverTrailer.swift; sourceTree = "<group>"; };
 		7459A3EBEF2E7C346B508738 /* LiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveView.swift; sourceTree = "<group>"; };
 		75124CC2471CF95C1FFB168A /* SitesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitesView.swift; sourceTree = "<group>"; };
-		759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hans.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
+		759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = ko.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		75B036EC33AB3F0991E78CDD /* ExternalSubtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalSubtitles.swift; sourceTree = "<group>"; };
 		76143E60685F2F76994F90D7 /* DiscoverSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverSearchView.swift; sourceTree = "<group>"; };
 		7638BD2C52DFF6521545A485 /* SettingsDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDashboard.swift; sourceTree = "<group>"; };
@@ -651,6 +658,7 @@
 		80C6028F85975A31B1BC1DDD /* MusicAppleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAppleViews.swift; sourceTree = "<group>"; };
 		8320284C7FB9590C44BA7102 /* JNA-Apache2.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "JNA-Apache2.txt"; sourceTree = "<group>"; };
 		846F0B59129DEB3329D2C5DD /* DiscoverBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverBrowseView.swift; sourceTree = "<group>"; };
+		885149A167C2370B26E58B08 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		88B3C85C16FB09801FBBD992 /* ScriptTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptTools.swift; sourceTree = "<group>"; };
 		8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVBoxApp.swift; sourceTree = "<group>"; };
 		8B66D8197BC4B3837E60DB35 /* RatingBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingBadges.swift; sourceTree = "<group>"; };
@@ -718,6 +726,7 @@
 		CDA2AE335DA91CFDC3903E4B /* LibraryTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTools.swift; sourceTree = "<group>"; };
 		CEE19E104EAA6C4F620B8E53 /* CloudDriveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudDriveView.swift; sourceTree = "<group>"; };
 		D091093D028D2FD9AB72B79C /* SubtitleStyleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleStyleView.swift; sourceTree = "<group>"; };
+		D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliCastController.swift; sourceTree = "<group>"; };
 		D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelDetailView.swift; sourceTree = "<group>"; };
 		D7F15799E2A2FB8B88DCF8E4 /* MusicPlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlaybackSession.swift; sourceTree = "<group>"; };
@@ -795,9 +804,11 @@
 				8EA338728EE21139C4338309 /* AppShortcuts.strings */,
 				759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */,
 				012E43A47FBC47CA69821674 /* AppShortcuts.strings */,
+				69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */,
 				BF1BA0E595482E98D5915EC8 /* Localizable.strings */,
 				7383E296A9A1A224EE71FA94 /* Localizable.strings */,
 				4AF41DB8DD88A4FACE380494 /* Localizable.strings */,
+				D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */,
 				E19FE970E68D278C15E8DBF8 /* runtime-probe.jar */,
 				A3012FC04D8DAD058B1A5168 /* ThirdPartyNotices.txt */,
 				335A7E05458DD9DA9AA04125 /* InfoPlist.strings */,
@@ -1190,6 +1201,7 @@
 				Base,
 				en,
 				ja,
+				ko,
 				"zh-Hans",
 				"zh-Hant",
 			);
@@ -1218,9 +1230,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				FA820ECE634F6CE935A25E2B /* AppIcons.xcassets in Resources */,
-				D754C9B1BA7A749019204491 /* AppShortcuts.strings in Resources */,
-				6409C49AB3A0094CF7DE2A46 /* AppShortcuts.strings in Resources */,
 				6EDEF1A2C9A5D938A53311A8 /* AppShortcuts.strings in Resources */,
+				6409C49AB3A0094CF7DE2A46 /* AppShortcuts.strings in Resources */,
+				D754C9B1BA7A749019204491 /* AppShortcuts.strings in Resources */,
+				3EB0733F0CB6B3AC9A6030F8 /* AppShortcuts.strings in Resources */,
 				D8878E7A04E94E6A88CA4DB7 /* Assets.xcassets in Resources */,
 				6CE6FB43EF6031C2E216DF33 /* Assets.xcassets in Resources */,
 				DB55B4EA2085691230ACCE09 /* Capstone-LLVM.txt in Resources */,
@@ -1229,9 +1242,10 @@
 				255C64CDFFBEE99EEEA11AA6 /* JNA-Apache2.txt in Resources */,
 				72448F6E6FFCC74EE5950C1A /* Keystone-GPL2.txt in Resources */,
 				84C5345267FA2D8221B2F9FB /* Keystone-LLVM.txt in Resources */,
-				A6A408E515895FEECABEE7E0 /* Localizable.strings in Resources */,
-				26E0EE22B1B47C4F48974EDC /* Localizable.strings in Resources */,
 				72E34F1AA461C3AF223C3FEB /* Localizable.strings in Resources */,
+				26E0EE22B1B47C4F48974EDC /* Localizable.strings in Resources */,
+				A6A408E515895FEECABEE7E0 /* Localizable.strings in Resources */,
+				567CBB090608F47143B23475 /* Localizable.strings in Resources */,
 				3AAEF47B755581ED6BE517CF /* OpenJDK-additional.txt in Resources */,
 				6B940ABF210E7EE756826526 /* OpenJDK-assembly-exception.txt in Resources */,
 				3E3FA848D0BF2855FEAE2577 /* OpenJDK.txt in Resources */,
@@ -1251,9 +1265,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				9CB04426B553A005BE74B1B8 /* AppIcons.xcassets in Resources */,
-				9A7AB523E205C8D0680AC023 /* AppShortcuts.strings in Resources */,
-				100071D39B0387C6590EB885 /* AppShortcuts.strings in Resources */,
 				A16CE665D34DF73B1C5EDFA6 /* AppShortcuts.strings in Resources */,
+				100071D39B0387C6590EB885 /* AppShortcuts.strings in Resources */,
+				9A7AB523E205C8D0680AC023 /* AppShortcuts.strings in Resources */,
+				5341DF6970563CC1A5DB3315 /* AppShortcuts.strings in Resources */,
 				D6CA2441FEC9F02492410BFB /* Assets.xcassets in Resources */,
 				A149AE9D183C5FB64D411761 /* Assets.xcassets in Resources */,
 				95638C5F64B74B017FAB3FD7 /* Capstone-LLVM.txt in Resources */,
@@ -1263,9 +1278,10 @@
 				A6CF37D3E8E26FD498A15CD1 /* JavaHost in Resources */,
 				15D2081ED3FCCB08A5ED506A /* Keystone-GPL2.txt in Resources */,
 				2EF2744DCA81AD6098398028 /* Keystone-LLVM.txt in Resources */,
-				C1B7535DAD8E3E474D70D0AD /* Localizable.strings in Resources */,
-				395A40F940E605F6D0B70BFF /* Localizable.strings in Resources */,
 				29ACE3DDE28919C415BEC003 /* Localizable.strings in Resources */,
+				395A40F940E605F6D0B70BFF /* Localizable.strings in Resources */,
+				C1B7535DAD8E3E474D70D0AD /* Localizable.strings in Resources */,
+				8EE42FD3B732D9EAD862BED4 /* Localizable.strings in Resources */,
 				C1C46AE3262D5E734B72F980 /* OpenJDK-additional.txt in Resources */,
 				2A79FAEF85C485687C54E766 /* OpenJDK-assembly-exception.txt in Resources */,
 				635ADE133C7284D6EF1677C8 /* OpenJDK.txt in Resources */,
@@ -1286,9 +1302,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				2492B8A78FE5DE90D1389ACE /* AppIcons.xcassets in Resources */,
-				AE450B354571A35DEECD3928 /* AppShortcuts.strings in Resources */,
-				B0AB7271FF6CC731DABEAA5B /* AppShortcuts.strings in Resources */,
 				BB526068A2BE1E5DAC5E6787 /* AppShortcuts.strings in Resources */,
+				B0AB7271FF6CC731DABEAA5B /* AppShortcuts.strings in Resources */,
+				AE450B354571A35DEECD3928 /* AppShortcuts.strings in Resources */,
+				48D65BBFA749F2D00B701587 /* AppShortcuts.strings in Resources */,
 				912D01F4DF378FF63945C13D /* Assets.xcassets in Resources */,
 				8253F7BDC07638BD6F654962 /* Assets.xcassets in Resources */,
 				FF51906A6F86833239C53A33 /* Capstone-LLVM.txt in Resources */,
@@ -1297,9 +1314,10 @@
 				6B5A97E3471CFF8086F15EB7 /* JNA-Apache2.txt in Resources */,
 				522603702A50B36D66B9470E /* Keystone-GPL2.txt in Resources */,
 				827566269F191FCBF27F2FEA /* Keystone-LLVM.txt in Resources */,
-				9E3C11AB6A15C2EEDA3B7E67 /* Localizable.strings in Resources */,
-				20F4D049C736C80553B1D47A /* Localizable.strings in Resources */,
 				FA8B587D9D8860C0AC21ABD5 /* Localizable.strings in Resources */,
+				20F4D049C736C80553B1D47A /* Localizable.strings in Resources */,
+				9E3C11AB6A15C2EEDA3B7E67 /* Localizable.strings in Resources */,
+				D45CE16A48F5B1DDFEDDE01A /* Localizable.strings in Resources */,
 				6D108420BB72BBDA68011E7C /* OpenJDK-additional.txt in Resources */,
 				F5F92EF7AFCA773D9FF85A8A /* OpenJDK-assembly-exception.txt in Resources */,
 				3E39031243C9BC9870C143E4 /* OpenJDK.txt in Resources */,
@@ -2002,6 +2020,7 @@
 			children = (
 				EBE6334B7CAF1F9B12DD4545 /* en */,
 				781912838F2DF6F1DD3963CF /* ja */,
+				885149A167C2370B26E58B08 /* ko */,
 				E9129983B00A1F634A9D91FA /* zh-Hans */,
 				F3BE1C0DDC7E09246C2E0A68 /* zh-Hant */,
 			);
