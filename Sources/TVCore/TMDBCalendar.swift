@@ -15,6 +15,7 @@ public enum TMDBCalendar {
             case "zh-Hans": .cn
             case "zh-Hant": .hktw
             case "ja": .jp
+            case "ko": .kr
             default: .us
             }
         }

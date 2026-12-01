@@ -3991,7 +3991,7 @@ struct SupportersSection: View {
 enum MacLanguage {
     static let key = "AppleLanguages"
     /// The languages the app is translated into (L10n.supportedLanguages), each named in itself.
-    static let choices: [(code: String, name: String)] = [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("ja", "日本語")]
+    static let choices: [(code: String, name: String)] = [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("ja", "日本語"), ("ko", "한국어")]
 
     /// The language chosen for the app, or "" while it follows the system's.
     static var chosen: String {

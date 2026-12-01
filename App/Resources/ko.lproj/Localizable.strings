@@ -1,0 +1,6 @@
+/* Siri and Shortcuts titles (App/MusicIntents.swift). The app's own text is in Sources/TVCore/Resources. */
+"Play Music" = "음악 재생";
+"Carries on with the music you were listening to, or plays your liked songs." = "듣던 음악을 이어서 재생하거나, 좋아하는 노래를 재생합니다.";
+"Shuffle Liked Songs" = "좋아하는 노래 셔플";
+"Shuffles the songs you liked." = "좋아요를 누른 노래를 셔플 재생합니다.";
+"You have no liked songs yet. Like a song from its menu first." = "아직 좋아하는 노래가 없습니다. 먼저 노래의 메뉴에서 좋아요를 누르세요.";
