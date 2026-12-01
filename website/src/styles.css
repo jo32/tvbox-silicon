@@ -210,17 +210,44 @@ h1, h2, h3, h4, p { margin: 0; }
 .stat-label { font-size: 15px; color: var(--muted); }
 .keep-body { max-width: 38em; margin: 32px auto 0; font-size: 17px; color: var(--muted); text-wrap: pretty; }
 .keep .link-blue { display: inline-block; margin-top: 18px; }
-/* Yingxia Pro, under TestFlight on the iPhone & iPad tab: ifdian is the main way to pay, Telegram Stars the other. */
-.keep.pro { margin-top: 24px; }
-/* Words like 買い切り must not break; on a phone the second stat goes under the first. */
-.keep.pro .keep-stats { flex-wrap: wrap; row-gap: 28px; }
-.keep.pro .stat-value { white-space: nowrap; font-size: clamp(40px, 7vw, 80px); }
-.pro-tag { font-size: 15px; font-weight: 600; color: #b07a12; margin-bottom: 8px; }
-.pro-buy { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px 32px; margin-top: 32px; }
-.pro-ifdian { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.keep .pro-buy .link-blue { margin-top: 11px; }
+/* Yingxia Pro, right under the TestFlight steps on the iPhone & iPad tab: the pitch and ways to pay on the left, the
+   ifdian claim card on the right (stacked on a phone). The hero and the sold-out card link here with .pro-link. */
+.pro { max-width: 1000px; margin: 24px auto 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: center; gap: 56px; padding: 48px 56px; border-radius: 32px; background: var(--card); scroll-margin-top: 88px; }
+.pro-tag { font-size: 15px; font-weight: 600; color: #b07a12; margin-bottom: 6px; }
+.pro-t { font-size: clamp(26px, 3.2vw, 34px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance; }
+.pro-points { margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 16px; color: var(--muted); }
+.pro-points li { display: flex; align-items: baseline; gap: 8px; }
+.pro-points svg, .pro-points .sf { color: #b07a12; flex: none; }
+.pro-points b { color: var(--ink); font-weight: 600; }
+.pro-b { margin-top: 14px; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.pro-buy { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 28px; margin-top: 24px; }
+.pro-ifdian { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pro-buy .link-blue { margin-top: 11px; }
 .pro-pay { font-size: 13px; color: var(--muted); }
-.pro-claim { max-width: 400px; margin: 32px auto 0; padding: 32px 26px 22px; border-radius: 24px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.08); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pro-pitch { grid-column: 1; grid-row: 1; }
+.pro > .pro-claim { grid-column: 2; grid-row: 1 / span 2; }
+.pro-after { grid-column: 1; grid-row: 2; margin-top: -32px; padding-top: 16px; border-top: 1px solid #d2d2d7; font-size: 13px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.pro-link { white-space: nowrap; }
+.tf-claim .tf-claim-pro { margin-top: 14px; font-size: 15px; }
+/* TestFlight updates: one slim strip instead of a big stats card. */
+.tf-updates { max-width: 1000px; margin: 24px auto 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 40px; padding: 28px 56px; border-radius: 28px; background: var(--card); }
+.tf-updates-stats { display: flex; gap: 32px; }
+.tf-updates-stats span { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); max-width: 11em; line-height: 1.35; }
+.tf-updates-stats b { font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); white-space: nowrap; }
+.tf-updates-t { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
+.tf-updates-b { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+@media (max-width: 860px) {
+  .pro { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 36px 20px 24px; border-radius: 28px; text-align: center; }
+  .pro-points { align-items: center; }
+  .pro-buy { justify-content: center; }
+  .pro-pitch, .pro > .pro-claim, .pro-after { grid-column: 1; grid-row: auto; }
+  .pro .pro-claim { width: 100%; }
+  .pro-after { margin-top: 0; }
+  .tf-updates { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 24px 20px; text-align: center; }
+  .tf-updates-stats { justify-content: center; }
+  .tf-updates-stats span { align-items: center; }
+}
+.pro-claim { max-width: 400px; margin: 0 auto; padding: 28px 24px 22px; border-radius: 24px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.08); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .pro-claim-t { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
 .pro-claim .tf-claim-form { margin-top: 20px; }
 .pro-claim .tf-claim-ok { width: 56px; height: 56px; font-size: 24px; }
@@ -229,7 +256,6 @@ h1, h2, h3, h4, p { margin: 0; }
 .pro-gifts { width: 100%; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e5e5ea; }
 .pro-gifts ul { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .pro-gifts code { font: 600 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; user-select: all; }
-.pro-after { max-width: 34em; margin: 28px auto 0; padding-top: 24px; border-top: 1px solid #d2d2d7; font-size: 14px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 
 /* Install mode switcher: a segmented control under the Download button; TestFlight is recommended. */
 .modes-wrap { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; }

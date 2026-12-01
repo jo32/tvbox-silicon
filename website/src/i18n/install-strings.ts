@@ -57,7 +57,7 @@ export interface InstallCopy {
     steps: Record<Sideload, Step[]>;
     keep: { t: string; b: string; days: string; daysLabel: string; devices: string; devicesLabel: string };
     /** iPhone and iPad: Yingxia Pro, a lifetime code sold on ifdian (爱发电) and for Telegram Stars in the bot. */
-    pro: { tag: string; t: string; b: string; life: string; lifeLabel: string; wait: string; waitLabel: string; ifdian: string; pay: string; stars: string; after: string };
+    pro: { tag: string; t: string; b: string; cta: string; life: string; lifeLabel: string; wait: string; waitLabel: string; ifdian: string; pay: string; stars: string; after: string };
     /** iPhone and iPad: Claim Pro with an ifdian order number, no Telegram (Services/accounts src/proweb.ts), then the
      * Yingxia Pro invitation to any address that gets mail (no emailed code: the order proves it). Placeholders: {n}, {email},
      * {date}. `err` keys are the API's errors that `claim.err` doesn't cover. */
@@ -192,6 +192,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       pro: {
         tag: "Yingxia Pro",
         t: "Skip the daily wait with Pro.",
+        cta: "Skip the wait with Pro",
         b: "Yingxia Pro is a lifetime redeem code. Pro members can join Yingxia Pro, their own TestFlight app, at any time: no daily places, no waiting for 20:00. Each code works once, so you can also give one as a gift.",
         life: "Lifetime",
         lifeLabel: "One payment, no renewals",
@@ -388,6 +389,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       pro: {
         tag: "Yingxia Pro",
         t: "Pro なら待たずに。",
+        cta: "Pro なら待たずに",
         b: "Yingxia Pro は買い切りの引き換えコードです。Pro 会員は専用の TestFlight アプリ「Yingxia Pro」にいつでも参加でき、毎日の枠も 20:00 を待つ必要もありません。コードは 1 回限りなので、プレゼントにもできます。",
         life: "買い切り",
         lifeLabel: "一度の支払い、更新なし",
@@ -584,6 +586,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       pro: {
         tag: "Yingxia Pro",
         t: "Pro로 매일 기다릴 필요 없이.",
+        cta: "Pro로 기다림 없이",
         b: "Yingxia Pro는 평생 쓰는 교환 코드입니다. Pro 회원은 전용 TestFlight 앱 Yingxia Pro에 언제든 참여할 수 있어, 매일 자리를 잡거나 20:00을 기다릴 필요가 없습니다. 코드는 한 번만 쓸 수 있어 선물로도 줄 수 있습니다.",
         life: "평생",
         lifeLabel: "한 번 결제, 갱신 없음",
@@ -780,6 +783,7 @@ export const INSTALL: Record<Lang, InstallCopy> = {
       pro: {
         tag: "映匣 Pro",
         t: "升級 Pro，不用每天搶名額。",
+        cta: "用 Pro 免排隊",
         b: "映匣 Pro 是終身兌換碼。Pro 會員可以隨時加入專屬的 TestFlight App「映匣 Pro」：不佔每日名額，也不用等到 20:00。兌換碼只能用一次，也可以送人。",
         life: "終身",
         lifeLabel: "一次付款，無需續費",
