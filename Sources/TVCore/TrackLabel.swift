@@ -76,6 +76,20 @@ public enum TrackLabel {
         return nil
     }
 
+    /// A channel count's usual name, as the menus write it: 2 → "2.0", 6 → "5.1". Nil for a count the player
+    /// doesn't label.
+    public static func channelLayout(_ channels: Int) -> String? {
+        switch channels {
+        case 1: return "1.0"
+        case 2: return "2.0"
+        case 3: return "2.1"
+        case 6: return "5.1"
+        case 7: return "6.1"
+        case 8: return "7.1"
+        default: return channels > 3 ? "\(channels)ch" : nil
+        }
+    }
+
     /// A language's names a title may repeat: in English, in itself, and in this device's language.
     private static func names(of language: String?) -> Set<String> {
         guard let language else { return [] }
