@@ -250,13 +250,18 @@ import Observation
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
-        guard !busy, !keyword.isEmpty, retryFailures || completed < total else { return }
+        guard !keyword.isEmpty, retryFailures || (!busy && completed < total) else { return }
+        // #3522: a search of many sources runs for minutes, and Retry was disabled all that time, so it looked broken.
+        // Retrying while sources are still answering stops this run; the next asks the failed sources and the rest.
+        let interrupted = busy
+        if interrupted { stop() }
         let finished = Set(results.map(\.id)).union(omittedSources)
         let failed = Set(failures.map(\.id))
         // A retry also asks the sources paused for failing: the viewer asked for them.
         let held = Set(paused.map(\.id))
         let sites = Self.restricted(Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
-            retryFailures ? failed.contains($0.id) || held.contains($0.id) : !finished.contains($0.id) && !held.contains($0.id)
+            retryFailures ? failed.contains($0.id) || held.contains($0.id) || (interrupted && !finished.contains($0.id))
+                : !finished.contains($0.id) && !held.contains($0.id)
         }, to: selectedSource)
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
