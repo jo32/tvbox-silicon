@@ -28,11 +28,13 @@ struct DanmakuOverlay: View {
     }
 }
 
-#if os(tvOS)
-/// Ticks the danmaku canvas at 60 Hz or more (#2785). A TimelineView follows the display's refresh rate, so after
-/// frame-rate matching drops the TV to the video's rate the comments drew at 25 Hz while the controls were hidden
+#if os(tvOS) || os(iOS)
+/// Ticks the danmaku canvas at 60 Hz or more (#2785, #3431). A TimelineView follows the display's refresh rate, so after
+/// frame-rate matching drops the display to the video's rate the comments drew at 25 Hz while the controls were hidden
 /// (and back at 60 Hz once they showed). Asking for 60+ Hz keeps the canvas smooth while the video plays at its own
-/// rate; the link only runs while the clock moves, so a paused video still draws once. Unconfirmed without a device
+/// rate; the link only runs while the clock moves, so a paused video still draws once. #3431: the driver was tvOS-only,
+/// so on a ProMotion iPhone the same 25 fps drop happened — the issue title says "tvos" but the device field is
+/// iPhone18,1 / iOS 26.7.1, and the release-notes screenshot quotes the tvOS-only fix. Unconfirmed without a device
 /// run — it needs the reporter's video and `-qaDisplayCriteria` logs to prove the display-rate mechanism.
 @MainActor private final class DanmakuFrameDriver: NSObject, ObservableObject {
     @Published var tick = 0
@@ -79,8 +81,8 @@ struct DanmakuCanvas: View {
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
     @State private var engine = DanmakuEngine()
     @Environment(\.displayScale) private var scale
-    #if os(tvOS)
-    /// Drives the canvas on Apple TV (#2785), where the TimelineView below follows the display's refresh rate.
+    #if os(tvOS) || os(iOS)
+    /// Drives the canvas on Apple TV and iPhone (#2785, #3431), where the TimelineView below follows the display's refresh rate.
     @StateObject private var driver = DanmakuFrameDriver()
     #endif
 
@@ -92,7 +94,7 @@ struct DanmakuCanvas: View {
 
     var body: some View {
         Group {
-            #if os(tvOS)
+            #if os(tvOS) || os(iOS)
             canvas(at: nil)
             #else
             // At most 60 times a second: on a 120 Hz screen the comments looked no different, and drew twice as often.
@@ -111,19 +113,19 @@ struct DanmakuCanvas: View {
             engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))")
         }
         .onChange(of: jumps) { engine.jumped(to: clock()) }
-        #if os(tvOS)
+        #if os(tvOS) || os(iOS)
         .onAppear { if running { driver.start() } }
         .onDisappear { driver.stop() }
         .onChange(of: running) { _, newValue in newValue ? driver.start() : driver.stop() }
         #endif
     }
 
-    /// The comments at the moment `clock` gives. Reading the timeline's date (`tick`), or on Apple TV the driver's
+    /// The comments at the moment `clock` gives. Reading the timeline's date (`tick`), or on Apple TV and iPhone the driver's
     /// tick, makes every frame a new drawing; the clock itself is the caller's.
     private func canvas(at tick: Date?) -> some View {
         Canvas { context, size in
             _ = tick
-            #if os(tvOS)
+            #if os(tvOS) || os(iOS)
             _ = driver.tick
             #endif
             let time = clock()
