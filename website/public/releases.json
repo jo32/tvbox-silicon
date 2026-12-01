@@ -1,6 +1,65 @@
 {
   "releases": [
     {
+      "version": "1.8.38",
+      "build": 77,
+      "date": "2026-12-02",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "square.grid.2x2",
+          "title": {
+            "en": "A New Sources Tab",
+            "zh-Hans": "全新的点播源",
+            "zh-Hant": "全新的隨選來源",
+            "ja": "新しい「配信ソース」タブ"
+          },
+          "detail": {
+            "en": "The Sources tab now brings your subscriptions, live playlists and cloud drives together, with a count of each at the top. Add a source by pasting a link, picking a file or connecting an account, and see at a glance which sources haven't been responding lately. Cloud Files now lives here too: open a signed-in drive to browse its files.",
+            "zh-Hans": "“点播源”标签页现在把你的订阅、直播列表和网盘集中在一起，顶部显示各自的数量。粘贴链接、选择文件或连接账号即可添加来源，最近无响应的来源也一目了然。网盘文件也并入了这里：点开已登录的网盘就能浏览其中的文件。",
+            "zh-Hant": "「隨選來源」標籤頁現在把你的訂閱、直播清單和網盤集中在一起，頂部顯示各自的數量。貼上連結、選擇檔案或連接帳號即可加入來源，最近無回應的來源也一目了然。網盤檔案也併入了這裡：點開已登入的網盤就能瀏覽其中的檔案。",
+            "ja": "「配信ソース」タブに、配信設定・ライブ再生リスト・クラウドドライブがまとまり、上部にそれぞれの件数が表示されます。リンクを貼り付ける、ファイルを選ぶ、アカウントを連携するだけでソースを追加でき、最近応答していないソースもひと目でわかります。クラウドファイルもここに移り、サインイン済みのドライブを開くとファイルを閲覧できます。"
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Animated Icons",
+            "zh-Hans": "会动的图标",
+            "zh-Hant": "會動的圖示",
+            "ja": "動くアイコン"
+          },
+          "detail": {
+            "en": "Sources, the More tab and Settings have new glossy icons from Kubai Icons. On iPhone, iPad and Apple TV they move while you hold or focus them.",
+            "zh-Hans": "点播源、更多和设置换上了 Kubai Icons 的全新光泽图标。在 iPhone、iPad 和 Apple TV 上，按住或选中时图标会动起来。",
+            "zh-Hant": "隨選來源、更多和設定換上了 Kubai Icons 的全新光澤圖示。在 iPhone、iPad 和 Apple TV 上，按住或選取時圖示會動起來。",
+            "ja": "配信ソース、その他、設定に Kubai Icons の新しいつややかなアイコンが加わりました。iPhone、iPad、Apple TV では、長押しやフォーカスをするとアイコンが動きます。"
+          }
+        },
+        {
+          "symbol": "gearshape",
+          "title": {
+            "en": "Redesigned Settings",
+            "zh-Hans": "全新设计的设置",
+            "zh-Hant": "全新設計的設定",
+            "ja": "設定のデザインを一新"
+          },
+          "detail": {
+            "en": "Settings on iPhone and iPad now opens with your account card, followed by Storage, iCloud Sync and Trakt status, and neatly grouped rows. About leads with the app and its update status. On iPhone, a subscription's sources show as one list under a health summary.",
+            "zh-Hans": "iPhone 和 iPad 上的设置现在以你的账号卡片开头，接着是存储空间、iCloud 同步和 Trakt 状态，以及分组整齐的选项。“关于”以 App 本身和更新状态开头。在 iPhone 上，订阅里的来源会在健康概览下排成一个列表。",
+            "zh-Hant": "iPhone 和 iPad 上的設定現在以你的帳號卡片開頭，接著是儲存空間、iCloud 同步和 Trakt 狀態，以及分組整齊的選項。「關於」以 App 本身和更新狀態開頭。在 iPhone 上，訂閱裡的來源會在健康概覽下排成一個清單。",
+            "ja": "iPhone と iPad の設定は、アカウントカードから始まり、ストレージ、iCloud 同期、Trakt の状態、整理された項目が続きます。「情報」ではアプリとアップデートの状態を最初に表示します。iPhone では、配信設定のソースが状態の概要の下に 1 つのリストで表示されます。"
+          },
+          "platforms": [
+            "ios"
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.8.37",
       "build": 76,
       "date": "2026-12-01",
