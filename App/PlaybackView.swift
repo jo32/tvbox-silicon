@@ -1999,6 +1999,9 @@ import CoreAudio
         }
     }
 
+    #endif
+
+    #if !os(macOS)
     #if DEBUG
     private static var qaAirPlayChosen = false
     #endif
@@ -3127,6 +3130,21 @@ extension PlaybackSession {
                 return prepared
             }
         }
+        #if os(tvOS)
+        // On tvOS 27 the sound going to a HomePod (AirPlay) stops partway into an MP4 that AVPlayer reads itself, while
+        // the player still plays (#2072, #1781); the same streams as local HLS keep it (Plozz #97). So on an AirPlay
+        // route an MP4 is repackaged too, its picture copied. Experimental: when that can't be, it plays as before.
+        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await airPlayMP4Source(address, channel: channel) {
+            if Task.isCancelled { await source.close(); throw CancellationError() }
+            note(L10n.text("Repackaging the video for this device"))
+            Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged host=\(address.host() ?? "-")")
+            if let url = try await Self.remux(source, channel: channel, copyingPicture: true) {
+                prepared.url = url
+                return prepared
+            }
+            try Task.checkCancellation()
+        }
+        #endif
         if address.pathExtension.lowercased() == "mpd", ["http", "https"].contains(address.scheme),
            let master = await ContainerRescue.dashManifest(address, headers: channel.headers) {
             try Task.checkCancellation()
@@ -3180,20 +3198,50 @@ extension PlaybackSession {
 
     /// The repackaged file's address, nil when FFmpeg can't read it. A disc image that can't play says why:
     /// AVPlayer can't open it either.
-    fileprivate static func remux(_ source: RemuxSource, channel: Channel) async throws -> URL? {
+    fileprivate static func remux(_ source: RemuxSource, channel: Channel, copyingPicture: Bool = false) async throws -> URL? {
         Remux.screenCaptured = screenCaptured
         // Only the files for this episode: a drive's folder holds every episode's.
         let video = SubtitleMatch.episode(channel.name) != nil ? channel.name : channel.url.lastPathComponent.removingPercentEncoding ?? channel.name
         let files = Array(SubtitleMatch.candidates(channel.subtitles, video: video).prefix(8))
-        do { return try await Remux.open(source, subtitles: files, headers: channel.headers) }
+        do { return try await Remux.open(source, subtitles: files, headers: channel.headers, copyingPicture: copyingPicture) }
         catch let error as DiscImage.Failure {
             Diagnostics.shared.record(.warning, "player", "disc image \(error)")
             throw error
         } catch {
+            // Repackaged by choice (AirPlay), not need: the file plays as it is, which is no failure to report.
+            if copyingPicture {
+                if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "airplay mp4 plays as it is: \(describe(error))") }
+                return nil
+            }
             if !Task.isCancelled { Diagnostics.shared.failure("player", "remux source=\(channel.historyContext?.sourceKey ?? "-")", error) }
             return nil
         }
     }
+
+    #if os(tvOS)
+    /// The MP4 file behind `address` (by its first bytes) for the repackager on an AirPlay route, read apart from the
+    /// stream AVPlayer would open, so that the episode still plays as it is when repackaging declines it.
+    private func airPlayMP4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
+        switch address.scheme ?? "" {
+        case "file":
+            return ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) ? try? Remux.fileSource(address) : nil
+        case CloudStreams.scheme:
+            // Not a drive that signs each request afresh: the repackager's own reads couldn't.
+            guard let file = await CloudStreams.source(for: address), file.freshHeaders == nil else { return nil }
+            return await Remux.sniffedSource(file.url, headers: file.headers, accepting: Remux.isMP4,
+                                             renewal: renewal(for: channel, length: file.length, name: file.name))
+        case "http", "https":
+            guard !Self.namesNoMP4.contains(address.pathExtension.lowercased()) else { return nil }
+            return await Remux.sniffedSource(address, headers: channel.headers, accepting: Remux.isMP4,
+                                             renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
+        default:
+            return nil
+        }
+    }
+
+    /// Extensions that name no MP4, whose first bytes aren't worth a request.
+    private static let namesNoMP4: Set<String> = ["m3u8", "m3u", "mpd", "ts", "m2ts", "mts", "flv", "mp3", "m4a", "aac", "flac", "wav"]
+    #endif
 
     /// The local HLS adapter, or repackager, of a stream that won't play after all.
     fileprivate static func stopAdapter(_ prepared: Prepared) {
