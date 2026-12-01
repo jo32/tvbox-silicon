@@ -9,7 +9,7 @@ private struct SearchSourceItem: Identifiable {
     var dot: Color? = nil
 }
 
-private struct SearchPoster: Identifiable {
+struct SearchPoster: Identifiable {
     let site: Site
     let video: Video
     var id: String { "\(site.id.utf8.count):\(site.id)\(video.id)" }
@@ -19,6 +19,8 @@ struct GlobalSearchView: View {
     @Environment(Store.self) private var store
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
+    /// `SearchSourcesEditor`: which sources searches ask (#1552).
+    @State private var editingSearchSources = false
     /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
     /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
@@ -32,6 +34,22 @@ struct GlobalSearchView: View {
     /// The loosely related results of this search are on the page too, after "Show Other Results".
     @State private var othersShownFor: String?
     private var showsOthers: Bool { othersShownFor == model.keyword }
+    /// ✨ AI Sort's order for a keyword (`SearchAIRanking`); a new search leaves it behind.
+    @State private var aiRanking: (keyword: String, scope: String, ranking: SearchAIRanking.Ranking)?
+    @State private var aiTask: Task<Void, Never>?
+    @State private var aiError: (keyword: String, message: String)?
+    private var aiSorted: Bool { aiRanking?.keyword == model.keyword && aiRanking?.scope == aiScope }
+    /// What AI Sort ordered: the merged cards, or one source's (or every source's) own results. Another view of the
+    /// page has other cards, so its order doesn't carry over.
+    private var aiScope: String { merged ? "*" : "\(bySource)|\(model.selectedSource ?? "")" }
+    /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
+    /// the page shows one card per work and no source chips: a card already says which sources have it.
+    @AppStorage("searchBySource") private var bySource = false
+    /// One card per work: by title, over every source.
+    private var merged: Bool { !bySource && model.selectedSource == nil }
+    /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
+    /// grouping every result once per redraw is plenty (#910).
+    @State private var cardCache = SearchCardCache()
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -39,10 +57,10 @@ struct GlobalSearchView: View {
     #endif
     /// The open profile's searches (#1456).
     @AppStorage("videoSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
-    #if os(tvOS)
     /// Titles iQiyi suggests for the draft, and 360kan's chart for an empty field (`SearchSuggestions`).
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
+    #if os(tvOS)
     /// The keyboard's own screen, opened from the search field.
     @State private var entering = false
     #endif
@@ -71,6 +89,34 @@ struct GlobalSearchView: View {
         }
         return ((first.matching + first.other + later).filter { seen.insert($0.id).inserted }, 0)
     }
+    private var displayed: (cards: [SearchCard], others: Int) {
+        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+                   "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+        if cardCache.key == key { return cardCache.value }
+        let value = display(listing)
+        cardCache.key = key; cardCache.value = value
+        return value
+    }
+
+    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
+    /// with the works it called unrelated folded behind "Show Other Results" too.
+    private func display(_ listing: (posters: [SearchPoster], others: Int)) -> (cards: [SearchCard], others: Int) {
+        var cards = SearchCard.cards(listing.posters, merged: merged) { store.health(of: $0) }
+        guard aiSorted, let ranking = aiRanking?.ranking else { return (cards, listing.others) }
+        let place = Dictionary(ranking.order.enumerated().map { ($1, $0) }) { first, _ in first }
+        // Cards that arrived after the sort keep their order after the ones it placed.
+        cards = cards.enumerated().sorted { lhs, rhs in
+            let left = (ranking.unrelated.contains(lhs.element.id) ? 1 : 0, place[lhs.element.id] ?? .max, lhs.offset)
+            let right = (ranking.unrelated.contains(rhs.element.id) ? 1 : 0, place[rhs.element.id] ?? .max, rhs.offset)
+            return left < right
+        }.map(\.element)
+        guard !showsOthers else { return (cards, listing.others) }
+        let hidden = cards.filter { ranking.unrelated.contains($0.id) }.count
+        // Never fold everything away.
+        guard hidden < cards.count else { return (cards, listing.others) }
+        return (Array(cards.dropLast(hidden)), listing.others + hidden)
+    }
+
     /// Built-in sources can be selected while their first search is still in flight. One the viewer
     /// hid, or one paused for failing, isn't asked and gets no chip.
     private var sourceItems: [SearchSourceItem] {
@@ -97,6 +143,7 @@ struct GlobalSearchView: View {
             .screenBackdrop()
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
+            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -120,10 +167,12 @@ struct GlobalSearchView: View {
             .searchFieldFocused($inputFocused)
             .onSearchSubmit { if let config = store.subscription { submit(config) } }
             .onChange(of: model.draft) { _, draft in if draft.isEmpty && !model.keyword.isEmpty { model.reset() } }
+            .task(id: model.draft) { if model.keyword.isEmpty { await suggest(model.draft) } }
             #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
             #endif
             .sheet(isPresented: $showFailures) { failureDetails }
+            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.
@@ -156,6 +205,8 @@ struct GlobalSearchView: View {
         guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription,
               let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
         model.draft = text; submit(config)
+        // `-qaSearchSources 1` opens Sources to Search over the results.
+        if UserDefaults.standard.bool(forKey: "qaSearchSources") { editingSearchSources = true }
     }
     #endif
 
@@ -182,7 +233,7 @@ struct GlobalSearchView: View {
                     }
                     else {
                         // Once per update: it checks every result's title against the keyword.
-                        let listing = listing
+                        let display = displayed
                         if model.total == 0 {
                             if !model.paused.isEmpty {
                                 // Every source was left out because it is failing: say so and offer the
@@ -196,10 +247,15 @@ struct GlobalSearchView: View {
                                         .controlButton(prominent: true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 420)
+                            } else if store.searchSources.isLimited {
+                                EmptyResults(symbol: "checklist", title: L10n.text("None of the sources you chose can be searched."), hasActions: true) {
+                                    Button(L10n.text("Sources to Search")) { editingSearchSources = true }.controlButton(prominent: true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 420)
                             } else {
                                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("No searchable sources are available on this device."))
                             }
-                        } else if listing.posters.isEmpty {
+                        } else if display.cards.isEmpty {
                             if model.busy {
                                 VStack(spacing: 18) {
                                     ProgressView()
@@ -212,19 +268,19 @@ struct GlobalSearchView: View {
                         } else {
                             LazyVGrid(columns: listed ? Self.rowColumns : Layout.posterColumns,
                                       spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
-                                resultLinks(listing.posters, config)
+                                resultLinks(display.cards, config)
                             }.scrollTargetLayout()
                             // A single row of results leaves nothing under the right of the rows above; as a section the
                             // remote still moves Down onto it (#481).
                             .tvFocusSection()
                             // Scrolling the end into view asks for the next page; while it stays in view each new page asks again.
-                            if listing.others > 0 {
+                            if display.others > 0 {
                                 // The sources have started answering with other titles: their further pages wait with them.
                                 // A focus section of its own: the results above are one, and without this the remote
                                 // has nowhere to move to when the results are folded (#2163).
                                 Group {
                                     Button { othersShownFor = model.keyword } label: {
-                                        searchActionLabel(L10n.text("Show %lld Other Results", listing.others), symbol: "ellipsis")
+                                        searchActionLabel(L10n.text("Show %lld Other Results", display.others), symbol: "ellipsis")
                                     }
                                     .searchAction()
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -346,12 +402,27 @@ struct GlobalSearchView: View {
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
+                if store.searchSources.isLimited {
+                    Button { editingSearchSources = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checklist")
+                            Text(L10n.text("Search is limited to the sources you chose.")).foregroundStyle(.secondary)
+                            Text(L10n.text("Change")).fontWeight(.semibold).foregroundStyle(Brand.accent)
+                        }
+                        .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("search.sources.limited")
+                }
+                if let aiError, aiError.keyword == model.keyword {
+                    Text(aiError.message).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
+                }
                 if model.busy {
                     SearchActivityList(origin: config.origin, sources: model.activeSources, waiting: model.waitingSources, completed: model.completed, total: model.total, runStart: model.runStart,
                                        showsSources: showsActivity)
                         .transition(.opacity)
                 }
-                if sourceItems.count > 1 {
+                if bySource, sourceItems.count > 1 {
                     #if os(tvOS)
                     ChipRow {
                         HStack(spacing: 8) {
@@ -367,14 +438,16 @@ struct GlobalSearchView: View {
                     // from anywhere above lands on them (#481).
                     .focusSection()
                     #else
-                    SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "") { id in
-                        model.select(id.isEmpty ? nil : id)
-                    }
+                    SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
+                                select: { id in model.select(id.isEmpty ? nil : id) },
+                                actions: { id in AnyView(chipActions(id, config)) })
                     #endif
                 }
             }
         }
-        .frame(maxWidth: model.keyword.isEmpty ? 760 : Layout.maxWidth - Layout.gutter * 2)
+        // Leading inside the column: with no source chips (by title) and no progress list (stopped), nothing else
+        // spans it, and the summary and its buttons drifted to the middle.
+        .frame(maxWidth: model.keyword.isEmpty ? 760 : Layout.maxWidth - Layout.gutter * 2, alignment: .leading)
         .frame(maxWidth: .infinity)
         #if os(iOS)
         // Right under the search bar, which has its own margin.
@@ -393,7 +466,8 @@ struct GlobalSearchView: View {
             if model.busy { ProgressView().appControlSize(.small) }
             #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L10n.text("%lld results", model.videoCount)).font(.headline)
+                // What the page shows: one per work across every source (`SearchCard`).
+                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -415,6 +489,75 @@ struct GlobalSearchView: View {
         HStack(spacing: 8) { searchActionButtons(config) }.fixedSize()
     }
 
+    /// ✨ AI Sort, one toggle: tap to have the model order the cards, tap again for the sources' own order. Its
+    /// title never changes, so the row beside the summary doesn't jump while it works; the symbol shows the state.
+    private var aiSortButton: some View {
+        let working = aiTask != nil
+        return Button {
+            if working { aiTask?.cancel(); aiTask = nil }
+            else if aiSorted { withAnimation(.smooth(duration: 0.45)) { aiRanking = nil } }
+            else { startAISort() }
+        } label: {
+            HStack(spacing: Self.aiSymbolSpacing) {
+                Group {
+                    if working { ProgressView().appControlSize(.small) }
+                    else { Image(systemName: "sparkles").font(.footnote.weight(.semibold)) }
+                }
+                // One width for the spinner and the symbol, so the title stays put.
+                .frame(width: Self.aiSymbolWidth)
+                Text(L10n.text("AI Sort"))
+            }
+        }
+        .searchAction(selected: aiSorted)
+        .accessibilityAddTraits(aiSorted ? .isSelected : [])
+        .accessibilityIdentifier("search.aiSort")
+    }
+
+    #if os(tvOS)
+    private static let aiSymbolWidth: CGFloat = 36, aiSymbolSpacing: CGFloat = 8
+    #else
+    private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
+    #endif
+
+    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
+    @ViewBuilder private func chipActions(_ id: String, _ config: Subscription) -> some View {
+        if let site = model.matches.first(where: { $0.id == id })?.site ?? config.sites.first(where: { $0.key == id }) {
+            Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
+                Label(L10n.text("Don't Search This Source"), systemImage: "minus.circle")
+            }
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+        }
+    }
+
+    /// By title drops a picked source: its chip isn't on the page any more.
+    private func showBySource(_ on: Bool) {
+        // Every card changes, so there's nothing to animate from: animating hundreds of them in and out lagged.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            bySource = on
+            if !on { model.select(nil) }
+        }
+    }
+
+    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them.
+    private func startAISort() {
+        let keyword = model.keyword, scope = aiScope
+        let cards = display(listing).cards
+        aiError = nil
+        aiTask = Task {
+            do {
+                let ranking = try await SearchAISort.rank(keyword: keyword, cards: cards)
+                if !Task.isCancelled { withAnimation(.smooth(duration: 0.45)) { aiRanking = (keyword, scope, ranking) } }
+            } catch {
+                if !Task.isCancelled, !(error is CancellationError), (error as? AgentFailure)?.kind != .cancelled {
+                    aiError = (keyword, (error as? AgentFailure)?.message ?? error.localizedDescription)
+                }
+            }
+            if !Task.isCancelled { aiTask = nil }
+        }
+    }
+
     /// tvOS pills lead with a symbol, as the search pill does; elsewhere the title stands alone.
     @ViewBuilder private func searchActionLabel(_ title: String, symbol: String) -> some View {
         #if os(tvOS)
@@ -426,17 +569,44 @@ struct GlobalSearchView: View {
 
     @ViewBuilder private func searchActionButtons(_ config: Subscription) -> some View {
         #if !os(tvOS)
-        // Shows what it switches to; the symbol morphs into the other one as the results rearrange.
-        let layoutTitle = L10n.text(showsList ? "Show as Grid" : "Show as List")
-        Button { withAnimation(.smooth(duration: 0.35)) { showsList.toggle() } } label: {
-            Image(systemName: showsList ? "square.grid.2x2" : "list.bullet")
-                .font(.footnote.weight(.semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 16)
+        // View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
+        // The symbol shows the layout in use.
+        let viewTitle = L10n.text("View Options")
+        Menu {
+            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
+                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: Binding(get: { bySource }, set: showBySource)) {
+                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
+                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Divider()
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+                .accessibilityIdentifier("search.sources.open")
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
+                    .font(.footnote.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .frame(minWidth: 16)
         }
+        .menuStyle(.button).menuIndicator(.hidden)
         .searchAction()
-        .accessibilityLabel(layoutTitle).help(layoutTitle)
+        .fixedSize()
+        .accessibilityLabel(viewTitle).help(viewTitle)
         .accessibilityIdentifier("search.layout")
+        #else
+        // The TV has no list layout: its view choice is this one toggle.
+        Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
+            .searchAction(selected: bySource)
+            .accessibilityAddTraits(bySource ? .isSelected : [])
+        Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
+            .searchAction(selected: store.searchSources.isLimited)
         #endif
         // #3307: a chosen chip usually only filters the results while every source is asked anyway. This makes
         // the choice the whole search — a page of a few hundred answers in the time of one. Searching again at
@@ -490,6 +660,12 @@ struct GlobalSearchView: View {
         } else if model.completed < model.total {
             Button { model.resume(config: config) } label: { searchActionLabel(L10n.text("Continue search"), symbol: "arrow.clockwise") }.searchAction()
         }
+        // Once the sources have answered: sorting half the answers would leave the rest out of order.
+        // In every view of the results (by title, by source, one source): the row keeps the same buttons, so the
+        // header doesn't change height as the view does.
+        if SearchAISort.isAvailable, model.total > 0, !model.busy || aiTask != nil {
+            aiSortButton
+        }
         if !model.failures.isEmpty || !model.paused.isEmpty {
             Button { showFailures = true } label: {
                 Label {
@@ -501,15 +677,20 @@ struct GlobalSearchView: View {
         }
     }
 
-    @ViewBuilder private func resultLinks(_ posters: [SearchPoster], _ config: Subscription) -> some View {
-        ForEach(posters) { item in
+    @ViewBuilder private func resultLinks(_ cards: [SearchCard], _ config: Subscription) -> some View {
+        ForEach(cards) { card in
             RouteLink {
-                CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
-                    .onAppear { rememberQuery() }
+                // A work several sources have opens the list of them; a single copy opens as before.
+                if card.posters.count > 1 {
+                    SearchWorkSourcesView(card: card, config: config).onAppear { rememberQuery() }
+                } else {
+                    CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL))
+                        .onAppear { rememberQuery() }
+                }
             } label: {
-                if listed { searchRow(item) } else { searchPoster(item) }
+                if listed { searchRow(card) } else { searchPoster(card) }
             }
-            .cardButton().id(item.id)
+            .cardButton().id(card.id)
         }
     }
 
@@ -525,15 +706,15 @@ struct GlobalSearchView: View {
     private static let rowColumns = [GridItem(.adaptive(minimum: 320), spacing: Layout.gridSpacing, alignment: .top)]
 
     /// A small cover beside the whole title (up to three lines), what the source says of it, and the source.
-    private func searchRow(_ item: SearchPoster) -> some View {
-        let video = item.video
-        let detail = [video.year, video.category?.split(separator: ",").first.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+    private func searchRow(_ card: SearchCard) -> some View {
+        let video = card.best.video
+        let detail = [card.year ?? video.year, video.category?.split(separator: ",").first.map(String.init)].compactMap { $0 }.joined(separator: " · ")
         return HStack(alignment: .top, spacing: 12) {
             Color.clear.frame(width: 64, height: 96)
-                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders) }
+                .overlay { PosterImage(url: card.cover.poster, headers: card.cover.posterHeaders) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
-                Text(video.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(card.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(3).multilineTextAlignment(.leading)
                 if !video.remarks.isEmpty {
                     Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -542,7 +723,7 @@ struct GlobalSearchView: View {
                     Text(detail).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text(SourceLabel(item.site.name).text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(card.caption(withYear: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -553,10 +734,10 @@ struct GlobalSearchView: View {
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func searchPoster(_ item: SearchPoster) -> some View {
+    private func searchPoster(_ card: SearchCard) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            PosterCard(video: item.video)
-            Text(SourceLabel(item.site.name).text).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks)
+            Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
         }
     }
 
@@ -572,50 +753,76 @@ struct GlobalSearchView: View {
                 }
             }
             #else
-            if history.isEmpty {
-                VStack(spacing: 14) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 44, weight: .light)).foregroundStyle(.tertiary)
-                    Text(L10n.text("Search all available sources in your subscription.")).font(.title3.weight(.medium)).multilineTextAlignment(.center)
-                }.frame(maxWidth: .infinity).padding(.top, 80)
+            let typed = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty {
+                // Past searches that hold what is typed, then the titles it may be: "xyj" offers 西游记 (#1737, #2263).
+                let past = Array(history.filter { $0.localizedCaseInsensitiveContains(typed) }.prefix(4))
+                let titles = suggested.filter { !past.contains($0) }
+                if !past.isEmpty || !titles.isEmpty {
+                    queryList(past.map { ($0, "clock.arrow.circlepath") } + titles.map { ($0, "magnifyingglass") }, removable: false)
+                }
             } else {
-                HStack {
-                    Text(L10n.text("Recent Searches")).font(.title3.weight(.bold))
-                    Spacer()
-                    Button(L10n.text("Clear")) { historyData = Data() }.buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minHeight: 44)
+                if history.isEmpty && trending.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 44, weight: .light)).foregroundStyle(.tertiary)
+                        Text(L10n.text("Search all available sources in your subscription.")).font(.title3.weight(.medium)).multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity).padding(.top, 80)
                 }
-                VStack(spacing: 0) {
-                    ForEach(Array(history.enumerated()), id: \.element) { index, item in
-                        HStack(spacing: 0) {
-                            Button { useHistory(item) } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "clock.arrow.circlepath").font(.body).foregroundStyle(.secondary).frame(width: 24)
-                                    Text(item).font(.body).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.leading, 18).frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            Button { removeSearch(item) } label: {
-                                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                                    .frame(width: 36, height: 48)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.text("Remove"))
-                            Button { useHistory(item) } label: {
-                                Image(systemName: "arrow.up.left").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                                    .padding(.trailing, 18).frame(height: 48)
-                                    .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
-                        if index < history.count - 1 { Divider().padding(.leading, 56) }
+                if !history.isEmpty {
+                    HStack {
+                        Text(L10n.text("Recent Searches")).font(.title3.weight(.bold))
+                        Spacer()
+                        Button(L10n.text("Clear")) { historyData = Data() }.buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minHeight: 44)
                     }
+                    queryList(history.map { ($0, "clock.arrow.circlepath") }, removable: true)
                 }
-                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                // What people are watching now (#1110), under the viewer's own searches.
+                if !trending.isEmpty {
+                    Text(L10n.text("Trending Searches")).font(.title3.weight(.bold))
+                        .frame(minHeight: 44).padding(.top, history.isEmpty ? 0 : 16)
+                    queryList(trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }, removable: false)
+                }
             }
             #endif
         }
     }
+
+    #if !os(tvOS)
+    /// Searches to run with a tap: the recent ones (removable), suggestions, the chart.
+    private func queryList(_ items: [(text: String, symbol: String)], removable: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.text) { index, item in
+                HStack(spacing: 0) {
+                    Button { useHistory(item.text) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: item.symbol).font(.body).foregroundStyle(.secondary).frame(width: 24)
+                            Text(item.text).font(.body).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 18).padding(.trailing, removable ? 0 : 18).frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    if removable {
+                        Button { removeSearch(item.text) } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                .frame(width: 36, height: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Remove"))
+                        Button { useHistory(item.text) } label: {
+                            Image(systemName: "arrow.up.left").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                .padding(.trailing, 18).frame(height: 48)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if index < items.count - 1 { Divider().padding(.leading, 56) }
+            }
+        }
+        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+    #endif
 
     private var idleSpacing: CGFloat {
         #if os(tvOS)
@@ -698,7 +905,6 @@ struct GlobalSearchView: View {
         historyData = (try? JSONEncoder().encode(Array(([keyword] + history.filter { $0 != keyword }).prefix(20)))) ?? Data()
     }
 
-    #if os(tvOS)
     /// A quarter second after typing stops, so a word spelled out key by key on the remote asks once; a newer draft
     /// cancels the wait and the answer.
     private func suggest(_ draft: String) async {
@@ -713,18 +919,18 @@ struct GlobalSearchView: View {
         let titles = await SearchSuggestions.titles(for: typed)
         if !Task.isCancelled { suggested = titles }
     }
-    #endif
 
     private func submit(_ config: Subscription) {
         let keyword = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
         rememberQuery(keyword)
+        aiTask?.cancel(); aiTask = nil
         inputFocused = false
         #if os(tvOS)
         entering = false
         #endif
         model.search(keyword, config: config) { [store] site in
-            store.hiddenSources.contains(site, origin: config.origin)
+            store.leftOutOfSearch(site, origin: config.origin)
         }
     }
 }
@@ -877,13 +1083,17 @@ private struct SearchProgressBar: View {
 
 #if !os(tvOS)
 private struct QuietPillStyle: ButtonStyle {
+    /// On (✨ AI Sort while it orders the results): drawn as a selected source chip.
+    var selected = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(selected ? Brand.onAccent : Color.primary)
             .padding(.horizontal, 12).frame(height: SourceStrip.controlSize - 2)
             // Liquid Glass where the system draws it, as the source chips under them.
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: Capsule())
+            .glassOrFill(selected ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
+                         selected ? Brand.accent : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: Capsule())
+            .animation(.smooth(duration: 0.2), value: selected)
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.72 : 1)
     }
@@ -891,11 +1101,11 @@ private struct QuietPillStyle: ButtonStyle {
 #endif
 
 private extension View {
-    @ViewBuilder func searchAction() -> some View {
+    @ViewBuilder func searchAction(selected: Bool = false) -> some View {
         #if os(tvOS)
-        glassPill()
+        glassPill(selected: selected)
         #else
-        buttonStyle(QuietPillStyle())
+        buttonStyle(QuietPillStyle(selected: selected))
         #endif
     }
 }

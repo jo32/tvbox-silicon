@@ -1,0 +1,134 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+private struct Hit { let id: String; let name: String; var year: String? = nil; var note = ""; var folder = false; var rank = 0 }
+
+private func groups(_ hits: [Hit]) -> [SearchTitleGroups.Group<Hit>] {
+    SearchTitleGroups.group(hits, id: \.id, name: \.name, year: \.year, note: \.note, mergeable: { !$0.folder }, sourceRank: \.rank)
+}
+
+@Test func copiesOfOneWorkMakeOneGroup() {
+    let result = groups([
+        Hit(id: "a", name: "凡人修仙传"),
+        Hit(id: "b", name: "凡人修仙傳【4K高码】"),
+        Hit(id: "c", name: "凡人 修仙传 [国语]"),
+        Hit(id: "d", name: "凡人修仙传 第二季"),
+        Hit(id: "e", name: "完全不同"),
+    ])
+    #expect(result.map { $0.items.map(\.id) } == [["b", "a", "c"], ["d"], ["e"]])
+}
+
+@Test func theFirstSeasonIsTheWorkItself() {
+    #expect(groups([Hit(id: "a", name: "庆余年"), Hit(id: "b", name: "庆余年 第一季")]).count == 1)
+}
+
+@Test func differentYearsAreDifferentWorks() {
+    let result = groups([
+        Hit(id: "old", name: "射雕英雄传", year: "1983"),
+        Hit(id: "new", name: "射雕英雄传", year: "2017"),
+        Hit(id: "near", name: "射雕英雄传", year: "2018-01-02"),
+        Hit(id: "none", name: "射雕英雄传"),
+    ])
+    #expect(result.map { $0.items.map(\.id) } == [["old", "none"], ["new", "near"]])
+    #expect(Set(result.map(\.id)).count == 2)
+}
+
+@Test func aYearlessCopyJoinsTheFirstGroupAndLetsItTakeAYear() {
+    let result = groups([Hit(id: "a", name: "X"), Hit(id: "b", name: "X", year: "2020"), Hit(id: "c", name: "X", year: "2001")])
+    #expect(result.map { $0.items.map(\.id) } == [["a", "b"], ["c"]])
+}
+
+@Test func settingsStayAlone() {
+    let result = groups([Hit(id: "a", name: "凡人修仙传", folder: true), Hit(id: "b", name: "凡人修仙传")])
+    #expect(result.count == 2)
+    #expect(result[0].id == "item:a")
+}
+
+/// What one search for 龙餐馆 returned (11-30, a user's phone): cloud-drive and forum copies name the year and pile
+/// notes after it.
+@Test func yearsAndNotesInTheNameStillMakeOneWork() {
+    let names = ["欢迎来龙餐馆", "欢迎来龙餐馆（臻彩）", "【电影】欢迎来龙餐馆.2026", "欢迎来龙餐馆（2026）+高清版",
+                 "欢迎来龙餐馆 (2026)【电影】沈腾&蒋奇明【4K杜比视界60帧】文牧野导演【"]
+    let result = groups(names.enumerated().map { Hit(id: "\($0.offset)", name: $0.element) }
+                        + [Hit(id: "bts", name: "《欢迎来龙餐馆》优酷独家幕后记录")])
+    #expect(result.count == 2)
+    #expect(result[0].items.count == 5)
+}
+
+@Test func aYearThatIsTheNameOrASeasonAfterTheYearStaysPut() {
+    #expect(SearchTitleGroups.workKey("2046") == SearchTitleGroups.workKey("2046 4K"))
+    #expect(SearchTitleGroups.workKey("一人之下 (2024) 第二季") != SearchTitleGroups.workKey("一人之下"))
+    #expect(SearchTitleGroups.titleYear("欢迎来龙餐馆.2026") == 2026)
+    #expect(SearchTitleGroups.titleYear("2046") == nil)
+}
+
+@Test func theSharperCopyThenTheHealthierSourceLeads() {
+    let result = groups([
+        Hit(id: "sd", name: "X"),
+        Hit(id: "slow4k", name: "X", note: "4K", rank: 1),
+        Hit(id: "fast4k", name: "X", note: "4K"),
+        Hit(id: "hd", name: "X 1080P"),
+    ])
+    #expect(result[0].items.map(\.id) == ["fast4k", "slow4k", "hd", "sd"])
+}
+
+@Test func groupIDsStayPutAsMoreCopiesArrive() {
+    let first = groups([Hit(id: "a", name: "X", year: "2020")])
+    let later = groups([Hit(id: "a", name: "X", year: "2020"), Hit(id: "b", name: "X 4K", year: "2020")])
+    #expect(first[0].id == later[0].id)
+    #expect(later[0].best.id == "b")
+}
+
+@Test func qualityHintsReadCommonTags() {
+    #expect(VideoQualityHint.label("凡人修仙传【4K高码】") == "4K")
+    #expect(VideoQualityHint.label("X 2160p HDR10") == "4K HDR")
+    #expect(VideoQualityHint.label("蓝光") == "1080P")
+    #expect(VideoQualityHint.label("更新至20集") == nil)
+    #expect(VideoQualityHint.label("第1080集") == "1080P")  // only a hint
+    #expect(VideoQualityHint.label("Mask4K") == nil)
+    #expect(VideoQualityHint.rank("杜比视界 4K") > VideoQualityHint.rank("4K"))
+    #expect(VideoQualityHint.rank("720P") < VideoQualityHint.rank("1080P"))
+}
+
+@Test func aiRankingReadsTheReplyAndKeepsWhatItLeftOut() throws {
+    let ids = ["1", "2", "3", "4"]
+    let reply = "Sure!\n```json\n{\"order\": [\"3\", 1, \"3\", \"9\"], \"unrelated\": [\"4\", \"8\"]}\n```"
+    let ranking = try #require(SearchAIRanking.parse(reply, ids: ids))
+    #expect(ranking.order == ["3", "1", "2", "4"])
+    #expect(ranking.unrelated == ["4"])
+    #expect(SearchAIRanking.parse("no json here", ids: ids) == nil)
+    #expect(SearchAIRanking.parse("{\"order\": [], \"unrelated\": [\"1\",\"2\",\"3\",\"4\"]}", ids: ids) == nil)
+}
+
+@Test func aiRankingPromptCarriesNoAddresses() {
+    let prompt = SearchAIRanking.prompt(keyword: "凡人", entries: [.init(id: "1", title: "凡人修仙传", year: "2020", note: "更新至20集", sources: 3, quality: "4K")])
+    #expect(prompt.hasPrefix("Search: 凡人\n"))
+    #expect(prompt.contains("\"sources\":3"))
+    #expect(!prompt.contains("http"))
+}
+
+private struct ScriptedClient: AgentModelClient {
+    let reply: String
+    func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> AsyncThrowingStream<AgentEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.text(reply)); continuation.yield(.finished(inputTokens: nil, outputTokens: nil)); continuation.finish()
+        }
+    }
+    func models() async throws -> [AgentModelInfo] { [] }
+}
+
+@Test func aiRankingMapsNumbersBackToTheEntriesIDs() async throws {
+    let entries = [SearchAIRanking.Entry(id: "work:a#", title: "A"), .init(id: "work:b#", title: "B"), .init(id: "work:c#", title: "C")]
+    let ranking = try await SearchAIRanking.rank(keyword: "b", entries: entries,
+                                                  client: ScriptedClient(reply: "{\"order\":[\"2\",\"1\"],\"unrelated\":[\"3\"]}"), model: "m")
+    #expect(ranking.order == ["work:b#", "work:a#", "work:c#"])
+    #expect(ranking.unrelated == ["work:c#"])
+}
+
+@Test func withTheSamePictureMoreEpisodesLead() {
+    let result = groups([Hit(id: "155", name: "X", note: "更新至155集"), Hit(id: "160", name: "X", note: "更新至160集"), Hit(id: "none", name: "X")])
+    #expect(result[0].items.map(\.id) == ["160", "155", "none"])
+    #expect(SearchTitleGroups.episodes("全 40 集") == 40)
+    #expect(SearchTitleGroups.episodes("HD") == 0)
+}

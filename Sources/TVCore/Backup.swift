@@ -132,6 +132,9 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var followedTitles: [FollowedTitle] = []
     public var pinnedSources: [String] = []
     public var hiddenSources: [String] = []
+    /// Global Search's own sources (`SearchSources`): the rule's raw value and its list.
+    public var searchSourcesMode = SearchSources.Mode.except.rawValue
+    public var searchSources: [String] = []
     public var hiddenLiveSources: [String] = []
     public var sourceOrder: [String] = []
     public var sourceOrderOn = false
@@ -142,7 +145,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, musicCollections, playlists, history, followedShows, followedTitles,
-             pinnedSources, hiddenSources, hiddenLiveSources, sourceOrder, sourceOrderOn, settings
+             pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, settings
     }
 
     public init(from decoder: Decoder) throws {
@@ -159,6 +162,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         followedTitles = c.lossy(.followedTitles)
         pinnedSources = c.lossy(.pinnedSources)
         hiddenSources = c.lossy(.hiddenSources)
+        searchSourcesMode = c.value(.searchSourcesMode, SearchSources.Mode.except.rawValue)
+        searchSources = c.lossy(.searchSources)
         hiddenLiveSources = c.lossy(.hiddenLiveSources)
         sourceOrder = c.lossy(.sourceOrder)
         sourceOrderOn = c.value(.sourceOrderOn, false)

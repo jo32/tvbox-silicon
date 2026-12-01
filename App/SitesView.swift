@@ -39,6 +39,8 @@ struct SitesView: View {
     #endif
     @State private var arranging = false
     @State private var choosingHidden = false
+    /// `SearchSourcesEditor`, beside the hidden sources (#1552).
+    @State private var choosingSearched = false
     @State private var addingSubscription = false
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
@@ -69,6 +71,11 @@ struct SitesView: View {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
+                                Button { choosingSearched = true } label: {
+                                    TVSettingsRowLabel(title: L10n.text("Sources to Search"), value: store.searchSources.isLimited ? L10n.text("Limited") : nil, chevron: true)
+                                }
+                                .glassRow()
+                                .accessibilityIdentifier("sources.searched.open")
                                 // Adding a subscription lived only in Settings; offer it here too (#2694).
                                 Button { openAddSubscription() } label: { TVSettingsRowLabel(title: L10n.text("Add Subscription"), chevron: true) }
                                     .glassRow()
@@ -164,6 +171,7 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
+                .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
@@ -201,6 +209,8 @@ struct SitesView: View {
                         #endif
                         Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), systemImage: "eye.slash") }
                             .accessibilityIdentifier("sources.edit.hidden")
+                        Button { choosingSearched = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+                            .accessibilityIdentifier("sources.edit.searched")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
                     } label: { Text(L10n.text("Edit")) }

@@ -910,11 +910,11 @@ private struct DiscoverSeasonPicker: View {
         search.onResult = { [weak self] in self?.absorb($0) }
         search.onProgress = { [weak self] in self?.settle() }
         if search.keyword.isEmpty {
-            let hidden = store.hiddenSources
             // A title is a film or a series. A listening source's album or chapter with the same name is not
-            // it, and its episodes open in the music player, so those sources are not asked (#2293).
-            search.search(keyword, config: config) { site in
-                hidden.contains(site, origin: config.origin) || AudioSources.isCandidate(site)
+            // it, and its episodes open in the music player, so those sources are not asked (#2293). Sources
+            // left out of search aren't asked here either (#1552).
+            search.search(keyword, config: config) { [store] site in
+                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site)
             }
             // Answered from the model's own cache, the results are in already.
             for result in search.results { absorb(result) }

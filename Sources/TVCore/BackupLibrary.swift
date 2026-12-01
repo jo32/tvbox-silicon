@@ -12,14 +12,16 @@ import Foundation
     public let history: PlaybackHistory
     public let pinned: PinnedSources
     public let hidden: HiddenSources
+    public let search: SearchSources
     public let hiddenLive: HiddenLiveSources
     public let order: SourceOrder
 
     public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
-                hiddenLive: HiddenLiveSources, order: SourceOrder) {
+                search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
+        self.search = search
         self.hiddenLive = hiddenLive; self.order = order
     }
 
@@ -28,6 +30,7 @@ import Foundation
         self.init(defaults: defaults, favorites: Favorites(defaults: defaults), playlists: MusicPlaylists(defaults: defaults),
                   followedShows: FollowedShows(defaults: defaults), followedTitles: FollowedTitles(defaults: defaults), history: history,
                   pinned: PinnedSources(defaults: playback), hidden: HiddenSources(defaults: playback),
+                  search: SearchSources(defaults: playback),
                   hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback))
     }
 
@@ -52,6 +55,8 @@ import Foundation
         backup.followedTitles = followedTitles.titles
         backup.pinnedSources = pinned.savedKeys
         backup.hiddenSources = hidden.savedKeys
+        backup.searchSourcesMode = search.mode.rawValue
+        backup.searchSources = search.savedKeys
         backup.hiddenLiveSources = hiddenLive.savedKeys
         backup.sourceOrder = order.savedKeys
         backup.sourceOrderOn = order.enabled
@@ -76,6 +81,11 @@ import Foundation
         pinned.onChange?()
         hidden.adopt(mode == .replace ? backup.hiddenSources : BackupMerge.keys(hidden.savedKeys, backup.hiddenSources))
         hidden.onChange?()
+        // A merge keeps this device's rule once it has one: two lists of different rules don't add up.
+        let backupMode = SearchSources.Mode(rawValue: backup.searchSourcesMode) ?? .except
+        if mode == .replace || !search.isLimited { search.adopt(mode: backupMode, keys: backup.searchSources) }
+        else if backupMode == search.mode { search.adopt(mode: backupMode, keys: BackupMerge.keys(search.savedKeys, backup.searchSources)) }
+        search.onChange?()
         hiddenLive.adopt(mode == .replace ? backup.hiddenLiveSources : BackupMerge.keys(hiddenLive.savedKeys, backup.hiddenLiveSources))
         hiddenLive.onChange?()
         order.adopt(mode == .replace ? backup.sourceOrder : BackupMerge.keys(order.savedKeys, backup.sourceOrder))

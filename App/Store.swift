@@ -23,6 +23,8 @@ import TVCore
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
     private(set) var hiddenSources: HiddenSources
+    /// Which sources searches ask, apart from hiding (#1552).
+    private(set) var searchSources: SearchSources
     /// Live platforms and playlists the viewer turned off (#601, #837).
     private(set) var hiddenLiveSources: HiddenLiveSources
     private(set) var sourceOrder: SourceOrder
@@ -313,6 +315,7 @@ import TVCore
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
         pinnedSources = PinnedSources(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         #if os(macOS) || os(iOS)
         WebSniff.install(WKWebSniffer())
@@ -410,6 +413,7 @@ import TVCore
         profileFolder = library.folder
         pinnedSources = PinnedSources(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
         favorites = Favorites(defaults: library.defaults)
@@ -814,6 +818,7 @@ import TVCore
     private func moveSavedState(from old: URL, to new: URL) {
         pinnedSources.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
+        searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
@@ -929,7 +934,7 @@ import TVCore
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
         let favorites = favorites, history = playbackHistory, pinned = pinnedSources, hidden = hiddenSources, order = sourceOrder
-        let hiddenLive = hiddenLiveSources
+        let hiddenLive = hiddenLiveSources, searched = searchSources
         let followed = followedShows
         let titles = followedTitles
         sync.register("favorites", current: { favorites.syncValues }, apply: { favorites.adopt($0) })
@@ -948,6 +953,8 @@ import TVCore
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
+        sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
+                      apply: { searched.adoptSync($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("hiddenLiveSources", current: { Dictionary(hiddenLive.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hiddenLive.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("sourceOrder", current: { CloudSync.ranks(order.savedKeys) }, apply: { order.adopt(CloudSync.ordered($0)) })
@@ -962,6 +969,7 @@ import TVCore
         pinned.onChange = { sync.changed("pinnedSources") }
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
+        searched.onChange = { sync.changed("searchSources") }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
         if alistServersObserver == nil {
             alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
@@ -1039,7 +1047,7 @@ import TVCore
     private var openLibrary: BackupLibrary {
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
-                      hiddenLive: hiddenLiveSources, order: sourceOrder)
+                      search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder)
     }
 
     /// Another profile's library, from what it saved.
@@ -1201,8 +1209,8 @@ import TVCore
             let old = defaults.data(forKey: "videoSearchHistory").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
             defaults.set(try? JSONEncoder().encode(Array(([keyword] + old.filter { $0 != keyword }).prefix(20))), forKey: "videoSearchHistory")
         }
-        searchModel.search(keyword, config: config) { [hiddenSources] site in
-            hiddenSources.contains(site, origin: config.origin)
+        searchModel.search(keyword, config: config) { [weak self] site in
+            self?.leftOutOfSearch(site, origin: config.origin) ?? false
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
         if section != .search { sectionBeforeSearch = section }
@@ -1297,6 +1305,11 @@ import TVCore
         guard let index = sites.firstIndex(where: { $0.id == site.id }) else { return }
         sites.move(fromOffsets: [index], toOffset: max(0, min(offset, sites.count)))
         sourceOrder.save(sites, origin: config.origin)
+    }
+
+    /// A source a search doesn't ask: hidden, or left out of search only (`SearchSources`).
+    func leftOutOfSearch(_ site: Site, origin: URL) -> Bool {
+        hiddenSources.contains(site, origin: origin) || !searchSources.includes(site, origin: origin)
     }
 
     /// The sources page's sections: pinned, built-in, then one per subscription.
