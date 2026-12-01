@@ -84,14 +84,12 @@ struct WatchNowPhonePage: View {
 
     @ViewBuilder private var rows: some View {
         if sections.contains(.continueWatching) {
-            // Only the hero's default page repeats here; the hero is a carousel and reading its selection
-            // into the rows would re-evaluate them on every swipe. Excluding every carousel page emptied
-            // Continue Watching on a short history and left mostly finished titles in it (#3165/#3160/#3178).
-            let heroID = upNext.first?.id
-            let history = store.visibleHistory.filter { entry in
-                guard let heroID else { return true }
-                return entry.id != heroID
-            }
+            // No hero exclusion here (#3439, #3417, #3401, #3332, #3300): the compromise from #3186
+            // excluded only the hero's first entry, so hero pages 2-5 repeated in the shelf while page 1
+            // was hidden — users kept reporting the shelf as missing one entry / unordered. This reverses
+            // part of the #2618 dedup intent (merged #2926); the dedup hides exactly one entry and users
+            // keep reporting it as a bug, so let jo32 decide whether the trade-off is worth it.
+            let history = store.visibleHistory
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
