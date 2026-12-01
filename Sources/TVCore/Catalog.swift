@@ -330,7 +330,7 @@ public struct CatalogClient: Sendable {
         guard let url = parts.url else { throw TVError.invalidURL }
         return url
     }
-    /// Every answer, or failure, feeds the source's `SourceHealth`.
+    /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
     private func request(_ params: [String: String]) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         do {
@@ -338,7 +338,10 @@ public struct CatalogClient: Sendable {
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
             return json
         } catch {
-            if !Task.isCancelled {
+            // #3521: a line that won't play is that line's, or the viewer's drive account's (Quark full or signed out,
+            // a UC transfer timing out), not the source's. Two such lines in a row paused a cloud-drive source in
+            // Global Search for hours, while its search answered every time it was asked on its own page.
+            if !Task.isCancelled, params["play"] == nil {
                 await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: error)
             }
             throw error
