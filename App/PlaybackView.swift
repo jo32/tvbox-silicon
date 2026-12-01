@@ -940,9 +940,17 @@ import CoreAudio
     /// Yingxia's own servers listen again on a new port; a plugin's own loopback server is asked for a fresh link
     /// via `renewLink` so the plugin can rebind or return a live address. At most once a minute, so a server that
     /// stays down falls back to another line or shows its error.
-    private func recoverLoopback(_ code: Int?, channel: Channel, url: URL, generation active: UUID, fromFailure: Bool = true) -> Bool {
-        guard let code, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(code) else { return false }
-        let ownLoopback = Remux.isRemuxed(url) || EmbeddedJarHost.isPluginProxy(url) || LocalMediaServer.shared.serves(url) || proxy?.serves(url) == true || PlaybackRescue.owns(url)
+    private func recoverLoopback(_ errorCode: Int?, channel: Channel, url: URL, generation active: UUID,
+                                 fromFailure: Bool = true, stalled: Bool = false) -> Bool {
+        let code: Int
+        if stalled, TelegramMedia.serves(url) {
+            code = NSURLErrorTimedOut
+        } else {
+            guard let errorCode, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(errorCode) else { return false }
+            code = errorCode
+        }
+        let ownLoopback = Remux.isRemuxed(url) || EmbeddedJarHost.isPluginProxy(url) || LocalMediaServer.shared.serves(url)
+            || TelegramMedia.serves(url) || proxy?.serves(url) == true || PlaybackRescue.owns(url)
         let pluginLoopback = !ownLoopback && PlaybackFailure.isLoopbackRefusal(url, errorCode: code) && renewLink != nil
         guard ownLoopback || pluginLoopback,
               loopbackRecovered.map({ $0.duration(to: .now) > .seconds(60) }) ?? true else { return false }
@@ -951,7 +959,8 @@ import CoreAudio
         let current = player.currentTime().seconds
         let position = current.isFinite && current > 0 ? current : (pendingResume ?? 0)
         detachItem(); observation = nil; loading = true
-        Diagnostics.shared.record(.warning, "player", "loopback refused code=\(code) own=\(ownLoopback) at=\(position.isFinite ? Int(position) : -1)s; recovering")
+        let reason = stalled ? "stalled" : "refused code=\(code)"
+        Diagnostics.shared.record(.warning, "player", "loopback \(reason) own=\(ownLoopback) at=\(position.isFinite ? Int(position) : -1)s; recovering")
         let adapter = proxy.flatMap { $0.serves(url) ? $0 : nil }
         preparation = Task { [weak self] in
             if pluginLoopback {
@@ -1052,12 +1061,16 @@ import CoreAudio
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
     /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
     /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
-    /// line is tried instead (#2803). Single-line streams are untouched.
+    /// line is tried instead (#2803). Telegram's direct stream can rebind its local listener after a silent stall.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
+        let telegram = TelegramMedia.serves(url)
+        guard telegram || url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        if telegram {
+            return recoverLoopback(nil, channel: channel, url: url, generation: active, fromFailure: false, stalled: true)
+        }
         let current = player.currentTime().seconds
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
