@@ -174,26 +174,30 @@ private struct WatchNowPhoneBackdrop: View {
     private func layer(_ paint: DiscoverPaint) -> some View {
         let total = height + Self.fade
         let pull = max(0, -state.scrollY)
-        return ZStack(alignment: .top) {
-            paint.color
-            Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
-                .frame(width: width, height: height)
-                .scaleEffect(1 + pull / max(height, 1), anchor: .top)
-                .frame(width: width, height: height, alignment: .top).clipped()
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-        }
-        .frame(width: width, height: total + pull, alignment: .top)
-        .mask {
-            // An eased fade, so the colour leaves gradually rather than at a line.
-            let start = (height * 0.7 + pull) / (total + pull)
-            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: start),
-                                   .init(color: .black.opacity(0.75), location: start + (1 - start) * 0.3),
-                                   .init(color: .black.opacity(0.35), location: start + (1 - start) * 0.62),
-                                   .init(color: .black.opacity(0.1), location: start + (1 - start) * 0.85),
-                                   .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        // Laid out at its resting height and only drawn taller while pulled: a frame that grew with the pull outgrew the
+        // page once the pull passed the space under the hero, and the page jumped back and forth while held (#3487).
+        return Color.clear.frame(width: width, height: total).overlay(alignment: .top) {
+            ZStack(alignment: .top) {
+                paint.color
+                Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
+                    .frame(width: width, height: height)
+                    .scaleEffect(1 + pull / max(height, 1), anchor: .top)
+                    .frame(width: width, height: height, alignment: .top).clipped()
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
+                                               .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    }
+            }
+            .frame(width: width, height: total + pull, alignment: .top)
+            .mask {
+                // An eased fade, so the colour leaves gradually rather than at a line.
+                let start = (height * 0.7 + pull) / (total + pull)
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: start),
+                                       .init(color: .black.opacity(0.75), location: start + (1 - start) * 0.3),
+                                       .init(color: .black.opacity(0.35), location: start + (1 - start) * 0.62),
+                                       .init(color: .black.opacity(0.1), location: start + (1 - start) * 0.85),
+                                       .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
         }
         .offset(y: -max(0, state.scrollY))
     }
