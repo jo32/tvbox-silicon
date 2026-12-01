@@ -1147,6 +1147,17 @@ struct MobilePlayerView: View {
                 if grouped {
                     // One glass capsule, as the top row's buttons (`chromeGroup`).
                     HStack(spacing: 0) {
+                        // Play/pause beside the time too (#3331): the centre row's 68pt button is a long
+                        // reach in full screen. Full screen only — the inline player is a small strip
+                        // and its play button already sits in the centre row.
+                        if !inline {
+                            Button { session.togglePlayback() } label: {
+                                Image(systemName: session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
+                            }
+                            .buttonStyle(PlayerCircleStyle(size: 36))
+                            .accessibilityLabel(L10n.text(session.paused ? "Play" : "Pause"))
+                            .accessibilityIdentifier("player.playPause.bottom")
+                        }
                         if let previous {
                             Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
                                 .buttonStyle(PlayerCircleStyle(size: 36))
