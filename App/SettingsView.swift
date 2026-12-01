@@ -751,7 +751,37 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "plus", tint: .green, title: L10n.text("Add Subscription")).foregroundStyle(.primary)
                 }
                 .settingsAnchor(.addSubscription)
-                #endif
+                // One menu row per kind, so every source list is one tap away and its state reads at a
+                // glance (#3419): the subscriptions and the management rows that sat under them live on
+                // the Video Sources page now, and the other kinds keep their own pages.
+                FormLink(symbol: "list.bullet.rectangle.fill", tint: .blue, title: L10n.text("Video Sources"),
+                         value: store.subscriptions.isEmpty ? nil : String(store.subscriptions.count)) {
+                    SubscriptionSourcesView()
+                }
+                .settingsAnchor(.videoSources)
+                if !store.lxSources.isEmpty {
+                    FormLink(symbol: "music.note", tint: .pink, title: L10n.text("Music Sources"),
+                             value: String(store.lxSources.count)) { MusicSourcesView() }
+                        .settingsAnchor(.musicSources)
+                }
+                if !MangaStore.shared.repositories.isEmpty {
+                    let sources = MangaStore.shared.sources
+                    FormLink(symbol: "books.vertical.fill", tint: .orange, title: L10n.text("Comic Sources"),
+                             value: sources.isEmpty ? nil : String(sources.count)) { MangaSourcesView() }
+                        .settingsAnchor(.comicSources)
+                }
+                if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty {
+                    FormLink(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Book Sources"),
+                             value: L10n.text("%lld on", NovelStore.shared.enabledKeys.count)) { NovelSourcesView() }
+                        .settingsAnchor(.bookSources)
+                }
+                if store.extrasUnlocked || !store.livePlugins.isEmpty {
+                    let count = store.livePluginPlatforms.count
+                    FormLink(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Plugins"),
+                             value: count == 0 ? nil : String(count)) { LivePluginsView() }
+                        .settingsAnchor(.livePlugins)
+                }
+                #else
                 ForEach(store.subscriptions) { entry in
                     let failure = store.subscriptionErrors[entry.address]
                     FormLink(symbol: failure == nil ? "list.bullet.rectangle.fill" : "exclamationmark.triangle.fill",
@@ -784,6 +814,7 @@ struct FormSettingsView: View {
                     }
                     .settingsAnchor(.subscription(entry.address))
                 }
+                #endif
                 // Refreshes every enabled subscription when the app opens; off by default.
                 if !store.subscriptions.isEmpty {
                     Toggle(isOn: $autoUpdateSubscriptions) {
@@ -792,6 +823,7 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                 }
+                #if !os(iOS)
                 // Right under the list it removes from, with the other subscription actions (#2563).
                 if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
                     FormLink(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Subscriptions")) { RemoveSubscriptionsView() }
@@ -845,6 +877,7 @@ struct FormSettingsView: View {
                     FormLink(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Arrange Subscriptions")) { ArrangeSubscriptionsView() }
                     .settingsAnchor(.arrangeSubscriptions)
                 }
+                #endif
                 #if !os(iOS)
                 TextField(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress, prompt: Text(L10n.text("Subscription URL (TVBox JSON, M3U or TXT)")))
                     .labelsHidden()
@@ -880,6 +913,8 @@ struct FormSettingsView: View {
 
             // Live plugins, music, comic and book source lists are added with Add Subscription too, but each is listed in
             // its own kind's section rather than mixed in with the subscriptions (#1261), and managed and removed there.
+            // On iOS each kind is one menu row under Subscriptions instead (its rows read as this form's sections).
+            #if !os(iOS)
             if store.extrasUnlocked || !store.livePlugins.isEmpty {
                 Section {
                     ForEach(store.livePlugins.map(SubscriptionExtra.livePlugin)) { extraRow($0).settingsAnchor(.extra($0)) }
@@ -925,6 +960,7 @@ struct FormSettingsView: View {
                     Text(L10n.text("Novels shows while a Legado book source list is among your subscriptions."))
                 }
             }
+            #endif
 
             #if os(iOS)
             // The accounts live on a page of their own, so this form stays a page of places. The row shows
@@ -1476,6 +1512,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case arrangeSubscriptions
     case removeSubscriptions
     case addSubscription
+    case videoSources
+    case musicSources
     case livePlugins
     case comicSources
     case bookSources
@@ -1553,12 +1591,22 @@ private enum SettingsSubpage {
     case playback
     case appearanceTabs
     case accounts
+    case videoSources
+    case musicSources
+    case comicSources
+    case novelSources
+    case livePlugins
 
     @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
         case .appearanceTabs: AppearanceSettingsView()
         case .accounts: AccountsSettingsView()
+        case .videoSources: SubscriptionSourcesView()
+        case .musicSources: MusicSourcesView()
+        case .comicSources: MangaSourcesView()
+        case .novelSources: NovelSourcesView()
+        case .livePlugins: LivePluginsView()
         }
     }
 }
@@ -1570,6 +1618,18 @@ private extension SettingsSearchTarget {
         switch self {
         case .appIcon, .colorTheme, .appearance, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .bilibili, .douyin, .sourceSignIn, .cloudDrive, .trakt: return .accounts
+        // The subscription rows moved onto the Video Sources page (#3419); an extra's row lives on its kind's page.
+        case .subscription, .removeSubscriptions, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .videoSources:
+            return .videoSources
+        case .musicSources:
+            return .musicSources
+        case .extra(let extra):
+            switch extra {
+            case .lxSource: return .musicSources
+            case .manga: return .comicSources
+            case .novel: return .novelSources
+            case .livePlugin: return .livePlugins
+            }
         default: return nil
         }
     }
@@ -1582,7 +1642,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions,
-            .addSubscription, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles, .backup,
+            .addSubscription, .videoSources, .musicSources, .livePlugins, .comicSources, .bookSources, .bilibili, .douyin, .cloudDrive, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
@@ -1799,6 +1859,12 @@ private extension FormSettingsView {
         }
         add(.addSubscription, title: L10n.text("Add Subscription"), section: secSubs,
             keywords: ["add", "url", "import", "tvbox", "m3u", "txt", "添加", "导入", "订阅"])
+        add(.videoSources, title: L10n.text("Video Sources"), section: secSubs,
+            keywords: ["video", "sources", "subscriptions", "视频", "源", "订阅"])
+        if !store.lxSources.isEmpty {
+            add(.musicSources, title: L10n.text("Music Sources"), section: secSubs,
+                keywords: ["music", "sources", "lx", "音乐", "源"])
+        }
 
         if store.extrasUnlocked || !store.livePlugins.isEmpty {
             for plugin in store.livePlugins {
@@ -2693,6 +2759,180 @@ struct ArrangeSubscriptionsView: View {
         #endif
         .navigationTitle(L10n.text("Arrange Subscriptions"))
         .accessibilityIdentifier("settings.arrangeSubscriptions")
+    }
+}
+
+/// Settings › Subscriptions › Video Sources (iOS, #3419): the subscriptions and the management rows that
+/// sat directly under them, one menu row deep on the Settings page. Their search targets open this page
+/// and scroll to the row, as they did on the form (#3098's subpage mechanism).
+struct SubscriptionSourcesView: View {
+    @Environment(Store.self) private var store
+    /// `HiddenSourcesEditor`, opened from here as it was from the subscriptions.
+    @State private var editingSources = false
+    @State private var editingLive = false
+    /// A subscription its menu asked to remove, waiting for the confirmation.
+    @State private var removingSubscription: SubscriptionEntry?
+
+    var body: some View {
+        @Bindable var store = store
+        Form { Group {
+            Section {
+                ForEach(store.subscriptions) { entry in
+                    let failure = store.subscriptionErrors[entry.address]
+                    FormLink(symbol: failure == nil ? "list.bullet.rectangle.fill" : "exclamationmark.triangle.fill",
+                             tint: failure != nil ? .orange : entry.enabled ? .blue : .gray,
+                             title: entry.title, value: store.subscriptionValue(entry), warning: failure != nil) {
+                        SubscriptionDetailView(entry: entry)
+                    }
+                    // Removing one no longer means finding Remove at the bottom of its page (#669): its menu, a long
+                    // press or a right click on the Mac. Not a swipe: these rows wear the app's own fill, which a
+                    // swipe leaves behind as a square slab while the row slides out of its rounded card.
+                    .contextMenu {
+                        // One list changed upstream; no need to Refresh All and wait for the rest (#2198).
+                        Button {
+                            Task { await store.refreshSubscription(entry) }
+                        } label: {
+                            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                        }
+                        // A switched-off list isn't refreshed (the store skips it), so the item isn't offered.
+                        .disabled(store.importing || !entry.enabled)
+                        // On or off without opening the subscription (#730).
+                        Button {
+                            Task { await store.setSubscription(entry, enabled: !entry.enabled) }
+                        } label: {
+                            Label(L10n.text(entry.enabled ? "Turn Off" : "Turn On"), systemImage: entry.enabled ? "pause.circle" : "play.circle")
+                        }
+                        .disabled(store.importing)
+                        // Red, icon too: the form's accent would draw the trash in blue beside a red title.
+                        Button(role: .destructive) { removingSubscription = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                            .tint(.red)
+                    }
+                    .settingsAnchor(.subscription(entry.address))
+                }
+            } header: {
+                HStack {
+                    Text(L10n.text("Subscriptions"))
+                    Spacer()
+                    if store.importing {
+                        ProgressView().appControlSize(.small)
+                    } else if !store.subscriptions.isEmpty {
+                        // Quiet, in the header's own grey: a page of settings has no one blue action.
+                        Button { Task { await store.refreshSubscriptions() } } label: {
+                            Label(L10n.text("Refresh All"), systemImage: "arrow.clockwise")
+                        }
+                        .font(.footnote.weight(.semibold)).textCase(nil).tint(.secondary)
+                    }
+                }
+            } footer: {
+                if let message = store.importError ?? store.notice { Text(message) }
+            }
+
+            Section {
+                // Right under the list it removes from, with the other subscription actions (#2563).
+                if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
+                    FormLink(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Subscriptions")) { RemoveSubscriptionsView() }
+                    .settingsAnchor(.removeSubscriptions)
+                }
+                // Next to the subscriptions they come from: hiding a source that stopped working, and showing again
+                // one hidden by mistake (#669, #704). The same list as the Sources page's Edit.
+                if store.subscription != nil {
+                    Button { editingSources = true } label: {
+                        HStack(spacing: 8) {
+                            FormLabel(symbol: "eye.slash.fill", tint: .teal, title: L10n.text("Hide or Show Sources")).lineLimit(1).layoutPriority(1)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 0)
+                            if hiddenSourceCount > 0 {
+                                Text(L10n.text("%lld hidden", hiddenSourceCount)).lineLimit(1).foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .formRowButton()
+                    // A row like the subscriptions above it, not the accent the form gives a button.
+                    .tint(.primary)
+                    .accessibilityIdentifier("settings.hiddenSources")
+                    .settingsAnchor(.hiddenSources)
+                }
+                // The same for Live TV: the built-in platforms aren't in any subscription that can be removed (#837).
+                if !store.allLiveSources.isEmpty {
+                    let hidden = store.allLiveSources.filter(store.hiddenLiveSources.contains).count
+                    Button { editingLive = true } label: {
+                        HStack(spacing: 8) {
+                            FormLabel(symbol: "tv.fill", tint: .red, title: L10n.text("Hide or Show Live TV")).lineLimit(1).layoutPriority(1)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 0)
+                            if hidden > 0 { Text(L10n.text("%lld hidden", hidden)).lineLimit(1).foregroundStyle(.secondary) }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .formRowButton()
+                    .tint(.primary)
+                    .accessibilityIdentifier("settings.hiddenLive")
+                    .settingsAnchor(.hiddenLive)
+                }
+                // Dragging, rather than Move Up and Move Down on each one's page (#1184).
+                if store.subscriptions.count > 1 {
+                    FormLink(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Arrange Subscriptions")) { ArrangeSubscriptionsView() }
+                    .settingsAnchor(.arrangeSubscriptions)
+                }
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Video Sources"))
+        .sheet(isPresented: $editingSources) { HiddenSourcesEditor() }
+        .sheet(isPresented: $editingLive) { LiveSourcesEditor() }
+        // An alert rather than a dialog: a dialog on the row never appeared after a swipe, and on the page it pointed
+        // at the top of Settings.
+        .alert(L10n.text("Remove “%@”", removingSubscription?.title ?? ""),
+               isPresented: Binding(get: { removingSubscription != nil }, set: { if !$0 { removingSubscription = nil } }),
+               presenting: removingSubscription) { entry in
+            Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+    }
+
+    private var hiddenSourceCount: Int {
+        store.sourceGroups(includeHidden: false).first { $0.kind == .hidden }?.sites.count ?? 0
+    }
+}
+
+/// Settings › Subscriptions › Music Sources (iOS, #3419): the LX Music sources, with each row's on/off and
+/// Remove menu that used to sit in the Music section.
+struct MusicSourcesView: View {
+    @Environment(Store.self) private var store
+    /// An LX Music source its menu asked to remove, waiting for the confirmation.
+    @State private var removingExtra: SubscriptionExtra?
+
+    var body: some View {
+        Form { Group {
+            Section {
+                ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extra in
+                    FormLink(symbol: extra.symbol, tint: extra.tint, title: extra.title, value: extra.sectionValue) { extra.page }
+                        .contextMenu {
+                            if let source = extra.lxSource {
+                                Button {
+                                    LXSourceLibrary.shared.setEnabled(source.id, !source.enabled)
+                                } label: {
+                                    Label(L10n.text(source.enabled ? "Turn Off" : "Turn On"), systemImage: source.enabled ? "pause.circle" : "play.circle")
+                                }
+                            }
+                            Button(role: .destructive) { removingExtra = extra } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                                .tint(.red)
+                        }
+                        .settingsAnchor(.extra(extra))
+                }
+            } header: {
+                Text(L10n.text("Music"))
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Music Sources"))
+        .alert(L10n.text("Remove “%@”", removingExtra?.title ?? ""),
+               isPresented: Binding(get: { removingExtra != nil }, set: { if !$0 { removingExtra = nil } }),
+               presenting: removingExtra) { extra in
+            Button(L10n.text("Remove"), role: .destructive) { extra.remove() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
     }
 }
 
