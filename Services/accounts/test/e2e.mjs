@@ -62,6 +62,9 @@ const afdianOrders = new Map([
   ["202611290001", { out_trade_no: "202611290001", user_id: "buyer-a", plan_id: "plan-pro", status: 2, total_amount: "88.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 1, name: "终身" }] }],
   ["202611290002", { out_trade_no: "202611290002", user_id: "buyer-b", plan_id: "plan-pro", status: 2, total_amount: "176.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 2, name: "终身" }] }],
   ["202611290003", { out_trade_no: "202611290003", user_id: "buyer-c", plan_id: "plan-other", status: 2, total_amount: "5.00", product_type: 0, sku_detail: [] }],
+  ["202611290004", { out_trade_no: "202611290004", user_id: "buyer-d", plan_id: "plan-pro", status: 2, total_amount: "88.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 1, name: "终身" }] }],
+  ["202611290005", { out_trade_no: "202611290005", user_id: "buyer-e", plan_id: "plan-pro", status: 2, total_amount: "176.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 2, name: "终身" }] }],
+  ["202611290006", { out_trade_no: "202611290006", user_id: "buyer-f", plan_id: "plan-pro", status: 1, total_amount: "88.00", product_type: 1, sku_detail: [{ sku_id: "s1", count: 1, name: "终身" }] }],
 ]);
 let afdianBadSign = 0;
 const read = (request) => new Promise((resolve) => { let data = ""; request.on("data", (chunk) => (data += chunk)); request.on("end", () => resolve(data)); });
@@ -855,6 +858,54 @@ try {
   const changed = await appTF("/confirm", { code: codeFor("other.app@gmail.com") }, stuck.token);
   check(changed.status === 200 && changed.json.previous === "app.person@live.com" && changed.json.testflight.invite.email === "other.app@gmail.com" &&
     proRemovals().at(-1)?.body.data[0].id === appOld, "after 90 days it changes, and the old address leaves Yingxia Pro", [changed.json, proRemovals().at(-1)]);
+
+  // The website's Claim Pro: an ifdian order number instead of Telegram, then the Yingxia Pro invitation by email.
+  const proSite = async (path, body = {}, origin = "https://yingxia.example") => {
+    for (let i = 0; ; i++) {
+      const response = await fetch(`${BASE}/v1/pro/web/${path}`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body) });
+      const answer = { status: response.status, json: await response.json().catch(() => null), headers: response.headers };
+      if (answer.json?.error !== "slow_down" || i === 15) return answer;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  };
+  const proPreflight = await fetch(`${BASE}/v1/pro/web/claim`, { method: "OPTIONS", headers: { origin: "https://yingxia.example", "access-control-request-method": "POST" } });
+  check(proPreflight.status === 204 && proPreflight.headers.get("access-control-allow-origin") === "https://yingxia.example", "the website may call Claim Pro from the browser");
+  check((await proSite("claim", { order: "202611290004" }, "https://evil.example")).status === 403, "other sites may not");
+  check((await proSite("claim", { order: "abc" })).json?.error === "order", "Claim Pro wants an order number");
+  check((await proSite("claim", { order: "202611299999" })).json?.error === "not_found", "an unknown order isn't Pro");
+  check((await proSite("claim", { order: "202611290003" })).json?.error === "other_item", "an order for another item isn't Pro");
+  check((await proSite("claim", { order: "202611290006" })).json?.error === "unpaid", "an unpaid order isn't Pro yet");
+  check((await proSite("claim", { order: "202611290001" })).json?.error === "telegram", "an order claimed in the bot stays the bot's");
+  const pwWebClaim = await proSite("claim", { order: " 2026 1129 0004 " });
+  check(pwWebClaim.status === 200 && pwWebClaim.json.pro === true && pwWebClaim.json.gifts.length === 0 && pwWebClaim.json.testflight.invite === null &&
+    pwWebClaim.headers.get("access-control-allow-origin") === "https://yingxia.example", "a paid order gives Pro on the website", pwWebClaim.json);
+  const proAgain = await proSite("claim", { order: "202611290004" });
+  const pwWebOwner = JSON.parse(d1("yingxia-accounts", ["--json", "--command", "SELECT telegram, COUNT(*) AS n FROM purchases WHERE charge LIKE 'afdian:202611290004%'"]).toString())[0].results[0];
+  check(proAgain.json?.pro === true && pwWebOwner.n === 1 && /^web:u_\w{20}$/.test(pwWebOwner.telegram), "claiming again finds the same claim", [proAgain.json, pwWebOwner]);
+  check(/claimed on the Yingxia website/.test((await claim("202611290004", { id: 5153, language_code: "en" })).json?.text ?? ""), "the bot sends website claims to the website");
+  const pwPair = await proSite("claim", { order: "202611290005" });
+  check(pwPair.json?.pro === true && pwPair.json.gifts.length === 1 && /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(pwPair.json.gifts[0]), "an order of two gives Pro and one code to give away", pwPair.json);
+  check((await proSite("email", { order: "202611290004", email: "nope" })).json?.error === "invalid", "the address must be an address");
+  check((await proSite("email", { order: "202611290004", email: "x@example.com" })).json?.error === "domain", "from a supported mail service");
+  const pwWebSent = await proSite("email", { order: "202611290004", email: "Web.Buyer@icloud.com" });
+  const pwWebCode = codeFor("web.buyer@icloud.com");
+  check(pwWebSent.status === 200 && pwWebSent.json.sent === "web.buyer@icloud.com" && pwWebSent.json.testflight.pending?.email === "web.buyer@icloud.com" &&
+    pwWebCode && /on the Yingxia website/.test(mails.at(-1).text), "the address gets a code that says to enter it on the website", [pwWebSent.json, mails.at(-1)?.text]);
+  check((await proSite("confirm", { order: "202611290005", code: pwWebCode })).json?.error === "none", "the code belongs to its order");
+  const pwWebWrong = await proSite("confirm", { order: "202611290004", code: pwWebCode === "000000" ? "111111" : "000000" });
+  check(pwWebWrong.json?.error === "wrong" && pwWebWrong.json.left === 4, "a wrong code says how many tries are left", pwWebWrong.json);
+  const pwWebDone = await proSite("confirm", { order: "202611290004", code: pwWebCode });
+  const pwWebMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
+  check(pwWebDone.status === 200 && pwWebDone.json.invited === "web.buyer@icloud.com" && pwWebDone.json.testflight.invite?.email === "web.buyer@icloud.com" &&
+    pwWebMade?.body.data.attributes.email === "web.buyer@icloud.com" && pwWebMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0",
+    "the right code invites the address to Yingxia Pro", [pwWebDone.json, pwWebMade]);
+  check((await proSite("claim", { order: "202611290004" })).json?.testflight?.invite?.email === "web.buyer@icloud.com", "coming back shows the invitation");
+  const pwWebChange = await proSite("email", { order: "202611290004", email: "other.web@gmail.com" });
+  check(pwWebChange.json?.error === "too_soon" && pwWebChange.json.changeFrom > Date.now() / 1000 + 89 * 86400, "the address changes only after 90 days", pwWebChange.json);
+  check((await proSite("email", { order: "202611290005", email: "web.buyer@me.com" })).json?.error === "taken", "another order can't take the same mailbox");
+  d1("yingxia-accounts", ["--command", `UPDATE users SET pro_until = 0 WHERE id = '${pwWebOwner.telegram.slice(4)}'; UPDATE codes SET revoked = 1 WHERE id = (SELECT code_id FROM purchases WHERE charge = 'afdian:202611290004')`]);
+  const pwRefundedWeb = await proSite("claim", { order: "202611290004" });
+  check(pwRefundedWeb.json?.pro === false, "a refunded order (Pro taken away, code revoked) isn't Pro any more", pwRefundedWeb.json);
 
   // Signing out and deleting the account.
   const second = (await signInCall("POST", "/v1/auth/apple", { identityToken: identityToken({ sub: "apple-1" }), install: INSTALL, platform: "ios" })).json.token;

@@ -25,7 +25,7 @@ export interface Hold { id: string; day: number; created: number; expires: numbe
 
 const holdSeconds = (env: Env) => number(env.TF_HOLD_MINUTES, 10) * 60;
 
-function cors(request: Request, env: Env): Record<string, string> | null {
+export function cors(request: Request, env: Env): Record<string, string> | null {
   const origin = request.headers.get("origin");
   if (!origin) return {}; // not a browser
   if (!list(env.TF_WEB_ORIGINS).includes(origin)) return null;
