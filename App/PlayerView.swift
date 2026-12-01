@@ -1122,7 +1122,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         controller.overrideUserInterfaceStyle = .dark
         DisplayCriteria.playerOpened()
         // Decided before the controller is presented: AVKit refuses the change during playback.
-        if VideoEnhancement.canSmooth || VideoEnhancement.canConvertHDR || DisplayCriteria.qa, let enhancer {
+        if VideoEnhancement.canSmooth || VideoEnhancement.supportsHDRConversion || DisplayCriteria.qa, let enhancer {
             context.coordinator.criteria = DisplayCriteriaKeeper(controller: controller, player: player, enhancer: enhancer)
         }
         controller.player = player

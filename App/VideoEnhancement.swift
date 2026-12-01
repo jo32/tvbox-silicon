@@ -30,7 +30,7 @@ enum VideoEnhancement {
     /// Whether any picture switch is offered on this device.
     static var offered: Bool { canUpscale || canSmooth || canConvertHDR }
     /// Keep the surface and observer available when an HDR display is connected later.
-    static var supported: Bool { canUpscale || canSmooth || hasGPU }
+    static var supported: Bool { canUpscale || canSmooth || supportsHDRConversion }
 
     /// Whether this device can upscale: OS 26 on a real device (the Simulator has no processors), unless the scaler
     /// failed every size it was started at on this system before (`EnhancementHealth`): the switch then isn't offered.
@@ -55,8 +55,8 @@ enum VideoEnhancement {
     /// SDR to HDR: OS 26 on a real device with a GPU and a screen that shows HDR (on a Mac or an Apple TV, one
     /// connected that does). The conversion is a Metal pass, not a machine-learning model, so it has no health record.
     /// Read each time: a Mac can move to another display and an Apple TV to another TV.
-    static var canConvertHDR: Bool { hasGPU && AVPlayer.eligibleForHDRPlayback }
-    private static let hasGPU: Bool = {
+    static var canConvertHDR: Bool { supportsHDRConversion && AVPlayer.eligibleForHDRPlayback }
+    static let supportsHDRConversion: Bool = {
         #if targetEnvironment(simulator)
         return false
         #else
