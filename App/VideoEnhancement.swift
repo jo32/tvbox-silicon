@@ -29,6 +29,8 @@ enum VideoEnhancement {
     }
     /// Whether any picture switch is offered on this device.
     static var offered: Bool { canUpscale || canSmooth || canConvertHDR }
+    /// Keep the surface and observer available when an HDR display is connected later.
+    static var supported: Bool { canUpscale || canSmooth || hasGPU }
 
     /// Whether this device can upscale: OS 26 on a real device (the Simulator has no processors), unless the scaler
     /// failed every size it was started at on this system before (`EnhancementHealth`): the switch then isn't offered.
@@ -128,6 +130,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     private(set) var summary = "off"
     @ObservationIgnored let layer = AVSampleBufferDisplayLayer()
     @ObservationIgnored private weak var player: AVPlayer?
+    @ObservationIgnored private weak var surface: EnhancedVideoSurface.SurfaceView?
     @ObservationIgnored private var engine: (any EnhancementEngine)?
     @ObservationIgnored private var item: AVPlayerItem?
     @ObservationIgnored private var output: AVPlayerItemVideoOutput?
@@ -183,7 +186,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         layer.videoGravity = .resizeAspect
         layer.isHidden = true
         layer.backgroundColor = nil
-        guard VideoEnhancement.offered else { return }
+        guard VideoEnhancement.supported else { return }
         #if !targetEnvironment(simulator)
         if #available(macOS 26, iOS 26, tvOS 26, *) {
             engine = EnhancementPipeline(renderer: layer.sampleBufferRenderer) { [weak self] status, summary, note, format in
@@ -204,6 +207,25 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         }
     }
 
+    func setSurface(_ surface: EnhancedVideoSurface.SurfaceView) {
+        self.surface = surface
+        refresh()
+    }
+
+    /// The actual player window can be on an SDR screen even when another connected screen supports HDR.
+    private var displaysHDR: Bool {
+        #if os(macOS)
+        return (surface?.window?.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1
+        #elseif os(tvOS)
+        // A TV in SDR mode must be allowed to request its HDR mode through display criteria.
+        return surface?.window != nil && AVPlayer.eligibleForHDRPlayback
+        #else
+        guard let screen = surface?.window?.screen else { return false }
+        if #available(iOS 16, *) { return screen.potentialEDRHeadroom > 1 }
+        return false
+        #endif
+    }
+
     /// The surface's size in pixels, which decides how much to upscale.
     func setDisplaySize(_ size: CGSize) {
         guard size != displaySize else { return }
@@ -221,7 +243,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                                                && VideoEnhancement.usable(.smooth),
                                            target: displaySize)
         // Read on every refresh: HDR only while the screen showing the picture takes it.
-        next.hdr = VideoEnhancement.canConvertHDR && defaults.bool(forKey: VideoEnhancement.hdrKey)
+        next.hdr = VideoEnhancement.canConvertHDR && displaysHDR && defaults.bool(forKey: VideoEnhancement.hdrKey)
         if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }
         #if DEBUG
         next.mark = defaults.bool(forKey: "qaEnhanceHUD")
@@ -386,7 +408,7 @@ struct EnhancedVideoSurface: View {
     /// watch page it keeps to its frame, so the enhanced picture must too.
     var bleeds = true
     var body: some View {
-        if VideoEnhancement.offered {
+        if VideoEnhancement.supported {
             // The same area as AVKit's own picture: inside the safe area (under the Mac's title bar) the fitted
             // picture came out smaller than AVKit's, and under the status bar above a watch page's player it came out
             // taller and higher; either way AVKit's picture showed around its edges.
@@ -411,6 +433,7 @@ struct EnhancedVideoSurface: View {
             super.init(frame: .zero)
             wantsLayer = true
             layer?.addSublayer(enhancer.layer)
+            enhancer.setSurface(self)
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -449,6 +472,7 @@ struct EnhancedVideoSurface: View {
             isUserInteractionEnabled = false
             backgroundColor = .clear
             layer.addSublayer(enhancer.layer)
+            enhancer.setSurface(self)
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
         override func layoutSubviews() {
