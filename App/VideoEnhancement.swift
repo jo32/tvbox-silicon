@@ -172,8 +172,18 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     /// Inspect the source track as well as output pixels: an 8-bit video output may already be tone mapped.
     static func containsHDRVideo(_ asset: AVAsset) async throws -> Bool {
-        let tracks = try await asset.loadTracks(withMediaCharacteristic: .containsHDRVideo)
-        return !tracks.isEmpty
+        let advertised = try await asset.loadTracks(withMediaCharacteristic: .containsHDRVideo)
+        if !advertised.isEmpty { return true }
+        // A source may carry PQ or HLG format tags without advertising the HDR track characteristic.
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        for track in tracks {
+            for format in try await track.load(.formatDescriptions) {
+                let transfer = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+                if transfer == kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String
+                    || transfer == kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String { return true }
+            }
+        }
+        return false
     }
 
     static func isHLG(_ format: CMFormatDescription) -> Bool {

@@ -144,7 +144,15 @@ final class HDRConversionTests: XCTestCase {
     @MainActor func testNativeHDRTracksAreDetectedBeforeConversion() async throws {
         for name in ["smpte2084", "arib-std-b67"] {
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "mp4"))
-            let hdr = try await VideoEnhancer.containsHDRVideo(AVURLAsset(url: url))
+            let asset = AVURLAsset(url: url)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let track = try XCTUnwrap(tracks.first)
+            let formats = try await track.load(.formatDescriptions)
+            let format = try XCTUnwrap(formats.first)
+            let transfer = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+            let expected = name == "smpte2084" ? kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ : kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG
+            XCTAssertEqual(transfer, expected as String, "The encoded fixture must expose its HDR transfer function")
+            let hdr = try await VideoEnhancer.containsHDRVideo(asset)
             XCTAssertTrue(hdr, "Native \(name) must remain on AVKit even when output pixels are tone mapped")
             print("Native HDR source bypass: \(name)=\(hdr)")
         }
