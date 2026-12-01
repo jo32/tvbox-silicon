@@ -25,8 +25,10 @@ if [[ ! -f "$OUT/clip.mp4" ]]; then
     -g 2 -c:a aac -movflags +faststart "$OUT/clip.mp4"
 fi
 # Native PQ and HLG sources prove that HDR track detection is independent of 8-bit output attachments.
+# Tag frames too: FFmpeg 9 initializes encoder color metadata from frame properties.
 for transfer in smpte2084 arib-std-b67; do
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=128x72:rate=24' -t 1 \
+    -vf "setparams=color_primaries=bt2020:color_trc=$transfer:colorspace=bt2020nc" \
     -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 -x265-params log-level=error \
     -color_primaries bt2020 -color_trc "$transfer" -colorspace bt2020nc "$OUT/$transfer.mp4"
 done
