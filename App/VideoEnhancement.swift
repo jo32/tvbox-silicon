@@ -295,7 +295,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     private func apply(_ status: VideoEnhancementStatus, summary: String, note: String?, format: VideoFormatBox?) {
         if let note { Diagnostics.shared.record(.info, "enhance", note) }
-        if let format { self.format = format.format }
+        self.format = format?.format
         defer { announceDisplay() }
         #if DEBUG
         let frame = layer.frame, host = layer.superlayer
@@ -593,7 +593,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         queue.async { [self] in
             self.output = output
             timebaseReady = false
-            previous = nil; interval = nil; hdr = false; slow = 0; workBudget = 1280 * 720
+            previous = nil; interval = nil; lastFormat = nil; hdr = false; slow = 0; workBudget = 1280 * 720
             limitedFor = 0; smoothingRuledOut = false
             scaler = nil; interpolator = nil; refused = []
             convertFailures = 0; convertRuledOut = false
@@ -663,9 +663,13 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         guard options.upscale || options.smooth || options.hdr else { return update(VideoEnhancementStatus()) }
         if Self.isHDR(frame.buffer) {
             // Processing is 8-bit SDR; HDR keeps AVKit's own picture and the TV's HDR mode (and needs no converting).
-            if !hdr { hdr = true; update(VideoEnhancementStatus(), note: "hdr source, left to AVKit") }
+            let entered = !hdr
+            hdr = true
+            previous = nil; interval = nil; lastFormat = nil
+            update(VideoEnhancementStatus(), note: entered ? "hdr source, left to AVKit" : nil)
             return
         }
+        if hdr { hdr = false; previous = nil; interval = nil; lastFormat = nil }
         counts.frames += 1
         let width = CVPixelBufferGetWidth(frame.buffer), height = CVPixelBufferGetHeight(frame.buffer)
         if let last = previous {
@@ -743,11 +747,14 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         counts.busy += spent
         if counts.frames % 15 == 0 { inspect() } else { inspection = nil }
         previous = current
-        update(VideoEnhancementStatus(upscaling: upscaling, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
-                                      converting: converting))
+        let next = VideoEnhancementStatus(upscaling: upscaling, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
+                                          converting: converting)
+        if next.active, timebaseReady {
+            enqueue(frames, now: output.itemTime(forHostTime: CACurrentMediaTime()).seconds, upscaling: upscaling)
+        }
+        // Report the format just queued, so HDR mode changes never use the previous SDR format.
+        update(next)
         budget(spent)
-        guard status.active, timebaseReady else { return }
-        enqueue(frames, now: output.itemTime(forHostTime: CACurrentMediaTime()).seconds)
     }
 
     /// Whether the source is slow enough to gain from in-between frames (24–30 fps, up to 47).
@@ -766,7 +773,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         return rate > 1 ? interval / rate : interval
     }
 
-    private func enqueue(_ frames: [Frame], now: Double) {
+    private func enqueue(_ frames: [Frame], now: Double, upscaling: Bool) {
         for (index, frame) in frames.enumerated() {
             // A frame already past its turn would only flash; the last one still shows the newest picture.
             if frame.time.seconds < now - 1 / options.outputRate, index < frames.count - 1 { counts.late += 1; continue }
@@ -776,8 +783,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             // The marker is drawn and read as 8-bit luma: converted frames go without it.
             if options.mark, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange {
                 // A source frame is shared with AVKit's own picture, so it is marked on a copy.
-                if !status.upscaling, let copy = markCopy(buffer) { buffer = copy }
-                if status.upscaling || buffer !== frame.buffer { Self.mark(buffer, index: counts.shown) }
+                if !upscaling, let copy = markCopy(buffer) { buffer = copy }
+                if upscaling || buffer !== frame.buffer { Self.mark(buffer, index: counts.shown) }
             }
             do {
                 let format = try CMVideoFormatDescription(imageBuffer: buffer)
@@ -1321,7 +1328,7 @@ private final class StillRegions: @unchecked Sendable {
 /// white near HDR reference white (BT.2408, 203 of 1,000 nits) and stretches only the brightest part of the picture
 /// towards the peak; then HLG encoded (BT.2100, with its 1.2 system gamma undone) into 10-bit BT.2020 YCbCr.
 @available(macOS 26, iOS 26, tvOS 26, *)
-private final class HDRConverter: @unchecked Sendable {
+final class HDRConverter: @unchecked Sendable {
     private static let shader = """
     #include <metal_stdlib>
     using namespace metal;
@@ -1362,10 +1369,10 @@ private final class HDRConverter: @unchecked Sendable {
             sum += float2((e.b - luma) / 1.8814, (e.r - luma) / 1.4746);
             count += 1.0;
             // 10-bit narrow range codes in the top bits of 16.
-            lumaOut.write(float4((64.0 + 876.0 * luma) * 64.0 / 65535.0), pos);
+            lumaOut.write(float4(round(clamp(64.0 + 876.0 * luma, 64.0, 940.0)) * 64.0 / 65535.0), pos);
         }
         float2 chroma = sum / max(count, 1.0);
-        chromaOut.write(float4((512.0 + 896.0 * chroma) * 64.0 / 65535.0, 0.0, 1.0), gid);
+        chromaOut.write(float4(round(clamp(512.0 + 896.0 * chroma, 64.0, 960.0)) * 64.0 / 65535.0, 0.0, 1.0), gid);
     }
     """
     private struct Params {
@@ -1402,7 +1409,10 @@ private final class HDRConverter: @unchecked Sendable {
         var outputs: [CVPixelBuffer] = []
         for buffer in buffers {
             let format = CVPixelBufferGetPixelFormatType(buffer)
-            guard CVPixelBufferGetPlaneCount(buffer) == 2,
+            let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
+            guard transfer != kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String,
+                  transfer != kCVImageBufferTransferFunction_ITU_R_2100_HLG as String,
+                  CVPixelBufferGetPlaneCount(buffer) == 2,
                   format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
                   let out = makeBuffer(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
                   let lumaIn = texture(buffer, 0, .r8Unorm, &textures), let chromaIn = texture(buffer, 1, .rg8Unorm, &textures),
@@ -1413,6 +1423,7 @@ private final class HDRConverter: @unchecked Sendable {
             encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
             encoder.dispatchThreads(MTLSize(width: chromaOut.width, height: chromaOut.height, depth: 1),
                                     threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+            CVBufferRemoveAllAttachments(out)
             CVBufferPropagateAttachments(buffer, out)
             CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
             CVBufferSetAttachment(out, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
@@ -1434,8 +1445,12 @@ private final class HDRConverter: @unchecked Sendable {
         let matrix = attachments?[kCVImageBufferYCbCrMatrixKey as String] as? String
         let primaries = attachments?[kCVImageBufferColorPrimariesKey as String] as? String
         let decode = fullRange ? SIMD4<Float>(0, 1, 128 / 255, 1) : SIMD4<Float>(16 / 255, 255 / 219, 128 / 255, 255 / 224)
-        let coefficients = matrix == kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String
-            ? SIMD4<Float>(1.402, 0.344136, 0.714136, 1.772) : SIMD4<Float>(1.5748, 0.187324, 0.468124, 1.8556)
+        let coefficients: SIMD4<Float>
+        switch matrix {
+        case kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String: coefficients = [1.402, 0.344136, 0.714136, 1.772]
+        case kCVImageBufferYCbCrMatrix_ITU_R_2020 as String: coefficients = [1.4746, 0.164553, 0.571353, 1.8814]
+        default: coefficients = [1.5748, 0.187324, 0.468124, 1.8556]
+        }
         if primaries == kCVImageBufferColorPrimaries_ITU_R_2020 as String {
             return Params(decode: decode, matrix: coefficients, row0: [1, 0, 0, 0], row1: [0, 1, 0, 0], row2: [0, 0, 1, 0], curve: curve)
         }

@@ -96,6 +96,7 @@ $MAC_DEPENDENCIES
       - path: ../../AppTests/PlaybackHistoryTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
+      - path: ../../AppTests/HDRConversionTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv
