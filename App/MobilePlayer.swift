@@ -2009,6 +2009,19 @@ private struct BatteryGauge: View {
         didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving }
     }
 
+    override init() {
+        super.init()
+        // A video can keep floating after its player screen closed. Settings changes while it is away
+        // would otherwise leave this PiP holding the old flag and start on the next exit (#3368).
+        NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc nonisolated private func preferencesChanged() {
+        Task { @MainActor [weak self] in self?.startsWhenLeaving = PictureInPicturePreference.isOn() }
+    }
+
     func attach(_ view: PlayerLayerUIView) {
         guard supported else { return }
         let layer = view.playerLayer
