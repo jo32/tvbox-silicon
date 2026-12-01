@@ -368,10 +368,18 @@ struct CatalogDanmakuSettingsView: View {
                             }
                             .accessibilityIdentifier("danmaku.searchServer")
                         }
+                        #if os(tvOS)
+                        // On tvOS the row focuses as a unit, so the field never got its own focus and the
+                        // pre-filled title could not be edited — only the Search button worked (#3427).
+                        // Separate rows so focus can land on the field itself.
+                        TextField(L10n.text("Video title"), text: $keyword).onSubmit { search() }.accessibilityIdentifier("danmaku.keyword")
+                        Button(L10n.text("Search")) { search() }.disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("danmaku.search")
+                        #else
                         HStack {
                             TextField(L10n.text("Video title"), text: $keyword).onSubmit { search() }.accessibilityIdentifier("danmaku.keyword")
                             Button(L10n.text("Search")) { search() }.disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("danmaku.search")
                         }
+                        #endif
                         if busy { ProgressView(L10n.text("Loading…")) }
                         if let error { Text(error).foregroundStyle(.red).font(.callout) }
                         if let anime = selectedAnime {
