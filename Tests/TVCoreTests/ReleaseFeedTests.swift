@@ -113,11 +113,13 @@ private func release(_ version: String, build: Int? = nil, platforms: [String] =
         #expect(["ios", "tvos"].contains(platform) && testflight.link != nil, "testflight.\(platform)")
         #expect(testflight.build <= builds.first ?? 0, "testflight.\(platform) is ahead of the newest release")
     }
+    // A language added later is required from the release it arrived in; older notes fall back to English.
+    let languageSince = ["ko": AppVersion("1.8.38")]
     for entry in feed.releases {
         #expect(!entry.links.isEmpty, "\(entry.version) has no links")
         #expect(Set(entry.links.keys).isSubset(of: ["macos", ReleaseFeed.intelMacKey, "ios", "tvos"]), "\(entry.version) has an unknown platform")
         for feature in entry.features {
-            for language in L10n.supportedLanguages {
+            for language in L10n.supportedLanguages where languageSince[language].map({ AppVersion(entry.version) >= $0 }) ?? true {
                 #expect(!(feature.title.values[language] ?? "").isEmpty, "\(entry.version) \(feature.symbol): no \(language) title")
                 #expect(!(feature.detail.values[language] ?? "").isEmpty, "\(entry.version) \(feature.symbol): no \(language) detail")
             }
