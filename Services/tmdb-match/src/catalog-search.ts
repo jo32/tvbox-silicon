@@ -45,8 +45,12 @@ export function readCatalogSearch(p: URLSearchParams) {
   if (minRuntime != null && maxRuntime != null && minRuntime > maxRuntime) throw new Error("runtime");
   const personID = integer(p, "id", 1, 2147483647);
   if ((mode === "person" || mode === "profile") && !personID) throw new Error("id");
+  // Discover's genre chips mean "any of these" (#3442): TMDB reads "," in with_genres as AND, so
+  // Talk + Reality + Documentary in Hong Kong found nothing. "|" is TMDB's OR; genreMatch=all keeps
+  // AND for the assistant's "genres a title must all have".
+  const genres = ids(p, "genres", kind === "tv" ? tvGenres : movieGenres);
   const params: Record<string, string | number | undefined> = {
-    with_genres: ids(p, "genres", kind === "tv" ? tvGenres : movieGenres),
+    with_genres: p.get("genreMatch") === "all" ? genres : genres?.replaceAll(",", "|"),
     with_original_language: choice(p, "originalLanguage", languages),
     with_origin_country: choice(p, "region", regions),
     "vote_average.gte": integer(p, "rating", 0, 10),
@@ -91,12 +95,13 @@ export async function catalogSearch(tmdb: TMDB, input: ReturnType<typeof readCat
   // changing filter chips: search the selected kind, then apply constraints.
   if (mode === "discover" && searching) {
     const p = input.params;
-    const selectedIDs = (key: string) => String(p[key] || "").split(",").filter(Boolean).map(Number);
+    const selectedIDs = (key: string) => String(p[key] || "").split(/[,|]/).filter(Boolean).map(Number);
+    const genres = selectedIDs("with_genres"), anyGenre = String(p.with_genres || "").includes("|");
     let results = (body?.results ?? []).filter((item: any) => {
       const date = String(item[kind === "tv" ? "first_air_date" : "release_date"] || "");
       const lower = p[kind === "tv" ? "first_air_date.gte" : "primary_release_date.gte"];
       const upper = p[kind === "tv" ? "first_air_date.lte" : "primary_release_date.lte"];
-      return !item.adult && selectedIDs("with_genres").every(id => item.genre_ids?.includes(id))
+      return !item.adult && genres[anyGenre ? "some" : "every"](id => item.genre_ids?.includes(id))
         && (!p.with_original_language || item.original_language === p.with_original_language)
         && (!lower || date >= lower) && (!upper || (!!date && date <= upper))
         && (!p["vote_average.gte"] || item.vote_average >= Number(p["vote_average.gte"]))
