@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-compass-violet.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

@@ -93,12 +93,20 @@ struct CloudFolderView: View {
     @State private var posters: Bool?
     @State private var asksPassword = false
     @State private var password = ""
+    #if !os(tvOS)
+    /// The list's search text, and the kind of file its tabs show (nil for all).
+    @State private var query = ""
+    @State private var kindFilter: CloudFile.Kind?
+    #endif
 
     var body: some View {
         Group {
             if let files, !files.isEmpty, showsPosters, Self.hasTitles(files, drive) {
                 posterGrid(files, shown: CloudPins.shared.arrange(files, drive: drive))
             } else if let files, !files.isEmpty {
+                #if !os(tvOS)
+                browser(files)
+                #else
                 FilesList {
                     FilesSection(title: nil, footer: nil) {
                         #if os(tvOS)
@@ -110,6 +118,7 @@ struct CloudFolderView: View {
                 }
                 #if os(iOS)
                 .refreshable { await load() }
+                #endif
                 #endif
             } else if files != nil {
                 #if os(tvOS)
@@ -136,9 +145,13 @@ struct CloudFolderView: View {
         }
         .screenBackdrop()
         .screenTitle(name)
+        #if os(macOS)
+        // The page's own header names the folder once its files are in.
+        .hidesToolbarTitle(files?.isEmpty == false)
+        #endif
         #if os(tvOS)
         .onExitCommand { dismiss() }
-        #else
+        #elseif os(iOS)
         .toolbar {
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
         }
@@ -186,6 +199,8 @@ struct CloudFolderView: View {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 #if os(tvOS)
                 layoutButton.controlButton()
+                #elseif os(macOS)
+                macHeader(count: files.count, search: false, layouts: true)
                 #endif
                 LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
                     ForEach(shown) { file in
@@ -204,7 +219,11 @@ struct CloudFolderView: View {
     }
 
     @ViewBuilder private func row(_ file: CloudFile, in files: [CloudFile]) -> some View {
+        #if !os(tvOS)
+        let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified))
+        #else
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
+        #endif
         if file.isFolder {
             FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) { label }
                 .contextMenu { pinButton(file) }
@@ -218,7 +237,7 @@ struct CloudFolderView: View {
                     }
                 }
             }
-            .glassRow()
+            .fileRow()
             .contextMenu { pinButton(file); FavoriteMenuButton(item: item, name: file.name) }
             .accessibilityIdentifier("files.play." + file.name)
         } else {
@@ -241,6 +260,161 @@ struct CloudFolderView: View {
         } label: {
             Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
         }
+    }
+
+    #if !os(tvOS)
+    // MARK: The list (iPhone, iPad and Mac)
+
+    /// The folder as a page: tabs for the kinds of file in it and a row per file, straight on the page. The Mac adds a
+    /// large title with a search field and a hairline between rows; iPhone and iPad search from the system's field.
+    private func browser(_ files: [CloudFile]) -> some View {
+        let kinds = Self.kinds(in: files)
+        let shown = CloudPins.shared.arrange(files, drive: drive).filter { file in
+            (kindFilter == nil || Self.group(file.kind) == kindFilter)
+                && (query.isEmpty || file.name.localizedCaseInsensitiveContains(query))
+        }
+        let list = ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                #if os(macOS)
+                macHeader(count: files.count, search: true, layouts: Self.hasTitles(files, drive))
+                #endif
+                if kinds.count > 1 {
+                    let tabs = HStack(spacing: 4) {
+                        kindTab(nil, L10n.text("All"))
+                        ForEach(kinds, id: \.self) { kindTab($0, Self.title(of: $0)) }
+                    }
+                    #if os(macOS)
+                    tabs.padding(.top, 22).padding(.leading, 2)
+                    #else
+                    ScrollView(.horizontal, showsIndicators: false) { tabs.padding(.horizontal, 8) }
+                        .padding(.horizontal, -8).padding(.top, 6)
+                    #endif
+                }
+                // Pinned items first; playback still steps through the drive's own order (#1715).
+                LazyVStack(spacing: Self.rowSpacing) { ForEach(shown) { row($0, in: files) } }
+                    .padding(.top, 14)
+                if shown.isEmpty {
+                    Text(L10n.text("No Results")).font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.top, 48)
+                }
+            }
+            .frame(maxWidth: 1000).frame(maxWidth: .infinity)
+            .padding(.horizontal, Self.pageMargin).padding(.top, 10).padding(.bottom, 32)
+        }
+        #if os(macOS)
+        return list.mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                Rectangle()
+            }
+        }
+        #else
+        return list
+            .refreshable { await load() }
+            // Always shown: on a pushed page iOS otherwise tucks the field away until the list is pulled down.
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.text("Search"))
+        #endif
+    }
+
+    #if os(macOS)
+    private static let pageMargin: CGFloat = 40, rowSpacing: CGFloat = 0
+    #else
+    private static let pageMargin: CGFloat = 12, rowSpacing: CGFloat = 2
+    #endif
+
+    private func macHeader(count: Int, search: Bool, layouts: Bool) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(count == 1 ? L10n.text("1 item") : L10n.text("%lld items", count))
+                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 16)
+            if search {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L10n.text("Search"), text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.tertiary)
+                    }
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, 12).frame(width: 240, height: 34)
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+            }
+            if layouts {
+                HStack(spacing: 2) {
+                    layoutChoice(posters: true)
+                    layoutChoice(posters: false)
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    /// Posters or the list, as a pair of buttons the way Finder's toolbar has its views.
+    private func layoutChoice(posters choice: Bool) -> some View {
+        let on = showsPosters == choice
+        return Button {
+            posters = choice
+            CloudFilesLayout.set(choice, drive, folder: folder)
+        } label: {
+            Image(systemName: choice ? "square.grid.2x2" : "list.bullet")
+                .font(.system(size: 14, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? .primary : .secondary)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.primary.opacity(on ? 0.07 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text(choice ? "Show as Posters" : "Show as List"))
+        .accessibilityIdentifier(choice ? "files.layout.posters" : "files.layout.list")
+    }
+
+    private func kindTab(_ kind: CloudFile.Kind?, _ title: String) -> some View {
+        let on = kindFilter == kind
+        #if os(macOS)
+        let size: CGFloat = 13, height: CGFloat = 32
+        #else
+        let size: CGFloat = 16, height: CGFloat = 40
+        #endif
+        return Button { kindFilter = kind } label: {
+            Text(title).font(.system(size: size, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? .primary : .secondary)
+                .padding(.horizontal, height / 2).frame(height: height)
+                .background(Capsule().fill(Color.primary.opacity(on ? 0.07 : 0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Subtitles count with the other files: a tab of their own would mostly hold one or two.
+    private static func group(_ kind: CloudFile.Kind) -> CloudFile.Kind { kind == .subtitle ? .other : kind }
+    private static func kinds(in files: [CloudFile]) -> [CloudFile.Kind] {
+        let present = Set(files.map { group($0.kind) })
+        return [CloudFile.Kind.folder, .video, .audio, .image, .other].filter(present.contains)
+    }
+    private static func title(of kind: CloudFile.Kind) -> String {
+        switch kind {
+        case .folder: L10n.text("Folders")
+        case .video: L10n.text("Videos")
+        case .audio: L10n.text("Audio")
+        case .image: L10n.text("Images")
+        case .subtitle, .other: L10n.text("Other")
+        }
+    }
+
+    /// "2 days ago" for the last week, the date before that.
+    private func dateText(_ date: Date?) -> String {
+        guard let date else { return "" }
+        if abs(date.timeIntervalSinceNow) < 7 * 86_400 { return date.formatted(.relative(presentation: .named)) }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+    #endif
+
+    private func size(_ file: CloudFile) -> String {
+        file.isFolder || file.size <= 0 ? "" : ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)
     }
 
     private func subtitle(_ file: CloudFile) -> String {
@@ -401,7 +575,7 @@ private struct FolderLink<Label: View>: View {
     @ViewBuilder var label: Label
     var body: some View {
         RouteLink { CloudFolderView(drive: drive, folder: folder, name: name, parentTitle: parentTitle) } label: { label }
-            .glassRow()
+            .fileRow()
             .accessibilityIdentifier("files.open." + name)
     }
 }
@@ -422,7 +596,19 @@ private struct FilesList<Content: View>: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
         #else
-        List { content }.listStyle(.inset(alternatesRowBackgrounds: false))
+        // A card of rows in the middle of the page, as Sources has its cards, rather than a list from edge to edge.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) { content }
+                .frame(maxWidth: 1000).frame(maxWidth: .infinity)
+                .padding(.horizontal, Layout.gutter).padding(.top, 14).padding(.bottom, 28)
+        }
+        // No toolbar band: rows fade out just under the title instead of running beneath it.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                Rectangle()
+            }
+        }
         #endif
     }
 }
@@ -437,6 +623,17 @@ private struct FilesSection<Content: View>: View {
             if let title { Text(title).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 28).padding(.top, 24) }
             content
             if let footer { Text(footer).font(.system(size: 23)).foregroundStyle(.secondary).padding(.horizontal, 28).padding(.top, 8) }
+        }
+        #elseif os(macOS)
+        VStack(alignment: .leading, spacing: 8) {
+            if let title { Text(title).font(.system(size: 15, weight: .semibold)).padding(.leading, 4) }
+            LazyVStack(spacing: 1) { content }
+                .padding(6)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    Color.clear.contentPanel(cornerRadius: 18).overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+                }
+            if let footer { Text(footer).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 6) }
         }
         #else
         Section {
@@ -491,6 +688,107 @@ struct FileRowLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+#if !os(tvOS)
+/// A file or folder: its symbol in a rounded square (or a media server's poster) and the name over its date. The Mac
+/// gives the size a column of its own and draws a hairline under each row; the phone puts the size after the date.
+private struct FileBrowserRow: View {
+    let file: CloudFile
+    let size: String
+    let date: String
+    #if os(macOS)
+    private let tile: CGFloat = 38, radius: CGFloat = 9, glyph: CGFloat = 16, nameSize: CGFloat = 14, detailSize: CGFloat = 12
+    #else
+    private let tile: CGFloat = 46, radius: CGFloat = 12, glyph: CGFloat = 20, nameSize: CGFloat = 17, detailSize: CGFloat = 14
+    #endif
+    var body: some View {
+        HStack(spacing: 14) {
+            icon
+            VStack(alignment: .leading, spacing: 3) {
+                Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                if !detail.isEmpty { Text(detail).font(.system(size: detailSize)).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 16)
+            #if os(macOS)
+            Text(size).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(.secondary)
+                .frame(width: 200, alignment: .leading)
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary).opacity(file.isFolder ? 1 : 0).frame(width: 14)
+            #endif
+        }
+        #if os(macOS)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        #else
+        .padding(.horizontal, 8).padding(.vertical, 8)
+        #endif
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        #if os(macOS)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.horizontal, 14)
+        }
+        #endif
+    }
+    private var detail: String {
+        #if os(macOS)
+        date
+        #else
+        [date, size].filter { !$0.isEmpty }.joined(separator: " · ")
+        #endif
+    }
+    @ViewBuilder private var icon: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if let artwork = file.artwork {
+            PosterImage(url: artwork, symbol: file.symbol)
+                .frame(width: tile, height: tile).clipShape(shape)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: file.symbol)
+                .font(.system(size: glyph))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(file.tint)
+                .frame(width: tile, height: tile)
+                .background(shape.fill(Color.primary.opacity(0.04)))
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A row that lights up under the pointer, as a sidebar's do, and while it's pressed.
+private struct FileRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { HoverRow(configuration: configuration) }
+    private struct HoverRow: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0)))
+                .onHover { hovering = $0 }
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+extension View {
+    @ViewBuilder fileprivate func hidesToolbarTitle(_ hides: Bool) -> some View {
+        if hides { toolbar(removing: .title) } else { self }
+    }
+}
+#endif
+
+extension View {
+    /// A row of the file browser: lit under the pointer or finger on iPhone, iPad and Mac, a glass row on Apple TV.
+    @ViewBuilder fileprivate func fileRow() -> some View {
+        #if !os(tvOS)
+        buttonStyle(FileRowStyle())
+        #else
+        glassRow()
+        #endif
     }
 }
 

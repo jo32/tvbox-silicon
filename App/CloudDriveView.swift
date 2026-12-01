@@ -525,3 +525,60 @@ extension CloudProvider {
     }
 }
 #endif
+
+extension View {
+    /// Signs in to the drive in `provider` the way its own row in Cloud Drive Accounts does: its page or a code on
+    /// iPhone and iPad, a code to scan on Apple TV, the page or a code on the Mac, and a texted code for Xunlei.
+    /// `done` runs once a sign-in is saved.
+    func cloudSignIn(_ provider: Binding<CloudProvider?>, done: @escaping () -> Void) -> some View {
+        modifier(CloudSignInPresenter(provider: provider, done: done))
+    }
+}
+
+private struct CloudSignInPresenter: ViewModifier {
+    @Binding var provider: CloudProvider?
+    let done: () -> Void
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(item: $provider) { provider in
+            if provider == .xunlei { XunleiSignInView(signedIn: done) }
+            else if [.pan115, .tianyi, .pan123, .guangya].contains(provider) {
+                // These have no sign-in page here, only the code to scan with their app on another phone.
+                NavigationStack {
+                    CloudQRLoginView(drive: provider.qrDrive) { done() }
+                        .navigationTitle(L10n.text("Sign In to %@", provider.name))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { self.provider = nil } } }
+                }
+            } else {
+                WebSignInView(service: provider.webSignIn, signedIn: done) {
+                    CloudQRLoginView(drive: provider.qrDrive) { done() }
+                }
+            }
+        }
+        #elseif os(tvOS)
+        content.fullScreenCover(item: $provider) { provider in
+            if provider == .xunlei { XunleiSignInView(signedIn: done) }
+            else { CloudQRLoginView(drive: provider.qrDrive) { done() } }
+        }
+        #else
+        content.sheet(item: $provider) { provider in
+            if provider == .xunlei { XunleiSignInView(signedIn: done) }
+            else if provider.signsInOnWeb {
+                CloudLoginView(provider: provider) { cookie, ticket in
+                    try await provider.saveLogin(cookie, ticket: ticket)
+                    done()
+                }
+            } else {
+                CloudQRLoginView(drive: provider.qrDrive) {
+                    Task {
+                        await LocalJarHost.shared.reloadCloudAccounts()
+                        await EmbeddedJarHost.shared.reloadCloudAccounts()
+                    }
+                    done()
+                }
+            }
+        }
+        #endif
+    }
+}
