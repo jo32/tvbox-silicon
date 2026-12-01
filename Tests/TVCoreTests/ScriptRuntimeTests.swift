@@ -58,6 +58,20 @@ export default {
     #expect(checks["cheerio"]?.string == "function")
 }
 
+/// A built-in source's ext is built afresh on every request; its text is part of the session key, so it must come out
+/// the same each time. In a varying key order, a new session started and Bilibili's following feed lost the cursor
+/// for its next page, stopping after 20 videos (#3512).
+@Test func objectExtensionTextIsTheSameOnEveryRequest() throws {
+    let fields = (1...12).map { "\"k\($0)\":\"v\($0)\"" }.joined(separator: ",")
+    let origin = URL(string: "https://s.example/sub.json")!
+    let subscription = try Subscription.parse(Data(#"{"sites":[{"key":"builtin.test","name":"Test","type":3,"api":"https://s.example/v1/js/test.js","ext":{\#(fields)},"yingxia":{"builtin":true}}]}"#.utf8), origin: origin)
+    let site = try #require(subscription.sites.first)
+    #expect(site.isBuiltIn)
+    let first = try ScriptRuntime.extensionText(site: site, origin: origin)
+    #expect(first.contains(#""k12":"v12""#) && first.contains(#""lang":"#))
+    for _ in 1...50 { #expect(try ScriptRuntime.extensionText(site: site, origin: origin) == first) }
+}
+
 /// Spiders that parse a failed response throw a SyntaxError; the failed request is what the user should see.
 private let failingSpider = #"""
 export default {

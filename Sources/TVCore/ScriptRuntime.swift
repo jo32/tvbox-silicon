@@ -44,11 +44,21 @@ public actor ScriptRuntime {
         return try JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
     }
 
+    /// The source's ext as the script receives it. The text is also part of the session key, so the same ext must
+    /// always give the same text: keys sorted, because a dictionary's order changes from one copy to the next.
+    /// A built-in source's ext is built afresh on every request (lang, decodes, cookie), and unsorted it often came
+    /// out in another order, so the request started a new session and the script lost what it kept between calls:
+    /// Bilibili's following feed lost its next page's cursor and stopped after 20 videos (#3512).
+    static func extensionText(site: Site, origin: URL) throws -> String {
+        guard let value = try site.pluginExtension(origin: origin) else { return "" }
+        if let text = value.string { return text }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
+    }
+
     private func session(site: Site, scriptURL: URL, origin: URL, http: HTTPClient) async throws -> ScriptSession {
-        var ext: String
-        if let value = try site.pluginExtension(origin: origin) {
-            ext = try value.string ?? String(decoding: JSONEncoder().encode(value), as: UTF8.self)
-        } else { ext = "" }
+        var ext = try Self.extensionText(site: site, origin: origin)
         // JavaScript ext names a rule script, resolved like the source's own address. A lite port's ext is
         // its JAR spider's configuration (possibly encrypted text), so it reaches the port unchanged.
         if !ext.isEmpty, !ext.hasPrefix("{"), site.liteScript == nil { ext = (try? WebAddress.resolve(ext, relativeTo: origin).absoluteString) ?? ext }
