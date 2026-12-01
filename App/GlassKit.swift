@@ -1182,7 +1182,11 @@ private actor PosterLoader {
             let scope = PosterResource.artworkScope(resource.url)
             let cached = disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
             let data: Data
-            if let cached { data = cached }
+            if let inlineJPEG = resource.inlineJPEG { data = inlineJPEG }
+            else if let cached { data = cached }
+            else if let cover = resource.telegramCover {
+                data = try await TelegramAccount.shared.cover(channel: cover.channel, messageID: cover.messageID)
+            }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
             else { data = try await HTTPClient().get(resource.url, headers: resource.headers).0 }
@@ -1195,7 +1199,7 @@ private actor PosterLoader {
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
             }
-            if cached == nil {
+            if cached == nil, resource.url.scheme != "data" {
                 disk.store(data, for: resource.cacheKey, kind: .artwork, scope: scope, ttl: 30 * 86400, ticket: ticket)
             }
             return PosterBitmap(image)
@@ -1235,6 +1239,11 @@ struct PosterImage: View {
         .task(id: resource) {
             bitmap = nil
             guard let resource else { return }
+            if let preview = resource.telegramPreview, PosterLoader.shared.cached(resource) == nil {
+                let image = try? await PosterLoader.shared.load(preview)
+                guard !Task.isCancelled else { return }
+                bitmap = image
+            }
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
