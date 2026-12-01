@@ -55,6 +55,7 @@ function ascAuthorized(header) {
 }
 // Mail: what the Worker sent, newest last.
 const mails = [];
+const dnsAsked = [];
 const codeFor = (to) => /\b(\d{6})\b/.exec([...mails].reverse().find((mail) => mail.to === to)?.text ?? "")?.[1];
 
 // ifdian: its orders by number, and whether a request's sign was right.
@@ -124,6 +125,15 @@ const servers = [
     send(404, {});
   }).listen(ASC),
   createServer(async (request, response) => {
+    // DNS-over-HTTPS for the Pro address check: no such domain, a "no mail" MX, or mail servers.
+    if (request.method === "GET" && request.url.startsWith("/dns-query")) {
+      const url = new URL(request.url, "http://dns");
+      const name = url.searchParams.get("name");
+      dnsAsked.push(name);
+      if (name === "nowhere.example") return response.end(JSON.stringify({ Status: 3 }));
+      if (name === "nullmx.example") return response.end(JSON.stringify({ Status: 0, Answer: [{ name, type: 15, data: "0 ." }] }));
+      return response.end(JSON.stringify({ Status: 0, Answer: [{ name, type: 15, data: `10 mx.${name}.` }] }));
+    }
     mails.push(JSON.parse(await read(request)));
     response.end("{}");
   }).listen(MAIL),
@@ -161,6 +171,7 @@ writeFileSync(".dev.vars", [
   `ASC_KEY_ID=ASCKEY1`,
   `ASC_PRIVATE_KEY=${ascKey.privateKey.export({ format: "pem", type: "pkcs8" }).replace(/\n/g, "")}`,
   `EMAIL_API=http://127.0.0.1:${MAIL}`,
+  `DNS_API=http://127.0.0.1:${MAIL}/dns-query`,
   `TF_DAILY=3`,
   `TF_WEB_ORIGINS=https://yingxia.example`,
   `AFDIAN_API=http://127.0.0.1:${AFDIAN}`,
@@ -885,24 +896,27 @@ try {
   check(/claimed on the Yingxia website/.test((await claim("202611290004", { id: 5153, language_code: "en" })).json?.text ?? ""), "the bot sends website claims to the website");
   const pwPair = await proSite("claim", { order: "202611290005" });
   check(pwPair.json?.pro === true && pwPair.json.gifts.length === 1 && /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(pwPair.json.gifts[0]), "an order of two gives Pro and one code to give away", pwPair.json);
-  check((await proSite("email", { order: "202611290004", email: "nope" })).json?.error === "invalid", "the address must be an address");
-  check((await proSite("email", { order: "202611290004", email: "x@example.com" })).json?.error === "domain", "from a supported mail service");
-  const pwWebSent = await proSite("email", { order: "202611290004", email: "Web.Buyer@icloud.com" });
-  const pwWebCode = codeFor("web.buyer@icloud.com");
-  check(pwWebSent.status === 200 && pwWebSent.json.sent === "web.buyer@icloud.com" && pwWebSent.json.testflight.pending?.email === "web.buyer@icloud.com" &&
-    pwWebCode && /on the Yingxia website/.test(mails.at(-1).text), "the address gets a code that says to enter it on the website", [pwWebSent.json, mails.at(-1)?.text]);
-  check((await proSite("confirm", { order: "202611290005", code: pwWebCode })).json?.error === "none", "the code belongs to its order");
-  const pwWebWrong = await proSite("confirm", { order: "202611290004", code: pwWebCode === "000000" ? "111111" : "000000" });
-  check(pwWebWrong.json?.error === "wrong" && pwWebWrong.json.left === 4, "a wrong code says how many tries are left", pwWebWrong.json);
-  const pwWebDone = await proSite("confirm", { order: "202611290004", code: pwWebCode });
-  const pwWebMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
-  check(pwWebDone.status === 200 && pwWebDone.json.invited === "web.buyer@icloud.com" && pwWebDone.json.testflight.invite?.email === "web.buyer@icloud.com" &&
-    pwWebMade?.body.data.attributes.email === "web.buyer@icloud.com" && pwWebMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0",
-    "the right code invites the address to Yingxia Pro", [pwWebDone.json, pwWebMade]);
-  check((await proSite("claim", { order: "202611290004" })).json?.testflight?.invite?.email === "web.buyer@icloud.com", "coming back shows the invitation");
-  const pwWebChange = await proSite("email", { order: "202611290004", email: "other.web@gmail.com" });
-  check(pwWebChange.json?.error === "too_soon" && pwWebChange.json.changeFrom > Date.now() / 1000 + 89 * 86400, "the address changes only after 90 days", pwWebChange.json);
-  check((await proSite("email", { order: "202611290005", email: "web.buyer@me.com" })).json?.error === "taken", "another order can't take the same mailbox");
+  const mailsBefore = mails.length;
+  check((await proSite("invite", { order: "202611290004", email: "nope" })).json?.error === "invalid", "the address must be an address");
+  check((await proSite("invite", { order: "202611290004", email: "x@mailinator.com" })).json?.error === "disposable", "throwaway mail services aren't taken");
+  check((await proSite("invite", { order: "202611290004", email: "x@eu.mailinator.com" })).json?.error === "disposable", "nor their subdomains");
+  check((await proSite("invite", { order: "202611290004", email: "x@nowhere.example" })).json?.error === "no_mail", "a domain that doesn't exist gets no mail");
+  check((await proSite("invite", { order: "202611290004", email: "x@nullmx.example" })).json?.error === "no_mail", "nor one that says it takes none");
+  const pwDone = await proSite("invite", { order: "202611290004", email: "Web.Buyer@Company.example" });
+  const pwMade = ascCalls.filter((item) => item.method === "POST" && item.path === "/v1/betaTesters").at(-1);
+  check(pwDone.status === 200 && pwDone.json.invited === "web.buyer@company.example" && pwDone.json.testflight.invite?.email === "web.buyer@company.example" &&
+    pwMade?.body.data.attributes.email === "web.buyer@company.example" && pwMade.body.data.relationships.betaGroups.data[0].id === "a9f39cc2-71e0-45ee-9ada-77590ed40ff0" &&
+    mails.length === mailsBefore && dnsAsked.includes("company.example"),
+    "any address that gets mail is invited to Yingxia Pro right away, no code", [pwDone.json, pwMade, dnsAsked]);
+  check((await proSite("claim", { order: "202611290004" })).json?.testflight?.invite?.email === "web.buyer@company.example", "coming back shows the invitation");
+  check((await proSite("invite", { order: "202611290004", email: "web.buyer@company.example" })).json?.error === "current", "the same address again is already invited");
+  const pwChange = await proSite("invite", { order: "202611290004", email: "other.web@gmail.com" });
+  check(pwChange.json?.error === "too_soon" && pwChange.json.changeFrom > Date.now() / 1000 + 89 * 86400, "the address changes only after 90 days", pwChange.json);
+  check((await proSite("invite", { order: "202611290005", email: "web.buyer+x@company.example" })).json?.error === "taken", "another order can't take the same mailbox");
+  ascDown = true;
+  check((await proSite("invite", { order: "202611290005", email: "pair.buyer@gmail.com" })).json?.error === "not_sent", "when Apple fails, it says so");
+  ascDown = false;
+  check((await proSite("invite", { order: "202611290005", email: "pair.buyer@gmail.com" })).json?.invited === "pair.buyer@gmail.com", "and trying again works");
   d1("yingxia-accounts", ["--command", `UPDATE users SET pro_until = 0 WHERE id = '${pwWebOwner.telegram.slice(4)}'; UPDATE codes SET revoked = 1 WHERE id = (SELECT code_id FROM purchases WHERE charge = 'afdian:202611290004')`]);
   const pwRefundedWeb = await proSite("claim", { order: "202611290004" });
   check(pwRefundedWeb.json?.pro === false, "a refunded order (Pro taken away, code revoked) isn't Pro any more", pwRefundedWeb.json);
