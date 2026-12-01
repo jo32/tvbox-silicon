@@ -7,13 +7,18 @@ import TVCore
 /// lyrics the panel says so in the same space, so nothing around it moves.
 struct MusicNowPlayingLyrics: View {
     @Environment(Store.self) private var store
+    @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
     @State private var scrolled: Int?
     var showsTranslation = true
     #if os(macOS)
     // A window's worth of room: larger lines.
-    private let size: CGFloat = 32, translationSize: CGFloat = 18, spacing: CGFloat = 30
+    private var size: CGFloat { CGFloat(32 * fontScale) }
+    private var translationSize: CGFloat { CGFloat(18 * fontScale) }
+    private let spacing: CGFloat = 30
     #else
-    private let size: CGFloat = 28, translationSize: CGFloat = 17, spacing: CGFloat = 24
+    private var size: CGFloat { CGFloat(28 * fontScale) }
+    private var translationSize: CGFloat { CGFloat(17 * fontScale) }
+    private let spacing: CGFloat = 24
     #endif
 
     var body: some View {
