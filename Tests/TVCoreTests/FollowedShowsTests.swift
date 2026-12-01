@@ -134,3 +134,13 @@ private final class LockedBox<Value: Sendable>: @unchecked Sendable {
     #expect(AirSchedule.agenda(shows, schedules: [1: schedule], today: "2026-11-17", from: "2026-11-09", days: 21).map(\.date)
         == ["2026-11-10", "2026-11-17", "2026-11-24"])
 }
+
+@Test func airScheduleDayAndDateRoundTripThroughCachedFormatters() {
+    // The formatters are cached per time zone: the same day twice takes the cached one, and other zones stay distinct.
+    let shanghai = TimeZone(identifier: "Asia/Shanghai")!
+    let noon = AirSchedule.date("2026-11-16", timeZone: shanghai)
+    #expect(noon != nil && AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
+    #expect(AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
+    #expect(noon != nil && AirSchedule.day(noon!, timeZone: TimeZone(identifier: "America/New_York")!) == "2026-11-15")
+    #expect(AirSchedule.isDate("2026-11-16") && !AirSchedule.isDate("2026-11-16x") && !AirSchedule.isDate("not-a-date"))
+}
