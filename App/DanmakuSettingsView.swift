@@ -476,6 +476,10 @@ private struct TVDanmakuServerPage: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press
+        // went to the system and left the app instead of going back (#3341). Claim focus and route
+        // the exit to dismiss, as the account pages do.
+        .loadingFocus(takeFocus: true) { dismiss() }
     }
 }
 
