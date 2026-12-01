@@ -3190,7 +3190,7 @@ struct VideoDetailView: View {
                 if !details.genres.isEmpty { TMDBGenreRow(details: details) }
                 TMDBInfoGrid(details: details, studiosShown: studiosShown)
                 if let related = details.recommendations, !related.isEmpty {
-                    TMDBRelatedRow(titles: related) { store.searchVideos($0) }
+                    TMDBRelatedRow(titles: related)
                 }
                 TMDBFooter(lookup: tmdb, title: currentVideo().name)
             }
@@ -3331,7 +3331,7 @@ struct VideoDetailView: View {
     private func playButton(_ episode: Episode, continuation: Bool = false) -> some View {
         Button { startRequest { await play(episode) } } label: {
             HStack(spacing: 8) {
-                if loadingEpisode == episode.id { ProgressView().appControlSize(.small) } else { Image(systemName: "play.fill") }
+                if loadingEpisode == episode.id { PlateSpinner() } else { Image(systemName: "play.fill") }
                 Text(L10n.text(continuation ? "Continue" : "Play"))
             }
             .font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 8)
@@ -5421,7 +5421,7 @@ extension VideoDetailView {
         if let detail, let first = continuation ?? activeEpisodes.first ?? detail.episodes.first {
             Button { startRequest { await play(first) } } label: {
                 HStack(spacing: 8) {
-                    if loadingEpisode == first.id { ProgressView().appControlSize(.small) } else { Image(systemName: "play.fill") }
+                    if loadingEpisode == first.id { PlateSpinner() } else { Image(systemName: "play.fill") }
                     Text(L10n.text(first.id == continuation?.id ? "Continue" : "Play"))
                 }
                 .font(.headline).lineLimit(1).frame(maxWidth: .infinity)
@@ -5810,5 +5810,18 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// The spinner standing in for Play's icon while the episode's address loads. A spinner takes the button's tint, which
+/// on a prominent button is the accent its plate is filled with: it was invisible, an empty space that pushed
+/// "Continue" off centre (#3497). It takes the label's colour instead; Apple TV's glass buttons have no accent plate.
+private struct PlateSpinner: View {
+    var body: some View {
+        #if os(tvOS)
+        ProgressView().appControlSize(.small)
+        #else
+        ProgressView().appControlSize(.small).tint(Brand.onAccent)
+        #endif
     }
 }
