@@ -58,6 +58,38 @@ import Testing
         #expect(frame.pgsImageRect(in: video, visible: .zero, style: style) == .zero)
     }
 
+    @Test func pgsAspectCorrectionCanBeDisabledWithoutChangingASSPlacement() {
+        let source = CGSize(width: 1920, height: 1080)
+        let viewport = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let picture = CGRect(x: -100, y: 58, width: 1200, height: 400)
+        let area = picture.intersection(viewport)
+        let frame = StyledSubtitleFrame(image: nil, rect: CGRect(x: 600, y: 300, width: 480, height: 120),
+                                        size: source, fitsCanvas: true)
+        var style = SubtitleStyle()
+        let corrected = frame.pgsImageRect(in: picture, visible: viewport, style: style)
+        #expect(abs(corrected.width / corrected.height - 4) < 0.001)
+        style.correctsPGSAspectRatio = false
+        let stretched = frame.pgsImageRect(in: picture, visible: viewport, style: style)
+        #expect(area.contains(stretched))
+        #expect(abs(stretched.width - frame.rect.width * area.width / source.width) < 0.001)
+        #expect(abs(stretched.height - frame.rect.height * area.height / source.height) < 0.001)
+        #expect(abs(stretched.width / stretched.height - corrected.width / corrected.height) > 0.1)
+        #expect(abs(stretched.midX - (area.minX + frame.rect.midX * area.width / source.width)) < 0.001)
+        #expect(abs(stretched.midY - (area.minY + frame.rect.midY * area.height / source.height)) < 0.001)
+        style.size = 9; style.place(at: CGPoint(x: 0.85, y: 1))
+        let bounded = frame.pgsImageRect(in: picture, visible: viewport, style: style)
+        #expect(area.contains(bounded))
+        let ass = StyledSubtitleFrame(image: nil, rect: frame.rect, size: source)
+        let withoutCorrection = ass.pgsImageRect(in: picture, visible: viewport, style: style)
+        style.correctsPGSAspectRatio = true
+        #expect(ass.pgsImageRect(in: picture, visible: viewport, style: style) == withoutCorrection)
+        style = SubtitleStyle()
+        let square = CGRect(origin: .zero, size: source)
+        let normal = frame.pgsImageRect(in: square, visible: square, style: style)
+        style.correctsPGSAspectRatio = false
+        #expect(frame.pgsImageRect(in: square, visible: square, style: style) == normal)
+    }
+
     @Test func sharedStyleRestoresLegacyPositionsAndDistinguishesBottomFromAutomatic() throws {
         let name = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))

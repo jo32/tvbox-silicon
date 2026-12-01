@@ -10,7 +10,8 @@ import TVCore
     private(set) var lines: [String] = []
     /// The picture's size, to place the lines on the picture rather than on the whole view.
     private(set) var pictureSize: CGSize = .zero
-    private(set) var style = SubtitleStyle.load()
+    private(set) var style: SubtitleStyle
+    @ObservationIgnored let slot: SubtitleStyle.Slot
     /// How late the lines show (#599). 0 keeps AVPlayer's own timing.
     private(set) var delay = SubtitleDelay.load()
     /// What AVPlayer handed over, waiting for its turn while `delay` is on.
@@ -51,7 +52,9 @@ import TVCore
     @ObservationIgnored private weak var item: AVPlayerItem?
     @ObservationIgnored private var sizeObservation: NSKeyValueObservation?
 
-    override init() {
+    init(slot: SubtitleStyle.Slot = .primary) {
+        self.slot = slot
+        style = SubtitleStyle.load(for: slot)
         super.init()
         schedule.delay = delay
         NotificationCenter.default.addObserver(self, selector: #selector(styleChanged), name: SubtitleStyle.changed, object: nil)
@@ -298,7 +301,7 @@ import TVCore
 
     @objc private func styleChanged() {
         let previous = style
-        style = SubtitleStyle.load()
+        style = SubtitleStyle.load(for: slot)
         // A file's lines can be worked out again from where the player is, so a new script (#2725) applies to the line
         // on screen at once. AVPlayer's own lines are converted as they arrive and the schedule keeps them converted,
         // so those change with the next cue instead of being converted a second time.
@@ -344,9 +347,7 @@ struct SubtitleOverlay: View {
     var stretches = false
     /// Keep the two reading bands apart, including when the main subtitles are placed at the top.
     static func secondaryStyle(for primary: SubtitleStyle) -> SubtitleStyle {
-        var style = primary.clamped
-        style.place(at: CGPoint(x: style.x, y: style.y >= 0.5 ? 0.08 : SubtitleStyle.bottom))
-        return style
+        SubtitleStyle.defaultStyle(for: .secondary, primary: primary)
     }
 
     var body: some View {
@@ -358,19 +359,20 @@ struct SubtitleOverlay: View {
             }
             if !cues.native, !cues.lines.isEmpty {
                 let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
-                let style = cues.style.clamped
+                let style = cues.style.effectiveTextStyle
                 SubtitleLines(lines: cues.lines, style: style, letters: max(12, picture.height * style.size / 100))
                     .subtitlePlacement(style, in: picture)
             }
             if !cues.native, let secondary = cues.secondary {
                 let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
-                let style = Self.secondaryStyle(for: cues.style)
+                let style = secondary.style.clamped
                 if secondary.styled.isActive {
                     StyledSubtitleCanvas(styled: secondary.styled, picture: picture, visible: CGRect(origin: .zero, size: proxy.size),
                                          style: style, video: cues.pictureSize, anchorsToStyle: true)
                 }
                 if !secondary.lines.isEmpty {
-                    SubtitleLines(lines: secondary.lines, style: style, letters: max(12, picture.height * style.size / 100))
+                    let textStyle = style.effectiveTextStyle
+                    SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, picture.height * textStyle.size / 100))
                         .subtitlePlacement(style, in: picture)
                 }
             }
@@ -388,37 +390,56 @@ struct SubtitleLines: View {
     var oneLine = false
 
     var body: some View {
+        let style = style.effectiveTextStyle
+        let backdrop = style.backgroundRGBA
         VStack(spacing: letters * 0.15) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(font)
-                    .foregroundStyle(swatch)
-                    .subtitleEdge(style.edge, letters: letters)
-                    .padding(.horizontal, style.backdrop == .none ? 0 : letters * 0.3)
-                    .padding(.vertical, style.backdrop == .none ? 0 : letters * 0.06)
-                    .background(Color.black.opacity(style.backdrop.opacity), in: RoundedRectangle(cornerRadius: letters * 0.12, style: .continuous))
+                    .foregroundStyle(Color(subtitleRGBA: style.foregroundRGBA))
+                    .subtitleEdge(style, letters: letters)
+                    .padding(.horizontal, backdrop.alpha == 0 ? 0 : letters * 0.3)
+                    .padding(.vertical, backdrop.alpha == 0 ? 0 : letters * 0.06)
+                    .background(Color(subtitleRGBA: backdrop), in: RoundedRectangle(cornerRadius: letters * 0.12, style: .continuous))
             }
         }
         .multilineTextAlignment(.center)
         .lineLimit(oneLine ? 1 : nil)
         .minimumScaleFactor(oneLine ? 0.5 : 1)
         .fixedSize(horizontal: false, vertical: true)
+        .subtitleDynamicRange(style)
+        .opacity(style.opacity)
     }
 
     private var font: Font {
+        let style = style.effectiveTextStyle
         var font = style.font.map { Font.custom($0, fixedSize: letters) } ?? .system(size: letters)
         if style.bold { font = font.bold() }
         if style.italic { font = font.italic() }
         return font
     }
 
-    private var swatch: Color {
-        let (red, green, blue) = style.color.rgb
-        return Color(red: red, green: green, blue: blue)
+}
+
+private extension Color {
+    init(subtitleRGBA rgba: SubtitleStyle.RGBA) {
+        let rgba = rgba.clamped
+        self.init(.sRGB, red: rgba.red, green: rgba.green, blue: rgba.blue, opacity: rgba.alpha)
     }
 }
 
 extension View {
+    /// Multiplication happens inside an extended-linear floating-point drawing group, preserving RGB above 1.
+    /// The compositor maps those EDR values to the current display headroom; SDR displays remain SDR.
+    @ViewBuilder func subtitleDynamicRange(_ style: SubtitleStyle) -> some View {
+        if style.hdrEnabled {
+            let gain = style.clamped.hdrBrightness
+            colorMultiply(Color(.sRGBLinear, red: gain, green: gain, blue: gain))
+                .drawingGroup(opaque: false, colorMode: .extendedLinear)
+                .allowedDynamicRange(.high)
+        } else { self }
+    }
+
     /// Places a subtitle on `picture` (a rect in the parent's space) where `style` says: its lines in a box
     /// `style.width` of the picture wide centred on `x`, and the point `y` of the way through its height `y` of the
     /// way down the picture.
@@ -430,17 +451,32 @@ extension View {
     }
 
     /// The subtitle edge styles, near enough to how AVPlayer's renderer draws them.
-    @ViewBuilder func subtitleEdge(_ edge: SubtitleStyle.Edge, letters: CGFloat) -> some View {
+    @ViewBuilder func subtitleEdge(_ style: SubtitleStyle, letters: CGFloat) -> some View {
         let step = max(1, letters * 0.04)
-        switch edge {
+        let shadowColor = Color(subtitleRGBA: style.shadowColor).opacity(0.85)
+        let outlineColor = Color(subtitleRGBA: style.outlineColor)
+        switch style.edge {
         case .none: self
-        case .shadow: shadow(color: .black.opacity(0.85), radius: step, x: step * 0.6, y: step * 0.6)
-        case .outline:
-            shadow(color: .black, radius: 0, x: step, y: 0).shadow(color: .black, radius: 0, x: -step, y: 0)
-                .shadow(color: .black, radius: 0, x: 0, y: step).shadow(color: .black, radius: 0, x: 0, y: -step)
-        case .raised: shadow(color: .black.opacity(0.85), radius: 0, x: step, y: step)
-        case .depressed: shadow(color: .black.opacity(0.85), radius: 0, x: -step, y: -step)
+        case .shadow: subtitleDropShadow(color: shadowColor, radius: style.shadowRadius, step: step)
+        case .outline: subtitleOutline(color: outlineColor, width: step * style.outlineWidth)
+        case .outlineAndShadow:
+            subtitleOutline(color: outlineColor, width: step * style.outlineWidth)
+                .subtitleDropShadow(color: shadowColor, radius: style.shadowRadius, step: step)
+        case .raised: shadow(color: shadowColor, radius: 0, x: step, y: step)
+        case .depressed: shadow(color: shadowColor, radius: 0, x: -step, y: -step)
         }
+    }
+
+    @ViewBuilder private func subtitleOutline(color: Color, width: CGFloat) -> some View {
+        if width > 0 {
+            shadow(color: color, radius: 0, x: width, y: 0).shadow(color: color, radius: 0, x: -width, y: 0)
+                .shadow(color: color, radius: 0, x: 0, y: width).shadow(color: color, radius: 0, x: 0, y: -width)
+        } else { self }
+    }
+
+    @ViewBuilder private func subtitleDropShadow(color: Color, radius: Double, step: CGFloat) -> some View {
+        if radius > 0 { shadow(color: color, radius: step * radius, x: step * 0.6, y: step * 0.6) }
+        else { self }
     }
 }
 
