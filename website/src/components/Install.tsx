@@ -152,9 +152,14 @@ export function Install() {
           <div className="product-actions">
             {testflight ? (
               platform === "ios" ? (
-                <a className="btn-blue" href="#tf-claim" onClick={(event) => { event.preventDefault(); dispatchEvent(new Event(CLAIM_EVENT)); }}>
-                  {copy.tf.claim.get}
-                </a>
+                <>
+                  <a className="btn-blue" href="#tf-claim" onClick={(event) => { event.preventDefault(); dispatchEvent(new Event(CLAIM_EVENT)); }}>
+                    {copy.tf.claim.get}
+                  </a>
+                  <a className="link-blue pro-link" href="#pro">
+                    {copy.tf.pro.cta} <SFSymbol name="chevron.right" />
+                  </a>
+                </>
               ) : (
                 <a className="btn-blue" href={TESTFLIGHT[platform]} target="_blank" rel="noreferrer">
                   {copy.tf.join}
@@ -232,48 +237,40 @@ export function Install() {
           )}
         </div>
 
-        {testflight && (
-          <div className="keep">
-            <h3 className="how-title">{copy.tf.keep.t}</h3>
-            <div className="keep-stats">
-              <div className="stat">
-                <span className="stat-value">{copy.tf.keep.days}</span>
-                <span className="stat-label">{copy.tf.keep.daysLabel}</span>
-              </div>
-              <div className="stat">
-                <span className="stat-value">{copy.tf.keep.devices}</span>
-                <span className="stat-label">{copy.tf.keep.devicesLabel}</span>
-              </div>
-            </div>
-            <p className="keep-body">{copy.tf.keep.b}</p>
-          </div>
-        )}
         {testflight && platform === "ios" && (
-          <div className="keep pro" id="pro">
-            <p className="pro-tag">{copy.tf.pro.tag}</p>
-            <h3 className="how-title">{copy.tf.pro.t}</h3>
-            <div className="keep-stats">
-              <div className="stat">
-                <span className="stat-value">{copy.tf.pro.life}</span>
-                <span className="stat-label">{copy.tf.pro.lifeLabel}</span>
+          <div className="pro" id="pro">
+            <div className="pro-pitch">
+              <p className="pro-tag">{copy.tf.pro.tag}</p>
+              <h3 className="pro-t">{copy.tf.pro.t}</h3>
+              <ul className="pro-points">
+                <li><SFSymbol name="checkmark" /><b>{copy.tf.pro.life}</b> {copy.tf.pro.lifeLabel}</li>
+                <li><SFSymbol name="checkmark" /><b>{copy.tf.pro.wait}</b> {copy.tf.pro.waitLabel}</li>
+              </ul>
+              <p className="pro-b">{copy.tf.pro.b}</p>
+              <div className="pro-buy">
+                <span className="pro-ifdian">
+                  <a className="btn-blue" href={IFDIAN_PRO} target="_blank" rel="noreferrer">{copy.tf.pro.ifdian}</a>
+                  <span className="pro-pay">{copy.tf.pro.pay}</span>
+                </span>
+                <a className="link-blue" href={BOT} target="_blank" rel="noreferrer">
+                  {copy.tf.pro.stars} <SFSymbol name="chevron.right" />
+                </a>
               </div>
-              <div className="stat">
-                <span className="stat-value">{copy.tf.pro.wait}</span>
-                <span className="stat-label">{copy.tf.pro.waitLabel}</span>
-              </div>
-            </div>
-            <p className="keep-body">{copy.tf.pro.b}</p>
-            <div className="pro-buy">
-              <span className="pro-ifdian">
-                <a className="btn-blue" href={IFDIAN_PRO} target="_blank" rel="noreferrer">{copy.tf.pro.ifdian}</a>
-                <span className="pro-pay">{copy.tf.pro.pay}</span>
-              </span>
-              <a className="link-blue" href={BOT} target="_blank" rel="noreferrer">
-                {copy.tf.pro.stars} <SFSymbol name="chevron.right" />
-              </a>
             </div>
             <ProClaim copy={copy} />
             <p className="pro-after">{copy.tf.pro.after}</p>
+          </div>
+        )}
+        {testflight && (
+          <div className="tf-updates">
+            <div className="tf-updates-stats">
+              <span><b>{copy.tf.keep.days}</b>{copy.tf.keep.daysLabel}</span>
+              <span><b>{copy.tf.keep.devices}</b>{copy.tf.keep.devicesLabel}</span>
+            </div>
+            <div>
+              <h3 className="tf-updates-t">{copy.tf.keep.t}</h3>
+              <p className="tf-updates-b">{copy.tf.keep.b}</p>
+            </div>
           </div>
         )}
         {sideload && !testflight && (
@@ -549,7 +546,12 @@ function ClaimCard({ copy }: { copy: InstallCopy }) {
             {c.get}
           </button>
           {full && slots ? (
-            <p className="tf-claim-note">{c.opensIn.replace("{time}", wait(slots.opens - now, c.units))}</p>
+            <>
+              <p className="tf-claim-note">{c.opensIn.replace("{time}", wait(slots.opens - now, c.units))}</p>
+              <a className="link-blue pro-link tf-claim-pro" href="#pro">
+                {copy.tf.pro.cta} <SFSymbol name="chevron.right" />
+              </a>
+            </>
           ) : (
             claim.note && <p className="tf-claim-note">{claim.note}</p>
           )}
