@@ -1883,6 +1883,12 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
+        #if os(iOS)
+        // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
+        // back button use the system's light-mode ink, invisible against the dark scroll-edge background until
+        // a scroll gives the bar an opaque one; dark mode happened to work because its ink was already light.
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
         #endif
         .background { DiscoverCanvas(poster: items.first?.cover) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
