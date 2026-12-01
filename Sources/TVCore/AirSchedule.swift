@@ -91,12 +91,23 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         return parts.joined(separator: ", ")
     }
 
+    /// Formatters are expensive to create, and the air calendar calls these for every followed show's every episode
+    /// on every render, so one per time zone is built once and reused (#3504).
+    private static let formatters: NSCache<NSString, DateFormatter> = {
+        let cache = NSCache<NSString, DateFormatter>()
+        cache.countLimit = 8
+        return cache
+    }()
+
     private static func formatter(_ timeZone: TimeZone) -> DateFormatter {
+        let key = timeZone.identifier as NSString
+        if let cached = formatters.object(forKey: key) { return cached }
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd"
+        formatters.setObject(formatter, forKey: key)
         return formatter
     }
 
@@ -108,7 +119,9 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         formatter(timeZone).date(from: day).map { $0.addingTimeInterval(12 * 3600) }
     }
 
-    static func isDate(_ value: String) -> Bool { value.count == 10 && date(value, timeZone: TimeZone(identifier: "UTC")!) != nil }
+    private static let utc = TimeZone(identifier: "UTC")!
+
+    static func isDate(_ value: String) -> Bool { value.count == 10 && date(value, timeZone: utc) != nil }
 
     /// The season to follow: the highest numbered one (season 0 holds the specials).
     public static func latestSeason(_ seasons: [TMDBMatch.SeasonSummary]) -> Int? {
