@@ -240,7 +240,10 @@ struct MobilePlayerView: View {
             // again a few seconds after a tap. On a watch page, too small for both, the controls take its corner and
             // it comes back with the bare picture.
             if showsPlaybackInfo && session.error == nil && session.showsPicture && !pip.active && playingOn == nil
-                && (inline ? !chromeVisible : chromeVisible && !locked) {
+                // On the inline/small player the panel shows whenever the controls are hidden — including
+                // during a seek, when the swipe label (or the tap-skip overlay, or the scrubber) is already
+                // over the small picture (#3397). Hide it while any seek is in progress there.
+                && (inline ? !chromeVisible && swipeStart == nil && skipped == nil && !scrubbingBar : chromeVisible && !locked) {
                 PlaybackInfoPanel(session: session)
                     .padding(inline ? 8 : 16)
                     .padding(.top, inline ? 0 : topRowHeight + 12)
