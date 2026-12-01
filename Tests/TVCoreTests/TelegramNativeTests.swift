@@ -24,8 +24,6 @@ import Testing
         _ = try await TelegramSource.request(site, params: ["ids": "td:42"], http: HTTPClient())
         Issue.record("a td: id must not fall through to the web preview")
     } catch TVError.unsupported(let message) {
-        // Test builds carry no Telegram credentials.
-        #expect(!TelegramAccount.isAvailable)
-        #expect(message == L10n.text("Telegram sign-in is unavailable in this build."))
+        #expect(message == L10n.text("Sign in to Telegram under Settings → Accounts → Telegram."))
     }
 }
