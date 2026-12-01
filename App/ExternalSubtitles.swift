@@ -454,6 +454,9 @@ import UniformTypeIdentifiers
         return streamedSources.contains(source)
     }
 
+    /// The overlay that draws a slot's subtitles.
+    func renderer(in slot: Slot) -> SubtitleCues? { slot == .primary ? cues : secondaryCues }
+
     private func show(in slot: Slot) {
         let renderer = slot == .primary ? cues : secondaryCues
         renderer?.show(document(in: slot), timing: timing(in: slot), at: player?.currentTime().seconds)
@@ -541,6 +544,9 @@ struct ExternalSubtitleMenu: View {
                 }
             }
         }
+        if AssistantSubtitles.isAvailable, let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
+            AssistantSubtitleToggle(renderer: renderer)
+        }
         Section {
             Button(L10n.text("Search Online…"), action: searchOnline)
             Button(L10n.text("Add Subtitle File…"), action: addFile)
@@ -570,6 +576,21 @@ struct ExternalSubtitleMenu: View {
                     .pickerStyle(.inline)
                 }
                 ExternalSubtitleDelayMenu(subtitles: subtitles, slot: slot)
+            }
+        }
+    }
+}
+
+/// Translate with Assistant for the file or track a slot draws, with what the translation is doing under it.
+struct AssistantSubtitleToggle: View {
+    let renderer: SubtitleCues
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { renderer.translates }, set: { renderer.setTranslates($0) })) {
+                Label(L10n.text("Translate with Assistant"), systemImage: "sparkles")
+            }
+            if renderer.translates, let status = AssistantSubtitles.status(renderer.translationState) {
+                Text(status)
             }
         }
     }

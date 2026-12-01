@@ -25,6 +25,18 @@ import TVCore
     @ObservationIgnored var secondary: SubtitleCues?
     private(set) var secondaryTrackID: String?
     @ObservationIgnored private var secondaryText: ((Int64) -> [String])?
+    /// The repackaged track drawn here (`showSecondaryTrack`), for its cues ahead and its styled renderer.
+    @ObservationIgnored private var secondaryTrack: SecondaryTrack?
+    /// The assistant translating what this renderer draws (`AssistantSubtitles`): a file, or a repackaged text track.
+    @ObservationIgnored private var translator: LiveSubtitleTranslator?
+    /// Translate with Assistant is on for this slot; it applies to whatever file or track is drawn here.
+    private(set) var translates: Bool
+    /// What the translation is doing, for the menu.
+    private(set) var translationState: LiveSubtitleTranslator.State?
+    /// The video's name, which the model is told.
+    @ObservationIgnored var videoTitle: () -> String? = { nil }
+    /// Whether what is drawn here can be translated: a file, or a repackaged text track whose cues are at hand.
+    var canTranslate: Bool { document != nil || (secondaryTrackID != nil && secondaryTrack?.window != nil) }
     @ObservationIgnored var timing = SubtitleTiming() {
         didSet { if let lastAdvanced, document != nil || secondaryTrackID != nil { advance(to: lastAdvanced) } }
     }
@@ -55,6 +67,7 @@ import TVCore
     init(slot: SubtitleStyle.Slot = .primary) {
         self.slot = slot
         style = SubtitleStyle.load(for: slot)
+        translates = AssistantSubtitles.isOn(slot)
         super.init()
         schedule.delay = delay
         NotificationCenter.default.addObserver(self, selector: #selector(styleChanged), name: SubtitleStyle.changed, object: nil)
@@ -143,7 +156,7 @@ import TVCore
             if styled.isActive {
                 styled.render(at: sourceTime)
             } else {
-                let next = style.script.convert(SubtitleStyle.lines(secondaryText?(sourceTime) ?? []))
+                let next = style.script.convert(SubtitleStyle.lines(translated(secondaryText?(sourceTime) ?? [], at: sourceTime)))
                 if next != lines { lines = next }
             }
             return
@@ -154,7 +167,8 @@ import TVCore
                 styled.render(at: timing.source(at: time))
                 return
             }
-            let next = style.script.convert(SubtitleStyle.lines(document.texts(at: timing.source(at: time))))
+            let sourceTime = timing.source(at: time)
+            let next = style.script.convert(SubtitleStyle.lines(translated(document.texts(at: sourceTime), at: sourceTime)))
             if next != lines { lines = next }
             return
         }
@@ -177,14 +191,58 @@ import TVCore
         let hadTrack = secondaryTrackID != nil
         secondaryTrackID = nil
         secondaryText = nil
+        secondaryTrack = nil
         self.timing = timing
         guard document != self.document || hadTrack else { return }
         self.document = document
         schedule.reset()
         lines = []
+        updateTranslator()
         showStyled(document, at: time)
         clockChanged()
         if let time { advance(to: time) }
+    }
+
+    /// Turns Translate with Assistant on or off for this slot.
+    func setTranslates(_ on: Bool) {
+        guard on != translates else { return }
+        translates = on
+        AssistantSubtitles.set(on, for: slot)
+        updateTranslator()
+        // A styled file or track goes back to libass, or shows as plain lines while it is translated.
+        if let document {
+            showStyled(document, at: lastAdvanced)
+        } else if let secondaryTrack, secondaryTrackID != nil {
+            styled.show(translator == nil ? secondaryTrack.make?() : nil, track: secondaryTrack.name)
+        }
+        lines = []
+        clockChanged()
+        if let lastAdvanced { advance(to: lastAdvanced) }
+    }
+
+    /// A translator for what is drawn now, when Translate with Assistant is on and the assistant is set up.
+    private func updateTranslator() {
+        translator?.stop()
+        translator = nil
+        translationState = nil
+        guard translates, AssistantSubtitles.isAvailable else { return }
+        let cues: ((Int64, Int64) -> [SubtitleDocument.Cue])?
+        if let document { cues = { document.cues(from: $0, to: $1) } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
+        guard let cues else { return }
+        let translator = LiveSubtitleTranslator(target: AssistantSubtitles.target, title: videoTitle(), cues: cues,
+                                                connect: AssistantSubtitles.connect)
+        translator.stateChanged = { [weak self, weak translator] in self?.translationState = translator?.state }
+        // A line translated while the picture is paused shows at once.
+        translator.linesChanged = { [weak self] in if let self, let time = self.lastAdvanced { self.advance(to: time) } }
+        self.translator = translator
+        Diagnostics.shared.record(.info, "subtitles", "ai translate on slot=\(slot == .secondary ? "secondary" : "primary") target=\(translator.target)")
+    }
+
+    /// The lines through the assistant's translation when it is on, which also learns where playback is.
+    private func translated(_ lines: [String], at time: Int64) -> [String] {
+        guard let translator else { return lines }
+        translator.advance(to: time)
+        return translator.lines(lines)
     }
 
     /// A repackaged track the app can draw without changing AVPlayer's primary selection.
@@ -195,6 +253,8 @@ import TVCore
         var title: String
         fileprivate let make: (() -> (any StyledSubtitleSource)?)?
         fileprivate let texts: ((Int64) -> [String])?
+        /// The cues between two times, which the assistant translates ahead of the playhead.
+        fileprivate var window: ((Int64, Int64) -> [SubtitleDocument.Cue])?
     }
 
     static func secondaryTracks(_ url: URL) -> [SecondaryTrack] {
@@ -202,11 +262,13 @@ import TVCore
         let styled = styledTracks(url).map { track in
             let fallback = textTracks.first { $0.position == track.position }
             return SecondaryTrack(name: track.name, position: track.position, title: track.name, make: track.make,
-                                  texts: fallback.map { text in { text.texts(at: $0) } })
+                                  texts: fallback.map { text in { text.texts(at: $0) } },
+                                  window: fallback.map { text in { text.cues(from: $0, to: $1) } })
         }
         let positions = Set(styled.map(\.position))
         let text = textTracks.filter { !positions.contains($0.position) }.map { track in
-            SecondaryTrack(name: track.name, position: track.position, title: track.name, make: nil, texts: { track.texts(at: $0) })
+            SecondaryTrack(name: track.name, position: track.position, title: track.name, make: nil, texts: { track.texts(at: $0) },
+                           window: { track.cues(from: $0, to: $1) })
         }
         return (styled + text).sorted { $0.position < $1.position }
     }
@@ -215,10 +277,13 @@ import TVCore
         document = nil
         secondaryTrackID = track.id
         secondaryText = track.texts
+        secondaryTrack = track
         schedule.reset()
         lines = []
         self.timing = timing
-        styled.show(track.make?(), track: track.name)
+        updateTranslator()
+        // Translated, an ASS track shows as plain lines: libass would draw the words as they were.
+        styled.show(translator == nil ? track.make?() : nil, track: track.name)
         clockChanged()
         if let time { advance(to: time) }
     }
@@ -227,14 +292,14 @@ import TVCore
     /// The script is read off the main thread: a karaoke-heavy one runs to megabytes.
     private func showStyled(_ document: SubtitleDocument?, at time: Double?) {
         styled.show(nil)
-        guard let document, let script = document.styledScript, ASSRenderer.isAvailable else {
+        guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil else {
             // A file put away: the item's own ASS track, if one is on, is drawn again.
             if document == nil { lookForStyledTrack() }
             return
         }
         Task { [weak self] in
             let renderer = await Task.detached(priority: .userInitiated) { ASSRenderer(script: script) }.value
-            guard let self, self.document == document else { return }
+            guard let self, self.document == document, self.translator == nil else { return }
             guard let renderer else {
                 Diagnostics.shared.record(.warning, "subtitles", "libass refused file=\(document.format.rawValue)")
                 if let time = self.lastAdvanced ?? time { self.advance(to: time) }

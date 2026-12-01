@@ -173,6 +173,15 @@ public protocol AgentModelClient: Sendable {
     func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> AsyncThrowingStream<AgentEvent, Error>
     /// The models this account can use, best first (`GET {base}/models`), as (id, display name).
     func models() async throws -> [AgentModelInfo]
+    /// `stream` with a key the provider routes requests that share a long prefix by, so they hit its prompt cache
+    /// (`prompt_cache_key`). Clients whose server doesn't take one ignore it.
+    func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error>
+}
+
+extension AgentModelClient {
+    public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
+        stream(model: model, instructions: instructions, messages: messages, tools: tools)
+    }
 }
 
 public struct AgentModelInfo: Codable, Equatable, Sendable, Identifiable {
