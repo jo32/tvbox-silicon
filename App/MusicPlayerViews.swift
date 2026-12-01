@@ -67,6 +67,7 @@ enum MusicTime {
 struct MusicNowPlaying: View {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage(MusicLyricsStyle.fontSizeKey) private var lyricsFontSize = MusicLyricsStyle.standardScale
     @State private var showsChannels = false
     @State private var showsLyrics = false
     @State private var showsSkip = false
@@ -250,6 +251,12 @@ struct MusicNowPlaying: View {
     private func extras(_ music: MusicPlaybackSession) -> some View {
         Menu {
             Button { showsLyrics = true } label: { Label(L10n.text("Lyrics"), systemImage: "quote.bubble") }
+            // Lyrics text size (#2888): the same scale both lyrics renderers read.
+            Picker(L10n.text("Lyrics Text Size"), selection: $lyricsFontSize) {
+                ForEach(MusicLyricsStyle.scales, id: \.self) { scale in
+                    Text(MusicLyricsStyle.title(scale)).tag(scale)
+                }
+            }
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
             } else {
@@ -320,10 +327,13 @@ struct MusicNowPlaying: View {
 /// with its translation under it. Tapping a line plays from there.
 struct MusicLyricsView: View {
     @Environment(Store.self) private var store
+    @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
     #if os(tvOS)
-    private let size: CGFloat = 38, translationSize: CGFloat = 26
+    private var size: CGFloat { CGFloat(38 * fontScale) }
+    private var translationSize: CGFloat { CGFloat(26 * fontScale) }
     #else
-    private let size: CGFloat = 22, translationSize: CGFloat = 15
+    private var size: CGFloat { CGFloat(22 * fontScale) }
+    private var translationSize: CGFloat { CGFloat(15 * fontScale) }
     #endif
 
     var body: some View {
@@ -351,6 +361,15 @@ struct MusicLyricsView: View {
     private func lines(_ lyrics: MusicLyrics, current: Int?) -> some View {
         MusicLyricLines(lyrics: lyrics, current: current, size: size, translationSize: translationSize)
     }
+}
+
+/// Lyrics text size, as a scale of the standard sizes (#2888), following the danmaku font-size
+/// setting's pattern (DanmakuStyle.fontSizeKey). Whether jo32 wants another setting is his call.
+enum MusicLyricsStyle {
+    static let fontSizeKey = "lyricsFontSize"
+    static let standardScale = 1.0
+    static let scales = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]
+    static func title(_ scale: Double) -> String { "\(Int((scale * 100).rounded()))%" }
 }
 
 /// The lines themselves. The line being sung is kept in the middle through the scroll view's
