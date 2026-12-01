@@ -11,7 +11,11 @@ import AppKit
 /// it is moved with the remote over a full-screen picture. Every change is saved at once and the player picks it up
 /// (`SubtitleStyle.changed`).
 struct SubtitleStyleView: View {
-    @State private var style = SubtitleStyle.load()
+    @State private var primary = SubtitleStyle.load()
+    @State private var secondary = SubtitleStyle.load(for: .secondary)
+    @State private var slot = SubtitleStyle.Slot.primary
+
+    private var selectedStyle: Binding<SubtitleStyle> { slot == .primary ? $primary : $secondary }
     /// How late subtitles show (#599), saved as the slider moves.
     @State private var delay = SubtitleDelay.load()
     /// While a drag or a slider is moving, the style is saved once, when it stops.
@@ -19,20 +23,63 @@ struct SubtitleStyleView: View {
 
     var body: some View {
         page
-            .onChange(of: style) { _, new in if !adjusting { new.save() } }
-            .onChange(of: adjusting) { _, now in if !now { style.save() } }
+            .onChange(of: primary) { _, new in if !adjusting { new.save(for: .primary) } }
+            .onChange(of: secondary) { _, new in if !adjusting { new.save(for: .secondary) } }
+            .onChange(of: adjusting) { _, now in if !now { selectedStyle.wrappedValue.save(for: slot) } }
             .onChange(of: delay) { _, new in SubtitleDelay.save(new) }
+            .onChange(of: slot) { _, _ in
+                // An unsaved secondary style still inherits the primary appearance. Read it when selected.
+                if slot == .secondary { secondary = SubtitleStyle.load(for: .secondary) }
+            }
+            .onDisappear { if adjusting { selectedStyle.wrappedValue.save(for: slot) } }
             // The player's menu steps the delay too (the Mac shows Settings beside the player).
             .onReceive(NotificationCenter.default.publisher(for: SubtitleDelay.changed)) { _ in delay = SubtitleDelay.load() }
     }
 
     @ViewBuilder private var page: some View {
         #if os(tvOS)
-        TVSubtitleStylePage(style: $style, delay: $delay)
+        TVSubtitleStylePage(style: selectedStyle, slot: $slot, delay: $delay)
         #else
-        FormSubtitleStylePage(style: $style, adjusting: $adjusting, delay: $delay)
+        FormSubtitleStylePage(style: selectedStyle, slot: $slot, adjusting: $adjusting, delay: $delay)
         #endif
     }
+}
+
+/// The same editor is reachable without leaving the playing video.
+struct SubtitleSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            SubtitleStyleView()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                }
+        }
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 640, minHeight: 620, idealHeight: 760)
+        #endif
+    }
+}
+
+extension SubtitleStyle.Slot {
+    var title: String { self == .primary ? L10n.text("Primary Subtitles") : L10n.text("Secondary Subtitles") }
+    var standardStyle: SubtitleStyle { SubtitleStyle.defaultStyle(for: self) }
+}
+
+extension SubtitleStyle.RGBA {
+    var swiftUIColor: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
+    #if !os(tvOS)
+    init(_ color: Color) {
+        #if canImport(UIKit)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 1
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        self.init(red: Double(red), green: Double(green), blue: Double(blue), alpha: Double(alpha))
+        #else
+        let value = NSColor(color).usingColorSpace(.sRGB) ?? .white
+        self.init(red: Double(value.redComponent), green: Double(value.greenComponent), blue: Double(value.blueComponent), alpha: Double(value.alphaComponent))
+        #endif
+    }
+    #endif
 }
 
 /// The positions one choice puts a subtitle back to, centred across.
@@ -118,7 +165,7 @@ struct SubtitlePreview: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let shown = style.clamped
+            let shown = style.effectiveTextStyle
             let moving = guides || start != nil
             ZStack(alignment: .topLeading) {
                 SubtitleScene()
@@ -207,6 +254,7 @@ struct SubtitleScene: View {
 /// The preview pinned over a settings form: drag the subtitle on the picture, and pick the rest below it.
 private struct FormSubtitleStylePage: View {
     @Binding var style: SubtitleStyle
+    @Binding var slot: SubtitleStyle.Slot
     @Binding var adjusting: Bool
     @Binding var delay: Double
 
@@ -214,114 +262,34 @@ private struct FormSubtitleStylePage: View {
         Form {
             Group {
                 Section {
-                    Picker(L10n.text("Position"), selection: Binding(get: { SubtitleSpot.of(style) },
-                                                                  set: { if let spot = $0 { spot.apply(to: &style) } })) {
-                        ForEach(SubtitleSpot.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                    Picker(L10n.text("Subtitles"), selection: $slot) {
+                        ForEach(SubtitleStyle.Slot.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .labelsHidden()
-                } header: {
-                    Text(L10n.text("Position"))
+                    .disabled(adjusting)
+                    .accessibilityIdentifier("subtitles.style.slot")
+                }
+                playbackSection
+                hdrSection
+                textSection
+                effectsSection
+                if slot == .primary {
+                    Section {
+                        SubtitleAdjustmentRow(title: L10n.text("Primary Subtitle Delay"), value: $delay,
+                                              range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0,
+                                              identifier: "subtitles.style.delay", format: SubtitleDelay.title)
+                    } header: { Text(L10n.text("Timing")) } footer: {
+                        Text(L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu."))
+                    }
+                }
+                Section {
+                    SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) {
+                        style = slot.standardStyle
+                    }
+                    .disabled(style == slot.standardStyle)
+                    .accessibilityIdentifier("subtitles.style.reset")
                 } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.text("Drag the subtitle on the picture to put it anywhere. It snaps to the center line."))
-                        Text(L10n.text("PGS bitmap subtitles use this size and position."))
-                    }
-                }
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        LabeledContent {
-                            Text(style.sizeTitle).monospacedDigit().foregroundStyle(.secondary)
-                        } label: {
-                            FormLabel(symbol: "textformat.size", tint: .orange, title: L10n.text("Size"))
-                        }
-                        Slider(value: $style.size, in: SubtitleStyle.sizes) {
-                            Text(L10n.text("Size"))
-                        } minimumValueLabel: {
-                            Image(systemName: "textformat.size.smaller").accessibilityLabel(L10n.text("Smaller"))
-                        } maximumValueLabel: {
-                            Image(systemName: "textformat.size.larger").accessibilityLabel(L10n.text("Larger"))
-                        } onEditingChanged: { adjusting = $0 }
-                        .labelsHidden()
-                    }
-                    Picker(selection: $style.font) {
-                        ForEach(SubtitleFonts.choices, id: \.self) { family in
-                            Text(SubtitleFonts.title(family)).tag(family)
-                        }
-                    } label: {
-                        FormLabel(symbol: "textformat", tint: .indigo, title: L10n.text("Font"))
-                    }
-                    LabeledContent {
-                        HStack(spacing: 8) {
-                            StyleButton(symbol: "bold", title: L10n.text("Bold"), isOn: $style.bold)
-                            StyleButton(symbol: "italic", title: L10n.text("Italic"), isOn: $style.italic)
-                        }
-                    } label: {
-                        FormLabel(symbol: "bold.italic.underline", tint: .pink, title: L10n.text("Style"))
-                    }
-                    LabeledContent {
-                        HStack(spacing: 10) {
-                            ForEach(SubtitleStyle.TextColor.allCases, id: \.self) { color in
-                                ColorSwatch(color: color, selected: style.color == color) { style.color = color }
-                            }
-                        }
-                    } label: {
-                        FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Color"))
-                    }
-                    // #2725: a subtitle in Simplified characters read in Traditional, or the other way round.
-                    Picker(selection: $style.script) {
-                        Text(L10n.text("Original Text")).tag(NovelScript.original)
-                        Text(L10n.text("Traditional")).tag(NovelScript.traditional)
-                        Text(L10n.text("Simplified")).tag(NovelScript.simplified)
-                    } label: {
-                        FormLabel(symbol: "character.book.closed", tint: .brown, title: L10n.text("Chinese Script"))
-                    }
-                } header: {
-                    Text(L10n.text("Text"))
-                }
-                Section {
-                    Picker(selection: $style.edge) {
-                        ForEach(SubtitleStyle.Edge.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: {
-                        FormLabel(symbol: "shadow", tint: .gray, title: L10n.text("Shadow"))
-                    }
-                    Picker(selection: $style.backdrop) {
-                        ForEach(SubtitleStyle.Backdrop.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: {
-                        FormLabel(symbol: "rectangle.fill", tint: .gray, title: L10n.text("Background"))
-                    }
-                } header: {
-                    Text(L10n.text("Effects"))
-                }
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        LabeledContent {
-                            Text(SubtitleDelay.title(delay)).monospacedDigit().foregroundStyle(.secondary)
-                        } label: {
-                            FormLabel(symbol: "clock.arrow.circlepath", tint: .teal, title: L10n.text("Subtitle Delay"))
-                        }
-                        Slider(value: $delay, in: SubtitleDelay.range, step: SubtitleDelay.step) {
-                            Text(L10n.text("Subtitle Delay"))
-                        } minimumValueLabel: {
-                            Image(systemName: "minus").accessibilityLabel(L10n.text("Smaller"))
-                        } maximumValueLabel: {
-                            Image(systemName: "plus").accessibilityLabel(L10n.text("Larger"))
-                        }
-                        .labelsHidden()
-                    }
-                    if delay != 0 {
-                        SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Reset")) { delay = 0 }
-                    }
-                } header: {
-                    Text(L10n.text("Timing"))
-                } footer: {
-                    Text(L10n.text("Positive values show subtitles later. Applies to the video playing now."))
-                }
-                Section {
-                    SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { style = SubtitleStyle() }
-                        .disabled(style == SubtitleStyle())
-                } footer: {
-                    Text(L10n.text("Applies to subtitles in every video, including one that is playing."))
+                    Text(L10n.text("Saves a separate style for each subtitle track and applies it to videos already playing. ASS keeps its authored fonts and effects; PGS uses size, position and opacity."))
                 }
             }
             .settingsRows()
@@ -334,7 +302,143 @@ private struct FormSubtitleStylePage: View {
                 .frame(maxWidth: .infinity)
                 .background(.bar)
         }
-        .settingsForm(L10n.text("Subtitle Style"))
+        .settingsForm(L10n.text("Subtitle Settings"))
+    }
+
+    private var playbackSection: some View {
+        Section {
+            Picker(L10n.text("Position"), selection: Binding(get: { SubtitleSpot.of(style) },
+                                                          set: { if let spot = $0 { spot.apply(to: &style) } })) {
+                ForEach(SubtitleSpot.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }
+            .pickerStyle(.segmented)
+            SubtitleAdjustmentRow(title: L10n.text("Vertical Offset"), value: Binding(
+                get: { (style.y - slot.standardStyle.y) * 100 },
+                set: { style.place(at: CGPoint(x: style.x, y: slot.standardStyle.y + $0 / 100)) }),
+                range: (-slot.standardStyle.y * 100)...((1 - slot.standardStyle.y) * 100), step: 1, standard: 0,
+                identifier: "subtitles.style.position", adjusting: $adjusting,
+                format: { String(format: "%+.0f%%", $0) })
+            SubtitleAdjustmentRow(title: L10n.text("Size"), value: $style.size, range: SubtitleStyle.sizes, step: 0.25,
+                                  standard: 5, identifier: "subtitles.style.size", adjusting: $adjusting,
+                                  format: { ($0 / 5).formatted(.percent.precision(.fractionLength(0))) })
+            SubtitleAdjustmentRow(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1, step: 0.05,
+                                  standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
+                                  format: { $0.formatted(.percent.precision(.fractionLength(0))) })
+            Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
+                .accessibilityIdentifier("subtitles.style.pgsAspect")
+            if slot == .primary {
+                SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Use Source Position")) { style.place(at: nil) }
+                    .disabled(style.followsSourcePosition)
+            }
+        } header: { Text(L10n.text("Playback Adjustments")) } footer: {
+            Text(L10n.text("Drag the subtitle on the picture to put it anywhere. It snaps to the center line."))
+        }
+    }
+
+    private var hdrSection: some View {
+        Section {
+            Toggle(L10n.text("HDR Subtitles"), isOn: $style.hdrEnabled)
+                .accessibilityIdentifier("subtitles.style.hdr")
+            SubtitleAdjustmentRow(title: L10n.text("HDR Subtitle Brightness"), value: $style.hdrBrightness,
+                                  range: SubtitleStyle.hdrBrightnesses, step: 0.25, standard: 2,
+                                  identifier: "subtitles.style.hdrBrightness", adjusting: $adjusting,
+                                  format: { $0.formatted(.number.precision(.fractionLength(2))) + "×" })
+                .disabled(!style.hdrEnabled)
+        } footer: {
+            Text(L10n.text("Requires an HDR display. Brightness is a multiple of SDR white; SDR displays limit the result."))
+        }
+    }
+
+    private var textSection: some View {
+        Section {
+            Toggle(L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
+                .accessibilityIdentifier("subtitles.style.custom")
+            Group {
+                Picker(L10n.text("Font"), selection: $style.font) {
+                    ForEach(SubtitleFonts.choices, id: \.self) { family in Text(SubtitleFonts.title(family)).tag(family) }
+                }
+                HStack {
+                    Text(L10n.text("Style"))
+                    Spacer()
+                    StyleButton(symbol: "bold", title: L10n.text("Bold"), isOn: $style.bold)
+                    StyleButton(symbol: "italic", title: L10n.text("Italic"), isOn: $style.italic)
+                }
+                ColorPicker(L10n.text("Font Color"), selection: Binding(get: { style.foregroundRGBA.swiftUIColor },
+                                                                      set: { style.customColor = SubtitleStyle.RGBA($0) }), supportsOpacity: true)
+                    .accessibilityIdentifier("subtitles.style.color")
+                HStack(spacing: 10) {
+                    ForEach(SubtitleStyle.TextColor.allCases, id: \.self) { color in
+                        ColorSwatch(color: color, selected: style.customColor == nil && style.color == color) {
+                            style.color = color; style.customColor = nil
+                        }
+                    }
+                }
+            }
+            .disabled(!style.usesCustomStyle)
+            Picker(L10n.text("Chinese Script"), selection: $style.script) {
+                Text(L10n.text("Original Text")).tag(NovelScript.original)
+                Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+                Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+            }
+        } header: { Text(L10n.text("Custom Style")) }
+    }
+
+    private var effectsSection: some View {
+        Section {
+            Picker(L10n.text("Text Edge"), selection: $style.edge) {
+                ForEach(SubtitleStyle.Edge.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            ColorPicker(L10n.text("Outline Color"), selection: rgba(\.outlineColor), supportsOpacity: true)
+            SubtitleAdjustmentRow(title: L10n.text("Outline Size"), value: $style.outlineWidth, range: 0...5, step: 0.25,
+                                  standard: 1, identifier: "subtitles.style.outline", adjusting: $adjusting,
+                                  format: { String(format: "%.2g", $0) })
+            ColorPicker(L10n.text("Shadow Color"), selection: rgba(\.shadowColor), supportsOpacity: true)
+            SubtitleAdjustmentRow(title: L10n.text("Shadow Size"), value: $style.shadowRadius, range: 0...5, step: 0.25,
+                                  standard: 1, identifier: "subtitles.style.shadow", adjusting: $adjusting,
+                                  format: { String(format: "%.2g", $0) })
+            Picker(L10n.text("Background"), selection: Binding(get: { style.backdrop },
+                                                                 set: { style.backdrop = $0; style.backgroundColor = nil })) {
+                ForEach(SubtitleStyle.Backdrop.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            ColorPicker(L10n.text("Background Color"), selection: Binding(get: { style.backgroundRGBA.swiftUIColor },
+                                                                         set: { style.backgroundColor = SubtitleStyle.RGBA($0) }), supportsOpacity: true)
+        } header: { Text(L10n.text("Effects")) }
+        .disabled(!style.usesCustomStyle)
+    }
+
+    private func rgba(_ key: WritableKeyPath<SubtitleStyle, SubtitleStyle.RGBA>) -> Binding<Color> {
+        Binding(get: { style[keyPath: key].swiftUIColor }, set: { style[keyPath: key] = SubtitleStyle.RGBA($0) })
+    }
+}
+
+/// Precise steps, a slider and a reset, all operating on the same saved value.
+private struct SubtitleAdjustmentRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let standard: Double
+    let identifier: String
+    var adjusting: Binding<Bool> = .constant(false)
+    let format: (Double) -> String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(format(value)).monospacedDigit().foregroundStyle(.secondary)
+                Button { value = standard } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.borderless)
+                    .disabled(abs(value - standard) < 0.0001)
+                    .accessibilityLabel(L10n.text("Reset") + " · " + title)
+            }
+            HStack {
+                Slider(value: $value, in: range, step: step, onEditingChanged: { adjusting.wrappedValue = $0 })
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier(identifier)
+                Stepper(title, value: $value, in: range, step: step).labelsHidden().fixedSize()
+            }
+        }
     }
 }
 
@@ -387,9 +491,9 @@ private struct ColorSwatch: View {
 /// rows in the TV's own Settings do; Adjust Position moves the subtitle over a full-screen picture.
 private struct TVSubtitleStylePage: View {
     @Binding var style: SubtitleStyle
+    @Binding var slot: SubtitleStyle.Slot
     @Binding var delay: Double
     @State private var positioning = false
-    private static let sizes: [Double] = [3.5, 4.25, 5, 6, 7, 8.5]
 
     var body: some View {
         HStack(alignment: .center, spacing: 72) {
@@ -402,6 +506,12 @@ private struct TVSubtitleStylePage: View {
             .frame(maxHeight: .infinity)
             ScrollView {
                 VStack(alignment: .leading, spacing: 48) {
+                    TVSettingsSection {
+                        TVSettingsAction(title: L10n.text("Subtitles"), value: slot.title) {
+                            slot = slot == .primary ? .secondary : .primary
+                        }
+                        TVSettingsToggle(title: L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
+                    }
                     TVSettingsSection(title: L10n.text("Position"),
                                       footer: L10n.text("Adjust Position shows the subtitle over the whole screen. Move it with the remote, then press Select.")) {
                         TVSettingsAction(title: L10n.text("Position"), value: style.positionTitle) {
@@ -413,34 +523,84 @@ private struct TVSubtitleStylePage: View {
                             next.apply(to: &style)
                         }
                         TVSettingsAction(title: L10n.text("Adjust Position")) { positioning = true }
+                        TVSettingsLink(title: L10n.text("Vertical Offset"), value: String(format: "%+.0f%%", (style.y - slot.standardStyle.y) * 100)) {
+                            TVSubtitleValuePage(title: L10n.text("Vertical Offset"), value: Binding(
+                                get: { (style.y - slot.standardStyle.y) * 100 },
+                                set: { style.place(at: CGPoint(x: style.x, y: slot.standardStyle.y + $0 / 100)) }),
+                                range: (-slot.standardStyle.y * 100)...((1 - slot.standardStyle.y) * 100), step: 1, standard: 0,
+                                format: { String(format: "%+.0f%%", $0) })
+                        }
                     }
                     TVSettingsSection(title: L10n.text("Text"), footer: L10n.text("PGS bitmap subtitles use this size and position.")) {
-                        TVSettingsAction(title: L10n.text("Size"), value: style.sizeTitle) {
-                            style.size = Self.sizes.first { $0 > style.size + 0.01 } ?? Self.sizes[0]
+                        TVSettingsLink(title: L10n.text("Size"), value: style.sizeTitle) {
+                            TVSubtitleValuePage(title: L10n.text("Size"), value: $style.size, range: SubtitleStyle.sizes,
+                                                step: 0.25, standard: 5, format: { ($0 / 5).formatted(.percent.precision(.fractionLength(0))) })
                         }
+                        TVSettingsLink(title: L10n.text("Opacity"), value: style.opacity.formatted(.percent)) {
+                            TVSubtitleValuePage(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1,
+                                                step: 0.05, standard: 1, format: { $0.formatted(.percent.precision(.fractionLength(0))) })
+                        }
+                        TVSettingsToggle(title: L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                         TVSettingsLink(title: L10n.text("Font"), value: SubtitleFonts.title(style.font)) { TVSubtitleFontPage(style: $style) }
                         TVSettingsToggle(title: L10n.text("Bold"), isOn: $style.bold)
                         TVSettingsToggle(title: L10n.text("Italic"), isOn: $style.italic)
-                        TVSettingsAction(title: L10n.text("Color"), value: style.color.title) { style.color = Self.next(style.color) }
+                        TVSettingsAction(title: L10n.text("Color"), value: style.customColor == nil ? style.color.title : L10n.text("Custom")) {
+                            style.color = Self.next(style.color); style.customColor = nil
+                        }
+                        TVSettingsLink(title: L10n.text("Font Color")) {
+                            TVSubtitleColorPage(title: L10n.text("Font Color"), color: Binding(get: { style.foregroundRGBA }, set: { style.customColor = $0 }))
+                        }
                         // #2725: a subtitle in Simplified characters read in Traditional, or the other way round.
                         TVSettingsAction(title: L10n.text("Chinese Script"), value: Self.scriptTitle(style.script)) {
                             style.script = Self.next(style.script)
                         }
                     }
+                    TVSettingsSection(title: L10n.text("HDR Subtitles"),
+                                      footer: L10n.text("Requires an HDR display. Brightness is a multiple of SDR white; SDR displays limit the result.")) {
+                        TVSettingsToggle(title: L10n.text("HDR Subtitles"), isOn: $style.hdrEnabled)
+                        TVSettingsLink(title: L10n.text("HDR Subtitle Brightness"), value: style.hdrBrightness.formatted() + "×") {
+                            TVSubtitleValuePage(title: L10n.text("HDR Subtitle Brightness"), value: $style.hdrBrightness,
+                                                range: SubtitleStyle.hdrBrightnesses, step: 0.25, standard: 2,
+                                                format: { $0.formatted(.number.precision(.fractionLength(2))) + "×" })
+                        }
+                        .disabled(!style.hdrEnabled)
+                    }
                     TVSettingsSection(title: L10n.text("Effects"),
                                       footer: L10n.text("Applies to subtitles in every video, including one that is playing.")) {
                         TVSettingsAction(title: L10n.text("Shadow"), value: style.edge.title) { style.edge = Self.next(style.edge) }
-                        TVSettingsAction(title: L10n.text("Background"), value: style.backdrop.title) { style.backdrop = Self.next(style.backdrop) }
+                        TVSettingsAction(title: L10n.text("Background"), value: style.backgroundColor == nil ? style.backdrop.title : L10n.text("Custom")) {
+                            style.backdrop = Self.next(style.backdrop); style.backgroundColor = nil
+                        }
+                        TVSettingsLink(title: L10n.text("Background Color")) {
+                            TVSubtitleColorPage(title: L10n.text("Background Color"), color: Binding(get: { style.backgroundRGBA }, set: { style.backgroundColor = $0 }))
+                        }
+                        TVSettingsLink(title: L10n.text("Outline Color")) {
+                            TVSubtitleColorPage(title: L10n.text("Outline Color"), color: $style.outlineColor)
+                        }
+                        TVSettingsLink(title: L10n.text("Outline Size"), value: String(format: "%.2g", style.outlineWidth)) {
+                            TVSubtitleValuePage(title: L10n.text("Outline Size"), value: $style.outlineWidth,
+                                                range: 0...5, step: 0.25, standard: 1, format: { String(format: "%.2g", $0) })
+                        }
+                        TVSettingsLink(title: L10n.text("Shadow Color")) {
+                            TVSubtitleColorPage(title: L10n.text("Shadow Color"), color: $style.shadowColor)
+                        }
+                        TVSettingsLink(title: L10n.text("Shadow Size"), value: String(format: "%.2g", style.shadowRadius)) {
+                            TVSubtitleValuePage(title: L10n.text("Shadow Size"), value: $style.shadowRadius,
+                                                range: 0...5, step: 0.25, standard: 1, format: { String(format: "%.2g", $0) })
+                        }
                     }
-                    TVSettingsSection(title: L10n.text("Timing"),
-                                      footer: L10n.text("Positive values show subtitles later. Applies to the video playing now.")) {
-                        TVSettingsAction(title: L10n.text("Subtitle Delay"), value: SubtitleDelay.title(delay)) {
-                            delay = delay >= SubtitleDelay.range.upperBound ? 0 : min(delay + SubtitleDelay.step, SubtitleDelay.range.upperBound)
+                    if slot == .primary {
+                        TVSettingsSection(title: L10n.text("Timing"),
+                                          footer: L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu.")) {
+                            TVSettingsLink(title: L10n.text("Primary Subtitle Delay"), value: SubtitleDelay.title(delay)) {
+                                TVSubtitleValuePage(title: L10n.text("Primary Subtitle Delay"), value: $delay,
+                                                    range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0, format: SubtitleDelay.title)
+                            }
                         }
                     }
                     TVSettingsSection {
-                        TVSettingsAction(title: L10n.text("Reset to Standard")) { style = SubtitleStyle() }
-                            .disabled(style == SubtitleStyle())
+                        TVSettingsAction(title: L10n.text("Reset to Standard")) { style = slot.standardStyle }
+                            .disabled(style == slot.standardStyle)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -507,6 +667,53 @@ private struct TVSubtitlePositioner: View {
 
     private struct BareButtonStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View { configuration.label }
+    }
+}
+
+/// A TV remote can step in either direction without cycling past the minimum.
+private struct TVSubtitleValuePage: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let standard: Double
+    let format: (Double) -> String
+    var body: some View {
+        TVSettingsSubpage(symbol: "slider.horizontal.3", title: title) {
+            TVSettingsSection(title: format(value)) {
+                TVSettingsAction(title: L10n.text("Smaller")) { value = max(range.lowerBound, value - step) }
+                    .disabled(value <= range.lowerBound)
+                TVSettingsAction(title: L10n.text("Larger")) { value = min(range.upperBound, value + step) }
+                    .disabled(value >= range.upperBound)
+                TVSettingsAction(title: L10n.text("Reset")) { value = standard }
+                    .disabled(abs(value - standard) < 0.0001)
+            }
+        }
+    }
+}
+
+/// tvOS has no ColorPicker: edit the same RGBA components with focusable native rows.
+private struct TVSubtitleColorPage: View {
+    let title: String
+    @Binding var color: SubtitleStyle.RGBA
+    var body: some View {
+        TVSettingsSubpage(symbol: "paintpalette", title: title) {
+            TVSettingsSection {
+                RoundedRectangle(cornerRadius: 12).fill(color.swiftUIColor).frame(height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.4)))
+                channel("Red", \.red)
+                channel("Green", \.green)
+                channel("Blue", \.blue)
+                channel("Opacity", \.alpha)
+            }
+        }
+    }
+    private func channel(_ title: String, _ key: WritableKeyPath<SubtitleStyle.RGBA, Double>) -> some View {
+        TVSettingsLink(title: L10n.text(title), value: color[keyPath: key].formatted(.percent.precision(.fractionLength(0)))) {
+            TVSubtitleValuePage(title: L10n.text(title), value: Binding(get: { color[keyPath: key] }, set: { color[keyPath: key] = $0 }),
+                                range: 0...1, step: 0.05, standard: key == \.alpha ? 1 : 0,
+                                format: { $0.formatted(.percent.precision(.fractionLength(0))) })
+        }
     }
 }
 

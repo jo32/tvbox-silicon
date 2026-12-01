@@ -56,6 +56,7 @@ struct MobilePlayerView: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
+    @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
@@ -324,6 +325,7 @@ struct MobilePlayerView: View {
             CatalogDanmakuSettingsView(model: session.catalogDanmaku, channelName: channel.name).playerSheet().environment(store)
         }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).playerSheet().environment(store) }
+        .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
         .onChange(of: presentationOpen) { _, open in hold(open) }
     }
@@ -333,7 +335,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSkip
+            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).
@@ -341,7 +343,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSkip || showsEpisodes || showsChannels
+        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
     }
 
@@ -1025,6 +1027,9 @@ struct MobilePlayerView: View {
                                          addAddress: { subtitleSlot = .secondary; asksSubtitleAddress = true },
                                          searchOnline: { subtitleSlot = .secondary; searchesSubtitles = true })
                 }
+                Divider()
+                Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+                    .accessibilityIdentifier("player.subtitleSettings")
                 if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
             }
             if menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true)) {

@@ -1761,7 +1761,7 @@ import CoreAudio
     /// The subtitle lines the player's overlay draws (`SubtitleOverlay`).
     let subtitles = SubtitleCues()
     /// Shares the player's clock while keeping the second subtitle's source and timing independent.
-    let secondarySubtitles = SubtitleCues()
+    let secondarySubtitles = SubtitleCues(slot: .secondary)
     var secondarySubtitleTrack: String? { secondarySubtitles.secondaryTrackID }
 
     var secondarySubtitleTracks: [SubtitleCues.SecondaryTrack] {
