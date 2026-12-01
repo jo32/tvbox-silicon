@@ -265,6 +265,16 @@ struct DiscoverView: View {
         .onDisappear { onScreen = false }
         .task { await model.load() }
         .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
+        #if DEBUG
+        // `-qaPage douban-list:<movie_hot_gaia|tv_hot|show_hot>` opens that list's See All once it has loaded.
+        .task(id: model.douban.count) {
+            guard !QALaunch.openedDoubanList, let page = QALaunch.page, page.hasPrefix("douban-list:"),
+                  let feed = DoubanCatalog.Feed(rawValue: String(page.dropFirst(12))), let items = model.douban[feed], !items.isEmpty
+            else { return }
+            QALaunch.openedDoubanList = true
+            openRoute?(Route { AnyView(DoubanListView(feed: feed, initial: items)) })
+        }
+        #endif
         .task(id: store.followedShows.shows.map(\.id)) { if visible(.following) { await model.loadFollowing(store.followedShows.shows.map(\.id)) } }
         .modifier(DiscoverToastHost())
         #if DEBUG

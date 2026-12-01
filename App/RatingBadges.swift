@@ -102,8 +102,7 @@ struct RatingBadge: View {
     var body: some View {
         let shape = value.site.shape
         HStack(spacing: size * 0.26) {
-            Image(value.site.asset).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                .frame(width: size * shape.height * shape.aspect, height: size * shape.height)
+            logo.frame(width: size * shape.height * shape.aspect, height: size * shape.height)
                 .frame(height: size)
             Text(value.score)
                 .font(.system(size: size * 0.92, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -111,6 +110,20 @@ struct RatingBadge: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(value.label)
+    }
+
+    @ViewBuilder private var logo: some View {
+        #if os(tvOS)
+        // Drawn, not an Image: a card button's borderless style lifts every Image in its label with focus, and that lift
+        // reads the card's place in the grid. In a lazy grid still sizing its cards (Discover's See All pages) the
+        // badges' logos then made SwiftUI's graph cyclic, and the app aborted on opening the page.
+        Canvas { context, size in
+            context.draw(context.resolve(Image(value.site.asset).resizable().interpolation(.high)),
+                         in: CGRect(origin: .zero, size: size))
+        }
+        #else
+        Image(value.site.asset).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+        #endif
     }
 }
 
