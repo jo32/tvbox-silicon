@@ -3042,3 +3042,6 @@
 "Slow" = "느림";
 "Failing" = "실패";
 "Not Checked" = "확인 안 됨";
+"Translate with Assistant" = "어시스턴트로 번역";
+"Translating…" = "번역 중…";
+"These subtitles are already in %@." = "이 자막은 이미 %@입니다.";

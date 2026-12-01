@@ -389,6 +389,7 @@
 		ACA5E3296CAC1496D0C5606B /* PlayerEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */; };
 		ADC01607279358ADDDA89A78 /* LivePluginsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901EDEF85B9BA1B92932FEC1 /* LivePluginsView.swift */; };
 		AE450B354571A35DEECD3928 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */; };
+		AECD42F17C00E7471095F087 /* AssistantSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */; };
 		B016FE71931AD22C08C3CB2C /* StyledSubtitleOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C44303B4662294C11176AB /* StyledSubtitleOverlay.swift */; };
 		B02B784DE4DDF64B05C8FA0F /* MusicRemoteControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E59EDBC7BE62078557E781 /* MusicRemoteControl.swift */; };
 		B03711CE7478DB53B6591F83 /* DiscoverTrailer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74376E0596FEAF3CE3FBE7C8 /* DiscoverTrailer.swift */; };
@@ -406,6 +407,7 @@
 		B5FD9C25661DB2D0930B2A3B /* CloudPosterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F975966BD8829710491AF56 /* CloudPosterViews.swift */; };
 		B60CAF5EDCF535BBCFB484FF /* PlayerChannels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4764F84335D39C05AED00CE9 /* PlayerChannels.swift */; };
 		B6C486D931AC62E81A8D4E76 /* MangaQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0894F8B5758D4C02A76BCD8E /* MangaQA.swift */; };
+		B7C1C0293E7FBC17A6446A62 /* AssistantSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */; };
 		B7C3291A656E2548E80F1E4B /* ApplePython.c in Sources */ = {isa = PBXBuildFile; fileRef = E740CFD276F4B76892EB0AF1 /* ApplePython.c */; };
 		B85FBE9366F3D7487A517779 /* MusicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235375CC2420B76124FCEBC2 /* MusicView.swift */; };
 		BA2A29F18602E8BF1C65CCDB /* MangaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33761B860B18DD0F3CE7FAC /* MangaDetailView.swift */; };
@@ -557,6 +559,7 @@
 		FF2676E385636EBBCE5C2ED2 /* runtime-probe.jar in Resources */ = {isa = PBXBuildFile; fileRef = E19FE970E68D278C15E8DBF8 /* runtime-probe.jar */; };
 		FF51906A6F86833239C53A33 /* Capstone-LLVM.txt in Resources */ = {isa = PBXBuildFile; fileRef = 08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */; };
 		FF931676C5626AB647CDCF03 /* MangaSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */; };
+		FFB2B7382878D6672C5CF8DF /* AssistantSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */; };
 		FFE8085D174DC6F8A20E5CD6 /* CatalogDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C093554D3863FDB5D2E832B5 /* CatalogDanmakuView.swift */; };
 /* End PBXBuildFile section */
 
@@ -696,6 +699,7 @@
 		A9D3CE0B68B0F030C83B0A18 /* AppIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
 		AB076E674CF0D07EFFAE17DA /* WatchNowTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchNowTV.swift; sourceTree = "<group>"; };
 		AB7347843C885A97DFE397DD /* DouyinAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinAccountView.swift; sourceTree = "<group>"; };
+		AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantSubtitles.swift; sourceTree = "<group>"; };
 		ADB3063A14E368A71892DCEE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorThemes.swift; sourceTree = "<group>"; };
 		B02574C25DDAD2D2EDA76495 /* AgentToolsQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolsQA.swift; sourceTree = "<group>"; };
@@ -847,6 +851,7 @@
 				1819C3301453239179637903 /* AppLock.swift */,
 				CB0A36B1CE4A39AEDB3A3A80 /* AppLockViews.swift */,
 				A0E8559808CF7D11225EB30B /* Assets.xcassets */,
+				AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */,
 				5C06470B51742C438930127B /* BackupCenter.swift */,
 				FFD974470966508B92F762BF /* BackupViews.swift */,
 				B684AAD2C1CD8AC3699FB446 /* BilibiliAccountView.swift */,
@@ -1552,6 +1557,7 @@
 				02F1FEC42DBA59F7E2E9411E /* AssistantEntry.swift in Sources */,
 				3CF08A06BB60B52BADFFEFCF /* AssistantPanel.swift in Sources */,
 				8516FE4543C256E157A50CAB /* AssistantSettingsView.swift in Sources */,
+				AECD42F17C00E7471095F087 /* AssistantSubtitles.swift in Sources */,
 				7DA8E36072135F3C37BF3BAB /* BackupCenter.swift in Sources */,
 				B292B3FBC9F231F8A727ECAE /* BackupViews.swift in Sources */,
 				F2F68C26F3FB2279B102CF52 /* BilibiliAccountView.swift in Sources */,
@@ -1711,6 +1717,7 @@
 				79933C37871103D9EDD0916B /* AssistantEntry.swift in Sources */,
 				C90EAA5F54B74CA794D0B8D0 /* AssistantPanel.swift in Sources */,
 				BE97006FA161D1B63131A4F3 /* AssistantSettingsView.swift in Sources */,
+				B7C1C0293E7FBC17A6446A62 /* AssistantSubtitles.swift in Sources */,
 				4E2BA29457527E32FC2504FE /* BackupCenter.swift in Sources */,
 				F430224EA255961C74404410 /* BackupViews.swift in Sources */,
 				6A12E8A471B33DA5B0089D5A /* BilibiliAccountView.swift in Sources */,
@@ -1872,6 +1879,7 @@
 				916B6C32C50CF7DE80DC9211 /* AssistantEntry.swift in Sources */,
 				BDDC41CD2DBD67970902C1C1 /* AssistantPanel.swift in Sources */,
 				3695DD18401A9DE576C11067 /* AssistantSettingsView.swift in Sources */,
+				FFB2B7382878D6672C5CF8DF /* AssistantSubtitles.swift in Sources */,
 				5523525AD07A0D296228E18D /* BackupCenter.swift in Sources */,
 				E16AE2AE7B8D2FAE5C816462 /* BackupViews.swift in Sources */,
 				197B66B980AC69849F199D41 /* BilibiliAccountView.swift in Sources */,

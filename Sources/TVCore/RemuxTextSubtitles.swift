@@ -8,16 +8,23 @@ public struct RemuxTextSubtitleTrack: Sendable {
     /// Its position among all subtitle renditions, including styled and bitmap tracks.
     public let position: Int
     private let read: @Sendable (Int64) -> [String]
+    private let window: @Sendable (Int64, Int64) -> [SubtitleDocument.Cue]
 
-    init(name: String, position: Int, read: @escaping @Sendable (Int64) -> [String]) {
+    init(name: String, position: Int, read: @escaping @Sendable (Int64) -> [String],
+         window: @escaping @Sendable (Int64, Int64) -> [SubtitleDocument.Cue] = { _, _ in [] }) {
         self.name = name
         self.position = position
         self.read = read
+        self.window = window
     }
 
     /// Plain lines on screen at `time`, in microseconds on the player item's clock. Cues whose segments have not
     /// been read yet arrive as playback makes them. Negative times have no lines.
     public func texts(at time: Int64) -> [String] { time >= 0 ? read(time) : [] }
+
+    /// The cues read so far that show between `from` and `to` (the player item's clock, as `texts(at:)`), in start
+    /// order, their text plain as `texts(at:)` gives it. Cues past what the repackager has read come later.
+    public func cues(from: Int64, to: Int64) -> [SubtitleDocument.Cue] { to > max(from, 0) ? window(max(from, 0), to) : [] }
 }
 
 /// Prefix end times for the existing sorted cue cache. Rebuilt when that cache changes, so a playhead tick

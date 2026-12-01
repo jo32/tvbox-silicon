@@ -108,9 +108,11 @@ final class RemuxSession: @unchecked Sendable {
                 let stream = plan.tracks[track].stream
                 guard stream.isText, !RemuxPlan.bitmapCodecs.contains(stream.codec), translations[track] == nil,
                       let name = names[track] else { return nil }
-                return RemuxTextSubtitleTrack(name: name, position: position) { [weak self] time in
+                return RemuxTextSubtitleTrack(name: name, position: position, read: { [weak self] time in
                     self?.texts(track: track, at: time) ?? []
-                }
+                }, window: { [weak self] from, to in
+                    self?.cues(track: track, from: from, to: to) ?? []
+                })
             }
         }
     }
@@ -122,6 +124,18 @@ final class RemuxSession: @unchecked Sendable {
             subtitlesAsked = Date()
             guard let cues = external[track] ?? embedded[track], let index = textIndexes[track] else { return [] }
             return index.texts(at: sourceTime, in: cues)
+        }
+    }
+
+    private func cues(track: Int, from: Int64, to: Int64) -> [SubtitleDocument.Cue] {
+        condition.withLock {
+            guard !closed, let cues = external[track] ?? embedded[track] else { return [] }
+            let (start, end) = (from &+ startTime, to &+ startTime)
+            return cues.compactMap { cue in
+                guard cue.end > start, cue.start < end else { return nil }
+                let text = SubtitleDocument.plain(cue.text)
+                return text.isEmpty ? nil : SubtitleDocument.Cue(start: cue.start - startTime, end: cue.end - startTime, text: text)
+            }
         }
     }
 
