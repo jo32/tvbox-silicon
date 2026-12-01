@@ -17,6 +17,7 @@ test("TV discovery maps date, language, genres and network filters without silen
   assert.equal(requested!.searchParams.get("sort_by"), "first_air_date.desc");
   assert.equal(requested!.searchParams.get("with_networks"), "213");
   assert.equal(requested!.searchParams.get("with_keywords"), "12,13");
+  assert.equal(requested!.searchParams.get("with_genres"), "18|80");
   assert.equal(requested!.searchParams.get("include_adult"), "false");
   assert.equal(result.items[0].mediaType, "tv"); assert.equal(result.totalPages, 500);
 });
@@ -64,4 +65,21 @@ test("advanced title filters inspect details instead of silently dropping the pl
   const result = await catalogSearch(tmdb, read("mode=discover&kind=tv&q=Series&networks=213&region=US"), "en-US");
   assert.deepEqual(result.items.map(x => x.id), [7]);
   assert.equal(paths.length, 3);
+});
+test("several genre chips match any of them (#3442); the assistant can still ask for all", async () => {
+  let requested: URL | undefined;
+  const tmdb = new TMDB("test", async url => {
+    requested = new URL(url);
+    return Response.json({ results: [
+      {id: 1, name: "Talk", genre_ids: [10767]}, {id: 2, name: "Both", genre_ids: [10764, 99]}, {id: 3, name: "Drama", genre_ids: [18]},
+    ], total_pages: 1 });
+  }, null);
+  await catalogSearch(tmdb, read("mode=discover&kind=tv&region=HK&genres=99,10764,10767"), "zh-CN");
+  assert.equal(requested!.searchParams.get("with_genres"), "99|10764|10767");
+  await catalogSearch(tmdb, read("mode=discover&kind=tv&genres=99,10764&genreMatch=all"), "zh-CN");
+  assert.equal(requested!.searchParams.get("with_genres"), "99,10764");
+  const any = await catalogSearch(tmdb, read("mode=discover&kind=tv&q=Show&genres=99,10764,10767"), "zh-CN");
+  assert.deepEqual(any.items.map(x => x.id), [1, 2]);
+  const all = await catalogSearch(tmdb, read("mode=discover&kind=tv&q=Show&genres=99,10764&genreMatch=all"), "zh-CN");
+  assert.deepEqual(all.items.map(x => x.id), [2]);
 });

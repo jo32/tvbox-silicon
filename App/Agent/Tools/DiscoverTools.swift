@@ -63,6 +63,7 @@ import TVCore
             var filter = TMDBCatalog.Filter()
             filter.kind = kind
             filter.genres = Set(ids)
+            filter.matchAllGenres = true
             filter.originalLanguage = language ?? ""
             filter.from = from.map(String.init) ?? ""
             filter.to = to.map(String.init) ?? ""
