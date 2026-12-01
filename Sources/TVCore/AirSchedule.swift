@@ -30,6 +30,13 @@ public struct AirSchedule: Codable, Hashable, Sendable {
     public let fetched: Date
     /// TMDB's genres for the series ("剧情", "古装"), for the Following Calendar's cards; nil in schedules kept from before.
     public var genres: [String]?
+    /// The days with episodes, earliest first. Worked out once, not on each read: Discover's Following Calendar shelf
+    /// reads every followed show's days each time it is drawn, and a long series has hundreds of episodes (#3504).
+    public let days: [Day]
+
+    private enum CodingKeys: String, CodingKey {
+        case showID, season, seasonName, total, episodes, networks, status, fetched, genres
+    }
 
     /// The season as the app's language says it ("第 1 季"): TMDB's name only when it is a real title, since its generic
     /// "Season 1" comes in whatever language the schedule was fetched in.
@@ -44,6 +51,21 @@ public struct AirSchedule: Codable, Hashable, Sendable {
     public init(showID: Int, season: Int, seasonName: String, total: Int, episodes: [Episode], networks: [String], status: String?, fetched: Date) {
         self.showID = showID; self.season = season; self.seasonName = seasonName; self.total = max(total, episodes.count)
         self.episodes = episodes; self.networks = networks; self.status = status; self.fetched = fetched
+        days = Self.days(episodes)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        showID = try c.decode(Int.self, forKey: .showID)
+        season = try c.decode(Int.self, forKey: .season)
+        seasonName = try c.decode(String.self, forKey: .seasonName)
+        total = try c.decode(Int.self, forKey: .total)
+        episodes = try c.decode([Episode].self, forKey: .episodes)
+        networks = try c.decode([String].self, forKey: .networks)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        fetched = try c.decode(Date.self, forKey: .fetched)
+        genres = try c.decodeIfPresent([String].self, forKey: .genres)
+        days = Self.days(episodes)
     }
 
     /// The schedule in details fetched with their latest season; nil without one.
@@ -56,8 +78,7 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         genres = details.genres
     }
 
-    /// The days with episodes, earliest first.
-    public var days: [Day] {
+    private static func days(_ episodes: [Episode]) -> [Day] {
         var byDate: [String: [Int]] = [:]
         for episode in episodes { if let date = episode.airDate, Self.isDate(date) { byDate[date, default: []].append(episode.number) } }
         return byDate.keys.sorted().map { Day(date: $0, episodes: byDate[$0]!.sorted()) }
@@ -91,13 +112,23 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         return parts.joined(separator: ", ")
     }
 
+    private static let formatterLock = NSLock()
+    /// One formatter per time zone, made once: making a `DateFormatter` costs far more than using one (thread-safe),
+    /// and Discover works out today and the shelf's captions with them on every redraw (#3504). Only touched under
+    /// `formatterLock`.
+    nonisolated(unsafe) private static var formatters: [TimeZone: DateFormatter] = [:]
+
     private static func formatter(_ timeZone: TimeZone) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
+        formatterLock.withLock {
+            if let formatter = formatters[timeZone] { return formatter }
+            let formatter = DateFormatter()
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = timeZone
+            formatter.dateFormat = "yyyy-MM-dd"
+            formatters[timeZone] = formatter
+            return formatter
+        }
     }
 
     /// The viewer's calendar day, as TMDB writes air dates.
@@ -108,7 +139,26 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         formatter(timeZone).date(from: day).map { $0.addingTimeInterval(12 * 3600) }
     }
 
-    static func isDate(_ value: String) -> Bool { value.count == 10 && date(value, timeZone: TimeZone(identifier: "UTC")!) != nil }
+    /// A real "yyyy-MM-dd" day, read without a formatter. It made a new `DateFormatter` for each episode, and `days`
+    /// asked for every episode of every followed show each time Discover drew the Following Calendar shelf: with a few
+    /// long series followed that kept the main thread busy for seconds, so Discover stuttered and froze, more with each
+    /// show followed (#3504, #3511).
+    static func isDate(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else { return false }
+        func number(_ range: Range<Int>) -> Int? {
+            var value = 0
+            for byte in bytes[range] {
+                guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
+                value = value * 10 + Int(byte - UInt8(ascii: "0"))
+            }
+            return value
+        }
+        guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10), year > 0, (1...12).contains(month) else { return false }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        return (1...length).contains(day)
+    }
 
     /// The season to follow: the highest numbered one (season 0 holds the specials).
     public static func latestSeason(_ seasons: [TMDBMatch.SeasonSummary]) -> Int? {
