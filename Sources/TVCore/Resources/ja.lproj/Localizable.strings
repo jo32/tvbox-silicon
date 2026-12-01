@@ -2913,7 +2913,45 @@
 "Show Promo Posts" = "宣伝投稿を表示";
 
 // Native Telegram account and playback.
+"Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in." = "Telegram のログイン情報はこの端末に保存されます。ログイン後、購読に公開チャンネルのアドレスを追加してください。";
+"Phone number with country code" = "国番号を含む電話番号";
+"Sign in with QR code" = "QR コードでログイン";
+"Telegram login code" = "Telegram ログインコード";
+"Two-step verification password" = "2 段階認証パスワード";
+"In Telegram, open Settings → Devices → Link Desktop Device and scan this code." = "Telegram の設定 → デバイス → デスクトップ端末をリンクから、このコードをスキャンしてください。";
+"Use phone number" = "電話番号を使用";
+"Telegram sign-in is unavailable in this build." = "このビルドでは Telegram にログインできません。";
+"Opening the Telegram video" = "Telegram の動画を開いています";
+"This Telegram video could not be opened." = "この Telegram 動画を開けませんでした。";
+"Sign in to Telegram under Settings → Accounts → Telegram." = "設定 → アカウント → Telegram でログインしてください。";
+"This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "この Telegram チャンネルにはウェブプレビューがありません。設定 → アカウント → Telegram でログインして動画を読み込んでください。";
 
 "No more videos" = "これ以上動画はありません";
 "Search the chosen source only" = "選択したソースのみを検索";
 "Search every source" = "すべてのソースを検索";
+"This account requires email verification. Email sign-in is not supported yet." = "このアカウントはメール認証が必要です。メールでのサインインにはまだ対応していません。";
+"Use an existing Telegram account." = "既存の Telegram アカウントを使ってください。";
+"Telegram requires a Premium login purchase for this account." = "このアカウントでログインするには Telegram Premium の購入が必要です。";
+"Enter the address of a public Telegram channel or supergroup." = "公開されている Telegram チャンネルまたはスーパーグループのアドレスを入力してください。";
+"This Telegram message has no available video." = "この Telegram メッセージには再生できる動画がありません。";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram が必要な部分をまだダウンロードしていません。もう一度再生してください。";
+"The Telegram video has been closed." = "この Telegram 動画は閉じられました。";
+"Telegram did not report the size of this video." = "Telegram からこの動画のサイズが届きませんでした。";
+"Telegram took too long to send part of this video." = "Telegram からこの動画の一部が届くまでに時間がかかりすぎました。";
+"Telegram Video" = "Telegram の動画";
+"Telegram did not answer. Check your connection and try again." = "Telegram から応答がありません。接続を確認してもう一度お試しください。";
+"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram へのサインイン試行が多すぎます。しばらく待ってからもう一度お試しください。";
+"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram によると、この電話番号は無効です。+ から始まる国番号付きで入力してください。";
+"Telegram has banned this phone number." = "この電話番号は Telegram で利用停止になっています。";
+"That login code is wrong. Check the code Telegram sent and try again." = "ログインコードが正しくありません。Telegram から届いたコードを確認してもう一度お試しください。";
+"That login code has expired. Enter your phone number again to get a new one." = "ログインコードの有効期限が切れました。電話番号をもう一度入力して新しいコードを受け取ってください。";
+"That two-step verification password is wrong." = "2段階認証のパスワードが正しくありません。";
+"Telegram rejected this build's app credentials." = "Telegram がこのビルドのアプリ認証情報を拒否しました。";
+"Telegram API ID" = "Telegram API ID";
+"Telegram API hash" = "Telegram API ハッシュ";
+"Save API Credentials" = "API 認証情報を保存";
+"Remove API Credentials" = "API 認証情報を削除";
+"Enter a valid Telegram API ID and API hash." = "有効な Telegram API ID と API ハッシュを入力してください。";
+"Get your own API ID and API hash at my.telegram.org. Signing in with a third-party client may trigger Telegram account restrictions. Your API credentials are stored in the Keychain on this device." = "my.telegram.org で自分の API ID と API ハッシュを取得してください。サードパーティクライアントでのログインは Telegram のアカウント制限の対象になる場合があります。API 認証情報はこのデバイスのキーチェーンに保存されます。";
+"API Credentials Saved" = "API 認証情報を保存済み";
+"Edit API Credentials" = "API 認証情報を編集";

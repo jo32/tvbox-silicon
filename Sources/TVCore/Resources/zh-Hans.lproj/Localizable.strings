@@ -2913,7 +2913,45 @@
 "Show Promo Posts" = "显示推广帖";
 
 // Native Telegram account and playback.
+"Your Telegram session stays on this device. Add a public channel address under Subscriptions after signing in." = "Telegram 登录会话保存在本机。登录后，在订阅中添加公开频道地址。";
+"Phone number with country code" = "手机号（含国家区号）";
+"Sign in with QR code" = "扫码登录";
+"Telegram login code" = "Telegram 登录验证码";
+"Two-step verification password" = "两步验证密码";
+"In Telegram, open Settings → Devices → Link Desktop Device and scan this code." = "在 Telegram 中打开设置 → 设备 → 连接桌面设备，然后扫描此二维码。";
+"Use phone number" = "使用手机号";
+"Telegram sign-in is unavailable in this build." = "此版本暂不提供 Telegram 登录。";
+"Opening the Telegram video" = "正在打开 Telegram 视频";
+"This Telegram video could not be opened." = "无法打开此 Telegram 视频。";
+"Sign in to Telegram under Settings → Accounts → Telegram." = "请在设置 → 账号 → Telegram 中登录。";
+"This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos." = "此 Telegram 频道没有网页预览。请在设置 → 账号 → Telegram 中登录，以读取视频。";
 
 "No more videos" = "没有更多视频了";
 "Search the chosen source only" = "只搜索选中的源";
 "Search every source" = "搜索全部源";
+"This account requires email verification. Email sign-in is not supported yet." = "此账户需要邮箱验证，暂不支持邮箱登录。";
+"Use an existing Telegram account." = "请使用已有的 Telegram 账户。";
+"Telegram requires a Premium login purchase for this account." = "Telegram 要求此账户购买 Premium 才能登录。";
+"Enter the address of a public Telegram channel or supergroup." = "请输入公开 Telegram 频道或超级群组的地址。";
+"This Telegram message has no available video." = "这条 Telegram 消息没有可用的视频。";
+"Telegram has not finished downloading the requested part. Retry playback." = "Telegram 尚未下载完所需的部分，请重试播放。";
+"The Telegram video has been closed." = "该 Telegram 视频已关闭。";
+"Telegram did not report the size of this video." = "Telegram 未提供此视频的大小。";
+"Telegram took too long to send part of this video." = "Telegram 发送此视频的部分内容超时。";
+"Telegram Video" = "Telegram 视频";
+"Telegram did not answer. Check your connection and try again." = "Telegram 没有响应。请检查网络后重试。";
+"Telegram has had too many sign-in attempts. Wait a while, then try again." = "Telegram 登录尝试次数过多。请稍等一会儿再试。";
+"Telegram says this phone number is invalid. Enter it with the country code, starting with +." = "Telegram 提示此手机号无效。请输入带国家区号的号码，以 + 开头。";
+"Telegram has banned this phone number." = "Telegram 已封禁此手机号。";
+"That login code is wrong. Check the code Telegram sent and try again." = "登录码不正确。请核对 Telegram 发来的验证码后重试。";
+"That login code has expired. Enter your phone number again to get a new one." = "登录码已过期。请重新输入手机号以获取新的登录码。";
+"That two-step verification password is wrong." = "两步验证密码不正确。";
+"Telegram rejected this build's app credentials." = "Telegram 拒绝了此版本的应用凭据。";
+"Telegram API ID" = "Telegram API ID";
+"Telegram API hash" = "Telegram API Hash";
+"Save API Credentials" = "保存 API 凭据";
+"Remove API Credentials" = "移除 API 凭据";
+"Enter a valid Telegram API ID and API hash." = "请输入有效的 Telegram API ID 和 API Hash。";
+"Get your own API ID and API hash at my.telegram.org. Signing in with a third-party client may trigger Telegram account restrictions. Your API credentials are stored in the Keychain on this device." = "请在 my.telegram.org 申请自己的 API ID 和 API Hash。使用第三方客户端登录可能触发 Telegram 账号限制。API 凭据保存在本机钥匙串中。";
+"API Credentials Saved" = "API 凭据已保存";
+"Edit API Credentials" = "修改 API 凭据";

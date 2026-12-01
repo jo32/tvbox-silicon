@@ -66,6 +66,33 @@ public enum TelegramSource {
     /// Answers a spider request (`play`, `ids`, `wd`, or the home page) in TVBox's JSON.
     static func request(_ site: Site, params: [String: String], http: HTTPClient) async throws -> [String: JSONValue] {
         guard let channel = channel(of: site) else { throw TVError.invalidURL }
+        let nativePlay = params["play"].flatMap(URL.init(string:)).map(TelegramMedia.isFile) ?? false
+        // Entries saved from a signed-in session: they have no web-preview copy to fall back to.
+        let nativeEntry = nativePlay || params["ids"]?.hasPrefix("td:") == true
+        let listing = params["play"] == nil && params["ids"] == nil
+        let listPage = max(1, Int(params["pg"] ?? "") ?? 1)
+        let listKey = channel.lowercased() + "\n" + (params["wd"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let webListing = listing && listPage > 1 ? await TelegramNativeCatalog.browsesWeb(listKey) : false
+        if params["play"] == nil || nativePlay, !webListing, try await TelegramAccount.shared.availableForSource() {
+            do {
+                let answer = try await TelegramNativeCatalog.answer(channel: channel, params: params)
+                // TDLib lists only posts with a video in them. A channel that posts cloud-drive links lists
+                // nothing natively, while its web preview shows those posts as lines: read that instead.
+                if !listing || listPage > 1 || answer["list"]?.array?.isEmpty == false {
+                    if listing, listPage == 1 { await TelegramNativeCatalog.setBrowsesWeb(listKey, false) }
+                    return answer
+                }
+            } catch {
+                // Later pages of a native listing, and native entries, have no web page to continue with.
+                // Old web-preview favorites (numeric ids) and first pages fall back to the preview.
+                if nativeEntry || (listing && listPage > 1) { throw TelegramNativeCatalog.localized(error) }
+                Diagnostics.shared.failure("telegram", "native catalog; reading the web preview", error)
+            }
+            if listing, listPage == 1 { await TelegramNativeCatalog.setBrowsesWeb(listKey, true) }
+        }
+        if nativeEntry {
+            throw TVError.unsupported(L10n.text("Sign in to Telegram under Settings → Accounts → Telegram."))
+        }
         let endpoint = TelegramEndpoint.endpoint(of: site)
         if let address = params["play"] { return try await play(address, endpoint: endpoint, http: http) }
         if let ids = params["ids"], let id = Int(ids) {
@@ -77,6 +104,9 @@ public enum TelegramSource {
         // The empty check stays on the unfiltered page: a source that folds every promo post must not
         // read as a channel whose preview exposes nothing. Off unless asked for, per source (#3308).
         let shown = posts.isEmpty ? posts : TelegramPromoFilter.filtered(posts, channel: channel, site: site)
+        if page == 1, posts.isEmpty, await !MainActor.run(body: { TelegramAccount.shared.signedIn }) {
+            throw TVError.unsupported(L10n.text("This Telegram channel has no web preview. Sign in under Settings → Accounts → Telegram to read its videos."))
+        }
         if let query = params["wd"]?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
             let found = shown.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.text.localizedCaseInsensitiveContains(query) }
             return ["list": .array(found.map { .object(videoFields($0)) }), "pagecount": .number(1)]
