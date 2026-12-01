@@ -4273,7 +4273,12 @@ extension VideoDetailView {
         // Its buttons are Liquid Glass, as on the watch page.
         .environment(\.glassControls, true)
         .task { if detail == nil { await loadDetail() } }
-        .task(id: detail?.id) { await embeddedTMDB(embed) }
+        // The season is part of the id (#3312): sources list a show's seasons under the same video id, so
+        // switching seasons changes embed.season but not detail?.id — without it the stills task never re-ran
+        // and kept the previous season's stills while the episode names (from the reloaded source detail)
+        // updated. `known` already keys by season and its tag guard makes redundant calls cheap, so this is
+        // safe even when a source gives each season its own video id.
+        .task(id: "\(detail?.id ?? "")-\(embed.season)") { await embeddedTMDB(embed) }
         .onDisappear { requestTask?.cancel() }
         #if os(tvOS)
         .fullScreenCover(item: $bundleSignIn) { pending in
