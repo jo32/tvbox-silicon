@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Music: search songs, albums or playlists by name (and artist), and play from the best channel
 /// found. With no search, the page offers to continue where listening stopped, then shelves of
@@ -266,6 +269,12 @@ struct MusicView: View {
 
     /// A song from the results plays with the results after it queued, so the next one follows.
     private func playResults(from track: MusicTrack) {
+        #if os(iOS)
+        // Starting a song from the search results left the software keyboard over the list (#3411).
+        // Resigning the first responder drops just the keyboard: the search field keeps its query
+        // and the results stay, so the next song is still one tap away.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
         let results = store.musicSearch.results
         guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
         store.music.play(MusicQueue(tracks: results, start: index))

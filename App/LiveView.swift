@@ -259,6 +259,12 @@ struct ChannelListView: View {
                         message: shown.message,
                         details: shown.details,
                         retry: { Task { await load() } },
+                        // A dead playlist can be removed right here (#3120), but only when it was added as its
+                        // own subscription: built-in platforms and subscription-member playlists can only be
+                        // hidden, not deleted, so the button is hidden (not a Hide action) otherwise.
+                        alternate: store.playlistSubscription(source).map { entry in
+                            (L10n.text("Remove Playlist"), "trash", { store.removeSubscription(entry); dismiss() })
+                        },
                         goBack: { dismiss() },
                         busy: loading
                     ).padding(.vertical, 24).tvFocusSection()
@@ -421,8 +427,15 @@ private struct TVChannelGuide: View {
             } else if let error {
                 let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
                 ErrorState(title: L10n.text("Unable to Load Channels"),
-                               message: shown.message,
-                               details: shown.details, retry: reload, goBack: { dismiss() }, busy: refreshing)
+                           message: shown.message,
+                           details: shown.details, retry: reload,
+                           // A dead playlist can be removed right here (#3120), but only when it was added as its
+                           // own subscription; built-in platforms and subscription-member playlists can only be
+                           // hidden, so the button is hidden otherwise.
+                           alternate: store.playlistSubscription(source).map { entry in
+                               (L10n.text("Remove Playlist"), "trash", { store.removeSubscription(entry); dismiss() })
+                           },
+                           goBack: { dismiss() }, busy: refreshing)
                 Spacer()
             } else if filtered.isEmpty {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Matching Channels"), fills: true)
