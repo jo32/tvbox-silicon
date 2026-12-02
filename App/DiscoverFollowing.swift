@@ -124,6 +124,8 @@ extension DiscoverFollowing {
     @MainActor static func toggle(_ item: TMDBCatalog.Item, in store: Store) {
         let following = !store.followedShows.contains(item.id)
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
+        // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
+        if following { FollowNotifications.requestAuthorizationIfNeeded() }
         DiscoverToast.shared.show(following: following)
     }
 
@@ -925,6 +927,8 @@ struct DiscoverFollowingView: View {
     @State private var loading = false
     /// Opened at this week, last week's episodes just above it.
     @State private var placed = false
+    /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
+    @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
 
     init(initial: [Int: AirSchedule] = [:]) { _schedules = State(initialValue: initial) }
 
@@ -991,6 +995,20 @@ struct DiscoverFollowingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Menu {
+                    Toggle(isOn: $followAlerts) {
+                        Label(L10n.text("New Episode Alerts"), systemImage: "bell")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel(L10n.text("New Episode Alerts"))
+            }
+        }
         #endif
         .background { DiscoverCanvas(poster: shows.first?.poster) }
         .foregroundStyle(.white).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
