@@ -1021,7 +1021,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "このアドレスは現在 AList サーバです。追加し直すとクラウドファイルで閲覧できます。";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "クラウドドライブのアカウントで Quark、UC、115 または Baidu Netdisk にサインインすると、ここでファイルを閲覧できます。";
 "This file no longer exists." = "このファイルはもう存在しません。";
-"Add an AList or OpenList server, a NAS's WebDAV share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList・OpenList サーバ、NAS の WebDAV 共有、Emby・Jellyfin サーバ、飛牛 fnOS の飛牛影視は、開くときのアドレスで追加します。AList のアドレスや TVBox の AList 設定を「配信設定を追加」に貼り付けても追加できます。";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList・OpenList サーバ、NAS の WebDAV・SMB 共有、Emby・Jellyfin サーバ、飛牛 fnOS の飛牛影視は、開くときのアドレスで追加します。AList のアドレスや TVBox の AList 設定を「配信設定を追加」に貼り付けても追加できます。";
 "Edit Server" = "サーバを編集";
 "Remove Server" = "サーバを削除";
 "Add Server" = "サーバを追加";
@@ -1032,7 +1032,7 @@
 "Password" = "パスワード";
 "Open" = "開く";
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、NAS なら表示される WebDAV のアドレス）。AList や WebDAV のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
@@ -3053,3 +3053,6 @@
 "Translate with Assistant" = "アシスタントで翻訳";
 "Translating…" = "翻訳中…";
 "These subtitles are already in %@." = "この字幕はすでに%@です。";
+"No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ で SMB サーバが応答しませんでした。アドレスと、サーバで SMB ファイル共有がオンになっているかを確認してください。";
+"This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
+"%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";

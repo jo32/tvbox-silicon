@@ -1021,7 +1021,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "此地址现在是 AList 服务器。重新添加即可在“网盘文件”中浏览。";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "在“网盘账号”中登录夸克、UC、115 或百度网盘后，即可在此浏览其中的文件。";
 "This file no longer exists." = "此文件已不存在。";
-"Add an AList or OpenList server, a NAS's WebDAV share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用打开 AList、OpenList 服务器、NAS 的 WebDAV 共享、Emby、Jellyfin 服务器或飞牛 fnOS 飞牛影视的地址来添加它。在“添加订阅”中粘贴 AList 地址或 TVBox AList 配置，也能添加服务器。";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用打开 AList、OpenList 服务器、NAS 的 WebDAV 或 SMB 共享、Emby、Jellyfin 服务器或飞牛 fnOS 飞牛影视的地址来添加它。在“添加订阅”中粘贴 AList 地址或 TVBox AList 配置，也能添加服务器。";
 "Edit Server" = "编辑服务器";
 "Remove Server" = "移除服务器";
 "Add Server" = "添加服务器";
@@ -1032,7 +1032,7 @@
 "Password" = "密码";
 "Open" = "打开";
 "Enter the password for %@." = "输入“%@”的密码。";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "服务器的地址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飞牛 fnOS 的 http://192.168.1.10:5666，或 NAS 显示的 WebDAV 地址。在 AList 或 WebDAV 地址后面加上文件夹即可从那里开始浏览。Emby、Jellyfin 和飞牛 fnOS 总是需要用户名；其他服务器仅在不允许游客浏览时需要。";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "服务器的地址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飞牛 fnOS 的 http://192.168.1.10:5666、NAS 显示的 WebDAV 地址，或 SMB 共享的 smb://192.168.1.10。在 AList、WebDAV 或 SMB 地址后面加上文件夹即可从那里开始浏览。Emby、Jellyfin 和飞牛 fnOS 总是需要用户名；其他服务器仅在不允许游客浏览时需要。";
 "Address" = "地址";
 "Name (Optional)" = "名称（可选）";
 "User Name (Optional)" = "用户名（可选）";
@@ -3053,3 +3053,6 @@
 "Translate with Assistant" = "用助手翻译";
 "Translating…" = "正在翻译…";
 "These subtitles are already in %@." = "这些字幕已经是%@。";
+"No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上没有 SMB 服务器应答。请检查地址，并确认服务器已打开 SMB 文件共享。";
+"This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
+"%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
