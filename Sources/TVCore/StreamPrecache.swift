@@ -1,0 +1,110 @@
+import Foundation
+
+/// Senplayer-style precaching: while a short episode plays and the next one's link is already resolved
+/// (`Store.resolveNextAhead`), the beginning of its stream is fetched into local copies, so switching
+/// episodes starts playing at once instead of waiting on the source.
+///
+/// A single-file link has its first few megabytes copied; the player starts from the copy and the rest
+/// passes through from the source. A playlist is served through the relay as usual and its best variant's
+/// first segments are copied whole. One link at a time — the next one resolved replaces the last, and a
+/// copy older than `lifetime` is never served.
+public actor StreamPrecache {
+    public static let shared = StreamPrecache()
+    /// The prefix fetched ahead by default: enough for a player to probe the file, read its metadata and start.
+    public static let defaultMegabytes = 4
+    /// The sizes the player's menu offers.
+    public static let sizes = [4, 16, 32, 64]
+    /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
+    /// the rest plays as it always did.
+    static let segmentCount = 3
+    /// A link resolved longer ago than this is no longer trusted, as `Store.nextAheadLifetime` is.
+    static let lifetime: TimeInterval = 5 * 60
+
+    private struct Entry {
+        let url: URL
+        let session: RelaySession
+        let local: URL
+        let at: Date
+    }
+
+    private var entry: Entry?
+
+    /// Fetches the beginning of `url` into copies the relay serves, unless it already holds one. Fails
+    /// quietly: precaching is an optimization, and the player plays as before without it.
+    public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes) async {
+        if let entry {
+            if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
+            MediaRelay.shared.remove(entry.session.id)
+            self.entry = nil
+        }
+        let session = RelaySession(origin: url, headers: headers, trusting: false)
+        do {
+            let local: URL
+            if Self.isPlaylist(url) {
+                // A playlist plays through the relay as a rescue does; its first segments are copied behind it.
+                // If none can be fetched the address still forwards the playlists and segments from the source,
+                // which plays as well, only no faster.
+                local = try await MediaRelay.shared.add(session, entry: url, kind: .playlist, fileExtension: "m3u8")
+                try? await Self.prefetchSegments(of: local, session: session)
+            } else {
+                local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: RelaySession.mediaExtension(url))
+                guard await session.precache(url, prefix: Int64(megabytes) << 20) else {
+                    MediaRelay.shared.remove(session.id)
+                    return
+                }
+            }
+            entry = Entry(url: url, session: session, local: local, at: Date())
+            Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
+        } catch {
+            MediaRelay.shared.remove(session.id)
+            Diagnostics.shared.record(.debug, "precache", "\(Diagnostics.describe(error))")
+        }
+    }
+
+    /// The local address that serves `url` from its precached copies; nil when there is none, or it is stale.
+    public func served(_ url: URL) -> URL? {
+        guard let entry, entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime else { return nil }
+        return entry.local
+    }
+
+    /// A playlist or manifest: its segments are fetched through the relay, the first ones ahead of play.
+    static func isPlaylist(_ url: URL) -> Bool {
+        let path = url.path(percentEncoded: false).lowercased()
+        return path.hasSuffix(".m3u8") || path.hasSuffix(".m3u") || path.hasSuffix(".mpd")
+    }
+
+    /// Fetches a playlist through the relay, its best variant's segments if it is a master, and copies the
+    /// first of them whole.
+    private static func prefetchSegments(of local: URL, session: RelaySession) async throws {
+        let http = URLSession(configuration: .ephemeral)
+        defer { http.invalidateAndCancel() }
+        var (text, address) = try await fetch(local, http)
+        if text.contains("#EXT-X-STREAM-INF") {
+            // The variant with the most bandwidth listed in its stream information.
+            var best: (bandwidth: Int, address: URL)?
+            var bandwidth = 0
+            for line in text.components(separatedBy: .newlines) {
+                let line = line.trimmingCharacters(in: .whitespaces)
+                if line.hasPrefix("#EXT-X-STREAM-INF") {
+                    bandwidth = Int(line.matches(of: /BANDWIDTH=(\d+)/).first?.1 ?? Substring()) ?? 0
+                } else if !line.isEmpty, !line.hasPrefix("#"), let variant = URL(string: line, relativeTo: address)?.absoluteURL {
+                    if best == nil || bandwidth > best!.bandwidth { best = (bandwidth, variant) }
+                }
+            }
+            guard let best else { return }
+            (text, address) = try await fetch(best.address, http)
+        }
+        guard text.contains("#EXTINF") else { return }
+        for segment in session.mediaAddresses(Self.segmentCount) {
+            await session.precache(segment, prefix: nil)
+        }
+    }
+
+    /// A playlist's text and the address it answered from.
+    private static func fetch(_ url: URL, _ session: URLSession) async throws -> (String, URL) {
+        let (data, response) = try await session.data(from: url)
+        var text = String(decoding: data, as: UTF8.self)
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        return (text, response.url ?? url)
+    }
+}
