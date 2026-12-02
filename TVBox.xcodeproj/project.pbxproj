@@ -50,6 +50,7 @@
 		16517407D53F4E6410E93AC7 /* BilibiliMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A2914C1B5B5ABA5F4B25A7 /* BilibiliMark.swift */; };
 		16536616AB5925EE972A79C5 /* NovelReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3EB3627A26DB28A92F4EEF /* NovelReaderView.swift */; };
 		17CDC06DD8AD8CE47973B982 /* TVBoxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */; };
+		185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		18DC18B6DF5088F4A7F65A41 /* MusicMacPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C9A2A4F2D8A180EBDF8C8E /* MusicMacPlayer.swift */; };
 		1903E9CDD9B2628A63C19FF3 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4EB0D74F8DB73E33CC129F8 /* CacheSettingsView.swift */; };
 		197B66B980AC69849F199D41 /* BilibiliAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B684AAD2C1CD8AC3699FB446 /* BilibiliAccountView.swift */; };
@@ -155,6 +156,7 @@
 		3ED898D04E49F78F4DD57109 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D1816B8ED53D49478FD843 /* MoreView.swift */; };
 		3F2E64D0FAA75B78026F115A /* RuntimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2075419FEF0E1C161A31A9F0 /* RuntimeView.swift */; };
 		3F7AA2351B3C009CDDE41C4F /* DanmakuServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */; };
+		4013B9E9E9A05FF55C5B598D /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		41947E313A2EF1F270864F02 /* MobilePlayerKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25859CA4F71FAAD347B667B7 /* MobilePlayerKeyboard.swift */; };
 		41FB20C693CBD87C569DCC18 /* DanmakuSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91355F9A371572D91388ED36 /* DanmakuSettingsView.swift */; };
 		42E0DA8C6CC1E0DAE01AF607 /* PhotosVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF3C217F359440F4177B20FD /* PhotosVideo.swift */; };
@@ -291,6 +293,7 @@
 		76E61A654D2CB475711A69A6 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
 		78CE336AE6714726DFDFDB43 /* CatalogPlaybackActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C4D3FABE1C6E7A7B63BA62 /* CatalogPlaybackActions.swift */; };
 		79933C37871103D9EDD0916B /* AssistantEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0EB074352F279B1E04A784 /* AssistantEntry.swift */; };
+		79EDE189ACEDDBE88B0A163C /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		7A6E0DAE751BA456BBF19A40 /* SubscriptionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365A964FC0498458DC21A262 /* SubscriptionTools.swift */; };
 		7BD36EB4555214FD392DAFEE /* MangaSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */; };
 		7C7B124A35FE1D0AA83DCE0B /* MusicMacBrowse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D442D4FB2D2EB656FBBCB2C /* MusicMacBrowse.swift */; };
@@ -762,6 +765,7 @@
 		D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelDetailView.swift; sourceTree = "<group>"; };
 		D7F15799E2A2FB8B88DCF8E4 /* MusicPlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlaybackSession.swift; sourceTree = "<group>"; };
 		DB900D01D10F44A858FB96D1 /* StateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateViews.swift; sourceTree = "<group>"; };
+		DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicDownloadsView.swift; sourceTree = "<group>"; };
 		DF046FB7D8F99B3EC47C9069 /* NovelQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelQA.swift; sourceTree = "<group>"; };
 		DF5CB8DD12A92056BFD50444 /* MusicMacMiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMacMiniPlayer.swift; sourceTree = "<group>"; };
 		E0A2914C1B5B5ABA5F4B25A7 /* BilibiliMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliMark.swift; sourceTree = "<group>"; };
@@ -897,6 +901,7 @@
 				9F975966BD8829710491AF56 /* CloudPosterViews.swift */,
 				E78573DE76BCF27CABBB20F3 /* CloudQRLoginView.swift */,
 				AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */,
+				DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */,
 				26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */,
 				91355F9A371572D91388ED36 /* DanmakuSettingsView.swift */,
 				7A5737402EC96F0FBF79243E /* DanmakuView.swift */,
@@ -1610,6 +1615,7 @@
 				37B73ED3D45A1F126E98B375 /* CloudPosterViews.swift in Sources */,
 				91C07692EFFEE27619AA9FF3 /* CloudQRLoginView.swift in Sources */,
 				BB38C5CFD612604156A97463 /* ColorThemes.swift in Sources */,
+				4013B9E9E9A05FF55C5B598D /* ComicDownloadsView.swift in Sources */,
 				BDD8564E5166B979B3600E6D /* DLNACast.swift in Sources */,
 				F74139021653CFA0E17CE123 /* DanmakuServiceSettingsView.swift in Sources */,
 				E9F0900B56C80C647D87FD3E /* DanmakuSettingsView.swift in Sources */,
@@ -1777,6 +1783,7 @@
 				B5FD9C25661DB2D0930B2A3B /* CloudPosterViews.swift in Sources */,
 				277D741E2A86C06612A8034A /* CloudQRLoginView.swift in Sources */,
 				54A96B89DA4D05725C0D0DB1 /* ColorThemes.swift in Sources */,
+				79EDE189ACEDDBE88B0A163C /* ComicDownloadsView.swift in Sources */,
 				A2D1248EED140C8F92416156 /* DLNACast.swift in Sources */,
 				3F7AA2351B3C009CDDE41C4F /* DanmakuServiceSettingsView.swift in Sources */,
 				41FB20C693CBD87C569DCC18 /* DanmakuSettingsView.swift in Sources */,
@@ -1946,6 +1953,7 @@
 				162B1A15D6DE2E5CA89C444C /* CloudPosterViews.swift in Sources */,
 				31D893FEF33876FD07BB58BA /* CloudQRLoginView.swift in Sources */,
 				BEFFC109286C99EB1495F6DD /* ColorThemes.swift in Sources */,
+				185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */,
 				8841F62611BD2311301226B8 /* DLNACast.swift in Sources */,
 				14C397640E05A3FA9CE444D8 /* DanmakuServiceSettingsView.swift in Sources */,
 				FA6CC845EF0E0E913AA393E8 /* DanmakuSettingsView.swift in Sources */,
