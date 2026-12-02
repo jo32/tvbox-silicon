@@ -395,6 +395,8 @@ private struct AssistantModelPage: View {
 /// loopback listener, then closes it. Closing the sheet stops the sign-in.
 @MainActor final class AssistantWebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
+    /// Counts the pages shown, so a sheet replaced by a retry's page doesn't stop the sign-in when it goes away.
+    private var shown = 0
 
     func run() async throws {
         defer { session?.cancel(); session = nil }
@@ -402,18 +404,30 @@ private struct AssistantModelPage: View {
     }
 
     private func present(_ url: URL) {
+        // A retry (the first code refused, see ChatGPTSignIn.signIn) shows the page again: the earlier sheet goes first.
+        let earlier = session
+        session = nil
+        earlier?.cancel()
+        shown += 1
+        let mine = shown
         // The answer goes to the loopback address, not to an app scheme, so the sheet never completes by itself.
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "yingxia-assistant") { [weak self] _, _ in
             Task { @MainActor in
                 // Closed by the viewer; after a sign-in it is closed here, with `session` already let go.
-                guard let self, self.session != nil else { return }
+                guard let self, self.session != nil, self.shown == mine else { return }
                 self.session = nil
                 ChatGPTSignIn.shared.cancelSignIn()
             }
         }
         session.presentationContextProvider = self
         self.session = session
-        session.start()
+        guard earlier != nil else { session.start(); return }
+        // A sheet that is still closing makes the next one fail to open.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard let self, self.shown == mine, self.session === session else { return }
+            session.start()
+        }
     }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
