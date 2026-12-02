@@ -133,7 +133,9 @@ import TVCore
                     }
                     let collectionCards = model.collections.prefix(20).map { collection in
                         AgentCard(id: collection.id, title: collection.title, subtitle: collection.subtitle, poster: collection.artwork,
-                                  play: ["collection_id": .str(collection.id)], action: "music_open",
+                                  play: ["collection_id": .str(collection.id), "title": .str(collection.title),
+                                         "artist": .text(collection.subtitle)],
+                                  action: "music_open",
                                   symbol: collection.kind == .album ? "square.stack" : "music.note.list", square: true)
                     }
                     let (collectionsKept, moreCollections) = AgentToolKit.capped(collectionItems, limit: 20)
@@ -168,11 +170,25 @@ import TVCore
                 Opens an album or playlist from music_search on its page in Music, where the viewer sees its songs.
                 """, Schema.object([
                     "collection_id": Schema.string("An album or playlist collection_id from music_search."),
+                    "title": Schema.string("The collection's title, as its card shows it."),
+                    "artist": Schema.string("The album's artist or the playlist's creator."),
                 ], required: ["collection_id"])) { args in
                     try context.require(.music)
                     let id = try args.requiredString("collection_id")
-                    guard let collection = context.collections[id] else {
-                        throw AgentToolError("Unknown album or playlist `\(id)`; search first with music_search.")
+                    let collection: MusicCollection
+                    if let known = context.collections[id] {
+                        collection = known
+                    } else {
+                        // A card from an earlier launch: the page itself fetches the songs from its catalog, so a
+                        // shell with the title is enough. The id is platform:kind:collectionID and only the last part
+                        // may hold anything; split the first two colons only.
+                        let parts = id.split(separator: ":", maxSplits: 2).map(String.init)
+                        guard parts.count == 3, let platform = MusicPlatform(rawValue: parts[0]),
+                              let kind = MusicCollection.Kind(rawValue: parts[1]) else {
+                            throw AgentToolError("No album or playlist has the id `\(id)`; use a collection_id from music_search.")
+                        }
+                        collection = MusicCollection(kind: kind, platform: platform, collectionID: parts[2],
+                                                     title: try args.string("title") ?? "", subtitle: try args.string("artist"))
                     }
                     try await AgentNavigator.push(Route { AnyView(MusicCollectionView(collection: collection)) }, in: .music, store: store)
                     return .obj(["opened": .str(collection.title), "songs": collection.trackCount.map { .num($0) }])
@@ -193,7 +209,7 @@ import TVCore
                     guard let source = context.musicSearch.source(for: collection.platform) else {
                         throw AgentToolError("That album's catalog can't list its songs right now.")
                     }
-                    let tracks = try await source.tracks(of: collection)
+                    let tracks = try await AgentToolKit.withTimeout(20, "The album") { try await source.tracks(of: collection) }
                     guard !tracks.isEmpty else { throw AgentToolError("That album has no songs to play.") }
                     for track in tracks { context.tracks[track.id] = track }
                     let queue = shuffle ? MusicQueue.shuffled(tracks, collection: collection)

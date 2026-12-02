@@ -104,7 +104,9 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
 Cards: every search (videos, Discover, music, novels, manga, live channels with a query, settings), history and
 favorites hand back `AgentCard`s under `_cards`; the conversation keeps them for the viewer and leaves them out of
 what the model reads. A card names the tool a tap runs (`play`, `discover_open`, `music_play`, `music_open`,
-`novels_open`, `manga_open`, `live_play`, `settings_open`) with its arguments.
+`novels_open`, `manga_open`, `live_play`, `settings_open`) with its arguments. Cards outlive the search that
+found them: `discover_open` and `music_open` rebuild what they open from the id on the card (and its `title` and
+`artist`), so a card from an earlier launch still opens.
 - Diagnostics: `recent_log` (the app's recent diagnostic lines, already scrubbed of addresses).
 
 Rules: tools only reach what the viewer could reach on screen. Sections the App Store build hides
