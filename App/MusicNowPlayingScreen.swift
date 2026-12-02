@@ -140,6 +140,8 @@ struct MusicNowPlayingScreen: View {
                         Label(L10n.text("Song Info"), systemImage: "info.circle")
                     }
                     MusicPlaylistMenu(tracks: [track])
+                    MusicArtistMenu(track: track)
+                    MusicAlbumMenu(track: track)
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -166,6 +168,7 @@ struct MusicNowPlayingScreen: View {
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
             .accessibilityLabel(L10n.text("More"))
+            .environment(\.openRoute, .underNowPlaying(store))
         }
         .padding(.bottom, compact ? 14 : 0)
     }

@@ -2458,6 +2458,8 @@
 "The video's own subtitles are under the speech bubble button." = "비디오 자체 자막은 말풍선 버튼에 있습니다.";
 "Remove from Recently Played" = "최근 재생한 항목에서 제거";
 "Go to Artist" = "아티스트로 이동";
+"Go to Album" = "앨범으로 이동";
+"Album Not Found" = "앨범을 찾을 수 없음";
 "Liked Albums & Playlists" = "좋아하는 앨범 및 플레이리스트";
 "%lld albums and playlists" = "앨범 및 플레이리스트 %lld개";
 "No Liked Albums or Playlists" = "좋아하는 앨범 또는 플레이리스트 없음";

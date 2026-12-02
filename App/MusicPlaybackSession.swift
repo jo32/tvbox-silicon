@@ -775,17 +775,31 @@ typealias MusicTrack = TVCore.MusicTrack
         guard lyricsFor != songID else { return }
         lyricsFor = songID
         lyricsTask?.cancel()
-        if let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track) {
-            lyrics = saved; lyricsLoading = false
-            return
-        }
         lyricsLoading = true
+        let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(), track = selection.track, platform = selection.candidate.platform
         lyricsTask = Task {
-            let found = await loader.lyrics(for: track, playing: platform)
+            var found = saved
+            if found == nil { found = await loader.lyrics(for: track, playing: platform) }
+            let shown = await self.inAppScript(found, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
-            self.lyrics = found; self.lyricsLoading = false
+            self.lyrics = shown; self.lyricsLoading = false
         }
+    }
+
+    /// Lyrics as last shown in the app's script, by song: replaying a song converts nothing again.
+    @ObservationIgnored private var scriptedLyrics: [String: (original: MusicLyrics, shown: MusicLyrics)] = [:]
+
+    /// `found` with its Chinese in the app's script (#3838): Traditional in a zh-Hant app, Simplified in a zh-Hans one,
+    /// untouched otherwise. Converted off the main thread, once per song.
+    private func inAppScript(_ found: MusicLyrics?, songID: String) async -> MusicLyrics? {
+        let script = MusicLyrics.script(forAppLanguage: L10n.resolvedLanguage())
+        guard let found, script != .original else { return found }
+        if let cached = scriptedLyrics[songID], cached.original == found { return cached.shown }
+        let shown = await Task.detached(priority: .userInitiated) { found.written(in: script) }.value
+        if scriptedLyrics.count >= 64 { scriptedLyrics.removeAll() }
+        scriptedLyrics[songID] = (found, shown)
+        return shown
     }
 
     /// A source's song has no catalog entry: its lyrics are found from its name and length once the stream says how
@@ -797,7 +811,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsLoading = true
         let songID = track.id
         lyricsTask = Task {
-            let found = await MusicSourceSong.lyrics(for: track, duration: duration)
+            let found = await self.inAppScript(await MusicSourceSong.lyrics(for: track, duration: duration), songID: songID)
             guard !Task.isCancelled, self.track?.id == songID else { return }
             self.lyrics = found; self.lyricsLoading = false
         }
