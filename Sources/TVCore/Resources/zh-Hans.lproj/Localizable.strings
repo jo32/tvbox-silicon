@@ -1061,6 +1061,9 @@
 "Name (Optional)" = "名称（可选）";
 "User Name (Optional)" = "用户名（可选）";
 "Password (Optional)" = "密码（可选）";
+"Show Password" = "显示密码";
+"Hide Password" = "隐藏密码";
+"Paste" = "粘贴";
 "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此地址上没有响应的 AList、WebDAV、Emby、Jellyfin、Plex 或飞牛 fnOS 服务器。";
 "Access Token" = "访问令牌";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 服务器不用密码，请改填它的访问令牌。";

@@ -1062,6 +1062,9 @@
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
+"Show Password" = "Show Password";
+"Hide Password" = "Hide Password";
+"Paste" = "Paste";
 "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
 "Access Token" = "Access Token";
 "A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
