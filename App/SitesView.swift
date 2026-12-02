@@ -4198,7 +4198,13 @@ extension VideoDetailView {
                 selectedFlag = flag; episodePage = nil
                 guard watchChannel != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
-                let same = episodes.first { $0.flag == flag && $0.name == playing?.name } ?? episodes.first { $0.flag == flag }
+                // The same episode on the new line, by the same rules automatic line fallback uses (#2560):
+                // exact name, else episode number (drive files name episodes by file), else a single-episode
+                // film — so switching lines keeps the episode instead of restarting at the first one (#3651, #3517).
+                let same = (watchChannel?.historyContext ?? watchHistory?.context)
+                    .flatMap { EpisodePlaylist(episodes).alternates(for: $0).first { $0.flag == flag } }
+                    ?? episodes.first { $0.flag == flag && $0.name == playing?.name }
+                    ?? episodes.first { $0.flag == flag }
                 if let same, same.id != currentEpisodeID { startRequest { await play(same) } }
             }
             // Edge to edge and unclipped, like the episodes, so the strip doesn't cut the chips' glass shadow (#293).
@@ -4265,7 +4271,10 @@ extension VideoDetailView {
                 if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
                 VStack(alignment: compact ? .center : .leading, spacing: 1) {
                     // With the small line under it, a long name keeps to one line so the card keeps its height.
-                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2)
+                    // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
+                    // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
+                    // (#3574; same trick as poster titles, #3244).
+                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
                         .multilineTextAlignment(compact ? .center : .leading)
                     if let detail { EpisodeFileDetail(text: detail) }
                 }

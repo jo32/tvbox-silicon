@@ -9,7 +9,8 @@ public struct PosterResource: Hashable, Sendable {
         url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key.lowercased()):\($0.value)" }.joined()
     }
     public init(url: URL, headers: [String: String] = [:]) {
-        self.url = url
+        // A media server's token never names a cover, in the cache or anywhere: it is sent as a header when fetched.
+        self.url = MediaServerArtwork.stripped(url)
         var headers = headers
         // Douban's image hosts refuse covers without a Douban Referer (HTTP 418, or 403 with another site's);
         // many sources and the Douban lists on Discover show them.

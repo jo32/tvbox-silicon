@@ -284,6 +284,8 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
             }
+            // tvOS has no pasteboard.
+            #if !os(tvOS)
             Button {
                 // The address the row stands for, to share or paste elsewhere (#3466).
                 #if os(macOS)
@@ -295,6 +297,7 @@ struct SourcesLibraryView: View {
             } label: {
                 Label(L10n.text("Copy"), systemImage: "doc.on.doc")
             }
+            #endif
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
     }
@@ -472,6 +475,8 @@ struct SourcesLibraryView: View {
                     Label(L10n.text(source.enabled ? "Turn Off" : "Turn On"), systemImage: source.enabled ? "pause.circle" : "play.circle")
                 }
             }
+            // tvOS has no pasteboard.
+            #if !os(tvOS)
             Button {
                 // The entry's own identifier: the list's address, or the source's id, to share elsewhere (#3501).
                 #if os(macOS)
@@ -483,6 +488,7 @@ struct SourcesLibraryView: View {
             } label: {
                 Label(L10n.text("Copy"), systemImage: "doc.on.doc")
             }
+            #endif
             Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
     }
