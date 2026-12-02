@@ -2271,6 +2271,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @AppStorage(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @AppStorage(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @AppStorage(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @AppStorage(PlayerButtons.rotateKey) private var showsRotateButton = true
     @AppStorage(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
@@ -2472,6 +2473,13 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.button.danmaku")
                     .settingsAnchor(.playbackRow("buttonDanmaku"))
                 }
+                // Off, the subtitles are in the player's Settings menu again (#3650).
+                Toggle(isOn: $showsSubtitlesButton) {
+                    FormLabel(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitles"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.subtitles")
+                .settingsAnchor(.playbackRow("buttonSubtitles"))
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     Toggle(isOn: $showsRotateButton) {
                         FormLabel(symbol: "rectangle.landscape.rotate", tint: .orange, title: L10n.text("Rotate"))

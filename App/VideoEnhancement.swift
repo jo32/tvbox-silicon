@@ -125,6 +125,9 @@ struct VideoFormatBox: @unchecked Sendable { let format: CMFormatDescription }
 
 struct VideoEnhancementStatus: Equatable, Sendable {
     var upscaling = false
+    /// Which upscaler takes the frames now: Apple's, or Anime4K or Waifu2x (also once a device too slow for Waifu2x
+    /// moved to Anime4K). Nil while none does: the player's tags name it only then (#3646).
+    var upscaler: VideoUpscaler?
     var smoothing = false
     /// The source's frames per second, to the hundredth; 0 until two frames have been seen.
     var sourceRate = 0.0
@@ -814,6 +817,9 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             else { failed(interpolator) }
         }
         let upscaling = scaler != nil || aiScaler != nil
+        // The one that takes this frame's size: a scaler made for the size before a change passes frames through.
+        let upscaler: VideoUpscaler? = if let aiScaler, aiScaler.accepts(frame.buffer) { aiScaler.kind }
+            else if let scaler, scaler.accepts(frame.buffer) { .apple } else { nil }
         if let aiScaler {
             let began = CACurrentMediaTime()
             frames = frames.map { source in
@@ -854,7 +860,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         counts.busy += spent
         if counts.frames % 15 == 0 { inspect() } else { inspection = nil }
         previous = current
-        let next = VideoEnhancementStatus(upscaling: upscaling, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
+        let next = VideoEnhancementStatus(upscaling: upscaling, upscaler: upscaler, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
                                           converting: converting)
         if next.active, timebaseReady {
             enqueue(frames, now: output.itemTime(forHostTime: CACurrentMediaTime()).seconds, upscaling: upscaling)
@@ -1759,6 +1765,9 @@ private final class AIScaler: @unchecked Sendable {
     private let engine: AIUpscaleEngine
     private let pool: CVPixelBufferPool
     private let source: (width: Int, height: Int)
+
+    /// Waifu2x is the Core ML network; Anime4K's are weights files run as Metal passes.
+    var kind: VideoUpscaler { models.contains { $0.pathExtension == "mlmodelc" } ? .waifu2x : .anime4k }
 
     init(key: String, models: [URL], width: Int, height: Int) throws {
         self.key = key
