@@ -516,6 +516,7 @@ struct MusicTrackRow: View {
             Button { store.music.addToUpNext([track]) } label: { Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward") }
             MusicPlaylistMenu(tracks: [track])
             MusicArtistMenu(track: track)
+            MusicAlbumMenu(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
             if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
@@ -559,6 +560,78 @@ struct MusicArtistMenu: View {
 
     private func button(_ artist: String, label: String, _ openRoute: RouteOpener) -> some View {
         Button { openRoute(Route { AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, systemImage: "music.mic") }
+    }
+}
+
+/// "Go to Album" in a song's menu (#3862), beside Go to Artist: the album's page, as an album found in search opens.
+/// Left out for a song naming no album, and where no stack can take the page.
+struct MusicAlbumMenu: View {
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.musicAlbumOnScreen) private var albumOnScreen
+    let track: MusicTrack
+
+    var body: some View {
+        if let openRoute, MusicAlbumLookup.canLook(track), albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+            Button {
+                let track = track
+                openRoute(Route { AnyView(MusicTrackAlbumView(track: track)) })
+            } label: { Label(L10n.text("Go to Album"), systemImage: "square.stack") }
+        }
+    }
+}
+
+extension RouteOpener {
+    /// Go to Artist and Go to Album in Now Playing's menu (#3862). Now Playing is over every stack, with none of its
+    /// own: it closes, and the page is pushed onto the stack of the section underneath, as the assistant's pages are.
+    static func underNowPlaying(_ store: Store) -> RouteOpener {
+        RouteOpener { [weak store] route in
+            guard let store else { return }
+            store.music.presentsPlayer = false
+            Task { try? await AgentNavigator.push(route, in: AgentNavigator.currentStack(store), store: store) }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The album whose page is on screen: its songs' menus leave out Go to Album, which would open it again.
+    @Entry var musicAlbumOnScreen: String? = nil
+}
+
+/// A song's album page. A song that carries its album's ID opens it at once; an older saved one, or one only Migu or
+/// Kuwo listed, finds it by an album search first.
+struct MusicTrackAlbumView: View {
+    let track: MusicTrack
+    @Environment(Store.self) private var store
+    @State private var album: MusicCollection?
+    @State private var searched = false
+
+    init(track: MusicTrack) {
+        self.track = track
+        _album = State(initialValue: MusicAlbumLookup.known(track))
+    }
+
+    var body: some View {
+        if let album {
+            MusicCollectionView(collection: album)
+        } else {
+            Group {
+                if searched {
+                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.album, fills: true)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackdrop()
+            .screenTitle(track.album ?? "")
+            .musicPlayerInset()
+            .task {
+                guard !searched else { return }
+                let sources = MusicAlbumLookup.platforms.compactMap { store.musicSearch.source(for: $0) }
+                album = await MusicAlbumLookup.find(track, in: sources)
+                searched = true
+            }
+        }
     }
 }
 
@@ -808,6 +881,7 @@ struct MusicCollectionView: View {
             .glassRowInsets()
             .pageContainer()
         }
+        .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
         .screenBackdrop()
         .screenTitle(collection.title)
         #if os(macOS)

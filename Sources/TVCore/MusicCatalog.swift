@@ -51,6 +51,7 @@ public struct QQMusicCatalog: MusicCatalogSource {
         track.year = song["time_public"]?.string.flatMap { Int($0.prefix(4)) }.flatMap { $0 > 1900 ? $0 : nil }
         track.genre = song["genre"]?.int.flatMap(MusicGenre.init(qqCode:))
         track.language = song["language"]?.int.flatMap(MusicLanguage.init(qqCode:))
+        if !albumMid.isEmpty { track.albumIDs = [.qq: albumMid] }
         return track
     }
 }
@@ -127,12 +128,15 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
         let artists = (song["ar"]?.array ?? song["artists"]?.array ?? []).compactMap { $0["name"]?.string }
         let album = song["al"] ?? song["album"]
         let milliseconds = song["dt"]?.double ?? song["duration"]?.double
-        return MusicTrack(platform: .netease, songID: id, title: title, artists: artists, album: album?["name"]?.string,
-                          duration: milliseconds.map { $0 / 1000 },
-                          // Search lists covers as http://; the same CDN answers https.
-                          artwork: album?["picUrl"]?.string.flatMap {
-                              URL(string: $0.replacingOccurrences(of: "http://", with: "https://", options: .anchored) + "?param=300y300")
-                          })
+        var track = MusicTrack(platform: .netease, songID: id, title: title, artists: artists, album: album?["name"]?.string,
+                               duration: milliseconds.map { $0 / 1000 },
+                               // Search lists covers as http://; the same CDN answers https.
+                               artwork: album?["picUrl"]?.string.flatMap {
+                                   URL(string: $0.replacingOccurrences(of: "http://", with: "https://", options: .anchored) + "?param=300y300")
+                               })
+        // 0 for a song NetEase files under no album.
+        if let albumID = album?["id"]?.string, !albumID.isEmpty, albumID != "0" { track.albumIDs = [.netease: albumID] }
+        return track
     }
 
     static func parseDetails(_ json: JSONValue) -> [String: Detail] {

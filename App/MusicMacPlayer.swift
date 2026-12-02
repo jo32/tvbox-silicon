@@ -278,6 +278,8 @@ private struct MusicMacMenu: View {
                 Button { showsSongInfo = true } label: { Label(L10n.text("Song Info"), systemImage: "info.circle") }
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 MusicPlaylistMenu(tracks: [track])
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
                 Divider()
             }
             if music.sourceStream != nil {
@@ -305,6 +307,8 @@ private struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
+        .environment(\.openRoute, .underNowPlaying(store))
     }
 }
 
