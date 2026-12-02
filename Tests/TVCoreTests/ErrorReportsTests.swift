@@ -99,6 +99,37 @@ import Testing
     #expect(CrashReports.summaries(Data("{}".utf8)).isEmpty)
 }
 
+/// A trap deep in SwiftUI keeps the app's frames below the top 16, so the report still finds the code (97aa0c0fd29c).
+@Test func crashReportsKeepTheAppsFramesBelowTheTop16() {
+    let deep = (0..<20).map { "SwiftUICore+0x\(String($0, radix: 16))" } + ["Yingxia+0x40", "UIKitCore+0x1", "Yingxia+0x80"]
+    let kept = CrashReports.kept(deep, executable: "Yingxia")
+    #expect(kept.count == 19)
+    #expect(Array(kept.prefix(16)) == Array(deep.prefix(16)))
+    #expect(Array(kept.suffix(3)) == ["…", "Yingxia+0x40", "Yingxia+0x80"])
+    // Short stacks, or none of the app's frames further down, stay as they were.
+    #expect(CrashReports.kept(Array(deep.prefix(5)), executable: "Yingxia") == Array(deep.prefix(5)))
+    #expect(CrashReports.kept(Array(deep.prefix(20)), executable: "Yingxia") == Array(deep.prefix(16)))
+    #expect(CrashReports.kept(deep, executable: "") == Array(deep.prefix(16)))
+}
+
+/// AppKit ends the app with a trap of its own for an exception thrown in a window's layout pass; the report carries the
+/// last exception the run threw on the main thread, and only on such a trap.
+@Test func appKitTrapsCarryTheLastMainThreadException() throws {
+    func payload(top: String) -> Data {
+        Data("""
+        {"crashDiagnostics": [{"callStackTree": {"callStacks": [{"threadAttributed": true, "callStackRootFrames": [
+            {"binaryName": "\(top)", "offsetIntoBinaryTextSegment": 16, "subFrames": [{"binaryName": "Yingxia", "offsetIntoBinaryTextSegment": 32}]}]}]},
+          "diagnosticMetaData": {"appVersion": "1.8.38", "appBuildVersion": "77", "exceptionType": 6, "signal": 5}}]}
+        """.utf8)
+    }
+    let exception = "NSGenericException: more Update Constraints in Window passes than there are views\nYingxia+0x99"
+    let trap = try #require(CrashReports.summaries(payload(top: "AppKit"), executable: "Yingxia", lastException: exception).first)
+    #expect(trap.message.hasSuffix("Yingxia+0x20\nlast main-thread exception before it: " + exception))
+    #expect(ErrorReports.groupKey("crash", trap.message) == "crash\ncrash EXC_BREAKPOINT SIGTRAP in Yingxia+0x20")
+    let other = try #require(CrashReports.summaries(payload(top: "libswiftCore.dylib"), executable: "Yingxia", lastException: exception).first)
+    #expect(!other.message.contains("exception before it"))
+}
+
 /// MetricKit only sees the run loop rethrow an uncaught exception, so the app keeps where it was thrown.
 @Test func uncaughtExceptionsReportWhereTheyWereThrown() {
     let message = CrashReports.uncaught(name: "NSInternalInconsistencyException", reason: "Invalid update",
