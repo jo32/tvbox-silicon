@@ -2568,6 +2568,7 @@
 
 "Match Douban Title" = "豆瓣作品を指定";
 "Douban link or ID" = "豆瓣のリンクまたはID";
+"Paste the link to the title's Douban page, or the number in it." = "作品の豆瓣ページのリンク、またはその中の数字 ID を貼り付けてください。";
 "Could not find a matching Douban title." = "一致する豆瓣作品が見つかりませんでした。";
 "I stopped after %@ tool steps. Send a message to let me go on." = "%@ 回の操作を続けたので、いったん止めました。続けるにはメッセージを送ってください。";
 "Allow the assistant to use %@?" = "アシスタントに「%@」の使用を許可しますか？";

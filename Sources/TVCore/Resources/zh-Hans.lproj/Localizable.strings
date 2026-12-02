@@ -2571,6 +2571,7 @@
 
 "Match Douban Title" = "匹配豆瓣条目";
 "Douban link or ID" = "豆瓣链接或 ID";
+"Paste the link to the title's Douban page, or the number in it." = "粘贴这部影片的豆瓣页面链接，或链接里的数字 ID。";
 "Could not find a matching Douban title." = "找不到匹配的豆瓣条目。";
 "I stopped after %@ tool steps. Send a message to let me go on." = "已连续执行 %@ 步操作，先停在这里。发送消息即可让我继续。";
 "Allow the assistant to use %@?" = "允许助手使用“%@”吗？";
