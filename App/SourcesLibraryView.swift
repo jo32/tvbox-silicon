@@ -642,6 +642,14 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.arrangeSubscriptions")
                 }
                 #endif
+                // Only when the subscription lists DoH servers to choose from (#3661).
+                if !EncryptedDNS.shared.providers.isEmpty {
+                    RouteLink { EncryptedDNSView() } label: {
+                        LibraryRow(symbol: "k-globe-mint", tint: .mint, title: L10n.text("DNS over HTTPS"), value: EncryptedDNSView.summary)
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.doh")
+                }
                 if !store.subscriptions.isEmpty {
                     Button { updatesOnLaunch.toggle() } label: {
                         LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Update on Launch"),
@@ -697,6 +705,66 @@ struct SourcesLibraryView: View {
     private func signOut(_ provider: CloudProvider) {
         CloudProvider.signOut(provider)
         reload()
+    }
+}
+
+/// The subscription's DNS-over-HTTPS servers (#3661): off, or the one that looks up the app's own requests
+/// (`EncryptedDNS`).
+struct EncryptedDNSView: View {
+    private var dns: EncryptedDNS { .shared }
+
+    /// The Manage row's value: the server in use, or why none is.
+    @MainActor static var summary: String {
+        switch EncryptedDNS.shared.state {
+        case .off: L10n.text("Off")
+        case .checking: L10n.text("Checking…")
+        case .on(let provider): provider.name
+        case .unreachable: L10n.text("Server didn't answer")
+        }
+    }
+
+    var body: some View {
+        SettingsPage(title: L10n.text("DNS over HTTPS"), symbol: "globe") {
+            SettingsGroup(footer: L10n.text("Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on.")) {
+                row(title: L10n.text("Off"), detail: L10n.text("Use the system's DNS"), chosen: dns.choice == nil) { dns.choose(nil) }
+                ForEach(dns.providers, id: \.url) { provider in
+                    row(title: provider.name, detail: URL(string: provider.url)?.host() ?? provider.url, chosen: dns.choice == provider.url,
+                        busy: dns.state == .checking(provider), failed: dns.state == .unreachable(provider)) { dns.choose(provider.url) }
+                }
+            }
+            if case .unreachable(let provider) = dns.state {
+                SettingsGroup(footer: L10n.text("%@ didn't answer, so the system's DNS is still in use.", provider.name)) {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { dns.retry() }
+                }
+            }
+        }
+    }
+
+    private func row(title: String, detail: String, chosen: Bool, busy: Bool = false, failed: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            #if os(tvOS)
+            TVSettingsRowLabel(title: title, detail: detail, busy: busy) {
+                Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)).opacity(chosen ? 1 : 0)
+            }
+            #else
+            LabeledContent {
+                if busy { ProgressView().appControlSize(.small) }
+                else if chosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(systemAccent) }
+            } label: {
+                FormLabel(symbol: failed ? "exclamationmark.triangle.fill" : "globe", tint: failed ? Brand.amber : chosen ? .mint : .gray,
+                          title: title, subtitle: detail)
+            }
+            #endif
+        }
+        #if os(tvOS)
+        .glassRow()
+        #else
+        .formRowButton()
+        // The rows choose; the system's link blue on every title read as a page of links.
+        .tint(.primary)
+        #endif
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -781,7 +849,7 @@ struct LibraryAccount: Identifiable {
     }
     @MainActor @ViewBuilder var page: some View {
         switch kind {
-        case .bilibili: BilibiliAccountView()
+        case .bilibili: BilibiliAccountView(opensSource: true)
         case .douyin: DouyinAccountView()
         case .source(let signIn): SourceAccountView(signIn: signIn)
         }

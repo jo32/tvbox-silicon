@@ -62,7 +62,7 @@ struct WatchNowTVPage: View {
         if sections.contains(.continueWatching) {
             // The hero already shows the newest unfinished titles; leave them out of the rail below it (#2618).
             let heroIDs = Set(upNext.map(\.id))
-            let history = store.visibleHistory.filter { !heroIDs.contains($0.id) }
+            let history = store.continueWatching.filter { !heroIDs.contains($0.id) }
             if !history.isEmpty {
                 WatchNowTVRail(title: L10n.text("Continue Watching"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .history }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }

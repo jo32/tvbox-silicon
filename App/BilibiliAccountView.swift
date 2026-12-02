@@ -5,6 +5,11 @@ import TVCore
 /// Apple TV and the Mac show a code to scan with the Bilibili phone app (there is no browser on
 /// Apple TV); iPhone and iPad, which can't scan their own screen, open Bilibili's sign-in page.
 struct BilibiliAccountView: View {
+    /// Opened from Sources or Settings rather than from the Bilibili source itself: once signed in, the page offers to
+    /// open the source, where the account's lists are (#3858).
+    var opensSource = false
+    /// Optional: the page also opens from sheets over the Bilibili source's own pages.
+    @Environment(Store.self) private var store: Store?
     @State private var account = BilibiliAccount.load()
     @State private var attempt = 0
     #if os(iOS)
@@ -18,6 +23,19 @@ struct BilibiliAccountView: View {
                     SettingsRow(symbol: "person.crop.circle.fill", tint: .pink, title: account.name.isEmpty ? L10n.text("Signed In") : account.name,
                                 subtitle: L10n.text(account.vip ? "Premium member" : "Signed In")) {
                         Button(L10n.text("Sign Out")) { BilibiliAccount.signOut(); account = BilibiliAccount(); attempt += 1 }.settingsButton()
+                    }
+                }
+                // Signed in, and then? The account's lists are rows and categories on the Bilibili source's page (#3858).
+                SettingsGroup(footer: L10n.text("Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources.")) {
+                    if opensSource, let source = BilibiliSource.current(in: store) {
+                        SettingsLinkRow(symbol: "play.rectangle.fill", tint: .pink, title: L10n.text("Open Bilibili"),
+                                        subtitle: L10n.text("Following, Watch Later, history and favorites")) {
+                            SiteView(site: source.site, origin: source.origin, jarURL: source.jarURL)
+                        }
+                        .accessibilityIdentifier("bilibili.openSource")
+                    } else {
+                        SettingsRow(symbol: "play.rectangle.fill", tint: .pink, title: L10n.text("Where to Watch"),
+                                    subtitle: L10n.text("Following, Watch Later, history and favorites"))
                     }
                 }
             } else {
@@ -47,6 +65,10 @@ struct BilibiliAccountView: View {
     /// Shows the current name and membership, and notices a login that expired on the server.
     private func refresh() async {
         guard account.signedIn else { return }
+        #if DEBUG
+        // `-qaBilibiliKeepLogin 1`: a made-up login (written to the account file by hand) stays, for screenshots.
+        if UserDefaults.standard.bool(forKey: "qaBilibiliKeepLogin") { return }
+        #endif
         var current = account
         if await current.refresh() { if current != account { try? current.save(); account = current } }
         else { BilibiliAccount.signOut(); account = BilibiliAccount(); attempt += 1 }
@@ -164,6 +186,17 @@ struct BilibiliCodeSignIn: View {
         #else
         28
         #endif
+    }
+}
+
+/// The Bilibili source of the current subscription, which shows the account's lists.
+struct BilibiliSource {
+    let site: Site
+    let origin: URL
+    let jarURL: URL?
+    @MainActor static func current(in store: Store?) -> Self? {
+        guard let config = store?.subscription, let site = config.sites.first(where: \.isBilibili) else { return nil }
+        return Self(site: site, origin: config.origin, jarURL: config.spiderURL)
     }
 }
 

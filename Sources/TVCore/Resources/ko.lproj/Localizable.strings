@@ -3170,3 +3170,15 @@
 "The program guide has nothing for these channels right now." = "편성표에 지금 이 채널들의 프로그램이 없습니다.";
 "Couldn't load the program guide: %@" = "편성표를 불러올 수 없습니다: %@";
 "The Keychain couldn't be used (%@)." = "키체인을 사용할 수 없습니다(%@).";
+"DNS over HTTPS" = "DNS over HTTPS";
+"Server didn't answer" = "서버가 응답하지 않음";
+"Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on." = "이 DNS-over-HTTPS 서버는 구독에 들어 있습니다. 선택한 서버가 앱 자체 요청(소스, 스크립트, 구독 업데이트)의 주소를 찾습니다. 동영상 재생과 웹 페이지는 시스템 DNS를 그대로 쓰고, VPN의 DNS가 계속 우선합니다. 켜져 있는 동안에는 로컬 네트워크의 이름이 확인되지 않을 수 있습니다.";
+"Use the system's DNS" = "시스템 DNS 사용";
+"%@ didn't answer, so the system's DNS is still in use." = "%@ 서버가 응답하지 않아 시스템 DNS를 계속 사용합니다.";
+"Mark as Watched" = "시청함으로 표시";
+"Mark as Unwatched" = "시청 안 함으로 표시";
+"Watched" = "시청함";
+"Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources." = "팔로잉 피드, 나중에 보기, 기록, 즐겨찾기, 구독한 애니메이션은 소스의 Bilibili 페이지에 있습니다.";
+"Open Bilibili" = "Bilibili 열기";
+"Following, Watch Later, history and favorites" = "팔로잉, 나중에 보기, 기록, 즐겨찾기";
+"Where to Watch" = "보는 곳";
