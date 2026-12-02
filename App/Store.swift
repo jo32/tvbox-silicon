@@ -669,7 +669,13 @@ import TVCore
     /// `address` is one typed in Settings, or one a link or a file handed over; `name` labels it the way a
     /// typed name does, and stays empty for a file.
     func importSubscription(address: String? = nil, name: String? = nil) async {
-        guard !importing else { return }
+        guard !importing else {
+            // A refresh, restore or another import is running: say so instead of dropping the import
+            // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
+            // worked (#3683).
+            importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
+            return
+        }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
         var typed = (address ?? subscriptionAddress).trimmingCharacters(in: .whitespacesAndNewlines)
