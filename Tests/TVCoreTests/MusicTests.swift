@@ -261,11 +261,44 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
         return MusicHTTPResponse(status: 200, body: Data(#"[{"id":"1","name":"A+B","artist":["C"]}]"#.utf8))
     }
     let catalog = NeteaseMusicCatalog(transport: transport, health: health)
+    // NetEase's own search answers without a result list here, so GD's is asked.
     _ = try await catalog.search("A+B 林俊杰", page: 1)
-    let query = transport.requests[0].url!.query(percentEncoded: true) ?? ""
+    let gd = try #require(transport.requests.first { $0.url!.host() == "music-api.gdstudio.xyz" })
+    let query = gd.url!.query(percentEncoded: true) ?? ""
     #expect(query.contains("name=A%2BB%20%E6%9E%97"))
-    #expect(transport.requests[0].value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Mozilla/5.0") == true)
+    #expect(gd.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Mozilla/5.0") == true)
     #expect(await health.remaining("gdstudio") == 49)
+}
+
+@Test func neteaseSongsComeFromNeteaseItselfWithoutGDsBudget() async throws {
+    let health = MusicHealth(file: nil)
+    let transport = FakeTransport { request in
+        guard request.url!.path == "/api/cloudsearch/pc" else { return MusicHTTPResponse(status: 503, body: Data()) }
+        return MusicHTTPResponse(status: 200, body: Data(#"""
+        {"code":200,"result":{"songCount":1,"songs":[{"id":186016,"name":"晴天","ar":[{"name":"周杰伦"}],
+         "al":{"name":"叶惠美","picUrl":"http://p1.music.126.net/a.jpg"},"dt":269000}]}}
+        """#.utf8))
+    }
+    let tracks = try await NeteaseMusicCatalog(transport: transport, health: health).search("晴天", page: 2)
+    #expect(tracks.map(\.title) == ["晴天"] && tracks.first?.artists == ["周杰伦"] && tracks.first?.album == "叶惠美")
+    #expect(tracks.first?.duration == 269 && tracks.first?.artwork?.absoluteString == "https://p1.music.126.net/a.jpg?param=300y300")
+    #expect(transport.requests.count == 1)
+    let query = transport.requests[0].url!.query(percentEncoded: true) ?? ""
+    #expect(query.contains("type=1") && query.contains("offset=20"))
+    #expect(await health.remaining("gdstudio") == 50)
+
+    // An answer with no songs is an answer: GD isn't asked.
+    let none = FakeTransport { _ in MusicHTTPResponse(status: 200, body: Data(#"{"code":200,"result":{"songCount":0}}"#.utf8)) }
+    #expect(try await NeteaseMusicCatalog(transport: none, health: health).search("zzzz", page: 1).isEmpty)
+    #expect(none.requests.count == 1)
+
+    // NetEase refusing (code -460) falls back to GD.
+    let refused = FakeTransport { request in
+        if request.url!.host() == "music.163.com" { return MusicHTTPResponse(status: 200, body: Data(#"{"code":-460}"#.utf8)) }
+        return MusicHTTPResponse(status: 200, body: Data(#"[{"id":"7","name":"X","artist":["Y"]}]"#.utf8))
+    }
+    #expect(try await NeteaseMusicCatalog(transport: refused, health: health).search("X", page: 1).map(\.title) == ["X"])
+    #expect(refused.requests.contains { $0.url!.host() == "music-api.gdstudio.xyz" })
 }
 
 // MARK: - Probing
