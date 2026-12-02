@@ -47,6 +47,7 @@ enum FollowNotifications {
         #endif
     }
 
+    #if os(iOS) || os(macOS)
     private static func deliver(_ updates: [FollowUpdate], shows: [FollowedShow], today: String) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -73,6 +74,8 @@ enum FollowNotifications {
                                                          content: content, trigger: nil))
         }
     }
+
+    #endif
 
     // MARK: Permission
 
