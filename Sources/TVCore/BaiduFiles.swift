@@ -98,6 +98,13 @@ actor BaiduFiles {
     /// when it's ready; an account without a membership is first asked to wait (errno 133, `adTime` seconds) and
     /// then asks again with the `adToken` it was given, as Baidu's own player does.
     func playlist(_ path: String) async throws -> URL {
+        do { return try await bestCopy(path) } catch CloudFilesError.signInRequired(let drive) {
+            guard startOver() else { throw CloudFilesError.signInRequired(drive) }
+            return try await bestCopy(path)
+        }
+    }
+
+    private func bestCopy(_ path: String) async throws -> URL {
         var token: String?
         var last: Error = TVError.unsupported(L10n.text("%@ hasn't prepared a version of this video that Apple devices can play.", name))
         for quality in Self.qualities {
@@ -231,6 +238,24 @@ actor BaiduFiles {
     }
 
     private func json(_ path: String, _ query: [(String, String)], web: String = "1") async throws -> [String: Any] {
+        do { return try await answer(path, query, web: web) } catch CloudFilesError.signInRequired(let drive) {
+            guard startOver() else { throw CloudFilesError.signInRequired(drive) }
+            return try await answer(path, query, web: web)
+        }
+    }
+
+    /// Starts again from the saved sign-in, as relaunching the app does, when the cookies Baidu set during this run
+    /// are what it now turns down: after a few minutes in the background the drive answered "not signed in" (-6)
+    /// until the app was restarted (#3200). False when there was nothing but the saved sign-in to drop.
+    private func startOver() -> Bool {
+        let saved = CookieJar(signedIn)
+        guard !signedIn.isEmpty, saved.header != jar.header else { return false }
+        jar = saved
+        Diagnostics.shared.record(.info, "files", "baidu turned down this run's cookies; trying the saved sign-in")
+        return true
+    }
+
+    private func answer(_ path: String, _ query: [(String, String)], web: String) async throws -> [String: Any] {
         let (data, status) = try await fetch(address(path, query, web: web))
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let code = Self.number(answer["errno"]) ?? -1

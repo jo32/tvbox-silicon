@@ -935,9 +935,10 @@ private struct DiscoverSeasonPicker: View {
         chosen = candidate
     }
 
-    /// The chosen match's details failed to load: drop it and let `settle()` pick the next one (#2366).
-    /// "Then it stays" is intentional for the success path — this only runs on a detail-load failure, and only
-    /// while another match is left to try; the last one keeps its error card and Retry.
+    /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
+    /// the next one (#2366, #3524). "Then it stays" is intentional for the success path — this only runs on a
+    /// detail-load failure or an empty success, and only while another match is left to try; the last one keeps
+    /// its error card and Retry.
     func dropFailed(_ candidate: SourceTitleMatch.Candidate) {
         guard chosen?.id == candidate.id, matches.count > 1 else { return }
         found.removeAll { $0.id == candidate.id }
