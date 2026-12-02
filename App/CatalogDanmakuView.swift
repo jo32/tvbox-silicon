@@ -363,10 +363,25 @@ struct CatalogDanmakuSettingsView: View {
                     } header: { Text(L10n.text("Current Danmaku")) }
                     Section {
                         if servers.count > 1 {
+                            #if os(tvOS)
+                            // A form Picker pushes its own selection list on the TV, and pushing one over
+                            // the player's controls closed the whole overlay mid-choice (#3647). A row that
+                            // steps through the servers in place, as Settings > Danmaku does, stays put.
+                            Button {
+                                searchServer = servers[((servers.firstIndex(of: searchServer) ?? 0) + 1) % servers.count]
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(L10n.text("Search On"))
+                                    Text(DanmakuService.title(for: searchServer)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityIdentifier("danmaku.searchServer")
+                            #else
                             Picker(L10n.text("Search On"), selection: $searchServer) {
                                 ForEach(servers, id: \.self) { Text(DanmakuService.title(for: $0)).tag($0) }
                             }
                             .accessibilityIdentifier("danmaku.searchServer")
+                            #endif
                         }
                         #if os(tvOS)
                         // On tvOS the row focuses as a unit, so the field never got its own focus and the
