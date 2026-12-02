@@ -154,30 +154,36 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
 
 /// Covers reach the app 300 pixels on a side, which is soft once a view draws one large (#3184:
 /// the player's square poster, #3173: album pictures). Both CDNs answer other sizes: QQ's
-/// `photo_new/T002R{W}x{H}` path serves up to 800 — 1000 answered 404 in testing (2026-11-30) —
-/// and NetEase's `?param=WyH` query up to the source image. A cover already at or above the asked
-/// size passes through, as does any other URL.
+/// `photo_new/T002R{W}x{H}` path only a fixed set of them, up to 800 — every other side, 450 or
+/// 1000 alike, answered 404 in testing (2026-12-02), which left an album page's cover blank — and
+/// NetEase's `?param=WyH` query any size up to the source image. A cover already at or above the
+/// asked size passes through, as does any other URL.
 public enum MusicCovers {
+    /// The sides QQ's cover path answers (checked 2026-12-02). 1200 answered for the few albums tried, too few to
+    /// trust, so 800 stays the largest asked for.
+    static let qqSides = [68, 90, 120, 150, 180, 300, 500, 800]
+
     public static func upscaled(_ url: URL?, side: Int) -> URL? {
         guard let url, side > 0 else { return url }
         let text = url.absoluteString
         var sized: String?
         if url.path.contains("photo_new") {
-            sized = resized(text, pattern: #"R(\d+)x(\d+)"#, side: side, cap: 800) { "R\($0)x\($0)" }
+            // The next side QQ has at or above the one asked, so a 450-pixel header gets 500, never a 404.
+            sized = resized(text, pattern: #"R(\d+)x(\d+)"#, side: side) { wanted in qqSides.first { $0 >= wanted } ?? qqSides.last! } make: { "R\($0)x\($0)" }
         } else if url.query?.contains("param=") == true {
-            sized = resized(text, pattern: #"param=(\d+)y(\d+)"#, side: side, cap: .max) { "param=\($0)y\($0)" }
+            sized = resized(text, pattern: #"param=(\d+)y(\d+)"#, side: side) { $0 } make: { "param=\($0)y\($0)" }
         }
         guard let sized else { return url }
         return URL(string: sized) ?? url
     }
 
-    private static func resized(_ text: String, pattern: String, side: Int, cap: Int, make: (Int) -> String) -> String {
+    private static func resized(_ text: String, pattern: String, side: Int, served: (Int) -> Int, make: (Int) -> String) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let whole = Range(match.range, in: text),
               let digits = Range(match.range(at: 1), in: text),
               let current = Int(String(text[digits])) else { return text }
-        let wanted = min(max(side, current), cap)
+        let wanted = served(max(side, current))
         return wanted > current ? text.replacingCharacters(in: whole, with: make(wanted)) : text
     }
 }

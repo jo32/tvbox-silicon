@@ -211,23 +211,7 @@ struct SearchSourcesEditor: View {
         .accessibilityIdentifier("search.sources.mode." + mode.rawValue)
     }
 
-    private var filterField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.text("Find a source"), text: $query)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Clear"))
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Capsule().fill(Color.primary.opacity(0.06)))
-    }
+    private var filterField: some View { SourceFilterField(query: $query) }
 
     private func groupSection(_ group: SourceGroup) -> some View {
         let on = group.sites.count(where: included)
@@ -307,3 +291,31 @@ struct SearchSourcesEditor: View {
     }
     #endif
 }
+
+#if !os(tvOS)
+/// A field that narrows a list of sources by name: Sources to Search's, and the Sources page's (#3668).
+struct SourceFilterField: View {
+    @Binding var query: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(L10n.text("Find a source"), text: $query)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                #endif
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Clear"))
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
+    }
+}
+#endif

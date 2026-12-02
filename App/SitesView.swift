@@ -633,6 +633,70 @@ private struct SearchVideosRow: View {
         .accessibilityIdentifier("sources.searchVideos")
     }
 }
+
+/// The Sources library's matches for a source's name (#3668): with hundreds of sources across a dozen subscriptions,
+/// finding one meant opening each subscription. Every group with a match, open, as the Sources page's own search
+/// shows them; hidden sources stay in theirs, dimmed. The first row looks for the videos instead (#974).
+struct SourceSearchMatches: View {
+    let query: String
+    @Environment(Store.self) private var store
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    var body: some View {
+        let groups = store.sourceGroups(includeHidden: false).filtered(by: query)
+        VStack(alignment: .leading, spacing: Layout.cardSpacing) {
+            SearchVideosRow(query: query)
+            if groups.isEmpty {
+                Text(L10n.text("No Matching Sources")).font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 30)
+            }
+            if let config = store.subscription {
+                ForEach(groups) { group in
+                    HStack(spacing: 8) {
+                        Text(L10n.text(group.title)).font(.headline).lineLimit(1)
+                        Text("\(group.sites.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    sites(group, config: config)
+                }
+            }
+        }
+        .accessibilityIdentifier("sources.matches")
+    }
+
+    @ViewBuilder private func sites(_ group: SourceGroup, config: Subscription) -> some View {
+        #if os(iOS)
+        if sizeClass == .compact {
+            SiteList(sites: group.sites) { site in link(site, group: group, config: config, inList: true) }
+        } else {
+            grid(group, config: config)
+        }
+        #else
+        grid(group, config: config)
+        #endif
+    }
+
+    private func grid(_ group: SourceGroup, config: Subscription) -> some View {
+        LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
+            ForEach(group.sites) { site in link(site, group: group, config: config, inList: false) }
+        }
+    }
+
+    private func link(_ site: Site, group: SourceGroup, config: Subscription, inList: Bool) -> some View {
+        RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: {
+            SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList)
+        }
+        .tileButton()
+        .contextMenu {
+            PinSourceButton(site: site, origin: config.origin)
+            HideSourceButton(site: site, origin: config.origin)
+        }
+        .accessibilityIdentifier("sources.match." + site.key)
+    }
+}
 #endif
 
 /// The Sources tab names itself in the sidebar; a page pushed to pick a source says what is being chosen.
@@ -3392,8 +3456,12 @@ struct VideoDetailView: View {
                 let continues = first.id == continuation?.id
                 // Beside the poster on a phone there is no room for both labels: Download drops to its icon.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton }
+                    #if os(iOS)
+                    // Change Source named where there is room (an iPad): the bare magnifying glass wasn't found (#3728).
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
+                    #endif
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
                 #if os(tvOS)
@@ -3480,11 +3548,18 @@ struct VideoDetailView: View {
     /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
     /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
     /// section to its search results, so the page goes back to show them.
-    private var searchOtherSourcesButton: some View {
+    /// `labeled`: with its name, Change Source, where the row has room.
+    private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
         let title = L10n.text("Search Other Sources")
         return Button { searchOtherSources() } label: {
-            Text(Image(systemName: "magnifyingglass"))
-                .font(.headline).lineLimit(1).fixedSize()
+            Group {
+                if labeled {
+                    Label(L10n.text("Change Source"), systemImage: "magnifyingglass").labelStyle(DownloadLabelStyle(iconOnly: false))
+                } else {
+                    Text(Image(systemName: "magnifyingglass"))
+                }
+            }
+            .font(.headline).lineLimit(1).fixedSize()
         }
         .controlButton().appControlSize(.large)
         .accessibilityLabel(title).help(title)
