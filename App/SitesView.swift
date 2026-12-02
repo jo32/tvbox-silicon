@@ -51,6 +51,8 @@ struct SitesView: View {
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
     @State private var addingSubscription = false
+    /// A group of the viewer's own being named (#3670).
+    @State private var namingFolder: SourceFolderNaming?
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
@@ -159,6 +161,9 @@ struct SitesView: View {
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
+                #if !os(tvOS)
+                .sourceFolderNaming($namingFolder)
+                #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
                 .task {
@@ -195,6 +200,14 @@ struct SitesView: View {
                     #endif
                 }
             }
+            if pick == nil, let folder = openFolder {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { SourceFolderActions(folder: folder) { namingFolder = .rename($0) } } label: {
+                        Label(L10n.text("Group"), systemImage: "ellipsis")
+                    }
+                    .accessibilityIdentifier("sources.group.actions")
+                }
+            }
             if pick == nil, only == nil, store.subscription != nil {
                 ToolbarItem(placement: .primaryAction) {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
@@ -227,6 +240,26 @@ struct SitesView: View {
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
+        // A group of the viewer's own, opened on its own, closes once it is deleted or its last source moves out.
+        .onChange(of: store.sourceFolders.revision) {
+            if let only, only.hasPrefix(SourceGroup.folderID("")), openFolder == nil { dismiss() }
+        }
+    }
+
+    /// The viewer's own group this page shows on its own, if it is one.
+    private var openFolder: SourceFolder? {
+        guard let only, only.hasPrefix(SourceGroup.folderID("")) else { return nil }
+        return store.sourceFolders.folder(id: String(only.dropFirst(SourceGroup.folderID("").count)))
+    }
+
+    /// A new group for `site`: named in an alert, or on Apple TV, where an alert over a pushed page never settles
+    /// (#272), named for the viewer; it can be renamed from its card on the Sources tab.
+    private func newFolder(_ site: Site) {
+        #if os(tvOS)
+        store.newSourceFolder(named: store.sourceFolders.unusedName(L10n.text("New Group")), with: site)
+        #else
+        namingFolder = .new(site)
+        #endif
     }
 
     /// The page of the subscription a source came from (#1064): a source that stopped working is turned off or removed
@@ -257,7 +290,7 @@ struct SitesView: View {
             if listed {
                 let filtering = pick == nil && query.isEmpty
                 if filtering {
-                    SourceHealthSummary(sites: group.sites, filter: $healthFilter, origin: config.origin, jarURL: config.spiderURL)
+                    SourceHealthSummary(sites: group.sites, filter: $healthFilter)
                 }
                 let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
                 SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
@@ -296,6 +329,7 @@ struct SitesView: View {
                     PinSourceButton(site: site, origin: config.origin)
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    SourceFolderMenu(site: site, newFolder: newFolder)
                     if site.isTelegram { TelegramPromosButton(site: site) }
                     if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
                     // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
@@ -337,6 +371,9 @@ struct SitesView: View {
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
             // A subscription's chip moves it along, as dragging its header did: earlier subscriptions win duplicates.
             let index = subscriptions.firstIndex(of: id)
+            if let folder = groups.first(where: { $0.id == id })?.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                return AnyView(SourceFolderActions(folder: folder) { namingFolder = .rename($0) })
+            }
             return AnyView(Group {
                 if let index, index > 0 {
                     Button(L10n.text("Move Left")) { store.moveSourceGroup(id, onto: subscriptions[index - 1], includeHidden: false) }
@@ -817,14 +854,12 @@ struct SiteList<Row: View>: View {
 }
 
 /// Above a phone's list: how many sources the group has and how they answered lately, as one bar. Each count narrows
-/// the list to its sources (#3892), and Check All asks every source at once instead of opening them one by one.
+/// the list to its sources (#3892), and Check All asks every source at once instead of opening them one by one. It is
+/// the same check as Sources › Manage › Check Sources (#3626), which lists what it found with a way to hide those.
 struct SourceHealthSummary: View {
     @Environment(Store.self) private var store
     let sites: [Site]
     @Binding var filter: SourceHealth.Status?
-    let origin: URL
-    let jarURL: URL?
-    private var checker: SourceChecker { .shared }
     private static let kinds: [SourceHealth.Status] = [.healthy, .unstable, .failing, .unknown]
     var body: some View {
         let statuses = sites.map { store.health(of: $0) }
@@ -845,6 +880,7 @@ struct SourceHealthSummary: View {
                 }
                 .padding(.horizontal, -8)
             }
+            notResponding
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -894,11 +930,12 @@ struct SourceHealthSummary: View {
 
     /// Check All, or while checking how far it got; tapped then, it stops.
     @ViewBuilder private var checkButton: some View {
-        if let progress = checker.progress {
-            Button { checker.cancel() } label: {
+        let check = store.sourceCheck
+        if check.running {
+            Button { check.stop() } label: {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text(L10n.text("Checking %@ of %@", String(progress.done), String(progress.total))).monospacedDigit()
+                    Text(L10n.text("Checking %@ of %@", String(check.done), String(check.total))).monospacedDigit()
                 }
                 .font(.footnote.weight(.medium))
             }
@@ -907,7 +944,7 @@ struct SourceHealthSummary: View {
             .accessibilityHint(L10n.text("Stop"))
             .accessibilityIdentifier("sources.checkAll")
         } else {
-            Button { checker.check(sites, origin: origin, jarURL: jarURL) } label: {
+            Button { store.checkSources(sites) } label: {
                 Label(L10n.text("Check All"), systemImage: "stethoscope").font(.footnote.weight(.semibold))
             }
             .buttonStyle(.bordered)
@@ -915,6 +952,24 @@ struct SourceHealthSummary: View {
             .controlSize(.small)
             .disabled(sites.isEmpty)
             .accessibilityIdentifier("sources.checkAll")
+        }
+    }
+
+    /// After a check: how many of these sources didn't answer, opening the list where they can be hidden.
+    @ViewBuilder private var notResponding: some View {
+        let check = store.sourceCheck
+        let count = check.running ? 0 : sites.filter { check.outcome($0)?.isFailure == true }.count
+        if count > 0 {
+            RouteLink { SourceCheckView() } label: {
+                HStack(spacing: 6) {
+                    Label(L10n.text("%lld not responding", count), systemImage: "eye.slash")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("sources.checkResults")
         }
     }
 
@@ -937,68 +992,6 @@ struct SourceHealthSummary: View {
     }
 }
 
-/// Checks a group's sources together (#3892): each loads its home page, as opening it would, and the answer or the
-/// failure lands in `SourceHealth`, so the dots and the summary fill in. A few at a time, so a long list doesn't start
-/// every plugin at once; one that takes longer than `timeout` counts as a failure. It keeps going when the page is left.
-@MainActor @Observable final class SourceChecker {
-    static let shared = SourceChecker()
-    static let concurrency = 3
-    nonisolated static let timeout: Duration = .seconds(20)
-
-    /// How far the running check got; nil when none runs.
-    private(set) var progress: (done: Int, total: Int)?
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    func check(_ sites: [Site], origin: URL, jarURL: URL?) {
-        cancel()
-        guard !sites.isEmpty else { return }
-        progress = (0, sites.count)
-        let clients = sites.map { CatalogClient(site: $0, origin: origin, jarURL: jarURL) }
-        task = Task { [weak self] in
-            await withTaskGroup(of: Void.self) { group in
-                var next = 0
-                func start() {
-                    guard next < clients.count else { return }
-                    let client = clients[next]
-                    next += 1
-                    group.addTask { await Self.check(client) }
-                }
-                for _ in 0..<Self.concurrency { start() }
-                while await group.next() != nil {
-                    guard !Task.isCancelled else { group.cancelAll(); break }
-                    if let self, let progress = self.progress { self.progress = (progress.done + 1, progress.total) }
-                    start()
-                }
-            }
-            if !Task.isCancelled { self?.finish() }
-        }
-    }
-
-    func cancel() {
-        task?.cancel()
-        finish()
-    }
-
-    private func finish() {
-        task = nil
-        progress = nil
-    }
-
-    /// One source's home page. Its own answer or failure is recorded by the catalog; a source still silent at the
-    /// timeout is recorded here, since a cancelled request records nothing.
-    private nonisolated static func check(_ client: CatalogClient) async {
-        let answered = await withTaskGroup(of: Bool.self) { group in
-            group.addTask { _ = try? await client.home(); return true }
-            group.addTask { try? await Task.sleep(for: timeout); return false }
-            let first = await group.next() ?? true
-            group.cancelAll()
-            return first
-        }
-        guard !answered, !Task.isCancelled else { return }
-        await SourceHealth.shared.record(client.site, origin: client.origin, seconds: Double(timeout.components.seconds),
-                                         error: URLError(.timedOut))
-    }
-}
 #endif
 
 /// A source's health as a dot beside its name.

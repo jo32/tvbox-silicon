@@ -355,10 +355,10 @@ public struct CatalogClient: Sendable {
         return url
     }
     /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
-    private func request(_ params: [String: String]) async throws -> [String: JSONValue] {
+    private func request(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         do {
-            let json = try await perform(params)
+            let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
             return json
         } catch {
@@ -392,7 +392,7 @@ public struct CatalogClient: Sendable {
         try await EmbeddedJarHost.shared.warm(site: site, jarURL: plugin, http: http, configurationOrigin: origin)
     }
 
-    private func perform(_ params: [String: String]) async throws -> [String: JSONValue] {
+    private func perform(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         if site.isCloudFiles { return try await CloudFilesSource.request(site, params: params) }
         if site.isTelegram { return try await TelegramSource.request(site, params: params, http: http) }
         // Yingxia's own sources run in-process on every platform, the Mac's included.
@@ -472,7 +472,7 @@ public struct CatalogClient: Sendable {
         // A play answer is a link that may expire: never one from this device's HTTP cache (a renewal would get the
         // expired link again).
         let (data, _) = try await http.get(requestURL(params), headers: site.raw["header"]?.object?.compactMapValues(\.string) ?? [:],
-                                           fresh: params["play"] != nil)
+                                           fresh: fresh || params["play"] != nil)
         do { return try await CatalogResponseParser.decode(data) }
         catch {
             // Dead or bot-protected sites answer with a web page; say that rather than a decoding error.
@@ -482,6 +482,11 @@ public struct CatalogClient: Sendable {
             }
             throw error
         }
+    }
+    /// Check Sources (#3626): one home request, asked of the server rather than this device's HTTP cache, recorded in
+    /// `SourceHealth` like any other. An answer with nothing in it still counts: some sources only search.
+    public func check() async throws {
+        _ = try await PluginQueue.retrying(delays: [1, 2]) { try await request(site.type == 4 ? ["filter": "true"] : [:], fresh: true) }
     }
     public func home() async throws -> CatalogPage {
         CatalogPage(json: try await homeJSON(), origin: origin)
