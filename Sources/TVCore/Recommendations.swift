@@ -62,7 +62,8 @@ public struct Recommendation: Identifiable, Hashable, Sendable {
         name = title
         poster = json["vod_pic"]?.string.flatMap { PosterResource(address: $0, origin: origin) }
         remarks = json["vod_remarks"]?.string ?? ""
-        if !isIndex, let video {
+        // An index source's titles are searched for across sources; its lists (folders) still open (#3739).
+        if let video, !isIndex || video.isFolder {
             id = "video:" + video.id; destination = .detail(video)
         } else {
             id = "search:" + title; destination = .search(title)
