@@ -112,6 +112,20 @@ class RequestScope:
         return outcome['value']
 
 
+def carried(function):
+    """`function` for a worker thread, inside this thread's request (Spider.net's batch and map)."""
+    scope = current()
+
+    def call(*args, **kwargs):
+        previous = current()
+        _local.scope = scope
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _local.scope = previous
+    return call
+
+
 def cancel(ident):
     """Stops the request `ident` at its next wait, also when its cancel comes before it starts."""
     with _lock:
