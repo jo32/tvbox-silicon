@@ -679,6 +679,7 @@
 "Auto-play next episode" = "Auto-play next episode";
 "Precache next episode" = "Precache next episode";
 "Precache Size" = "Precache Size";
+"Precache Progress" = "Precache Progress";
 
 // Player episodes
 "Previous Episode" = "Previous Episode";
