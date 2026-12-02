@@ -3137,3 +3137,7 @@
 "Show Password" = "パスワードを表示";
 "Hide Password" = "パスワードを隠す";
 "Paste" = "ペースト";
+"Split Wide Pages" = "見開きを分割";
+"Trim Margins" = "余白をカット";
+"Comic Reader" = "マンガビューア";
+"Crops the blank paper around each page so the picture fills the screen." = "各ページの周りの白い余白を切り取り、絵が画面いっぱいに表示されます。";
