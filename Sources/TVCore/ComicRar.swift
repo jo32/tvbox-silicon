@@ -28,6 +28,7 @@ enum ComicRar {
             let type = base.byte(2), flags = base.le16(3), headSize = Int64(base.le16(5))
             guard headSize >= 7 else { throw ComicArchiveError.damaged }
             let added: Int64 = flags & 0x8000 != 0 ? Int64(base.le32(7)) : 0
+            guard added <= bytes.size else { throw ComicArchiveError.damaged }
             var next = position + headSize + added
             switch type {
             case 0x73:
@@ -44,6 +45,8 @@ enum ComicRar {
                     packed |= Int64(header.le32(32)) << 32; size |= Int64(header.le32(36)) << 32
                     nameAt = 40
                 }
+                // Sizes outside the file are damage (and would overflow the sums below).
+                guard packed >= 0, size >= 0, packed <= bytes.size else { throw ComicArchiveError.damaged }
                 if flags & 0x0003 != 0 { throw ComicArchiveError.multiVolume }
                 let raw = header.bytes(nameAt, nameSize)
                 var name = raw, unicode: String?
@@ -126,6 +129,8 @@ enum ComicRar {
             guard let type = vint(header, &at), let flags = vint(header, &at) else { throw ComicArchiveError.damaged }
             let extraSize = flags & 0x01 != 0 ? vint(header, &at) ?? 0 : 0
             let dataSize = flags & 0x02 != 0 ? vint(header, &at) ?? 0 : 0
+            // vints are 64-bit: ones past the header or the file are damage, and would trap the conversions below.
+            guard extraSize <= headerSize, dataSize <= UInt64(max(0, bytes.size)) else { throw ComicArchiveError.damaged }
             let dataOffset = headerStart + Int64(headerSize)
             switch type {
             case 1:
@@ -139,14 +144,16 @@ enum ComicRar {
                 guard let fileFlags = vint(header, &at), let size = vint(header, &at), vint(header, &at) != nil else { throw ComicArchiveError.damaged }
                 if fileFlags & 0x02 != 0 { at += 4 }
                 if fileFlags & 0x04 != 0 { at += 4 }
-                guard let compression = vint(header, &at), vint(header, &at) != nil, let nameLength = vint(header, &at) else { throw ComicArchiveError.damaged }
+                guard let compression = vint(header, &at), vint(header, &at) != nil, let nameLength = vint(header, &at),
+                      nameLength <= headerSize, size <= UInt64(Int64.max) else { throw ComicArchiveError.damaged }
                 let name = String(decoding: header.bytes(at, Int(nameLength)), as: UTF8.self)
                 // The extra area, at the header's end: a record of type 1 means the file is encrypted.
                 var encrypted = false
                 var extra = Int(headerSize) - Int(extraSize)
                 while extraSize > 0, extra < Int(headerSize) {
                     let recordStart = extra
-                    guard let recordSize = vint(header, &extra), recordSize > 0, let recordType = vint(header, &extra) else { break }
+                    guard let recordSize = vint(header, &extra), recordSize > 0, recordSize <= headerSize,
+                          let recordType = vint(header, &extra) else { break }
                     if recordType == 1 { encrypted = true }
                     extra = recordStart + lengthOfVint(header, recordStart) + Int(recordSize)
                 }

@@ -140,6 +140,36 @@ struct ComicFilesTests {
         #expect(try await ComicZip.data(index.entries[0], in: bytes) == Self.page("a"))
     }
 
+    /// Damaged or crafted archives fail, or leave the bad entries out: their 64-bit fields never trap a conversion or a
+    /// sum, which would crash the app on a file from any drive.
+    @Test func hugeSixtyFourBitFieldsDoNotCrash() async throws {
+        var maker = ZipMaker()
+        maker.add("001.png", Self.page("a"))
+        let good = maker.make(zip64: true)
+        func find(_ signature: [UInt8]) -> Int { good.withUnsafeBytes { raw in
+            (0...(raw.count - 4)).first { at in (0..<4).allSatisfy { raw[at + $0] == signature[$0] } }! } }
+        let ones = { (count: Int) in [UInt8](repeating: 0xFF, count: count) }
+        // The directory entry's ZIP64 sizes and offset.
+        var entry = good
+        let extra = find([0x50, 0x4B, 0x01, 0x02]) + 46 + "001.png".utf8.count + 4
+        entry.replaceSubrange(extra..<(extra + 24), with: ones(24))
+        #expect(try await ComicZip.index(MemoryBytes(data: entry)).entries.isEmpty)
+        // The ZIP64 end record's counts, directory size and offset.
+        var record = good
+        let recordAt = find([0x50, 0x4B, 0x06, 0x06])
+        record.replaceSubrange((recordAt + 24)..<(recordAt + 56), with: ones(32))
+        await #expect(throws: (any Error).self) { try await ComicZip.index(MemoryBytes(data: record)) }
+        // The ZIP64 locator's record offset.
+        var locator = good
+        let locatorAt = find([0x50, 0x4B, 0x06, 0x07])
+        locator.replaceSubrange((locatorAt + 8)..<(locatorAt + 16), with: ones(8))
+        _ = try? await ComicZip.index(MemoryBytes(data: locator))
+        // RAR 5: a file header whose data size is 2^64 - 1.
+        let header: [UInt8] = [0x02, 0x02] + ones(9) + [0x01] + [UInt8](repeating: 0, count: 8)
+        let rar = Data([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00, 0, 0, 0, 0, UInt8(header.count)] + header + [UInt8](repeating: 0, count: 64))
+        await #expect(throws: (any Error).self) { try await ComicRar.index(MemoryBytes(data: rar)) }
+    }
+
     @Test func namesWithoutTheUTF8FlagAreReadInTheirCodePage() async throws {
         let gbk = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         var chinese = ZipMaker()

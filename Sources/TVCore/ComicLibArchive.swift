@@ -166,10 +166,12 @@ private final class ArchiveInput: @unchecked Sendable {
         do {
             let data = try Blocking.wait { try await bytes.read(at: offset, count: count) }
             guard !data.isEmpty else { return 0 }
-            data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: data.count)
+            // Never more than the buffer holds, whatever a source returns.
+            let length = min(data.count, count)
+            data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: length)
             target.pointee = UnsafeRawPointer(buffer)
-            position += Int64(data.count)
-            return data.count
+            position += Int64(length)
+            return length
         } catch {
             failure = error
             return Int(CARCHIVE_FATAL)
@@ -177,14 +179,15 @@ private final class ArchiveInput: @unchecked Sendable {
     }
 
     func seek(_ offset: Int64, _ whence: Int32) -> Int64 {
-        let target: Int64
+        // Offsets come from the archive's own headers: a sum past Int64 is damage, not a trap.
+        let (target, overflow): (Int64, Bool)
         switch whence {
-        case SEEK_SET: target = offset
-        case SEEK_CUR: target = position + offset
-        case SEEK_END: target = bytes.size + offset
+        case SEEK_SET: (target, overflow) = (offset, false)
+        case SEEK_CUR: (target, overflow) = position.addingReportingOverflow(offset)
+        case SEEK_END: (target, overflow) = bytes.size.addingReportingOverflow(offset)
         default: return Int64(CARCHIVE_FATAL)
         }
-        guard target >= 0 else { return Int64(CARCHIVE_FATAL) }
+        guard !overflow, target >= 0 else { return Int64(CARCHIVE_FATAL) }
         position = target
         return target
     }
