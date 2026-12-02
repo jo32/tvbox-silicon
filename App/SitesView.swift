@@ -4083,8 +4083,7 @@ struct VideoDetailView: View {
             guard started, fullScreenOnStart else { return }
             fullScreenOnStart = false
             guard !fullScreen, let session = playerSession, session.error == nil else { return }
-            let size = session.player.currentItem?.presentationSize ?? .zero
-            setFullScreen(landscape: size.height == 0 || size.width >= size.height)
+            setFullScreen(landscape: session.pictureLandscape ?? true)
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
