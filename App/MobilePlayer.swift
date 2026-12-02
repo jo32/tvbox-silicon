@@ -135,12 +135,22 @@ struct MobilePlayerView: View {
     @State private var swipeMoved: CGFloat = 0
     /// Sliding up or down: the brightness on the left, the volume on the right, from where the slide began.
     @AppStorage(PictureLevel.key) private var slidesLevels = true
-    /// Off, as it starts (#1745): two taps anywhere play or pause, and the sides don't skip.
-    @AppStorage(PictureDoubleTap.key) private var doubleTapSkips = PictureDoubleTap.standard
+    /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
+    @AppStorage(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    /// Two taps on a side skip right now: the setting is on, and the picture takes taps (not cast, not floating,
+    /// The double tap's action here: Full Screen only where there is a page to go back to.
+    private var doubleTap: PictureDoubleTap { doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil) }
+    /// Two taps on a side skip right now: Seek is chosen, and the picture takes taps (not cast, not floating,
     /// and not under VoiceOver, which can't reach the tap zones).
-    private var tapsSkip: Bool { doubleTapSkips && playingOn == nil && !pip.active && !voiceOver }
+    private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
+    /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
+    @AppStorage(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @AppStorage(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @AppStorage(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @AppStorage(PlayerButtons.rotateKey) private var showsRotateButton = true
+    @AppStorage(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
+    @AppStorage(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
     @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @AppStorage(PlaybackTags.key) private var showsTags = true
@@ -170,13 +180,17 @@ struct MobilePlayerView: View {
             PlayerLayerView(player: session.player, gravity: videoFill.gravity, pip: pip) { session.setDisplayReady($0) }.playerBleed(!inline)
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
                 // ML enhancer steps aside while PiP runs.
-                .onChange(of: pip.active) { _, active in
-                    session.subtitles.native = active
-                    session.enhancer.suspended = active
-                }
+                .onChange(of: pip.active) { _, active in session.subtitles.native = active }
+                // Nor while only the sound plays in the background (#2968): there is no screen to draw on.
+                .onChange(of: pip.active || scenePhase == .background) { _, away in session.enhancer.suspended = away }
                 // Playing in its window or on another device: the seek bar's preview opens no second reader (#1600).
                 .onChange(of: pip.active || playingOn != nil, initial: true) { _, away in clock.streamPreviews = !away }
-                .onChange(of: allowsPictureInPicture, initial: true) { _, allowed in pip.startsWhenLeaving = allowed }
+                .onChange(of: allowsPictureInPicture && !playsSoundInBackground, initial: true) { _, starts in pip.startsWhenLeaving = starts }
+                // A video player's sound stops with the app unless asked to go on; the picture's layer stays, so it
+                // is there again on return.
+                .onChange(of: playsSoundInBackground, initial: true) { _, on in
+                    session.player.audiovisualBackgroundPlaybackPolicy = on ? .continuesIfPossible : .automatic
+                }
                 // A connected display (USB-C, HDMI) takes the same Picture Size: Fill covers a monitor of another
                 // shape, as asked in #1151.
                 .onChange(of: videoFill, initial: true) { _, fill in ExternalDisplay.shared.gravity = fill.gravity }
@@ -256,6 +270,7 @@ struct MobilePlayerView: View {
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
             controls.opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
+            if !inline && showsSaveFrameButton { saveFrameButton }
         }
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil)
@@ -415,7 +430,15 @@ struct MobilePlayerView: View {
             return
         }
         tapTask?.cancel(); tapTask = nil
-        let zone = PictureTaps.zone(x: x, width: width, seekable: doubleTapSkips && seekable && showsTransport && playingOn == nil && !pip.active)
+        // No double tap to wait for: the controls come and go on the first tap.
+        if doubleTap == .off {
+            taps.cancel()
+            let showing = !chromeVisible
+            toggleChrome()
+            if showing { clearLabels() }
+            return
+        }
+        let zone = PictureTaps.zone(x: x, width: width, seekable: doubleTap == .seek && seekable && showsTransport && playingOn == nil && !pip.active)
         switch taps.tap(at: ProcessInfo.processInfo.systemUptime, in: zone, step: SkipInterval.seconds(skipInterval)) {
         case .wait:
             tapTask = Task {
@@ -427,7 +450,7 @@ struct MobilePlayerView: View {
                 if showing { clearLabels() }
             }
         case .togglePlayback:
-            session.togglePlayback()
+            if doubleTap == .fullScreen, let toggleFullScreen { toggleFullScreen() } else { session.togglePlayback() }
         case .skip(let seconds, let total, _):
             // Hidden whether the controls were up or not.
             hideChrome()
@@ -519,26 +542,31 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets, in the middle.
+    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the side being slid, the
+    /// brightness on the left and the volume on the right. Across the middle of the picture it covered what was being
+    /// watched, and lingered there after the slide (#3046, #2843).
     @ViewBuilder private var levelLabel: some View {
         if let level {
-            HStack(spacing: 12) {
+            let length: CGFloat = inline ? 64 : 120
+            VStack(spacing: inline ? 8 : 12) {
+                Capsule().fill(.white.opacity(0.3)).frame(width: 6, height: length)
+                    .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
                 Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
-                    .frame(width: 26)
-                Capsule().fill(.white.opacity(0.3)).frame(width: 150, height: 6)
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 150 * level.value, height: 6) }
+                    .frame(width: 26, height: 22)
             }
-            .font(.headline)
+            .font(inline ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(.white)
-            .padding(.horizontal, 18).padding(.vertical, 14)
+            .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
             .glassSurface(.regular, in: Capsule())
             .environment(\.colorScheme, .dark)
-            .allowsHitTesting(false)
-            .transition(.opacity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
             .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
             .accessibilityIdentifier("player.level")
+            .padding(level.volume ? .trailing : .leading, inline ? 12 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .trailing : .leading)
+            .allowsHitTesting(false)
+            .transition(.opacity)
         }
     }
 
@@ -658,6 +686,31 @@ struct MobilePlayerView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityLabel(L10n.text(locked ? "Unlock Controls" : "Lock Controls"))
         .accessibilityIdentifier("player.lock")
+        .padding(right ? .trailing : .leading, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .animation(.easeOut(duration: 0.2), value: visible)
+    }
+
+    /// Save Frame on the edge across from the lock, as in Bilibili (#2182), when turned on in Settings: the options
+    /// menu's Save Frame is three taps away and hides the picture while open. With the controls only, never while
+    /// locked.
+    @ViewBuilder private var saveFrameButton: some View {
+        let visible = !locked && chromeVisible && showsTransport && !scrubbingBar
+        let right = LockButtonSide.side(lockSide) == .left
+        Button {
+            frames.save(session.player, title: channel.name)
+            keepChrome()
+        } label: {
+            Image(systemName: "camera").font(.playerGlyph).frame(width: 24, height: 24)
+        }
+        .chromeButton()
+        .disabled(!session.showsPicture || frames.busy || playingOn != nil)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(L10n.text("Save Frame"))
+        .accessibilityIdentifier("player.saveFrameButton")
         .padding(right ? .trailing : .leading, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
         .opacity(visible ? 1 : 0)
@@ -878,11 +931,14 @@ struct MobilePlayerView: View {
     /// The buttons share one glass capsule with the options menu (`chromeGroup`), so none has glass of its own.
     private var toolbar: some View {
         HStack(spacing: 0) {
-            // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay.
+            // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
+            // (#3358) leaves that menu: it is how a video reaches those devices.
             if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {
-                AirPlayButton()
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                if showsAirPlayButton {
+                    AirPlayButton()
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
             } else {
                 PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
                     session.player.pause()
@@ -915,7 +971,7 @@ struct MobilePlayerView: View {
             // Fit, Fill or Stretch on one tap, instead of digging through the options menu (#2660). Full screen and
             // wide only: an iPhone held upright, or a watch page, already has its title squeezed by the buttons
             // beside it, and there the picture is a band whose shape the options menu still changes.
-            if !inline && !upright {
+            if !inline && !upright && showsPictureSizeButton {
                 Button { videoFill = videoFill.next } label: {
                     Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                 }
@@ -924,32 +980,34 @@ struct MobilePlayerView: View {
                 .accessibilityValue(videoFill.title)
                 .accessibilityIdentifier("player.videoFillButton")
             }
-            Menu {
-                Group {
-                    Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), systemImage: "text.bubble") }
-                    Button { showsDanmakuSettings = true } label: { Label(L10n.text("Danmaku Settings…"), systemImage: "slider.horizontal.3") }
-                    Picker(selection: $danmakuArea) {
-                        ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
-                    .pickerStyle(.menu)
-                    DanmakuStyleSnapshotPickers(fontSize: frozenStyleFontSize, opacity: frozenStyleOpacity)
-                    Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
-                        .disabled(menuFreeze?.danmakuEmpty ?? session.danmaku.isEmpty)
+            if showsDanmakuButton {
+                Menu {
+                    Group {
+                        Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), systemImage: "text.bubble") }
+                        Button { showsDanmakuSettings = true } label: { Label(L10n.text("Danmaku Settings…"), systemImage: "slider.horizontal.3") }
+                        Picker(selection: $danmakuArea) {
+                            ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
+                        } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
+                        .pickerStyle(.menu)
+                        DanmakuStyleSnapshotPickers(fontSize: frozenStyleFontSize, opacity: frozenStyleOpacity)
+                        Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
+                            .disabled(menuFreeze?.danmakuEmpty ?? session.danmaku.isEmpty)
+                    }
+                    .onAppear { freezeMenus() }
+                    .onDisappear { menuFreeze = nil }
+                } label: {
+                    // A wide, tall mark: a size down it sits level with AirPlay and the options beside it.
+                    // A text bubble, filled while comments show: the state at a glance. Here no subtitles bubble sits beside it.
+                    Image(systemName: showsDanmaku ? "text.bubble.fill" : "text.bubble").font(.playerGlyph).frame(width: 24, height: 24)
                 }
-                .onAppear { freezeMenus() }
-                .onDisappear { menuFreeze = nil }
-            } label: {
-                // A wide, tall mark: a size down it sits level with AirPlay and the options beside it.
-                // A text bubble, filled while comments show: the state at a glance. Here no subtitles bubble sits beside it.
-                Image(systemName: showsDanmaku ? "text.bubble.fill" : "text.bubble").font(.playerGlyph).frame(width: 24, height: 24)
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Danmaku"))
+                .accessibilityIdentifier("player.danmakuMenu")
+                .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
             }
-            .chromeButton()
-            .accessibilityLabel(L10n.text("Danmaku"))
-            .accessibilityIdentifier("player.danmakuMenu")
-            .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
             // Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't.
             // Only on a phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
-            if !inline, PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact {
+            if !inline, showsRotateButton, PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact {
                 let landscape = verticalSizeClass == .compact
                 Button {
                     decidedCacheOrientation = true
@@ -2029,7 +2087,7 @@ private struct BatteryGauge: View {
     @ObservationIgnored private var controller: AVPictureInPictureController?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
-    @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.isOn() {
+    @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
         didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving }
     }
 
@@ -2046,7 +2104,7 @@ private struct BatteryGauge: View {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc nonisolated private func preferencesChanged() {
-        Task { @MainActor [weak self] in self?.startsWhenLeaving = PictureInPicturePreference.isOn() }
+        Task { @MainActor [weak self] in self?.startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() }
     }
 
     func attach(_ view: PlayerLayerUIView) {
@@ -2059,15 +2117,16 @@ private struct BatteryGauge: View {
                 controller.contentSource = .init(playerLayer: layer)
                 // A new content source: state the setting again, so the layer now shown starts only
                 // as it is allowed to (#3554).
-                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
+                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
             }
             return
         }
         let controller = AVPictureInPictureController(contentSource: .init(playerLayer: layer))
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
-        // Settings turned Picture in Picture off (#1731). Read live, not from a flag an earlier session left.
-        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
+        // Settings turned Picture in Picture off (#1731) or chose Background Sound (#2968). Read live, not from a flag an
+        // earlier session left.
+        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
         observation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             let possible = controller.isPictureInPicturePossible
             Task { @MainActor [weak self] in self?.possible = possible }

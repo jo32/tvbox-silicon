@@ -56,6 +56,10 @@ struct PlaybackView: View {
     @State private var playbackSpeed: Float = 1
     @State private var fillsScreen = false
     @State private var transportBar = TransportBarVisibility()
+    /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
+    @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @State private var backArmed = false
+    @State private var backArmedTask: Task<Void, Never>?
     #endif
     #if os(macOS)
     @State private var importsSubtitleFile = false
@@ -106,7 +110,8 @@ struct PlaybackView: View {
                                  markSkip: { session.markSkip(intro: $0) },
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
-                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, episodes: episodeChoices, channels: channelChoices,
+                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack,
+                                 episodes: episodeChoices, channels: channelChoices,
                                  lines: session.lines.indices.map { L10n.text("Line %@", "\($0 + 1)") }, line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
@@ -130,6 +135,23 @@ struct PlaybackView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
+            // Where the transport bar's title would be: the picture stays clear in the middle.
+            Group {
+                if backArmed {
+                    Label(L10n.text("Press Back again to stop playing"), systemImage: "arrow.uturn.backward")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 28).padding(.vertical, 16)
+                        .glassSurface(.regular, in: Capsule())
+                        .environment(\.colorScheme, .dark)
+                        .accessibilityIdentifier("player.backAgain")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 60)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: backArmed)
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
                              waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
@@ -336,6 +358,31 @@ struct PlaybackView: View {
     #endif
 
     #if os(tvOS)
+    /// Back with the picture bare closes the player. With Press Back Twice to Stop on (#1907, #2456), the first only
+    /// says so, and a second within `TVBack.twiceWindow` closes it. A Back that hides the transport bar or the info
+    /// panel never gets here: AVKit takes those itself. Before the picture starts it always closes: there is nothing
+    /// to lose yet, and a wait whose transport bar took focus from `exitWhileWaiting` must still be left with Back.
+    private func pressedBack() {
+        if !holdsBack() { dismiss() }
+    }
+
+    /// Whether this Back only arms the next.
+    private func holdsBack() -> Bool {
+        guard backTwiceToStop, session.showsPicture, session.error == nil else { return false }
+        backArmedTask?.cancel()
+        if backArmed {
+            backArmed = false
+            return false
+        }
+        backArmed = true
+        backArmedTask = Task {
+            try? await Task.sleep(for: .seconds(TVBack.twiceWindow))
+            guard !Task.isCancelled else { return }
+            backArmed = false
+        }
+        return true
+    }
+
     private func episodeAction(_ step: PlayerStep?) -> EpisodeAction? {
         step.map { EpisodeAction(name: $0.name, busy: $0.busy, channel: $0.channel, play: $0.go) }
     }
@@ -1070,6 +1117,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// Closes the player on Back until the picture starts. The overlay that takes focus for that loses it
     /// once the transport bar shows (an episode button takes it), and AVKit then keeps the press to itself.
     var exitWhileWaiting: (() -> Void)? = nil
+    /// Back with none of AVKit's controls up, which would close the player.
+    var backPressed: (@MainActor () -> Void)? = nil
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1104,6 +1153,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // Picture in Picture shows only the player's own picture, so AVPlayer draws the subtitles there.
         func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) { subtitles?.native = true }
         func playerViewControllerDidStopPictureInPicture(_ controller: AVPlayerViewController) { subtitles?.native = false }
+        var backPressed: (@MainActor () -> Void)?
+        #if os(tvOS)
+        /// Back with the picture bare: AVKit asks before it closes the player. Its own close does nothing to the
+        /// screen holding it, so the player closes itself (`backPressed`), or holds the first press (#1907, #2456).
+        func playerViewControllerShouldDismiss(_ playerViewController: AVPlayerViewController) -> Bool {
+            guard let backPressed else { return true }
+            MainActor.assumeIsolated { backPressed() }
+            return false
+        }
+        #endif
         let back = UITapGestureRecognizer()
         override init() {
             super.init()
@@ -1164,6 +1223,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.chooseSubtitle = chooseSubtitle
         context.coordinator.exit = exitWhileWaiting
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
+        context.coordinator.backPressed = backPressed
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         let listed = "\(revision):\(comments.count):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
         if context.coordinator.listed != listed {
