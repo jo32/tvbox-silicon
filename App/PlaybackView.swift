@@ -384,6 +384,9 @@ import CoreAudio
     var buffering = false
     /// Whether the picture has started moving: the waiting screen stays until then, so no black frame shows between.
     private(set) var showsPicture = false
+    /// The sound held for the first frame (#3582): set in `attach`, released in `showPicture`. Only the hold's
+    /// own mute is ever released — a viewer-muted player is never touched.
+    @ObservationIgnored private var audioHeldForPicture = false
     @ObservationIgnored private var pictureReadiness = PictureReadiness()
     /// Whether `checkSegmentedPicture` is still watching a playlist that has shown no video frames yet.
     @ObservationIgnored private var checkingSegmentsActive = false
@@ -414,6 +417,9 @@ import CoreAudio
     private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
+        // The sound held for the first frame (#3582): release it now that something is on screen — a frame,
+        // or the audio-only reveal. Only the hold's own mute is released; a viewer-muted player stays muted.
+        if audioHeldForPicture { player.isMuted = false; audioHeldForPicture = false }
         countPlay(.started)
         // How long the viewer waited, and from where it plays: a slow resume shows up in a report (#1455). Whether a frame
         // was there tells a picture from sound over a black screen (#2737).
@@ -1975,6 +1981,11 @@ import CoreAudio
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
+        // Hold the sound until the first frame: audio starts a beat before the picture, so without this the
+        // viewer hears the video over the waiting screen (#3582). Frames only arrive once the item plays, so
+        // delaying `play()` can't work — the sound is muted instead, and `showPicture` releases it, on the
+        // frame or on the audio-only reveal. Only when sound is on: a muted player stays muted.
+        if !player.isMuted { player.isMuted = true; audioHeldForPicture = true }
         #if DEBUG
         // `-qaSpeed <rate>` plays at that speed, as picking it in the speed menu does.
         let qaSpeed = UserDefaults.standard.float(forKey: "qaSpeed")
