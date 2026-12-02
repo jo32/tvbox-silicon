@@ -379,6 +379,15 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Back to the start of the song once a few seconds played, otherwise to the song before.
     func previous() {
+        // A book's chapters are episodes, not songs: Previous goes to the chapter before, however far into this
+        // one listening is (#3848). With the restart tap, a chapter resumed mid-way could never be left backwards.
+        if isAudiobook, queue?.hasPrevious == true {
+            guard var queue, queue.back() != nil else { return }
+            self.queue = queue
+            consecutiveFailures = 0
+            loadCurrent(at: nil)
+            return
+        }
         if currentSeconds > MusicQueue.restartThreshold || queue?.hasPrevious != true { seek(to: 0); return }
         guard var queue, queue.back() != nil else { return }
         self.queue = queue
