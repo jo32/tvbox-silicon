@@ -26,6 +26,11 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         return low
     }
 
+    /// The lyric text without LRC timestamps or per-line translations.
+    public var plainText: String {
+        lines.map(\.text).joined(separator: "\n")
+    }
+
     private static let stamp = try! NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]")
     private static let tag = try! NSRegularExpression(pattern: "^\\[([a-zA-Z#]+):([^\\]]*)\\]\\s*$")
 
