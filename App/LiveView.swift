@@ -1048,7 +1048,7 @@ struct LiveSourcesEditor: View {
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { Task { await store.importSubscriptionFiles(files) } }
+            Task { await store.importSubscriptionFiles(result) }
         }
         #if os(iOS)
         .sheet(isPresented: $adding) { AddSubscriptionSheet() }
