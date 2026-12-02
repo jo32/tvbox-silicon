@@ -3131,3 +3131,4 @@
 "Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "일부 소스는 한 에피소드를 원본, 프록시 등 여러 화질로 제공합니다. '마지막으로 선택한 화질'은 마지막으로 고른 화질을 이름으로 찾아 재생하고, 없으면 소스의 첫 번째를 재생합니다. 소스에서 고른 화질(물어볼 때나 플레이어의 화질 메뉴에서 고른 것)은 그 소스에 계속 적용됩니다.";
 "The source no longer offers this quality for this episode." = "소스가 이 에피소드를 더 이상 이 화질로 제공하지 않습니다.";
 "Try Another Line" = "다른 회선 시도";
+"Another import or refresh is running. Try again when it finishes." = "다른 가져오기 또는 새로 고침이 진행 중입니다. 끝난 뒤 다시 시도하세요.";

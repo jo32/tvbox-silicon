@@ -3131,3 +3131,4 @@
 "Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "有些來源會為一集提供多種畫質，例如原畫和代理。「上次選擇的」會按名稱播放你上次選的畫質，沒有則播放來源的第一項。為某個來源選的畫質（無論是在詢問時還是在播放器的「畫質」選單中選的）會一直用於這個來源。";
 "The source no longer offers this quality for this episode." = "來源已不再為這一集提供這個畫質。";
 "Try Another Line" = "換一條線路";
+"Another import or refresh is running. Try again when it finishes." = "另一個匯入或重新整理正在進行，請在它完成後再試。";

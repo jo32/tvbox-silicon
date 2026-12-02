@@ -3131,3 +3131,4 @@
 "Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "ソースによっては、1つのエピソードを原画やプロキシなど複数の画質で提供します。「前回選んだ画質」は前回選んだ画質を名前で探して再生し、なければソースの先頭を再生します。ソースで選んだ画質（確認されたときや、プレーヤーの「画質」メニューで選んだもの）は、そのソースで使われ続けます。";
 "The source no longer offers this quality for this episode." = "ソースはこのエピソードをこの画質で提供しなくなりました。";
 "Try Another Line" = "別の回線を試す";
+"Another import or refresh is running. Try again when it finishes." = "別の読み込みまたは更新を実行中です。終わってからもう一度お試しください。";
