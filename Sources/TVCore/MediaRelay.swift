@@ -239,7 +239,7 @@ final class RelaySession: @unchecked Sendable {
         let route = lock.withLock { keys[url].flatMap { routes[$0] } }
         guard let route, route.kind == .media, route.spool == nil else { return false }
         let upstream: RelayUpstream
-        do { upstream = try await open(request(url, range: "bytes=0-")) } catch { return false }
+        do { upstream = try await open(request(url, range: "bytes=0-"), own: url.host()?.lowercased() == host) } catch { return false }
         let type = (upstream.response?.mimeType ?? "").lowercased()
         guard (200..<300).contains(upstream.status), !type.contains("mpegurl"), !type.hasPrefix("text/") else {
             upstream.close()
@@ -445,7 +445,7 @@ final class RelaySession: @unchecked Sendable {
 
     /// A span's remaining bytes from the source, as they arrive, behind what the copy already answered.
     private func passthrough(_ route: Route, from start: Int64, through end: Int64, to connection: NWConnection) async throws {
-        let upstream = try await open(request(route.url, range: "bytes=\(start)-\(end)"))
+        let upstream = try await open(request(route.url, range: "bytes=\(start)-\(end)"), own: route.url.host()?.lowercased() == host)
         defer { upstream.close() }
         guard upstream.status == 200 || upstream.status == 206 else { return }
         while let data = try await upstream.next() { try await RelayHTTP.write(data, to: connection) }
