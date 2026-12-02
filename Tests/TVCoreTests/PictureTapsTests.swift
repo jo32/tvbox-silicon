@@ -118,10 +118,18 @@ import Testing
     // A choice made since wins; anything unknown stored reads as the old switch.
     #expect(PictureDoubleTap.action("fullScreen", defaults) == .fullScreen)
     #expect(PictureDoubleTap.action("sideways", defaults) == .seek)
-    // Full Screen where the player can't leave it plays or pauses; the rest stay as chosen.
-    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: false) == .playPause)
+    // A choice that can't apply here does nothing rather than pause (#3880): Full Screen where the player can't
+    // leave it, Seek on live TV. The rest stay as chosen.
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: false) == .off)
     #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true) == .fullScreen)
     #expect(PictureDoubleTap.off.effective(canToggleFullScreen: false) == .off)
+    #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: false, canSeek: true) == .seek)
+    #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: true, canSeek: false) == .off)
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true, canSeek: false) == .fullScreen)
+    // Only Play/Pause pauses a live channel.
+    #expect(PictureDoubleTap.playPause.effective(canToggleFullScreen: false, canSeek: false) == .playPause)
+    let live = PictureDoubleTap.allCases.filter { $0.effective(canToggleFullScreen: false, canSeek: false) == .playPause }
+    #expect(live == [.playPause])
 }
 
 @Test func backgroundSoundTakesThePlaceOfPictureInPictureOnLeaving() {

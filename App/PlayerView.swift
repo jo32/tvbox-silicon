@@ -1425,7 +1425,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
         }
         do {
-            let upscale = upscale, smooth = smooth, hdr = hdr, fills = fills
+            let upscale = upscale, smooth = smooth, fills = fills
             var options: [UIMenuElement] = [
                 UIAction(title: L10n.text("Fill Screen"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"),
                          state: fills.wrappedValue ? .on : .off) { _ in fills.wrappedValue.toggle() },
@@ -1437,7 +1437,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 options.append(UIAction(title: L10n.text("Smooth Motion (60 fps)"), state: smooth.wrappedValue ? .on : .off) { _ in smooth.wrappedValue.toggle() })
             }
             if VideoEnhancement.canConvertHDR {
-                options.append(UIAction(title: L10n.text("SDR to HDR"), state: hdr.wrappedValue ? .on : .off) { _ in hdr.wrappedValue.toggle() })
+                // Off or a strength (#3882), made as the menu opens so it shows the latest choice.
+                options.append(UIDeferredMenuElement.uncached { $0([PlayerHDR.menuElement()]) })
             }
             let enhances = VideoEnhancement.offered
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
@@ -2741,7 +2742,7 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
             if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
             if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
-            if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
+            if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
             // The source's qualities (原画, 代理…, #2371) and the stream's own.
             if PlayerQualityItems.offered(channel, session) {
                 Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }

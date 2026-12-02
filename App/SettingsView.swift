@@ -1245,6 +1245,7 @@ struct FormSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.sdrToHDR)
+                        if convertsToHDR { HDRStrengthPicker(note: VideoEnhancement.hdrStrengthNote) }
                     }
                 } header: {
                     Text(L10n.text("Picture"))
@@ -1626,7 +1627,11 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case iCloudSync
     case trakt
     case watchNow
+    /// New Episode Alerts, on the Watch Now page (#3875).
+    case followAlerts
     case assistant
+    /// Translate with Assistant lives in the player's Subtitles menu; a search for it leads to the Assistant (#3875).
+    case subtitleTranslation
     case appIcon
     case colorTheme
     case appearance
@@ -1680,6 +1685,10 @@ private enum SettingsSearchTarget: Hashable, Sendable {
         #if os(iOS)
         // One row of two tiles on iPhone and iPad.
         case .telegram: return Self.feedback.anchor
+        #else
+        // Rows of pages the Mac's search can't open: their page's row instead.
+        case .followAlerts: return Self.watchNow.anchor
+        case .subtitleTranslation: return Self.assistant.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -1693,11 +1702,15 @@ private enum SettingsSearchTarget: Hashable, Sendable {
 private enum SettingsSubpage {
     case playback
     case appearanceTabs
+    case watchNow
+    case assistant
 
-    @ViewBuilder var page: some View {
+    @MainActor @ViewBuilder var page: some View {
         switch self {
         case .playback: PlaybackSettingsView()
         case .appearanceTabs: AppearanceSettingsView()
+        case .watchNow: WatchNowSettingsView()
+        case .assistant: AssistantSettingsView()
         }
     }
 }
@@ -1708,6 +1721,8 @@ private extension SettingsSearchTarget {
         if case .playbackRow = self { return .playback }
         switch self {
         case .appIcon, .colorTheme, .appearance, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .followAlerts: return .watchNow
+        case .subtitleTranslation: return .assistant
         default: return nil
         }
     }
@@ -2014,6 +2029,14 @@ private extension FormSettingsView {
             keywords: ["home", "watch now", "recommendations", "首页", "推荐", "立即观看"])
         add(.assistant, title: L10n.text("Assistant"), section: secGeneral, subtitle: L10n.text(assistantOn ? "On" : "Off"),
             keywords: ["assistant", "ai", "chatgpt", "openai", "gpt", "chat", "api key", "model", "助手", "智能", "人工智能", "聊天", "助理", "アシスタント"])
+        #if !os(tvOS)
+        // Two features What's New sent people to Settings for (#3875): the alerts' switch, and the Assistant that
+        // subtitle translation needs (the switch itself is in the player's Subtitles menu).
+        add(.followAlerts, title: L10n.text("New Episode Alerts"), section: L10n.text("Watch Now"),
+            keywords: ["new episode", "alert", "notification", "follow", "calendar", "新集", "提醒", "通知", "追剧", "关注", "更新", "新集提醒"])
+        add(.subtitleTranslation, title: L10n.text("Translate with Assistant"), section: L10n.text("Assistant"),
+            keywords: ["translate", "translation", "subtitle", "subtitles", "caption", "翻译", "字幕", "边看边翻译", "翻译字幕", "翻訳", "字幕翻訳", "번역", "자막"])
+        #endif
         if AppIcons.isAvailable {
             add(.appIcon, title: L10n.text("App Icon"), section: secGeneral, subtitle: AppIcons.shared.title,
                 keywords: ["icon", "logo", "图标"])
@@ -2083,7 +2106,7 @@ private extension FormSettingsView {
             keywords: ["smooth", "fps", "补帧", "流畅"])
         if VideoEnhancement.canConvertHDR {
             add(.playbackRow("hdr"), title: L10n.text("SDR to HDR"), section: secPlayback,
-                keywords: ["hdr", "sdr", "hlg", "brightness", "高动态", "亮度"])
+                keywords: ["hdr", "sdr", "hlg", "brightness", "strength", "高动态", "亮度", "强度"])
         }
         add(.playURL, title: L10n.text("Play a URL"), section: secPlayback,
             keywords: ["url", "stream", "link", "播放链接", "串流"])
@@ -2148,7 +2171,7 @@ private extension FormSettingsView {
         }
         if VideoEnhancement.canConvertHDR {
             add(.sdrToHDR, title: L10n.text("SDR to HDR"), section: secPicture, subtitle: hdrNote,
-                keywords: ["hdr", "sdr", "hlg", "brightness", "highlight", "高动态", "亮度", "转换"])
+                keywords: ["hdr", "sdr", "hlg", "brightness", "highlight", "strength", "高动态", "亮度", "转换", "强度"])
         }
         #endif
 
@@ -2320,7 +2343,8 @@ struct PlaybackSettingsView: View {
             SettingsGroup(title: L10n.text("Gestures"), footer: L10n.text("Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.")
                           + " " + L10n.text("Slide up or down on the left of the video to change the brightness, or on the right to change the volume.")
                           + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
-                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses.") : "")
+                          + " " + L10n.text("On live TV there is nothing to skip, so a double tap set to Seek does nothing.")
+                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.") : "")
                           + " " + L10n.text("With Off, a tap shows or hides the controls at once.")) {
                 // Off for those who'd rather a hold did nothing (#1149).
                 Picker(selection: $holdSpeed) {
@@ -2563,6 +2587,7 @@ struct PlaybackSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("hdr"))
+                        if convertsToHDR { HDRStrengthPicker().settingsAnchor(.playbackRow("hdrStrength")) }
                     }
                 }
             }
@@ -3575,6 +3600,7 @@ struct TVSettingsView: View {
                     if upscalesVideo && VideoEnhancement.canUpscale { TVUpscalerRows() }
                     if VideoEnhancement.canSmooth { TVSettingsToggle(title: L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
                     if VideoEnhancement.canConvertHDR { TVSettingsToggle(title: L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
+                    if VideoEnhancement.canConvertHDR && convertsToHDR { TVHDRStrengthRow() }
                 }
             }
             TVSettingsSection(title: L10n.text("Advanced"),
@@ -4412,3 +4438,23 @@ struct ProfilesView: View {
         .accessibilityAddTraits(open ? .isSelected : [])
     }
 }
+
+#if !os(tvOS)
+/// Settings › Watch Now: New Episode Alerts (#3875), the switch also in the Following Calendar's menu. What's New
+/// sent people to Settings for it, and it wasn't there.
+struct FollowAlertsSettingsGroup: View {
+    @AppStorage(FollowNotifications.alertsEnabledKey) private var alerts = true
+    var body: some View {
+        SettingsGroup(title: L10n.text("Following"),
+                      footer: L10n.text("Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.")) {
+            Toggle(isOn: $alerts) {
+                FormLabel(symbol: "bell.badge.fill", tint: .red, title: L10n.text("New Episode Alerts"))
+            }
+            .settingsSwitch()
+            .onChange(of: alerts) { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }
+            .accessibilityIdentifier("settings.followAlerts")
+            .settingsAnchor(.followAlerts)
+        }
+    }
+}
+#endif
