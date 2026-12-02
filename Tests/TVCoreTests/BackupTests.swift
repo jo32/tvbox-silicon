@@ -163,6 +163,53 @@ import Testing
         #expect(used.defaults.object(forKey: "autoPlayNextEpisode") as? Bool == false)
     }
 
+    /// The viewer's own source groups (#3670) travel in a backup: the file's round trip, a version-1 file without them,
+    /// and how Merge and Replace combine them with this device's groups.
+    @Test func sourceGroupsRoundTripAndRestore() throws {
+        let singles = SourceFolder(id: "g1", name: "Singles", created: Date(timeIntervalSince1970: 100), keys: ["o|a", "o|b"])
+        let kids = SourceFolder(id: "g2", name: "Kids", created: Date(timeIntervalSince1970: 200), keys: ["o|c"])
+        var document = sample()
+        document.profiles[0].sourceGroups = [singles, kids]
+        let read = try BackupDocument.decode(document.encoded())
+        #expect(read == document)
+        #expect(read.version == BackupDocument.currentVersion)
+        #expect(BackupDocument.currentVersion >= 2)
+        #expect(read.profiles[0].sourceGroups == [singles, kids])
+        #expect(read.profiles[1].sourceGroups == nil)
+
+        // A version-1 file has no groups and restores as before, leaving this device's groups alone.
+        let old = try BackupDocument.decode(Data(#"{"format":"yingxia-backup","version":1,"profiles":[{"id":"main","pinnedSources":["o|a"]}]}"#.utf8))
+        #expect(old.profiles[0].sourceGroups == nil)
+        #expect(old.profiles[0].watchNowHidden == nil)
+        let kept = library()
+        kept.folders.adopt([kids])
+        _ = kept.restore(old.profiles[0], subscriptions: [], mode: .replace)
+        #expect(kept.folders.folders == [kids])
+        #expect(kept.pinned.savedKeys == ["o|a"])
+
+        // An empty device takes them, and its next backup carries them again.
+        let fresh = library()
+        _ = fresh.restore(read.profiles[0], subscriptions: [], mode: .merge)
+        #expect(fresh.folders.folders == [singles, kids])
+        #expect(fresh.snapshot(Profile.main, subscriptions: []).sourceGroups == [singles, kids])
+
+        // Merge: the same group (by id, or by name when made apart) gains the backup's sources after its own; a source
+        // already in a group here stays there; other groups are added.
+        let used = library()
+        let mine = SourceFolder(id: "local", name: "Singles", created: Date(timeIntervalSince1970: 50), keys: ["o|z", "o|c"])
+        used.folders.adopt([mine])
+        var synced = false
+        used.folders.onChange = { synced = true }
+        _ = used.restore(read.profiles[0], subscriptions: [], mode: .merge)
+        #expect(used.folders.folders.map(\.id) == ["local"])
+        #expect(used.folders.folders[0].keys == ["o|z", "o|c", "o|a", "o|b"])
+        #expect(synced)
+
+        // Replace leaves exactly the backup's.
+        _ = used.restore(read.profiles[0], subscriptions: [], mode: .replace)
+        #expect(used.folders.folders == [singles, kids])
+    }
+
     @Test func subscriptionLists() {
         let items = [SubscriptionList.Item(name: "饭太硬", address: "http://饭太硬.com/tv"),
                      SubscriptionList.Item(name: "", address: "https://a.example/s.json"),
