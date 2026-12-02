@@ -18,7 +18,7 @@ struct LiveView: View {
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
-                                RouteLink { LiveSourcesEditor() } label: {
+                                RouteLink { LiveSourcesEditor(presented: false) } label: {
                                     Label(L10n.text("Hide or Show Live TV"), systemImage: "eye.slash")
                                 }
                                 .buttonStyle(.bordered)
@@ -40,7 +40,7 @@ struct LiveView: View {
                 VStack(spacing: 40) {
                     EmptyResults(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),
                                  message: L10n.text("Show platforms and playlists again in Hide or Show Live TV."))
-                    RouteLink { LiveSourcesEditor() } label: { Text(L10n.text("Hide or Show Live TV")) }.buttonStyle(.bordered)
+                    RouteLink { LiveSourcesEditor(presented: false) } label: { Text(L10n.text("Hide or Show Live TV")) }.buttonStyle(.bordered)
                 }
                 #else
                 EmptyPage(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),
@@ -64,7 +64,7 @@ struct LiveView: View {
                 }
             }
         }
-        .sheet(isPresented: $editing) { LiveSourcesEditor() }
+        .sheet(isPresented: $editing) { LiveSourcesEditor(presented: true) }
         #if DEBUG
         // `-qaEditLive 1` opens Hide or Show Live TV for screenshots.
         .task { if UserDefaults.standard.bool(forKey: "qaEditLive") { try? await Task.sleep(for: .seconds(2)); editing = true } }
@@ -940,9 +940,10 @@ struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
-    /// only a yellow warning sign. Pushed, it leaves Done out too, as Back takes the viewer out.
+    /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
+    /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
     private let presented: Bool
-    init(presented: Bool = true) { self.presented = presented }
+    init(presented: Bool) { self.presented = presented }
     @State private var removing: SubscriptionEntry?
     #if os(iOS)
     @State private var adding = false
