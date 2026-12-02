@@ -215,6 +215,8 @@ import TVCore
             write: { store, value in
                 if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
             }))
+        list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
+                         keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         #if os(tvOS)
         list.append(flag("back_stays_in_app", TVBack.staysInAppKey, "Back Stays in the App", page: general, standard: false,
                          anchor: "backStaysInApp", keywords: ["back", "exit", "返回", "退出"]))

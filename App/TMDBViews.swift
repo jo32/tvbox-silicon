@@ -1078,20 +1078,14 @@ struct EpisodeNumberArt: View {
 
 /// An episode's file under its name, 4K · 5.2G (#620): small and dimmed, in the name's colour (the accent's text on the
 /// episode playing).
-struct EpisodeFileDetail: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.caption2).monospacedDigit().lineLimit(1).opacity(0.6)
-    }
-}
-
 /// An episode with TMDB's still: the picture, TMDB's title for it and the source's name. An episode without a still
 /// keeps the tile's shape, with its number over the show's backdrop, or alone when there is none.
 struct TMDBEpisodeTile: View {
     let name: String
     let info: TMDBMatch.EpisodeInfo?
-    /// The file's resolution and size (4K · 5.2G), after the source's name on the second line.
-    var detail: String? = nil
+    /// The file's resolution and size (4K · 5.2G), after the source's name on the second line; its media badges, when
+    /// on, sit on the picture instead and the line keeps the size.
+    var detail: EpisodeFileInfo.Detail? = nil
     var current = false
     var loading = false
     /// nil fills the grid cell.
@@ -1122,11 +1116,24 @@ struct TMDBEpisodeTile: View {
                     }
                 }
                 .coverOverlay(animated: true) { if loading { ProgressView().padding(8).background(.black.opacity(0.45), in: Circle()) } }
-                .coverOverlay(alignment: .bottomTrailing) {
-                    if let runtime = info?.runtime, runtime > 0 {
-                        Text(L10n.text("%lld min", Int(runtime))).font(.caption2.weight(.semibold)).monospacedDigit()
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(6)
+                // The badges bottom left, clear of the favorite's heart and the cache's mark at the top; the length
+                // bottom right. One row, so badges that would run into the length give way (`MediaBadgeRow`).
+                .coverOverlay(alignment: .bottom) {
+                    let badges = detail?.badges ?? []
+                    let runtime = info?.runtime ?? 0
+                    if !badges.isEmpty || runtime > 0 {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            // Ahead of the spacer, which would otherwise take half the free width from the badges.
+                            MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 3).layoutPriority(1)
+                            Spacer(minLength: 0)
+                            if runtime > 0 {
+                                Text(L10n.text("%lld min", Int(runtime))).font(.caption2.weight(.semibold)).monospacedDigit()
+                                    .lineLimit(1).fixedSize()
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
+                            }
+                        }
+                        .padding(6)
                     }
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1152,7 +1159,8 @@ struct TMDBEpisodeTile: View {
                 // Always a second line, so tiles in a row stay one height.
                 // The source's name first: with a still there is no number on the picture, and a long detail
                 // ("4K · 5.2G") mustn't push it off the line.
-                let caption = [resourceName, detail].compactMap { $0 }
+                let file = detail.flatMap { $0.badges.isEmpty ? $0.text : $0.size }
+                let caption = [resourceName, file].compactMap { $0 }
                 Text(caption.isEmpty ? " " : caption.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
                 if showsOverview, let overview = info?.overview, !overview.isEmpty {

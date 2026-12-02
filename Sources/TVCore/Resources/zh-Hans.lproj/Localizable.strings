@@ -3076,3 +3076,6 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上没有 SMB 服务器应答。请检查地址，并确认服务器已打开 SMB 文件共享。";
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
+"Media Badges" = "媒体徽章";
+"Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "当文件名或片源备注中写有相关信息时，在剧集、文件和视频页上显示 4K、杜比视界、杜比全景声等徽章。";
+"Disc" = "原盘";
