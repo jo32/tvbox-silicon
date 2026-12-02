@@ -23,6 +23,14 @@ import TVCore
     var readerMode: MangaReaderMode {
         didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
     }
+    /// Paged reading on a portrait screen shows a double-page spread as its two halves, one after the other.
+    var splitsSpreads = UserDefaults.standard.object(forKey: "manga.splitSpreads") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(splitsSpreads, forKey: "manga.splitSpreads") }
+    }
+    /// Pages lose their blank paper margins, so the picture fills the screen.
+    var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
+    }
     /// Comics whose reading direction differs from the default, by comic.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
 
