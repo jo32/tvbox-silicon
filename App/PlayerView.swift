@@ -3208,8 +3208,8 @@ struct PlayerTitleLogo: View {
 }
 
 /// Over the transport bar while it shows, as on iPhone (#758, #520): the title's logo on the left, beside the scrubber's
-/// buttons, and the video's tags on the right, over those buttons. It draws in the content overlay, under AVKit's
-/// controls and menus, and takes no focus.
+/// buttons, and the video's tags on the right, over those buttons. The time sits at the top right (#3424). It draws in
+/// the content overlay, under AVKit's controls and menus, and takes no focus.
 struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
@@ -3224,6 +3224,14 @@ struct TVPlayerTitleRow: View {
             PlaybackBadges(session: session, active: shows)
                 .padding(.bottom, Metrics.tagsBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            TimelineView(.everyMinute) { context in
+                // As the status bar shows it: no AM or PM.
+                Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+            }
+            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+            .shadow(color: .black.opacity(0.6), radius: 3)
+            .padding(.top, Metrics.clockTop)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
@@ -3236,6 +3244,9 @@ struct TVPlayerTitleRow: View {
     /// 215 to 280 points up, inside the 80-point title-safe sides.
     private enum Metrics {
         static let logoBottom: CGFloat = 230, tagsBottom: CGFloat = 296
+        /// The clock's distance from the top, inside the title-safe area.
+        static let clockTop: CGFloat = 60
+        static let font: CGFloat = 24
     }
 }
 #endif
