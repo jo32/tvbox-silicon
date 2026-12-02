@@ -117,20 +117,25 @@ struct GlobalSearchView: View {
         return (Array(cards.dropLast(hidden)), listing.others + hidden)
     }
 
-    /// Built-in sources can be selected while their first search is still in flight. One the viewer
-    /// hid, or one paused for failing, isn't asked and gets no chip.
+    /// Every source a search can ask, read from the subscription itself: the scope chips and menu are all
+    /// there before any answer comes in, so a scope is chosen first instead of chasing a row that grew as
+    /// sources answered and was empty again on re-entering the page (#3527). A source's count fills in once
+    /// it answers. One the viewer hid is never searched; one paused for failing gets no chip, as the search
+    /// itself skips it.
     private var sourceItems: [SearchSourceItem] {
-        let builtins = (store.subscription?.sites ?? []).filter(\.isBuiltIn).filter { site in
-            model.total > 0 && (model.results.contains { $0.site.key == site.key } ||
-                (model.busy && model.asking.contains(site.key)))
-        }.map { site in
-            SearchSourceItem(id: site.key, name: site.name,
-                             count: model.results.contains { $0.site.key == site.key } ? uniqueVideos(model.videos(for: site.key)).count : nil)
+        let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
+        guard let config = store.subscription else { return [all] }
+        let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
+            store.hiddenSources.contains($0, origin: config.origin)
+        }.filter { !SourceHealth.shared.paused($0, origin: config.origin, now: Date()) }
+        let answered = Set(model.results.map(\.id))
+        // Built-in sources first, as the search asks them; the rest in the subscription's own order.
+        let ordered = sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
+        return [all] + ordered.map { site in
+            SearchSourceItem(id: site.id, name: site.name,
+                             count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
+                             dot: store.health(of: site).warning)
         }
-        return [.init(id: "", name: L10n.text("All Sources"), count: model.videoCount)]
-            + builtins
-            + model.matches.filter { !$0.site.isBuiltIn }.map { .init(id: $0.id, name: $0.site.name, count: uniqueVideos(model.videos(for: $0.id)).count,
-                                                                       dot: store.health(of: $0.site).warning) }
     }
 
     var body: some View {
