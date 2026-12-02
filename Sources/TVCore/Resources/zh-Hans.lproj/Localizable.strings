@@ -3237,3 +3237,8 @@
 "%lld pages" = "%lld 页";
 "Chapters cached from a comic's page to read without a connection. They stay until you delete them." = "在漫画页面缓存的章节没有网络也能阅读，删除前会一直保留。";
 "The site limits how many pages can be fetched. Try again later." = "该网站限制了可获取的页数，请稍后再试。";
+"Response Times" = "响应时间";
+"Show Response Times" = "显示响应时间";
+"Hide Response Times" = "隐藏响应时间";
+"%lld ms" = "%lld 毫秒";
+"No Response" = "无响应";

@@ -3237,3 +3237,8 @@
 "%lld pages" = "%lld ページ";
 "Chapters cached from a comic's page to read without a connection. They stay until you delete them." = "マンガのページでキャッシュした話はオフラインでも読めます。削除するまで保存されます。";
 "The site limits how many pages can be fetched. Try again later." = "このサイトは取得できるページ数を制限しています。しばらくしてからもう一度お試しください。";
+"Response Times" = "応答時間";
+"Show Response Times" = "応答時間を表示";
+"Hide Response Times" = "応答時間を隠す";
+"%lld ms" = "%lld ミリ秒";
+"No Response" = "応答なし";

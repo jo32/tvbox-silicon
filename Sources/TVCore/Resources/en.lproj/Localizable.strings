@@ -3237,3 +3237,8 @@
 "%lld pages" = "%lld pages";
 "Chapters cached from a comic's page to read without a connection. They stay until you delete them." = "Chapters cached from a comic's page to read without a connection. They stay until you delete them.";
 "The site limits how many pages can be fetched. Try again later." = "The site limits how many pages can be fetched. Try again later.";
+"Response Times" = "Response Times";
+"Show Response Times" = "Show Response Times";
+"Hide Response Times" = "Hide Response Times";
+"%lld ms" = "%lld ms";
+"No Response" = "No Response";
