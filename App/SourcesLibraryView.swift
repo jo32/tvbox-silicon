@@ -282,6 +282,17 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
             }
+            Button {
+                // The address the row stands for, to share or paste elsewhere (#3466).
+                #if os(macOS)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(entry.address, forType: .string)
+                #else
+                UIPasteboard.general.string = entry.address
+                #endif
+            } label: {
+                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+            }
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
     }
@@ -458,6 +469,17 @@ struct SourcesLibraryView: View {
                 Button { LXSourceLibrary.shared.setEnabled(source.id, !source.enabled) } label: {
                     Label(L10n.text(source.enabled ? "Turn Off" : "Turn On"), systemImage: source.enabled ? "pause.circle" : "play.circle")
                 }
+            }
+            Button {
+                // The entry's own identifier: the list's address, or the source's id, to share elsewhere (#3501).
+                #if os(macOS)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(extra.id, forType: .string)
+                #else
+                UIPasteboard.general.string = extra.id
+                #endif
+            } label: {
+                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
             }
             Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
