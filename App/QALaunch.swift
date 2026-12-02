@@ -357,6 +357,13 @@ enum QALaunch {
         AppIconSettingsView()
     }
 
+    /// `-qaPage appearance`: iPhone and iPad's Settings › Appearance & Tab Bar, where Media Badges is switched.
+    @MainActor @ViewBuilder private static var appearancePage: some View {
+        #if os(iOS)
+        AppearanceSettingsView()
+        #endif
+    }
+
     /// The pushed page to show as the section's root, so detail screens can be captured without taps.
     @MainActor @ViewBuilder static func page(for section: AppSection, store: Store) -> some View {
         // Pages that need no subscription, so an App Store build (`-qaAppStore 1`) can show them before one is added.
@@ -375,6 +382,8 @@ enum QALaunch {
             appIconPage
         } else if section == self.section, page == "color-theme" {
             ColorThemeSettingsView()
+        } else if section == self.section, page == "appearance" {
+            appearancePage
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
             SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
@@ -573,7 +582,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

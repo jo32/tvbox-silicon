@@ -741,6 +741,7 @@ private struct FileBrowserRow: View {
     let file: CloudFile
     let size: String
     let date: String
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(macOS)
     private let tile: CGFloat = 38, radius: CGFloat = 9, glyph: CGFloat = 16, nameSize: CGFloat = 14, detailSize: CGFloat = 12
     #else
@@ -751,7 +752,17 @@ private struct FileBrowserRow: View {
             icon
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
-                if !detail.isEmpty { Text(detail).font(.system(size: detailSize)).foregroundStyle(.secondary).lineLimit(1) }
+                let badges = showsMediaBadges ? MediaTags(file.name).badges : []
+                if !badges.isEmpty {
+                    // The date and size keep their room; the badges give way from the end.
+                    HStack(spacing: 6) {
+                        MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.row)
+                        if !detail.isEmpty { Text(detail).font(.system(size: detailSize)).lineLimit(1).fixedSize() }
+                    }
+                    .foregroundStyle(.secondary)
+                } else if !detail.isEmpty {
+                    Text(detail).font(.system(size: detailSize)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 16)
             #if os(macOS)

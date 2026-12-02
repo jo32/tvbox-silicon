@@ -1074,7 +1074,8 @@ struct DownloadShowPage: View {
         let progress = store.cachedProgress(item)?.label
         let detail = [progress, item.quality, DownloadFormat.size(item.size)].compactMap { $0 }.joined(separator: " · ")
         return Button { store.playing = store.savedChannel(item) } label: {
-            TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: detail, width: nil, backdrops: backdrops)
+            TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: EpisodeFileInfo.Detail(text: detail), width: nil,
+                            backdrops: backdrops)
         }
         .cardButton()
         .accessibilityLabel(L10n.text("Play %@", item.episode))

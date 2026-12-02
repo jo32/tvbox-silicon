@@ -1028,8 +1028,8 @@ struct Chip: View {
     var symbol: String? = nil
     /// A status dot after the title, such as a source's health.
     var dot: Color? = nil
-    /// A small line under the title, such as an episode's file (4K · 5.2G).
-    var subtitle: String? = nil
+    /// A small line under the title: an episode's file (4K · 5.2G, or its media badges).
+    var subtitle: EpisodeFileInfo.Detail? = nil
     /// Finished, such as a comic chapter read to the end: a small checkmark, and a dimmed title unless selected.
     var read = false
     let action: () -> Void
@@ -1041,7 +1041,7 @@ struct Chip: View {
                 if read { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
                 if let symbol { Image(systemName: symbol).imageScale(.medium) }
                 if let subtitle {
-                    VStack(spacing: 0) { Text(title).lineLimit(1); EpisodeFileDetail(text: subtitle) }
+                    VStack(spacing: 0) { Text(title).lineLimit(1); EpisodeFileDetail(detail: subtitle) }
                 } else {
                     Text(title).lineLimit(1).opacity(read && !selected ? 0.6 : 1)
                 }
@@ -1347,8 +1347,12 @@ struct PosterCard: View {
     let remarks: String
     /// Shown while there is no cover.
     var symbol = "film"
-    init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film") {
+    /// A drive file's media badges (4K, Dolby Vision): its caption is the title its name gives, without them.
+    var badges: [MediaBadge] = []
+    init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
+         badges: [MediaBadge] = []) {
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
+        self.badges = badges
     }
     init(video: Video) {
         name = video.name; poster = video.poster; headers = video.posterHeaders; remarks = video.remarks
@@ -1370,6 +1374,10 @@ struct PosterCard: View {
                             .foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3)
                             .glassSurface(.regular.tint(.black.opacity(0.45)), in: Capsule()).padding(8)
                     }
+                }
+                // Two at most, the resolution and the range, as posters' quality corners do (Kometa, Emby's overlays).
+                .coverOverlay(alignment: .topLeading) {
+                    if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
             // One line, so a title that wrapped would not make its card taller than the rest of the row — but cut in
             // the middle, not at the tail: the season number usually sits at the end of the title, and a tail cut

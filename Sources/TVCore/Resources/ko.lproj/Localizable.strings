@@ -3076,3 +3076,6 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@에서 SMB 서버가 응답하지 않았습니다. 주소와 서버에서 SMB 파일 공유가 켜져 있는지 확인하세요.";
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
+"Media Badges" = "미디어 배지";
+"Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "파일 이름이나 소스의 비고에 적혀 있으면 에피소드, 파일, 동영상 페이지에 4K, Dolby Vision, Dolby Atmos 같은 배지를 표시합니다.";
+"Disc" = "디스크";
