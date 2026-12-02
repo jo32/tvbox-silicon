@@ -1016,6 +1016,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@ hasn't prepared a version of this video that Apple devices can play.";
 "%@ says: %@" = "%@ says: %@";
 "%@ didn't accept the user name and password." = "%@ didn't accept the user name and password.";
+"%@ didn't accept the access token." = "%@ didn't accept the access token.";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate.";
 "Added the AList server %@. Browse it in Cloud Files." = "Added the AList server %@. Browse it in Cloud Files.";
 "Added %lld AList servers. Browse them in Cloud Files." = "Added %lld AList servers. Browse them in Cloud Files.";
@@ -1033,12 +1034,15 @@
 "Password" = "Password";
 "Open" = "Open";
 "Enter the password for %@." = "Enter the password for %@.";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse.";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"Access Token" = "Access Token";
+"A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
 "This server doesn't let guests browse. Enter a user name and password." = "This server doesn't let guests browse. Enter a user name and password.";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac.";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device.";

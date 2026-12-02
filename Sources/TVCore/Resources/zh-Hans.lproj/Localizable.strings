@@ -1015,6 +1015,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@尚未为此视频准备 Apple 设备可播放的版本。";
 "%@ says: %@" = "%@ 提示：%@";
 "%@ didn't accept the user name and password." = "%@ 不接受此用户名和密码。";
+"%@ didn't accept the access token." = "%@ 不接受此访问令牌。";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@ 使用的证书不受此设备信任（例如自签名证书）。请改用服务器的 http:// 地址，或为服务器换用受信任的证书。";
 "Added the AList server %@. Browse it in Cloud Files." = "已添加 AList 服务器 %@，可在“网盘文件”中浏览。";
 "Added %lld AList servers. Browse them in Cloud Files." = "已添加 %lld 个 AList 服务器，可在“网盘文件”中浏览。";
@@ -1032,12 +1033,15 @@
 "Password" = "密码";
 "Open" = "打开";
 "Enter the password for %@." = "输入“%@”的密码。";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "服务器的地址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飞牛 fnOS 的 http://192.168.1.10:5666，或 NAS 显示的 WebDAV 地址。在 AList 或 WebDAV 地址后面加上文件夹即可从那里开始浏览。Emby、Jellyfin 和飞牛 fnOS 总是需要用户名；其他服务器仅在不允许游客浏览时需要。";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "服务器的地址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飞牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400，或 NAS 显示的 WebDAV 地址。在 AList 或 WebDAV 地址后面加上文件夹即可从那里开始浏览。Emby、Jellyfin 和飞牛 fnOS 总是需要用户名；Plex 服务器需要用访问令牌代替密码；其他服务器仅在不允许游客浏览时需要。";
 "Address" = "地址";
 "Name (Optional)" = "名称（可选）";
 "User Name (Optional)" = "用户名（可选）";
 "Password (Optional)" = "密码（可选）";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "此地址上没有响应的 AList、WebDAV、Emby、Jellyfin 或飞牛 fnOS 服务器。";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此地址上没有响应的 AList、WebDAV、Emby、Jellyfin、Plex 或飞牛 fnOS 服务器。";
+"Access Token" = "访问令牌";
+"A Plex server doesn't take a password. Enter its access token instead." = "Plex 服务器不用密码，请改填它的访问令牌。";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "在 Plex Web 中打开任意条目，依次选「获取信息」和「查看 XML」：显示的地址中带有令牌（X-Plex-Token）。";
 "This server doesn't let guests browse. Enter a user name and password." = "此服务器不允许游客浏览，请输入用户名和密码。";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "夸克和 UC 在官方页面登录。映匣会将登录信息保存在这台 Mac 上。";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "在网盘官方页面登录，或用另一台手机上的网盘 App 扫码登录。映匣会将登录信息保存在这台设备上。";
