@@ -30,7 +30,7 @@ settings:
     # (Config/AppleSignIn.entitlements or Config/iCloud-AppleSignIn.entitlements as ICLOUD_ENTITLEMENTS). Info.plist's
     # YingxiaAppleSignIn tells the app (App/AccountStore.swift); Telegram sign-in works without it.
     APPLE_SIGN_IN: 'NO'
-    # Debug builds only: another accounts server baked in, e.g. Services/accounts/test/serve.mjs on the Mac's LAN address
+    # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
     ACCOUNTS_SERVER: ''
     # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty

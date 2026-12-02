@@ -461,6 +461,8 @@ struct NovelReaderView: View {
     @State private var viewport: CGFloat = 600
     // Page turning.
     @State private var drag: CGFloat = 0
+    /// How far the touch moved in the scroll layout, so a scroll isn't also read as a tap (#3370).
+    @State private var scrollDrag: CGFloat = 0
     @State private var turning = false
     @State private var pageKey: NovelPageKey?
     @State private var pageWidth: CGFloat = 400
@@ -732,7 +734,14 @@ struct NovelReaderView: View {
             return [PageLayer(place: next, offset: 0, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: shade)]
         }
         if drag > 0, let previous = model.step(from: place, forward: false, key: key) {
-            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: 1)]
+            // The shadow fades in as the page arrives, mirroring the turn-on fade.
+            let shade = max(0, min(1, drag / max(1, width)))
+            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: shade)]
+        }
+        // At rest, the previous page already waits off screen to the left: a page inserted mid-turn starts at its
+        // post-change offset, so turning back popped it in with no slide (#3685). Its shadow stays off until the turn.
+        if let previous = model.step(from: place, forward: false, key: key) {
+            return [PageLayer(place: previous, offset: -width, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: 0)]
         }
         return [PageLayer(place: place, offset: drag, z: 1, shade: 0)]
     }
@@ -968,7 +977,17 @@ struct NovelReaderView: View {
             .onAppear { viewport = geometry.size.height }
             .onChange(of: geometry.size.height) { _, height in viewport = height }
             #if os(iOS) || os(macOS)
-            .simultaneousGesture(SpatialTapGesture().onEnded { tap($0.location, size: geometry.size) })
+            // A scroll drag ending with the finger lifting in the top or bottom zone was also
+            // delivered as a tap, turning a page (#3370): only a touch that barely moved counts
+            // as a tap, so scrolling never turns a page on lift.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { scrollDrag = max(scrollDrag, abs($0.translation.height)) }
+                    .onEnded { value in
+                        if scrollDrag < 10 { tap(value.location, size: geometry.size) }
+                        scrollDrag = 0
+                    }
+            )
             #endif
             #if os(tvOS)
             .focusable(!chrome && panel == nil)

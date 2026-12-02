@@ -39,9 +39,9 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public var displayName: String { Self.displayName(video: videoName, episode: episodeName) }
 
     /// "video · episode", or one of them when the other is empty or the two are the same name.
-    public static func displayName(video: String, episode: String) -> String {
+    public static func displayName(video: String, episode: String, language: String? = nil) -> String {
         let video = video.trimmingCharacters(in: .whitespacesAndNewlines)
-        let episode = episode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let episode = EpisodeLabels.displayLabel(episode.trimmingCharacters(in: .whitespacesAndNewlines), language: language)
         guard !episode.isEmpty else { return video }
         guard video.lowercased() != episode.lowercased() else { return video }
         return video.isEmpty ? episode : "\(video) · \(episode)"
@@ -50,8 +50,31 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public init(origin: URL, sourceKey: String, sourceName: String, videoID: String, videoName: String,
                 poster: URL? = nil, episodeID: String, episodeName: String, episodeFlag: String) {
         self.origin = origin; self.sourceKey = sourceKey; self.sourceName = sourceName
-        self.videoID = videoID; self.videoName = videoName; self.poster = poster
+        self.videoID = videoID; self.videoName = videoName; self.poster = poster.map(MediaServerArtwork.stripped)
         self.episodeID = episodeID; self.episodeName = episodeName; self.episodeFlag = episodeFlag
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case origin, sourceKey, sourceName, videoID, videoName, poster, episodeID, episodeName, episodeFlag, year, officialPage,
+             posterHeaders
+    }
+
+    /// As saved, except a media server's token in the poster's address (Emby's `api_key`, kept by history saved before
+    /// #3673's review): it is dropped as the entry is read, so it stays out when the history is saved and synced again.
+    public init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        origin = try saved.decode(URL.self, forKey: .origin)
+        sourceKey = try saved.decode(String.self, forKey: .sourceKey)
+        sourceName = try saved.decode(String.self, forKey: .sourceName)
+        videoID = try saved.decode(String.self, forKey: .videoID)
+        videoName = try saved.decode(String.self, forKey: .videoName)
+        poster = try saved.decodeIfPresent(URL.self, forKey: .poster).map(MediaServerArtwork.stripped)
+        episodeID = try saved.decode(String.self, forKey: .episodeID)
+        episodeName = try saved.decode(String.self, forKey: .episodeName)
+        episodeFlag = try saved.decode(String.self, forKey: .episodeFlag)
+        year = try saved.decodeIfPresent(String.self, forKey: .year)
+        officialPage = try saved.decodeIfPresent(URL.self, forKey: .officialPage)
+        posterHeaders = try saved.decodeIfPresent([String: String].self, forKey: .posterHeaders)
     }
 
     public init(origin: URL, site: Site, video: Video, episode: Episode) {

@@ -174,9 +174,7 @@ private struct MusicTVSong: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
-            PosterImage(url: music.track?.artwork, symbol: "music.note")
-                .frame(width: art, height: art)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art, cornerRadius: 16)
                 .shadow(color: .black.opacity(0.35), radius: 36, y: 20)
                 .scaleEffect(music.phase == .paused ? 0.92 : 1)
                 .animation(.spring(duration: 0.5), value: music.phase == .paused)

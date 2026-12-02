@@ -86,7 +86,7 @@ public actor Emby {
         }
         if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
     }
 
@@ -97,7 +97,7 @@ public actor Emby {
         libraries[server.id] = items.reduce(into: [:]) { kinds, item in
             if let id = item["Id"] as? String, let types = Self.itemTypes[(item["CollectionType"] as? String ?? "").lowercased()] { kinds[id] = types }
         }
-        return items.compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
+        return items.compactMap { Self.file($0, server: server) }
     }
 
     /// What a library of each type lists, by its `CollectionType`.
@@ -109,7 +109,7 @@ public actor Emby {
                                                     "Fields": "Path,MediaSources", "StartIndex": String((page - 1) * size), "Limit": String(size)]) {
             "/Users/\($0)/Items"
         } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server, token: signIns[server.id]?.token) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
     }
 
@@ -117,7 +117,7 @@ public actor Emby {
     /// the file the server keeps, which says how it plays. A video whose file the server doesn't show
     /// (a `.strm` naming an address, or a path kept from this user) still plays: the player reads its
     /// container from its first bytes. Episodes lead with their number so the season lists in order.
-    static func file(_ item: [String: Any], server: AListServer, token: String? = nil) -> CloudFile? {
+    static func file(_ item: [String: Any], server: AListServer) -> CloudFile? {
         guard let id = item["Id"] as? String, var name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces),
               !name.isEmpty, item["CollectionType"] as? String != "livetv" else { return nil }
         let isFolder = item["IsFolder"] as? Bool ?? false
@@ -132,9 +132,8 @@ public actor Emby {
         var artwork: URL?
         if let tag = (item["ImageTags"] as? [String: Any])?["Primary"] as? String,
            var image = URLComponents(string: server.address + "/Items/\(id)/Images/Primary") {
-            var items = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
-            if let token { items.append(URLQueryItem(name: "api_key", value: token)) }
-            image.queryItems = items
+            // No token in it: the poster loader sends the sign-in's (MediaServerArtwork), so history and backups never keep it.
+            image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
             artwork = image.url
         }
         // Derive a human-readable title for history / Continue Watching:
@@ -213,6 +212,13 @@ public actor Emby {
             length = await SubtitleFileHash.range(url, headers: headers, from: 0, count: 1, session: session).map { Int($0.1) } ?? 0
         }
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
+    }
+
+    /// The headers a poster of this server loads with (`MediaServerArtwork`): the sign-in's, signing in first if the app
+    /// hasn't yet. None when it can't sign in; the poster then doesn't show.
+    public func artworkHeaders(_ server: AListServer) async -> [String: String] {
+        guard let signIn = try? await signedIn(server) else { return [:] }
+        return Self.headers(server, token: signIn.token)
     }
 
     /// Whether a media source is a file the server keeps, rather than an address it relays (a `.strm`'s).

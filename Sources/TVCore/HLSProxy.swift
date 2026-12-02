@@ -317,7 +317,7 @@ public actor HLSProxy {
 
     /// A playlist, whole: at most 16 MB, and given up on as soon as its first kilobyte is a stream instead of text.
     private func download(_ url: URL, timeout: TimeInterval) async throws -> Upstream {
-        var request = URLRequest(url: url, timeoutInterval: timeout)
+        var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let (stream, reply) = try await URLSession.shared.bytes(for: request)
@@ -351,7 +351,7 @@ public actor HLSProxy {
         while true {
             attempt += 1
             do {
-                var request = URLRequest(url: url, timeoutInterval: 20)
+                var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: 20)
                 headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
                 if let range { request.setValue(range, forHTTPHeaderField: "Range") }
                 let (stream, reply) = try await URLSession.shared.bytes(for: request)
