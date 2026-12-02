@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test func thePrefixAnswersAtOnceAndTheRestPassesThrough() async throws {
-        let source = try await RangeServer.start(routes: ["/E01.mp4": .bytes(8 << 20)])
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(8 << 20)])
         defer { source.stop() }
         let precache = StreamPrecache()
         let url = source.url.appending(path: "E01.mp4")
@@ -45,7 +45,7 @@ import Testing
         let second = Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &+ 97) })
         let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000\nvariant.m3u8\n"
         let media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXT-X-ENDLIST\n"
-        let source = try await RangeServer.start(routes: [
+        let source = try await PrecacheOrigin.start(routes: [
             "/index.m3u8": .text(master, "application/vnd.apple.mpegurl"),
             "/variant.m3u8": .text(media, "application/vnd.apple.mpegurl"),
             "/seg0.ts": .data(first, "video/mp2t"),
@@ -84,7 +84,7 @@ import Testing
     }
 
     @Test func warmingAnotherLinkTakesOverTheOneCopy() async throws {
-        let source = try await RangeServer.start(routes: ["/E01.mp4": .bytes(1 << 20), "/E02.mp4": .bytes(1 << 20)])
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(1 << 20), "/E02.mp4": .bytes(1 << 20)])
         defer { source.stop() }
         let precache = StreamPrecache()
         let first = source.url.appending(path: "E01.mp4")
@@ -99,7 +99,7 @@ import Testing
 
 /// A source that answers byte ranges, the way a cloud drive's direct link does, with named files for the
 /// playlists and segments of an HLS stream.
-private final class RangeServer: @unchecked Sendable {
+private final class PrecacheOrigin: @unchecked Sendable {
     enum Route {
         case bytes(Int)
         case text(String, String)
@@ -121,7 +121,7 @@ private final class RangeServer: @unchecked Sendable {
 
     func body(_ path: String) -> Data { routes[path]?.body ?? Data() }
 
-    static func start(routes: [String: Route]) async throws -> RangeServer {
+    static func start(routes: [String: Route]) async throws -> PrecacheOrigin {
         let listener = try NWListener(using: .tcp, on: .any)
         let built = routes.mapValues { route -> (body: Data, type: String) in
             switch route {
@@ -130,7 +130,7 @@ private final class RangeServer: @unchecked Sendable {
             case .data(let data, let type): return (data, type)
             }
         }
-        let server = RangeServer(listener, routes: built)
+        let server = PrecacheOrigin(listener, routes: built)
         listener.newConnectionHandler = { connection in
             server.lock.withLock { server.connections.append(connection) }
             connection.start(queue: .global())
