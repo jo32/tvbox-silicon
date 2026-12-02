@@ -3076,3 +3076,16 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上没有 SMB 服务器应答。请检查地址，并确认服务器已打开 SMB 文件共享。";
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
+"On This Device" = "本机";
+"%@ can't be opened any more. Remove it and add it again." = "无法再打开“%@”。请移除后重新添加。";
+"Remove Folder" = "移除文件夹";
+"Its files stay where they are." = "其中的文件会留在原处。";
+"Local Files" = "本地文件";
+"Add Folder" = "添加文件夹";
+"Play a File" = "播放文件";
+"Add a folder from the Files app: on this device, a USB drive, a file server or iCloud Drive. Videos put in Files › %@ show under On This Device. Nothing is copied: videos play where they are." = "从“文件”App 添加文件夹：本机、U 盘、文件服务器或 iCloud 云盘中的都可以。放进“文件 › %@”的视频显示在“本机”中。不会复制任何文件：视频在原处播放。";
+"Add a folder on this Mac or a drive attached to it. Nothing is copied: videos play where they are." = "添加这台 Mac 或其外接磁盘上的文件夹。不会复制任何文件：视频在原处播放。";
+"iCloud Drive" = "iCloud 云盘";
+"On My iPad" = "我的 iPad";
+"On My iPhone" = "我的 iPhone";
+"Open File…" = "打开文件…";

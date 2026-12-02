@@ -3076,3 +3076,16 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ で SMB サーバが応答しませんでした。アドレスと、サーバで SMB ファイル共有がオンになっているかを確認してください。";
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
+"On This Device" = "このデバイス";
+"%@ can't be opened any more. Remove it and add it again." = "%@ を開けなくなりました。削除してもう一度追加してください。";
+"Remove Folder" = "フォルダを削除";
+"Its files stay where they are." = "フォルダ内のファイルはそのまま残ります。";
+"Local Files" = "ローカルファイル";
+"Add Folder" = "フォルダを追加";
+"Play a File" = "ファイルを再生";
+"Add a folder from the Files app: on this device, a USB drive, a file server or iCloud Drive. Videos put in Files › %@ show under On This Device. Nothing is copied: videos play where they are." = "「ファイル」App からフォルダを追加できます：このデバイス、USB ドライブ、ファイルサーバ、iCloud Drive のどれでも構いません。「ファイル › %@」に入れたビデオは「このデバイス」に表示されます。コピーはされず、ビデオはその場所から再生されます。";
+"Add a folder on this Mac or a drive attached to it. Nothing is copied: videos play where they are." = "この Mac または接続したドライブ上のフォルダを追加します。コピーはされず、ビデオはその場所から再生されます。";
+"iCloud Drive" = "iCloud Drive";
+"On My iPad" = "このiPad内";
+"On My iPhone" = "このiPhone内";
+"Open File…" = "ファイルを開く…";

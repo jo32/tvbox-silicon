@@ -125,6 +125,25 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV and WebM are
+          # declared below for systems that don't know them.
+          - CFBundleTypeName: Video or Audio File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Matroska Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [mkv]
+              public.mime-type: [video/x-matroska]
+          - UTTypeIdentifier: org.webmproject.webm
+            UTTypeDescription: WebM Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [webm]
+              public.mime-type: [video/webm]
         # Sparkle (App/MacUpdater.swift) picks the appcast for the package in code. Every update must be signed
         # with this key (private half: ~/.sparkle/yingxia_ed25519.key on the release Mac), and so must the appcast.
         SUPublicEDKey: GH90e0snzIFHgk1wn+91KyrD6jbOnOu7sC7GJPWdG6c=
@@ -224,7 +243,29 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV and WebM are
+          # declared below for systems that don't know them.
+          - CFBundleTypeName: Video or Audio File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Matroska Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [mkv]
+              public.mime-type: [video/x-matroska]
+          - UTTypeIdentifier: org.webmproject.webm
+            UTTypeDescription: WebM Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [webm]
+              public.mime-type: [video/webm]
         LSSupportsOpeningDocumentsInPlace: true
+        # The app's Documents folder shows in Files as On My iPhone › Yingxia, and in Finder's file sharing: videos put
+        # there play from Cloud Files › Local Files (Sources/TVCore/LocalFolders.swift).
+        UIFileSharingEnabled: true
   TVBox-tvOS:
     templates: [SharedApp]
     preBuildScripts:
