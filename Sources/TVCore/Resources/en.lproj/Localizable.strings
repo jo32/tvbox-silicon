@@ -3053,3 +3053,13 @@
 "Translate with Assistant" = "Translate with Assistant";
 "Translating…" = "Translating…";
 "These subtitles are already in %@." = "These subtitles are already in %@.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "There's no ifdian order with this number. Check the 订单号 in ifdian › My orders.";
+"This ifdian order isn't paid yet." = "This ifdian order isn't paid yet.";
+"This ifdian order isn't for Yingxia Pro." = "This ifdian order isn't for Yingxia Pro.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over.";
+"This order already belongs to another Yingxia account." = "This order already belongs to another Yingxia account.";
+"ifdian can't be reached right now. Try again in a few minutes." = "ifdian can't be reached right now. Try again in a few minutes.";
+"Couldn't add this order." = "Couldn't add this order.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "Bought Pro on ifdian? Enter the order number (订单号) here instead of a code.";
+"Order added: Pro for life." = "Order added: Pro for life.";
+"The order also has codes to give away: %@" = "The order also has codes to give away: %@";

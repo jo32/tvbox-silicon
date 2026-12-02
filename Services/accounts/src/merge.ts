@@ -70,6 +70,9 @@ export async function mergeAccounts(env: Env, into: string, from: string) {
     db.prepare("INSERT OR IGNORE INTO supporters_hidden (user_id, at) SELECT ?1, at FROM supporters_hidden WHERE user_id = ?2").bind(into, from),
     db.prepare("DELETE FROM supporters_hidden WHERE user_id = ?").bind(from),
     move("tf_invites"),
+    // A website claim (src/proweb.ts) is kept under "web:<account>": it follows the account it was attached to (attachOrder).
+    db.prepare("UPDATE purchases SET telegram = 'web:' || ?1 WHERE telegram = 'web:' || ?2").bind(into, from),
+    db.prepare("UPDATE tf_invites SET telegram = 'web:' || ?1 WHERE telegram = 'web:' || ?2").bind(into, from),
     move("telegram_logins"),
     move("telegram_logins", "link_user"),
     move("sessions"),
