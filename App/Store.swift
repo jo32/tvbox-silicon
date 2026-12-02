@@ -730,6 +730,18 @@ import TVCore
     /// into the app (see `ImportedFiles`) and then added like an address.
     func importSubscriptionFile(_ file: URL) async { await importSubscriptionFiles([file]) }
 
+    /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
+    /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
+    func importSubscriptionFiles(_ result: Result<[URL], Error>) async {
+        switch result {
+        case .success(let files): await importSubscriptionFiles(files)
+        case .failure(let error as CocoaError) where error.code == .userCancelled: break
+        case .failure(let error):
+            Diagnostics.shared.failure("subscription", "file picker", error)
+            importError = L10n.text("Import failed: %@", error.localizedDescription)
+        }
+    }
+
     /// Adds subscriptions from files the viewer picked, taking every file into the app first (#2902): a JSON that
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
     /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script

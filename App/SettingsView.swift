@@ -2710,10 +2710,9 @@ struct AddSubscriptionSheet: View {
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            guard case .success(let files) = result else { return }
             Task {
-                await store.importSubscriptionFiles(files)
-                if store.importError == nil { dismiss() }
+                await store.importSubscriptionFiles(result)
+                if store.importError == nil, case .success = result { dismiss() }
             }
         }
     }
