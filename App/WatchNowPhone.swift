@@ -316,7 +316,8 @@ private struct WatchNowPhoneHero: View {
         #if os(macOS)
         store.resume(entry)
         #else
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry) {
+        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
+           !store.resumesInMusicPlayer(entry, client: client) {
             let video = entry.listVideo
             openRoute(Route { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
         } else {
