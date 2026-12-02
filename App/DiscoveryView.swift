@@ -1625,7 +1625,8 @@ struct RecommendationsView: View {
                 if !model.items.isEmpty {
                     WatchNowPhoneRow {
                         ForEach(model.items) { item in
-                            let cover = WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:])
+                            let cover = WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
+                                                          landscape: loadedSite.landscapeCovers)
                             switch item.destination {
                             case .search(let keyword):
                                 Button { store.searchVideos(keyword) } label: { cover }.tmdbCardButton()
