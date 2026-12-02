@@ -106,12 +106,35 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     public func summary(now: Date = Date()) -> Summary {
+        let counted: (artwork: Int, danmaku: Int, lookups: Int, catalogs: Int)
+        var live: Set<String> = []
         lock.withLock {
             prune(now: now); persist()
-            return Summary(bytes: entries.values.reduce(0) { $0 + $1.bytes }, artwork: entries.values.filter { $0.kind == .artwork }.count,
-                           danmaku: entries.values.filter { $0.kind == .danmaku }.count, lookups: entries.values.filter { $0.kind == .lookup }.count,
-                           catalogs: entries.values.filter { $0.kind == .catalog }.count)
+            counted = (entries.values.filter { $0.kind == .artwork }.count, entries.values.filter { $0.kind == .danmaku }.count,
+                       entries.values.filter { $0.kind == .lookup }.count, entries.values.filter { $0.kind == .catalog }.count)
+            live = Set(entries.keys)
         }
+        // The Settings storage card walks the disk, so measure the store the same way instead of trusting
+        // the index: a file whose index entry never landed (a crash between the write and the index save,
+        // #3744) used to sit here forever — uncounted here, unpruned and invisible to the budget, while
+        // the card still charged it to cache; and iOS can purge Library/Caches on its own, losing files
+        // the index still counts. Sweep the former and report only the bytes really on disk.
+        var bytes: Int64 = 0
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+                                                       options: [], errorHandler: { _, _ in true }) {
+            while let url = walker.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                      let size = values.fileSize, url.lastPathComponent != "index.json" else { continue }
+                if !live.contains(url.lastPathComponent), lock.withLock({ entries[url.lastPathComponent] == nil }) {
+                    try? FileManager.default.removeItem(at: url) // orphaned by a crash mid-write; a store in flight sets its entry before we get here
+                    continue
+                }
+                bytes += Int64(size)
+            }
+        }
+        return Summary(bytes: Int(bytes), artwork: counted.artwork, danmaku: counted.danmaku,
+                       lookups: counted.lookups, catalogs: counted.catalogs)
     }
     private func erase(_ key: String) { entries[key] = nil; try? FileManager.default.removeItem(at: root.appending(path: key)) }
     private func prune(now: Date) {
