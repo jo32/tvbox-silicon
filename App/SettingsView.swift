@@ -903,6 +903,7 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
@@ -1174,6 +1175,14 @@ struct FormSettingsView: View {
                 .onAppear { startSpeed = PlaybackSpeed.load() }
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .settingsAnchor(.startSpeed)
+                // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
+                .settingsAnchor(.videoQuality)
                 Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
                                           set: { playerWindowSize = $0.rawValue })) {
                     ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -1627,6 +1636,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case playOn
     case showVideoInfo
     case startSpeed
+    case videoQuality
     case playerWindowSize
     case skipIntroOutro
     case subtitleStyle
@@ -1714,7 +1724,7 @@ enum SettingsRowAnchor {
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-            .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
+            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
@@ -2022,6 +2032,8 @@ private extension FormSettingsView {
             keywords: ["brightness", "volume", "亮度", "音量"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["start", "speed", "默认", "倍速"])
+        add(.playbackRow("videoQuality"), title: L10n.text("Default Quality"), section: secPlayback,
+            keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
@@ -2102,6 +2114,8 @@ private extension FormSettingsView {
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
+        add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
+            keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -2261,6 +2275,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(AdSkip.key) private var skipsAds = true
     @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
     @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
@@ -2340,6 +2355,16 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .onAppear { playbackSpeed = PlaybackSpeed.load() }
                 .settingsAnchor(.playbackRow("startSpeed"))
+            }
+            // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+            SettingsGroup(title: L10n.text("Quality"), footer: QualityDefault.note) {
+                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"))
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
+                .settingsAnchor(.playbackRow("videoQuality"))
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -3361,6 +3386,7 @@ struct TVSettingsView: View {
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
 
     var body: some View {
         TVSettingsLayout {
@@ -3420,6 +3446,15 @@ struct TVSettingsView: View {
                         if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() }
                     }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
+            }
+            // What plays when a source offers several qualities (#2609, #1708). Selecting the row moves to the next choice.
+            TVSettingsSection(footer: QualityDefault.note) {
+                let mode = QualityDefault(rawValue: qualityDefault) ?? .standard
+                TVSettingsAction(title: L10n.text("Default Quality"), value: mode.title) {
+                    let all = QualityDefault.allCases
+                    qualityDefault = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {

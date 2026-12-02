@@ -103,6 +103,33 @@ extension CatalogPlaybackItems where Middle == EmptyView {
     }
 }
 
+/// The Quality menu's items: the qualities the source offers the episode in (原画, 代理…, #2371), then the stream's own
+/// levels (`QualityPicker`). Picking another of the source's plays it from here (`Store.switchQuality`).
+struct PlayerQualityItems: View {
+    let channel: Channel
+    let session: PlaybackSession
+    @Environment(Store.self) private var store
+
+    static func offered(_ channel: Channel, _ session: PlaybackSession) -> Bool {
+        channel.qualities.count > 1 || session.qualities.count > 1
+    }
+
+    var body: some View {
+        if channel.qualities.count > 1 {
+            Picker(L10n.text("Quality"), selection: Binding(get: { channel.quality ?? "" },
+                                                            set: { store.switchQuality(to: $0, from: channel, session: session) })) {
+                ForEach(channel.qualities, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("player.sourceQuality")
+        }
+        if session.qualities.count > 1 {
+            if channel.qualities.count > 1 { Divider() }
+            QualityPicker(session: session)
+        }
+    }
+}
+
 /// The source's opening or ending credits playing now (#256): one tap skips them, as Bilibili's own player offers.
 struct SourceSkipButton: View {
     let session: PlaybackSession
