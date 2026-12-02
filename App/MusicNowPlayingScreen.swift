@@ -107,7 +107,7 @@ struct MusicNowPlayingScreen: View {
     /// while a panel is open. It stays opaque and keeps its image while it moves between them.
     private func artwork(_ music: MusicPlaybackSession) -> some View {
         let large = panel == nil
-        return MusicArtwork(url: music.track?.artwork, cornerRadius: large ? 12 : 8, fades: true)
+        return MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), cornerRadius: large ? 12 : 8, fades: true)
             .shadow(color: .black.opacity(large ? 0.35 : 0.3), radius: large ? 24 : 10, y: large ? 14 : 5)
             // As in Music, the large cover steps back while paused.
             .scaleEffect(!large || music.isPlaying || music.busy ? 1 : 0.84)

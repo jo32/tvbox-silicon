@@ -354,7 +354,7 @@ struct MusicMacNowPlaying: View {
             let art = max(180, min(proxy.size.width * 0.28, proxy.size.height - 340, 400))
             HStack(spacing: max(48, proxy.size.width * 0.07)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    MusicArtwork(url: music.track?.artwork, size: art)
+                    MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art)
                         .shadow(color: .black.opacity(0.4), radius: 26, y: 14)
                         // As in Music, the cover steps back while paused.
                         .scaleEffect(music.isPlaying || music.busy ? 1 : 0.9)

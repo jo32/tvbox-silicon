@@ -798,7 +798,7 @@ struct MusicCollectionView: View {
                 MusicNowPlayingButton()
                 #endif
                 #if os(macOS)
-                MusicCollectionHeader(collection: collection, tracks: tracks).padding(.bottom, 28)
+                MusicCollectionHeader(collection: collection, tracks: tracks, apple: apple?.artwork).padding(.bottom, 28)
                 #else
                 header.padding(.bottom, 24)
                 #endif
@@ -855,7 +855,8 @@ struct MusicCollectionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) {
-                MusicArtwork(url: collection.artwork, size: MusicLayout.header, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+                MusicLargeArtwork(url: collection.artwork, lookup: .album(apple?.artwork), size: MusicLayout.header,
+                                  symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
