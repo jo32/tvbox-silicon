@@ -3177,3 +3177,15 @@
 "The program guide has nothing for these channels right now." = "The program guide has nothing for these channels right now.";
 "Couldn't load the program guide: %@" = "Couldn't load the program guide: %@";
 "The Keychain couldn't be used (%@)." = "The Keychain couldn't be used (%@).";
+"DNS over HTTPS" = "DNS over HTTPS";
+"Server didn't answer" = "Server didn't answer";
+"Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on." = "Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on.";
+"Use the system's DNS" = "Use the system's DNS";
+"%@ didn't answer, so the system's DNS is still in use." = "%@ didn't answer, so the system's DNS is still in use.";
+"Mark as Watched" = "Mark as Watched";
+"Mark as Unwatched" = "Mark as Unwatched";
+"Watched" = "Watched";
+"Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources." = "Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources.";
+"Open Bilibili" = "Open Bilibili";
+"Following, Watch Later, history and favorites" = "Following, Watch Later, history and favorites";
+"Where to Watch" = "Where to Watch";

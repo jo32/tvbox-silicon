@@ -3177,3 +3177,15 @@
 "The program guide has nothing for these channels right now." = "番組表には今、これらのチャンネルの番組がありません。";
 "Couldn't load the program guide: %@" = "番組表を読み込めません：%@";
 "The Keychain couldn't be used (%@)." = "キーチェーンを使用できませんでした（%@）。";
+"DNS over HTTPS" = "DNS over HTTPS";
+"Server didn't answer" = "サーバが応答しません";
+"Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on." = "これらの DNS-over-HTTPS サーバはサブスクリプションに記載されています。選んだサーバが、アプリ自身のリクエスト（配信ソース、スクリプト、サブスクリプションの更新）のアドレスを調べます。動画の再生と Web ページはシステムの DNS のままで、VPN の DNS が引き続き優先されます。オンの間は、ローカルネットワーク上の名前を解決できないことがあります。";
+"Use the system's DNS" = "システムの DNS を使用";
+"%@ didn't answer, so the system's DNS is still in use." = "%@ が応答しなかったため、システムの DNS を使い続けています。";
+"Mark as Watched" = "視聴済みにする";
+"Mark as Unwatched" = "未視聴にする";
+"Watched" = "視聴済み";
+"Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources." = "フォロー中のフィード、後で見る、履歴、お気に入り、追っているアニメは、配信ソースのビリビリのページにあります。";
+"Open Bilibili" = "ビリビリを開く";
+"Following, Watch Later, history and favorites" = "フォロー中、後で見る、履歴、お気に入り";
+"Where to Watch" = "視聴場所";

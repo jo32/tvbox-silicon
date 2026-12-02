@@ -89,7 +89,7 @@ struct WatchNowPhonePage: View {
             // was hidden — users kept reporting the shelf as missing one entry / unordered. This reverses
             // part of the #2618 dedup intent (merged #2926); the dedup hides exactly one entry and users
             // keep reporting it as a bug, so let jo32 decide whether the trade-off is worth it.
-            let history = store.visibleHistory
+            let history = store.continueWatching
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }

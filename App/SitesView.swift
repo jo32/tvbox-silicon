@@ -1759,7 +1759,7 @@ struct SiteView: View {
                         // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
                         // the recommendations.
                         if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty) { id in
+                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin) { id in
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
@@ -3443,6 +3443,16 @@ struct VideoDetailView: View {
         .video(FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()))
     }
 
+    /// The history line playing `episode` would write, for Mark as Watched and Unwatched (#3833).
+    private func historyContext(_ episode: Episode) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: client.origin, site: client.site, video: currentVideo(), episode: episode)
+    }
+
+    /// Nothing follows `episode` on its line: marking it watched finishes the title (#3833).
+    private func isLastEpisode(_ episode: Episode) -> Bool {
+        EpisodePlaylist(currentVideo().episodes).next(after: historyContext(episode)) == nil
+    }
+
     private func episodeFavorite(_ episode: Episode) -> FavoriteItem {
         .episode(FavoriteEpisode(video: FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()), episodeFlag: episode.flag, episodeName: episode.name, episodeID: episode.id))
     }
@@ -3803,6 +3813,7 @@ struct VideoDetailView: View {
                     // The file name a label stands for: its resolution and codec can matter on a netdisk line.
                     if episodeLabels[episode.id] != nil { Text(episode.name) }
                     FavoriteMenuButton(item: episodeFavorite(episode), name: episode.name)
+                    WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
                     chooseQualityButton(episode)
                     if saved == nil || saved?.status == .failed {
                         Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {
@@ -4534,6 +4545,7 @@ extension VideoDetailView {
         .accessibilityAddTraits(current ? .isSelected : [])
         .contextMenu {
             if episodeLabels[episode.id] != nil { Text(episode.name) }
+            WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
                 Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {
