@@ -55,7 +55,10 @@ struct PlaybackView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
-    @State private var fillsScreen = false
+    /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
+    /// fitted each time the player opened again, from a video page's next episode, say.
+    @AppStorage(VideoFill.key) private var videoFill = VideoFill.fit
+    private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -105,7 +108,7 @@ struct PlaybackView: View {
                                  live: session.isLive, previous: episodeAction(store.step(back: true, from: channel, session: session)),
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
-                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
+                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) }, fills: fillsScreen, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
