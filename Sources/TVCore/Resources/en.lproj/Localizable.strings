@@ -1877,7 +1877,6 @@
 "The archive uses a kind of ZIP that isn't supported." = "The archive uses a kind of ZIP that isn't supported.";
 "The archive holds no SRT, WebVTT or ASS files." = "The archive holds no SRT, WebVTT or ASS files.";
 "None of the archive's files is for this episode." = "None of the archive's files is for this episode.";
-"Double-Tap to Skip" = "Double-Tap to Skip";
 "Skip Ad Segments" = "Skip Ad Segments";
 "Turn Off" = "Turn Off";
 "Turn On" = "Turn On";
@@ -2472,7 +2471,6 @@
 "Play Now" = "Play Now";
 "Plays After Caching Finishes" = "Plays After Caching Finishes";
 "This video can play once it has finished caching." = "This video can play once it has finished caching.";
-"Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead." = "Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead.";
 "Controls" = "Controls";
 "Left" = "Left";
 "Right" = "Right";
@@ -3076,3 +3074,17 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on.";
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
+"Double-Tap" = "Double-Tap";
+"Play/Pause" = "Play/Pause";
+"Seek" = "Seek";
+"Rotate" = "Rotate";
+"Player Buttons" = "Player Buttons";
+"Play Sound in Background" = "Play Sound in Background";
+"With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses.";
+"With Off, a tap shows or hides the controls at once." = "With Off, a tap shows or hides the controls at once.";
+"With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return.";
+"Picture Size and Save Frame are in the player's Settings menu too." = "Picture Size and Save Frame are in the player's Settings menu too.";
+"Press Back Twice to Stop" = "Press Back Twice to Stop";
+"While a video plays, the first Back says a second one stops it." = "While a video plays, the first Back says a second one stops it.";
+"Press Back again to stop playing" = "Press Back again to stop playing";
