@@ -1819,6 +1819,29 @@ extension Store {
                                                  subtitles: folder.subtitles) } ?? channel
     }
 
+    #if !os(tvOS)
+    /// Plays a video or song opened with the app from Files, the share sheet or Finder, or picked with Play a File…
+    /// (#2755). It is kept as a local file, so it plays and resumes as a Cloud Files folder's file does.
+    func playLocalFile(_ url: URL) {
+        let name = url.lastPathComponent
+        let file = CloudFile(id: "/" + name, name: name, isFolder: false)
+        do {
+            let drive = CloudFilesDrive.local(try LocalFolders.opened(url))
+            guard drive.plays(file) else { throw CloudFilesError.unsupportedFormat(url.pathExtension) }
+            playFile(file, in: CloudFilesFolder(drive: drive, id: "/", name: (name as NSString).deletingPathExtension, files: [file]))
+        } catch {
+            Diagnostics.shared.failure("files", "open local file ext=\(url.pathExtension)", error)
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Whether a file opened with the app is one to play rather than a subscription file.
+    static func playsOpenedFile(_ url: URL) -> Bool {
+        url.isFileURL && CloudFile(id: url.path, name: url.lastPathComponent, isFolder: false).isPlayable
+            && url.pathExtension.lowercased() != "m3u8"
+    }
+    #endif
+
     /// Use an exact episode match, including its source and line. Another episode's newer history belongs to that episode.
     func cachedProgress(_ item: DownloadItem) -> DownloadWatchProgress? {
         let local = item.watchProgress?[profile.id]

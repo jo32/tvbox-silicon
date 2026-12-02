@@ -1,5 +1,6 @@
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 
 // MARK: The Sources tab
 
@@ -22,6 +23,15 @@ struct SourcesLibraryView: View {
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
+    #if !os(tvOS)
+    /// Folders on this device (#2755), the one being removed, and what the system's picker is choosing: a folder to
+    /// add, or a file to play.
+    @State private var localFolders: [LocalFolder] = []
+    @State private var removingFolder: LocalFolder?
+    @State private var picks = false
+    @State private var picksFolder = true
+    @State private var localError: String?
+    #endif
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
@@ -69,6 +79,9 @@ struct SourcesLibraryView: View {
                 if filters.count > 2 { filterChips }
                 if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
                 if shows(.drives) { driveSection }
+                #if !os(tvOS)
+                if shows(.drives) { localSection }
+                #endif
                 if shows(.accounts), !platformAccounts.isEmpty { accountSection }
                 if shows(.live), hasLive { liveSection }
                 if shows(.music), !store.lxSources.isEmpty { musicSection }
@@ -161,6 +174,32 @@ struct SourcesLibraryView: View {
             Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
+        #if !os(tvOS)
+        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removingFolder?.name ?? ""),
+                            isPresented: Binding(get: { removingFolder != nil }, set: { if !$0 { removingFolder = nil } }),
+                            titleVisibility: .visible, presenting: removingFolder) { folder in
+            Button(L10n.text("Remove Folder"), role: .destructive) {
+                do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
+                reload()
+            }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("Its files stay where they are."))
+        }
+        // The system's picker, in place: the folder or file is read where it is, never copied.
+        .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.audiovisualContent, .data]) { result in
+            switch result {
+            case .success(let url) where picksFolder:
+                do { try LocalFolders.add(url); localError = nil } catch {
+                    Diagnostics.shared.failure("files", "add local folder", error)
+                    localError = error.localizedDescription
+                }
+                reload()
+            case .success(let url): store.playLocalFile(url)
+            case .failure(let failure): localError = failure.localizedDescription
+            }
+        }
+        #endif
         .alert(L10n.text("Remove “%@”", removing?.title ?? ""),
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { entry in
@@ -377,6 +416,79 @@ struct SourcesLibraryView: View {
         }
     }
 
+    #if !os(tvOS)
+    /// Folders on this device (#2755): picked in the Files app or Finder and kept by bookmark, and on iPhone and iPad the
+    /// app's own folder in Files. Their files play where they are, as a WebDAV share's do. Apple TV has no files to pick.
+    private var localSection: some View {
+        LibrarySection(id: "local", title: L10n.text("Local Files"), footer: localError ?? Self.localFooter) {
+            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                ForEach(localFolders) { folder in
+                    let drive = CloudFilesDrive.local(folder)
+                    RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: folder.name) } label: {
+                        ConnectTile(title: folder.name, status: Self.place(of: folder), connected: false, tint: drive.tint) {
+                            GlyphTile(symbol: folder.bookmark == nil ? "k-smartphone-blue" : "k-folder-blue", tint: drive.tint, size: LibraryMetrics.tileIcon)
+                        }
+                    }
+                    .tileButton()
+                    .contextMenu {
+                        if folder.bookmark != nil {
+                            Button(L10n.text("Remove Folder"), systemImage: "trash", role: .destructive) { removingFolder = folder }
+                        }
+                    }
+                    .accessibilityIdentifier("sources.local." + folder.name)
+                }
+                Button { picksFolder = true; picks = true } label: {
+                    ConnectTile(title: L10n.text("Add Folder"), status: "", connected: false, tint: .secondary) {
+                        GlyphTile(symbol: "k-plus-square-gray", tint: .primary, size: LibraryMetrics.tileIcon)
+                    }
+                }
+                .tileButton()
+                .accessibilityIdentifier("sources.addFolder")
+                Button { picksFolder = false; picks = true } label: {
+                    ConnectTile(title: L10n.text("Play a File"), status: "", connected: false, tint: .secondary) {
+                        GlyphTile(symbol: "k-play-cyan", tint: .cyan, size: LibraryMetrics.tileIcon)
+                    }
+                }
+                .tileButton()
+                .accessibilityIdentifier("sources.playFile")
+            }
+        }
+    }
+
+    private static var localFooter: String {
+        #if os(iOS)
+        L10n.text("Add a folder from the Files app: on this device, a USB drive, a file server or iCloud Drive. Videos put in Files › %@ show under On This Device. Nothing is copied: videos play where they are.", appFolder)
+        #else
+        L10n.text("Add a folder on this Mac or a drive attached to it. Nothing is copied: videos play where they are.")
+        #endif
+    }
+
+    /// Where a folder is, under its name.
+    private static func place(of folder: LocalFolder) -> String {
+        #if os(iOS)
+        // The tile has room for Files' place alone; the footer gives the whole path.
+        if folder.bookmark == nil { return device }
+        // A sandbox path means nothing to the viewer; iCloud Drive's does have a name.
+        return folder.path.contains("/Mobile Documents/") ? L10n.text("iCloud Drive") : ""
+        #else
+        return (folder.path as NSString).abbreviatingWithTildeInPath
+        #endif
+    }
+
+    #if os(iOS)
+    /// The app's folder as Files names it: On My iPhone › Yingxia.
+    private static var appFolder: String {
+        let app = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Yingxia"
+        return device + " › " + app
+    }
+
+    private static var device: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? L10n.text("On My iPad") : L10n.text("On My iPhone")
+    }
+    #endif
+    #endif
+
     private var accountSection: some View {
         LibrarySection(id: "accounts", title: L10n.text("Accounts"), count: platformAccounts.filter(\.signedIn).count,
                        countLabel: L10n.text("%lld signed in", platformAccounts.filter(\.signedIn).count),
@@ -574,6 +686,9 @@ struct SourcesLibraryView: View {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
+        #if !os(tvOS)
+        localFolders = LocalFolders.folders()
+        #endif
     }
 
     private func signOut(_ provider: CloudProvider) {

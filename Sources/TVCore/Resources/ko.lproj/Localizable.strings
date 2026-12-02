@@ -3076,3 +3076,16 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@에서 SMB 서버가 응답하지 않았습니다. 주소와 서버에서 SMB 파일 공유가 켜져 있는지 확인하세요.";
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
+"On This Device" = "이 기기";
+"%@ can't be opened any more. Remove it and add it again." = "%@을(를) 더 이상 열 수 없습니다. 제거한 후 다시 추가하세요.";
+"Remove Folder" = "폴더 제거";
+"Its files stay where they are." = "폴더 안의 파일은 그대로 남습니다.";
+"Local Files" = "로컬 파일";
+"Add Folder" = "폴더 추가";
+"Play a File" = "파일 재생";
+"Add a folder from the Files app: on this device, a USB drive, a file server or iCloud Drive. Videos put in Files › %@ show under On This Device. Nothing is copied: videos play where they are." = "파일 앱에서 폴더를 추가하세요. 이 기기, USB 드라이브, 파일 서버, iCloud Drive 모두 됩니다. 파일 › %@에 넣은 동영상은 '이 기기'에 표시됩니다. 복사하지 않고 원래 위치에서 재생합니다.";
+"Add a folder on this Mac or a drive attached to it. Nothing is copied: videos play where they are." = "이 Mac 또는 연결된 드라이브의 폴더를 추가하세요. 복사하지 않고 원래 위치에서 재생합니다.";
+"iCloud Drive" = "iCloud Drive";
+"On My iPad" = "나의 iPad";
+"On My iPhone" = "나의 iPhone";
+"Open File…" = "파일 열기…";
