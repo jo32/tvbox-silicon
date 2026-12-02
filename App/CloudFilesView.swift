@@ -11,7 +11,7 @@ struct CloudFilesView: View {
     @State private var removing: AListServer?
     @State private var error: String?
 
-    private var signedIn: [CloudFilesDrive] { drives.filter { if case .alist = $0 { false } else { true } } }
+    private var signedIn: [CloudFilesDrive] { drives.filter { $0.isAccount } }
     private var servers: [AListServer] { drives.compactMap { if case .alist(let server) = $0 { server } else { nil } } }
 
     var body: some View {
@@ -854,6 +854,13 @@ extension FilesMessage where Actions == EmptyView {
 
 extension CloudFilesDrive {
     var isAList: Bool { if case .alist = self { true } else { false } }
+    /// A drive signed in under Cloud Drive Accounts: not a server, nor a folder on this device.
+    var isAccount: Bool {
+        switch self {
+        case .alist, .local: false
+        default: true
+        }
+    }
     var symbol: String {
         switch self {
         case .quark: CloudProvider.quark.symbol
@@ -864,6 +871,7 @@ extension CloudFilesDrive {
         case .pan123: CloudProvider.pan123.symbol
         case .guangya: CloudProvider.guangya.symbol
         case .alist(let server): server.isEmby || server.isFnOS ? "play.tv" : server.isWebDAV || server.isSMB ? "externaldrive.connected.to.line.below" : "server.rack"
+        case .local(let folder): folder.bookmark == nil ? "internaldrive.fill" : folder.isFile ? "doc.fill" : "folder.fill"
         }
     }
     var tint: Color {
@@ -876,6 +884,7 @@ extension CloudFilesDrive {
         case .pan123: CloudProvider.pan123.tint
         case .guangya: CloudProvider.guangya.tint
         case .alist: .teal
+        case .local: .blue
         }
     }
 }

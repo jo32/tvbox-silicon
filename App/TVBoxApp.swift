@@ -96,8 +96,10 @@ import TVCore
                 #if os(iOS)
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
-                    // A .json, .m3u, .txt, .py or .js file from the share sheet or Open In (the document types in project.yml).
-                    if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
+                    // adds a subscription (the document types in project.yml).
+                    if Store.playsOpenedFile(url) { store.playLocalFile(url) }
+                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
                     else if let link = DouyinHandoff.Link(url) { douyinHandoff = link }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
@@ -107,8 +109,9 @@ import TVCore
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
                 #elseif os(macOS)
                 .onOpenURL { url in
-                    // A file opened with Yingxia from Finder (the document types in project.yml).
-                    if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
+                    if Store.playsOpenedFile(url) { store.playLocalFile(url) }
+                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
                 }
@@ -182,6 +185,17 @@ import TVCore
                     Button(L10n.text("Check for Updates…")) { Task { await updates.check(manual: true) } }
                         .disabled(updates.checking)
                 }
+            }
+            // File › Open File… plays a video or song from this Mac (#2755).
+            CommandGroup(after: .newItem) {
+                Button(L10n.text("Open File…")) {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    store.playLocalFile(url)
+                }
+                .keyboardShortcut("o")
             }
         }
         #endif
