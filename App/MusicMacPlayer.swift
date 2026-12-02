@@ -455,7 +455,7 @@ struct MusicMacNowPlaying: View {
         }
     }
 
-    /// Keep actionable playback state visible without showing audio metadata.
+    /// What needs attention (a failure, the search for a channel) and the channel's credit where it asks for one; the format is in Song Info.
     private func status(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             if let failure = music.failure {
@@ -463,6 +463,8 @@ struct MusicMacNowPlaying: View {
             } else if music.phase == .resolving {
                 Text(L10n.text("Finding the best channel…"))
             }
+            // Some services ask to be named while their audio plays, so the credit stays on screen, not only in Song Info.
+            if let credit = Self.credit(music) { Text(credit).foregroundStyle(.tertiary) }
         }
         .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
@@ -490,6 +492,12 @@ struct MusicMacNowPlaying: View {
 
     static func byline(_ track: MusicTrack?) -> String {
         [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+    }
+
+    /// Some services ask to be named while their audio plays.
+    static func credit(_ music: MusicPlaybackSession) -> String? {
+        guard music.failure == nil, let provider = music.selection?.candidate.provider else { return nil }
+        return CloudMusic.current?.channel(provider)?.credit
     }
 }
 #endif
