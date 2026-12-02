@@ -1,0 +1,345 @@
+import Foundation
+
+/// Where a comic's bytes are: a file or folder of a drive in Cloud Files, and the archives inside archives on the way
+/// to it. It is the comic's id, its volumes' and its pages', written as short JSON.
+public struct ComicLocation: Codable, Hashable, Sendable {
+    /// The drive's key in Cloud Files (`CloudFilesDrive.key`).
+    public var drive: String
+    /// The file's or folder's id on the drive.
+    public var id: String
+    public var name: String
+    /// A folder on the drive rather than an archive.
+    public var isFolder: Bool
+    /// The paths of the archives inside archives, outermost first.
+    public var inner: [String]
+    /// The Cloud Files folder the comic was opened in, which offers to continue it. Only on a comic's own location.
+    public var parent: String?
+
+    public init(drive: String, id: String, name: String, isFolder: Bool, inner: [String] = [], parent: String? = nil) {
+        self.drive = drive; self.id = id; self.name = name; self.isFolder = isFolder; self.inner = inner; self.parent = parent
+    }
+
+    enum CodingKeys: String, CodingKey { case drive = "d", id = "i", name = "n", isFolder = "f", inner = "e", parent = "p" }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        drive = try container.decode(String.self, forKey: .drive)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        isFolder = try container.decodeIfPresent(Bool.self, forKey: .isFolder) ?? false
+        inner = try container.decodeIfPresent([String].self, forKey: .inner) ?? []
+        parent = try container.decodeIfPresent(String.self, forKey: .parent)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(drive, forKey: .drive)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        if isFolder { try container.encode(true, forKey: .isFolder) }
+        if !inner.isEmpty { try container.encode(inner, forKey: .inner) }
+        try container.encodeIfPresent(parent, forKey: .parent)
+    }
+
+    /// Names the archive or folder for caches: the same wherever it was opened from.
+    var key: String { ([drive, id] + inner).joined(separator: "\n") }
+    /// The archive inside this one at `path`.
+    func entering(_ path: String) -> ComicLocation { ComicLocation(drive: drive, id: id, name: name, isFolder: false, inner: inner + [path]) }
+    /// The archive's or folder's own name.
+    var ownName: String { inner.last.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? name }
+    /// The `tvbox-files:` address of the drive's file.
+    var fileURL: URL {
+        var address = URLComponents()
+        address.scheme = CloudFiles.scheme; address.host = "file"
+        address.queryItems = [URLQueryItem(name: "drive", value: drive), URLQueryItem(name: "id", value: id), URLQueryItem(name: "name", value: name)]
+        return address.url!
+    }
+}
+
+/// Comics read straight from Cloud Files (流式阅读): a ZIP, CBZ, RAR, CBR, 7z or CB7 archive opens from its table of
+/// contents and reads page by page from the drive, NAS or device, never downloaded or unpacked whole; a folder of
+/// pictures reads as they are. Folders and archives nest freely, a folder of archives, an archive of folders and
+/// further archives, and each folder of pictures or archive inside becomes a volume (a chapter to the reader).
+///
+/// They read in the Manga section's reader as comics of a source of their own (`sourceKey`), which `MangaRuntime` and
+/// `MangaImages` hand over to here: a comic's id is its `ComicLocation`, a chapter's its volume, a page's the archive
+/// and the entry. Progress and Continue Reading are the Manga section's.
+public enum ComicFiles {
+    public static let sourceKey = "builtin.comicfiles"
+    public static func handles(_ source: String) -> Bool { source == sourceKey }
+    /// Folders looked into for volumes when a folder opens, at most, and how deep.
+    static let folderLimit = 80, depthLimit = 4
+
+    // MARK: Comics
+
+    /// An archive in a Cloud Files folder, as a comic.
+    public static func comic(archive file: CloudFile, in drive: CloudFilesDrive, folder: String) -> MangaComic {
+        comic(ComicLocation(drive: drive.key, id: file.id, name: file.name, isFolder: false, parent: folder), drive: drive)
+    }
+
+    /// A Cloud Files folder holding pictures, or archives, as a comic.
+    public static func comic(folder id: String, name: String, in drive: CloudFilesDrive, parent: String?) -> MangaComic {
+        comic(ComicLocation(drive: drive.key, id: id, name: name, isFolder: true, parent: parent), drive: drive)
+    }
+
+    private static func comic(_ location: ComicLocation, drive: CloudFilesDrive?) -> MangaComic {
+        MangaComic(id: token(location), sourceKey: sourceKey, title: location.isFolder ? location.name : ComicNames.title(location.name),
+                   subtitle: drive?.name ?? "")
+    }
+
+    /// Where a comic of Cloud Files is; nil for any other comic.
+    public static func location(of comic: MangaComic) -> ComicLocation? {
+        handles(comic.sourceKey) ? decode(ComicLocation.self, comic.id) : nil
+    }
+
+    /// The comic's volumes as chapters (none when it is one volume), and its first page as its cover.
+    static func details(_ id: String) async throws -> MangaDetails {
+        guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
+        let found = try await volumes(location)
+        guard let first = found.first else { throw ComicArchiveError.noImages }
+        var comic = comic(location, drive: CloudFiles.drive(key: location.drive))
+        comic.id = id
+        comic.cover = (try? await pages(first.volume).first) ?? ""
+        let chapters = found.count == 1 ? [] : found.map { MangaChapter(id: token($0.volume), title: $0.title) }
+        return MangaDetails(files: comic, chapters: chapters)
+    }
+
+    /// A volume's pages: the chapter's, or the only volume's.
+    static func pages(comic id: String, chapter: String?) async throws -> [String] {
+        if let chapter, let volume = decode(ComicVolume.self, chapter) { return try await pages(volume) }
+        guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
+        guard let first = try await volumes(location).first else { throw ComicArchiveError.noImages }
+        return try await pages(first.volume)
+    }
+
+    /// Where a picture in a comic's own folder reads from: the folder's volume (0 when the comic is one volume) and the
+    /// picture's page in it.
+    public static func start(at file: CloudFile, in details: MangaDetails) async -> (chapter: Int, page: Int)? {
+        guard let root = location(of: details.comic), root.isFolder else { return nil }
+        let chapter = details.chapters.firstIndex { decode(ComicVolume.self, $0.id).map { $0.location.isFolder && $0.location.id == root.id } ?? false }
+        guard details.chapters.isEmpty || chapter != nil,
+              let pages = try? await pages(comic: details.comic.id, chapter: chapter.map { details.chapters[$0].id }),
+              let page = pages.firstIndex(where: { decode(ComicPage.self, $0)?.location.id == file.id }) else { return nil }
+        return (chapter ?? 0, page)
+    }
+
+    // MARK: Volumes
+
+    /// A volume: the pictures of one folder inside an archive (`folder`, "" for its top), every picture of an
+    /// archive (`folder` nil), or the pictures of a drive's folder.
+    struct ComicVolume: Codable, Hashable, Sendable {
+        var location: ComicLocation
+        var folder: String?
+        enum CodingKeys: String, CodingKey { case location = "l", folder = "f" }
+    }
+
+    /// A page: an entry of an archive, or a picture file on a drive (`entry` nil).
+    struct ComicPage: Codable, Hashable, Sendable {
+        var location: ComicLocation
+        var entry: String?
+        enum CodingKeys: String, CodingKey { case location = "l", entry = "e" }
+    }
+
+    /// The volumes of a comic, in reading order, each titled by the folders and archives it is in, less what they all
+    /// share ("Vol 1", not "One Piece / Vol 1").
+    static func volumes(_ location: ComicLocation) async throws -> [(volume: ComicVolume, title: String)] {
+        if let kept = await ComicMemo.shared.volumes(location.key) { return kept }
+        var found: [(volume: ComicVolume, path: [String])] = []
+        if location.isFolder && location.inner.isEmpty {
+            var budget = folderLimit
+            try await walk(folder: location, path: [], depth: 0, budget: &budget, into: &found)
+        } else {
+            try await walk(archive: location, path: [], depth: 0, into: &found)
+        }
+        // What every volume's path starts with, keeping at least one part of the shortest.
+        var shared = found.first?.path ?? []
+        for item in found.dropFirst() { shared = Array(zip(shared, item.path).prefix { $0 == $1 }.map(\.0)) }
+        let cut = found.count > 1 ? min(shared.count, max(0, (found.map(\.path.count).min() ?? 1) - 1)) : 0
+        let rootTitle = location.isFolder ? location.name : ComicNames.title(location.name)
+        let titled = found.map { item in
+            let parts = Array(item.path.dropFirst(cut))
+            return (volume: item.volume, title: parts.isEmpty ? rootTitle : parts.joined(separator: " / "))
+        }
+        await ComicMemo.shared.keep(volumes: titled, for: location.key)
+        return titled
+    }
+
+    /// An archive's volumes: each folder of pictures in it, and each archive in it, those stored as they are opened
+    /// and walked in place, compressed ones a volume each, unpacked only when read.
+    private static func walk(archive location: ComicLocation, path: [String], depth: Int,
+                             into found: inout [(volume: ComicVolume, path: [String])]) async throws {
+        let archive = try await ComicArchives.shared.archive(location)
+        let entries = archive.index.entries.filter { !ComicNames.hidden($0.path) }
+        enum Item { case folder(String), archive(ComicArchiveEntry) }
+        var items: [(key: String, item: Item)] = []
+        for folder in Set(entries.filter { ComicNames.isImage($0.path) }.map { directory($0.path) }) { items.append((folder, .folder(folder))) }
+        for entry in entries where ComicNames.isArchive(entry.path) { items.append((entry.path, .archive(entry))) }
+        // A folder's own pictures before its subfolders: "" and "a" sort before "a/b".
+        items.sort { ComicNames.precedes($0.key, $1.key) }
+        for (_, item) in items {
+            switch item {
+            case .folder(let folder):
+                let parts = extend(path, folder.split(separator: "/").map(String.init))
+                found.append((ComicVolume(location: location, folder: folder), parts))
+            case .archive(let entry):
+                let parts = extend(path, directory(entry.path).split(separator: "/").map(String.init) + [ComicNames.title(entry.name)])
+                let inner = location.entering(entry.path)
+                if entry.isStored, depth + 1 < depthLimit, archive.index.format != .sevenZip {
+                    do { try await walk(archive: inner, path: parts, depth: depth + 1, into: &found); continue } catch {
+                        Diagnostics.shared.record(.warning, "comics", "nested archive skipped: \(error.localizedDescription)")
+                    }
+                }
+                if !entry.encrypted { found.append((ComicVolume(location: inner, folder: nil), parts)) }
+            }
+        }
+    }
+
+    /// A drive folder's volumes: its own pictures, then its subfolders' and archives' in name order.
+    private static func walk(folder location: ComicLocation, path: [String], depth: Int, budget: inout Int,
+                             into found: inout [(volume: ComicVolume, path: [String])]) async throws {
+        guard let drive = CloudFiles.drive(key: location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
+        budget -= 1
+        let files = try await CloudFiles.list(drive, folder: location.id).sorted { ComicNames.precedes($0.name, $1.name) }
+        if files.contains(where: { !$0.isFolder && ComicNames.isImage($0.name) }) {
+            found.append((ComicVolume(location: location, folder: nil), path))
+        }
+        for file in files {
+            if file.isFolder, depth + 1 < depthLimit, budget > 0 {
+                let inner = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: true)
+                try? await walk(folder: inner, path: path + [file.name], depth: depth + 1, budget: &budget, into: &found)
+            } else if !file.isFolder, ComicNames.isArchive(file.name) {
+                let archive = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: false)
+                found.append((ComicVolume(location: archive, folder: nil), path + [ComicNames.title(file.name)]))
+            }
+        }
+    }
+
+    /// A volume's path with more parts, less a part that repeats the one before: an archive "Vol 1.cbz" often holds
+    /// a folder "Vol 1", which says nothing new.
+    static func extend(_ path: [String], _ parts: [String]) -> [String] {
+        var result = path
+        for part in parts where result.last != part { result.append(part) }
+        return result
+    }
+
+    static func directory(_ path: String) -> String {
+        guard let slash = path.lastIndex(of: "/") else { return "" }
+        return String(path[..<slash])
+    }
+
+    // MARK: Pages
+
+    static func pages(_ volume: ComicVolume) async throws -> [String] {
+        let key = token(volume)
+        if let kept = await ComicMemo.shared.pages(key) { return kept }
+        let pages: [String]
+        if volume.location.isFolder && volume.location.inner.isEmpty {
+            guard let drive = CloudFiles.drive(key: volume.location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
+            let files = try await CloudFiles.list(drive, folder: volume.location.id).filter { !$0.isFolder && ComicNames.isImage($0.name) }
+            pages = files.sorted { ComicNames.precedes($0.name, $1.name) }.map { file in
+                token(ComicPage(location: ComicLocation(drive: volume.location.drive, id: file.id, name: file.name, isFolder: false), entry: nil))
+            }
+        } else {
+            let archive = try await ComicArchives.shared.archive(volume.location)
+            let paths = archive.index.entries.map(\.path).filter { path in
+                ComicNames.isImage(path) && !ComicNames.hidden(path) && (volume.folder == nil || directory(path) == volume.folder)
+            }
+            pages = ComicNames.sorted(paths).map { token(ComicPage(location: volume.location, entry: $0)) }
+        }
+        guard !pages.isEmpty else { throw ComicArchiveError.noImages }
+        await ComicMemo.shared.keep(pages: pages, for: key)
+        return pages
+    }
+
+    /// A page's bytes.
+    static func data(_ page: String) async throws -> Data {
+        guard let page = decode(ComicPage.self, page) else { throw TVError.invalidURL }
+        if let entry = page.entry { return try await ComicArchives.shared.archive(page.location).data(entry) }
+        return try await whole(page.location)
+    }
+
+    /// Whether a page is read from this device, and so isn't worth keeping in the pictures cache.
+    static func isLocal(_ page: String) -> Bool { decode(ComicPage.self, page)?.location.drive.hasPrefix("local.") ?? false }
+
+    // MARK: Reading the drive
+
+    /// A drive's file to read by range: through a block cache from a link or an SMB share, straight from a file here.
+    static func bytes(_ location: ComicLocation) async throws -> any RandomAccessBytes {
+        guard let drive = CloudFiles.drive(key: location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
+        let url = location.fileURL
+        let source = try await CloudFiles.source(url)
+        if source.url.isFileURL { return try LocalFileBytes(source.url) }
+        if case .alist(let server) = drive, server.isSMB {
+            let path = AListServer.folder(location.id)
+            return CachedBytes(size: Int64(source.length)) { offset, count in
+                var output = Data()
+                while output.count < count {
+                    let piece = try await SMB.shared.read(server, path: path, offset: offset + Int64(output.count), length: min(1 << 20, count - output.count))
+                    if piece.isEmpty { break }
+                    output.append(piece)
+                }
+                return output
+            }
+        }
+        let link = RangedLink(source) { try await CloudFiles.source(url) }
+        return CachedBytes(size: try await link.length()) { try await link.read($0, $1) }
+    }
+
+    /// A picture file of a drive's folder, whole.
+    private static func whole(_ location: ComicLocation) async throws -> Data {
+        let url = location.fileURL
+        let source = try await CloudFiles.source(url)
+        if source.url.isFileURL { return try Data(contentsOf: source.url) }
+        if case .alist(let server) = CloudFiles.drive(key: location.drive), server.isSMB {
+            let bytes = try await bytes(location)
+            return try await bytes.read(exactly: Int(bytes.size), at: 0)
+        }
+        return try await RangedLink(source) { try await CloudFiles.source(url) }.whole()
+    }
+
+    // MARK: Tokens
+
+    static func token<T: Encodable>(_ value: T) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ token: String) -> T? {
+        try? JSONDecoder().decode(type, from: Data(token.utf8))
+    }
+}
+
+extension MangaDetails {
+    /// A comic of Cloud Files: its volumes as one untitled group of chapters.
+    init(files comic: MangaComic, chapters: [MangaChapter]) {
+        self.comic = comic
+        tags = []
+        groups = chapters.isEmpty ? [] : [MangaChapterGroup(title: "", chapters: chapters)]
+        thumbnails = []; recommend = []
+        updateTime = ""; uploader = ""; url = ""
+        maxPage = nil; subId = nil; isFavorite = nil
+    }
+
+}
+
+/// Volume and page lists for ten minutes: the reader asks for them chapter by chapter, and the detail page again.
+actor ComicMemo {
+    static let shared = ComicMemo()
+    private var volumes: [String: (date: Date, value: [(volume: ComicFiles.ComicVolume, title: String)])] = [:]
+    private var pages: [String: (date: Date, value: [String])] = [:]
+
+    func volumes(_ key: String) -> [(volume: ComicFiles.ComicVolume, title: String)]? {
+        volumes[key].flatMap { Date().timeIntervalSince($0.date) < 600 ? $0.value : nil }
+    }
+    func keep(volumes value: [(volume: ComicFiles.ComicVolume, title: String)], for key: String) {
+        if volumes.count > 40 { volumes = [:] }
+        volumes[key] = (Date(), value)
+    }
+    func pages(_ key: String) -> [String]? { pages[key].flatMap { Date().timeIntervalSince($0.date) < 600 ? $0.value : nil } }
+    func keep(pages value: [String], for key: String) {
+        if pages.count > 200 { pages = [:] }
+        pages[key] = (Date(), value)
+    }
+    func reset() { volumes = [:]; pages = [:] }
+}

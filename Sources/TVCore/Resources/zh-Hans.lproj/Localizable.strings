@@ -3155,3 +3155,14 @@
 "The download of %@ was damaged." = "%@ 的下载已损坏。";
 "This device's graphics processor can't run the upscaler." = "此设备的图形处理器无法运行超分。";
 "Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "页面超分会用 Anime4K 或 Waifu2x 让比屏幕小的页面更清晰。";
+"This page is compressed in a way that isn't supported." = "此页的压缩方式不受支持。";
+"This file isn't a ZIP, RAR or 7z archive." = "此文件不是 ZIP、RAR 或 7z 压缩包。";
+"This archive is split into parts. Join the parts into one file to read it." = "此压缩包是分卷压缩的。请先将各分卷合并为一个文件再阅读。";
+"There are no pictures here to read." = "这里没有可阅读的图片。";
+"The server can't send part of a file, so this archive can't be read from it." = "服务器无法只发送文件的一部分，因此无法从中读取此压缩包。";
+"The file couldn't be reached. Check the connection and try again." = "无法访问此文件。请检查网络连接后重试。";
+"The archive's table of contents is too large." = "此压缩包的目录过大。";
+"This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ." = "这是 RAR 4 固实压缩包，其中压缩过的页面无法在此阅读。请重新打包为 RAR 5、ZIP 或 CBZ。";
+"Opening Comic…" = "正在打开漫画…";
+"Unable to Open" = "无法打开";
+"Read as Comic" = "作为漫画阅读";

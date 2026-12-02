@@ -3155,3 +3155,14 @@
 "The download of %@ was damaged." = "%@ のダウンロードが破損していました。";
 "This device's graphics processor can't run the upscaler." = "このデバイスのGPUではアップスケーラーを実行できません。";
 "Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "「ページを高画質化」は、画面より小さいページをAnime4KまたはWaifu2xで鮮明にします。";
+"This page is compressed in a way that isn't supported." = "このページはサポートされていない方式で圧縮されています。";
+"This file isn't a ZIP, RAR or 7z archive." = "このファイルは ZIP、RAR、7z アーカイブではありません。";
+"This archive is split into parts. Join the parts into one file to read it." = "このアーカイブは分割されています。読むには分割ファイルを 1 つにまとめてください。";
+"There are no pictures here to read." = "読める画像がありません。";
+"The server can't send part of a file, so this archive can't be read from it." = "サーバーがファイルの一部だけを送れないため、このアーカイブを読み込めません。";
+"The file couldn't be reached. Check the connection and try again." = "ファイルにアクセスできませんでした。接続を確認してもう一度お試しください。";
+"The archive's table of contents is too large." = "このアーカイブの目次が大きすぎます。";
+"This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ." = "これは RAR 4 のソリッド書庫で、圧縮されたページはここでは読めません。RAR 5、ZIP、CBZ で作り直してください。";
+"Opening Comic…" = "コミックを開いています…";
+"Unable to Open" = "開けません";
+"Read as Comic" = "コミックとして読む";

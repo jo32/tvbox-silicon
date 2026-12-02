@@ -378,6 +378,11 @@ enum QALaunch {
         } else if section == self.section, store.subscription == nil, let page, page.hasPrefix("cloud-login:"),
                   let drive = CloudDriveQRLogin.Drive(rawValue: String(page.dropFirst("cloud-login:".count))) {
             CloudQRLoginView(drive: drive) {}
+        } else if section == self.section, store.subscription == nil, let page, page.hasPrefix("folder:"),
+                  case let parts = page.split(separator: ":", maxSplits: 2).map(String.init), parts.count == 3,
+                  let drive = filesDrive(parts[1]) {
+            // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
+            CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
         } else if section == self.section, page == "danmaku-style" {

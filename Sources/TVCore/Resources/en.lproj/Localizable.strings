@@ -3155,3 +3155,14 @@
 "The download of %@ was damaged." = "The download of %@ was damaged.";
 "This device's graphics processor can't run the upscaler." = "This device's graphics processor can't run the upscaler.";
 "Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.";
+"This page is compressed in a way that isn't supported." = "This page is compressed in a way that isn't supported.";
+"This file isn't a ZIP, RAR or 7z archive." = "This file isn't a ZIP, RAR or 7z archive.";
+"This archive is split into parts. Join the parts into one file to read it." = "This archive is split into parts. Join the parts into one file to read it.";
+"There are no pictures here to read." = "There are no pictures here to read.";
+"The server can't send part of a file, so this archive can't be read from it." = "The server can't send part of a file, so this archive can't be read from it.";
+"The file couldn't be reached. Check the connection and try again." = "The file couldn't be reached. Check the connection and try again.";
+"The archive's table of contents is too large." = "The archive's table of contents is too large.";
+"This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ." = "This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ.";
+"Opening Comic…" = "Opening Comic…";
+"Unable to Open" = "Unable to Open";
+"Read as Comic" = "Read as Comic";
