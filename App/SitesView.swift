@@ -2660,6 +2660,8 @@ struct VideoDetailView: View {
     @State private var playbackIssue: PlaybackIssue?
     /// A drive sign-in the source's CatPawOpen bundle runs itself, with its own code (`CatPawSignIn`).
     @State private var bundleSignIn: BundleSignIn?
+    /// The app's own sign-in for a drive whose login expired, offered from the playback banner (#3514).
+    @State private var ownDriveSignIn: CloudProvider?
     @State private var choosingDownloads = false
     /// How many episodes were just queued, shown briefly under the header.
     @State private var queuedNotice: Int?
@@ -2778,6 +2780,16 @@ struct VideoDetailView: View {
         #else
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
+        }
+        #endif
+        // The app's own sign-in for a drive whose login expired, offered from the playback banner (#3514).
+        #if os(tvOS)
+        .fullScreenCover(item: $ownDriveSignIn) { drive in
+            ownDriveSignInView(drive)
+        }
+        #else
+        .sheet(item: $ownDriveSignIn) { drive in
+            ownDriveSignInView(drive)
         }
         #endif
         .downloadPicker(isPresented: $choosingDownloads) {
@@ -2963,6 +2975,11 @@ struct VideoDetailView: View {
                             }
                             .settingsButton(prominent: true)
                             .accessibilityIdentifier("playbackIssue.bundleSignIn")
+                        }
+                        if let drive = issue.ownSignIn {
+                            Button(L10n.text("Sign In to %@", drive.name)) { ownDriveSignIn = drive }
+                                .settingsButton(prominent: true)
+                                .accessibilityIdentifier("playbackIssue.ownDriveSignIn")
                         }
                         Button(L10n.text("Retry")) { startRequest { await play(issue.episode) } }
                             .settingsButton(prominent: issue.signIn == nil)
@@ -3734,13 +3751,52 @@ struct VideoDetailView: View {
     private func retryAfterSignIn() {
         if let episode = playbackIssue?.episode { startRequest { await play(episode) } }
     }
+    /// The app's own sign-in for a drive, as `CatPawSignInView` shows it for a bundle without one of its own: the web
+    /// page on a phone, else the code to scan. Playback resumes once the drive is signed in (#3514).
+    @ViewBuilder private func ownDriveSignInView(_ drive: CloudProvider) -> some View {
+        #if os(iOS)
+        if let service = WebSignIn(rawValue: drive.rawValue) {
+            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() }) }
+        } else {
+            CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+        }
+        #else
+        CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+        #endif
+    }
+    /// A drive whose own sign-in has expired, from a plugin's error, or nil. Only messages that name a drive and say
+    /// its sign-in is gone count ("夸克 Cookie 已失效，请重新登录", #3514) — not a drive's other failures ("百度网盘分享已失效").
+    /// Only the drives the app signs in to itself are offered; 123pan, Guangya and Xunlei are left out.
+    private static func expiredDrive(in message: String) -> CloudProvider? {
+        let loginGone = message.range(of: "cookie", options: .caseInsensitive) != nil
+            || message.contains("重新登录") || message.contains("重新登陆")
+            || message.contains("登录已") || message.contains("登陆已")
+            || message.contains("登录过期") || message.contains("登陆过期")
+            || message.contains("请登录") || message.contains("请登陆")
+            || message.contains("登录状态")
+        guard loginGone else { return nil }
+        let lower = message.lowercased()
+        let drives: [(names: [String], provider: CloudProvider)] = [
+            (["夸克", "quark"], .quark),
+            (["uc网盘", "uc cookie", "uc登录", "uc登陆", "优汐"], .uc),
+            (["百度", "baidu"], .baidu),
+            (["115"], .pan115),
+            (["阿里", "aliyun"], .aliyun),
+            (["天翼"], .tianyi),
+        ]
+        return drives.first { $0.names.contains { lower.contains($0.lowercased()) } }?.provider
+    }
     private func fail(_ episode: Episode, _ error: Error) {
         guard !Task.isCancelled, !(error is CancellationError) else { return }
         // A CatPawOpen bundle without a drive's sign-in sends the viewer to its config center ("请先去配置中心登录夸克"):
         // its own sign-in for that drive runs here instead.
         let provider = client.site.isCatPawOpen ? CatPawSignIn.provider(for: error.localizedDescription) : nil
+        // Otherwise a drive whose own login expired ("夸克 Cookie 已失效，请重新登录") offers the app's own sign-in for
+        // that drive instead — the plugin has no sign-in of its own to run (#3514). Routing such a source through the
+        // bundle's sign-in would fail, so the `isCatPawOpen` gate stays.
+        let ownDrive = provider == nil ? Self.expiredDrive(in: error.localizedDescription) : nil
         // A drive that needs signing in is expected, not a failure to report.
-        if provider == nil && !(error is CloudDriveLoginRequired) {
+        if provider == nil && ownDrive == nil && !(error is CloudDriveLoginRequired) {
             Diagnostics.shared.failure("catalog", "play \(client.reportContext) flag=\(episode.flag)", error)
         }
         withAnimation(.smooth(duration: 0.25)) {
@@ -3750,6 +3806,8 @@ struct VideoDetailView: View {
                     ? L10n.text("You're signed in to UC, but this source plays UC accounts without premium through UC's TV app, which needs a token of its own. Get it once with the UC Browser app, or choose another line.")
                     : L10n.text("This source needs your %@ account for this line. Sign in with its code, and the episode plays.", CatPawSignIn.driveName(provider))
                 playbackIssue = PlaybackIssue(episode: episode, message: message, signIn: provider)
+            } else if let ownDrive {
+                playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription, ownSignIn: ownDrive)
             } else {
                 // Other plugins say in their own words what their sign-in needs.
                 playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription)
@@ -4458,6 +4516,9 @@ extension VideoDetailView {
         .fullScreenCover(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
         }
+        .fullScreenCover(item: $ownDriveSignIn) { drive in
+            ownDriveSignInView(drive)
+        }
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS)
@@ -4465,6 +4526,9 @@ extension VideoDetailView {
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
+        }
+        .sheet(item: $ownDriveSignIn) { drive in
+            ownDriveSignInView(drive)
         }
         #endif
         .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
@@ -4847,6 +4911,8 @@ private struct PlaybackIssue {
     let message: String
     /// A sign-in the source's CatPawOpen bundle runs itself (`CatPawSignIn.provider(for:)`).
     var signIn: String? = nil
+    /// The app's own sign-in for a drive whose login expired, for sources whose plugin has no sign-in of its own (#3514).
+    var ownSignIn: CloudProvider? = nil
 }
 
 private struct BundleSignIn: Identifiable {
