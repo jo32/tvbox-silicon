@@ -4198,7 +4198,19 @@ extension VideoDetailView {
                 selectedFlag = flag; episodePage = nil
                 guard watchChannel != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
-                let same = episodes.first { $0.flag == flag && $0.name == playing?.name } ?? episodes.first { $0.flag == flag }
+                // The same title on the new line; else the episode in the same place there: a drive's names carry
+                // their own size and quality tags ([3.9GB]E05…), so names rarely match across lines, and the
+                // episode numbered the same is the one to keep playing (#3651). Where the line starts is last.
+                let same: Episode?
+                if let playing {
+                    let line = episodes.filter { $0.flag == flag }
+                    let place = episodes.filter { $0.flag == playing.flag }.firstIndex { $0.id == playing.id }
+                    same = line.first { $0.name == playing.name }
+                        ?? place.flatMap { line.indices.contains($0) ? line[$0] : nil }
+                        ?? line.first
+                } else {
+                    same = episodes.first { $0.flag == flag }
+                }
                 if let same, same.id != currentEpisodeID { startRequest { await play(same) } }
             }
             // Edge to edge and unclipped, like the episodes, so the strip doesn't cut the chips' glass shadow (#293).
