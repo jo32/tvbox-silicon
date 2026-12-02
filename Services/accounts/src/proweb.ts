@@ -17,6 +17,7 @@
 // taken, not_sent (Apple failed; try again), slow_down. Only TF_WEB_ORIGINS may call it from a browser.
 
 import { claimed, claimOrder, ORDER_NUMBER, paidOrder } from "./afdian";
+import { mergeAccounts } from "./merge";
 import { isPro, redeem } from "./pro";
 import { User } from "./session";
 import { Invite, invitePro, openMailbox, proBlock } from "./tf";
@@ -53,6 +54,22 @@ async function account(env: Env, order: string, network: string): Promise<{ user
     else if (done !== "already_redeemed") console.error(`proweb ${order}: redeem ${done}`);
   }
   return { user: found, gifts: rows.slice(1).map((row) => row.code) };
+}
+
+// Settings › Account › Add an ifdian order: the signed-in account takes over what the order's website account holds, so
+// Pro bought on ifdian shows in the app the person already uses. An order nobody has claimed is claimed for them. The
+// order number is the proof, as on the website. Only an account with no sign-in of its own (the website's) is taken
+// over: the order of another real account, or of a Telegram one, is not. Claiming again by the same account is fine.
+// Gifts are the order's other codes (an order of several items).
+export async function attachOrder(env: Env, user: User, order: string): Promise<{ gifts: string[]; attached: boolean } | string> {
+  if (!ORDER_NUMBER.test(order)) return "order";
+  const found = await account(env, order, `me:${user.id}`);
+  if (typeof found === "string") return found;
+  if (found.user.id === user.id) return { gifts: found.gifts, attached: false };
+  const signIn = await env.DB.prepare("SELECT 1 FROM identities WHERE user_id = ? LIMIT 1").bind(found.user.id).first();
+  if (signIn) return "taken";
+  await mergeAccounts(env, user.id, found.user.id);
+  return { gifts: found.gifts, attached: true };
 }
 
 const STATUS: Record<string, number> = {

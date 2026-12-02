@@ -14,7 +14,7 @@ import { cleanInvites, prunePro, releaseHolds, slotsRoute } from "./tf";
 import { afdianClaim } from "./afdian";
 import { paySupport, proMembers, purchase, refund } from "./store";
 import { tfWeb } from "./tfweb";
-import { proWeb } from "./proweb";
+import { attachOrder, proWeb } from "./proweb";
 import { testFlightRoute } from "./tfapp";
 import { setShown, supporterAvatar, supporterOf, supporters } from "./supporters";
 import { address, Env, error, isInstall, json, LIFETIME, now, parse, PLATFORMS, sha256, text } from "./util";
@@ -157,6 +157,20 @@ async function redeemCode(request: Request, env: Env): Promise<Response> {
   return json({ days: result.days, account: await account(env, signedIn.user) });
 }
 
+// Settings › Account › Add an ifdian order ({order}): see attachOrder.
+async function attachAfdian(request: Request, env: Env): Promise<Response> {
+  const signedIn = await authenticate(request, env);
+  if (signedIn instanceof Response) return signedIn;
+  const body = await parse(request);
+  if (body instanceof Response) return body;
+  const done = await attachOrder(env, signedIn.user, text(body?.order, 80).replace(/\s+/g, ""));
+  if (typeof done === "string") {
+    const status = { order: 400, not_found: 404, slow_down: 429, unreachable: 502, closed: 503 }[done as string] ?? 409;
+    return error(status, done);
+  }
+  return json({ ...done, account: await account(env, (await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(signedIn.user.id).first<User>())!) });
+}
+
 // Settings › Account's switch: list this account under Supporters, or not ({shown: false} hides it).
 async function supporterSwitch(request: Request, env: Env): Promise<Response> {
   const signedIn = await authenticate(request, env);
@@ -204,6 +218,7 @@ const ROUTES: Record<string, Record<string, (request: Request, env: Env) => Prom
   "/v1/auth/telegram/poll": { POST: telegramPoll },
   "/v1/me": { GET: me, DELETE: me },
   "/v1/me/redeem": { POST: redeemCode },
+  "/v1/me/afdian": { POST: attachAfdian },
   "/v1/me/day": { POST: activeDay },
   "/v1/me/supporter": { POST: supporterSwitch },
   "/v1/supporters": { GET: (request, env) => edgeCached(request, () => supporters(request, env)) },

@@ -3051,3 +3051,13 @@
 "Translate with Assistant" = "어시스턴트로 번역";
 "Translating…" = "번역 중…";
 "These subtitles are already in %@." = "이 자막은 이미 %@입니다.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "이 번호의 ifdian(爱发电) 주문을 찾을 수 없습니다. ifdian › '我的订单'의 订单号를 확인하세요.";
+"This ifdian order isn't paid yet." = "이 ifdian 주문은 아직 결제되지 않았습니다.";
+"This ifdian order isn't for Yingxia Pro." = "이 ifdian 주문은 映匣 Pro 주문이 아닙니다.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "이 주문은 Telegram 봇에서 이미 받았습니다. 아래에서 해당 Telegram 계정을 이 계정에 추가하면 넘어옵니다.";
+"This order already belongs to another Yingxia account." = "이 주문은 이미 다른 映匣 계정의 것입니다.";
+"ifdian can't be reached right now. Try again in a few minutes." = "지금은 ifdian에 연결할 수 없습니다. 몇 분 뒤에 다시 시도하세요.";
+"Couldn't add this order." = "이 주문을 추가할 수 없습니다.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "ifdian에서 Pro를 구매하셨나요? 코드 대신 주문 번호(订单号)를 여기에 입력하세요.";
+"Order added: Pro for life." = "주문을 추가했습니다. 평생 Pro가 적용되었습니다.";
+"The order also has codes to give away: %@" = "이 주문에는 선물할 수 있는 코드도 있습니다: %@";
