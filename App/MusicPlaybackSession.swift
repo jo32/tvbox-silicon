@@ -737,7 +737,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsFor = songID
         lyricsTask?.cancel()
         if let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track) {
-            lyrics = saved; lyricsLoading = false
+            applyLyrics(saved)
             return
         }
         lyricsLoading = true
@@ -745,7 +745,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask = Task {
             let found = await loader.lyrics(for: track, playing: platform)
             guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
-            self.lyrics = found; self.lyricsLoading = false
+            applyLyrics(found)
         }
     }
 
@@ -760,8 +760,17 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask = Task {
             let found = await MusicSourceSong.lyrics(for: track, duration: duration)
             guard !Task.isCancelled, self.track?.id == songID else { return }
-            self.lyrics = found; self.lyricsLoading = false
+            applyLyrics(found)
         }
+    }
+
+    /// Lyrics are shown in the script the interface language reads in (#3838): Simplified lyrics
+    /// read in Traditional when the app runs in zh-Hant, the other way round in zh-Hans, and other
+    /// languages show them as the catalog served them. Downloaded lyrics stay as they were saved;
+    /// the conversion happens whenever a song's lyrics load, before any line is shown.
+    private func applyLyrics(_ found: MusicLyrics?) {
+        lyrics = found?.converted(to: L10n.resolvedLanguage())
+        lyricsLoading = false
     }
 
     private func songEnded(run: UUID) {
