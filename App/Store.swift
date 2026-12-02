@@ -380,6 +380,10 @@ import TVCore
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection
+        // Update on Launch (#3710): opening a profile runs this, but the app's own launch never did,
+        // so the setting only took effect after a profile switch. A switch right after launch is a
+        // no-op here: both calls guard on `importing`, and `openProfile` refuses the current profile.
+        Task { await restoreSubscription(); await autoUpdateSubscriptions() }
     }
     /// Reads the open profile's subscription list and the saved copy of each, then merges them.
     private func loadSubscriptions(resetting: Bool) {
