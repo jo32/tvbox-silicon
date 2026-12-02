@@ -3137,3 +3137,7 @@
 "Show Password" = "顯示密碼";
 "Hide Password" = "隱藏密碼";
 "Paste" = "貼上";
+"Split Wide Pages" = "拆分跨頁";
+"Trim Margins" = "裁切白邊";
+"Comic Reader" = "漫畫閱讀器";
+"Crops the blank paper around each page so the picture fills the screen." = "裁掉每頁四周的空白紙邊，讓畫面填滿螢幕。";
