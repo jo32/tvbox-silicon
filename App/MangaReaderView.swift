@@ -136,6 +136,10 @@ import TVCore
                     }).value else { return }
                     shown(page, url: url, part: part)
                     keepDecoded(page.image, url: url, width: width, part: part, trim: trim)
+                    // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
+                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width) {
+                        keepDecoded(better, url: url, width: width, part: part, trim: trim)
+                    }
                 }
             }
         }
@@ -196,8 +200,9 @@ import TVCore
         }
     }
 
+    /// Pages upscaled with one choice aren't the ones another wants (Upscale Pages).
     private static func decodedKey(_ url: String, _ width: CGFloat, _ part: MangaPiece.Part, _ trim: Bool) -> String {
-        "\(Int(width))|\(part.rawValue)|\(trim)|\(url)"
+        "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.current.rawValue)|\(url)"
     }
 }
 
@@ -299,6 +304,8 @@ struct MangaPageImage: View {
     /// Where in its frame the page sits: facing pages meet in the middle.
     var alignment: Alignment = .center
     @State private var image: CGImage?
+    /// Upscale Pages: a change shows the page again with the new choice.
+    @AppStorage(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -335,13 +342,25 @@ struct MangaPageImage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)") { await load() }
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)") { await load() }
+    }
+
+    /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
+    private func upscale(_ shown: CGImage, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width), !Task.isCancelled else { return }
+        if fitsScreen { model.keepDecoded(better, url: url, width: width, part: part, trim: trim) }
+        image = better
     }
 
     private func load() async {
         guard pixelWidth > 0 else { return }
         let width = pixelWidth, part = part, trim = trim, key = model.renderKey(url)
-        if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) { image = decoded; return }
+        if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) {
+            image = decoded
+            // Turned to while it was still being upscaled ahead: it waits for that run (`enhance` shares it).
+            await upscale(decoded, width: width, part: part, trim: trim)
+            return
+        }
         do {
             let data = try await model.pageData(url, chapter: chapter)
             let page = await Task.detached(priority: .userInitiated) { MangaPageRender.page(data, width: width, part: part, trim: trim, key: key) }.value
@@ -350,6 +369,7 @@ struct MangaPageImage: View {
                 model.shown(page, url: url, part: part)
                 if fitsScreen { model.keepDecoded(page.image, url: url, width: width, part: part, trim: trim) }
                 image = page.image
+                await upscale(page.image, width: width, part: part, trim: trim)
             } else { failure = L10n.text("This page could not be shown.") }
         } catch is CancellationError {
         } catch {
@@ -988,6 +1008,11 @@ private struct MangaReaderChrome: View {
                         MangaStore.shared.trimsMargins = trim
                         if !model.mode.paged { model.target = position }
                     }))
+                }
+                if MangaPageUpscaling.available {
+                    Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
+                        Label(L10n.text("Upscale Pages"), systemImage: "wand.and.sparkles")
+                    }
                 }
             } label: { Image(systemName: model.mode.symbol).font(.headline).frame(width: 36, height: 36) }
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
