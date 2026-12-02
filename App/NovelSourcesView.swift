@@ -58,6 +58,8 @@ struct NovelSourcesView: View {
                         }
                     }
                     .contextMenu {
+                        // The list's address to share or paste elsewhere (#3501).
+                        Button(L10n.text("Copy")) { copyToPasteboard(list.address.absoluteString) }
                         Button(L10n.text("Remove Source List"), role: .destructive) { store.removeList(list.address) }
                     }
                 }
@@ -546,5 +548,17 @@ private struct NovelSignInBrowser: NovelBrowserRepresentable {
         webView.load(URLRequest(url: page))
         return webView
     }
+}
+#endif
+
+/// Text on the pasteboard: the menus that use it are not compiled for tvOS, which has no pasteboard.
+#if !os(tvOS)
+private func copyToPasteboard(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
 }
 #endif

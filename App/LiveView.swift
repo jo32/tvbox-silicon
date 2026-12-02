@@ -883,7 +883,7 @@ struct ChannelLogo: View {
                 AsyncImage(url: logo) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFit().padding(size * 0.12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.95))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.85))
                     }
                 }
             }

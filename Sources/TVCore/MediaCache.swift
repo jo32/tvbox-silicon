@@ -14,7 +14,7 @@ public final class MediaCache: @unchecked Sendable {
         public let lookups: Int
         public let catalogs: Int
     }
-    private struct Entry: Codable {
+    private struct Entry: Codable, Equatable {
         let kind: Kind
         let scope: String
         let bytes: Int
@@ -27,6 +27,13 @@ public final class MediaCache: @unchecked Sendable {
     private var entries: [String: Entry] = [:]
     private var generation: UInt64 = 0
     private var frequentScopes = Set<String>()
+    /// The index lands on disk off the lock: every read renews its entry's `used`, and a burst of poster
+    /// loads would otherwise encode and write the whole index while every other read waited. A scheduled
+    /// write picks up whatever changed while it wrote; a cache that loses its last write to a crash only
+    /// costs a re-download.
+    private let saveQueue = DispatchQueue(label: "tvcore.MediaCache.index", qos: .utility)
+    private var saveScheduled = false
+    private var lastSaved: [String: Entry] = [:]
     public func prioritize(_ scopes: Set<String>) { lock.withLock { frequentScopes = scopes } }
     public var revision: UInt64 { lock.withLock { generation } }
 
@@ -36,6 +43,8 @@ public final class MediaCache: @unchecked Sendable {
            let loaded = try? JSONDecoder().decode([String: Entry].self, from: data) {
             entries = loaded.filter { $0.key.count == 64 && $0.key.allSatisfy { $0.isHexDigit } && $0.value.bytes >= 0 }
         }
+        // What the index on disk already says, so a launch that loaded it writes nothing until something changes.
+        lastSaved = entries
         lock.withLock { prune(now: Date()); persist() }
     }
     public func ticket() -> Ticket { lock.withLock { Ticket(generation: generation) } }
@@ -118,8 +127,28 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try? data.write(to: root.appending(path: "index.json"), options: .atomic)
+        // Called with the lock held and `entries` settled; the write itself runs off the lock, and a write
+        // already under way picks up whatever changed while it wrote.
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        saveQueue.async { self.savePendingIndex() }
+    }
+
+    /// Writes the index on `saveQueue` until what is on disk matches the entries in memory.
+    private func savePendingIndex() {
+        while true {
+            let snapshot: [String: Entry]? = lock.withLock { () -> [String: Entry]? in
+                if entries == lastSaved { saveScheduled = false; return nil }
+                lastSaved = entries
+                return entries
+            }
+            guard let snapshot else { return }
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                lock.withLock { saveScheduled = false }
+                return
+            }
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try? data.write(to: root.appending(path: "index.json"), options: .atomic)
+        }
     }
 }

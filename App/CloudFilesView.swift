@@ -93,6 +93,8 @@ struct CloudFolderView: View {
     @State private var posters: Bool?
     @State private var asksPassword = false
     @State private var password = ""
+    /// The AList server being edited from the folder failure screen (#3426).
+    @State private var editingServer: AListServer?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -135,6 +137,12 @@ struct CloudFolderView: View {
                     if case CloudFilesError.signInRequired = failure, !drive.isAList {
                         RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
                     }
+                    if case CloudFilesError.signInRequired = failure, case .alist(let server) = drive {
+                        // A server adopted from another device arrives without its password (#2884),
+                        // and this page offered no way to add one (#3426): the only path was backing
+                        // out to edit the server. Offer it here instead.
+                        Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
+                    }
                 }
             } else {
                 ProgressView().appControlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -162,6 +170,13 @@ struct CloudFolderView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Open")) { Task { await load(password: password) } }
         } message: { Text(L10n.text("Enter the password for %@.", name)) }
+        .filesModal(item: $editingServer) { server in
+            AListServerForm(server: server, saved: {
+                // The saved server carries the password this page's copy lacks, so list
+                // with the stored drive, not the stale one (#3426).
+                Task { await load(drive: CloudFiles.drives().first { $0.id == drive.id } ?? drive) }
+            })
+        }
     }
 
     // MARK: Posters (#880, #1465)
@@ -429,7 +444,8 @@ struct CloudFolderView: View {
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
     }
 
-    private func load(password: String? = nil) async {
+    private func load(password: String? = nil, drive: CloudFilesDrive? = nil) async {
+        let drive = drive ?? self.drive
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
@@ -486,7 +502,7 @@ struct AListServerForm: View {
                 Section {
                     fields
                 } footer: {
-                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse."))
+                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
                 }
                 if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
             }
@@ -519,12 +535,25 @@ struct AListServerForm: View {
             #endif
             .accessibilityIdentifier("alist.address")
         TextField(L10n.text("Name (Optional)"), text: $server.name)
-        TextField(L10n.text("User Name (Optional)"), text: $server.username)
-            .autocorrectionDisabled()
-            #if os(iOS)
-            .textInputAutocapitalization(.never)
-            #endif
-        SecureField(L10n.text("Password (Optional)"), text: $server.password)
+        if server.isPlex {
+            // A Plex server is added with its access token, not an account: the server itself has no
+            // sign-in to exchange a user name and password for one.
+            SecureField(L10n.text("Access Token"), text: $server.password)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            Text(L10n.text("In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } else {
+            TextField(L10n.text("User Name (Optional)"), text: $server.username)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            SecureField(L10n.text("Password (Optional)"), text: $server.password)
+        }
     }
 
     private func save() {
@@ -534,13 +563,15 @@ struct AListServerForm: View {
             do {
                 let url = try WebAddress.resolve(address)
                 let username = server.username.trimmingCharacters(in: .whitespaces)
-                // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a WebDAV share such as a NAS's.
+                // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
+                // server, else a WebDAV share such as a NAS's.
                 var probed = await AList.probe(url)
                 if probed == nil { probed = await Emby.probe(url) }
                 if probed == nil { probed = await FnOS.probe(url) }
+                if probed == nil { probed = await Plex.probe(url) }
                 if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
                 guard var found = probed else {
-                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address.")
+                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.")
                     return
                 }
                 found.id = server.id
@@ -548,9 +579,14 @@ struct AListServerForm: View {
                 found.username = username
                 found.password = server.password
                 found.folderPassword = server.folderPassword
+                if found.isPlex, found.password.isEmpty {
+                    error = L10n.text("A Plex server doesn't take a password. Enter its access token instead.")
+                    return
+                }
                 if found.isWebDAV { try await WebDAV.shared.check(found) }
                 else if found.isEmby { try await Emby.shared.check(found) }
                 else if found.isFnOS { try await FnOS.shared.check(found) }
+                else if found.isPlex { try await Plex.shared.check(found) }
                 else { try await AList.shared.check(found) }
                 if isNew { try AListServers.add([found]) } else { try AListServers.update(found) }
                 saved()

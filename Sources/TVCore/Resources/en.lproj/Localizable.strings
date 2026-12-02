@@ -677,6 +677,9 @@
 "%lld titles" = "%lld titles";
 "Removing a title also clears its cached content and skip times." = "Removing a title also clears its cached content and skip times.";
 "Auto-play next episode" = "Auto-play next episode";
+"Precache next episode" = "Precache next episode";
+"Precache Size" = "Precache Size";
+"Precache Progress" = "Precache Progress";
 
 // Player episodes
 "Previous Episode" = "Previous Episode";
@@ -919,6 +922,8 @@
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
+"SDR to HDR" = "SDR to HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery.";
 "%d comments" = "%d comments";
 "Back to Now" = "Back to Now";
 "Rotate to Landscape" = "Rotate to Landscape";
@@ -954,12 +959,14 @@
 "Included Details" = "Included Details";
 "Include Details" = "Include Details";
 "Add Photos or Videos" = "Add Photos or Videos";
+"Paste Image" = "Paste Image";
 "Uploading…" = "Uploading…";
 "Uploading… %@" = "Uploading… %@";
 "Attach Diagnostic Log" = "Attach Diagnostic Log";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong.";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "Pictures and videos you add appear in the public issue, without where they were taken.";
 "You can add up to %lld pictures or videos." = "You can add up to %lld pictures or videos.";
+"The clipboard doesn't contain an image." = "The clipboard doesn't contain an image.";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "You've uploaded a lot of pictures and videos today. You can send more after %@.";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "You've uploaded a lot of pictures and videos today. Please try again tomorrow.";
 "This file can't be added. Choose a picture or a video." = "This file can't be added. Choose a picture or a video.";
@@ -1013,6 +1020,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@ hasn't prepared a version of this video that Apple devices can play.";
 "%@ says: %@" = "%@ says: %@";
 "%@ didn't accept the user name and password." = "%@ didn't accept the user name and password.";
+"%@ didn't accept the access token." = "%@ didn't accept the access token.";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate.";
 "Added the AList server %@. Browse it in Cloud Files." = "Added the AList server %@. Browse it in Cloud Files.";
 "Added %lld AList servers. Browse them in Cloud Files." = "Added %lld AList servers. Browse them in Cloud Files.";
@@ -1030,12 +1038,15 @@
 "Password" = "Password";
 "Open" = "Open";
 "Enter the password for %@." = "Enter the password for %@.";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse.";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"Access Token" = "Access Token";
+"A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
 "This server doesn't let guests browse. Enter a user name and password." = "This server doesn't let guests browse. Enter a user name and password.";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac.";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device.";
@@ -2937,6 +2948,8 @@
 "Hide Promo Posts" = "Hide Promo Posts";
 "Show Promo Posts" = "Show Promo Posts";
 "AI Sort" = "AI Sort";
+"Show Trending Searches" = "Show Trending Searches";
+"Hide Trending Searches" = "Hide Trending Searches";
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
@@ -3048,3 +3061,13 @@
 "Translate with Assistant" = "Translate with Assistant";
 "Translating…" = "Translating…";
 "These subtitles are already in %@." = "These subtitles are already in %@.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "There's no ifdian order with this number. Check the 订单号 in ifdian › My orders.";
+"This ifdian order isn't paid yet." = "This ifdian order isn't paid yet.";
+"This ifdian order isn't for Yingxia Pro." = "This ifdian order isn't for Yingxia Pro.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over.";
+"This order already belongs to another Yingxia account." = "This order already belongs to another Yingxia account.";
+"ifdian can't be reached right now. Try again in a few minutes." = "ifdian can't be reached right now. Try again in a few minutes.";
+"Couldn't add this order." = "Couldn't add this order.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "Bought Pro on ifdian? Enter the order number (订单号) here instead of a code.";
+"Order added: Pro for life." = "Order added: Pro for life.";
+"The order also has codes to give away: %@" = "The order also has codes to give away: %@";

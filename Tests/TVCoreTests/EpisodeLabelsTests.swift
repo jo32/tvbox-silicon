@@ -73,6 +73,25 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     #expect(labels(["Show.HEVC.1080p.mkv"]) == nil)
 }
 
+@Test func episodeLabelsLocalizeBareNumbersForDisplay() {
+    #expect(EpisodeLabels.displayLabel("1", language: "zh-Hans") == "第1集")
+    #expect(EpisodeLabels.displayLabel("02", language: "zh-Hans") == "第2集")
+    #expect(EpisodeLabels.displayLabel("1", language: "en") == "Episode 1")
+    #expect(EpisodeLabels.displayLabel("1", language: "ja") == "第1話")
+    #expect(EpisodeLabels.displayLabel("第1集", language: "zh-Hans") == "第1集")
+    #expect(EpisodeLabels.displayLabel("1-2", language: "zh-Hans") == "1-2")
+    #expect(EpisodeLabels.displayLabel("Show.4K.01.mkv", language: "zh-Hans") == "Show.4K.01.mkv")
+}
+
+@Test func episodeLabelsLocalizeBareNumbersInHistory() {
+    #expect(EpisodeLabels.historyLabel("1", language: "zh-Hans") == "第1集")
+    #expect(EpisodeLabels.historyLabel("02", language: "zh-Hans") == "第2集")
+    #expect(EpisodeLabels.historyLabel("1", language: "en") == "Episode 1")
+    #expect(EpisodeLabels.historyLabel("1", showsDetails: true, language: "zh-Hans") == "第1集")
+    #expect(EpisodeLabels.historyLabel("1. 横祸：小磨弄 沈星被栽赃沉...", language: "zh-Hans")
+            == "1. 横祸：小磨弄 沈星被栽赃沉...")
+}
+
 @Test func episodeLabelsKeepALoneNamesLaterSeason() {
     // History and the Watch Now header show one name: S01E05 and S02E05 must not both read 第5集.
     #expect(EpisodeLabels.historyLabel("[1.18GB] 海市蜃楼.The.Mirage.2025.S01E05.2160p.WEB-DL.mkv", language: "zh-Hans") == "第5集")

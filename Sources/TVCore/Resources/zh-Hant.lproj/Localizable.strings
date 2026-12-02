@@ -676,6 +676,9 @@
 "%lld titles" = "%lld 部影片";
 "Removing a title also clears its cached content and skip times." = "刪除記錄也會清理該劇的快取與跳過時間。";
 "Auto-play next episode" = "自動播放下一集";
+"Precache next episode" = "預先載入下一集";
+"Precache Size" = "預先載入大小";
+"Precache Progress" = "預先載入進度";
 
 // Player episodes
 "Previous Episode" = "上一集";
@@ -918,6 +921,8 @@
 "Smooth Motion (60 fps)" = "智慧補幀 (60 幀)";
 "Upscales video smaller than your screen with on-device machine learning." = "以裝置上的機器學習放大解析度低於螢幕的影片。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在畫面之間產生新幀，讓 24–30 幀的影片以 60 幀播放。會更耗電，電影可能看起來像電視劇。";
+"SDR to HDR" = "SDR 轉 HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "在支援 HDR 的螢幕上以 HDR 顯示 SDR 影片，高光更明亮。會更耗電。";
 "%d comments" = "%d 則彈幕";
 "Back to Now" = "回到目前";
 "Rotate to Landscape" = "切換為橫向";
@@ -953,12 +958,14 @@
 "Included Details" = "附帶資訊";
 "Include Details" = "附帶資訊";
 "Add Photos or Videos" = "加入照片或影片";
+"Paste Image" = "貼上圖片";
 "Uploading…" = "正在上傳…";
 "Uploading… %@" = "正在上傳… %@";
 "Attach Diagnostic Log" = "附帶診斷日誌";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "診斷日誌只會傳給開發者，不會出現在公開的 Issue 中，可協助找出問題所在。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "你加入的圖片和影片會顯示在公開的 Issue 中，拍攝地點等資訊會被移除。";
 "You can add up to %lld pictures or videos." = "最多可加入 %lld 張圖片或影片。";
+"The clipboard doesn't contain an image." = "剪貼簿裡沒有圖片。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "你今天上傳的圖片和影片已經很多了，%@ 之後可以再傳送。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "你今天上傳的圖片和影片已經很多了，請明天再試。";
 "This file can't be added. Choose a picture or a video." = "無法加入此檔案，請選擇圖片或影片。";
@@ -1012,6 +1019,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@尚未為此影片準備 Apple 裝置可播放的版本。";
 "%@ says: %@" = "%@ 提示：%@";
 "%@ didn't accept the user name and password." = "%@ 不接受此使用者名稱和密碼。";
+"%@ didn't accept the access token." = "%@ 不接受此存取權杖。";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@ 使用的憑證不受此裝置信任（例如自簽憑證）。請改用伺服器的 http:// 位址，或為伺服器換用受信任的憑證。";
 "Added the AList server %@. Browse it in Cloud Files." = "已新增 AList 伺服器 %@，可在「網盤檔案」中瀏覽。";
 "Added %lld AList servers. Browse them in Cloud Files." = "已新增 %lld 個 AList 伺服器，可在「網盤檔案」中瀏覽。";
@@ -1029,12 +1037,15 @@
 "Password" = "密碼";
 "Open" = "開啟";
 "Enter the password for %@." = "輸入「%@」的密碼。";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666，或 NAS 顯示的 WebDAV 網址。在 AList 或 WebDAV 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；其他伺服器僅在不允許訪客瀏覽時需要。";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400，或 NAS 顯示的 WebDAV 網址。在 AList 或 WebDAV 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；Plex 伺服器需要用存取權杖代替密碼；其他伺服器僅在不允許訪客瀏覽時需要。";
 "Address" = "網址";
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
 "Password (Optional)" = "密碼（選填）";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin 或飛牛 fnOS 伺服器。";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin、Plex 或飛牛 fnOS 伺服器。";
+"Access Token" = "存取權杖";
+"A Plex server doesn't take a password. Enter its access token instead." = "Plex 伺服器不用密碼，請改填它的存取權杖。";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "在 Plex Web 中打開任意條目，依序選「取得資訊」和「檢視 XML」：顯示的網址中帶有權杖（X-Plex-Token）。";
 "This server doesn't let guests browse. Enter a user name and password." = "此伺服器不允許訪客瀏覽，請輸入使用者名稱和密碼。";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "夸克和 UC 在官方頁面登入。映匣會將登入資訊儲存在這台 Mac 上。";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "在網盤官方頁面登入，或用另一支手機上的網盤 App 掃碼登入。映匣會將登入資訊儲存在這台裝置上。";
@@ -2937,6 +2948,8 @@
 "Hide Promo Posts" = "隱藏推廣貼文";
 "Show Promo Posts" = "顯示推廣貼文";
 "AI Sort" = "AI 排序";
+"Show Trending Searches" = "顯示熱門搜尋";
+"Hide Trending Searches" = "隱藏熱門搜尋";
 "Trending Searches" = "熱門搜尋";
 "By Title" = "按影片";
 "By Source" = "按來源";
@@ -3048,3 +3061,13 @@
 "Translate with Assistant" = "用助理翻譯";
 "Translating…" = "正在翻譯…";
 "These subtitles are already in %@." = "這些字幕已經是%@。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "找不到這個愛發電訂單。請檢查訂單號：在愛發電「我的訂單」裡。";
+"This ifdian order isn't paid yet." = "這個愛發電訂單還沒有付款成功。";
+"This ifdian order isn't for Yingxia Pro." = "這個愛發電訂單不是映匣 Pro 的訂單。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "這個訂單已在 Telegram 機器人裡領取。請在下方把那個 Telegram 帳號加到目前帳號，Pro 就會轉過來。";
+"This order already belongs to another Yingxia account." = "這個訂單已屬於另一個映匣帳號。";
+"ifdian can't be reached right now. Try again in a few minutes." = "暫時連不上愛發電，請過幾分鐘再試。";
+"Couldn't add this order." = "無法加入這個訂單。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "在愛發電購買了 Pro？在這裡輸入訂單號代替兌換碼。";
+"Order added: Pro for life." = "訂單已加入：永久 Pro。";
+"The order also has codes to give away: %@" = "這個訂單還有可送人的兌換碼：%@";

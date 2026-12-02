@@ -424,7 +424,7 @@ function saveClaim(claim: Claim) {
   } catch {}
 }
 
-/** The accounts Worker's claim API (Services/accounts src/tfweb.ts). Network trouble reads as error "other". */
+/** The accounts Worker's claim API (yingxia-accounts src/tfweb.ts). Network trouble reads as error "other". */
 async function claimAPI(path: "hold" | "email" | "confirm" | "release", body: object): Promise<any> {
   try {
     const response = await fetch(`${TF_API}/v1/tf/web/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -609,7 +609,7 @@ function wait(seconds: number, [h, m]: [string, string]) {
 
 /** Today's Yingxia Beta places from the accounts Worker, every minute; null until known (or when it can't be reached).
  * `reload(answer)` takes the counts from a claim API answer, or fetches them when it has none. */
-/** The Pro card's Claim Pro (Services/accounts src/proweb.ts): an ifdian order number gives Pro on the page, then the
+/** The Pro card's Claim Pro (yingxia-accounts src/proweb.ts): an ifdian order number gives Pro on the page, then the
  * Yingxia Pro invitation goes to any address that gets mail, after one look at its spelling. No Telegram, no app and
  * no emailed code: the order proves it's the buyer. The order number is kept for the tab (sessionStorage), so a reload
  * comes back to the same claim. */
