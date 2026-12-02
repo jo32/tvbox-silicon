@@ -2024,7 +2024,7 @@ struct AddSourceSheet: View {
                 .disabled(adding || store.importing)
                 .accessibilityIdentifier("sources.add.lan")
             Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
-                .help(L10n.text("AList, WebDAV, Emby or fnOS, shown in Cloud Files"))
+                .help(L10n.text("AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files"))
             if store.extrasUnlocked {
                 NavigationLink { LivePluginsView() } label: {
                     Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
