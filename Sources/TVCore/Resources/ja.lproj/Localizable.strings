@@ -952,12 +952,14 @@
 "Included Details" = "添付情報";
 "Include Details" = "情報を添付";
 "Add Photos or Videos" = "写真またはビデオを追加";
+"Paste Image" = "画像を貼り付け";
 "Uploading…" = "アップロード中…";
 "Uploading… %@" = "アップロード中… %@";
 "Attach Diagnostic Log" = "診断ログを添付";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "診断ログは開発者にのみ届き、公開される Issue には含まれません。問題の原因を見つけるのに役立ちます。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "追加した写真やビデオは、撮影場所の情報を除いて公開 Issue に表示されます。";
 "You can add up to %lld pictures or videos." = "追加できる写真やビデオは %lld 件までです。";
+"The clipboard doesn't contain an image." = "クリップボードに画像がありません。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "今日はたくさんの写真やビデオをアップロードしました。%@ 以降にまた送信できます。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "今日はたくさんの写真やビデオをアップロードしました。明日もう一度お試しください。";
 "This file can't be added. Choose a picture or a video." = "このファイルは追加できません。写真またはビデオを選んでください。";

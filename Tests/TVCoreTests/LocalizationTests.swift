@@ -35,6 +35,15 @@ import Testing
     #expect(L10n.text("Manage Sources", language: "zh-Hant") == "管理隨選來源")
     #expect(L10n.text("Manage Sources", language: "ja") == "配信ソースを管理")
 }
+@Test func feedbackPasteImageStringsAreTranslated() {
+    let paste = ["en": "Paste Image", "zh-Hans": "粘贴图片", "zh-Hant": "貼上圖片", "ja": "画像を貼り付け", "ko": "이미지 붙여넣기"]
+    for language in L10n.supportedLanguages {
+        #expect(L10n.text("Paste Image", language: language) == paste[language])
+        if language != "en" {
+            #expect(L10n.text("The clipboard doesn't contain an image.", language: language) != "The clipboard doesn't contain an image.")
+        }
+    }
+}
 @Test func formattedTranslationsPreserveArguments() {
     #expect(L10n.text("The source %@ returned HTTP %lld.", "example.com", 403, language: "en") == "The source example.com returned HTTP 403.")
     #expect(L10n.text("Searched %lld of %lld sources", 2, 12, language: "ja") == "2 / 12 ソースを検索済み")

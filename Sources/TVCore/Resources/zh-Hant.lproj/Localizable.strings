@@ -952,12 +952,14 @@
 "Included Details" = "附帶資訊";
 "Include Details" = "附帶資訊";
 "Add Photos or Videos" = "加入照片或影片";
+"Paste Image" = "貼上圖片";
 "Uploading…" = "正在上傳…";
 "Uploading… %@" = "正在上傳… %@";
 "Attach Diagnostic Log" = "附帶診斷日誌";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "診斷日誌只會傳給開發者，不會出現在公開的 Issue 中，可協助找出問題所在。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "你加入的圖片和影片會顯示在公開的 Issue 中，拍攝地點等資訊會被移除。";
 "You can add up to %lld pictures or videos." = "最多可加入 %lld 張圖片或影片。";
+"The clipboard doesn't contain an image." = "剪貼簿裡沒有圖片。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "你今天上傳的圖片和影片已經很多了，%@ 之後可以再傳送。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "你今天上傳的圖片和影片已經很多了，請明天再試。";
 "This file can't be added. Choose a picture or a video." = "無法加入此檔案，請選擇圖片或影片。";
