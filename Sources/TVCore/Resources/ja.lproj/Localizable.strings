@@ -1877,7 +1877,6 @@
 "The archive uses a kind of ZIP that isn't supported." = "このアーカイブの ZIP 形式には対応していません。";
 "The archive holds no SRT, WebVTT or ASS files." = "アーカイブに SRT、WebVTT、ASS ファイルがありません。";
 "None of the archive's files is for this episode." = "アーカイブにこのエピソードのファイルがありません。";
-"Double-Tap to Skip" = "ダブルタップでスキップ";
 "Skip Ad Segments" = "広告セグメントをスキップ";
 "Turn Off" = "オフにする";
 "Turn On" = "オンにする";
@@ -2472,7 +2471,6 @@
 "Play Now" = "今すぐ再生";
 "Plays After Caching Finishes" = "キャッシュ完了後に再生できます";
 "This video can play once it has finished caching." = "このビデオはキャッシュが完了すると再生できます。";
-"Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead." = "動画をダブルタップすると再生/一時停止します。「ダブルタップでスキップ」をオンにすると、左側または右側のダブルタップで早戻し・早送りします。";
 "Controls" = "コントロール";
 "Left" = "左";
 "Right" = "右";
@@ -3076,3 +3074,17 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ で SMB サーバが応答しませんでした。アドレスと、サーバで SMB ファイル共有がオンになっているかを確認してください。";
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
+"Double-Tap" = "ダブルタップ";
+"Play/Pause" = "再生/一時停止";
+"Seek" = "早送り・早戻し";
+"Rotate" = "回転";
+"Player Buttons" = "プレーヤーのボタン";
+"Play Sound in Background" = "バックグラウンドでサウンドを再生";
+"With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "ダブルタップを「早送り・早戻し」にすると、動画の左側または右側のダブルタップで早戻し・早送りし、中央のダブルタップで再生/一時停止します。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "「フルスクリーン」にすると、動画ページのプレーヤーをフルスクリーンにしたり元に戻したりします。それ以外の場所では再生/一時停止します。";
+"With Off, a tap shows or hides the controls at once." = "「オフ」にすると、タップですぐにコントロールを表示または非表示にします。";
+"With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "「バックグラウンドでサウンドを再生」がオンの場合は、代わりにサウンドだけが再生を続け、戻ると映像も戻ります。";
+"Picture Size and Save Frame are in the player's Settings menu too." = "「画面サイズ」と「フレームを保存」はプレーヤーの設定メニューにもあります。";
+"Press Back Twice to Stop" = "戻るを2回押して停止";
+"While a video plays, the first Back says a second one stops it." = "動画の再生中は、最初に「戻る」を押すと、もう一度押すと停止することを知らせます。";
+"Press Back again to stop playing" = "もう一度「戻る」を押すと再生を停止します";

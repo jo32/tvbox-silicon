@@ -96,13 +96,44 @@ import Testing
 }
 
 @Test func aDoubleTapPlaysOrPausesUnlessSkippingIsTurnedOn() {
-    // Off as it starts (#1745): with no side to skip on, two taps anywhere are two in the middle.
-    #expect(!PictureDoubleTap.standard)
+    // Play or pause as it starts (#1745): with no side to skip on, two taps anywhere are two in the middle.
+    let name = "double-tap-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(PictureDoubleTap.action(nil, defaults) == .playPause)
     var taps = PictureTaps()
-    let side = PictureTaps.zone(x: 10, width: 300, seekable: PictureDoubleTap.standard)
+    let side = PictureTaps.zone(x: 10, width: 300, seekable: PictureDoubleTap.action(nil, defaults) == .seek)
     #expect(taps.tap(at: 0, in: side) == .wait)
     #expect(taps.tap(at: 0.2, in: side) == .togglePlayback)
     #expect(taps.settle() == false)
+}
+
+@Test func theDoubleTapChoiceKeepsTheOldSwitchAndFallsBackWhereItCant() {
+    let name = "double-tap-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    // Double-Tap to Skip, turned on before the choice existed, is Seek (#3360).
+    defaults.set(true, forKey: PictureDoubleTap.legacyKey)
+    #expect(PictureDoubleTap.action(nil, defaults) == .seek)
+    // A choice made since wins; anything unknown stored reads as the old switch.
+    #expect(PictureDoubleTap.action("fullScreen", defaults) == .fullScreen)
+    #expect(PictureDoubleTap.action("sideways", defaults) == .seek)
+    // Full Screen where the player can't leave it plays or pauses; the rest stay as chosen.
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: false) == .playPause)
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true) == .fullScreen)
+    #expect(PictureDoubleTap.off.effective(canToggleFullScreen: false) == .off)
+}
+
+@Test func backgroundSoundTakesThePlaceOfPictureInPictureOnLeaving() {
+    let name = "background-sound-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(!BackgroundSound.isOn(defaults))
+    #expect(PictureInPicturePreference.startsWhenLeaving(defaults))
+    defaults.set(true, forKey: BackgroundSound.key)
+    // Picture in Picture stays on for its button; only leaving no longer starts it (#2968).
+    #expect(PictureInPicturePreference.isOn(defaults))
+    #expect(!PictureInPicturePreference.startsWhenLeaving(defaults))
 }
 
 @Test func thePlayerOptionsReadTheirStoredChoices() {

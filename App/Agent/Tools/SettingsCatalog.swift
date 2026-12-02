@@ -179,6 +179,7 @@ import TVCore
     private static let picture = { L10n.text("Picture") }
     private static let gestures = { L10n.text("Gestures") }
     private static let controls = { L10n.text("Controls") }
+    private static let playerButtons = { L10n.text("Player Buttons") }
     private static let videoPage = { L10n.text("Video Page") }
     private static let danmaku = { L10n.text("Danmaku") }
     private static let watchNow = { L10n.text("Show on Watch Now") }
@@ -218,6 +219,8 @@ import TVCore
         #if os(tvOS)
         list.append(flag("back_stays_in_app", TVBack.staysInAppKey, "Back Stays in the App", page: general, standard: false,
                          anchor: "backStaysInApp", keywords: ["back", "exit", "返回", "退出"]))
+        list.append(flag("press_back_twice_to_stop", TVBack.twiceToStopKey, "Press Back Twice to Stop", page: general, standard: false,
+                         anchor: "backStaysInApp", keywords: ["back", "player", "stop", "返回", "误触"]))
         #endif
         #if os(iOS)
         list.append(flag("tab_bar_labels", PhoneTabs.labelsKey, "Tab Bar Labels", page: general, standard: true,
@@ -290,8 +293,23 @@ import TVCore
                             anchor: "playback", keywords: ["long press", "长按", "倍速"]))
         list.append(numbers("skip_interval", SkipInterval.key, "Skip Interval", page: gestures, standard: SkipInterval.standard,
                             choices: { SkipInterval.choices }, label: seconds, anchor: "playback", keywords: ["seek", "快进"]))
-        list.append(flag("double_tap_to_skip", PictureDoubleTap.key, "Double-Tap to Skip", page: gestures,
-                         standard: PictureDoubleTap.standard, anchor: "playback", keywords: ["double tap", "双击"]))
+        list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,
+                          choices: {
+                              [("playPause", L10n.text("Play/Pause")), ("seek", L10n.text("Seek"))]
+                                  + (phone ? [("fullScreen", L10n.text("Full Screen"))] : []) + [("off", L10n.text("Off"))]
+                          }, anchor: "playback", keywords: ["double tap", "seek", "full screen", "双击", "快进", "全屏"]))
+        list.append(flag("play_sound_in_background", BackgroundSound.key, "Play Sound in Background", page: controls, standard: false,
+                         anchor: "playback", keywords: ["background audio", "后台播放", "音频"]))
+        list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "投屏", "按钮"]))
+        list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: true,
+                         anchor: "playback", keywords: ["button", "fill", "画面尺寸", "按钮"]))
+        list.append(flag("danmaku_button", PlayerButtons.danmakuKey, "Danmaku", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "弹幕", "按钮"], available: extras))
+        list.append(flag("rotate_button", PlayerButtons.rotateKey, "Rotate", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "旋转", "按钮"], available: { _ in phone }))
+        list.append(flag("save_frame_button", PlayerButtons.saveFrameKey, "Save Frame", page: playerButtons, standard: false,
+                         anchor: "playback", keywords: ["screenshot", "button", "截图", "按钮"]))
         list.append(flag("brightness_and_volume", PictureLevel.key, "Brightness and Volume", page: gestures, standard: true,
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
         list.append(flag("watch_page_auto_play", WatchPage.autoPlayKey, "Play Automatically", page: videoPage, standard: true,
@@ -371,8 +389,10 @@ import TVCore
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
         let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
-                                         "skip_interval", "double_tap_to_skip", "brightness_and_volume", "watch_page_auto_play",
-                                         "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr"]
+                                         "skip_interval", "double_tap", "brightness_and_volume", "watch_page_auto_play",
+                                         "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
+                                         "play_sound_in_background", "airplay_button", "picture_size_button", "danmaku_button",
+                                         "rotate_button", "save_frame_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }
