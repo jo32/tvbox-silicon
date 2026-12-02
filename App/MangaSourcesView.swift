@@ -97,6 +97,8 @@ struct MangaSourcesView: View {
                         }
                         #if !os(tvOS)
                         .contextMenu {
+                            // The repository's address to share or paste elsewhere (#3501).
+                            Button(L10n.text("Copy")) { copyToPasteboard(url.absoluteString) }
                             Button(L10n.text("Remove Source List"), role: .destructive) { store.removeRepository(url) }
                         }
                         #endif
@@ -590,3 +592,15 @@ extension MangaSources {
         url == veneraRepository ? L10n.text("Venera Source List") : (url.host() ?? url.absoluteString)
     }
 }
+
+/// Text on the pasteboard: the menus that use it are not compiled for tvOS, which has no pasteboard.
+#if !os(tvOS)
+private func copyToPasteboard(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
+}
+#endif
