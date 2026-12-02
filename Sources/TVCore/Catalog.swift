@@ -163,7 +163,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     static func tagIDs(_ text: String) -> [String: String]? {
         var ids: [String: String] = [:]
         for pair in text.split(whereSeparator: { ",，;；".contains($0) }) {
-            let parts = pair.split(whereSeparator: { ":：".contains($0) }, maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            let parts = pair.split(maxSplits: 1, whereSeparator: { ":：".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
             if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { ids[parts[0]] = parts[1] }
         }
         return ids.isEmpty ? nil : ids
