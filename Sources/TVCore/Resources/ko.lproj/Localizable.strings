@@ -1529,8 +1529,8 @@
 "Left to Right" = "왼쪽에서 오른쪽으로";
 "Manga" = "만화";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "만화는 Venera 만화 소스를 통해 읽습니다. Venera의 소스 목록 같은 소스 목록을 추가한 다음 원하는 소스를 설치하세요.";
-"Mark as read" = "읽음으로 표시";
-"Mark as unread" = "읽지 않음으로 표시";
+"Mark as Read" = "읽음으로 표시";
+"Mark as Unread" = "읽지 않음으로 표시";
 "Next Chapter" = "다음 화";
 "Next: %@" = "다음: %@";
 "No Comic Sources" = "만화 소스 없음";
@@ -3141,6 +3141,11 @@
 "Paste" = "붙여넣기";
 "Split Wide Pages" = "펼침 페이지 나누기";
 "Trim Margins" = "여백 자르기";
+"Two Pages in Landscape" = "가로 화면에서 두 쪽 보기";
+"First Page Alone" = "첫 페이지 단독 표시";
+"Mark as Read Up to Here" = "여기까지 읽음으로 표시";
+"Bookmark Chapter" = "이 화를 책갈피에 추가";
+"%@, bookmarked" = "%@, 책갈피됨";
 "Comic Reader" = "만화 뷰어";
 "Crops the blank paper around each page so the picture fills the screen." = "각 페이지 둘레의 빈 여백을 잘라 그림이 화면을 가득 채웁니다.";
 
