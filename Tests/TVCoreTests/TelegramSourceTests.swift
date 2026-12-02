@@ -139,3 +139,26 @@ private let telegramPreview = """
 <time datetime="2026-11-21T08:30:00+00:00" class="time">08:30</time>
 </div></div>
 """
+
+/// A post whose video the public preview withholds ("Media is too big") has no address to play; opening it says why
+/// instead of "no playable video" (#3669).
+@Test func telegramWithheldVideoSaysItIsTooBig() throws {
+    let page = """
+    <div class="tgme_widget_message" data-post="aishowcn/95"><i class="tgme_widget_message_user_photo"><img src="https://cdn1.telesco.pe/file/avatar.jpg"></i>
+    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/95">
+    <div class="message_media_not_supported_label">Media is too big</div></a>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 56</div>
+    <time datetime="2026-11-24T05:25:26+00:00" class="time">05:25</time></div>
+    <div class="tgme_widget_message" data-post="aishowcn/96"><video src="https://cdn4.telesco.pe/file/v.mp4"></video>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 57</div></div>
+    """
+    let posts = TelegramSource.posts(in: page, channel: "aishowcn")
+    #expect(posts.map(\.videoWithheld) == [true, false])
+    #expect(try TelegramSource.details(posts[1], channel: "aishowcn")["vod_play_url"]?.string?.contains("v.mp4") == true)
+    do {
+        _ = try TelegramSource.details(posts[0], channel: "aishowcn")
+        Issue.record("a withheld video should explain itself")
+    } catch {
+        #expect(error.localizedDescription.contains("too large"))
+    }
+}

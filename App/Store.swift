@@ -669,7 +669,13 @@ import TVCore
     /// `address` is one typed in Settings, or one a link or a file handed over; `name` labels it the way a
     /// typed name does, and stays empty for a file.
     func importSubscription(address: String? = nil, name: String? = nil) async {
-        guard !importing else { return }
+        guard !importing else {
+            // A refresh, restore or another import is running: say so instead of dropping the import
+            // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
+            // worked (#3683).
+            importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
+            return
+        }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
         var typed = (address ?? subscriptionAddress).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1397,8 +1403,12 @@ import TVCore
     /// The video and its episode list, for the player's episode buttons and the next episode.
     private func remember(_ video: Video, client: CatalogClient, for channel: Channel) {
         guard let context = channel.historyContext else { return }
-        if let data = try? JSONEncoder().encode(video) {
-            MediaCache.shared.store(data, for: "detail", kind: .catalog, scope: context.id, ttl: 6 * 3600, ticket: MediaCache.shared.ticket())
+        // Encoded and written off the main thread (#3784): a long episode list is a large file.
+        let ticket = MediaCache.shared.ticket(), scope = context.id
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(video) {
+                MediaCache.shared.store(data, for: "detail", kind: .catalog, scope: scope, ttl: 6 * 3600, ticket: ticket)
+            }
         }
         // The Episodes menu's short labels (#318): kept from the episode before on the same video, else worked out off the
         // main thread.
@@ -1750,6 +1760,12 @@ import TVCore
         return CloudFilesSource.drive(sourceKey: entry.context.sourceKey).map { CloudFilesSource.client($0, origin: entry.context.origin) }
     }
 
+    /// A watched episode of a listening source (#289) resumes in the music player. On an iPhone its watch page isn't
+    /// opened first: the player covered it at once and left it behind, so the page flashed (#3407).
+    func resumesInMusicPlayer(_ entry: PlaybackHistoryEntry, client: CatalogClient) -> Bool {
+        AudioSources.isCandidate(client.site) && !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(entry.context)
+    }
+
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
@@ -1802,7 +1818,22 @@ import TVCore
                 video = try await client.detail(entry.context.videoID)
                 guard let refreshed = entry.context.episode(in: video.episodes) else { throw error }
                 episode = refreshed
-                channel = try await client.playback(refreshed)
+                let firstError = error
+                do {
+                    channel = try await client.playback(refreshed)
+                } catch {
+                    // The saved line's plugin failed (a drive's quota, a dead share) while another line of
+                    // the same episode may play (#3513): try each other line in turn, and only surface the
+                    // saved line's error when none of them plays.
+                    let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: video, episode: episode)
+                    var resolved: Channel?
+                    for alternate in EpisodePlaylist(video.episodes).alternates(for: context) {
+                        try Task.checkCancellation()
+                        if let next = try? await client.playback(alternate) { resolved = next; episode = alternate; break }
+                    }
+                    guard let resolved else { throw firstError }
+                    channel = resolved
+                }
             }
             guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
             // A source whose details carry no poster keeps the one saved with the entry.

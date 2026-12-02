@@ -8593,8 +8593,13 @@ JSValue JS_ThrowOutOfMemory(JSContext *ctx)
 {
     JSRuntime *rt = ctx->rt;
     if (!rt->in_out_of_memory) {
+        /* Yingxia: a heap full to its limit has no room left for the error itself, and the script would
+           catch null. The error is made in a little headroom past the limit. */
+        size_t limit = rt->malloc_state.malloc_limit;
         rt->in_out_of_memory = true;
+        if (limit) rt->malloc_state.malloc_limit = limit + (256 << 10);
         JS_ThrowInternalError(ctx, "out of memory");
+        rt->malloc_state.malloc_limit = limit;
         rt->in_out_of_memory = false;
     }
     return JS_EXCEPTION;

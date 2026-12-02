@@ -316,7 +316,8 @@ private struct WatchNowPhoneHero: View {
         #if os(macOS)
         store.resume(entry)
         #else
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry) {
+        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
+           !store.resumesInMusicPlayer(entry, client: client) {
             let video = entry.listVideo
             openRoute(Route { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
         } else {
@@ -457,9 +458,8 @@ struct WatchNowPhoneSkeletonRow: View {
     }
 }
 
-/// A favorite in the Favorites row: videos and episodes by their cover; a song by its square artwork across the plate,
-/// over the same artwork blurred, as Music fills a tall card; channels and drive files on a plate the same size, with
-/// their logo or symbol. Press and hold removes it.
+/// A favorite in the Favorites row: videos, episodes, and songs fill the cover plate; channels and drive files use a
+/// plate the same size, with their logo or symbol. Press and hold removes it.
 private struct WatchNowPhoneFavorite: View {
     @Environment(Store.self) private var store
     let item: FavoriteItem
@@ -486,11 +486,7 @@ private struct WatchNowPhoneFavorite: View {
             }
         case .music(let track):
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
-                // A small cover in the middle of a grey plate looked like a cover that failed to fill.
-                ZStack {
-                    PosterImage(url: track.artwork, symbol: "music.note").blur(radius: 20).opacity(0.9)
-                    PosterImage(url: track.artwork, symbol: "music.note").aspectRatio(1, contentMode: .fit)
-                }
+                PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
             let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)

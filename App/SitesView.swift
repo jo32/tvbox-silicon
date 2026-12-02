@@ -2652,6 +2652,9 @@ struct VideoDetailView: View {
     #if os(macOS)
     /// Scrolled past the hero, so the toolbar shows the title the hero showed.
     @State private var macPastHero = false
+    /// The backdrop's sampled colour, so the toolbar's back chevron stays legible over a bright cover (#3713):
+    /// dark art keeps the dark toolbar, bright art takes the light one, as Discover's title page does.
+    @State private var macPaint: DiscoverPaint?
     #endif
     @State private var containerWidth: CGFloat = 0
     /// The cover's width over height once it loads; landscape covers are common (Bilibili, short dramas).
@@ -2807,13 +2810,15 @@ struct VideoDetailView: View {
                 Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
             }
         }
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
-                }
-            }
+        .overlay { qualityDialog }
+        #if DEBUG
+        // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
+        .task(id: detail?.id) {
+            guard UserDefaults.standard.bool(forKey: "qaAskQuality"), let episode = activeEpisodes.first else { return }
+            try? await Task.sleep(for: .seconds(1))
+            startRequest { await play(episode, asking: true) }
         }
+        #endif
     }
 
     /// One page on Mac, iPad and Apple TV: the banner, the synopsis, the episodes, then TMDB's cast and facts. An episode
@@ -2990,6 +2995,18 @@ struct VideoDetailView: View {
                         }
                         Button(L10n.text("Retry")) { startRequest { await play(issue.episode) } }
                             .settingsButton(prominent: issue.signIn == nil)
+                        // The resolve failed on this line, and the episode has other lines (#3518):
+                        // offer the same episode on the next one, by the same rules automatic line
+                        // fallback uses (#2560) — exact name, else episode number, else a single-episode
+                        // film. Not for sign-in failures: another line of the same drive needs the same sign-in.
+                        if issue.signIn == nil, issue.ownSignIn == nil, let next = nextLineEpisode(after: issue.episode) {
+                            Button(L10n.text("Try Another Line")) {
+                                selectedFlag = next.flag
+                                startRequest { await play(next) }
+                            }
+                            .settingsButton()
+                            .accessibilityIdentifier("playbackIssue.tryAnotherLine")
+                        }
                         #if os(tvOS)
                         // A focusable action instead of the small corner close button.
                         Button(L10n.text("Dismiss")) { withAnimation(.smooth(duration: 0.2)) { playbackIssue = nil } }.settingsButton()
@@ -3071,6 +3088,10 @@ struct VideoDetailView: View {
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
+            // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
+            // drop the match and let the next one try, while another match is left. A config-center entry
+            // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
+            if value.episodes.isEmpty, ConfigCenter.page(of: value, site: client.site) == nil { onDetailFailed?() }
             // Start on the line watched last (#362), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
             if selectedFlag == nil { selectedFlag = watchedFlag ?? CloudDrive.preferredFlag(flags) }
@@ -3777,6 +3798,13 @@ struct VideoDetailView: View {
     }
     private func retryAfterSignIn() {
         if let episode = playbackIssue?.episode { startRequest { await play(episode) } }
+    }
+    /// The same episode on another line, by the same rules automatic line fallback uses (#2560):
+    /// exact name, else episode number, else a single-episode film. Nil when no other line has it (#3518).
+    private func nextLineEpisode(after episode: Episode) -> Episode? {
+        guard let episodes = detail?.episodes else { return nil }
+        let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: currentVideo(), episode: episode)
+        return EpisodePlaylist(episodes).alternates(for: context).first
     }
     /// The app's own sign-in for a drive, as `CatPawSignInView` shows it for a bundle without one of its own: the web
     /// page on a phone, else the code to scan. Playback resumes once the drive is signed in (#3514).
@@ -4560,14 +4588,23 @@ extension VideoDetailView {
             ownDriveSignInView(drive)
         }
         #endif
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+        .overlay { qualityDialog }
+        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
+    }
+
+    /// Which of the episode's qualities to play. On iPad, and on iPhone in landscape, the dialog is a popover that
+    /// points at the view it hangs on: hung on the whole page, it sat against an edge of the screen, at the very
+    /// bottom of an iPad in landscape and barely visible (#3068). It hangs on a point in the middle of the page instead.
+    private var qualityDialog: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .accessibilityHidden(true)
+            .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
+                if let plan = pendingPlan, let episode = pendingEpisode {
+                    ForEach(plan.choices) { choice in
+                        Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+                    }
                 }
             }
-        }
-        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
     }
 
     /// The video's title and its remarks or year as supplied by the selected source.
@@ -5513,8 +5550,16 @@ extension VideoDetailView {
             if client.site.isBilibili && BilibiliAPI.isVideo(video.id) { bilibiliMacPage } else { macDetailPage }
         }
         .navigationTitle(macPastHero ? (detail?.name ?? video.name) : "")
-        .artUnderToolbar()
+        .artUnderToolbar((macPaint?.isDark ?? true) ? .dark : .light)
+        .task(id: macBackdropURL) {
+            guard let url = macBackdropURL else { macPaint = nil; return }
+            macPaint = await DiscoverPainter.shared.paint(url, headers: macBackdropHeaders)
+        }
     }
+
+    /// The picture under the Mac toolbar — TMDB's backdrop, else the source's cover — the same picture the hero shows.
+    private var macBackdropURL: URL? { tmdb.details?.backdrop ?? video.poster }
+    private var macBackdropHeaders: [String: String] { tmdb.details?.backdrop == nil ? video.posterHeaders : [:] }
 
     private var bilibiliMacPage: some View {
         let current = currentVideo()

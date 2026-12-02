@@ -3,10 +3,12 @@
 Upstream: https://github.com/quickjs-ng/quickjs, tag v0.17.0
 (archive SHA-256 559bc4c420475e55c7ab4510adbc562f55d7524d75e8e89d79ce4bb02f5687d9), MIT license.
 
-Only the engine sources and their headers are vendored. There is one local change to
+Only the engine sources and their headers are vendored. There are two local changes to
 `quickjs.c` and `quickjs.h`: pending jobs record the scope in which they were enqueued.
 The VM thread can unlink a stopped scope's jobs and release their arguments without invoking
-their callbacks. Keep this change when updating the engine. Other vendored engine sources
+their callbacks. And `JS_ThrowOutOfMemory` makes its "out of memory" error in 256 KB of
+headroom past the runtime's memory limit, so a heap full to the limit throws that error, not
+null (#3781). Keep these changes when updating the engine. Other vendored engine sources
 are unmodified. `TVScript.c` and `include/TVScript.h` are this project's bridge.
 Android TVBox runs its JavaScript sources on QuickJS, so scripts behave as their authors expect.
 

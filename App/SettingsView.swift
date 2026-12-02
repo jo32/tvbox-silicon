@@ -2710,9 +2710,18 @@ struct AddSubscriptionSheet: View {
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            Task {
-                await store.importSubscriptionFiles(result)
-                if store.importError == nil, case .success = result { dismiss() }
+            switch result {
+            case .success(let files):
+                Task {
+                    await store.importSubscriptionFiles(files)
+                    if store.importError == nil { dismiss() }
+                }
+            case .failure(let error):
+                // A failed pick used to vanish silently, and the sheet stayed open with nothing added (#3683).
+                // A cancelled picker is not an error.
+                if (error as? CocoaError)?.code != .userCancelled {
+                    store.importError = L10n.text("Couldn't read the file: %@", error.localizedDescription)
+                }
             }
         }
     }

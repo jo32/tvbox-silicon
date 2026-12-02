@@ -273,6 +273,20 @@ struct GlobalSearchView: View {
             .screenTitle(L10n.text("Global Search"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            // A tab's root page has no system back button, so search opened in place from another tab
+            // showed no way back but the tab bar and a hidden edge swipe (#3349). The edge swipe's return
+            // (#3242) already exists and is accepted — this only makes it visible, as a chevron with the
+            // tab it returns to. Hidden when search was opened from its own tab.
+            .toolbar {
+                if let back = swipeBackTo {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { store.section = back } label: {
+                            Label(back.title, systemImage: "chevron.left")
+                        }
+                        .accessibilityIdentifier("search.back")
+                    }
+                }
+            }
             #endif
             // The system search field, as on Sources and Live TV: under the title on iPhone and iPad, in the toolbar on
             // the Mac. Only Return or the keyboard's Search key searches; clearing the field goes back to the recent searches.
