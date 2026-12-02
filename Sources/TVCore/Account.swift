@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// A Yingxia account, kept by the accounts server (Services/accounts): who signed in (with Apple or Telegram), the
+/// A Yingxia account, kept by the accounts server (the private yingxia-accounts repo): who signed in (with Apple or Telegram), the
 /// feedback that counts for them (what their signed-in installs sent, and how much of it the developer adopted), and
 /// Pro, which comes from redeem codes. The app keeps the session token in the keychain and the last copy of the
 /// account in its preferences, so Settings shows it at once and Pro holds offline.
@@ -52,7 +52,7 @@ public struct Account: Codable, Sendable, Equatable {
         public var issues: [Issue]
     }
 
-    /// Points (Services/accounts/src/points.ts): what the person's help is worth, with the rules so the app can explain
+    /// Points (yingxia-accounts src/points.ts): what the person's help is worth, with the rules so the app can explain
     /// them. They reward feedback and code that get used far more than volume.
     public struct Points: Codable, Sendable, Equatable {
         public struct Rules: Codable, Sendable, Equatable {
@@ -64,7 +64,7 @@ public struct Account: Codable, Sendable, Equatable {
             /// A suggested idea the developer adopted (the `adopted` label).
             public var adopted: Int
             public var pullRequest: Int
-            /// The server's own (Services/accounts/wrangler.jsonc), for explaining points before an account or a server
+            /// The server's own (yingxia-accounts wrangler.jsonc), for explaining points before an account or a server
             /// has sent any.
             public static let standard = Rules(daily: 1, sent: 1, sentPerDay: 3, fixed: 50, adopted: 100, pullRequest: 500)
 
@@ -151,7 +151,7 @@ public struct Account: Codable, Sendable, Equatable {
     public var displayName: String { name.isEmpty ? identities.first?.label ?? "" : name }
 }
 
-/// Yingxia Pro on TestFlight, joined in the app (Services/accounts/src/tfapp.ts, the rules of the bot's /pro): the
+/// Yingxia Pro on TestFlight, joined in the app (yingxia-accounts src/tfapp.ts, the rules of the bot's /pro): the
 /// account's invited address, a code waiting to be entered, and the rules.
 public struct ProTestFlight: Codable, Sendable, Equatable {
     public struct Invite: Codable, Sendable, Equatable {
@@ -396,7 +396,7 @@ public enum AccountService {
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 
-    // Yingxia Pro on TestFlight (Services/accounts/src/tfapp.ts).
+    // Yingxia Pro on TestFlight (yingxia-accounts src/tfapp.ts).
     private struct TestFlightError: Decodable { let error: String; let left: Int?; let changeFrom: Double? }
     private struct TestFlightSent: Decodable { let testflight: ProTestFlight }
     private struct TestFlightDone: Decodable { let invited: String; let previous: String?; let testflight: ProTestFlight }
