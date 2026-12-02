@@ -113,6 +113,38 @@ struct DolbyVisionTests {
         }
     }
 
+    /// An RPU NAL unit (its header, then the payload) from Fixtures/dovi-rpu.
+    private func rpu(_ name: String) throws -> [UInt8] {
+        let file = try #require(Bundle.module.url(forResource: name, withExtension: "bin", subdirectory: "Fixtures/dovi-rpu"))
+        return [0x7c, 0x01] + [UInt8](try Data(contentsOf: file)).dropFirst(4)
+    }
+
+    private func profile81(_ unit: [UInt8], lengthSize: Int32) -> [UInt8]? {
+        var out = [UInt8](repeating: 0, count: unit.count + 1024)
+        let size = tvm_dovi_unit_p81(unit, unit.count, lengthSize, &out, out.count)
+        return size < 0 ? nil : Array(out.prefix(size))
+    }
+
+    /// Dolby Vision 7 as 8.1: the enhancement layer's units go, each RPU becomes what dovi_tool's mode 2 makes of it
+    /// (a minimal layer's mapping kept, a full one's made an identity), and every other unit stays as it is.
+    @Test func profile7UnitsBecome81AsDoviToolMakesThem() throws {
+        let slice: [UInt8] = [0x02, 0x01, 0xd0, 0x2a, 0x80], layer: [UInt8] = [0x7e, 0x01, 0x40, 0x01, 0x0c, 0x01, 0xff, 0xff]
+        func lengths(_ units: [[UInt8]]) -> [UInt8] { units.flatMap { [0, 0, UInt8($0.count >> 8), UInt8($0.count & 0xff)] + $0 } }
+        func starts(_ units: [[UInt8]]) -> [UInt8] { units.flatMap { [0, 0, 0, 1] + $0 } }
+        for name in ["mel", "fel"] {
+            let p7 = try rpu("\(name)-p7"), p81 = try rpu("\(name)-p81")
+            #expect(profile81(lengths([slice, layer, p7]), lengthSize: 4) == lengths([slice, p81]), "\(name)")
+            #expect(profile81(Array(starts([slice, layer, p7]).dropFirst()), lengthSize: 0) == starts([slice, p81]), "\(name) Annex B")
+            // Already 8.1: left as it is.
+            #expect(profile81(lengths([slice, p81]), lengthSize: 4) == lengths([slice, p81]), "\(name) 8.1")
+            // An RPU that doesn't add up (its checksum) is left out, rather than described as 8.1.
+            var broken = p7
+            broken[20] ^= 0x10
+            #expect(profile81(lengths([slice, broken]), lengthSize: 4) == lengths([slice]), "\(name) broken")
+        }
+        #expect(profile81(Array(lengths([slice]).dropLast()), lengthSize: 4) == nil)
+    }
+
     /// Hands `body` the 10-bit codes of Y at (x, y) and of chroma `component` (0 Cb, 1 Cr) at its own (x, y).
     private func read(_ buffer: CVPixelBuffer, _ body: ((Int, Int) -> Int, (Int, Int, Int) -> Int) -> Void) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)

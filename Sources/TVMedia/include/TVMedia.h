@@ -1,6 +1,7 @@
 #ifndef TVMEDIA_H
 #define TVMEDIA_H
 
+#include <stddef.h>
 #include <stdint.h>
 // The module's umbrella header: the styled subtitle renderer (libass) is part of it.
 #include "TVSubtitles.h"
@@ -64,7 +65,9 @@ typedef struct {
 } TVMStream;
 
 enum { TVMModeCopy = 0, TVMModeAAC = 1, TVMModeH264 = 2, TVMModeHEVC = 3 };
-enum { TVMDolbyVisionDrop = 0, TVMDolbyVisionHVC1 = 1, TVMDolbyVisionDVH1 = 2 };
+/// Drop: the configuration is left out (the base layer plays as HDR10). P81: profile 7 is rewritten as 8.1 on an hvc1
+/// entry, its enhancement layer left out (`tvm_dovi_unit_p81`).
+enum { TVMDolbyVisionDrop = 0, TVMDolbyVisionHVC1 = 1, TVMDolbyVisionDVH1 = 2, TVMDolbyVisionP81 = 3 };
 
 typedef struct {
     /// The input stream this track comes from.
@@ -176,6 +179,12 @@ void tvm_dovi_pixel(const TVMReshaping *mapping, const float ycc[3], float rgb[3
 /// The mapping of the first frame of stream `index` that carries Dolby Vision 5 metadata, decoded on the CPU from the
 /// start of the input. Returns 0, or a negative value when none does within its first packets.
 int tvm_dovi_first(TVMInput *input, int index, TVMReshaping *out);
+
+/// One access unit of a Dolby Vision 7 picture as profile 8.1, into `out`: the enhancement layer's NAL units (type 63)
+/// are left out and each RPU (type 62) is rewritten for the base layer alone. `lengthSize` is the size of each NAL
+/// unit's length field (an hvcC's), 0 for start codes (Annex B, which `out` then has too). Returns the size written, -1
+/// when the unit can't be read, -2 when `capacity` is too small.
+long tvm_dovi_unit_p81(const uint8_t *data, size_t size, int lengthSize, uint8_t *out, size_t capacity);
 
 /// Maps decoded Dolby Vision 5 pictures on the GPU (Metal); one per thread.
 typedef struct TVMComposer TVMComposer;
