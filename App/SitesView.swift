@@ -1641,7 +1641,9 @@ struct SiteView: View {
             } else {
                 ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
+                    // A plain VStack: the grid below is the lazy part. A LazyVStack around one long LazyVGrid lost
+                    // its place on a fast scroll back up and left the page blank (#3747).
+                    VStack(alignment: .leading, spacing: 20) {
                         Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
@@ -2650,6 +2652,9 @@ struct VideoDetailView: View {
     #if os(macOS)
     /// Scrolled past the hero, so the toolbar shows the title the hero showed.
     @State private var macPastHero = false
+    /// The backdrop's sampled colour, so the toolbar's back chevron stays legible over a bright cover (#3713):
+    /// dark art keeps the dark toolbar, bright art takes the light one, as Discover's title page does.
+    @State private var macPaint: DiscoverPaint?
     #endif
     @State private var containerWidth: CGFloat = 0
     /// The cover's width over height once it loads; landscape covers are common (Bilibili, short dramas).
@@ -2805,13 +2810,15 @@ struct VideoDetailView: View {
                 Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
             }
         }
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
-                }
-            }
+        .overlay { qualityDialog }
+        #if DEBUG
+        // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
+        .task(id: detail?.id) {
+            guard UserDefaults.standard.bool(forKey: "qaAskQuality"), let episode = activeEpisodes.first else { return }
+            try? await Task.sleep(for: .seconds(1))
+            startRequest { await play(episode, asking: true) }
         }
+        #endif
     }
 
     /// One page on Mac, iPad and Apple TV: the banner, the synopsis, the episodes, then TMDB's cast and facts. An episode
@@ -3081,6 +3088,10 @@ struct VideoDetailView: View {
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
+            // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
+            // drop the match and let the next one try, while another match is left. A config-center entry
+            // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
+            if value.episodes.isEmpty, ConfigCenter.page(of: value, site: client.site) == nil { onDetailFailed?() }
             // Start on the line watched last (#362), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
             if selectedFlag == nil { selectedFlag = watchedFlag ?? CloudDrive.preferredFlag(flags) }
@@ -4577,14 +4588,23 @@ extension VideoDetailView {
             ownDriveSignInView(drive)
         }
         #endif
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+        .overlay { qualityDialog }
+        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
+    }
+
+    /// Which of the episode's qualities to play. On iPad, and on iPhone in landscape, the dialog is a popover that
+    /// points at the view it hangs on: hung on the whole page, it sat against an edge of the screen, at the very
+    /// bottom of an iPad in landscape and barely visible (#3068). It hangs on a point in the middle of the page instead.
+    private var qualityDialog: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .accessibilityHidden(true)
+            .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
+                if let plan = pendingPlan, let episode = pendingEpisode {
+                    ForEach(plan.choices) { choice in
+                        Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+                    }
                 }
             }
-        }
-        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
     }
 
     /// The video's title and its remarks or year as supplied by the selected source.
@@ -4825,10 +4845,53 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            revealBarBesidePage()
             if let edgeSwipe { edgeSwipe.view?.removeGestureRecognizer(edgeSwipe); self.edgeSwipe = nil }
             // The swipe already under way goes on; other pages get the system's own rules back.
             if let recognizer, recognizer.delegate === self { recognizer.delegate = previous }
             if let content, content.delegate === self { content.delegate = previousContent }
+        }
+
+        /// Going back to a page with a navigation bar, UIKit shows that page's bar at once, at its full width, over this
+        /// page while it slides away: its Back, title and search field sat on the picture during a swipe back (#3671).
+        /// A mask that follows this page's edge, frame by frame, shows the bar only beside it.
+        private var barMask: CADisplayLink?
+        private weak var leaving: UIView?
+        /// The stack's bar, kept: a page on its way out may no longer reach its navigation controller.
+        private weak var maskedBar: UINavigationBar?
+        private func revealBarBesidePage() {
+            guard let stack = navigationController, let coordinator = transitionCoordinator,
+                  let from = coordinator.viewController(forKey: .from), !stack.viewControllers.contains(from),
+                  let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
+            let bar = stack.navigationBar
+            let mask = UIView()
+            mask.backgroundColor = .black
+            bar.mask = mask
+            maskedBar = bar
+            leaving = from.view
+            barMask?.invalidate()
+            let link = CADisplayLink(target: self, selector: #selector(followPage))
+            link.add(to: .main, forMode: .common)
+            barMask = link
+            followPage()
+            coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                self?.barMask?.invalidate(); self?.barMask = nil
+                if bar.mask === mask { bar.mask = nil }
+            }
+        }
+
+        @objc private func followPage() {
+            guard let bar = maskedBar, let mask = bar.mask, let page = leaving else { return }
+            // Where the page is on screen now, mid-animation (presentation layers); the bar shows only beside it.
+            let shown = page.layer.presentation() ?? page.layer
+            let edge = shown.convert(shown.bounds, to: bar.layer.presentation() ?? bar.layer)
+            // Tall enough for the bar's search field and the strip it draws under the status bar.
+            let top = -bar.frame.minY, height = bar.frame.minY + bar.bounds.height + 200
+            if bar.effectiveUserInterfaceLayoutDirection == .rightToLeft {
+                mask.frame = CGRect(x: edge.maxX, y: top, width: max(0, bar.bounds.width - edge.maxX), height: height)
+            } else {
+                mask.frame = CGRect(x: 0, y: top, width: max(0, edge.minX), height: height)
+            }
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -5307,12 +5370,13 @@ extension SiteView {
     var isBilibiliSpace: Bool { site.isBilibili && folder.flatMap { BilibiliAPI.creator(category: $0.id) } != nil }
 
     /// Bilibili's videos as its own apps show them on iPhone, iPad and the Mac: 16:9 covers, two or more across, rather
-    /// than cropped into posters. Anime and films (whose covers are posters) keep the posters.
+    /// than cropped into posters. Anime and films (whose covers are posters) keep the posters. So does any source whose
+    /// TVBox `style` says its covers are wider than tall (#3220).
     var showsBilibiliTiles: Bool {
         #if os(tvOS)
         false
         #else
-        site.isBilibili && browser.videos.first.map { BilibiliAPI.isVideo($0.id) } == true
+        site.landscapeCovers || site.isBilibili && browser.videos.first.map { BilibiliAPI.isVideo($0.id) } == true
         #endif
     }
 
@@ -5486,8 +5550,16 @@ extension VideoDetailView {
             if client.site.isBilibili && BilibiliAPI.isVideo(video.id) { bilibiliMacPage } else { macDetailPage }
         }
         .navigationTitle(macPastHero ? (detail?.name ?? video.name) : "")
-        .artUnderToolbar()
+        .artUnderToolbar((macPaint?.isDark ?? true) ? .dark : .light)
+        .task(id: macBackdropURL) {
+            guard let url = macBackdropURL else { macPaint = nil; return }
+            macPaint = await DiscoverPainter.shared.paint(url, headers: macBackdropHeaders)
+        }
     }
+
+    /// The picture under the Mac toolbar — TMDB's backdrop, else the source's cover — the same picture the hero shows.
+    private var macBackdropURL: URL? { tmdb.details?.backdrop ?? video.poster }
+    private var macBackdropHeaders: [String: String] { tmdb.details?.backdrop == nil ? video.posterHeaders : [:] }
 
     private var bilibiliMacPage: some View {
         let current = currentVideo()

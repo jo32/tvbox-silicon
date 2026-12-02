@@ -316,7 +316,8 @@ private struct WatchNowPhoneHero: View {
         #if os(macOS)
         store.resume(entry)
         #else
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry) {
+        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
+           !store.resumesInMusicPlayer(entry, client: client) {
             let video = entry.listVideo
             openRoute(Route { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
         } else {
@@ -411,15 +412,17 @@ struct WatchNowPhoneCover: View {
     let detail: String
     let poster: URL?
     var headers: [String: String] = [:]
+    /// A source whose covers are wider than tall (`Site.landscapeCovers`): Discover's 16:9 card.
+    var landscape = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
+            Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay { PosterImage(url: poster, headers: headers) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             WatchNowPhoneCaption(title: title, detail: detail)
         }
-        .frame(width: Self.width)
+        .frame(width: landscape ? DiscoverLayout.landscapeWidth : Self.width)
         .accessibilityElement(children: .combine)
     }
 }
@@ -455,9 +458,8 @@ struct WatchNowPhoneSkeletonRow: View {
     }
 }
 
-/// A favorite in the Favorites row: videos and episodes by their cover; a song by its square artwork across the plate,
-/// over the same artwork blurred, as Music fills a tall card; channels and drive files on a plate the same size, with
-/// their logo or symbol. Press and hold removes it.
+/// A favorite in the Favorites row: videos, episodes, and songs fill the cover plate; channels and drive files use a
+/// plate the same size, with their logo or symbol. Press and hold removes it.
 private struct WatchNowPhoneFavorite: View {
     @Environment(Store.self) private var store
     let item: FavoriteItem
@@ -484,11 +486,7 @@ private struct WatchNowPhoneFavorite: View {
             }
         case .music(let track):
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
-                // A small cover in the middle of a grey plate looked like a cover that failed to fill.
-                ZStack {
-                    PosterImage(url: track.artwork, symbol: "music.note").blur(radius: 20).opacity(0.9)
-                    PosterImage(url: track.artwork, symbol: "music.note").aspectRatio(1, contentMode: .fit)
-                }
+                PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
             let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
@@ -547,7 +545,8 @@ struct WatchNowPhoneCategoryRail: View {
                     if let row {
                         WatchNowPhoneRow {
                             ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
+                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                                              landscape: client.site.landscapeCovers)
                                 if isIndex {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
                                 } else {
