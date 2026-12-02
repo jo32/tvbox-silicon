@@ -95,6 +95,8 @@ struct CloudFolderView: View {
     @State private var password = ""
     /// The AList server being edited from the folder failure screen (#3426).
     @State private var editingServer: AListServer?
+    /// A comic archive or folder of pictures being opened in the comic reader.
+    @State private var comicRequest: CloudComicRequest?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -112,6 +114,13 @@ struct CloudFolderView: View {
                 FilesList {
                     FilesSection(title: nil, footer: nil) {
                         #if os(tvOS)
+                        CloudComicsContinue(drive: drive, folder: folder) { comicRequest = CloudComicRequest(comic: $0) }
+                        if CloudComics.reads(files) {
+                            Button { readFolder() } label: {
+                                FileRowLabel(symbol: "book.fill", tint: .orange, title: L10n.text("Read as Comic"))
+                            }
+                            .glassRow()
+                        }
                         if Self.hasTitles(files, drive) { layoutButton.glassRow() }
                         #endif
                         // Pinned items first; playback still steps through the drive's own order (#1715).
@@ -162,10 +171,16 @@ struct CloudFolderView: View {
         .onExitCommand { dismiss() }
         #elseif os(iOS)
         .toolbar {
+            if let files, CloudComics.reads(files) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.text("Read as Comic"), systemImage: "book") { readFolder() }.accessibilityIdentifier("files.readComic")
+                }
+            }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
         }
         #endif
         .task { if files == nil { await load() } }
+        .cloudComicReader($comicRequest)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
             SecureField(L10n.text("Password"), text: $password)
             Button(L10n.text("Cancel"), role: .cancel) {}
@@ -242,6 +257,22 @@ struct CloudFolderView: View {
         #endif
         if file.isFolder {
             FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) { label }
+                .contextMenu {
+                    pinButton(file)
+                    Button(L10n.text("Read as Comic"), systemImage: "book") {
+                        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                    }
+                }
+        } else if file.isComicArchive {
+            // A comic archive reads in the comic reader, straight from the drive.
+            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: { label }
+                .fileRow()
+                .contextMenu { pinButton(file) }
+                .accessibilityIdentifier("files.read." + file.name)
+        } else if file.kind == .image, !drive.plays(file) {
+            // A picture opens its folder as a comic, at that picture.
+            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
+                .fileRow()
                 .contextMenu { pinButton(file) }
         } else if drive.plays(file) {
             let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
@@ -294,6 +325,8 @@ struct CloudFolderView: View {
                 #if os(macOS)
                 macHeader(count: files.count, search: true, layouts: Self.hasTitles(files, drive))
                 #endif
+                CloudComicsContinue(drive: drive, folder: folder) { comicRequest = CloudComicRequest(comic: $0) }
+                    .padding(.top, 14)
                 if kinds.count > 1 {
                     let tabs = HStack(spacing: 4) {
                         kindTab(nil, L10n.text("All"))
@@ -346,6 +379,16 @@ struct CloudFolderView: View {
                     .font(.system(size: 12.5)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
+            if let files, CloudComics.reads(files) {
+                Button { readFolder() } label: {
+                    Label(L10n.text("Read as Comic"), systemImage: "book").font(.system(size: 13, weight: .medium))
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("files.readComic")
+            }
             if search {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -440,6 +483,11 @@ struct CloudFolderView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Reads this folder as a comic: its pictures, and its archives and subfolders as volumes.
+    private func readFolder() {
+        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder))
+    }
+
     private func play(_ file: CloudFile, in files: [CloudFile]) {
         store.playFile(file, in: CloudFilesFolder(drive: drive, id: folder, name: name, files: files.filter { $0.kind == file.kind && drive.plays($0) },
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
@@ -450,6 +498,20 @@ struct CloudFolderView: View {
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
+            #if DEBUG
+            // `-qaReadComic <name>` opens that archive or subfolder of the folder in the comic reader; "." the folder itself.
+            // `-qaMangaMode vertical|leftToRight|rightToLeft` picks the reader's mode first.
+            if let name = UserDefaults.standard.string(forKey: "qaReadComic"), comicRequest == nil {
+                if let mode = UserDefaults.standard.string(forKey: "qaMangaMode").flatMap(MangaReaderMode.init(rawValue:)) {
+                    MangaStore.shared.readerMode = mode
+                }
+                if name == "." { readFolder() }
+                else if let file = files?.first(where: { $0.name == name }) {
+                    comicRequest = CloudComicRequest(comic: file.isFolder ? ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder)
+                                                                          : ComicFiles.comic(archive: file, in: drive, folder: folder))
+                }
+            }
+            #endif
         } catch CloudFilesError.passwordRequired {
             self.password = ""
             asksPassword = true
@@ -968,7 +1030,8 @@ extension CloudFile {
         case .audio: "music.note"
         case .image: "photo.fill"
         case .subtitle: "captions.bubble.fill"
-        case .other: "doc.fill"
+        // Archives open in the comic reader: CBZ, CBR and CB7 as books, other ZIP, RAR and 7z as archives.
+        case .other: isComicBook ? "book.closed.fill" : isComicArchive ? "doc.zipper" : "doc.fill"
         }
     }
     var tint: Color {
@@ -977,6 +1040,7 @@ extension CloudFile {
         case .video: Brand.amber
         case .audio: Color(red: 1.0, green: 0.34, blue: 0.56)
         case .image: .green
+        case .other where isComicBook: .orange
         case .subtitle, .other: .gray
         }
     }
