@@ -427,6 +427,13 @@ import CoreAudio
     /// waiting screen before the repackaged video came. The player is muted for that while, and `muted` keeps
     /// showing the viewer's own choice; the sound comes back with the picture, an error, or the viewer's unmute.
     @ObservationIgnored private var soundHeld = false
+    /// The item whose stream lists a picture (`HLSPicture.listed`): only its sound is held. Radio never is.
+    @ObservationIgnored private var listsPicture: ObjectIdentifier?
+    /// Whether the item playing now lists a picture, in its tracks or in its stream.
+    private var itemListsPicture: Bool {
+        guard let item = player.currentItem else { return false }
+        return listsPicture == ObjectIdentifier(item) || item.tracks.contains { $0.assetTrack?.mediaType == .video }
+    }
     private func holdSound() {
         guard !soundHeld, !showsPicture, !player.isMuted else { return }
         soundHeld = true
@@ -723,6 +730,7 @@ import CoreAudio
 
     /// Stops listening to the current item, before another replaces it in the same playback.
     private func detachItem() {
+        releaseSound()
         cancelSleepFade()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
@@ -1464,7 +1472,8 @@ import CoreAudio
             bufferedAhead().map { String(format: "%.1f", $0) } ?? "-", item.canPlayFastForward ? "yes" : "no", item.audioTimePitchAlgorithm.rawValue))
     }
     #endif
-    private var generation = UUID()
+    /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
+    private var generation = UUID() { didSet { releaseSound() } }
     init() {
         let player = AVQueuePlayer()
         #if !os(macOS)
@@ -2260,6 +2269,14 @@ import CoreAudio
         let isAdOrRepair = LiveRepair.upstream(url) != nil
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
+        // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
+        // (#3582). A plain file isn't read here: it would be downloaded whole.
+        if checkingSegmentsActive { Task { [weak self] in
+            guard await HLSPicture.listed(upstream, headers: channel.headers) == true,
+                  let self, self.generation == active, self.item === item else { return }
+            self.listsPicture = ObjectIdentifier(item)
+            if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
+        } }
         Task { [weak self] in
             var pictureless = 0
             for _ in 0..<120 {
@@ -2281,18 +2298,21 @@ import CoreAudio
                 if !video.isEmpty, await !Self.mayBeHEVC(video) {
                     guard self.generation == active, self.item === item else { return }
                     self.checkingSegmentsActive = false
+                    self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
                 guard self.generation == active, self.item === item else { return }
                 // The first frames land a beat after sound starts; four checks without any is no picture.
                 guard self.player.timeControlStatus == .playing else { pictureless = 0; continue }
-                if playlist { self.holdSound() }
+                // A listed picture that may be HEVC and draws nothing yet (a non-HEVC one returned above).
+                if playlist, self.itemListsPicture { self.holdSound() }
                 pictureless += 1
                 guard pictureless >= 4 else { continue }
                 // Only a playlist can be repackaged; a plain file mustn't be read whole to find that out.
                 guard playlist else {
                     self.checkingSegmentsActive = false
+                    self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
@@ -2301,6 +2321,7 @@ import CoreAudio
             }
             if let self, self.generation == active, self.item === item {
                 self.checkingSegmentsActive = false
+                self.releaseSound()
                 self.revealAudioIfPlaying()
             }
         }
@@ -2362,6 +2383,7 @@ import CoreAudio
             guard let remuxed else {
                 // Not repackaged (an audio-only stream, radio): it never paused, so its sound plays on.
                 self.repackagingSegments = false
+                self.releaseSound()
                 self.revealAudioIfPlaying()
                 return
             }
@@ -2635,7 +2657,11 @@ import CoreAudio
                 if playing, self.showsPicture { self.countPlay(.started) }
                 if playing, !self.showsPicture {
                     self.revealPictureIfReady()
-                    if !self.showsPicture, self.checkingSegmentsActive { self.holdSound() }
+                    // Only an item that lists a picture: a radio stream's sound is all there is (never held).
+                    // So is the repackaged item that follows, until its own picture shows.
+                    if !self.showsPicture, (self.checkingSegmentsActive && self.itemListsPicture) || self.repackagedForPicture {
+                        self.holdSound()
+                    }
                     if !self.showsPicture {
                         Task { @MainActor [weak self] in
                             try? await Task.sleep(for: .milliseconds(350))
