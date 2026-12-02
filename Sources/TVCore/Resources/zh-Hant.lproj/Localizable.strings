@@ -3170,3 +3170,15 @@
 "The program guide has nothing for these channels right now." = "節目表裡暫時沒有這些頻道的節目。";
 "Couldn't load the program guide: %@" = "無法載入節目表：%@";
 "The Keychain couldn't be used (%@)." = "無法使用鑰匙圈（%@）。";
+"DNS over HTTPS" = "DNS over HTTPS";
+"Server didn't answer" = "伺服器無回應";
+"Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on." = "這些 DNS-over-HTTPS 伺服器來自你的訂閱。選取的伺服器會為 App 自己發出的請求解析位址：隨選來源、腳本和訂閱更新。影片播放和網頁仍使用系統的 DNS，VPN 的 DNS 仍然優先；開啟後，區域網路內的名稱可能無法解析。";
+"Use the system's DNS" = "使用系統的 DNS";
+"%@ didn't answer, so the system's DNS is still in use." = "%@ 沒有回應，仍在使用系統的 DNS。";
+"Mark as Watched" = "標記為已播放";
+"Mark as Unwatched" = "標記為未播放";
+"Watched" = "已播放";
+"Your following feed, Watch Later, history, favorites and followed anime are on the Bilibili source's page, in Sources." = "關注動態、稍後再看、歷史記錄、收藏和追番，都在隨選來源裡的嗶哩嗶哩頁面上。";
+"Open Bilibili" = "打開嗶哩嗶哩";
+"Following, Watch Later, history and favorites" = "關注、稍後再看、歷史記錄和收藏";
+"Where to Watch" = "在哪裡看";

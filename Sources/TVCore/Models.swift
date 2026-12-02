@@ -388,8 +388,7 @@ extension Subscription {
         return order.map { HostRedirect(pattern: $0, target: byPattern[$0]!) }
     }
 
-    /// The configuration's `doh` providers, in order. Parsed so the choice is kept with the
-    /// subscription; they do not take effect yet (see `DohProvider`).
+    /// The configuration's `doh` providers, in order: what the viewer may choose from (`EncryptedDNS`).
     public var dohProviders: [DohProvider] {
         (raw["doh"]?.array ?? []).compactMap { item in
             guard let fields = item.object, let url = fields["url"]?.string,

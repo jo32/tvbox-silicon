@@ -109,7 +109,7 @@ struct HomeView: View {
 
     /// A section that will be on the page once it is built. Empty data is skipped so a placeholder does not appear and then vanish.
     private func showsPlaceholder(_ config: Subscription) -> Bool {
-        (showsContinueWatching && !store.visibleHistory.isEmpty)
+        (showsContinueWatching && !store.continueWatching.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
             || (showsFavorites && !store.visibleFavorites.isEmpty)
@@ -117,7 +117,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var sections: some View {
-        let history = showsContinueWatching ? store.visibleHistory : []
+        let history = showsContinueWatching ? store.continueWatching : []
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             if !history.isEmpty { continueWatching(history) }
             if let config = store.subscription {
@@ -136,7 +136,7 @@ struct HomeView: View {
 
     private func placeholders(_ config: Subscription) -> some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-            if showsContinueWatching, !store.visibleHistory.isEmpty {
+            if showsContinueWatching, !store.continueWatching.isEmpty {
                 loadingSection(HomeSection.continueWatching.title, action: { openSection(.history) }) { cardRow }
             }
             if showsPinnedSources, !store.pinnedSources.isEmpty {
