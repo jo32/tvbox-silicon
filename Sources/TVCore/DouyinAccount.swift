@@ -14,41 +14,15 @@ public struct DouyinAccount: Codable, Equatable, Sendable {
     public init(cookie: String = "", name: String = "") { self.cookie = cookie; self.name = name }
     public var signedIn: Bool { cookie.contains("sessionid=") }
 
-    static var fileURL: URL {
-        #if os(tvOS)
-        // tvOS only permits Caches; `load` restores a purged copy from user defaults.
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        #else
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        #endif
-        return base.appendingPathComponent("com.tvbox.yingxia/Douyin/account.json")
-    }
-    private static let defaultsKey = "douyinAccount"
+    /// In the Keychain (#3782). It used to be a plain `com.tvbox.yingxia/Douyin/account.json` (Caches and user
+    /// defaults on tvOS); the first read moves it in and deletes it.
+    static let vault = SecretVault.signIn("douyin-account", folder: "Douyin", defaultsKey: "douyinAccount")
 
-    public static func load() -> Self {
-        if let data = try? Data(contentsOf: fileURL), let account = try? JSONDecoder().decode(Self.self, from: data) { return account }
-        #if os(tvOS)
-        if let data = UserDefaults.standard.data(forKey: defaultsKey), let account = try? JSONDecoder().decode(Self.self, from: data) {
-            try? account.save()
-            return account
-        }
-        #endif
-        return Self()
-    }
-    public func save() throws {
-        let folder = Self.fileURL.deletingLastPathComponent()
-        let data = try JSONEncoder().encode(self)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: Self.fileURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
-        #if os(tvOS)
-        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
-        #endif
-    }
-    public static func signOut() {
-        try? FileManager.default.removeItem(at: fileURL)
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
-    }
+    public static func load() -> Self { load(from: vault) }
+    static func load(from vault: SecretVault) -> Self { vault.decoded(Self.self) ?? Self() }
+    public func save() throws { try save(to: Self.vault) }
+    func save(to vault: SecretVault) throws { try vault.encode(self) }
+    public static func signOut() { vault.remove() }
 
     /// The account from a signed-in web view's cookies (any for douyin.com), or nil before sign-in.
     public static func from(cookies: [HTTPCookie]) -> Self? {
