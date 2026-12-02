@@ -136,10 +136,15 @@ enum QALaunch {
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
             // With isolated data the QA subscription is the only one, as before several subscriptions:
             // one left from an earlier run would come first and win the duplicate source keys.
+            // `-qaMoreSubscriptions <url>,<url>` adds those after it, as sources added one at a time (#3670).
+            let more = UserDefaults.standard.string(forKey: "qaMoreSubscriptions")?.split(separator: ",").map(String.init) ?? []
             if UserDefaults.standard.bool(forKey: "qaIsolatedData") {
-                for entry in store.subscriptions where entry.address != subscription { store.removeSubscription(entry) }
+                for entry in store.subscriptions where entry.address != subscription && !more.contains(entry.address) { store.removeSubscription(entry) }
             }
             await store.importSubscription(address: subscription)
+            for address in more where !store.subscriptions.contains(where: { $0.address == address }) {
+                await store.importSubscription(address: address)
+            }
         }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)

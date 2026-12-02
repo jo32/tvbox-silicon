@@ -909,7 +909,7 @@ struct FormSettingsView: View {
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The language picked here, "" for the system's.
-    @State private var language = MacLanguage.launched
+    @State private var language = AppLanguage.launched
     #endif
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
@@ -1723,7 +1723,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .language, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -1862,18 +1862,18 @@ private extension FormSettingsView {
     @ViewBuilder var languagePickerRows: some View {
         Picker(selection: $language) {
             Text(L10n.text("System Language")).tag("")
-            ForEach(MacLanguage.choices, id: \.code) { Text($0.name).tag($0.code) }
+            ForEach(AppLanguage.choices, id: \.code) { Text($0.name).tag($0.code) }
         } label: {
             FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Language"))
         }
-        .onChange(of: language) { _, code in MacLanguage.choose(code) }
+        .onChange(of: language) { _, code in AppLanguage.choose(code) }
         .accessibilityIdentifier("settings.language")
         .settingsAnchor(.language)
-        if language != MacLanguage.launched {
+        if language != AppLanguage.launched {
             HStack {
                 Text(L10n.text("Restart Yingxia to use the new language.")).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                Button(L10n.text("Restart Now")) { MacLanguage.relaunch() }
+                Button(L10n.text("Restart Now")) { AppLanguage.relaunch() }
             }
         }
     }
@@ -2123,6 +2123,8 @@ private extension FormSettingsView {
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
             keywords: ["tab", "labels", "标签栏", "文字"])
+        add(.language, title: L10n.text("Language"), section: secGeneral,
+            keywords: ["language", "locale", "chinese", "english", "japanese", "korean", "语言", "語言", "中文", "英文", "繁體", "简体"])
         if #available(iOS 26, *) {
             add(.collapseTabBar, title: L10n.text("Collapse Tab Bar When Scrolling"), section: secGeneral,
                 keywords: ["tab", "collapse", "scroll", "标签栏", "收起", "滚动"])
@@ -2624,6 +2626,8 @@ struct AppearanceSettingsView: View {
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    /// The language picked here, "" for the system's (#3617).
+    @State private var language = AppLanguage.launched
     var body: some View {
         SettingsPage(title: L10n.text("Appearance & Tab Bar"), symbol: "paintpalette.fill") {
             SettingsGroup {
@@ -2646,6 +2650,18 @@ struct AppearanceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
+            }
+            // iOS can't reopen an app itself: the change shows the next time Yingxia opens.
+            SettingsGroup(footer: language == AppLanguage.launched ? nil : L10n.text("Close Yingxia and open it again to use the new language.")) {
+                Picker(selection: $language) {
+                    Text(L10n.text("System Language")).tag("")
+                    ForEach(AppLanguage.choices, id: \.code) { Text($0.name).tag($0.code) }
+                } label: {
+                    FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Language"))
+                }
+                .onChange(of: language) { _, code in AppLanguage.choose(code) }
+                .accessibilityIdentifier("settings.language")
+                .settingsAnchor(.language)
             }
             SettingsGroup(footer: MediaBadgeSetting.note) {
                 Toggle(isOn: $showsMediaBadges) {
@@ -4299,11 +4315,12 @@ struct SupportersSection: View {
 }
 #endif
 
-#if os(macOS)
-/// The app's own language on the Mac. macOS keeps it under System Settings › General › Language & Region ›
-/// Applications, where few look; Settings writes the same setting (AppleLanguages in the app's own defaults), so
-/// the two agree. Text is read in that language at launch, so a change shows after a restart.
-enum MacLanguage {
+#if os(macOS) || os(iOS)
+/// The app's own language. macOS keeps it under System Settings › General › Language & Region › Applications, where
+/// few look, and iOS shows it under Settings › Yingxia only once the device has a second preferred language (#3617);
+/// Settings writes the same setting (AppleLanguages in the app's own defaults), so they agree. Text is read in that
+/// language at launch, so a change shows after a restart.
+enum AppLanguage {
     static let key = "AppleLanguages"
     /// The languages the app is translated into (L10n.supportedLanguages), each named in itself.
     static let choices: [(code: String, name: String)] = [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("ja", "日本語"), ("ko", "한국어")]
@@ -4323,6 +4340,7 @@ enum MacLanguage {
         if code.isEmpty { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set([code], forKey: key) }
     }
 
+    #if os(macOS)
     /// Quits, and opens the app again once this copy has gone, so the two never run at once.
     @MainActor static func relaunch() {
         let reopen = Process()
@@ -4332,6 +4350,7 @@ enum MacLanguage {
         try? reopen.run()
         NSApp.terminate(nil)
     }
+    #endif
 }
 #endif
 
