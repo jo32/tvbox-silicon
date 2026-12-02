@@ -262,10 +262,11 @@ private func temporaryCache() -> SubtitleResourceCache {
         #expect(SubtitleSearchPolicy().total == 8 && SubtitleSearchPolicy().perSource == 8)
 
         let sources = [SubtitleSearchSource(StubProvider("fast", answer: .success([candidate("fast", "1")]))),
-                       SubtitleSearchSource(StubProvider("stuck", delay: 5, stubborn: true))]
+                       SubtitleSearchSource(StubProvider("stuck", delay: 30, stubborn: true))]
         let started = Date()
         let progress = await SubtitleSearch(files: temporaryCache()).results(hint("Show"), sources: sources, within: 0.5)
-        #expect(Date().timeIntervalSince(started) < 2)
+        // Far short of the stuck source's 30 seconds: 2 allowed was too close with the whole suite running.
+        #expect(Date().timeIntervalSince(started) < 10)
         #expect(progress.statuses["fast"] == .found(1))
         #expect(progress.statuses["stuck"] == .failed(.timeout))
     }
@@ -275,12 +276,13 @@ private func temporaryCache() -> SubtitleResourceCache {
         policy.total = 0.5; policy.perSource = 0.5
         let sources = [
             SubtitleSearchSource(StubProvider("fast", answer: .success([candidate("fast", "1")]))),
-            SubtitleSearchSource(StubProvider("stuck", delay: 5, stubborn: true)),
+            SubtitleSearchSource(StubProvider("stuck", delay: 30, stubborn: true)),
             SubtitleSearchSource(StubProvider("failing", answer: .failure(.rateLimited(retryAfter: 9)))),
         ]
         let started = Date()
         let progress = await SubtitleSearch(policy: policy, files: temporaryCache()).results(hint("Show"), sources: sources)
-        #expect(Date().timeIntervalSince(started) < 2)
+        // Far short of the stuck source's 30 seconds (2 allowed was too close with the whole suite running).
+        #expect(Date().timeIntervalSince(started) < 10)
         #expect(progress.finished)
         #expect(progress.statuses["fast"] == .found(1))
         #expect(progress.statuses["stuck"] == .failed(.timeout))
