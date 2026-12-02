@@ -33,6 +33,8 @@ import TVCore
         #endif
         #if os(iOS)
         _ = MusicRemoteControl.shared
+        // A widget's music button can start the app in the background: its intent needs the store before any scene.
+        WidgetBridge.connect(Store.shared)
         DownloadsLifecycle.install()
         // The follow-update check's background leg registers before launch ends, as the scheduler requires.
         FollowNotifications.registerBackgroundTask()
@@ -61,6 +63,19 @@ import TVCore
                 .background { MacWindowFrameAutosave() }
                 #endif
                 .task { await ErrorReports.shared.start() }
+                #if os(iOS) || os(macOS)
+                // Home Screen and desktop widgets (Docs/widgets.md): their buttons and links, and the snapshots they show.
+                .task {
+                    WidgetBridge.connect(store)
+                    #if DEBUG
+                    if await WidgetGalleryQA.runIfAsked() { return }
+                    #endif
+                    WidgetPublisher.shared.attach(store)
+                    #if DEBUG
+                    await WidgetGalleryQA.openLinkIfAsked(store)
+                    #endif
+                }
+                #endif
                 .task {
                     #if DEBUG
                     if QALaunch.section != nil || QALaunch.page != nil { await QALaunch.start(store); return }
@@ -98,6 +113,7 @@ import TVCore
                 #if os(iOS)
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
+                    if WidgetBridge.handle(url, store: store) { return }
                     // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
                     // adds a subscription (the document types in project.yml).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
@@ -111,6 +127,7 @@ import TVCore
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
                 #elseif os(macOS)
                 .onOpenURL { url in
+                    if WidgetBridge.handle(url, store: store) { return }
                     // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
                     else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
@@ -134,6 +151,9 @@ import TVCore
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
+                        #if os(iOS) || os(macOS)
+                        WidgetPublisher.shared.flush()
+                        #endif
                         #if os(iOS) || os(tvOS)
                         PlaybackHistoryLifecycle.enterBackground(history: store.playbackHistory)
                         #else
