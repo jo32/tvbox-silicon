@@ -317,14 +317,31 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(refused.clientID == "oaiapp_test" && refused.status == .signedOut)
     }
 
-    @Test func cancelStopsTheWait() async throws {
+    @Test(.timeLimit(.minutes(1))) func cancelStopsTheWait() async throws {
         let host = "auth-cancel.agent.test"
         let auth = AgentLocked(FakeAuth())
         fakeAuthServer(host, auth)
         let signIn = make(host, ports: [18495, 18496])
         let task = Task { try await signIn.signIn { _ in } }
-        for _ in 0..<200 where !signIn.isSigningIn { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where !signIn.isSigningIn { try await Task.sleep(for: .milliseconds(10)) }
         try await Task.sleep(for: .milliseconds(200))
+        // Most often it waits for the browser by now; on a busy Mac it may still be starting, and the cancel holds then
+        // too (before, it was lost and the test hung for good).
+        signIn.cancelSignIn()
+        do { try await task.value; Issue.record("cancel passed") }
+        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
+        #expect(!signIn.isSigningIn)
+    }
+
+    /// A cancel while the sign-in is still starting (OpenAI's configuration loading, no listener yet) holds too: it
+    /// used to be lost, and the sign-in then opened the browser and waited for an answer for good.
+    @Test(.timeLimit(.minutes(1))) func cancelWhileStartingStopsTheSignIn() async throws {
+        let host = "auth-cancel-early.agent.test"
+        let auth = AgentLocked(FakeAuth())
+        fakeAuthServer(host, auth)
+        let signIn = make(host, ports: [18497, 18498])
+        let task = Task { try await signIn.signIn { _ in } }
+        for _ in 0..<3000 where !signIn.isSigningIn { try await Task.sleep(for: .milliseconds(1)) }
         signIn.cancelSignIn()
         do { try await task.value; Issue.record("cancel passed") }
         catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
