@@ -96,7 +96,11 @@ enum FollowNotifications {
     static func registerBackgroundTask() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: .main) { task in
             guard let refresh = task as? BGAppRefreshTask else { task.setTaskCompleted(success: false); return }
-            MainActor.assumeIsolated { handle(refresh) }
+            // The scheduler delivers this handler on the main queue (the `using: .main` above), so the task
+            // is only ever touched on the main actor; the compiler cannot see the queue choice, so this one
+            // hand-off opts out of the sending check explicitly.
+            nonisolated(unsafe) let refreshTask = refresh
+            MainActor.assumeIsolated { handle(refreshTask) }
         }
     }
 
