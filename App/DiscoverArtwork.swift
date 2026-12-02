@@ -228,9 +228,12 @@ struct DiscoverBackdrop: View {
                         .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
                         .opacity(videoReady ? 0 : 1)
                         .frame(width: artWidth, height: heroHeight, alignment: .top).clipped()
-                        .mask {
-                            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                                   .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                        // The foot fades into the colour under it. Drawn over in that colour, not masked: a mask over art
+                        // that moves with the scroll was rendered offscreen again on every frame (#3412). The same
+                        // picture: the art shows through the gradient as it did through the mask.
+                        .overlay {
+                            LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
                         }
                 }
             }

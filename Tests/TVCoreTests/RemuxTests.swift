@@ -1081,3 +1081,13 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
 
     func close() async { await file.close() }
 }
+
+/// #3509: a 4K episode whose first segment (titles over a still) came to 1.2 Mbps declared 1.8 Mbps, and AVPlayer
+/// rejected its 17 Mbps segments as over the variant's bandwidth.
+@Test func repackagedHLSDeclaresEnoughBandwidthForItsPicture() {
+    #expect(HLSRemuxSession.bandwidth(bytes: 1_715_124, seconds: 11.3, width: 3840, height: 1608) >= 17_000_000)
+    #expect(HLSRemuxSession.bandwidth(bytes: 1_994_680, seconds: 11.6, width: 3840, height: 2160) >= 24_000_000)
+    // A busy first segment still counts, with room above it.
+    #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
+    #expect(HLSRemuxSession.bandwidth(bytes: 0, seconds: 0, width: 0, height: 0) == 8_000_000)
+}
