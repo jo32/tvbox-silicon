@@ -413,9 +413,10 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
 #if os(tvOS)
 /// In-between frames need the TV at 60 Hz, but AVKit's automatic display matching would switch it to the film's
-/// own 24 Hz and drop them, and AVKit refuses to turn that off once playback has begun. So the player applies the
-/// display criteria itself, on every Apple TV: an HDR video's own, as AVKit would; none for an SDR video, which AVKit
-/// can't be told (#3835, `DisplayModeRule`); and while smoothing, the rate of the frames drawn.
+/// own 24 Hz and drop them, and AVKit refuses to turn that off once playback has begun. So on an Apple TV that can
+/// smooth, or with "Match Dynamic Range for HDR Only" on, the player applies the display criteria itself
+/// (`DisplayModeRule`): the video's own, as AVKit would, or none for an SDR video with that setting (#3835), which
+/// AVKit can't be told; and while smoothing, the rate of the frames drawn.
 @MainActor final class DisplayCriteriaKeeper {
     private weak var controller: AVPlayerViewController?
     private weak var enhancer: VideoEnhancer?
@@ -464,12 +465,14 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         applying = Task { [weak self] in
             var criteria = wanted
             if let asset {
-                // Only an HDR picture asks for its mode (#3835): an SDR one leaves the TV in the mode chosen in Settings,
-                // where asking for its own criteria switched a TV kept in HDR to SDR and back, black each time.
-                let hdr = await DisplayCriteria.showsHDR(asset)
+                // With "Match Dynamic Range for HDR Only", an SDR picture leaves the TV in the mode chosen in Settings
+                // (#3835): asking for its own criteria switched a TV kept in HDR to SDR and back, black each time.
+                let hdrOnly = DisplayCriteria.hdrOnly
+                let hdr = hdrOnly ? await DisplayCriteria.showsHDR(asset) : false
                 guard !Task.isCancelled else { return }
-                criteria = DisplayModeRule.choose(smoothing: false, sourceHDR: hdr) == .content ? try? await asset.load(.preferredDisplayCriteria) : nil
-                Diagnostics.shared.record(.info, "player", "display criteria hdr=\(hdr) asked=\(criteria != nil)")
+                let choice = DisplayModeRule.choose(smoothing: false, sourceHDR: hdr, hdrOnly: hdrOnly)
+                criteria = choice == .content ? try? await asset.load(.preferredDisplayCriteria) : nil
+                if hdrOnly { Diagnostics.shared.record(.info, "player", "display criteria hdrOnly hdr=\(hdr) asked=\(criteria != nil)") }
             }
             // The HDR mode the player switched to before the item opened (`HDRDisplay`) stays until it stops.
             if criteria == nil, HDRDisplay.requested != nil { return }

@@ -1441,6 +1441,8 @@
 "No works match these filters." = "No works match these filters.";
 
 "Show Video Info" = "Show Video Info";
+"Match Dynamic Range for HDR Only" = "Match Dynamic Range for HDR Only";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "Shows the video's format, resolution, frame rate and bitrate in a corner of the player.";
 
