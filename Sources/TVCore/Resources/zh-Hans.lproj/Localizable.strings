@@ -915,6 +915,8 @@
 "Smooth Motion (60 fps)" = "智能补帧 (60 帧)";
 "Upscales video smaller than your screen with on-device machine learning." = "用设备上的机器学习放大分辨率低于屏幕的视频。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在画面之间生成新帧，让 24–30 帧的视频以 60 帧播放。会更耗电，电影可能显得像电视剧。";
+"SDR to HDR" = "SDR 转 HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "在支持 HDR 的屏幕上以 HDR 显示 SDR 视频，高光更明亮。会更耗电。";
 "%d comments" = "%d 条弹幕";
 "Back to Now" = "回到当前";
 "Rotate to Landscape" = "切换到横屏";
