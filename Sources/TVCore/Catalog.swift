@@ -576,11 +576,13 @@ public struct CatalogClient: Sendable {
     public func playback(_ episode: Episode) async throws -> Channel {
         let plan = try await preparePlayback(episode)
         // Keep the quality picked for this source across episodes: the next episode re-prepares its own choices,
-        // so always taking choices[0] dropped the viewer's pick (#2806).
-        guard let remembered = RememberedQuality.choice(in: plan, for: site.key), remembered.id != plan.choices[0].id else {
+        // so always taking choices[0] dropped the viewer's pick (#2806). A source with no pick of its own plays the
+        // app's default quality (Settings › Playback); nothing here can ask, so Ask plays the source's first.
+        RememberedQuality.noteChoices(in: plan, for: site.key)
+        guard let picked = RememberedQuality.automaticChoice(in: plan, for: site.key), picked.id != plan.choices[0].id else {
             return try await resolvePlayback(plan, choice: plan.choices[0])
         }
-        do { return try await resolvePlayback(plan, choice: remembered) } catch {
+        do { return try await resolvePlayback(plan, choice: picked) } catch {
             // That quality didn't play for this episode: the source's default still keeps playback going.
             if error is CancellationError || Task.isCancelled { throw error }
             return try await resolvePlayback(plan, choice: plan.choices[0])
@@ -678,6 +680,19 @@ public struct CatalogClient: Sendable {
     /// Neither exists on Apple TV, which throws the existing web-detection error.
     /// This does not call a spider `isVideoFormat`.
     public func resolvePlayback(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
+        var channel = try await resolveChoice(plan, choice: choice)
+        // The plan's other qualities travel with the channel, for the player's Quality menu (#2371). By name, which is
+        // how a switch finds the choice again: choices without a name of their own all carry the episode's, and can't.
+        var seen = Set<String>()
+        let names = plan.choices.map(\.name).filter { seen.insert($0).inserted }
+        if names.count > 1 {
+            channel.qualities = names
+            channel.quality = choice.name
+        }
+        return channel
+    }
+
+    private func resolveChoice(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
         // Addresses the app made itself from the play result: a keyed MP4 or DASH described as HLS.
         if let url = URL(string: choice.address), url.scheme == CENCStreams.scheme || url.scheme == DashStreams.scheme {
             return Channel(name: choice.name, group: plan.group, url: url, headers: url.scheme == DashStreams.scheme ? plan.headers : [:],
