@@ -1177,7 +1177,7 @@ struct FormSettingsView: View {
                     ForEach(PlaybackSpeed.speeds, id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
                 } label: {
                     FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Start Speed"),
-                              subtitle: L10n.text("Each new title starts at this speed. A speed you pick in the player stays for that title's next episodes."))
+                              subtitle: L10n.text("Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes."))
                 }
                 .onAppear { startSpeed = PlaybackSpeed.load() }
                 .accessibilityIdentifier("settings.playbackSpeed")
@@ -2357,7 +2357,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("brightness"))
             }
             // The speed every video starts at, chosen here so it sticks across relaunches.
-            SettingsGroup(title: L10n.text("Playback Speed"), footer: L10n.text("Each new title starts at this speed. A speed you pick in the player stays for that title's next episodes.")) {
+            SettingsGroup(title: L10n.text("Playback Speed"), footer: L10n.text("Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes.")) {
                 Picker(selection: Binding(get: { playbackSpeed }, set: { playbackSpeed = $0; PlaybackSpeed.save($0) })) {
                     ForEach(PlaybackSpeed.speeds, id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
                 } label: {

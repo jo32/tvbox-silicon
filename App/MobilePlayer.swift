@@ -53,7 +53,8 @@ struct MobilePlayerView: View {
     @AppStorage(PlayerStatusBadge.key) private var showsStatus = true
     @AppStorage(BatteryPercentage.key) private var batteryPercentage = false
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
-    @State private var speed: Float = 1
+    /// The speed picked for this title (#3813), which the session can change as an episode begins.
+    private var speed: Float { session.chosenSpeed }
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
@@ -286,7 +287,6 @@ struct MobilePlayerView: View {
         }
         .onAppear {
             clock.attach(session.player)
-            speed = session.chosenSpeed
             nowPlaying.start(session)
             nowPlaying.update(title: channel.name, session: session)
             tvBrowser.start()
@@ -1172,7 +1172,7 @@ struct MobilePlayerView: View {
     }
     /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
     @ViewBuilder private var speedPicker: some View {
-        let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { speed = $0; session.setSpeed($0) })) {
+        let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
             ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
         }
         .pickerStyle(.inline)

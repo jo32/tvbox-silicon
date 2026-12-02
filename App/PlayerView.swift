@@ -53,7 +53,8 @@ struct PlaybackView: View {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
-    @State private var playbackSpeed: Float = 1
+    /// The speed picked for this title (#3813), which the session can change as an episode begins.
+    private var playbackSpeed: Float { session.chosenSpeed }
     @State private var fillsScreen = false
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
@@ -104,7 +105,7 @@ struct PlaybackView: View {
                                  live: session.isLive, previous: episodeAction(store.step(back: true, from: channel, session: session)),
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
-                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { playbackSpeed = $0; session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
+                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -119,7 +120,6 @@ struct PlaybackView: View {
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
                                  onReadyForDisplay: { session.setDisplayReady($0) }).ignoresSafeArea()
-                    .onAppear { playbackSpeed = session.chosenSpeed }
             }
             // Until the picture starts, AVKit's player keeps the Back press to itself, so a stream that never
             // loads (a dead live channel) left no way out but quitting the app. This takes focus and closes instead.
@@ -300,8 +300,7 @@ struct PlaybackView: View {
         .onChange(of: session.showsPicture) { _, showing in
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
-            let size = session.player.currentItem?.presentationSize ?? .zero
-            PlayerOrientation.set(landscape: size.height == 0 || size.width >= size.height)
+            PlayerOrientation.set(landscape: session.pictureLandscape ?? true)
         }
         .onAppear { watch?.opened(session) }
         #endif
@@ -602,10 +601,15 @@ struct PlaybackView: View {
         if watch.fullScreen { toggleFullScreen() } else { watch.leave() }
     }
 
-    /// Full Screen turns the phone for a picture wider than tall; a portrait video fills the screen upright.
+    /// Full Screen turns the phone for a picture wider than tall; a portrait video (a short drama) fills the screen
+    /// upright (#3805, #3806). The size is the one shown, turned by the file's track: one stored on its side counts.
     private func toggleFullScreen() {
-        let size = session.player.currentItem?.presentationSize ?? .zero
-        watch?.toggleFullScreen(size.height == 0 || size.width >= size.height)
+        let landscape = session.pictureLandscape ?? true
+        if watch?.fullScreen == false {
+            let size = session.player.currentItem?.presentationSize ?? .zero
+            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) presented=\(Int(size.width))x\(Int(size.height))")
+        }
+        watch?.toggleFullScreen(landscape)
         poke()
     }
 
@@ -2210,7 +2214,8 @@ private struct DesktopPlaybackView: View {
     @State private var clock = PlayerClock()
     /// The seek bar held: the middle buttons and the logo's row make way for the frame over the handle, as on iPhone.
     @State private var scrubbing = false
-    @State private var speed: Float = 1
+    /// The speed picked for this title (#3813), which the session can change as an episode begins.
+    private var speed: Float { session.chosenSpeed }
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(PlaybackTags.key) private var showsTags = true
     /// Save Frame in the options (#1342).
@@ -2339,7 +2344,6 @@ private struct DesktopPlaybackView: View {
         .onAppear {
             floats = window.level == .floating; idle.attach(window); tvBrowser.start(); CastController.shared.refresh()
             clock.attach(session.player)
-            speed = session.chosenSpeed
             pip.subtitles = session.subtitles
             pip.enhancer = session.enhancer
         }
@@ -2600,7 +2604,7 @@ private struct DesktopPlaybackView: View {
         // Says so when the video can't play as fast as some of the speeds (`PlaybackSession.speedLimit`).
         let title = session.speedLimit.map { L10n.text("This video plays at up to %@", Self.speedLabel($0)) } ?? L10n.text("Playback Speed")
         return Menu {
-            Picker(title, selection: Binding(get: { speed }, set: { speed = $0; session.setSpeed($0) })) {
+            Picker(title, selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
                 ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
             }
             .pickerStyle(.inline)
