@@ -38,7 +38,10 @@ struct MangaView: View {
                         }
                     }
                     .padding(.vertical, Layout.gutter)
-                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    // Leading inside the width cap: with only the browse header on the page (nothing read yet, the
+                    // source's shelves not in), the column collapses to the header's width and the frame centred it,
+                    // floating the title mid-screen (#3851).
+                    .frame(maxWidth: Layout.maxWidth, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
         }
