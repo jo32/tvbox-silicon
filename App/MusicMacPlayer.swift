@@ -280,6 +280,7 @@ private struct MusicMacMenu: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicVideoMenuItem(track: track)
                 Divider()
             }
             if music.sourceStream != nil {

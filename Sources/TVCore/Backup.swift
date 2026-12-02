@@ -138,6 +138,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var hiddenLiveSources: [String] = []
     public var sourceOrder: [String] = []
     public var sourceOrderOn = false
+    /// Watch Now's rows in their order, with the sources' rows added to it (`WatchNowLayout`).
+    public var watchNowRows: [String] = []
     /// The profile's own preferences, from a fixed list of keys (`BackupSettings.profileKeys`).
     public var settings: [String: BackupValue] = [:]
 
@@ -145,7 +147,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, musicCollections, playlists, history, followedShows, followedTitles,
-             pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, settings
+             pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
+             settings
     }
 
     public init(from decoder: Decoder) throws {
@@ -167,6 +170,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         hiddenLiveSources = c.lossy(.hiddenLiveSources)
         sourceOrder = c.lossy(.sourceOrder)
         sourceOrderOn = c.value(.sourceOrderOn, false)
+        watchNowRows = c.lossy(.watchNowRows)
         settings = c.lossyMap(.settings)
     }
 }

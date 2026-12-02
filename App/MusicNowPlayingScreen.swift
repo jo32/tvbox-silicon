@@ -17,6 +17,8 @@ struct MusicNowPlayingScreen: View {
     @State private var showsChannels = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    /// The song's music video, once found (#3715).
+    @State private var video: MusicVideo?
     @Namespace private var cover
 
     var body: some View {
@@ -50,7 +52,8 @@ struct MusicNowPlayingScreen: View {
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) { if Self.coversScreen { grabber } }
-        .background { backdrop.ignoresSafeArea() }
+        // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
+        .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         // Full screen, the status bar is over this backdrop, so it is drawn light.
         .preferredColorScheme(Self.coversScreen ? .dark : nil)
@@ -68,6 +71,7 @@ struct MusicNowPlayingScreen: View {
         // every update, so this page was read again without end, frozen with its memory climbing until the system
         // stopped the app (#1813, #1215).
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .musicVideoLookup(music.track, into: $video)
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
@@ -142,6 +146,7 @@ struct MusicNowPlayingScreen: View {
                     MusicPlaylistMenu(tracks: [track])
                     MusicArtistMenu(track: track)
                     MusicAlbumMenu(track: track)
+                    if let video { MusicVideoButton(video: video, track: track) }
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -349,8 +354,13 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingScreen() }
+            sheet(isPresented: isPresented) { MusicNowPlayingScreen().nowPlayingSheetSize() }
         }
+    }
+
+    /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
+    @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
     }
 }
 
