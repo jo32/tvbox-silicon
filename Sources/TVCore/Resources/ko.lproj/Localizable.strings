@@ -2417,6 +2417,7 @@
 "Telegram returned a page Yingxia can't read." = "Telegram이 Yingxia에서 읽을 수 없는 페이지를 반환했습니다.";
 "This Telegram post is no longer in the channel's public preview." = "이 Telegram 게시물은 더 이상 채널의 공개 미리보기에 없습니다.";
 "This Telegram post has no playable video." = "이 Telegram 게시물에는 재생할 수 있는 비디오가 없습니다.";
+"Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "이 동영상은 너무 커서 Telegram 공개 웹 미리보기에서 제공되지 않으므로 Yingxia에서 재생할 수 없습니다. Telegram 앱에서 시청하세요.";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "이 회선은 재생 가능한 비디오가 아니라 클라우드 드라이브 공유 링크입니다. 해당 드라이브의 앱에서 링크를 열어 파일을 내 드라이브에 저장한 다음 ‘클라우드 파일’에서 재생하세요.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk가 공유 파일 목록을 반환하지 않았습니다. 링크가 만료되었을 수 있습니다.";
 "This Baidu share has no video Yingxia can play." = "이 Baidu 공유에는 Yingxia에서 재생할 수 있는 비디오가 없습니다.";
