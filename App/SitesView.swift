@@ -2652,6 +2652,9 @@ struct VideoDetailView: View {
     #if os(macOS)
     /// Scrolled past the hero, so the toolbar shows the title the hero showed.
     @State private var macPastHero = false
+    /// The backdrop's sampled colour, so the toolbar's back chevron stays legible over a bright cover (#3713):
+    /// dark art keeps the dark toolbar, bright art takes the light one, as Discover's title page does.
+    @State private var macPaint: DiscoverPaint?
     #endif
     @State private var containerWidth: CGFloat = 0
     /// The cover's width over height once it loads; landscape covers are common (Bilibili, short dramas).
@@ -5524,8 +5527,16 @@ extension VideoDetailView {
             if client.site.isBilibili && BilibiliAPI.isVideo(video.id) { bilibiliMacPage } else { macDetailPage }
         }
         .navigationTitle(macPastHero ? (detail?.name ?? video.name) : "")
-        .artUnderToolbar()
+        .artUnderToolbar((macPaint?.isDark ?? true) ? .dark : .light)
+        .task(id: macBackdropURL) {
+            guard let url = macBackdropURL else { macPaint = nil; return }
+            macPaint = await DiscoverPainter.shared.paint(url, headers: macBackdropHeaders)
+        }
     }
+
+    /// The picture under the Mac toolbar — TMDB's backdrop, else the source's cover — the same picture the hero shows.
+    private var macBackdropURL: URL? { tmdb.details?.backdrop ?? video.poster }
+    private var macBackdropHeaders: [String: String] { tmdb.details?.backdrop == nil ? video.posterHeaders : [:] }
 
     private var bilibiliMacPage: some View {
         let current = currentVideo()
