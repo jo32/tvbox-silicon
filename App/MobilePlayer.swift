@@ -2150,7 +2150,8 @@ struct PlayerStatusBadge: View {
 }
 
 /// The status bar's battery: an outline filled to the level, green while charging and red when low.
-/// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359).
+/// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359). The outline keeps
+/// the battery's shape either way: a 44-point one holding "62%" looked stretched (#3902).
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
@@ -2160,28 +2161,34 @@ private struct BatteryGauge: View {
         HStack(spacing: 1.5) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
-                .overlay(alignment: .leading) {
-                    GeometryReader { box in
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
-                            .frame(width: max(2, (box.size.width - 4) * min(max(level, 0), 1)))
-                            .padding(2)
-                    }
-                }
                 .overlay {
-                    if showsPercentage {
-                        // Dark where the fill reaches the middle, light where it doesn't, so the
-                        // number reads against whatever is behind it.
-                        Text(verbatim: "\(BatteryPercentage.percent(level))%")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(level >= 0.5 ? Color.black : Color.white)
+                    GeometryReader { box in
+                        let filled = max(2, (box.size.width - 4) * min(max(level, 0), 1))
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
+                            .frame(width: filled)
+                            .padding(2)
+                        if showsPercentage { percentage(through: filled + 2) }
                     }
                 }
-                .frame(width: showsPercentage ? 44 : 25, height: 12)
+                .frame(width: 25, height: 12)
             RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
         }
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
+    }
+
+    /// The number alone, as the status bar has it: black over the fill and white past its end (`edge` points from the
+    /// outline's left), so every digit reads whatever the level.
+    private func percentage(through edge: CGFloat) -> some View {
+        let number = Text(verbatim: "\(BatteryPercentage.percent(level))")
+            .font(.system(size: 9.5, weight: .bold)).minimumScaleFactor(0.7)
+            .padding(.horizontal, 1.5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        return ZStack {
+            number.foregroundStyle(.white)
+            number.foregroundStyle(.black).mask(alignment: .leading) { Rectangle().frame(width: edge) }
+        }
     }
 }
 
