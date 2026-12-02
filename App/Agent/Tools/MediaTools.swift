@@ -97,27 +97,53 @@ import TVCore
         let store = context.store
         return [
             AppTool("music_search", .read, """
-                Searches songs by title or artist, as Music's search does, and returns tracks with a track_id for music_play.
+                Searches Music's catalogs, as Music's search page does. kind "songs" (the default) returns tracks with a \
+                track_id for music_play; "albums" and "playlists" return collections with a collection_id for music_open \
+                and music_play_collection; "artists" returns that artist's songs, not an artist page; "top" returns \
+                songs, albums and playlists at once. Only one kind is searched per call.
                 """, Schema.object([
-                    "query": Schema.string("Song, artist or album."),
+                    "query": Schema.string("Song, artist, album or playlist."),
+                    "kind": Schema.string("What to search: songs, albums, playlists, artists or top.",
+                                          enum: ["songs", "albums", "playlists", "artists", "top"]),
                 ], required: ["query"])) { args in
                     try context.require(.music)
                     let query = try args.requiredString("query")
+                    let kinds = MusicSearchKind.allCases.map(\.rawValue)
+                    let kind = MusicSearchKind(rawValue: try args.choice("kind", kinds) ?? MusicSearchKind.songs.rawValue) ?? .songs
                     let model = context.musicSearch
-                    model.search(query, kind: .songs, immediately: true)
+                    model.search(query, kind: kind, immediately: true)
                     try await Task.sleep(for: .milliseconds(300))
-                    let deadline = Date().addingTimeInterval(20)
+                    let deadline = Date().addingTimeInterval(25)
                     while model.busy, Date() < deadline { try await Task.sleep(for: .milliseconds(250)) }
                     for track in model.results { context.tracks[track.id] = track }
+                    for collection in model.collections { context.collections[collection.id] = collection }
                     let items = model.results.map { track in
                         JSONValue.obj(["track_id": .str(track.id), "title": .str(track.title), "artists": .text(track.artists.joined(separator: ", ")),
                                        "album": .text(track.album), "seconds": track.duration.map { .num(Int($0)) }])
                     }
-                    let cards = model.results.prefix(20).map { track in
+                    let collectionItems = model.collections.map { collection in
+                        JSONValue.obj(["collection_id": .str(collection.id), "title": .str(collection.title),
+                                       "artist": .text(collection.subtitle), "kind": .str(collection.kind.rawValue),
+                                       "songs": collection.trackCount.map { .num($0) }, "year": .text(collection.year),
+                                       "platform": .str(collection.platform.name)])
+                    }
+                    let trackCards = model.results.prefix(20).map { track in
                         AgentCard(id: track.id, title: track.title, subtitle: track.artists.joined(separator: ", "), poster: track.artwork,
                                   play: ["track_ids": .list([.str(track.id)])], action: "music_play", symbol: "music.note", square: true)
                     }
-                    return AgentCard.attach(cards, to: .capped("tracks", items, limit: 20, extra: ["query": .str(query), "still_searching": model.busy ? .bool(true) : nil]))
+                    let collectionCards = model.collections.prefix(20).map { collection in
+                        AgentCard(id: collection.id, title: collection.title, subtitle: collection.subtitle, poster: collection.artwork,
+                                  play: ["collection_id": .str(collection.id)], action: "music_open",
+                                  symbol: collection.kind == .album ? "square.stack" : "music.note.list", square: true)
+                    }
+                    let (collectionsKept, moreCollections) = AgentToolKit.capped(collectionItems, limit: 20)
+                    let result = JSONValue.capped("tracks", items, limit: 20, extra: [
+                        "query": .str(query), "kind": .str(kind.rawValue),
+                        "collections": .list(collectionsKept),
+                        "more_collections": moreCollections > 0 ? .num(moreCollections) : nil,
+                        "still_searching": model.busy ? .bool(true) : nil,
+                    ])
+                    return AgentCard.attach(trackCards + collectionCards, to: result)
                 },
 
             AppTool("music_play", .read, """
@@ -136,6 +162,45 @@ import TVCore
                     guard let first = tracks.first else { throw AgentToolError("Give at least one track id.") }
                     if tracks.count == 1 { store.music.play(first) } else { store.music.play(MusicQueue(tracks: tracks)) }
                     return .obj(["playing": .str(first.title), "queued": .num(tracks.count)])
+                },
+
+            AppTool("music_open", .read, """
+                Opens an album or playlist from music_search on its page in Music, where the viewer sees its songs.
+                """, Schema.object([
+                    "collection_id": Schema.string("An album or playlist collection_id from music_search."),
+                ], required: ["collection_id"])) { args in
+                    try context.require(.music)
+                    let id = try args.requiredString("collection_id")
+                    guard let collection = context.collections[id] else {
+                        throw AgentToolError("Unknown album or playlist `\(id)`; search first with music_search.")
+                    }
+                    try await AgentNavigator.push(Route { AnyView(MusicCollectionView(collection: collection)) }, in: .music, store: store)
+                    return .obj(["opened": .str(collection.title), "songs": collection.trackCount.map { .num($0) }])
+                },
+
+            AppTool("music_play_collection", .read, """
+                Plays an album or playlist from music_search in the music player: its songs in order, or shuffled.
+                """, Schema.object([
+                    "collection_id": Schema.string("An album or playlist collection_id from music_search."),
+                    "shuffle": Schema.boolean("Play the songs in random order (default false)."),
+                ], required: ["collection_id"])) { args in
+                    try context.require(.music)
+                    let id = try args.requiredString("collection_id")
+                    guard let collection = context.collections[id] else {
+                        throw AgentToolError("Unknown album or playlist `\(id)`; search first with music_search.")
+                    }
+                    let shuffle = try args.bool("shuffle") ?? false
+                    guard let source = context.musicSearch.source(for: collection.platform) else {
+                        throw AgentToolError("That album's catalog can't list its songs right now.")
+                    }
+                    let tracks = try await source.tracks(of: collection)
+                    guard !tracks.isEmpty else { throw AgentToolError("That album has no songs to play.") }
+                    for track in tracks { context.tracks[track.id] = track }
+                    let queue = shuffle ? MusicQueue.shuffled(tracks, collection: collection)
+                                        : MusicQueue(tracks: tracks, collection: collection)
+                    store.music.play(queue)
+                    return .obj(["playing": .str(queue.current?.title ?? collection.title), "collection": .str(collection.title),
+                                 "queued": .num(tracks.count), "shuffled": shuffle ? .bool(true) : nil])
                 },
         ]
     }

@@ -279,6 +279,7 @@ import UIKit
             "Never ask for, repeat or reveal passwords, cookies, keys or tokens.",
             "When a change needs the viewer's permission the app asks them itself, so don't ask again in words; if they decline, accept it.",
             "The viewer sees what the search tools (search_videos, discover_search, music_search, novels_search, manga_search, live_list with a query, settings_search), history_list and favorites_list find as cards they can tap to play or open, so don't list every result again: name the one or few you recommend and why.",
+            "For an album or playlist, search with music_search kind albums or playlists, then music_open to show its page or music_play_collection to play it; music_play takes only song track_ids.",
             "To recommend or name films and shows, find them with discover_search (TMDB) first, even when the viewer's sources have nothing, so they get the cards; never recommend titles from memory alone.",
         ]
         lines.append("Now: " + state.joined(separator: "; ") + ".")
