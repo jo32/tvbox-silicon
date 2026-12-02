@@ -678,7 +678,8 @@
 "Auto-play next episode" = "自动播放下一集";
 "Precache next episode" = "预取下一集";
 "Precache Size" = "预取大小";
-"Precache Progress" = "预加载进度";
+"Start Precaching" = "开始预取";
+"When %@ has played" = "播放到 %@ 时";
 
 // Player episodes
 "Previous Episode" = "上一集";
