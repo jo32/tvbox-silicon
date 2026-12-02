@@ -951,12 +951,14 @@
 "Included Details" = "포함된 세부 정보";
 "Include Details" = "세부 정보 포함";
 "Add Photos or Videos" = "사진 또는 비디오 추가";
+"Paste Image" = "이미지 붙여넣기";
 "Uploading…" = "업로드 중…";
 "Uploading… %@" = "업로드 중… %@";
 "Attach Diagnostic Log" = "진단 로그 첨부";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "진단 로그는 공개 이슈에 포함되지 않고 개발자에게만 전달되며, 문제의 원인을 찾는 데 도움이 됩니다.";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "추가한 사진과 비디오는 촬영 위치 정보 없이 공개 이슈에 표시됩니다.";
 "You can add up to %lld pictures or videos." = "사진 또는 비디오를 최대 %lld개까지 추가할 수 있습니다.";
+"The clipboard doesn't contain an image." = "클립보드에 이미지가 없습니다.";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "오늘 사진과 비디오를 많이 업로드했습니다. %@ 이후에 더 보낼 수 있습니다.";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "오늘 사진과 비디오를 많이 업로드했습니다. 내일 다시 시도하세요.";
 "This file can't be added. Choose a picture or a video." = "이 파일은 추가할 수 없습니다. 사진 또는 비디오를 선택하세요.";
