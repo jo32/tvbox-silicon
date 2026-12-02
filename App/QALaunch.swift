@@ -875,3 +875,34 @@ private struct QALivePluginQR: View {
     }
 }
 #endif
+
+#if DEBUG && !os(macOS)
+/// `-qaFrameLog 1`: prints the main thread's frame pacing every 5 seconds: frames, hitches (a frame half an interval or
+/// more late), the time they lost and the worst frame, for before and after numbers on a page's scrolling (#3412).
+@MainActor final class QAFramePacing: NSObject {
+    static let shared = QAFramePacing()
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0, start: CFTimeInterval = 0, lost: CFTimeInterval = 0, worst: CFTimeInterval = 0
+    private var frames = 0, hitches = 0
+
+    static func startIfAsked() {
+        guard UserDefaults.standard.bool(forKey: "qaFrameLog"), shared.link == nil else { return }
+        let link = CADisplayLink(target: shared, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        shared.link = link
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = link.timestamp, expected = link.targetTimestamp - link.timestamp
+        if last == 0 { start = now } else {
+            let interval = now - last
+            frames += 1
+            if interval > expected * 1.5 { hitches += 1; lost += interval - expected; worst = max(worst, interval) }
+        }
+        last = now
+        guard now - start >= 5 else { return }
+        print(String(format: "qaFrameLog frames=%d hitches=%d lost=%.0fms worst=%.0fms", frames, hitches, lost * 1000, worst * 1000))
+        frames = 0; hitches = 0; lost = 0; worst = 0; start = now
+    }
+}
+#endif
