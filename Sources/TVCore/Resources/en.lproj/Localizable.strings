@@ -1222,6 +1222,7 @@
 "Trouble with %@ (%@), trying again" = "Trouble with %@ (%@), trying again";
 "Jumping to %@" = "Jumping to %@";
 "%@ received" = "%@ received";
+"%@ of video loaded" = "%@ of video loaded";
 "the video server" = "the video server";
 "Privacy" = "Privacy";
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again.";
