@@ -679,6 +679,7 @@
 "Auto-play next episode" = "다음 회차 자동 재생";
 "Precache next episode" = "다음 화 미리 캐시";
 "Precache Size" = "미리 캐시 크기";
+"Precache Progress" = "미리 캐시 시작 진행률";
 
 // Player episodes
 "Previous Episode" = "이전 회차";

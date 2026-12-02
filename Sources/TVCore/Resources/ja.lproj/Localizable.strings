@@ -678,6 +678,7 @@
 "Auto-play next episode" = "次のエピソードを自動再生";
 "Precache next episode" = "次のエピソードを先読み";
 "Precache Size" = "先読みサイズ";
+"Precache Progress" = "先読み開始進捗";
 
 // Player episodes
 "Previous Episode" = "前のエピソード";
