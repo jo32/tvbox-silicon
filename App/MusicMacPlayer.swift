@@ -335,7 +335,10 @@ struct MusicMacRoutePicker: NSViewRepresentable {
         view.setRoutePickerButtonColor(color, for: .normal)
         return view
     }
-    func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+    func updateNSView(_ view: AVRoutePickerView, context: Context) {
+        // The session makes a new player after the system's media services restart.
+        if view.player !== player { view.player = player }
+    }
 }
 
 /// Now Playing over the whole window: the cover, the song and its controls on the left on a
