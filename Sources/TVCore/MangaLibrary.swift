@@ -125,13 +125,19 @@ public actor MangaImages {
     public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil) async throws -> Data {
         try Task.checkCancellation()
         let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
+        // A comic of Cloud Files reads its pages from the archive or folder, and keeps them here unless they are on
+        // this device already.
+        if ComicFiles.handles(source), ComicFiles.isLocal(url) {
+            return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
+        }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
         let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
         let data = try await work.data(key: request.key, page: request.page) {
             let file = Self.file(request.key)
             if let data = Self.cachedData(request) { return data }
-            let data = try await Self.download(source: source, url: url, kind: kind, comic: comic, chapter: chapter,
-                                               thumbnail: thumbnail, maximumBytes: request.maximumBytes)
+            let data = ComicFiles.handles(source) ? try await ComicFiles.data(url)
+                : try await Self.download(source: source, url: url, kind: kind, comic: comic, chapter: chapter,
+                                          thumbnail: thumbnail, maximumBytes: request.maximumBytes)
             try Task.checkCancellation()
             try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
