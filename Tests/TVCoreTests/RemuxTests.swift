@@ -89,9 +89,9 @@ import VideoToolbox
         #expect(mode(Stream(index: 0, kind: .video, codec: "av1", width: 1920, height: 1080), .init(hevc: true, av1: true)) == .copy)
         // Without HEVC hardware (Apple TV HD), HEVC is converted and 10-bit pictures become 8-bit H.264.
         #expect(mode(Stream(index: 0, kind: .video, codec: "hevc", width: 1920, height: 1080, bitDepth: 10), .init(hevc: false, hevcEncoder: false)) == .h264)
-        // Dolby Vision 5 keeps its own sample entry, 8 its HDR10 base with the configuration, 7 its base alone.
+        // Dolby Vision 5 keeps its own sample entry, 8 its HDR10 base with the configuration, 7 becomes 8.1.
         let vision = { (profile: Int) in RemuxPlan.videoTrack(Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 2160, bitDepth: 10, doviProfile: profile), device: device).dolbyVision }
-        #expect(vision(5) == .dvh1 && vision(8) == .hvc1 && vision(7) == .drop && vision(-1) == .drop)
+        #expect(vision(5) == .dvh1 && vision(8) == .hvc1 && vision(7) == .profile81 && vision(4) == .drop && vision(-1) == .drop)
         // Where AVPlayer shows no HDR, HDR10 and HLG pictures are converted to SDR and declared so.
         let sdr = RemuxPlan.Device(hevc: true, av1: false, hevcEncoder: true, hdr: false)
         let hdr10 = Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 1608, bitDepth: 10, frameRate: 25, colorTransfer: 16)
@@ -463,6 +463,67 @@ import VideoToolbox
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
         }
+    }
+
+    /// Dolby Vision 7 (Blu-ray: an HDR10 base, an enhancement layer Apple devices don't decode, an RPU per frame) played
+    /// as its HDR10 base alone. It is served as 8.1 instead: the configuration says 8.1 on an hvc1 entry, the enhancement
+    /// layer is left out, and every RPU is rewritten as dovi_tool's mode 2 does it.
+    @Test func dolbyVision7IsServedAs81() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv7.mkv")), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        let master = String(decoding: try await fetch(url), as: UTF8.self)
+        #expect(master.contains("CODECS=\"hvc1.") && master.contains("SUPPLEMENTAL-CODECS=\"dvh1.08.01/db1p\"") && master.contains("VIDEO-RANGE=PQ"), "\(master)")
+        let initialization = try await fetch(url.deletingLastPathComponent().appending(path: "0.mp4"))
+        let dovi = try #require(RemuxPlan.box("dvvC", in: initialization))   // FFmpeg names a profile 8 configuration dvvC
+        #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && dovi[4] >> 4 == 1 && dovi[3] & 0b111 == 0b101)
+        #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        let video = String(decoding: try await fetch(url.deletingLastPathComponent().appending(path: "0.m3u8")), as: UTF8.self)
+        var pictures = Data()
+        for name in video.split(separator: "\n").filter({ !$0.hasPrefix("#") }) {
+            pictures += try await fetch(url.deletingLastPathComponent().appending(path: String(name)))
+        }
+        try expect81(pictures, frames: 24)
+        // AVPlayer refuses every HDR variant where it shows no HDR (a Mac without an HDR display).
+        if AVPlayer.eligibleForHDRPlayback { #expect(await ready(url).status == .readyToPlay) }
+    }
+
+    /// A download of Dolby Vision 7 in MKV becomes an MP4 of profile 8.1, as the repackager serves it.
+    @Test func dolbyVision7IsRewrappedAs81() async throws {
+        let target = FileManager.default.temporaryDirectory.appending(path: "rewrap-dv7-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: target) }
+        let selection = try await Rewrap.run(try fixture("remux-dv7.mkv"), to: target)
+        #expect(selection?.dolbyVision == .profile81)
+        let file = try Data(contentsOf: target)
+        let dovi = try #require(RemuxPlan.box("dvvC", in: file))
+        #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && RemuxPlan.box("hvc1", in: file) != nil)
+        try expect81(file, frames: 24)
+        // VideoToolbox decodes every picture.
+        let asset = AVURLAsset(url: target)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange])
+        reader.add(output)
+        #expect(reader.startReading())
+        var pictures = 0
+        while let sample = output.copyNextSampleBuffer() { if CMSampleBufferGetImageBuffer(sample) != nil { pictures += 1 } }
+        #expect(pictures == 24 && reader.status == .completed)
+    }
+
+    /// `data` holds the fixture's pictures with profile 8.1 RPUs (dovi_tool's conversion of its two, by turns) and no
+    /// enhancement layer or profile 7 RPU.
+    private func expect81(_ data: Data, frames: Int) throws {
+        func rpu(_ name: String) throws -> Data {
+            let file = try #require(Bundle.module.url(forResource: name, withExtension: "bin", subdirectory: "Fixtures/dovi-rpu"))
+            return Data([0x7c, 0x01]) + (try Data(contentsOf: file)).dropFirst(4)
+        }
+        func count(_ part: Data) -> Int {
+            var found = 0, from = data.startIndex
+            while let range = data.range(of: part, in: from..<data.endIndex) { found += 1; from = range.upperBound }
+            return found
+        }
+        let converted = [try rpu("mel-p81"), try rpu("fel-p81")].map(count), original = [try rpu("mel-p7"), try rpu("fel-p7")].map(count)
+        #expect(converted == [frames / 2, frames / 2] && original == [0, 0])
+        #expect(count(Data([0x7e, 0x01, 0x40, 0x01, 0x0c, 0x01, 0xff, 0xff])) == 0)
     }
 
     @Test func aviIsConvertedForAVPlayer() async throws {
@@ -1019,4 +1080,14 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
     }
 
     func close() async { await file.close() }
+}
+
+/// #3509: a 4K episode whose first segment (titles over a still) came to 1.2 Mbps declared 1.8 Mbps, and AVPlayer
+/// rejected its 17 Mbps segments as over the variant's bandwidth.
+@Test func repackagedHLSDeclaresEnoughBandwidthForItsPicture() {
+    #expect(HLSRemuxSession.bandwidth(bytes: 1_715_124, seconds: 11.3, width: 3840, height: 1608) >= 17_000_000)
+    #expect(HLSRemuxSession.bandwidth(bytes: 1_994_680, seconds: 11.6, width: 3840, height: 2160) >= 24_000_000)
+    // A busy first segment still counts, with room above it.
+    #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
+    #expect(HLSRemuxSession.bandwidth(bytes: 0, seconds: 0, width: 0, height: 0) == 8_000_000)
 }

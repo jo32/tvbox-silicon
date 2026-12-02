@@ -532,6 +532,69 @@ static int sink_write(void *opaque, const uint8_t *bytes, int size) {
     return total;
 }
 
+// MARK: Dolby Vision 7
+
+/// A copied Dolby Vision 7 stream's description as profile 8.1 (`TVMDolbyVisionP81`): its configuration names 8.1 (an
+/// HDR10 base, no enhancement layer), and an hvcC record loses any arrays of Dolby's own NAL units (62, 63), where the
+/// enhancement layer's parameter sets may be.
+static void describe_p81(AVCodecParameters *par) {
+    const AVPacketSideData *conf = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+    if (conf && conf->size >= sizeof(AVDOVIDecoderConfigurationRecord)) {
+        AVDOVIDecoderConfigurationRecord *record = (AVDOVIDecoderConfigurationRecord *)conf->data;
+        record->dv_profile = 8;
+        record->dv_bl_signal_compatibility_id = 1;
+        record->rpu_present_flag = record->bl_present_flag = 1;
+        record->el_present_flag = 0;
+    }
+    uint8_t *data = par->extradata;
+    int size = par->extradata_size, at = 23;
+    if (par->codec_id != AV_CODEC_ID_HEVC || size < 23 || data[0] != 1) return;
+    for (int array = 0; array < data[22]; array++) {
+        if (at + 3 > size) return;
+        int count = AV_RB16(data + at + 1);
+        at += 3;
+        for (int i = 0; i < count; i++) {
+            if (at + 2 > size) return;
+            at += 2 + AV_RB16(data + at);
+            if (at > size) return;
+        }
+    }
+    int keep = 23, arrays = 0;
+    at = 23;
+    for (int array = 0, total = data[22]; array < total; array++) {
+        int start = at, type = data[at] & 0x3f, count = AV_RB16(data + at + 1);
+        at += 3;
+        for (int i = 0; i < count; i++) at += 2 + AV_RB16(data + at);
+        if (type == 62 || type == 63) continue;
+        memmove(data + keep, data + start, at - start);
+        keep += at - start;
+        arrays++;
+    }
+    data[22] = arrays;
+    memset(data + keep, 0, size - keep);
+    par->extradata_size = keep;
+}
+
+/// A copied Dolby Vision 7 packet as 8.1 (`tvm_dovi_unit_p81`). One that can't be read is left as it is.
+static int packet_p81(AVPacket *packet, const AVCodecParameters *par) {
+    if (!packet->data || packet->size <= 0) return 0;
+    const int lengthSize = par->extradata_size >= 23 && par->extradata[0] == 1 ? (par->extradata[21] & 3) + 1 : 0;
+    size_t capacity = (size_t)packet->size + 1024;
+    for (int attempt = 0; attempt < 2; attempt++, capacity = (size_t)packet->size * 3 + 1024) {
+        AVBufferRef *buffer = av_buffer_alloc(capacity + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (!buffer) return AVERROR(ENOMEM);
+        long size = tvm_dovi_unit_p81(packet->data, packet->size, lengthSize, buffer->data, capacity);
+        if (size < 0 || size > INT_MAX) { av_buffer_unref(&buffer); if (size == -2) continue; return 0; }
+        memset(buffer->data + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        av_buffer_unref(&packet->buf);
+        packet->buf = buffer;
+        packet->data = buffer->data;
+        packet->size = (int)size;
+        return 0;
+    }
+    return 0;
+}
+
 static void free_mux(AVFormatContext **mux) {
     if (!*mux) return;
     if ((*mux)->pb) { av_freep(&(*mux)->pb->buffer); avio_context_free(&(*mux)->pb); }
@@ -555,6 +618,7 @@ static int open_mux(Track *track, AVCodecContext *encoder, int keepHeader) {
         st->codecpar->codec_tag = track->spec.dolbyVision == TVMDolbyVisionDVH1 ? MKTAG('d', 'v', 'h', '1') : MKTAG('h', 'v', 'c', '1');
     if (encoder || track->spec.dolbyVision == TVMDolbyVisionDrop)
         av_packet_side_data_remove(st->codecpar->coded_side_data, &st->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+    else if (track->spec.dolbyVision == TVMDolbyVisionP81) describe_p81(st->codecpar);
     st->time_base = track->outBase;
     if (track->type == AVMEDIA_TYPE_AUDIO && !st->codecpar->frame_size) {
         switch (st->codecpar->codec_id) {
@@ -628,6 +692,10 @@ static int write_out(Track *track, AVPacket *packet) {
     if (packet->pts < packet->dts) packet->pts = packet->dts;
     track->lastDts = packet->dts;
     packet->stream_index = 0;
+    if (track->type == AVMEDIA_TYPE_VIDEO && track->spec.mode == TVMModeCopy && track->spec.dolbyVision == TVMDolbyVisionP81) {
+        int status = packet_p81(packet, track->in->codecpar);
+        if (status < 0) return status;
+    }
     if (!track->waiting && !(track->waiting = av_packet_alloc())) return AVERROR(ENOMEM);
     if (track->waiting->data) track->waiting->duration = packet->dts - track->waiting->dts;
     int status = emit(track);
@@ -1311,6 +1379,18 @@ static int feed_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
         if (expected == AV_NOPTS_VALUE || llabs(at - expected) > encoder->sample_rate / 5) {
             av_audio_fifo_reset(track->fifo);
             track->nextSample = at;
+        } else if (at - expected > encoder->sample_rate / 50) {
+            // Sound the decoder dropped (damaged TrueHD access units, often dozens in a segment) leaves a hole in the
+            // clock. Counted on, everything after it played that much early, ahead of the picture, until the hole
+            // grew past the jump above (#3736, #3751). Silence fills it, so the sound stays where the file has it.
+            int gap = (int)(at - expected), channels = encoder->ch_layout.nb_channels;
+            uint8_t **silence = NULL;
+            if ((status = av_samples_alloc_array_and_samples(&silence, NULL, channels, gap, encoder->sample_fmt, 0)) < 0) return status;
+            av_samples_set_silence(silence, 0, gap, channels, encoder->sample_fmt);
+            status = av_audio_fifo_write(track->fifo, (void **)silence, gap);
+            av_freep(&silence[0]);
+            av_freep(&silence);
+            if (status < 0) return status;
         }
     } else if (track->nextSample == AV_NOPTS_VALUE) return 0;
     int capacity = swr_get_out_samples(track->resampler, frame->nb_samples);
@@ -2216,6 +2296,7 @@ int tvm_rewrap(TVMInput *input, const int *streams, int count, int dolbyVision, 
                     st->codecpar->codec_tag = dolbyVision == TVMDolbyVisionDVH1 ? MKTAG('d', 'v', 'h', '1') : MKTAG('h', 'v', 'c', '1');
                 if (dolbyVision == TVMDolbyVisionDrop)
                     av_packet_side_data_remove(st->codecpar->coded_side_data, &st->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+                else if (dolbyVision == TVMDolbyVisionP81) describe_p81(st->codecpar);
                 st->avg_frame_rate = in->avg_frame_rate;
                 if (!st->codecpar->sample_aspect_ratio.num) st->codecpar->sample_aspect_ratio = in->sample_aspect_ratio;
                 // The colours the input found in the picture when its container named none.
@@ -2293,6 +2374,11 @@ int tvm_rewrap(TVMInput *input, const int *streams, int count, int dolbyVision, 
         av_packet_rescale_ts(write, in->time_base, st->time_base);
         write->stream_index = out;
         write->pos = -1;
+        if (out == video && dolbyVision == TVMDolbyVisionP81 && (status = packet_p81(write, in->codecpar)) < 0) {
+            av_packet_unref(write);
+            fail(error, errorSize, status, "write");
+            goto done;
+        }
         status = av_write_frame(mux, write);
         av_packet_unref(write);
         if (status < 0) { fail(error, errorSize, status, "write"); goto done; }

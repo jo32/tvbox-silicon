@@ -96,11 +96,12 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
   its home and a search, returning errors and counts).
 - Discover: `discover_search` (TMDB: a title, trending, or genres/language/years), `discover_open` (the title's
   Discover page). The assistant is told to recommend titles through it, never from memory alone.
-- Live, music, novels, manga: search, open, play.
+- Live, music, novels, manga: search, open, play. `music_search` finds songs, an artist's songs, albums or playlists
+  (`kind`); `music_open` opens an album or playlist page; `music_play` plays track ids or a whole album/playlist.
 
 Cards: every search (videos, Discover, music, novels, manga, live channels with a query, settings), history and
 favorites hand back `AgentCard`s under `_cards`; the conversation keeps them for the viewer and leaves them out of
-what the model reads. A card names the tool a tap runs (`play`, `discover_open`, `music_play`, `novels_open`,
+what the model reads. A card names the tool a tap runs (`play`, `discover_open`, `music_play`, `music_open`, `novels_open`,
 `manga_open`, `live_play`, `settings_open`) with its arguments.
 - Diagnostics: `recent_log` (the app's recent diagnostic lines, already scrubbed of addresses).
 

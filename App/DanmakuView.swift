@@ -16,7 +16,8 @@ struct DanmakuOverlay: View {
     @State private var running = true
 
     var body: some View {
-        DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: running) { player.currentTime().seconds }
+        DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: running,
+                      clockAt: { [player] host in Self.time(of: player, at: host) }) { player.currentTime().seconds }
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.timeJumpedNotification)) { notification in
                 guard let item = notification.object as? AVPlayerItem, item === player.currentItem else { return }
                 jumps += 1
@@ -25,6 +26,13 @@ struct DanmakuOverlay: View {
                 let next = status == .playing
                 if next != running { running = next }
             }
+    }
+
+    /// The video's time at `host` (`CACurrentMediaTime`), from the item's own timebase, so it follows rate and pauses.
+    static func time(of player: AVPlayer, at host: CFTimeInterval) -> Double {
+        guard let timebase = player.currentItem?.timebase else { return player.currentTime().seconds }
+        let time = CMSyncConvertTime(CMTime(seconds: host, preferredTimescale: 1_000_000_000), from: CMClockGetHostTimeClock(), to: timebase)
+        return time.isNumeric ? time.seconds : player.currentTime().seconds
     }
 }
 
@@ -38,6 +46,8 @@ struct DanmakuOverlay: View {
 /// run — it needs the reporter's video and `-qaDisplayCriteria` logs to prove the display-rate mechanism.
 @MainActor private final class DanmakuFrameDriver: NSObject, ObservableObject {
     @Published var tick = 0
+    /// When the frame being drawn reaches the screen (`CACurrentMediaTime`); 0 before the first tick.
+    private(set) var target: CFTimeInterval = 0
     private var link: CADisplayLink?
 
     func start() {
@@ -52,7 +62,7 @@ struct DanmakuOverlay: View {
     func stop() { link?.invalidate(); link = nil }
 
     // No deinit: the link holds its target until `stop()` invalidates it, which the canvas does as it goes away.
-    @objc private func step(_ link: CADisplayLink) { tick += 1 }
+    @objc private func step(_ link: CADisplayLink) { target = link.targetTimestamp; tick += 1 }
 }
 #endif
 
@@ -68,6 +78,10 @@ struct DanmakuCanvas: View {
     var jumps = 0
     /// Whether the clock moves. While it stands still the comments are drawn once, not on every frame (#1428).
     var running = true
+    /// The clock at a moment given as `CACurrentMediaTime` (#3405, #3206). On Apple TV and iPhone the comments are placed
+    /// for the moment the frame reaches the screen, not the moment it happens to be drawn: read when drawn, a frame drawn
+    /// late in its interval and the next one early moved a comment 12 then 5 pixels instead of 9 and 9, and the text shook.
+    var clockAt: ((CFTimeInterval) -> Double)? = nil
     let clock: () -> Double
     @AppStorage(DanmakuArea.key) private var area = DanmakuArea.standard
     @AppStorage(DanmakuStyle.fontSizeKey) private var fontSize = DanmakuStyle.standardFontSize
@@ -127,8 +141,10 @@ struct DanmakuCanvas: View {
             _ = tick
             #if os(tvOS) || os(iOS)
             _ = driver.tick
-            #endif
+            let time = if let clockAt, driver.target > 0, driver.target > CACurrentMediaTime() - 0.1 { clockAt(driver.target) } else { clock() }
+            #else
             let time = clock()
+            #endif
             guard time.isFinite else { return }
             for sprite in engine.frame(time: time, size: size, scale: scale, area: area, textScale: DanmakuStyle.textScale(fontSize),
                                        spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom) {
