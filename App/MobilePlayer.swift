@@ -1048,7 +1048,7 @@ struct MobilePlayerView: View {
         Menu {
             Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session) } }
+            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel, close: close) } }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
                 Menu {

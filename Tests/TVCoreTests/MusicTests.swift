@@ -914,6 +914,11 @@ private struct FakeCatalog: MusicCatalogSource {
     // QQ serves up to 800 (1000 answered 404 in testing, 2026-11-30).
     let qq = try #require(URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M0000024bjiL2aocxT.jpg"))
     #expect(MusicCovers.upscaled(qq, side: 1020)?.path == "/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")
+    // Only some sides between: an iPhone album header (150 pt at 3x) asks 500, not 450, which 404s and left it blank.
+    #expect(MusicCovers.upscaled(qq, side: 450)?.path == "/music/photo_new/T002R500x500M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 520)?.path == "/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 500)?.path == "/music/photo_new/T002R500x500M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 200) == qq)
     // NetEase answers its size query up to the source image.
     let netease = try #require(URL(string: "https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg?param=300y300"))
     #expect(MusicCovers.upscaled(netease, side: 450)?.query == "param=450y450")
