@@ -953,12 +953,14 @@
 "Included Details" = "Included Details";
 "Include Details" = "Include Details";
 "Add Photos or Videos" = "Add Photos or Videos";
+"Paste Image" = "Paste Image";
 "Uploading…" = "Uploading…";
 "Uploading… %@" = "Uploading… %@";
 "Attach Diagnostic Log" = "Attach Diagnostic Log";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong.";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "Pictures and videos you add appear in the public issue, without where they were taken.";
 "You can add up to %lld pictures or videos." = "You can add up to %lld pictures or videos.";
+"The clipboard doesn't contain an image." = "The clipboard doesn't contain an image.";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "You've uploaded a lot of pictures and videos today. You can send more after %@.";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "You've uploaded a lot of pictures and videos today. Please try again tomorrow.";
 "This file can't be added. Choose a picture or a video." = "This file can't be added. Choose a picture or a video.";
