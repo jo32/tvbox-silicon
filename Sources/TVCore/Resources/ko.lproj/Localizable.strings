@@ -683,6 +683,9 @@
 "Next Episode" = "다음 회차";
 
 "Episode %@" = "%@화";
+"New Episode Alerts" = "새 에피소드 알림";
+"New Episodes" = "새 에피소드";
+"%@ shows have new episodes" = "%@개 작품에 새 에피소드가 나왔습니다";
 "Episode %1$@" = "%1$@화";
 "Episodes %1$@–%2$@" = "%1$@–%2$@화";
 "Live-action Drama" = "실사 드라마";
