@@ -394,7 +394,12 @@ struct BilibiliActionBar: View {
         #if os(tvOS)
         .fullScreenCover(isPresented: $showsComments) { comments }
         #else
-        .sheet(isPresented: $showsComments) { comments }
+        // Half height over the video with the room to read on, as the page's comments sheet shows
+        // them (#3149): undetented, a sheet starts where the system puts it, which varied.
+        .sheet(isPresented: $showsComments) { comments
+            .presentationDetents([.medium, .large])
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
         #endif
     }
 
