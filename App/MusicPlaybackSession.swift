@@ -114,11 +114,6 @@ typealias MusicTrack = TVCore.MusicTrack
     /// When the song was asked for, and when its current stream was set, for the time-to-sound log.
     private var requestedAt = Date()
     private var streamSetAt: Date?
-    /// The tail of a song, when its clock stopped moving: `DidPlayToEndTime` never fires for a stream that
-    /// stalls at its tail, so the song spins forever instead of ending (#3677, #3678). The position and the
-    /// time it last moved; cleared whenever the clock moves or the song isn't near its end.
-    private var endStallPosition: Double?
-    private var endStallSince: Date?
     private var recordedPlay = false
     private var lyricsFor: String?
     private var lastSavedPosition: Double = -10
@@ -943,7 +938,6 @@ typealias MusicTrack = TVCore.MusicTrack
         guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
         position = time.seconds
         if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 { duration = itemDuration }
-        if endIfStalled() { return }
         if sourceStream != nil, let track, lyricsFor != track.id, let duration { loadSourceLyrics(for: track, duration: duration) }
         saveResumePoint(force: false)
         skipIfDue(time.seconds)
@@ -951,24 +945,6 @@ typealias MusicTrack = TVCore.MusicTrack
         #if DEBUG
         qaSeekNearEnd()
         #endif
-    }
-
-    /// Ends a song whose tail stalled: the clock within a second of the end and not moving for two seconds
-    /// while the player still means to play (`rate > 0`). The stall is what ends it — never the position
-    /// alone, since a clock can run ahead of the sound (#2346, #2605). A paused song stays paused.
-    private func endIfStalled() -> Bool {
-        guard let duration, duration.isFinite, duration > 0, position >= duration - 1, player.rate > 0 else {
-            endStallPosition = nil; endStallSince = nil
-            return false
-        }
-        if let last = endStallPosition, position <= last + 0.05 {
-            guard let since = endStallSince, Date().timeIntervalSince(since) >= 2 else { return false }
-            endStallPosition = nil; endStallSince = nil
-            songEnded(run: generation)
-            return true
-        }
-        endStallPosition = position; endStallSince = Date()
-        return false
     }
 
     #if DEBUG
