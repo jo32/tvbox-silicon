@@ -214,12 +214,39 @@ final class DiagnosticOutput: @unchecked Sendable {
             else if partial.count < 1800 { partial.append(byte) }
             else { truncated = true }
         }
-        if end { emit() }
+        if end { emit(); skipped() }
         lock.unlock()
     }
+
+    /// Stack frames kept per trace. A plugin that hit a refused port in a loop printed two Java traces per try, and
+    /// 150,000 lines in a few seconds pushed everything else out of the log (#3648). A trace now keeps its first
+    /// frames and a count of the rest.
+    static let framesKept = 6
+    private var frames = 0
+
     private func emit() {
         guard !partial.isEmpty || truncated else { return }
-        logger.record(.debug, "jar.output", "\(context) " + String(decoding: partial, as: UTF8.self) + (truncated ? " [truncated]" : ""))
+        let line = String(decoding: partial, as: UTF8.self), cut = truncated
         partial.removeAll(keepingCapacity: true); truncated = false
+        if Self.isFrame(line) {
+            frames += 1
+            if frames > Self.framesKept { return }
+        } else {
+            skipped()
+        }
+        logger.record(.debug, "jar.output", "\(context) " + line + (cut ? " [truncated]" : ""))
+    }
+
+    /// Ends a trace: how many of its frames were left out.
+    private func skipped() {
+        if frames > Self.framesKept {
+            logger.record(.debug, "jar.output", "\(context) \t... \(frames - Self.framesKept) more frames not logged")
+        }
+        frames = 0
+    }
+
+    /// A Java ("\tat ", "\t... 62 more") or JavaScript ("    at ") stack frame line.
+    static func isFrame(_ line: String) -> Bool {
+        line.hasPrefix("\tat ") || line.hasPrefix("\t... ") || line.hasPrefix("    at ")
     }
 }
