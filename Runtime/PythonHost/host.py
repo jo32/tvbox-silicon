@@ -435,6 +435,9 @@ class Session:
             self.spider.destroy()
         except Exception as error:
             log('PY_DESTROY_FAILED', error)
+        net = self.spider.__dict__.get('_net')
+        if net is not None:
+            net.close()
         if self.server:
             self.server.shutdown()
             self.server.server_close()
