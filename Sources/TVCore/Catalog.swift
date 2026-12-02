@@ -5,8 +5,11 @@ public struct Category: Identifiable, Sendable {
     public let name: String
     /// The source's filters for this category (TVBox `filters`), such as 类型, 地区 or 年份, in its order.
     public let filters: [CategoryFilter]
-    public init(id: String, name: String, filters: [CategoryFilter] = []) {
-        self.id = id; self.name = name; self.filters = filters
+    /// The shape the source gives this category's covers, width over height (TVBox `style`, CatPaw `ratio`); nil when
+    /// it gives none (#3622).
+    public let coverRatio: Double?
+    public init(id: String, name: String, filters: [CategoryFilter] = [], coverRatio: Double? = nil) {
+        self.id = id; self.name = name; self.filters = filters; self.coverRatio = coverRatio
     }
 }
 
@@ -184,7 +187,10 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         poster = artwork?.url; posterHeaders = artwork?.headers ?? [:]
         remarks = HTMLText.plain(json["vod_remarks"]?.string ?? "")
         synopsis = HTMLText.synopsis(json["vod_content"]?.string ?? "")
-        let labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        var labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        // CatPaw's sub-list (`cate: {}`): a list inside a category, such as a Douban chart, opened as TVBox opens a
+        // `vod_tag: "folder"` (#3739).
+        if json["cate"]?.object != nil, !labels.contains("folder") { labels.append("folder") }
         category = labels.isEmpty ? nil : labels.joined(separator: ",")
         action = json["action"]?.string.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let credited = VideoCredit.parse(json["vod_director"]?.string ?? "", role: .director) + VideoCredit.parse(json["vod_actor"]?.string ?? "", role: .actor)
@@ -282,17 +288,21 @@ public struct CatalogPage: Sendable {
     public let categories: [Category]
     public let videos: [Video]
     public let pageCount: Int
+    /// The shape the answer gives its covers (TVBox `style`), width over height; nil when it gives none (#3622).
+    public let coverRatio: Double?
     init(videos: [Video], pageCount: Int = 1) {
-        categories = []; self.videos = videos; self.pageCount = pageCount
+        categories = []; self.videos = videos; self.pageCount = pageCount; coverRatio = nil
     }
     public init(json: [String: JSONValue], origin: URL) {
         let filters = CategoryFilter.all(json["filters"])
         categories = (json["class"]?.array ?? []).compactMap {
             guard let v = $0.object, let id = v["type_id"]?.string else { return nil }
-            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [])
+            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [],
+                            coverRatio: CoverShape.ratio(style: v["style"]) ?? CoverShape.ratio(v["ratio"]))
         }
         videos = (json["list"]?.array ?? []).compactMap { $0.object.flatMap { Video(json: $0, origin: origin) } }
         pageCount = max(1, json["pagecount"]?.int ?? 1)
+        coverRatio = CoverShape.ratio(style: json["style"])
     }
 }
 
