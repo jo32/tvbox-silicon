@@ -120,13 +120,10 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     public func summary(now: Date = Date()) -> Summary {
-        let counted: (artwork: Int, danmaku: Int, lookups: Int, catalogs: Int)
-        var live: Set<String> = []
-        lock.withLock {
+        let (counted, live) = lock.withLock { () -> ((artwork: Int, danmaku: Int, lookups: Int, catalogs: Int), Set<String>) in
             prune(now: now); persist()
-            counted = (entries.values.filter { $0.kind == .artwork }.count, entries.values.filter { $0.kind == .danmaku }.count,
-                       entries.values.filter { $0.kind == .lookup }.count, entries.values.filter { $0.kind == .catalog }.count)
-            live = Set(entries.keys)
+            let count = { (kind: Kind) in self.entries.values.filter { $0.kind == kind }.count }
+            return ((count(.artwork), count(.danmaku), count(.lookup), count(.catalog)), Set(entries.keys))
         }
         // The Settings storage card walks the disk, so measure the store the same way instead of trusting
         // the index: a file whose index entry never landed (a crash between the write and the index save,
