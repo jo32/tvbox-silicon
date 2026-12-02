@@ -2711,7 +2711,7 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let files):
                 Task {
@@ -2742,6 +2742,56 @@ struct AddSubscriptionSheet: View {
 enum SubscriptionFile {
     static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .data]
 }
+
+#if !os(tvOS)
+extension View {
+    /// `fileImporter`, except that on iPhone and iPad the picker hands over copies of the files rather than the files
+    /// in place. A sideloaded app run inside another one (LiveContainer) can't open files in place: the picker greyed
+    /// the files out, or Open did nothing (#3608, #3683). LiveContainer's own Fix File Picker switch forces copies for
+    /// that reason. Every import reads the file at once, so a copy is all it needs.
+    func copyingFileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool = false,
+                             onCompletion: @escaping (Result<[URL], Error>) -> Void) -> some View {
+        #if os(iOS)
+        sheet(isPresented: isPresented) {
+            CopyingDocumentPicker(types: allowedContentTypes, multiple: allowsMultipleSelection, isPresented: isPresented, picked: onCompletion)
+                .ignoresSafeArea()
+        }
+        #else
+        fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes,
+                     allowsMultipleSelection: allowsMultipleSelection, onCompletion: onCompletion)
+        #endif
+    }
+}
+#endif
+
+#if os(iOS)
+/// The system file picker, handing over copies (`asCopy`). A cancel reports nothing, as `fileImporter` does.
+private struct CopyingDocumentPicker: UIViewControllerRepresentable {
+    let types: [UTType]
+    let multiple: Bool
+    let isPresented: Binding<Bool>
+    let picked: (Result<[URL], Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = multiple
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    @MainActor final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let parent: CopyingDocumentPicker
+        init(_ parent: CopyingDocumentPicker) { self.parent = parent }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            parent.isPresented.wrappedValue = false
+            parent.picked(.success(urls))
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { parent.isPresented.wrappedValue = false }
+    }
+}
+#endif
 
 /// One subscription: switch it on or off, move it (earlier subscriptions win duplicate sources), or remove it.
 struct SubscriptionDetailView: View {
