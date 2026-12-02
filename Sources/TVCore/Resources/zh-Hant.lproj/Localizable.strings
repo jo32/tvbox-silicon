@@ -3053,3 +3053,13 @@
 "Translate with Assistant" = "用助理翻譯";
 "Translating…" = "正在翻譯…";
 "These subtitles are already in %@." = "這些字幕已經是%@。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "找不到這個愛發電訂單。請檢查訂單號：在愛發電「我的訂單」裡。";
+"This ifdian order isn't paid yet." = "這個愛發電訂單還沒有付款成功。";
+"This ifdian order isn't for Yingxia Pro." = "這個愛發電訂單不是映匣 Pro 的訂單。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "這個訂單已在 Telegram 機器人裡領取。請在下方把那個 Telegram 帳號加到目前帳號，Pro 就會轉過來。";
+"This order already belongs to another Yingxia account." = "這個訂單已屬於另一個映匣帳號。";
+"ifdian can't be reached right now. Try again in a few minutes." = "暫時連不上愛發電，請過幾分鐘再試。";
+"Couldn't add this order." = "無法加入這個訂單。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "在愛發電購買了 Pro？在這裡輸入訂單號代替兌換碼。";
+"Order added: Pro for life." = "訂單已加入：永久 Pro。";
+"The order also has codes to give away: %@" = "這個訂單還有可送人的兌換碼：%@";

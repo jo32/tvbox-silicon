@@ -214,3 +214,10 @@ code: the paid order proves it), with the app's rules otherwise (one address, ch
 Any address that gets mail is taken: not on the `disposable-email-domains` list (npm, so run `npm ci` here before
 `wrangler deploy`) and with mail servers in DNS (DNS-over-HTTPS, `DNS_API`). Only `TF_WEB_ORIGINS` may call them from a
 browser. An order claimed in the bot stays the bot's, and the other way round.
+
+Someone already signed in to the app (an older TestFlight user, say) brings the order into their own account: Settings ›
+Account › the redeem field takes the order number as well as a code (`POST /v1/me/afdian {order}`, `attachOrder` in
+`src/proweb.ts`). It claims the order if nobody has, then merges the order's website account into the signed-in one
+(`mergeAccounts`: Pro, grants and the Yingxia Pro address move, and the order's `web:` ownership follows). The other
+codes of an order of several items come back as `gifts`. An order of a Telegram account, or one already attached to another
+signed-in account, answers `telegram` or `taken`.
