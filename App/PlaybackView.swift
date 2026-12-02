@@ -1302,6 +1302,17 @@ import CoreAudio
         }
     }
 
+    /// The viewer picked another of the source's qualities in the player (`Store.switchQuality`): this stream stops,
+    /// so its sound doesn't play on under the waiting screen, and the wait names the quality coming.
+    func beginQualitySwitch(to name: String) {
+        player.pause()
+        detachItem(); observation = nil
+        beginLineSwitch(to: name)
+        // The waiting screen, as Try Again shows it, rather than the stopped picture.
+        showsPicture = false; openedAt = .now
+        Diagnostics.shared.record(.info, "player", "catalog quality switch to \(name)")
+    }
+
     /// Tries the next safe line of the same catalog episode (bounded by `PlaybackLineFallback`), returning true if
     /// a switch started (#2560). Offline failures affect every line and never trigger an automatic switch.
     private func tryCatalogFallback(after failure: Error?, channel: Channel, details: String? = nil) -> Bool {

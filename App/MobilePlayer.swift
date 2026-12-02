@@ -81,7 +81,7 @@ struct MobilePlayerView: View {
     private func freezeMenus() {
         menuFreeze = PlayerMenuFreeze(
             danmakuEmpty: session.danmaku.isEmpty,
-            qualities: session.qualities.count > 1,
+            qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
             trackAudio: (tracks.audio?.options.count ?? 0) > 1,
             subtitleDelay: session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true),
@@ -1047,7 +1047,16 @@ struct MobilePlayerView: View {
             Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             if !inline { Section { CatalogPlaybackItems(channel: channel, session: session) } }
-            if menuFreeze?.qualities ?? (session.qualities.count > 1) { Menu(L10n.text("Quality")) { QualityPicker(session: session) } }
+            // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
+            if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
+                Menu {
+                    PlayerQualityItems(channel: channel, session: session)
+                } label: {
+                    Text(L10n.text("Quality"))
+                    if let quality = channel.quality { Text(quality) }
+                }
+                .accessibilityIdentifier("player.qualityOptions")
+            }
             if pictureSwitches {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }

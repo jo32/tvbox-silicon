@@ -268,6 +268,10 @@ import TVCore
             keywords: ["speed", "playback speed", "倍速", "速度"], anchor: AppTools.platform == "macOS" ? "startSpeed" : "playback",
             read: { _ in .number(Double(PlaybackSpeed.load())) },
             write: { _, value in if let speed = value.string.flatMap(Float.init) { PlaybackSpeed.save(speed) } }))
+        list.append(texts("video_quality", QualityDefault.key, "Default Quality", page: playback, standard: QualityDefault.standard.rawValue,
+                          choices: { QualityDefault.allCases.map { ($0.rawValue, $0.title) } },
+                          anchor: AppTools.platform == "macOS" ? "videoQuality" : "playback",
+                          keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
         list.append(numbers("subtitle_search_time_limit", SubtitleSearchPolicy.timeLimitKey, "Search Time Limit", page: subtitles,

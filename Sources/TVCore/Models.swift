@@ -403,6 +403,10 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var skips: [PlaybackSkip] = []
     /// The Bilibili part playing, for its chapters, subtitles and the account's watch progress. Not saved.
     public var bilibiliPart: BilibiliAPI.Part? = nil
+    /// The qualities the source offers this episode in (原画, 代理…), when it offers more than one, and `quality` the one
+    /// playing: the player's Quality menu (#2371). Not saved.
+    public var qualities: [String] = []
+    public var quality: String? = nil
     /// A live channel's other addresses, after `url`: a playlist that lists the channel more than once in a group, or
     /// TVBox's `url1#url2`. The player tries the next when one doesn't play (#679). Saved with a favorite.
     public var alternates: [ChannelLine] = []
