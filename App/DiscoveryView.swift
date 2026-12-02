@@ -9,6 +9,107 @@ private struct SearchSourceItem: Identifiable {
     var dot: Color? = nil
 }
 
+/// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
+/// answered and jumped back to its top, so a source lower down could not be picked while a search ran (#3759, #3570).
+/// On iPhone and iPad it is UIKit's menu, built as it opens and left alone while it is open.
+private struct SearchScopeMenu: View, Equatable {
+    struct Source: Equatable {
+        let id: String
+        let name: String
+    }
+    let sources: [Source]
+    /// The one source asked, or nil while every source is.
+    let chosen: String?
+    let pick: (String?) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.sources == rhs.sources && lhs.chosen == rhs.chosen }
+
+    var body: some View {
+        let title = L10n.text(chosen != nil ? "Search every source" : "Search the chosen source only")
+        #if os(iOS)
+        // The pill as drawn; the UIKit button over it takes the taps.
+        Button {} label: { icon }
+            .searchAction()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .overlay { SourceMenuButton(sources: sources, chosen: chosen, pick: pick, title: title) }
+        #else
+        Menu {
+            Button { pick(nil) } label: {
+                Label {
+                    Text(L10n.text("All Sources"))
+                } icon: {
+                    if chosen == nil { Image(systemName: "checkmark") }
+                }
+            }
+            ForEach(sources, id: \.id) { source in
+                Button { pick(source.id) } label: {
+                    Label {
+                        Text(source.name)
+                    } icon: {
+                        if chosen == source.id { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        } label: { icon }
+        .searchAction()
+        .accessibilityLabel(title).help(title)
+        .accessibilityIdentifier("search.restrict")
+        #endif
+    }
+
+    private var icon: some View {
+        Image(systemName: chosen != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            .font(.footnote.weight(.semibold))
+            .frame(minWidth: 16)
+    }
+}
+
+#if os(iOS)
+/// `SearchScopeMenu`'s button: its menu's items are made each time it opens, from the latest sources, and updates to
+/// the page never touch an open menu.
+private struct SourceMenuButton: UIViewRepresentable {
+    let sources: [SearchScopeMenu.Source]
+    let chosen: String?
+    let pick: (String?) -> Void
+    let title: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.showsMenuAsPrimaryAction = true
+        let coordinator = context.coordinator
+        button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak coordinator] done in
+            MainActor.assumeIsolated { done(coordinator?.items() ?? []) }
+        }])
+        button.accessibilityIdentifier = "search.restrict"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.sources = sources
+        context.coordinator.chosen = chosen
+        context.coordinator.pick = pick
+        button.accessibilityLabel = title
+    }
+
+    @MainActor final class Coordinator {
+        var sources: [SearchScopeMenu.Source] = []
+        var chosen: String?
+        var pick: (String?) -> Void = { _ in }
+
+        func items() -> [UIMenuElement] {
+            let pick = pick
+            let all = UIAction(title: L10n.text("All Sources"), state: chosen == nil ? .on : .off) { _ in pick(nil) }
+            return [all] + sources.map { source in
+                UIAction(title: source.name, state: chosen == source.id ? .on : .off) { _ in pick(source.id) }
+            }
+        }
+    }
+}
+#endif
+
 struct SearchPoster: Identifiable {
     let site: Site
     let video: Video
@@ -626,40 +727,16 @@ struct GlobalSearchView: View {
         // #3400: a funnel that was disabled until a chip was picked looked broken and gave no hint how to filter.
         // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
         // everyone again. The chip strip stays as the quick filter over the results already on the page.
-        let restrictTitle = L10n.text(restrictsToSource ? "Search every source" : "Search the chosen source only")
-        Menu {
-            Button {
-                model.select(nil)
-                restrictsToSource = false
-                submit(config)
-            } label: {
-                Label {
-                    Text(L10n.text("All Sources"))
-                } icon: {
-                    if !restrictsToSource || model.selectedSource == nil { Image(systemName: "checkmark") }
-                }
-            }
-            ForEach(sourceItems.filter { !$0.id.isEmpty }) { item in
-                Button {
-                    model.select(item.id)
-                    restrictsToSource = true
-                    submit(config)
-                } label: {
-                    Label {
-                        Text(item.name)
-                    } icon: {
-                        if restrictsToSource && model.selectedSource == item.id { Image(systemName: "checkmark") }
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: restrictsToSource && model.selectedSource != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .font(.footnote.weight(.semibold))
-                .frame(minWidth: 16)
+        // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
+        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
+                        chosen: restrictsToSource ? model.selectedSource : nil) { id in
+            model.select(id)
+            restrictsToSource = id != nil
+            // A running search of the same words went on asking every source: the choice only filtered it.
+            if model.busy { model.stop() }
+            submit(config)
         }
-        .searchAction()
-        .accessibilityLabel(restrictTitle).help(restrictTitle)
-        .accessibilityIdentifier("search.restrict")
+        .equatable()
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
             let title = L10n.text(showsActivity ? "Hide Details" : "Show Details")
