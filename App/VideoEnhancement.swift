@@ -274,9 +274,10 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                                            smooth: VideoEnhancement.canSmooth && defaults.bool(forKey: VideoEnhancement.smoothKey)
                                                && VideoEnhancement.usable(.smooth),
                                            target: displaySize)
-        // Read on every refresh: HDR only while the screen showing the picture takes it.
-        next.hdr = VideoEnhancement.canConvertHDR && displaysHDR && sourceHDR == false
-            && defaults.bool(forKey: VideoEnhancement.hdrKey)
+        // Read on every refresh: HDR only while the screen showing the picture takes it. The switch first: asking
+        // AVPlayer whether the display takes HDR costs milliseconds on the main thread, four times a second.
+        next.hdr = defaults.bool(forKey: VideoEnhancement.hdrKey) && sourceHDR == false && displaysHDR
+            && VideoEnhancement.canConvertHDR
         // Keep native HDR on AVKit even if its 8-bit video output loses the original transfer metadata.
         if sourceHDR == true { next.upscale = false; next.smooth = false }
         if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }

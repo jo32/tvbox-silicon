@@ -9,12 +9,13 @@ struct FavoriteHeartButton: View {
     var onArtwork = false
     /// An empty artwork heart stays hidden until this is true. A saved heart ignores it.
     var revealed = true
+    var iconSize: CGFloat?
     var body: some View {
         let on = store.favorites.contains(item)
         let shown = on || !onArtwork || revealed
         Button { store.favorites.toggle(item) } label: {
             Image(systemName: on ? "heart.fill" : "heart")
-                .font(onArtwork ? .system(size: 13, weight: .semibold) : .title3)
+                .font(onArtwork ? .system(size: 13, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
                 .foregroundStyle(on ? Brand.rose : (onArtwork ? Color.white : Color.secondary))
                 .contentTransition(.symbolEffect(.replace))
                 .artworkBadge(onArtwork)
