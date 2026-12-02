@@ -734,7 +734,14 @@ struct NovelReaderView: View {
             return [PageLayer(place: next, offset: 0, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: shade)]
         }
         if drag > 0, let previous = model.step(from: place, forward: false, key: key) {
-            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: 1)]
+            // The shadow fades in as the page arrives, mirroring the turn-on fade.
+            let shade = max(0, min(1, drag / max(1, width)))
+            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: shade)]
+        }
+        // At rest, the previous page already waits off screen to the left: a page inserted mid-turn starts at its
+        // post-change offset, so turning back popped it in with no slide (#3685). Its shadow stays off until the turn.
+        if let previous = model.step(from: place, forward: false, key: key) {
+            return [PageLayer(place: previous, offset: -width, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: 0)]
         }
         return [PageLayer(place: place, offset: drag, z: 1, shade: 0)]
     }
