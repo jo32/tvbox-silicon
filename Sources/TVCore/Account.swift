@@ -140,6 +140,13 @@ public struct Account: Codable, Sendable, Equatable {
     }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
+    /// Telegram's public profile picture, when its identity has a public username.
+    public var telegramAvatar: URL? {
+        guard let label = identities.first(where: { $0.provider == "telegram" })?.label,
+              label.range(of: #"^@[A-Za-z0-9_]{1,32}$"#, options: .regularExpression) != nil
+        else { return nil }
+        return URL(string: "https://t.me/i/userpic/320/\(label.dropFirst()).jpg")
+    }
     /// The name, or how they signed in.
     public var displayName: String { name.isEmpty ? identities.first?.label ?? "" : name }
 }
