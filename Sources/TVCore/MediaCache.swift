@@ -120,12 +120,40 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     public func summary(now: Date = Date()) -> Summary {
-        lock.withLock {
+        let (counted, live) = lock.withLock { () -> ((artwork: Int, danmaku: Int, lookups: Int, catalogs: Int), Set<String>) in
             prune(now: now); persist()
-            return Summary(bytes: entries.values.reduce(0) { $0 + $1.bytes }, artwork: entries.values.filter { $0.kind == .artwork }.count,
-                           danmaku: entries.values.filter { $0.kind == .danmaku }.count, lookups: entries.values.filter { $0.kind == .lookup }.count,
-                           catalogs: entries.values.filter { $0.kind == .catalog }.count)
+            let count = { (kind: Kind) in self.entries.values.filter { $0.kind == kind }.count }
+            return ((count(.artwork), count(.danmaku), count(.lookup), count(.catalog)), Set(entries.keys))
         }
+        // The Settings storage card walks the disk, so measure the store the same way instead of trusting
+        // the index: a file whose index entry never landed (a crash between the write and the index save,
+        // #3744) used to sit here forever — uncounted here, unpruned and invisible to the budget, while
+        // the card still charged it to cache; and iOS can purge Library/Caches on its own, losing files
+        // the index still counts. Sweep the former and report only the bytes really on disk.
+        var bytes: Int64 = 0
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+                                                       options: [], errorHandler: { _, _ in true }) {
+            while let url = walker.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                      let size = values.fileSize, url.lastPathComponent != "index.json" else { continue }
+                // Only a file named like an entry (a SHA-256 key) can be an orphan: an atomic write's temporary file
+                // (index.json.sb-…, or an entry's) belongs to a save under way and is never swept. A store in flight
+                // writes its file before its entry lands, so a sweep can take that file; the entry then reads as a
+                // miss and is dropped, as for any lost file.
+                let name = url.lastPathComponent
+                if Self.isEntryName(name), !live.contains(name), lock.withLock({ entries[name] == nil }) {
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                bytes += Int64(size)
+            }
+        }
+        return Summary(bytes: Int(bytes), artwork: counted.artwork, danmaku: counted.danmaku,
+                       lookups: counted.lookups, catalogs: counted.catalogs)
+    }
+    static func isEntryName(_ name: String) -> Bool {
+        name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
     private func erase(_ key: String) { entries[key] = nil; try? FileManager.default.removeItem(at: root.appending(path: key)) }
     private func prune(now: Date) {
