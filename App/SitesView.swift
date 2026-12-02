@@ -2625,8 +2625,11 @@ struct VideoDetailView: View {
     @State private var detail: Video?
     /// Short labels (第1集) for lines whose episode names are file names, by episode id (#318). Display only.
     @State private var episodeLabels: [Episode.ID: String] = [:]
-    /// Resolution and size read from file names (4K · 5.2G, #620), under the episodes' names.
-    @State private var episodeDetails: [Episode.ID: String] = [:]
+    /// Resolution and size read from file names (4K · 5.2G, #620), or their media badges, under the episodes' names.
+    @State private var episodeDetails: [Episode.ID: EpisodeFileInfo.Detail] = [:]
+    /// What each line's names say (4K, Dolby Vision), summed up under the title (#2542).
+    @State private var lineTags: [String: MediaTags] = [:]
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -2721,6 +2724,8 @@ struct VideoDetailView: View {
         #else
         .screenBackdrop()
         #endif
+        // Media Badges turned on or off in Settings while this page waits under it.
+        .onChange(of: showsMediaBadges) { _, _ in if let episodes = detail?.episodes { Task { await workOutEpisodeInfo(episodes) } } }
         // Apple TV's Bilibili video page sets its title in its hero; a bar over it only repeated it.
         // Apple TV's pages set their title in their hero; a bar over it only repeated it.
         .screenTitle(video.name, shown: false).task {
@@ -3029,6 +3034,27 @@ struct VideoDetailView: View {
         let episode = detail?.episodes.first { $0.id == loadingEpisode }
         return episode.map { L10n.text("Getting the video link for %@…", EpisodeRow.title($0.name)) } ?? L10n.text("Getting the video link…")
     }
+    /// The episodes' short labels and their lines (size, badges) and each line's tags. Worked out once, off the main
+    /// thread: a line can hold thousands of episodes.
+    private func workOutEpisodeInfo(_ episodes: [Episode]) async {
+        let badges = showsMediaBadges
+        (episodeLabels, episodeDetails, lineTags) = await Task.detached(priority: .userInitiated) {
+            let labels = EpisodeLabels.labels(episodes)
+            return (labels, EpisodeFileInfo.details(episodes, labels: labels, badges: badges), EpisodeFileInfo.lineTags(episodes))
+        }.value
+    }
+    /// The video's own name and remarks (「4K 杜比视界」) with what the line shown says: the badges under the title.
+    private var mediaBadges: [MediaBadge] {
+        guard showsMediaBadges else { return [] }
+        let video = currentVideo()
+        return MediaTags.best([MediaTags(video.name), MediaTags(video.remarks), lineTags[activeFlag] ?? MediaTags()]).badges
+    }
+    @ViewBuilder private func mediaBadgeRow(size: CGFloat = MediaBadgeMetrics.header) -> some View {
+        let badges = mediaBadges
+        if !badges.isEmpty {
+            MediaBadgeRow(badges: badges, size: size).transition(.opacity).accessibilityIdentifier("detail.mediaBadges")
+        }
+    }
     private func loadDetail() async {
         guard !busy else { return }
         busy = true; error = nil
@@ -3041,12 +3067,7 @@ struct VideoDetailView: View {
             #endif
             let value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4)
             try Task.checkCancellation()
-            // Worked out once, off the main thread: a line can hold thousands of episodes.
-            let episodes = value.episodes
-            (episodeLabels, episodeDetails) = await Task.detached(priority: .userInitiated) {
-                let labels = EpisodeLabels.labels(episodes)
-                return (labels, EpisodeFileInfo.details(episodes, labels: labels))
-            }.value
+            await workOutEpisodeInfo(value.episodes)
             detail = value
             // Start on the line watched last (#362), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
@@ -3451,6 +3472,7 @@ struct VideoDetailView: View {
             // TMDB's banner at any width, so a matched title's page looks the same everywhere.
             if isWide || hasBackdrop {
                 tmdbHero
+                mediaBadgeRow()
                 playbackBanner
                 tmdbStatus
                 tagCapsules
@@ -3474,6 +3496,7 @@ struct VideoDetailView: View {
                                     Text(ratingFacts).font(.subheadline).foregroundStyle(.secondary)
                                 }.transition(.opacity)
                             }
+                            mediaBadgeRow()
                             Spacer(minLength: 0)
                             playControl
                         }
@@ -4041,6 +4064,7 @@ struct VideoDetailView: View {
                         Text(watchFacts).font(.footnote).foregroundStyle(.secondary).lineLimit(2).contentTransition(.opacity)
                     }
                     if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
+                    mediaBadgeRow()
                 }
                 sourceExtras
                 if detail?.episodes.isEmpty == false { watchPlates }
@@ -4298,7 +4322,8 @@ extension VideoDetailView {
         for item in items {
             let title = episodeTitle(item)
             guard title.count <= 5 else { return nil }
-            if let detail = episodeDetails[item.id], detail.count > widestDetail.count { widestDetail = detail }
+            // The line as text: the separators stand in for the badges' outlines (`EpisodeFileDetail`).
+            if let detail = episodeDetails[item.id]?.compact, detail.count > widestDetail.count { widestDetail = detail }
             // Chinese and other wide characters take about twice the room of digits and Latin letters.
             let units = title.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) }
             if units > widestUnits { widest = title; widestUnits = units }
@@ -4347,7 +4372,7 @@ extension VideoDetailView {
                     // (#3574; same trick as poster titles, #3244).
                     Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
                         .multilineTextAlignment(compact ? .center : .leading)
-                    if let detail { EpisodeFileDetail(text: detail) }
+                    if let detail { EpisodeFileDetail(detail: detail) }
                 }
             }
             .font(.subheadline.weight(current ? .semibold : .regular))
@@ -4962,8 +4987,8 @@ struct EpisodeRow: View {
     let name: String
     /// The episode's short label (第1集), shown in place of the name; the size tag stays as detail.
     var label: String? = nil
-    /// Resolution and size from the file name (4K · 5.2G), shown in place of the size tag.
-    var file: String? = nil
+    /// Resolution and size from the file name (4K · 5.2G), or its media badges, shown in place of the size tag.
+    var file: EpisodeFileInfo.Detail? = nil
     /// The episode playing (else the one watched last): read as the current one, like a loading one (#2572).
     var current = false
     let loading: Bool
@@ -4987,7 +5012,7 @@ struct EpisodeRow: View {
     }
     private var parts: (title: String, detail: String?) {
         let parts = Self.split(name)
-        return (label ?? parts.title, file ?? parts.detail)
+        return (label ?? parts.title, file.flatMap { $0.badges.isEmpty ? $0.text : $0.size } ?? parts.detail)
     }
     var body: some View {
         let parts = parts
@@ -4998,10 +5023,24 @@ struct EpisodeRow: View {
                     else { Image(systemName: "play.fill").font(.system(size: Self.metrics.icon)).foregroundStyle(hovering ? .primary : .tertiary) }
                 }
                 .frame(width: Self.metrics.icon + 6)
+                // The name first, then the badges, then the gap: the badges give way from the end rather than squeeze
+                // the name ("Episo / de 2"), and the spacer does not take half of what is left from them.
                 Text(parts.title).font(.system(size: Self.metrics.text, weight: loading || current ? .semibold : .medium))
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                if let detail = parts.detail {
+                    .lineLimit(2).multilineTextAlignment(.leading).layoutPriority(2)
+                // No minimum of its own: the row's spacing already parts the name from the rest, and the 8 points it held
+                // were what a 4K badge lacked in Apple TV's five-column grid.
+                Spacer(minLength: 0)
+                if let badges = file?.badges, !badges.isEmpty {
+                    // Badges and size closer together than the row's parts: Apple TV's five-column grid has little room.
+                    HStack(spacing: 6) {
+                        MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.row, limit: MediaBadgeMetrics.episodeLimit)
+                        // Whole: the badges give way, not the size.
+                        if let detail = parts.detail {
+                            Text(detail).font(.caption).monospacedDigit().lineLimit(1).fixedSize()
+                        }
+                    }
+                    .foregroundStyle(.secondary).layoutPriority(1)
+                } else if let detail = parts.detail {
                     Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let download { DownloadState(item: download) }
@@ -5089,7 +5128,7 @@ extension VideoDetailView {
                     tvDetailHero.id("hero")
                     VStack(alignment: .leading, spacing: 44) {
                         sourceExtras
-                        episodePanel
+                        episodePanel.id("episodes")
                         sourceRelated
                         tmdbExtras
                     }
@@ -5115,6 +5154,15 @@ extension VideoDetailView {
                 if inHero { withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo("hero", anchor: .top) } }
             }
             .fullScreenCover(isPresented: $showsTVSynopsis) { tvSynopsisScreen }
+            #if DEBUG
+            // `-qaTVScroll episodes`: the page scrolled down to its episodes once they are in, for screenshots of the rows
+            // under the hero without a remote.
+            .task(id: detail != nil) {
+                guard detail != nil, UserDefaults.standard.string(forKey: "qaTVScroll") == "episodes" else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                proxy.scrollTo("episodes", anchor: .top)
+            }
+            #endif
         }
     }
 
@@ -5131,6 +5179,7 @@ extension VideoDetailView {
                 FactsLine(values: ratingValues, size: 28) {
                     Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 28, weight: .medium)).opacity(0.7)
                 }
+                mediaBadgeRow().opacity(0.85)
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 26).italic()).lineLimit(1).opacity(0.6)
                 }
@@ -5480,6 +5529,7 @@ extension VideoDetailView {
                 FactsLine(values: ratingValues, size: 15) {
                     Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 14, weight: .medium)).opacity(0.75)
                 }
+                mediaBadgeRow().opacity(0.85)
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 14).italic()).lineLimit(1).opacity(0.6)
                 }

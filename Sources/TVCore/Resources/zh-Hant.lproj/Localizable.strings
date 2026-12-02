@@ -3074,6 +3074,9 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上沒有 SMB 伺服器回應。請檢查網址，並確認伺服器已開啟 SMB 檔案共享。";
 "This account can't open this folder on %@." = "此帳號無法開啟 %@ 上的這個檔案夾。";
 "%@ has no share named %@." = "%@ 上沒有名為 %@ 的共享。";
+"Media Badges" = "媒體徽章";
+"Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "當檔名或片源備註中寫有相關資訊時，在劇集、檔案和影片頁上顯示 4K、杜比視界、杜比全景聲等徽章。";
+"Disc" = "原盤";
 "On This Device" = "本機";
 "%@ can't be opened any more. Remove it and add it again." = "無法再開啟「%@」。請移除後重新加入。";
 "Remove Folder" = "移除檔案夾";
