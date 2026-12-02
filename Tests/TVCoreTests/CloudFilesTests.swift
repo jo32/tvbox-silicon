@@ -295,8 +295,8 @@ import Testing
         let libraries = try await client.list(server, id: server.root)
         // Live TV isn't a folder of files.
         #expect(libraries.map(\.name) == ["Shows", "Films", "Home Videos"] && libraries[0].isFolder && libraries[0].id == "shows")
-        // The artwork carries the sign-in's token: the server answers image requests only with it, and AsyncImage sends no headers.
-        #expect(libraries[0].artwork?.absoluteString == "http://emby.test/emby/Items/shows/Images/Primary?tag=t1&maxHeight=240&api_key=tok-1")
+        // The artwork has no token in it (history and backups keep it): the poster loader sends the sign-in's as headers.
+        #expect(libraries[0].artwork?.absoluteString == "http://emby.test/emby/Items/shows/Images/Primary?tag=t1&maxHeight=240")
         let episodes = CloudFile.arranged(try await client.list(server, id: "season"))
         #expect(episodes.map(\.name) == ["2. Pilot.mp4", "10. Finale.mkv", "Film (2024).mkv"])
         #expect(episodes.allSatisfy { CloudFilesDrive.alist(server).plays($0) })

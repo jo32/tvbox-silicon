@@ -1159,6 +1159,12 @@ enum PosterPalette {
         try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers)).image
     }
 
+    /// Decodes a cover into memory ahead of showing it, so a `PosterImage` given it draws it in its first frame rather
+    /// than going blank while it loads. False when it couldn't be loaded.
+    static func preload(_ url: URL, pixels: Int = PosterLoader.standardPixels) async -> Bool {
+        (try? await PosterLoader.shared.load(PosterResource(url: url), pixels: pixels)) != nil
+    }
+
     /// The cover if it is already decoded in memory, read at once, so a view made again can draw it in its first frame.
     static func cachedImage(_ url: URL, headers: [String: String] = [:]) -> CGImage? {
         PosterLoader.shared.cached(PosterResource(url: url, headers: headers))?.image
@@ -1174,20 +1180,30 @@ private actor PosterLoader {
     static let shared = PosterLoader()
     /// NSCache is safe to use from any thread, which `cached` does.
     private nonisolated(unsafe) let cache = NSCache<NSString, PosterBitmap>()
-    private var pending: [PosterResource: Task<PosterBitmap, Error>] = [:]
+    private var pending: [String: Task<PosterBitmap, Error>] = [:]
     private var revision = MediaCache.shared.revision
     init() { cache.countLimit = 96; cache.totalCostLimit = 48 * 1024 * 1024 }
 
+    /// The longest side posters are decoded at. A view drawn larger asks for more (`PosterImage.pixels`): music's
+    /// Now Playing cover is 1000 pixels and more on a phone, and soft at 720 (#3184).
+    static let standardPixels = 720
+
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
-    nonisolated func cached(_ resource: PosterResource) -> PosterBitmap? { cache.object(forKey: resource.cacheKey as NSString) }
+    nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels) -> PosterBitmap? {
+        cache.object(forKey: Self.key(resource, pixels) as NSString)
+    }
 
-    func load(_ resource: PosterResource) async throws -> PosterBitmap {
+    private static func key(_ resource: PosterResource, _ pixels: Int) -> String {
+        pixels == standardPixels ? resource.cacheKey : resource.cacheKey + "\n#\(pixels)"
+    }
+
+    func load(_ resource: PosterResource, pixels: Int = standardPixels) async throws -> PosterBitmap {
         let current = MediaCache.shared.revision
         if revision != current { cache.removeAllObjects(); revision = current }
-        let key = resource.cacheKey as NSString
+        let id = Self.key(resource, pixels), key = id as NSString
         if let image = cache.object(forKey: key) { return image }
-        if let task = pending[resource] { return try await task.value }
+        if let task = pending[id] { return try await task.value }
         let task = Task {
             let disk = MediaCache.shared
             let ticket = disk.ticket()
@@ -1197,12 +1213,16 @@ private actor PosterLoader {
             if let cached { data = cached }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
-            else { data = try await HTTPClient().get(resource.url, headers: resource.headers).0 }
+            else {
+                // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
+                let token = await MediaServerArtwork.headers(for: resource.url)
+                data = try await HTTPClient().get(resource.url, headers: resource.headers.merging(token) { own, _ in own }).0
+            }
             guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 720,
+                    kCGImageSourceThumbnailMaxPixelSize: pixels,
                     kCGImageSourceShouldCacheImmediately: true
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
@@ -1212,13 +1232,13 @@ private actor PosterLoader {
             }
             return PosterBitmap(image)
         }
-        pending[resource] = task
+        pending[id] = task
         do {
             let bitmap = try await task.value
-            pending[resource] = nil
+            pending[id] = nil
             if current == MediaCache.shared.revision { cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height) }
             return bitmap
-        } catch { pending[resource] = nil; throw error }
+        } catch { pending[id] = nil; throw error }
     }
 }
 
@@ -1229,6 +1249,8 @@ struct PosterImage: View {
     var symbol = "film"
     /// Receives the loaded image's width over height, for a frame that shows the whole cover.
     var aspect: Binding<CGFloat?>? = nil
+    /// The longest side to decode, for an image drawn larger than posters are (`PosterLoader.standardPixels`).
+    var pixels = PosterLoader.standardPixels
     @State private var bitmap: PosterBitmap?
     #if os(tvOS)
     @Environment(\.coverOverlays) private var overlays
@@ -1240,11 +1262,12 @@ struct PosterImage: View {
     #endif
     private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
     /// The loaded image or, until it arrives, the one the loader already holds for this address (#857).
-    private var shown: PosterBitmap? { bitmap ?? resource.flatMap { PosterLoader.shared.cached($0) } }
+    private var shown: PosterBitmap? { bitmap ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels) } }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int }
     var body: some View {
         artwork(shown)
         .contentShape(.rect)
-        .task(id: resource) {
+        .task(id: Request(resource: resource, pixels: pixels)) {
             bitmap = nil
             guard let resource else { return }
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
@@ -1255,7 +1278,7 @@ struct PosterImage: View {
                     try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                 }
-                guard let image = try? await PosterLoader.shared.load(resource), !Task.isCancelled else { continue }
+                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels), !Task.isCancelled else { continue }
                 bitmap = image
                 aspect?.wrappedValue = CGFloat(image.image.width) / CGFloat(max(image.image.height, 1))
                 return
