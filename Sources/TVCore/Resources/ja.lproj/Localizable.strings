@@ -676,6 +676,8 @@
 "%lld titles" = "%lld作品";
 "Removing a title also clears its cached content and skip times." = "履歴を削除すると、その作品のキャッシュとスキップ時間も削除します。";
 "Auto-play next episode" = "次のエピソードを自動再生";
+"Precache next episode" = "次のエピソードを先読み";
+"Precache Size" = "先読みサイズ";
 
 // Player episodes
 "Previous Episode" = "前のエピソード";
@@ -915,6 +917,8 @@
 "Smooth Motion (60 fps)" = "なめらか補間 (60fps)";
 "Upscales video smaller than your screen with on-device machine learning." = "画面より小さい動画をデバイス上の機械学習でアップスケールします。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "フレームを補間して 24〜30fps の動画を 60fps で再生します。電池の消費が増え、映画がテレビドラマのように見えることがあります。";
+"SDR to HDR" = "SDR を HDR に変換";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "HDR 対応の画面で SDR の動画を HDR で表示し、明るい部分をより明るくします。電池の消費が増えます。";
 "%d comments" = "%d 件のコメント";
 "Back to Now" = "現在に戻る";
 "Rotate to Landscape" = "横向きにする";
@@ -950,12 +954,14 @@
 "Included Details" = "添付情報";
 "Include Details" = "情報を添付";
 "Add Photos or Videos" = "写真またはビデオを追加";
+"Paste Image" = "画像を貼り付け";
 "Uploading…" = "アップロード中…";
 "Uploading… %@" = "アップロード中… %@";
 "Attach Diagnostic Log" = "診断ログを添付";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "診断ログは開発者にのみ届き、公開される Issue には含まれません。問題の原因を見つけるのに役立ちます。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "追加した写真やビデオは、撮影場所の情報を除いて公開 Issue に表示されます。";
 "You can add up to %lld pictures or videos." = "追加できる写真やビデオは %lld 件までです。";
+"The clipboard doesn't contain an image." = "クリップボードに画像がありません。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "今日はたくさんの写真やビデオをアップロードしました。%@ 以降にまた送信できます。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "今日はたくさんの写真やビデオをアップロードしました。明日もう一度お試しください。";
 "This file can't be added. Choose a picture or a video." = "このファイルは追加できません。写真またはビデオを選んでください。";
@@ -2938,6 +2944,8 @@
 "Hide Promo Posts" = "宣伝投稿を隠す";
 "Show Promo Posts" = "宣伝投稿を表示";
 "AI Sort" = "AI で並べ替え";
+"Show Trending Searches" = "人気の検索を表示";
+"Hide Trending Searches" = "人気の検索を隠す";
 "Trending Searches" = "人気の検索";
 "By Title" = "作品別";
 "By Source" = "ソース別";
@@ -3049,3 +3057,13 @@
 "Translate with Assistant" = "アシスタントで翻訳";
 "Translating…" = "翻訳中…";
 "These subtitles are already in %@." = "この字幕はすでに%@です。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "この番号のifdian（爱发电）注文が見つかりません。ifdian › 「我的订单」の订单号を確認してください。";
+"This ifdian order isn't paid yet." = "このifdian注文はまだ支払いが完了していません。";
+"This ifdian order isn't for Yingxia Pro." = "このifdian注文は映匣 Proのものではありません。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "この注文はTelegramボットで受け取り済みです。下でそのTelegramアカウントをこのアカウントに追加すると移行されます。";
+"This order already belongs to another Yingxia account." = "この注文はすでに別の映匣アカウントのものです。";
+"ifdian can't be reached right now. Try again in a few minutes." = "現在ifdianに接続できません。数分後にもう一度お試しください。";
+"Couldn't add this order." = "この注文を追加できませんでした。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "ifdianでProを購入しましたか？コードの代わりに注文番号（订单号）をここに入力してください。";
+"Order added: Pro for life." = "注文を追加しました：Proが永久に有効になりました。";
+"The order also has codes to give away: %@" = "この注文には贈れるコードもあります：%@";

@@ -42,7 +42,9 @@ struct TVPlayerEpisodesPanel: View {
         let current = playing.historyContext?.episode(in: episodes)
         let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
         let items = episodes.filter { $0.flag == flag }
-        let titles = Dictionary(items.map { ($0.id, catalog.labels[$0.id] ?? EpisodeRow.title($0.name)) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(items.map {
+            ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
+        }, uniquingKeysWith: { first, _ in first })
         // Pictures, as on the details page: TMDB's stills, else the show's backdrops (or the cover) with the number.
         let stills = tmdb.episodes(items)
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [catalog.video.poster].compactMap { $0 } : tmdb.episodeBackdrops

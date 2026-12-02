@@ -93,6 +93,8 @@ struct CloudFolderView: View {
     @State private var posters: Bool?
     @State private var asksPassword = false
     @State private var password = ""
+    /// The AList server being edited from the folder failure screen (#3426).
+    @State private var editingServer: AListServer?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -135,6 +137,12 @@ struct CloudFolderView: View {
                     if case CloudFilesError.signInRequired = failure, !drive.isAList {
                         RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
                     }
+                    if case CloudFilesError.signInRequired = failure, case .alist(let server) = drive {
+                        // A server adopted from another device arrives without its password (#2884),
+                        // and this page offered no way to add one (#3426): the only path was backing
+                        // out to edit the server. Offer it here instead.
+                        Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
+                    }
                 }
             } else {
                 ProgressView().appControlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -162,6 +170,13 @@ struct CloudFolderView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Open")) { Task { await load(password: password) } }
         } message: { Text(L10n.text("Enter the password for %@.", name)) }
+        .filesModal(item: $editingServer) { server in
+            AListServerForm(server: server, saved: {
+                // The saved server carries the password this page's copy lacks, so list
+                // with the stored drive, not the stale one (#3426).
+                Task { await load(drive: CloudFiles.drives().first { $0.id == drive.id } ?? drive) }
+            })
+        }
     }
 
     // MARK: Posters (#880, #1465)
@@ -429,7 +444,8 @@ struct CloudFolderView: View {
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
     }
 
-    private func load(password: String? = nil) async {
+    private func load(password: String? = nil, drive: CloudFilesDrive? = nil) async {
+        let drive = drive ?? self.drive
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil

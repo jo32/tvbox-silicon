@@ -39,9 +39,9 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public var displayName: String { Self.displayName(video: videoName, episode: episodeName) }
 
     /// "video · episode", or one of them when the other is empty or the two are the same name.
-    public static func displayName(video: String, episode: String) -> String {
+    public static func displayName(video: String, episode: String, language: String? = nil) -> String {
         let video = video.trimmingCharacters(in: .whitespacesAndNewlines)
-        let episode = episode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let episode = EpisodeLabels.displayLabel(episode.trimmingCharacters(in: .whitespacesAndNewlines), language: language)
         guard !episode.isEmpty else { return video }
         guard video.lowercased() != episode.lowercased() else { return video }
         return video.isEmpty ? episode : "\(video) · \(episode)"

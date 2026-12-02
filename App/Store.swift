@@ -141,6 +141,16 @@ import TVCore
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
     }
+    /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
+    /// switching episodes starts at once. Only what auto-play would play is precached.
+    var precacheNext: Bool {
+        didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
+    }
+    /// How much of a single-file link is fetched ahead, in megabytes; a playlist's first segments come whole
+    /// either way.
+    var precacheSize: Int {
+        didSet { if persistsChanges { defaults.set(precacheSize, forKey: "precacheNextMegabytes") } }
+    }
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -329,6 +339,8 @@ import TVCore
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
+        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
         loadSubscriptions(resetting: false)
@@ -424,6 +436,8 @@ import TVCore
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
+        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
@@ -1042,7 +1056,7 @@ import TVCore
     /// App-wide preferences a backup carries: how the app looks and plays, not caches or sign-ins.
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
-        TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
     ]
 
     /// The open profile's library, through the objects the app shows.
@@ -1107,6 +1121,8 @@ import TVCore
                 replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
+                precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
+                precacheSize = defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, defaults.integer(forKey: "precacheNextMegabytes"))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
             } else {
@@ -1177,6 +1193,7 @@ import TVCore
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+        HostRedirects.shared.update(subscription?.hostRedirects ?? [])
         refreshOtherProfileExtras()
         if let subscription {
             // Older downloads only had the last episode in Continue Watching. Keep that position before the
@@ -1421,6 +1438,9 @@ import TVCore
                 guard !Task.isCancelled, let self else { return }
                 self.nextAhead = (next, resolved, Date())
                 Diagnostics.shared.record(.info, "catalog", "next episode resolved ahead flag=\(next.flag)")
+                if self.precacheNext {
+                    Task { await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers, megabytes: self.precacheSize) }
+                }
             } catch {
                 if !(error is CancellationError) {
                     Diagnostics.shared.record(.warning, "catalog", "next episode not resolved ahead \(Diagnostics.describe(error))")
@@ -1438,7 +1458,17 @@ import TVCore
         if let pending = nextAheadTask, pending.episode == episode { await pending.task.value }
         guard let ahead = nextAhead, ahead.episode == episode, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime else { return nil }
         nextAhead = nil
-        return ahead.resolved
+        var resolved = ahead.resolved
+        // The first bytes of this link were fetched while the last episode played: play from the local copy,
+        // which answers at once and passes the rest of the stream through from the source.
+        if precacheNext, let local = await StreamPrecache.shared.served(resolved.url), local != resolved.url {
+            resolved = Channel(name: resolved.name, group: resolved.group, url: local, logo: resolved.logo, headers: [:],
+                               skipScope: resolved.skipScope, historyContext: resolved.historyContext,
+                               resumePosition: resolved.resumePosition, subtitles: resolved.subtitles,
+                               skips: resolved.skips, bilibiliPart: resolved.bilibiliPart)
+            Diagnostics.shared.record(.info, "catalog", "next episode starts from its precached prefix")
+        }
+        return resolved
     }
 
     /// The queued episode started playing by itself: it becomes the one playing, as if it had been chosen.

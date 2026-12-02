@@ -341,6 +341,42 @@ public struct Subscription: Codable, Sendable {
     }
 }
 
+extension Subscription {
+    /// The configuration's `hosts` redirects (`["original=alias", …]`), read as TVBox players read
+    /// them: split on the first `=`, a later entry for a name replacing an earlier one. Entries
+    /// without an alias, the legacy `=ip` form (which names no alias), and an alias that is not a
+    /// bare host are dropped.
+    public var hostRedirects: [HostRedirect] {
+        var order: [String] = [], byPattern: [String: String] = [:]
+        for entry in Self.hostEntries(raw["hosts"]) {
+            guard let equal = entry.firstIndex(of: "=") else { continue }
+            let pattern = String(entry[..<equal]).trimmingCharacters(in: .whitespaces).lowercased()
+            let target = String(entry[entry.index(after: equal)...]).trimmingCharacters(in: .whitespaces).lowercased()
+            guard !pattern.isEmpty, !target.isEmpty, target != "ip",
+                  !target.contains("/"), !target.contains("="), !target.contains(" ") else { continue }
+            if byPattern[pattern] == nil { order.append(pattern) }
+            byPattern[pattern] = target
+        }
+        return order.map { HostRedirect(pattern: $0, target: byPattern[$0]!) }
+    }
+
+    /// The configuration's `doh` providers, in order. Parsed so the choice is kept with the
+    /// subscription; they do not take effect yet (see `DohProvider`).
+    public var dohProviders: [DohProvider] {
+        (raw["doh"]?.array ?? []).compactMap { item in
+            guard let fields = item.object, let url = fields["url"]?.string,
+                  let parsed = URL(string: url), parsed.scheme == "https" || parsed.scheme == "http" else { return nil }
+            return DohProvider(name: fields["name"]?.string ?? url, url: url,
+                               ips: fields["ips"]?.array?.compactMap(\.string) ?? [])
+        }
+    }
+
+    private static func hostEntries(_ value: JSONValue?) -> [String] {
+        if let text = value?.string { return text.isEmpty ? [] : [text] }
+        return value?.array?.compactMap(\.string) ?? []
+    }
+}
+
 /// Another address of a live channel, with the request headers it needs (#679).
 public struct ChannelLine: Codable, Hashable, Sendable {
     public let url: URL

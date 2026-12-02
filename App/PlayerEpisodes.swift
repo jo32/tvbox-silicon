@@ -176,7 +176,9 @@ struct PlayerEpisodesSheet: View {
     private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: String],
                       current: Episode.ID?) -> some View {
         let stills = tmdb.episodes(items)
-        let titles = Dictionary(items.map { ($0.id, labels[$0.id] ?? EpisodeRow.title($0.name)) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(items.map {
+            ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
+        }, uniquingKeysWith: { first, _ in first })
         // 第1集, 01, 4K国语: small tiles. Longer titles: two-line cards. File names a card would cut short: a row
         // each, the whole name, because what tells two files of a film apart (HDR, the audio, the subtitles) is at the
         // end of the name, where a card's … was (#897).

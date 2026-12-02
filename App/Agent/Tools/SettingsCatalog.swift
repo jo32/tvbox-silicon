@@ -315,6 +315,8 @@ import TVCore
                          available: { _ in VideoEnhancement.canUpscale }))
         list.append(flag("smooth_motion", VideoEnhancement.smoothKey, "Smooth Motion (60 fps)", page: picture, standard: false,
                          anchor: "smoothMotion", keywords: ["60fps", "frame", "补帧"], available: { _ in VideoEnhancement.canSmooth }))
+        list.append(flag("sdr_to_hdr", VideoEnhancement.hdrKey, "SDR to HDR", page: picture, standard: false,
+                         anchor: "sdrToHDR", keywords: ["hdr", "hlg", "highlights", "高动态"], available: { _ in VideoEnhancement.canConvertHDR }))
 
         // Privacy
         list.append(flag("send_error_reports", ErrorReports.key, "Send Error Reports", page: privacy, standard: true, anchor: "errorReports",
@@ -366,7 +368,7 @@ import TVCore
         let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap_to_skip", "brightness_and_volume", "watch_page_auto_play",
-                                         "watch_page_full_screen", "sharper_picture", "smooth_motion"]
+                                         "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

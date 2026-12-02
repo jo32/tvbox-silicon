@@ -676,6 +676,8 @@
 "%lld titles" = "%lld 部影片";
 "Removing a title also clears its cached content and skip times." = "删除记录也会清理该剧的缓存与跳过时间。";
 "Auto-play next episode" = "自动播放下一集";
+"Precache next episode" = "预取下一集";
+"Precache Size" = "预取大小";
 
 // Player episodes
 "Previous Episode" = "上一集";
@@ -915,6 +917,8 @@
 "Smooth Motion (60 fps)" = "智能补帧 (60 帧)";
 "Upscales video smaller than your screen with on-device machine learning." = "用设备上的机器学习放大分辨率低于屏幕的视频。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在画面之间生成新帧，让 24–30 帧的视频以 60 帧播放。会更耗电，电影可能显得像电视剧。";
+"SDR to HDR" = "SDR 转 HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "在支持 HDR 的屏幕上以 HDR 显示 SDR 视频，高光更明亮。会更耗电。";
 "%d comments" = "%d 条弹幕";
 "Back to Now" = "回到当前";
 "Rotate to Landscape" = "切换到横屏";
@@ -950,12 +954,14 @@
 "Included Details" = "附带信息";
 "Include Details" = "附带信息";
 "Add Photos or Videos" = "添加照片或视频";
+"Paste Image" = "粘贴图片";
 "Uploading…" = "正在上传…";
 "Uploading… %@" = "正在上传… %@";
 "Attach Diagnostic Log" = "附带诊断日志";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "诊断日志只发给开发者，不会出现在公开的 Issue 中，可帮助找出问题所在。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "你添加的图片和视频会显示在公开的 Issue 中，拍摄地点等信息会被移除。";
 "You can add up to %lld pictures or videos." = "最多可添加 %lld 张图片或视频。";
+"The clipboard doesn't contain an image." = "剪贴板里没有图片。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "你今天上传的图片和视频已经很多了，%@ 之后可以再发送。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "你今天上传的图片和视频已经很多了，请明天再试。";
 "This file can't be added. Choose a picture or a video." = "无法添加此文件，请选择图片或视频。";
@@ -2938,6 +2944,8 @@
 "Hide Promo Posts" = "隐藏推广帖";
 "Show Promo Posts" = "显示推广帖";
 "AI Sort" = "AI 排序";
+"Show Trending Searches" = "显示热门搜索";
+"Hide Trending Searches" = "隐藏热门搜索";
 "Trending Searches" = "热门搜索";
 "By Title" = "按影片";
 "By Source" = "按来源";
@@ -3049,3 +3057,13 @@
 "Translate with Assistant" = "用助手翻译";
 "Translating…" = "正在翻译…";
 "These subtitles are already in %@." = "这些字幕已经是%@。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "没有找到这个爱发电订单。请检查订单号：在爱发电「我的订单」里。";
+"This ifdian order isn't paid yet." = "这个爱发电订单还没有付款成功。";
+"This ifdian order isn't for Yingxia Pro." = "这个爱发电订单不是映匣 Pro 的订单。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "这个订单已在 Telegram 机器人里领取。请在下方把那个 Telegram 账号加到当前账号，Pro 就会转过来。";
+"This order already belongs to another Yingxia account." = "这个订单已属于另一个映匣账号。";
+"ifdian can't be reached right now. Try again in a few minutes." = "暂时连不上爱发电，请过几分钟再试。";
+"Couldn't add this order." = "无法添加这个订单。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "在爱发电购买了 Pro？在这里输入订单号代替兑换码。";
+"Order added: Pro for life." = "订单已添加：永久 Pro。";
+"The order also has codes to give away: %@" = "这个订单还有可送人的兑换码：%@";

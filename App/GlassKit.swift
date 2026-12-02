@@ -1341,7 +1341,9 @@ struct PosterCard: View {
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {
-                        Text(remarks).font(.caption2.weight(.semibold)).lineLimit(1)
+                        // Two lines, not one: the badge usually holds a rating, but some sources put
+                        // a longer field here, and one line cut it off with no way to read it (#3384).
+                        Text(remarks).font(.caption2.weight(.semibold)).lineLimit(2)
                             .foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3)
                             .glassSurface(.regular.tint(.black.opacity(0.45)), in: Capsule()).padding(8)
                     }

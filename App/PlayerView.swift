@@ -50,6 +50,7 @@ struct PlaybackView: View {
     #endif
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @State private var playbackSpeed: Float = 1
@@ -96,7 +97,7 @@ struct PlaybackView: View {
                                  audio: session.audioChoices, audioChoice: session.audioChoice, chooseAudio: { session.chooseAudio($0) },
                                  live: session.isLive, previous: episodeAction(store.step(back: true, from: channel, session: session)),
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
-                                 enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, info: $showsPlaybackInfo,
+                                 enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { playbackSpeed = $0; session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
@@ -320,8 +321,10 @@ struct PlaybackView: View {
 
     #if DEBUG
     private var enhanceHUD: String {
+        let hdr: String = UserDefaults.standard.bool(forKey: VideoEnhancement.hdrKey) ? "on" : "off"
+        let hlg: String = session.enhancer.status.converting ? " hlg" : ""
         var lines = ["Sharper \(UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey) ? "on" : "off") · Smooth \(UserDefaults.standard.bool(forKey: VideoEnhancement.smoothKey) ? "on" : "off")"
-                     + " · drawing: \(session.enhancer.status.upscaling ? "upscaled " : "")\(session.enhancer.status.smoothing ? "smoothed" : session.enhancer.status.active ? "" : "AVKit picture")",
+                     + " · HDR \(hdr) · drawing: \(session.enhancer.status.upscaling ? "upscaled " : "")\(session.enhancer.status.smoothing ? "smoothed" : session.enhancer.status.active ? "" : "AVKit picture")\(hlg)",
                      session.enhancer.summary]
         #if !os(macOS)
         if let screen = UIApplication.shared.appWindowScene?.screen {
@@ -1025,6 +1028,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var enhancer: VideoEnhancer? = nil
     var upscale: Binding<Bool> = .constant(false)
     var smooth: Binding<Bool> = .constant(false)
+    var hdr: Binding<Bool> = .constant(false)
     var info: Binding<Bool> = .constant(false)
     /// The speed picked in the Playback Speed menu, which `setSpeed` makes the player's default rate.
     var speed: Float = 1
@@ -1118,7 +1122,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         controller.overrideUserInterfaceStyle = .dark
         DisplayCriteria.playerOpened()
         // Decided before the controller is presented: AVKit refuses the change during playback.
-        if VideoEnhancement.canSmooth || DisplayCriteria.qa, let enhancer {
+        if VideoEnhancement.canSmooth || VideoEnhancement.supportsHDRConversion || DisplayCriteria.qa, let enhancer {
             context.coordinator.criteria = DisplayCriteriaKeeper(controller: controller, player: player, enhancer: enhancer)
         }
         controller.player = player
@@ -1312,7 +1316,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let select = episodes.select
             func actions(_ list: [Episode]) -> [UIMenuElement] {
                 list.map { episode in
-                    UIAction(title: episodes.labels[episode.id] ?? EpisodeRow.title(episode.name),
+                    UIAction(title: EpisodeLabels.displayLabel(episodes.labels[episode.id] ?? EpisodeRow.title(episode.name)),
                              attributes: episodes.busy ? [.disabled] : [],
                              state: episode.id == episodes.current ? .on : .off) { _ in
                         if episode.id != episodes.current { select(episode) }
@@ -1329,7 +1333,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
         }
         do {
-            let upscale = upscale, smooth = smooth, fills = fills
+            let upscale = upscale, smooth = smooth, hdr = hdr, fills = fills
             var options: [UIMenuElement] = [
                 UIAction(title: L10n.text("Fill Screen"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"),
                          state: fills.wrappedValue ? .on : .off) { _ in fills.wrappedValue.toggle() },
@@ -1340,7 +1344,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             if VideoEnhancement.canSmooth {
                 options.append(UIAction(title: L10n.text("Smooth Motion (60 fps)"), state: smooth.wrappedValue ? .on : .off) { _ in smooth.wrappedValue.toggle() })
             }
-            let enhances = VideoEnhancement.canUpscale || VideoEnhancement.canSmooth
+            if VideoEnhancement.canConvertHDR {
+                options.append(UIAction(title: L10n.text("SDR to HDR"), state: hdr.wrappedValue ? .on : .off) { _ in hdr.wrappedValue.toggle() })
+            }
+            let enhances = VideoEnhancement.offered
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
         items.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
@@ -2617,6 +2624,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var subtitleSlot: ExternalSubtitles.Slot
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(PlaybackTags.key) private var showsTags = true
 
@@ -2642,6 +2650,7 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
             if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
             if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
+            if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
             if session.qualities.count > 1 {
                 Menu(L10n.text("Quality")) { QualityPicker(session: session) }
             }
@@ -3208,8 +3217,8 @@ struct PlayerTitleLogo: View {
 }
 
 /// Over the transport bar while it shows, as on iPhone (#758, #520): the title's logo on the left, beside the scrubber's
-/// buttons, and the video's tags on the right, over those buttons. It draws in the content overlay, under AVKit's
-/// controls and menus, and takes no focus.
+/// buttons, and the video's tags on the right, over those buttons. The time sits at the top right (#3424). It draws in
+/// the content overlay, under AVKit's controls and menus, and takes no focus.
 struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
@@ -3224,6 +3233,14 @@ struct TVPlayerTitleRow: View {
             PlaybackBadges(session: session, active: shows)
                 .padding(.bottom, Metrics.tagsBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            TimelineView(.everyMinute) { context in
+                // As the status bar shows it: no AM or PM.
+                Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+            }
+            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+            .shadow(color: .black.opacity(0.6), radius: 3)
+            .padding(.top, Metrics.clockTop)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
@@ -3236,6 +3253,9 @@ struct TVPlayerTitleRow: View {
     /// 215 to 280 points up, inside the 80-point title-safe sides.
     private enum Metrics {
         static let logoBottom: CGFloat = 230, tagsBottom: CGFloat = 296
+        /// The clock's distance from the top, inside the title-safe area.
+        static let clockTop: CGFloat = 60
+        static let font: CGFloat = 24
     }
 }
 #endif
