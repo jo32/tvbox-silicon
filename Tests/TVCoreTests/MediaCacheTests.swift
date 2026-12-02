@@ -97,10 +97,12 @@ import Testing
     // saw: the storage card charged it to cache while `summary` did not count it and `prune` kept it.
     let orphan = String(repeating: "e", count: 64)
     try Data([9, 9, 9, 9]).write(to: root.appending(path: orphan))
+    cache.waitForPendingWrites()
     #expect(cache.summary(now: now).bytes == 43) // measured on disk; the orphan is swept, not counted
     #expect(!FileManager.default.fileExists(atPath: root.appending(path: orphan).path))
     // iOS can purge Library/Caches on its own, losing files the index still counts.
-    for name in try FileManager.default.contentsOfDirectory(atPath: root.path) where name != "index.json" {
+    cache.waitForPendingWrites()
+    for name in try FileManager.default.contentsOfDirectory(atPath: root.path) where MediaCache.isEntryName(name) {
         try FileManager.default.removeItem(at: root.appending(path: name))
     }
     #expect(cache.summary(now: now).bytes == 0)

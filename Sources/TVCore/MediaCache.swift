@@ -137,8 +137,13 @@ public final class MediaCache: @unchecked Sendable {
             while let url = walker.nextObject() as? URL {
                 guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
                       let size = values.fileSize, url.lastPathComponent != "index.json" else { continue }
-                if !live.contains(url.lastPathComponent), lock.withLock({ entries[url.lastPathComponent] == nil }) {
-                    try? FileManager.default.removeItem(at: url) // orphaned by a crash mid-write; a store in flight sets its entry before we get here
+                // Only a file named like an entry (a SHA-256 key) can be an orphan: an atomic write's temporary file
+                // (index.json.sb-…, or an entry's) belongs to a save under way and is never swept. A store in flight
+                // writes its file before its entry lands, so a sweep can take that file; the entry then reads as a
+                // miss and is dropped, as for any lost file.
+                let name = url.lastPathComponent
+                if Self.isEntryName(name), !live.contains(name), lock.withLock({ entries[name] == nil }) {
+                    try? FileManager.default.removeItem(at: url)
                     continue
                 }
                 bytes += Int64(size)
@@ -146,6 +151,9 @@ public final class MediaCache: @unchecked Sendable {
         }
         return Summary(bytes: Int(bytes), artwork: counted.artwork, danmaku: counted.danmaku,
                        lookups: counted.lookups, catalogs: counted.catalogs)
+    }
+    static func isEntryName(_ name: String) -> Bool {
+        name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
     private func erase(_ key: String) { entries[key] = nil; try? FileManager.default.removeItem(at: root.appending(path: key)) }
     private func prune(now: Date) {
