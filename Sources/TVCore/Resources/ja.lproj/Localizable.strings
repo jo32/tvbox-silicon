@@ -2934,6 +2934,8 @@
 "Hide Promo Posts" = "宣伝投稿を隠す";
 "Show Promo Posts" = "宣伝投稿を表示";
 "AI Sort" = "AI で並べ替え";
+"Show Trending Searches" = "人気の検索を表示";
+"Hide Trending Searches" = "人気の検索を隠す";
 "Trending Searches" = "人気の検索";
 "By Title" = "作品別";
 "By Source" = "ソース別";
