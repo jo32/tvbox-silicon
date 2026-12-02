@@ -1097,6 +1097,8 @@
 "Slide for Brightness and Volume" = "밀어서 밝기 및 음량 조절";
 "Tab Bar Labels" = "탭 막대 레이블";
 "Launch Page" = "시작 페이지";
+"Back Stays in the App" = "뒤로 버튼으로 앱 종료 안 함";
+"Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave." = "사이드바에서 뒤로를 누르면 앱을 종료하지 않고 시작 페이지로 돌아갑니다. 나가려면 TV 버튼을 누르세요.";
 "Collapse Tab Bar When Scrolling" = "스크롤 시 탭 막대 축소";
 "Off shows only the icons in the tab bar along the bottom." = "끄면 하단 탭 막대에 아이콘만 표시됩니다.";
 "Slide up or down on the left of the video to change the brightness, or on the right to change the volume." = "비디오 왼쪽에서 위아래로 밀면 밝기가, 오른쪽에서 밀면 음량이 조절됩니다.";

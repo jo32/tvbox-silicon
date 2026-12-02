@@ -876,6 +876,9 @@ struct FormSettingsView: View {
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @AppStorage("app.appearance") private var appearance = "system"
+    #if os(tvOS)
+    @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
+    #endif
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1092,6 +1095,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
+                #if os(tvOS)
+                Toggle(isOn: $backStaysInApp) {
+                    FormLabel(symbol: "arrow.uturn.backward", tint: .gray, title: L10n.text("Back Stays in the App"),
+                              subtitle: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.backStaysInApp")
+                .settingsAnchor(.backStaysInApp)
+                #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
@@ -1585,6 +1597,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case playURL
     case editTabBar
     case launchPage
+    case backStaysInApp
     case tabBarLabels
     case collapseTabBar
     case language
@@ -1679,7 +1692,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
+            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
@@ -2042,6 +2055,10 @@ private extension FormSettingsView {
             keywords: ["language", "locale", "chinese", "english", "japanese", "语言", "中文", "英文"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+        #if os(tvOS)
+        add(.backStaysInApp, title: L10n.text("Back Stays in the App"), section: secGeneral,
+            keywords: ["back", "menu", "exit", "quit", "leave", "返回", "退出", "返回键"])
+        #endif
         #endif
 
         #if os(macOS)
