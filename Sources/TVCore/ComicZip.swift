@@ -22,19 +22,22 @@ enum ComicZip {
         var count = Int64(tail.le16(end + 10)), directorySize = Int64(tail.le32(end + 12)), directoryOffset = Int64(tail.le32(end + 16))
         var zip64 = false
         if end >= 20, tail.le32(end - 20) == 0x0706_4B50 {
-            let recordOffset = Int64(tail.le64(end - 20 + 8))
-            if recordOffset >= 0, recordOffset + 56 <= size {
+            // 64-bit fields are clamped: a damaged or crafted archive must not trap the conversion or the sums below.
+            let recordOffset = Int64(clamping: tail.le64(end - 20 + 8))
+            if recordOffset >= 0, recordOffset <= size - 56 {
                 let record = try await bytes.read(exactly: 56, at: recordOffset)
                 if record.le32(0) == 0x0606_4B50 {
-                    count = Int64(record.le64(32)); directorySize = Int64(record.le64(40)); directoryOffset = Int64(record.le64(48))
+                    count = Int64(clamping: record.le64(32)); directorySize = Int64(clamping: record.le64(40))
+                    directoryOffset = Int64(clamping: record.le64(48))
                     zip64 = true
                 }
             }
         }
+        guard directorySize >= 0, directorySize <= 96 << 20, count >= 0, count <= 400_000 else { throw ComicArchiveError.tooLarge }
+        guard directoryOffset >= 0, directoryOffset <= size else { throw ComicArchiveError.damaged }
         // An archive behind something else (a self-extracting stub): its offsets count from the archive's own start.
         var shift: Int64 = 0
         if !zip64, directoryOffset + directorySize < endOffset { shift = endOffset - directorySize - directoryOffset }
-        guard directorySize >= 0, directorySize <= 96 << 20, count >= 0, count <= 400_000 else { throw ComicArchiveError.tooLarge }
         guard directoryOffset + shift >= 0, directoryOffset + shift + directorySize <= size else { throw ComicArchiveError.damaged }
         let directory = try await bytes.read(exactly: Int(directorySize), at: directoryOffset + shift)
 
@@ -58,14 +61,17 @@ enum ComicZip {
                 let field = extra.bytes(at + 4, length)
                 if id == 0x0001 {
                     var cursor = 0
-                    if unpacked == 0xFFFF_FFFF { unpacked = Int64(field.le64(cursor)); cursor += 8 }
-                    if packed == 0xFFFF_FFFF { packed = Int64(field.le64(cursor)); cursor += 8 }
-                    if offset == 0xFFFF_FFFF { offset = Int64(field.le64(cursor)); cursor += 8 }
+                    if unpacked == 0xFFFF_FFFF { unpacked = Int64(clamping: field.le64(cursor)); cursor += 8 }
+                    if packed == 0xFFFF_FFFF { packed = Int64(clamping: field.le64(cursor)); cursor += 8 }
+                    if offset == 0xFFFF_FFFF { offset = Int64(clamping: field.le64(cursor)); cursor += 8 }
                 } else if id == 0x7075, field.count > 5, field.byte(0) == 1 {
                     unicode = String(data: field.bytes(5, field.count - 5), encoding: .utf8)
                 }
                 at += 4 + length
             }
+            // Sizes and places outside the file are damage: such an entry is left out.
+            let usable = packed >= 0 && unpacked >= 0 && offset >= 0 && offset <= size - shift && packed <= size
+            guard usable else { ordinal += 1; position += 46 + nameLength + extraLength + commentLength; continue }
             let entry = ComicArchiveEntry(path: "", size: unpacked, packed: packed, offset: offset + shift, dataOffset: nil, method: method,
                                           encrypted: flags & 0x1 != 0, ordinal: ordinal, nameLength: nameLength)
             let folder = name.last == UInt8(ascii: "/") || name.last == UInt8(ascii: "\\")
@@ -96,6 +102,7 @@ enum ComicZip {
     static func data(_ entry: ComicArchiveEntry, in bytes: any RandomAccessBytes) async throws -> Data {
         guard !entry.encrypted else { throw ComicArchiveError.encrypted }
         guard entry.method == 0 || entry.method == 8 else { throw ComicArchiveError.unsupported }
+        guard entry.packed >= 0, entry.size >= 0 else { throw ComicArchiveError.damaged }
         guard entry.packed <= 512 << 20, entry.size <= 512 << 20 else { throw ComicArchiveError.tooLarge }
         let slack = 30 + entry.nameLength + 256
         let block = try await bytes.read(at: entry.offset, count: slack + Int(entry.packed))
