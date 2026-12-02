@@ -215,6 +215,10 @@ import TVCore
             write: { store, value in
                 if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
             }))
+        #if os(tvOS)
+        list.append(flag("back_stays_in_app", TVBack.staysInAppKey, "Back Stays in the App", page: general, standard: false,
+                         anchor: "backStaysInApp", keywords: ["back", "exit", "返回", "退出"]))
+        #endif
         #if os(iOS)
         list.append(flag("tab_bar_labels", PhoneTabs.labelsKey, "Tab Bar Labels", page: general, standard: true,
                          anchor: "tabBarLabels", available: { _ in phone }))
