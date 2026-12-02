@@ -146,6 +146,11 @@ import TVCore
     var precacheNext: Bool {
         didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
     }
+    /// How much of a single-file link is fetched ahead, in megabytes; a playlist's first segments come whole
+    /// either way.
+    var precacheSize: Int {
+        didSet { if persistsChanges { defaults.set(precacheSize, forKey: "precacheNextMegabytes") } }
+    }
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -335,6 +340,7 @@ import TVCore
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
+        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
         loadSubscriptions(resetting: false)
@@ -431,6 +437,7 @@ import TVCore
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
+        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
@@ -1115,6 +1122,7 @@ import TVCore
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
+                precacheSize = defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, defaults.integer(forKey: "precacheNextMegabytes"))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
             } else {
@@ -1430,7 +1438,7 @@ import TVCore
                 self.nextAhead = (next, resolved, Date())
                 Diagnostics.shared.record(.info, "catalog", "next episode resolved ahead flag=\(next.flag)")
                 if self.precacheNext {
-                    Task { await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers) }
+                    Task { await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers, megabytes: self.precacheSize) }
                 }
             } catch {
                 if !(error is CancellationError) {

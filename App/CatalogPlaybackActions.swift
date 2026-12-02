@@ -67,6 +67,12 @@ struct CatalogPlaybackItems<Middle: View>: View {
                 if store.autoPlayNext {
                     Toggle(L10n.text("Precache next episode"), isOn: Binding(
                         get: { store.precacheNext }, set: { store.precacheNext = $0 }))
+                    if store.precacheNext {
+                        Picker(L10n.text("Precache Size"), selection: Binding(
+                            get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
+                            ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
+                        }
+                    }
                 }
             }
             middle()

@@ -677,6 +677,7 @@
 "Removing a title also clears its cached content and skip times." = "删除记录也会清理该剧的缓存与跳过时间。";
 "Auto-play next episode" = "自动播放下一集";
 "Precache next episode" = "预取下一集";
+"Precache Size" = "预取大小";
 
 // Player episodes
 "Previous Episode" = "上一集";

@@ -140,6 +140,8 @@ final class RelaySession: @unchecked Sendable {
     private let lock = NSLock()
     private var routes: [String: Route] = [:]
     private var keys: [URL: String] = [:]
+    /// The registered addresses in order, for picking a playlist's first segments (`StreamPrecache`).
+    private var ordered: [URL] = []
     private var closed = false
 
     init(origin: URL, headers: [String: String], trusting: Bool) {
@@ -169,6 +171,7 @@ final class RelaySession: @unchecked Sendable {
             let key = "\(routes.count).\(fileExtension)"
             routes[key] = Route(url: url, kind: kind, mime: Self.mime(fileExtension))
             keys[url] = key
+            ordered.append(url)
             return key
         }
     }
@@ -209,10 +212,19 @@ final class RelaySession: @unchecked Sendable {
         return (head, response)
     }
 
+    /// The first `count` media addresses the served playlists name, in order (`StreamPrecache`).
+    func mediaAddresses(_ count: Int) -> [URL] {
+        lock.withLock {
+            Array(ordered.compactMap { url in
+                keys[url].flatMap { routes[$0] }?.kind == .media ? url : nil
+            }.prefix(count))
+        }
+    }
+
     /// Fills the media route of `url` with just its first `prefix` bytes (`StreamPrecache`): the player starts
-    /// from the copy at once and the rest passes through from the source. False when the route isn't a single
-    /// file a copy can be made of.
-    func precache(_ url: URL, prefix: Int64) async -> Bool {
+    /// from the copy at once and the rest passes through from the source. A nil `prefix` copies the whole file
+    /// (a playlist segment is small). False when the route isn't a single file a copy can be made of.
+    func precache(_ url: URL, prefix: Int64?) async -> Bool {
         let route = lock.withLock { keys[url].flatMap { routes[$0] } }
         guard let route, route.kind == .media, route.spool == nil else { return false }
         let upstream: RelayUpstream
