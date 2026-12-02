@@ -80,6 +80,7 @@ public enum CloudFilesSource {
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server): found = try await AList.shared.search(server, query, page: page, size: pageSize)
+        case .local: return ([], 1)
         }
         return (found.files.filter { $0.isFolder || drive.plays($0) }, max(1, (found.total + pageSize - 1) / pageSize))
     }
@@ -195,9 +196,10 @@ extension Site {
 }
 
 extension CloudFilesDrive {
-    /// Whether its files can be searched: all but WebDAV and SMB shares.
+    /// Whether its files can be searched: all but WebDAV and SMB shares and folders on this device, which have no index.
     public var searches: Bool {
         if case .alist(let server) = self { return !server.isWebDAV && !server.isSMB }
+        if case .local = self { return false }
         return true
     }
 }
