@@ -746,6 +746,7 @@ extension EnvironmentValues {
 
 /// A tab's stack, with its own path so pages can be pushed from code (`openRoute`).
 private struct RouteStack<Root: View>: View {
+    @Environment(Store.self) private var store
     @State private var stack = RoutePath()
     /// The tab's section, whose pages the assistant opens here (`agentPages`).
     private let section: AppSection
@@ -756,6 +757,8 @@ private struct RouteStack<Root: View>: View {
         NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
+            // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
+            .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
     }
 }
 

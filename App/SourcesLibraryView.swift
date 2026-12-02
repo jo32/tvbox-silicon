@@ -31,6 +31,8 @@ struct SourcesLibraryView: View {
     @State private var picks = false
     @State private var picksFolder = true
     @State private var localError: String?
+    /// A source's name being looked for (#3668): the page then lists the sources that match, from every subscription.
+    @State private var sourceQuery = ""
     #endif
     @State private var adding = false
     @State private var hidingSources = false
@@ -67,6 +69,10 @@ struct SourcesLibraryView: View {
                             browse: { open { SitesView() } }, add: openAdd,
                             jump: { section in
                                 filterKey = LibraryFilter.all.rawValue
+                                #if !os(tvOS)
+                                // The sections are back in place of a search's matches, so there is one to scroll to.
+                                sourceQuery = ""
+                                #endif
                                 Task { @MainActor in
                                     try? await Task.sleep(for: .milliseconds(60))
                                     withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + section, anchor: .top) }
@@ -76,18 +82,18 @@ struct SourcesLibraryView: View {
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
                 if let message = store.importError { StatusNotice(text: message) }
-                if filters.count > 2 { filterChips }
-                if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
-                if shows(.drives) { driveSection }
                 #if !os(tvOS)
-                if shows(.drives) { localSection }
+                // Under the counts, where the sources are counted: the field stays put while the page below it changes.
+                if !sites.isEmpty { SourceFilterField(query: $sourceQuery).accessibilityIdentifier("sources.find") }
+                let needle = sourceQuery.trimmingCharacters(in: .whitespaces)
+                if !sites.isEmpty, !needle.isEmpty {
+                    SourceSearchMatches(query: needle)
+                } else {
+                    sections(groups: groups, collections: collections, sites: sites)
+                }
+                #else
+                sections(groups: groups, collections: collections, sites: sites)
                 #endif
-                if shows(.accounts), !platformAccounts.isEmpty { accountSection }
-                if shows(.live), hasLive { liveSection }
-                if shows(.music), !store.lxSources.isEmpty { musicSection }
-                if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
-                if shows(.novels), hasNovels { novelSection }
-                if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
             }
             #if os(macOS)
             // The iPad's width: a wide window gets margins, not wider banners and longer rows of tiles.
@@ -96,6 +102,9 @@ struct SourcesLibraryView: View {
             .pageContainer()
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
+        #if !os(tvOS)
+        .scrollDismissesKeyboard(.interactively)
+        #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
         // the list rebuilt at the top (#3638).
         .modifier(KeepsScrollPosition())
@@ -128,6 +137,22 @@ struct SourcesLibraryView: View {
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
+    }
+
+    /// The library's sections, under the chips that pick them.
+    @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
+        if filters.count > 2 { filterChips }
+        if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
+        if shows(.drives) { driveSection }
+        #if !os(tvOS)
+        if shows(.drives) { localSection }
+        #endif
+        if shows(.accounts), !platformAccounts.isEmpty { accountSection }
+        if shows(.live), hasLive { liveSection }
+        if shows(.music), !store.lxSources.isEmpty { musicSection }
+        if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
+        if shows(.novels), hasNovels { novelSection }
+        if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
 
     var body: some View {
@@ -217,6 +242,10 @@ struct SourcesLibraryView: View {
         .task {
             let defaults = UserDefaults.standard
             if let kind = defaults.string(forKey: "qaSourcesFilter") { filterKey = kind }
+            #if !os(tvOS)
+            // `-qaSourcesFind <text>` looks for sources by that name (#3668).
+            if let text = defaults.string(forKey: "qaSourcesFind") { sourceQuery = text }
+            #endif
             // `-qaOpenDrive quark` opens a signed-in drive's files, as its tile does.
             if let key = defaults.string(forKey: "qaOpenDrive"), let drive = CloudFiles.drive(key: key) {
                 try? await Task.sleep(for: .seconds(1))
