@@ -917,6 +917,22 @@ try {
   check((await proSite("invite", { order: "202611290005", email: "pair.buyer@gmail.com" })).json?.error === "not_sent", "when Apple fails, it says so");
   ascDown = false;
   check((await proSite("invite", { order: "202611290005", email: "pair.buyer@gmail.com" })).json?.invited === "pair.buyer@gmail.com", "and trying again works");
+  // Settings › Account › Add an ifdian order: someone signed in takes over the website's account of the order.
+  const attacher = await appleIn("apple-attach");
+  const attachOrder = (order, token) => call("POST", "/v1/me/afdian", { order }, token);
+  check((await attachOrder("202611290005")).status === 401, "adding an order wants a sign-in");
+  check((await attachOrder("nope", attacher.token)).json?.error === "order", "adding an order wants its number");
+  check((await attachOrder("202611290001", attacher.token)).json?.error === "telegram", "an order claimed in the bot isn't taken over");
+  const attached = await attachOrder(" 2026 1129 0005 ", attacher.token);
+  check(attached.status === 200 && attached.json.attached === true && attached.json.account.pro.active === true &&
+    attached.json.gifts.length === 1 && attached.json.gifts[0] === pwPair.json.gifts[0], "the signed-in account takes over the website's Pro and the gift code", attached.json);
+  const attachedOwner = JSON.parse(d1("yingxia-accounts", ["--json", "--command", `SELECT (SELECT COUNT(*) FROM purchases WHERE telegram = 'web:${attacher.account.id}') AS buys, (SELECT COUNT(*) FROM tf_invites WHERE telegram = 'web:${attacher.account.id}' AND user_id = '${attacher.account.id}' AND state = 'invited') AS invites`]).toString())[0].results[0];
+  check(attachedOwner.buys === 2 && attachedOwner.invites === 1, "the order and its Yingxia Pro address follow the account", attachedOwner);
+  const attachedAgain = await attachOrder("202611290005", attacher.token);
+  check(attachedAgain.status === 200 && attachedAgain.json.attached === false && attachedAgain.json.gifts.length === 1, "adding it again changes nothing", attachedAgain.json);
+  const attacher2 = await appleIn("apple-attach-2");
+  check((await attachOrder("202611290005", attacher2.token)).json?.error === "taken", "another account can't take an order an account already has");
+  check((await proSite("claim", { order: "202611290005" })).json?.pro === true, "the website still shows the order");
   d1("yingxia-accounts", ["--command", `UPDATE users SET pro_until = 0 WHERE id = '${pwWebOwner.telegram.slice(4)}'; UPDATE codes SET revoked = 1 WHERE id = (SELECT code_id FROM purchases WHERE charge = 'afdian:202611290004')`]);
   const pwRefundedWeb = await proSite("claim", { order: "202611290004" });
   check(pwRefundedWeb.json?.pro === false, "a refunded order (Pro taken away, code revoked) isn't Pro any more", pwRefundedWeb.json);

@@ -3053,3 +3053,13 @@
 "Translate with Assistant" = "アシスタントで翻訳";
 "Translating…" = "翻訳中…";
 "These subtitles are already in %@." = "この字幕はすでに%@です。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "この番号のifdian（爱发电）注文が見つかりません。ifdian › 「我的订单」の订单号を確認してください。";
+"This ifdian order isn't paid yet." = "このifdian注文はまだ支払いが完了していません。";
+"This ifdian order isn't for Yingxia Pro." = "このifdian注文は映匣 Proのものではありません。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "この注文はTelegramボットで受け取り済みです。下でそのTelegramアカウントをこのアカウントに追加すると移行されます。";
+"This order already belongs to another Yingxia account." = "この注文はすでに別の映匣アカウントのものです。";
+"ifdian can't be reached right now. Try again in a few minutes." = "現在ifdianに接続できません。数分後にもう一度お試しください。";
+"Couldn't add this order." = "この注文を追加できませんでした。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "ifdianでProを購入しましたか？コードの代わりに注文番号（订单号）をここに入力してください。";
+"Order added: Pro for life." = "注文を追加しました：Proが永久に有効になりました。";
+"The order also has codes to give away: %@" = "この注文には贈れるコードもあります：%@";
