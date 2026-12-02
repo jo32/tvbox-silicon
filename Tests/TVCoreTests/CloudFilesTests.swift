@@ -297,9 +297,51 @@ import Testing
         #expect(!CloudFilesDrive.alist(server).searches)
     }
 
+    @Test func smb1SignsInWithNTLMHashesAndReadsTheServersListings() throws {
+        func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+        // RFC 1320 and [MS-NLMP] 4.2.4.1.1.
+        #expect(hex(NTLMCrypto.md4(Data("abc".utf8))) == "a448017aaf21d8525fc10ae87aa6729d")
+        #expect(hex(NTLMCrypto.md4(Data())) == "31d6cfe0d16ae931b73c59d7e0c089c0")
+        #expect(hex(SMB1Client.ntowfv2(user: "User", password: "Password", domain: "Domain")) == "0c868a403bfd7a93a3001ef22ef02e3f")
+        #expect(hex(NTLMCrypto.rc4(key: Data("Key".utf8), data: Data("Plaintext".utf8))) == "bbf316e8d940af0ad3")
+
+        // Two SMB_FIND_FILE_BOTH_DIRECTORY_INFO entries: a hidden folder, then a 5 GB file.
+        func entry(_ name: String, attributes: UInt32, size: UInt64, last: Bool) -> Data {
+            let utf16 = Data(name.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
+            var entry = SMB1Writer()
+            entry.u32(last ? 0 : UInt32(94 + utf16.count)); entry.u32(0); entry.u64(0); entry.u64(0)
+            entry.u64(133_000_000_000_000_000); entry.u64(0); entry.u64(size); entry.u64(size); entry.u32(attributes)
+            entry.u32(UInt32(utf16.count)); entry.u32(0); entry.u8(0); entry.u8(0); entry.append(Data(count: 24)); entry.append(utf16)
+            return entry.data
+        }
+        let entries = SMB1Client.entries(entry("$RECYCLE.BIN", attributes: 0x16, size: 0, last: false) + entry("第1集.mkv", attributes: 0x20, size: 5 << 30, last: true), count: 2)
+        #expect(entries.map(\.name) == ["$RECYCLE.BIN", "第1集.mkv"])
+        #expect(entries[0].isFolder && entries[0].isHidden && entries[0].isSystem && !entries[1].isFolder && entries[1].size == 5 << 30)
+        #expect(entries[1].modified.map { abs($0.timeIntervalSince1970 - 1_655_526_400) < 1 } == true)
+        // A short answer gives what it holds.
+        #expect(SMB1Client.entries(entry("a", attributes: 0, size: 0, last: false).dropLast(), count: 3).isEmpty)
+
+        // NetrShareEnum's answer at level 1: "影视" (disk) and "IPC$" (special IPC), with remarks.
+        var stub = SMB1Writer()
+        stub.u32(1); stub.u32(1); stub.u32(0x2_0000); stub.u32(2); stub.u32(0x2_0004); stub.u32(2)
+        stub.u32(0x2_0008); stub.u32(0); stub.u32(0x2_000C); stub.u32(0x2_0010); stub.u32(0x8000_0003); stub.u32(0x2_0014)
+        for text in ["影视", "", "IPC$", "IPC Service"] {
+            let units = Array(text.utf16) + [0]
+            stub.align(4); stub.u32(UInt32(units.count)); stub.u32(0); stub.u32(UInt32(units.count))
+            units.forEach { stub.u16($0) }
+        }
+        stub.align(4); stub.u32(2); stub.u32(0); stub.u32(0)
+        let shares = try SMB1Client.shareList(stub.data)
+        #expect(shares.map(\.name) == ["影视", "IPC$"] && shares.map(\.type) == [0, 0x8000_0003])
+        // The request names the server.
+        #expect(SMB1Client.shareEnumStub(host: "nas").count == 4 + 12 + 12 + 20 + 4 + 8)
+    }
+
     /// A real SMB share: TVBOX_SMB_URL (smb://host[:port]/share) holding Films/clip.mp4, Films/clip.mkv and
     /// "Films/Season 1/第1集 random.bin", whose copy is at TVBOX_SMB_RANDOM; TVBOX_SMB_USER/PASSWORD for its account.
-    /// impacket's smbserver.py makes one: `smbserver.py -smb2support -port 4445 -username u -password p video <folder>`.
+    /// impacket's smbserver.py makes one: `smbserver.py -smb2support -port 4445 -username u -password p video <folder>`;
+    /// without -smb2support it speaks only SMB 1, and TVBOX_SMB_DIALECT=1 checks that SMB 1 was used. TVBOX_SMB_MANY is
+    /// how many files the share's Many folder holds, more than one answer lists.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_SMB_URL"] != nil))
     func aRealSMBShareListsReadsAndPlays() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -307,6 +349,8 @@ import Testing
         let user = environment["TVBOX_SMB_USER"] ?? "", password = environment["TVBOX_SMB_PASSWORD"] ?? ""
         let server = try #require(try await SMB.shared.probe(address, username: user, password: password))
         #expect(server.isSMB && server.root.split(separator: "/").count == 1)
+        let share = String(server.root.dropFirst())
+        #expect(try await SMB.shared.speaksSMB1(server, share: share) == (environment["TVBOX_SMB_DIALECT"] == "1"))
         // Without a share in the address, browsing starts at the server's shares.
         let shares = try await SMB.shared.list(AListServer(name: "nas", address: server.address, username: user, password: password, kind: .smb), path: "/")
         // Share names don't mind case (impacket lists them in capitals).
@@ -320,6 +364,10 @@ import Testing
         #expect(Set(films.map(\.name)).isSuperset(of: ["clip.mp4", "clip.mkv", "Season 1"]))
         let random = try #require(try await SMB.shared.list(server, path: server.root + "/Films/Season 1").first)
         #expect(random.name == "第1集 random.bin" && random.size == 7_340_033)
+        if let many = environment["TVBOX_SMB_MANY"].flatMap(Int.init) {
+            let files = try await SMB.shared.list(server, path: server.root + "/Many")
+            #expect(files.count == many && Set(files.map(\.name)).count == many)
+        }
 
         // Ranges read through the loopback address are the file's bytes, across reads and at the end.
         let source = try await SMB.shared.source(server, path: random.id, name: random.name)

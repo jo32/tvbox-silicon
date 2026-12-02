@@ -1,11 +1,13 @@
 import Foundation
 import Network
+import os
 import SMBClient
 
 /// SMB shares in Cloud Files: the file sharing a NAS (Synology, QNAP, 极空间, 绿联, 飞牛), a Windows PC or a Mac turns
 /// on, at `smb://host/share/folder`. Its top folder lists the server's shares. Files play through `CloudStreams` from
 /// a loopback address (`SMBRelay`) that reads the bytes asked for from the share, so ranged reads, read-ahead and
-/// `Remux` work as for any drive. The client (Vendor/SMBClient) speaks SMB 2.0.2 and 2.1.
+/// `Remux` work as for any drive. Vendor/SMBClient speaks SMB 2.0.2 and 2.1; `SMB1Client` speaks SMB 1 to servers that
+/// have nothing newer (older NAS and router firmware, Windows XP).
 public actor SMB {
     public static let shared = SMB()
     /// One connection per server, account and share; a broken one is replaced on the next call.
@@ -33,19 +35,19 @@ public actor SMB {
         guard let (share, inside) = Self.share(of: folder) else {
             return try await run(server, share: nil) { client in
                 // Disk shares only: not printers, IPC$, or hidden admin shares such as C$. Some servers end names with a NUL.
-                try await client.listShares().compactMap { share in
+                try await client.shares().compactMap { share in
                     let name = share.name.trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
-                    guard share.type.rawValue & 0x0FFF_FFFF == 0, !share.type.contains(.special), !name.isEmpty, !name.hasSuffix("$") else { return nil }
+                    guard share.type & 0x0FFF_FFFF == 0, share.type & 0x8000_0000 == 0, !name.isEmpty, !name.hasSuffix("$") else { return nil }
                     return CloudFile(id: "/" + name, name: name, isFolder: true)
                 }
             }
         }
         return try await run(server, share: share) { client in
-            try await client.listDirectory(path: inside).compactMap { file in
+            try await client.list(inside).compactMap { file in
                 // "." and "..", and what Finder and Windows keep out of sight (.DS_Store, $RECYCLE.BIN, desktop.ini).
                 guard file.name != ".", file.name != "..", !file.name.hasPrefix("."), !file.isHidden, !file.isSystem else { return nil }
-                return CloudFile(id: folder + "/" + file.name, name: file.name, isFolder: file.isDirectory,
-                                 size: Int64(clamping: file.size), modified: file.lastWriteTime)
+                return CloudFile(id: folder + "/" + file.name, name: file.name, isFolder: file.isFolder,
+                                 size: Int64(clamping: file.size), modified: file.modified)
             }
         }
     }
@@ -59,7 +61,7 @@ public actor SMB {
 
     func source(_ server: AListServer, path: String, name: String) async throws -> CloudStreams.Source {
         guard let (share, inside) = Self.share(of: AListServer.folder(path)), !inside.isEmpty else { throw TVError.invalidURL }
-        let size = try await run(server, share: share) { try await $0.fileStat(path: inside).size }
+        let size = try await run(server, share: share) { try await $0.size(inside) }
         let url = try await SMBRelay.shared.address(server: server, path: AListServer.folder(path), length: Int64(clamping: size), name: name)
         return CloudStreams.Source(url: url, headers: [:], length: Int(clamping: size), name: name)
     }
@@ -70,7 +72,7 @@ public actor SMB {
         return try await using(server, share: share) { try await $0.read(inside, offset: UInt64(offset), length: UInt32(length)) }
     }
 
-    private nonisolated func run<T: Sendable>(_ server: AListServer, share: String?, _ body: sending @escaping (SMBClient) async throws -> T) async throws -> T {
+    private nonisolated func run<T: Sendable>(_ server: AListServer, share: String?, _ body: sending @escaping (any SMBShareClient) async throws -> T) async throws -> T {
         do {
             return try await using(server, share: share) { try await $0.run(body) }
         } catch {
@@ -85,7 +87,7 @@ public actor SMB {
         let (current, fresh) = try await connection(server, share: share)
         do {
             return try await work(current)
-        } catch where !fresh && !(error is ErrorResponse) && !Task.isCancelled {
+        } catch where !fresh && !Self.refused(error) && !Task.isCancelled {
             Diagnostics.shared.record(.info, "files", "smb connection dropped; again on a new one")
             return try await work(connection(server, share: share).connection)
         }
@@ -113,9 +115,17 @@ public actor SMB {
         }
     }
 
+    /// Whether the server answered with a status (a refused account, a missing file), as opposed to the connection failing.
+    nonisolated static func refused(_ error: Error) -> Bool { error is ErrorResponse || (error is SMB1Status && error as? SMB1Status != .malformed) }
+
+    /// Whether the share's connection speaks SMB 1 (tests).
+    func speaksSMB1(_ server: AListServer, share: String?) async throws -> Bool {
+        try await connection(server, share: share).connection.isSMB1
+    }
+
     /// What the viewer is told: a refused account or share in words, anything else as the network said it.
     nonisolated static func failure(_ error: Error, server: AListServer, share: String?) -> Error {
-        guard let response = error as? ErrorResponse else {
+        guard let code = (error as? ErrorResponse)?.header.status ?? (error as? SMB1Status).flatMap({ $0 == .malformed ? nil : $0.code }) else {
             if error is TVError || error is CloudFilesError { return error }
             Diagnostics.shared.record(.warning, "files", "smb failed \(String(describing: error).prefix(120))")
             // Nothing listening, no route, no such name, or no answer in time (`SMBConnection.run` let it go).
@@ -124,8 +134,8 @@ public actor SMB {
             }
             return error
         }
-        let status = NTStatus(response.header.status)
-        Diagnostics.shared.record(.warning, "files", "smb status=\(String(response.header.status, radix: 16))")
+        let status = NTStatus(code)
+        Diagnostics.shared.record(.warning, "files", "smb status=\(String(code, radix: 16))")
         switch status {
         case .logonFailure where !server.username.isEmpty:
             return TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", server.name))
@@ -167,36 +177,69 @@ public actor SMB {
     }
 }
 
+/// What a share's connection does, in SMB 2 (`SMB2Share`) or SMB 1 (`SMB1Client`).
+protocol SMBShareClient: AnyObject {
+    /// Signs in and opens the share (with no share, the server's IPC$ for its list of shares). False when the server
+    /// answered in another dialect.
+    func login(user: String?, password: String?, domain: String?, share: String?) async throws -> Bool
+    func shares() async throws -> [(name: String, type: UInt32)]
+    func list(_ path: String) async throws -> [SMBEntry]
+    func size(_ path: String) async throws -> UInt64
+    /// Up to `length` bytes from `offset`; fewer at the file's end.
+    func read(_ path: String, offset: UInt64, length: UInt32) async throws -> Data
+    /// Closes the socket and nothing else: the next call finds out.
+    func disconnect()
+}
+
+struct SMBEntry: Sendable {
+    let name: String
+    let isFolder: Bool
+    let isHidden: Bool
+    let isSystem: Bool
+    let size: UInt64
+    let modified: Date?
+}
+
 /// One signed-in connection to a share, or to the server's list of shares. Its session numbers messages as it makes
 /// them, so calls take turns. A call that hangs (a NAS gone to sleep) is cut off and the connection let go.
 final class SMBConnection: @unchecked Sendable {
-    private let client: SMBClient
     private let turn = Semaphore(value: 1)
     private let lock = NSLock()
     private var broken = false
-    /// Files open for reading, newest last: a video's reads keep its handle instead of opening it per read.
-    private var readers: [(path: String, reader: FileReader)] = []
+    private var current: any SMBShareClient
+    /// Servers that answered in SMB 2, asked in it straight away from then on.
+    private static let speakSMB2 = OSAllocatedUnfairLock(initialState: Set<String>())
 
     var isBroken: Bool { lock.withLock { broken } }
+    var isSMB1: Bool { client is SMB1Client }
+    private var client: any SMBShareClient { lock.withLock { current } }
 
-    private init(client: SMBClient) { self.client = client }
+    private init(client: any SMBShareClient) { current = client }
 
     static func open(_ server: AListServer, share: String?) async throws -> SMBConnection {
         guard let url = URL(string: server.address), let host = url.host(percentEncoded: false) else { throw TVError.invalidURL }
-        let connection = SMBConnection(client: SMBClient(host: host, port: url.port ?? 445))
+        let port = url.port ?? 445
         // DOMAIN\user, as Windows takes it.
         let parts = server.username.split(separator: "\\", maxSplits: 1).map(String.init)
         let (domain, user) = parts.count == 2 ? (parts[0], parts[1]) : (nil, server.username)
-        try await connection.run(timeout: .seconds(15)) { client in
-            try await client.login(username: user.isEmpty ? nil : user, password: user.isEmpty ? nil : server.password, domain: domain)
-            if let share { try await client.connectShare(share) }
+        let password = user.isEmpty ? nil : server.password
+        // Asked in SMB 1 first, offering SMB 2 as well, as Windows asks: a server that answers in SMB 2 is signed in to
+        // with Vendor/SMBClient instead.
+        let smb2 = speakSMB2.withLock { $0.contains(server.address) }
+        let connection = SMBConnection(client: smb2 ? SMB2Share(host: host, port: port) : SMB1Client(host: host, port: port))
+        let login = { (client: any SMBShareClient) in
+            try await client.login(user: user.isEmpty ? nil : user, password: password, domain: domain, share: share)
         }
+        if try await connection.run(timeout: .seconds(15), login) { return connection }
+        speakSMB2.withLock { _ = $0.insert(server.address) }
+        connection.lock.withLock { connection.current = SMB2Share(host: host, port: port) }
+        _ = try await connection.run(timeout: .seconds(15), login)
         return connection
     }
 
     /// Runs `body` when no other call is using the connection. A failure other than the server's refusal (a dropped or
     /// timed-out connection) breaks it for good.
-    func run<T>(timeout: Duration = .seconds(30), _ body: (SMBClient) async throws -> T) async throws -> T {
+    func run<T>(timeout: Duration = .seconds(30), _ body: (any SMBShareClient) async throws -> T) async throws -> T {
         await turn.wait()
         let watchdog = Task { [self] in
             try await Task.sleep(for: timeout)
@@ -210,33 +253,64 @@ final class SMBConnection: @unchecked Sendable {
             return value
         } catch {
             watchdog.cancel()
-            if !(error is ErrorResponse) { breakOff() }
+            if !SMB.refused(error) { breakOff() }
             await turn.signal()
             throw error
         }
     }
 
     func read(_ path: String, offset: UInt64, length: UInt32) async throws -> Data {
-        try await run { client in
-            let reader: FileReader
-            if let index = readers.firstIndex(where: { $0.path == path }) {
-                reader = readers.remove(at: index).reader
-            } else {
-                reader = client.fileReader(path: path)
-                if readers.count >= 4 { try? await readers.removeFirst().reader.close() }
-            }
-            readers.append((path, reader))
-            return try await reader.read(offset: offset, length: length)
-        }
+        try await run { try await $0.read(path, offset: offset, length: length) }
     }
 
     /// Closes the socket and nothing else: the next call finds out.
-    func drop() { client.session.disconnect() }
+    func drop() { client.disconnect() }
 
     private func breakOff() {
         lock.withLock { broken = true }
-        client.session.disconnect()
+        client.disconnect()
     }
+}
+
+/// SMB 2.0.2 and 2.1, through Vendor/SMBClient.
+final class SMB2Share: SMBShareClient {
+    private let client: SMBClient
+    /// Files open for reading, newest last: a video's reads keep its handle instead of opening it per read.
+    private var readers: [(path: String, reader: FileReader)] = []
+
+    init(host: String, port: Int) { client = SMBClient(host: host, port: port) }
+
+    func login(user: String?, password: String?, domain: String?, share: String?) async throws -> Bool {
+        try await client.login(username: user, password: password, domain: domain)
+        if let share { try await client.connectShare(share) }
+        return true
+    }
+
+    func shares() async throws -> [(name: String, type: UInt32)] {
+        try await client.listShares().map { ($0.name, $0.type.rawValue) }
+    }
+
+    func list(_ path: String) async throws -> [SMBEntry] {
+        try await client.listDirectory(path: path).map {
+            SMBEntry(name: $0.name, isFolder: $0.isDirectory, isHidden: $0.isHidden, isSystem: $0.isSystem, size: $0.size, modified: $0.lastWriteTime)
+        }
+    }
+
+    func size(_ path: String) async throws -> UInt64 { try await client.fileStat(path: path).size }
+
+    func read(_ path: String, offset: UInt64, length: UInt32) async throws -> Data {
+        let reader: FileReader
+        if let index = readers.firstIndex(where: { $0.path == path }) {
+            reader = readers.remove(at: index).reader
+        } else {
+            reader = client.fileReader(path: path)
+            if readers.count >= 4 { try? await readers.removeFirst().reader.close() }
+        }
+        readers.append((path, reader))
+        return try await reader.read(offset: offset, length: length)
+    }
+
+    func disconnect() { client.session.disconnect() }
 }
 
 /// Serves SMB files to the player over loopback, behind a per-launch token, with ranges: `CloudStreams` reads them as
