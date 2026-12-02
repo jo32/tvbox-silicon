@@ -195,11 +195,17 @@ final class ScriptSession: @unchecked Sendable {
     private var closed = false
     private var operations: [UUID: (ScriptCancellation, ScriptRequestScope)] = [:]
 
-    private init(thread: ScriptThread, bridge: ScriptBridge) { self.thread = thread; self.bridge = bridge }
+    private let memoryLimit: Int
 
-    static func start(api: String, key: String, ext: String, profile: URL, label: String, source: String? = nil) async throws -> ScriptSession {
+    private init(thread: ScriptThread, bridge: ScriptBridge, memoryLimit: Int = ScriptSession.heapLimit) {
+        self.thread = thread; self.bridge = bridge; self.memoryLimit = memoryLimit
+    }
+
+    static func start(api: String, key: String, ext: String, profile: URL, label: String, source: String? = nil,
+                      memoryLimit: Int = ScriptSession.heapLimit) async throws -> ScriptSession {
         try Task.checkCancellation()
-        let session = ScriptSession(thread: ScriptThread(label: label), bridge: ScriptBridge(profile: profile, label: label, supplied: source.map { [api: $0] } ?? [:]))
+        let session = ScriptSession(thread: ScriptThread(label: label), bridge: ScriptBridge(profile: profile, label: label, supplied: source.map { [api: $0] } ?? [:]),
+                                    memoryLimit: memoryLimit)
         session.thread.start()
         let failure: String? = await session.perform(seconds: 60, stopped: "The script runtime stopped") { token in
             if let failure = session.boot(token) { return failure }
@@ -267,9 +273,20 @@ final class ScriptSession: @unchecked Sendable {
         } onCancel: { if token.cancel() { scope.cancel() } }
     }
 
+    /// The most JavaScript heap one runtime may hold (#3781). Past it an allocation fails and the script gets an
+    /// "out of memory" error, as for any other failure; the app goes on. It is a ceiling, not an allocation, and freed
+    /// memory goes back as a call ends, but up to 16 runtimes can be alive at once (`ScriptRuntime.maximumSessions`
+    /// sources, plus music extensions): the cap follows the device's memory, 1/16 of it between 128 MB (a 2 GB Apple TV
+    /// HD) and 256 MB (4 GB and up). Parsing a page with cheerio takes about 100 times the page's size: 128 MB parses a
+    /// 1 MB page.
+    static let heapLimit = heapLimit(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+    static func heapLimit(physicalMemory: UInt64) -> Int {
+        Int(min(max(physicalMemory / 16, 128 << 20), 256 << 20))
+    }
+
     private func boot(_ token: ScriptCancellation) -> String? {
         let opaque = Unmanaged.passUnretained(bridge).toOpaque()
-        guard let script = tv_script_create(opaque, scriptHost, 256 << 20, 12 << 20) else { return "QuickJS could not start" }
+        guard let script = tv_script_create(opaque, scriptHost, memoryLimit, 12 << 20) else { return "QuickJS could not start" }
         self.script = script
         guard let prelude = ScriptAssets.bundled("assets://tvbox/prelude.js") else { return "The script prelude is missing from this build" }
         if let error = tv_script_module_cancellable(script, "assets://tvbox/prelude.js", prelude, 60, token.pointer) { defer { free(error) }; return String(cString: error) }
