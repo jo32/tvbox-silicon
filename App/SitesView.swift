@@ -2807,13 +2807,15 @@ struct VideoDetailView: View {
                 Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
             }
         }
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
-                }
-            }
+        .overlay { qualityDialog }
+        #if DEBUG
+        // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
+        .task(id: detail?.id) {
+            guard UserDefaults.standard.bool(forKey: "qaAskQuality"), let episode = activeEpisodes.first else { return }
+            try? await Task.sleep(for: .seconds(1))
+            startRequest { await play(episode, asking: true) }
         }
+        #endif
     }
 
     /// One page on Mac, iPad and Apple TV: the banner, the synopsis, the episodes, then TMDB's cast and facts. An episode
@@ -4560,14 +4562,23 @@ extension VideoDetailView {
             ownDriveSignInView(drive)
         }
         #endif
-        .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
-            if let plan = pendingPlan, let episode = pendingEpisode {
-                ForEach(plan.choices) { choice in
-                    Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+        .overlay { qualityDialog }
+        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
+    }
+
+    /// Which of the episode's qualities to play. On iPad, and on iPhone in landscape, the dialog is a popover that
+    /// points at the view it hangs on: hung on the whole page, it sat against an edge of the screen, at the very
+    /// bottom of an iPad in landscape and barely visible (#3068). It hangs on a point in the middle of the page instead.
+    private var qualityDialog: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .accessibilityHidden(true)
+            .confirmationDialog(L10n.text("Choose quality"), isPresented: $choosingQuality, titleVisibility: .visible) {
+                if let plan = pendingPlan, let episode = pendingEpisode {
+                    ForEach(plan.choices) { choice in
+                        Button(choice.name) { startRequest { await resolve(plan, choice: choice, episode: episode) } }
+                    }
                 }
             }
-        }
-        .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
     }
 
     /// The video's title and its remarks or year as supplied by the selected source.
