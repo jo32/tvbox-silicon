@@ -3169,3 +3169,4 @@
 "This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel." = "この番組表のアドレスは使えません。XMLTV ファイルの http(s) アドレスか、チャンネルごとの {name} を含むアドレスを入力してください。";
 "The program guide has nothing for these channels right now." = "番組表には今、これらのチャンネルの番組がありません。";
 "Couldn't load the program guide: %@" = "番組表を読み込めません：%@";
+"The Keychain couldn't be used (%@)." = "キーチェーンを使用できませんでした（%@）。";
