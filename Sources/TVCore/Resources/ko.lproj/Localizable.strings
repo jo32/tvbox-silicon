@@ -3122,7 +3122,6 @@
 "Player Buttons" = "플레이어 버튼";
 "Play Sound in Background" = "백그라운드에서 소리 재생";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "이중 탭을 ‘앞뒤로 건너뛰기’로 설정하면 비디오의 왼쪽이나 오른쪽을 이중 탭하여 뒤로 또는 앞으로 건너뛰고, 가운데를 이중 탭하여 재생하거나 일시 정지합니다.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "‘전체 화면’으로 설정하면 비디오 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 외의 곳에서는 재생하거나 일시 정지합니다.";
 "With Off, a tap shows or hides the controls at once." = "‘끔’으로 설정하면 탭하는 즉시 컨트롤을 보거나 가립니다.";
 "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "‘백그라운드에서 소리 재생’을 켜면 대신 소리만 계속 재생되고, 돌아오면 화면이 다시 나타납니다.";
 "Picture Size and Save Frame are in the player's Settings menu too." = "‘화면 크기’와 ‘프레임 저장’은 플레이어의 설정 메뉴에도 있습니다.";
@@ -3242,3 +3241,14 @@
 "Hide Response Times" = "응답 시간 숨기기";
 "%lld ms" = "%lld밀리초";
 "No Response" = "응답 없음";
+"On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "라이브 TV에는 건너뛸 구간이 없으므로, 두 번 탭이 '앞뒤로 건너뛰기'일 때는 아무 동작도 하지 않습니다.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 밖의 곳에서는 아무 동작도 하지 않습니다.";
+"Low" = "낮음";
+"Medium" = "중간";
+"High" = "높음";
+"HDR Strength" = "HDR 강도";
+"HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "'HDR 강도'는 하이라이트를 얼마나 밝게 할지 정합니다. 얼굴 같은 중간 톤은 그대로 유지됩니다.";
+"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜세요.";
+"Check All" = "모두 확인";
+"Checking %@ of %@" = "확인 중 %@/%@";

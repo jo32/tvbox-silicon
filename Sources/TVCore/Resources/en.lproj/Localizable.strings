@@ -3125,7 +3125,6 @@
 "Player Buttons" = "Player Buttons";
 "Play Sound in Background" = "Play Sound in Background";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses.";
 "With Off, a tap shows or hides the controls at once." = "With Off, a tap shows or hides the controls at once.";
 "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return.";
 "Picture Size and Save Frame are in the player's Settings menu too." = "Picture Size and Save Frame are in the player's Settings menu too.";
@@ -3242,3 +3241,14 @@
 "Hide Response Times" = "Hide Response Times";
 "%lld ms" = "%lld ms";
 "No Response" = "No Response";
+"On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
+"Low" = "Low";
+"Medium" = "Medium";
+"High" = "High";
+"HDR Strength" = "HDR Strength";
+"HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are.";
+"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu.";
+"Check All" = "Check All";
+"Checking %@ of %@" = "Checking %@ of %@";

@@ -183,6 +183,7 @@ import TVCore
     private static let videoPage = { L10n.text("Video Page") }
     private static let danmaku = { L10n.text("Danmaku") }
     private static let watchNow = { L10n.text("Show on Watch Now") }
+    private static let following = { L10n.text("Following") }
     private static let privacy = { L10n.text("Privacy") }
     private static let subtitles = { L10n.text("Subtitles") }
 
@@ -248,6 +249,11 @@ import TVCore
         }
         list.append(flag("history_file_details", HistoryFileDetails.key, "Show File Size and Quality", page: watchNow,
                          standard: false, anchor: "watchNow"))
+        #if !os(tvOS)
+        list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following, standard: true,
+                         anchor: "followAlerts", keywords: ["notification", "follow", "new episode", "通知", "追剧", "更新提醒"],
+                         changed: { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }))
+        #endif
 
         // Playback
         list.append(flag("show_danmaku", DanmakuPreference.key, "Show Danmaku", page: playback, standard: true, anchor: "showDanmaku",
@@ -347,6 +353,9 @@ import TVCore
                          anchor: "smoothMotion", keywords: ["60fps", "frame", "补帧"], available: { _ in VideoEnhancement.canSmooth }))
         list.append(flag("sdr_to_hdr", VideoEnhancement.hdrKey, "SDR to HDR", page: picture, standard: false,
                          anchor: "sdrToHDR", keywords: ["hdr", "hlg", "highlights", "高动态"], available: { _ in VideoEnhancement.canConvertHDR }))
+        list.append(texts("hdr_strength", HDRStrength.key, "HDR Strength", page: picture, standard: HDRStrength.standard.rawValue,
+                          choices: { HDRStrength.allCases.map { ($0.rawValue, $0.title) } }, anchor: "sdrToHDR",
+                          keywords: ["hdr", "strength", "brightness", "强度", "亮度"], available: { _ in VideoEnhancement.canConvertHDR }))
 
         // Privacy
         list.append(flag("send_error_reports", ErrorReports.key, "Send Error Reports", page: privacy, standard: true, anchor: "errorReports",
