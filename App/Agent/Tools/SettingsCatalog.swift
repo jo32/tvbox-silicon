@@ -240,12 +240,12 @@ import TVCore
         // Watch Now
         for section in HomeSection.available {
             list.append(AgentSetting(
-                id: "watch_now_" + section.rawValue.snakeCased, key: section.key, title: { section.title },
+                id: "watch_now_" + section.rawValue.snakeCased, key: nil, title: { section.title },
                 titleKey: ["upNext": "Up Next", "continueWatching": "Continue Watching", "pinnedSources": "Pinned Sources",
                            "recommendations": "Recommendations", "favorites": "Favorites", "liveTV": "Live TV"][section.rawValue], page: watchNow,
                 kind: .bool, keywords: ["watch now", "home", "首页"], anchor: "watchNow",
-                read: { _ in .bool(UserDefaults.standard.object(forKey: section.key) as? Bool ?? true) },
-                write: { _, value in UserDefaults.standard.set(AgentArguments.flag(value) ?? true, forKey: section.key) }))
+                read: { store in .bool(store.watchNowLayout.shows(section.rawValue)) },
+                write: { store, value in store.watchNowLayout.setShows(section.rawValue, AgentArguments.flag(value) ?? true) }))
         }
         list.append(flag("history_file_details", HistoryFileDetails.key, "Show File Size and Quality", page: watchNow,
                          standard: false, anchor: "watchNow"))

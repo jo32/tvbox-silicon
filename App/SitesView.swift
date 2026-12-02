@@ -43,7 +43,9 @@ struct SitesView: View {
     private var listed: Bool { sizeClass == .compact }
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
-    /// The health the phone's list is narrowed to, from a count in the summary above it (#3892); nil shows every source.
+    #endif
+    #if !os(tvOS)
+    /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
     @State private var healthFilter: SourceHealth.Status?
     #endif
     @State private var arranging = false
@@ -283,35 +285,45 @@ struct SitesView: View {
     }
     #endif
 
-    /// A group's sources: a grid of cards, or on a phone one grouped list under a summary of how they answer.
+    /// A group's sources under a summary of how they answer: one grouped list on a phone, a grid of cards on an iPad or
+    /// a Mac, where the summary is one wide row above the grid (Apple TV has neither).
     private func groupSites(_ group: SourceGroup, config: Subscription, sites: [Site], groups: [SourceGroup]) -> some View {
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
-            #if os(iOS)
-            if listed {
-                let filtering = pick == nil && query.isEmpty
-                if filtering {
-                    SourceHealthSummary(sites: group.sites, filter: $healthFilter)
-                }
-                let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
-                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
-            } else {
-                siteGrid(group, config: config, sites: sites)
-            }
+            #if os(tvOS)
+            siteGrid(group, group.sites, config: config, sites: sites)
             #else
-            siteGrid(group, config: config, sites: sites)
+            let filtering = pick == nil && query.isEmpty
+            if filtering {
+                SourceHealthSummary(sites: group.sites, filter: $healthFilter, wide: !listed)
+            }
+            let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
+            if listed {
+                #if os(iOS)
+                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                #endif
+            } else {
+                siteGrid(group, shown, config: config, sites: sites)
+            }
             #endif
         }
         #if os(iOS)
         // Swiping the sources sideways moves along the chips above (#1052). Not while picking.
         .background { if pick == nil, query.isEmpty, groups.count > 1 { groupSwipe(groups) } }
+        #endif
+        #if !os(tvOS)
         // Another group starts unfiltered.
         .onChange(of: group.id) { healthFilter = nil }
         #endif
     }
 
-    private func siteGrid(_ group: SourceGroup, config: Subscription, sites: [Site]) -> some View {
+    #if os(macOS)
+    /// The Mac always lays sources out as a grid.
+    private let listed = false
+    #endif
+
+    private func siteGrid(_ group: SourceGroup, _ shown: [Site], config: Subscription, sites: [Site]) -> some View {
         LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-            ForEach(group.sites) { site in siteButton(site, group: group, config: config, sites: sites) }
+            ForEach(shown) { site in siteButton(site, group: group, config: config, sites: sites) }
         }
     }
 
@@ -852,27 +864,71 @@ struct SiteList<Row: View>: View {
         .clipShape(shape)
     }
 }
+#endif
 
-/// Above a phone's list: how many sources the group has and how they answered lately, as one bar. Each count narrows
-/// the list to its sources (#3892), and Check All asks every source at once instead of opening them one by one. It is
-/// the same check as Sources › Manage › Check Sources (#3626), which lists what it found with a way to hide those.
+#if !os(tvOS)
+/// Above a phone's list, or as one wide row above an iPad's or a Mac's grid: how many sources the group has and how
+/// they answered lately, as one bar. Each count narrows the list to its sources (#3892), and Check All asks every source
+/// at once instead of opening them one by one. It is the same check as Sources › Manage › Check Sources (#3626), which
+/// lists what it found with a way to hide those.
 struct SourceHealthSummary: View {
     @Environment(Store.self) private var store
     let sites: [Site]
     @Binding var filter: SourceHealth.Status?
+    /// Above a grid of cards (iPad, Mac): the total, counts, the not-responding link and Check All on one line when
+    /// they fit, with the bar under them; a narrow window gets the phone's stacked layout.
+    var wide = false
     private static let kinds: [SourceHealth.Status] = [.healthy, .unstable, .failing, .unknown]
     var body: some View {
         let statuses = sites.map { store.health(of: $0) }
         let counts = Self.kinds.map { kind in (kind, statuses.filter { $0 == kind }.count) }.filter { $0.1 > 0 }
+        // Nothing to show until a source has answered or failed: then the count alone.
+        let checked = counts.contains(where: { $0.0 != .unknown })
+        Group {
+            if wide {
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .center, spacing: 12) {
+                            total
+                            if checked { countRow(counts).padding(.leading, 8) }
+                            Spacer(minLength: 8)
+                            notResponding
+                            checkButton
+                        }
+                        if checked { bar(counts) }
+                    }
+                    stacked(counts, checked: checked)
+                }
+            } else {
+                stacked(counts, checked: checked)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { Color.clear.contentPanel(cornerRadius: 22) }
+        .accessibilityElement(children: .contain)
+        // A filter whose last source moved on (a check made it healthy) shows everything again.
+        .onChange(of: counts.map(\.0)) { _, kinds in if let filter, !kinds.contains(filter) { self.filter = nil } }
+    }
+
+    private var total: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+    }
+
+    /// The phone's layout, and a narrow window's: the total and Check All, then the bar, the counts and the
+    /// not-responding link under it.
+    private func stacked(_ counts: [(SourceHealth.Status, Int)], checked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-                Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                total
                 Spacer(minLength: 8)
                 checkButton
             }
-            // Nothing to show until a source has answered or failed: then the count alone.
-            if counts.contains(where: { $0.0 != .unknown }) {
+            if checked {
                 bar(counts)
                 // Each count's capsule reaches past its text; the row moves out by as much, so the text lines up above.
                 FlowLayout(spacing: 2) {
@@ -882,12 +938,15 @@ struct SourceHealthSummary: View {
             }
             notResponding
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { Color.clear.contentPanel(cornerRadius: 22) }
-        .accessibilityElement(children: .contain)
-        // A filter whose last source moved on (a check made it healthy) shows everything again.
-        .onChange(of: counts.map(\.0)) { _, kinds in if let filter, !kinds.contains(filter) { self.filter = nil } }
+    }
+
+    /// The counts on one line, for the wide layout.
+    private func countRow(_ counts: [(SourceHealth.Status, Int)]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(counts, id: \.0) { kind, count in countButton(kind, count) }
+        }
+        .padding(.horizontal, -8)
+        .fixedSize()
     }
 
     private func bar(_ counts: [(SourceHealth.Status, Int)]) -> some View {

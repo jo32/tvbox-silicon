@@ -38,21 +38,55 @@ public enum RowOrder {
     }
 }
 
-/// Watch Now's rows in the viewer's order, and the sources whose home rows it shows (#3808). Kept with the profile's
-/// playback settings, as pinned sources are, and synced the same way.
+/// Watch Now's rows in the viewer's order, the sources whose home rows it shows (#3808), and the sections switched off.
+/// Kept with the profile's playback settings, as pinned sources are; the order is synced the same way.
 @MainActor @Observable public final class WatchNowLayout {
     public static let sourcePrefix = "source:"
     static let key = "watchNowLayout.v1"
+    static let hiddenKey = "watchNowLayout.hidden.v1"
+    /// Each section's switch was one setting for the whole app, `homeShows.<section>`, before it was the profile's.
+    public static let legacySwitchPrefix = "homeShows."
     private var saved: [String]
+    /// The sections switched off, by id.
+    private var hidden: [String]
     /// Bumps on every change, so rows built from it are rebuilt.
     public private(set) var revision = 0
     private let defaults: UserDefaults
     /// Called after the order changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
-    public init(defaults: UserDefaults = .standard) {
+    /// `legacy` holds the app-wide switches of older builds (`defaults` itself when nil).
+    public init(defaults: UserDefaults = .standard, legacy: UserDefaults? = nil) {
         self.defaults = defaults
         saved = defaults.stringArray(forKey: Self.key) ?? []
+        hidden = Self.hiddenSections(defaults, legacy: legacy ?? defaults)
+    }
+
+    /// The profile's switched-off sections. The first read in a profile copies the app-wide switches it had before,
+    /// so every profile opens Watch Now as it looked; from then on each profile keeps its own.
+    static func hiddenSections(_ defaults: UserDefaults, legacy: UserDefaults) -> [String] {
+        if let saved = defaults.stringArray(forKey: hiddenKey) { return saved }
+        let off = legacy.dictionaryRepresentation().compactMap { key, value -> String? in
+            guard key.hasPrefix(legacySwitchPrefix), (value as? Bool) == false else { return nil }
+            return String(key.dropFirst(legacySwitchPrefix.count))
+        }.sorted()
+        defaults.set(off, forKey: hiddenKey)
+        return off
+    }
+
+    /// Whether the section `id` is switched on.
+    public func shows(_ id: String) -> Bool { !hidden.contains(id) }
+    public func setShows(_ id: String, _ on: Bool) {
+        adoptHidden(hidden.filter { $0 != id } + (on ? [] : [id]))
+    }
+    /// The sections switched off, as backups carry them.
+    public var hiddenSections: [String] { hidden }
+    public func adoptHidden(_ ids: [String]) {
+        let next = Array(Set(ids)).sorted()
+        guard next != hidden else { return }
+        hidden = next
+        defaults.set(next, forKey: Self.hiddenKey)
+        revision += 1
     }
 
     /// A source's row, as saved: subscription-qualified like a pin, so it survives imports.

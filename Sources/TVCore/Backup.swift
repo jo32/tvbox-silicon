@@ -10,9 +10,10 @@ import Foundation
 /// carried), so a backup can sit on a shared drive.
 public struct BackupDocument: Codable, Sendable, Equatable {
     public static let format = "yingxia-backup"
-    /// Raised only when a field changes meaning. New fields are optional and older builds skip them; a newer document
-    /// still restores what this build knows of it.
-    public static let currentVersion = 1
+    /// Raised when a field changes meaning or the document gains a kind of data. New fields are optional and older builds
+    /// skip them; a newer document still restores what this build knows of it, and an older one restores in full.
+    /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
+    public static let currentVersion = 2
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -140,6 +141,12 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var sourceOrderOn = false
     /// Watch Now's rows in their order, with the sources' rows added to it (`WatchNowLayout`).
     public var watchNowRows: [String] = []
+    /// The Watch Now sections switched off (`WatchNowLayout.hiddenSections`); nil in a backup from before they were
+    /// the profile's, which then leaves this device's switches as they are.
+    public var watchNowHidden: [String]?
+    /// The groups the viewer made on the Sources page (`SourceFolders`), with the sources moved into each; nil in a
+    /// version-1 backup, which then leaves this device's groups as they are, even on Replace.
+    public var sourceGroups: [SourceFolder]?
     /// The profile's own preferences, from a fixed list of keys (`BackupSettings.profileKeys`).
     public var settings: [String: BackupValue] = [:]
 
@@ -148,7 +155,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, musicCollections, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             settings
+             watchNowHidden, sourceGroups, settings
     }
 
     public init(from decoder: Decoder) throws {
@@ -171,6 +178,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         sourceOrder = c.lossy(.sourceOrder)
         sourceOrderOn = c.value(.sourceOrderOn, false)
         watchNowRows = c.lossy(.watchNowRows)
+        watchNowHidden = c.contains(.watchNowHidden) ? c.lossy(.watchNowHidden) : nil
+        sourceGroups = c.contains(.sourceGroups) ? c.lossy(.sourceGroups) : nil
         settings = c.lossyMap(.settings)
     }
 }
