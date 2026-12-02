@@ -11,14 +11,30 @@ public enum LivePluginCatalog {
     static func areas(_ plugin: String) async throws -> [LiveArea] {
         let hasHome = await LivePluginRuntime.shared.has(plugin, "getHomeFeed")
         let reply = try await LivePluginRuntime.shared.call(plugin, "getCategories")
-        return parseAreaGroups(reply, includesHome: hasHome).flatMap { group in
-            guard group.isHierarchical else { return group.areas }
-            return group.areas.map { child in
-                let isAll = ["全部", "all", "全部直播"].contains(child.name.lowercased())
-                guard !group.name.isEmpty, group.areas.count == 1 || isAll else { return child }
-                return LiveArea(id: child.id, name: group.areas.count == 1 ? group.name : group.name + " · " + child.name)
+        return parseAreas(reply, includesHome: hasHome)
+    }
+
+    /// The original flat category API, retained for existing callers.
+    static func parseAreas(_ reply: JSONValue, includesHome: Bool = false) -> [LiveArea] {
+        var areas: [LiveArea] = []
+        if includesHome { areas.append(LiveArea(id: homeArea, name: L10n.text("Recommended"))) }
+        for value in reply.array ?? reply.object?["categories"]?.array ?? [] {
+            guard let group = value.object else { continue }
+            let parent = text(group["id"])
+            let children = group["subList"]?.array ?? group["children"]?.array ?? []
+            if children.isEmpty {
+                if let leaf = area(group, parent: "") { areas.append(leaf) }
+            } else {
+                let groupTitle = text(group["title"]).isEmpty ? text(group["name"]) : text(group["title"])
+                areas += children.compactMap { $0.object.flatMap { area($0, parent: parent) } }.map { child in
+                    let isAll = ["全部", "all", "全部直播"].contains(child.name.lowercased())
+                    guard !groupTitle.isEmpty, children.count == 1 || isAll else { return child }
+                    return LiveArea(id: child.id, name: children.count == 1 ? groupTitle : groupTitle + " · " + child.name)
+                }
             }
         }
+        var seen = Set<String>()
+        return areas.filter { seen.insert($0.id).inserted }
     }
 
     static func areaGroups(_ plugin: String) async throws -> [LiveAreaGroup] {
@@ -27,33 +43,46 @@ public enum LivePluginCatalog {
         return parseAreaGroups(reply, includesHome: hasHome)
     }
 
-    /// Pure category parsing so plugin hierarchy and legacy flat behavior can be tested without a runtime.
+    /// Parse parent and child categories without flattening the hierarchy.
     static func parseAreaGroups(_ reply: JSONValue, includesHome: Bool = false) -> [LiveAreaGroup] {
         var result: [LiveAreaGroup] = []
         if includesHome {
             result.append(LiveAreaGroup(id: "home", name: L10n.text("Recommended"),
                                         areas: [LiveArea(id: homeArea, name: L10n.text("Recommended"))], isHierarchical: false))
         }
-        var seen = Set<String>()
+        var seenAreas = Set<String>()
+        var groupIndices: [String: Int] = [:]
         for value in reply.array ?? reply.object?["categories"]?.array ?? [] {
             guard let group = value.object else { continue }
             let parentID = text(group["id"])
             let title = text(group["title"]).isEmpty ? text(group["name"]) : text(group["title"])
             let children = group["subList"]?.array ?? group["children"]?.array ?? []
             if children.isEmpty {
-                guard let leaf = area(group, parent: "") else { continue }
+                guard let leaf = area(group, parent: ""), seenAreas.insert(leaf.id).inserted else { continue }
                 let key = "flat:" + leaf.id
-                guard seen.insert(key).inserted else { continue }
+                groupIndices[key] = result.count
                 result.append(LiveAreaGroup(id: key, name: leaf.name, areas: [leaf], isHierarchical: false))
                 continue
             }
 
-            let childAreas = children.compactMap { $0.object.flatMap { area($0, parent: parentID) } }
+            var childAreas: [LiveArea] = []
+            for child in children {
+                guard let object = child.object, let parsed = area(object, parent: parentID),
+                      seenAreas.insert(parsed.id).inserted else { continue }
+                childAreas.append(parsed)
+            }
             guard !childAreas.isEmpty else { continue }
-            let key = "parent:" + (parentID.isEmpty ? title : parentID)
-            guard seen.insert(key).inserted else { continue }
-            result.append(LiveAreaGroup(id: key, name: title.isEmpty ? childAreas[0].name : title,
-                                        areas: childAreas, isHierarchical: true))
+            let identity = !parentID.isEmpty ? parentID : (!title.isEmpty ? title : childAreas.map(\.id).joined(separator: ","))
+            let key = "parent:" + identity
+            if let index = groupIndices[key] {
+                let previous = result[index]
+                result[index] = LiveAreaGroup(id: key, name: previous.name,
+                                              areas: previous.areas + childAreas, isHierarchical: true)
+            } else {
+                groupIndices[key] = result.count
+                result.append(LiveAreaGroup(id: key, name: title.isEmpty ? childAreas[0].name : title,
+                                            areas: childAreas, isHierarchical: true))
+            }
         }
         return result
     }
