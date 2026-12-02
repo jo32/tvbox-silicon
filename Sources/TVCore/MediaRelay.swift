@@ -183,25 +183,36 @@ final class RelaySession: @unchecked Sendable {
 
     /// Whether a certificate `host` presents is accepted whatever it is: only the link's own host's, and only for a
     /// link AVPlayer refused over it. A host its playlists name or it redirects to is checked as usual.
-    func trusts(_ host: String) -> Bool { trusting && host.lowercased() == self.host }
+    /// The name the link's own host presents may be the alias a subscription hosts entry sends it to:
+    /// that is the same server answering under another name, and after the redirect in `request` it is
+    /// the only name its certificate challenge ever carries, so it counts as the link's own host too.
+    func trusts(_ host: String) -> Bool {
+        guard trusting, let own = self.host else { return false }
+        let presented = host.lowercased()
+        if presented == own { return true }
+        guard let address = URL(string: "https://\(own)") else { return false }
+        return HostRedirects.shared.rewrite(address).host()?.lowercased() == presented
+    }
 
     private func request(_ url: URL, range: String? = nil, timeout: TimeInterval = 30) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: timeout)
+        var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: timeout)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         if let range { request.setValue(range, forHTTPHeaderField: "Range") }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         return request
     }
 
-    private func open(_ request: URLRequest) async throws -> RelayUpstream {
-        let own = request.url?.host()?.lowercased() == host
+    /// `own` is judged by the caller on the address as registered, before the hosts redirect in
+    /// `request` is applied: afterwards the host is the alias, the comparison would never match,
+    /// and the relaxed configuration would silently stop applying to the very link it exists for.
+    private func open(_ request: URLRequest, own: Bool) async throws -> RelayUpstream {
         return try await RelayUpstream.open(request, configuration: trusting && own ? Self.trustingConfiguration : Self.configuration,
                                             trusts: { [weak self] in self?.trusts($0) ?? false })
     }
 
     /// The link's first bytes, as it answers a plain request.
     func probe(_ url: URL) async throws -> (Data, HTTPURLResponse) {
-        let upstream = try await open(request(url, timeout: 10))
+        let upstream = try await open(request(url, timeout: 10), own: url.host()?.lowercased() == host)
         defer { upstream.close() }
         guard let response = upstream.response, (200..<300).contains(response.statusCode) else { throw TVError.http(upstream.status) }
         var head = Data()
@@ -234,7 +245,7 @@ final class RelaySession: @unchecked Sendable {
 
     /// A playlist from its server, with every address in it sent back through the relay.
     private func playlist(_ route: Route) async throws -> Data {
-        let upstream = try await open(request(route.url))
+        let upstream = try await open(request(route.url), own: route.url.host()?.lowercased() == host)
         defer { upstream.close() }
         guard (200..<300).contains(upstream.status) else { throw TVError.http(upstream.status) }
         var data = Data()
@@ -314,7 +325,7 @@ final class RelaySession: @unchecked Sendable {
     private func media(_ route: Route, range: String?, head: Bool, to connection: NWConnection) async {
         if let spool = lock.withLock({ route.spool }) { return await answer(route, from: spool, range: range, head: head, to: connection) }
         let upstream: RelayUpstream
-        do { upstream = try await open(request(route.url, range: range)) }
+        do { upstream = try await open(request(route.url, range: range), own: route.url.host()?.lowercased() == host) }
         catch {
             Diagnostics.shared.record(.warning, "rescue", "media host=\(route.url.host() ?? "-") \(Diagnostics.describe(error))")
             return RelayHTTP.send(connection, status: 502)
