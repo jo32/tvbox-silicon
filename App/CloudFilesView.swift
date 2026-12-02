@@ -470,6 +470,8 @@ struct AListServerForm: View {
     @State private var address: String
     @State private var checking = false
     @State private var error: String?
+    @State private var showsPassword = false
+    @State private var showsToken = false
     private let isNew: Bool
     private let saved: () -> Void
 
@@ -529,21 +531,45 @@ struct AListServerForm: View {
     private var canSave: Bool { !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ViewBuilder private var fields: some View {
-        TextField(L10n.text("Address"), text: $address, prompt: Text(verbatim: "http://192.168.1.10:5244"))
-            .autocorrectionDisabled()
+        HStack {
+            TextField(L10n.text("Address"), text: $address, prompt: Text(verbatim: "http://192.168.1.10:5244"))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .keyboardType(.URL).textInputAutocapitalization(.never)
+                #endif
+                .accessibilityIdentifier("alist.address")
             #if os(iOS)
-            .keyboardType(.URL).textInputAutocapitalization(.never)
+            if address.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Filling the address from the pasteboard: a NAS's address arrives inside a message and
+                // is picked out of its text, scheme included or a bare "host:port" (#3754).
+                Button { pasteAddress() } label: { Image(systemName: "doc.on.clipboard") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.text("Paste"))
+            }
             #endif
-            .accessibilityIdentifier("alist.address")
+        }
         TextField(L10n.text("Name (Optional)"), text: $server.name)
         if server.isPlex {
             // A Plex server is added with its access token, not an account: the server itself has no
             // sign-in to exchange a user name and password for one.
-            SecureField(L10n.text("Access Token"), text: $server.password)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
+            HStack {
+                if showsToken {
+                    TextField(L10n.text("Access Token"), text: $server.password)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                } else {
+                    SecureField(L10n.text("Access Token"), text: $server.password)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                }
+                Button { showsToken.toggle() } label: { Image(systemName: showsToken ? "eye.slash" : "eye") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.text(showsToken ? "Hide Password" : "Show Password"))
+            }
             Text(L10n.text("In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -553,9 +579,42 @@ struct AListServerForm: View {
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
-            SecureField(L10n.text("Password (Optional)"), text: $server.password)
+            HStack {
+                if showsPassword {
+                    TextField(L10n.text("Password (Optional)"), text: $server.password)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                } else {
+                    SecureField(L10n.text("Password (Optional)"), text: $server.password)
+                }
+                // Pasted passwords arrive with trailing spaces a masked field hides (#3754).
+                Button { showsPassword.toggle() } label: { Image(systemName: showsPassword ? "eye.slash" : "eye") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.text(showsPassword ? "Hide Password" : "Show Password"))
+            }
         }
     }
+
+    #if os(iOS)
+    /// The server address in what was pasted: an http(s), smb or fnOS address picked out of a longer
+    /// message, or a bare "host:port" that came alone.
+    private func pasteAddress() {
+        guard let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        var found: [String] = []
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+            let range = NSRange(text.startIndex..., in: text)
+            for match in detector.matches(in: text, range: range) {
+                guard let url = match.url, let scheme = url.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https" || scheme == "smb" else { continue }
+                found.append(url.absoluteString)
+            }
+        }
+        if found.isEmpty, !text.contains(where: \.isWhitespace), text.contains(".") { found = [text] }
+        if let picked = found.first { address = picked }
+    }
+    #endif
 
     private func save() {
         checking = true; error = nil

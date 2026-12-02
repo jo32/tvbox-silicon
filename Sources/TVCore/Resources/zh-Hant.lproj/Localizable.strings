@@ -3132,3 +3132,6 @@
 "The source no longer offers this quality for this episode." = "來源已不再為這一集提供這個畫質。";
 "Try Another Line" = "換一條線路";
 "Another import or refresh is running. Try again when it finishes." = "另一個匯入或重新整理正在進行，請在它完成後再試。";
+"Show Password" = "顯示密碼";
+"Hide Password" = "隱藏密碼";
+"Paste" = "貼上";
