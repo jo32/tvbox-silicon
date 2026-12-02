@@ -1046,7 +1046,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "このアドレスは現在 AList サーバです。追加し直すとクラウドファイルで閲覧できます。";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "クラウドドライブのアカウントで Quark、UC、115 または Baidu Netdisk にサインインすると、ここでファイルを閲覧できます。";
 "This file no longer exists." = "このファイルはもう存在しません。";
-"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList・OpenList サーバ、NAS の WebDAV・SMB 共有、Emby・Jellyfin サーバ、飛牛 fnOS の飛牛影視は、開くときのアドレスで追加します。AList のアドレスや TVBox の AList 設定を「配信設定を追加」に貼り付けても追加できます。";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList・OpenList サーバ、NAS の WebDAV・SMB 共有、Emby・Jellyfin・Plex サーバ、飛牛 fnOS の飛牛影視は、開くときのアドレスで追加します。AList のアドレスや TVBox の AList 設定を「配信設定を追加」に貼り付けても追加できます。";
 "Edit Server" = "サーバを編集";
 "Remove Server" = "サーバを削除";
 "Add Server" = "サーバを追加";
@@ -3014,7 +3014,7 @@
 ".py / .js spiders" = ".py / .js スパイダー";
 "1 drive connected" = "1 件のドライブに接続済み";
 "1 subscription" = "配信設定 1 件";
-"AList, WebDAV, Emby or fnOS, shown in Cloud Files" = "AList、WebDAV、Emby、fnOS。クラウドファイルに表示されます";
+"AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files" = "AList、WebDAV、Emby、Plex、fnOS。クラウドファイルに表示されます";
 "Add AngelLive plugins" = "AngelLive プラグインを追加";
 "Add Your First Source" = "最初のソースを追加";
 "Add a TVBox subscription from the + on the Sources tab." = "ソースタブの + から TVBox の配信設定を追加してください。";
@@ -3267,3 +3267,12 @@
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
+
+/* Subtitle translation on the device (#3616) */
+"On-Device" = "デバイス上";
+"Translation Engine" = "翻訳エンジン";
+"Translate on Device" = "デバイス上で翻訳";
+"This device can't translate %@ into %@." = "このデバイスでは%@を%@に翻訳できません。";
+"Couldn't translate on this device: %@" = "デバイス上で翻訳できませんでした：%@";
+"How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "プレーヤーの「字幕」メニューで字幕を翻訳する方法です。「デバイス上」はこのデバイスの Apple 翻訳を使います。無料で、どこにも送信されず、各言語は最初に必要になったときに一度だけダウンロードされます。「アシスタント」は「設定 › アシスタント」で設定したモデルを使います。";
+"The assistant isn't set up, so subtitles are translated on this device for now." = "アシスタントが設定されていないため、当面はこのデバイス上で字幕を翻訳します。";
