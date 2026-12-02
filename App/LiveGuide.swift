@@ -5,7 +5,9 @@ import TVCore
 /// The program guide of a live playlist (#802): what's on each channel now and next. An XMLTV file loads once for the
 /// whole playlist; a per-channel address (DIYP) is asked for each channel as it shows on screen.
 @MainActor @Observable final class LiveGuide {
-    let address: GuideAddress
+    /// The guides the playlist names, in order; the first says which kind this is (#3810).
+    let addresses: [GuideAddress]
+    var address: GuideAddress { addresses[0] }
     let context: GuideRequestContext
     private(set) var guide: ProgramGuide?
     private(set) var perChannel: [String: [Programme]] = [:]
@@ -25,21 +27,31 @@ import TVCore
         RowRequestID(owner: rowOwner, name: channel.name)
     }
 
-    init(address: GuideAddress, context: GuideRequestContext = .init()) { self.address = address; self.context = context }
+    init(address: GuideAddress, context: GuideRequestContext = .init()) { self.addresses = [address]; self.context = context }
 
-    /// The guide a playlist uses: the address the viewer typed in for it, else its subscription entry's `epg`, else
-    /// the `x-tvg-url` its M3U header names.
-    static func address(for source: LiveSource, playlist: String?, in store: Store) -> GuideAddress? {
-        if let typed = store.guideAddresses[source.url.absoluteString], let address = GuideAddress(typed: typed) { return address }
-        for text in [source.guide, playlist].compactMap({ $0 }) {
-            if let address = GuideAddress(text, relativeTo: source.url) { return address }
+    /// A guide for `addresses`, nil when there are none.
+    init?(addresses: [GuideAddress], context: GuideRequestContext = .init()) {
+        guard !addresses.isEmpty else { return nil }
+        self.addresses = addresses; self.context = context
+    }
+
+    /// The guides a playlist uses, in order: the addresses the viewer typed in for it, else its subscription entry's
+    /// `epg` and then the `x-tvg-url` its M3U header names (each may list several).
+    static func addresses(for source: LiveSource, playlist: String?, in store: Store) -> [GuideAddress] {
+        if let typed = store.guideAddresses[source.url.absoluteString] {
+            let list = GuideAddress.list(typed: typed)
+            if !list.isEmpty { return list }
         }
-        return nil
+        var list: [GuideAddress] = []
+        for text in [source.guide, playlist].compactMap({ $0 }) {
+            for address in GuideAddress.list(text, relativeTo: source.url) where !list.contains(address) { list.append(address) }
+        }
+        return list
     }
 
     /// What to say when the address typed in for the playlist can't be used; the playlist's own guide is used then.
     static func unusableAddress(for source: LiveSource, in store: Store) -> String? {
-        guard let typed = store.guideAddresses[source.url.absoluteString], GuideAddress(typed: typed) == nil else { return nil }
+        guard let typed = store.guideAddresses[source.url.absoluteString], GuideAddress.list(typed: typed).isEmpty else { return nil }
         return L10n.text("This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel.")
     }
 
@@ -52,19 +64,28 @@ import TVCore
         }
     }
 
-    /// Loads an XMLTV guide for the playlist's channels.
+    /// Loads an XMLTV guide for the playlist's channels: the first of its XMLTV addresses that loads and has programmes
+    /// for them (#3810). When none does, the first one's reason shows.
     func load(_ channels: [Channel]) async {
-        guard case let .xmltv(url) = address else { return }
-        do {
-            let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
-            guide = loaded
-            // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
-            problem = channels.contains { loaded.schedule(for: $0)?.isEmpty == false } ? nil : Self.nothing
-        } catch {
-            guard !(error is CancellationError) else { return }
-            Diagnostics.shared.record(.warning, "live", "guide not loaded host=\(url.host() ?? "-"): \(error.localizedDescription)")
-            problem = L10n.text("Couldn't load the program guide: %@", error.localizedDescription)
+        guard case .xmltv = address else { return }
+        var reason: String?
+        for case let .xmltv(url) in addresses {
+            do {
+                let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
+                // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
+                if channels.contains(where: { loaded.schedule(for: $0)?.isEmpty == false }) {
+                    guide = loaded; problem = nil
+                    return
+                }
+                if guide == nil { guide = loaded }
+                reason = reason ?? Self.nothing
+            } catch {
+                if error is CancellationError || Task.isCancelled { return }
+                Diagnostics.shared.record(.warning, "live", "guide not loaded host=\(url.host() ?? "-"): \(error.localizedDescription)")
+                reason = reason ?? L10n.text("Couldn't load the program guide: %@", error.localizedDescription)
+            }
         }
+        problem = reason
     }
 
     /// Asks for today's programmes when the channel reappears, with a short UI retry interval.
