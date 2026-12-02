@@ -285,6 +285,9 @@ enum QALaunch {
             store.playing = store.savedChannel(item)
         }
         if let page, page.hasPrefix("play-source:"), let config = store.subscription {
+            // `-qaPlaySourceAfter <seconds>` waits first, as a viewer picking something would (`PluginWarmUp`).
+            let after = UserDefaults.standard.double(forKey: "qaPlaySourceAfter")
+            if after > 0 { try? await Task.sleep(for: .seconds(after)) }
             let key = String(page.dropFirst("play-source:".count))
             do {
                 guard let site = config.sites.first(where: { $0.key == key }) else { throw QASweep.Failure(message: "Source not found") }

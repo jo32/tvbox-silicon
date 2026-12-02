@@ -590,8 +590,14 @@ import CoreAudio
         /// The latest failure while loading media: an HTTP status, or a network error description.
         var failure: String?
         var httpStatus: Int?
+        /// Before the first frame, seconds of video in ahead of the play position (`OpeningStart`): AVPlayer counts
+        /// a segment's bytes only once all of it is in, so a slow first segment shows here first.
+        var loaded: TimeInterval = 0
     }
     private(set) var transfer = Transfer()
+    /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
+    @ObservationIgnored private var openingStart = OpeningStart()
+    @ObservationIgnored private var openingBuffer = false
     /// What the player did for this episode so far, newest last: the wait's small print.
     private(set) var steps: [String] = []
     /// Adds a step to the wait's small print; once the picture shows there is no wait to tell about.
@@ -1427,6 +1433,25 @@ import CoreAudio
         let cloudAhead = automatic.map(CloudStreams.bufferedAhead(for:)) ?? 0
         if let itemAhead { return itemAhead + cloudAhead }
         return cloudAhead > 0 ? cloudAhead : nil
+    }
+    /// Seconds of video in ahead of the play position, fed to `openingStart` once a second. Before the first frame,
+    /// once the video comes in clearly faster than it plays, AVPlayer is asked for a short buffer and starts on it
+    /// instead of waiting for the whole first segment and more (#3796). Not for a live stream, which has no margin to
+    /// spare, nor for a stream that sets its own buffer or reads through the app (`CloudStreams`, `Remux`).
+    private func startEarlyIfKeepingUp(_ item: AVPlayerItem, streamed: Bool) -> TimeInterval {
+        let ahead = bufferedAhead() ?? 0
+        let keepingUp = openingStart.update(loaded: ahead, now: ProcessInfo.processInfo.systemUptime)
+        guard keepingUp, !showsPicture, !openingBuffer, !isLive, !streamed, item.preferredForwardBufferDuration == 0 else { return openingStart.loaded }
+        openingBuffer = true
+        item.preferredForwardBufferDuration = OpeningStart.buffer
+        Diagnostics.shared.record(.info, "player", String(format: "opening buffer=%.0fs loaded=%.1fs pace=%.2fx", OpeningStart.buffer, ahead, openingStart.pace ?? 0))
+        return openingStart.loaded
+    }
+    /// Back to AVPlayer's own buffer choice once the early start plays: the short one would keep it from reading ahead.
+    private func endOpeningBuffer() {
+        guard openingBuffer else { return }
+        openingBuffer = false
+        item?.preferredForwardBufferDuration = 0
     }
     private func clearBoost() { throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false }
     /// Once a second while a hold plays faster than normal: slower before the buffered video runs out, and faster
@@ -2645,7 +2670,7 @@ import CoreAudio
                 self.displayAwake.hold(!paused)
                 #endif
                 if paused { self.clearBoost(); self.saveHistory(); self.scrobble(.paused) }
-                if playing { self.scrobble(.playing) }
+                if playing { self.scrobble(.playing); self.endOpeningBuffer() }
                 // A queued episode the queue moved to plays under the picture already on screen.
                 if playing, self.showsPicture { self.countPlay(.started) }
                 if playing, !self.showsPicture {
@@ -2680,6 +2705,7 @@ import CoreAudio
             UserDefaults.standard.set(Double(level), forKey: "playerVolume")
             Task { @MainActor [weak self] in self?.volume = level }
         }
+        openingStart = OpeningStart(); openingBuffer = false
         sampler = Task { [weak self] in
             var history: [(date: Date, bytes: Int64)] = []
             var tick = 0
@@ -2746,7 +2772,8 @@ import CoreAudio
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
-        if transfer.received == 0, next.received > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
+        if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil) }
+        if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
         if let failure = next.failure, failure != transfer.failure { note(L10n.text("Trouble with %@ (%@), trying again", Self.server(next.host), failure)) }
         transfer = next
         #if DEBUG
@@ -3642,9 +3669,16 @@ extension PlaybackSession {
     }
 
     /// How the download goes: its speed (against what the video needs, once known) and how much has arrived;
-    /// before the first bytes, the server it waits on.
+    /// before the first bytes are counted, the seconds of video parsed so far, or else the server it waits on.
     private var downloadLine: String? {
-        guard transfer.received > 0 else { return transfer.host.map { L10n.text("Waiting for %@", Self.server($0)) } }
+        guard transfer.received > 0 else {
+            // The first segment still coming in: how much video it brought so far is all there is to tell.
+            if transfer.loaded >= 1 {
+                let seconds = Duration.seconds(Int(transfer.loaded)).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
+                return L10n.text("%@ of video loaded", seconds)
+            }
+            return transfer.host.map { L10n.text("Waiting for %@", Self.server($0)) }
+        }
         let received = L10n.text("%@ received", ByteCountFormatter.string(fromByteCount: transfer.received, countStyle: .file))
         guard let bytes = transfer.bytesPerSecond else { return received }
         let speed = transfer.required.map { L10n.text("%@ · needs %@", Self.rate(bytes), Self.rate($0)) } ?? Self.rate(bytes)
@@ -3661,6 +3695,10 @@ extension PlaybackSession {
             return PlaybackWait(message: L10n.text("This line isn't answering right now."), suggestsLines: linesHint)
         }
         if elapsed >= LoadingCard.patience {
+            // No bytes counted yet, but video parsed from a first segment still arriving: the server answers, slowly.
+            if transfer.received == 0, transfer.loaded > 0 {
+                return PlaybackWait(message: L10n.text("The connection is a little slow. Still loading…"), suggestsLines: linesHint)
+            }
             if transfer.received == 0 {
                 return PlaybackWait(message: L10n.text("The server hasn't answered yet. Still trying…"), suggestsLines: linesHint)
             }
