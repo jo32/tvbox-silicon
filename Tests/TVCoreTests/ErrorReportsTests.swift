@@ -41,6 +41,25 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("error-reports.json").path))
 }
 
+/// The context sampled every 30 seconds stays out of the app's settings, whose every write re-renders views with an
+/// @AppStorage (#3699); one an earlier build left there is still read, once.
+@Test func quitContextLivesOutsideTheAppsSettings() throws {
+    let suite = "error-reports-test-\(UUID().uuidString)", contextSuite = suite + "-context"
+    let defaults = UserDefaults(suiteName: suite)!, store = UserDefaults(suiteName: contextSuite)!
+    defer { defaults.removePersistentDomain(forName: suite); store.removePersistentDomain(forName: contextSuite) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    let old = QuitContext(launch: "old", started: 1, saved: 2)
+    defaults.set(try JSONEncoder().encode(old), forKey: ErrorReports.contextKey)
+
+    #expect(ErrorReports(defaults: defaults, contextStore: store, directory: directory).previousContext == old)
+    #expect(defaults.object(forKey: ErrorReports.contextKey) == nil)
+
+    let new = QuitContext(launch: "new", started: 3, saved: 4)
+    store.set(try JSONEncoder().encode(new), forKey: ErrorReports.contextKey)
+    #expect(ErrorReports(defaults: defaults, contextStore: store, directory: directory).previousContext == new)
+    #expect(defaults.object(forKey: ErrorReports.contextKey) == nil)
+}
+
 @Test func errorReportsKeepCodesApartAndVaryingNumbersTogether() {
     let key = { ErrorReports.groupKey("player", $0) }
     #expect(key("failed error=NSURLErrorDomain -1001: timed out") != key("failed error=NSURLErrorDomain -1009: offline"))

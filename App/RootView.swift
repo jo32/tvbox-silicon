@@ -363,9 +363,9 @@ struct RootView: View {
         if item == .more {
             @Bindable var moreStack = moreStack
             NavigationStack(path: $moreStack.path) {
-                content(.more).routeDestinations()
+                content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
-                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls() }
+                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
@@ -731,7 +731,7 @@ private struct RouteStack<Root: View>: View {
     init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
     var body: some View {
         @Bindable var stack = stack
-        NavigationStack(path: $stack.path) { root.routeDestinations() }
+        NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
     }
@@ -758,7 +758,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build().assistantPushedPage() }
+        navigationDestination(for: Route.self) { $0.build().assistantPushedPage().blendingTabBar() }
         #endif
     }
 }
