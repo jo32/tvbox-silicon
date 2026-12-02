@@ -41,6 +41,7 @@ extension Store {
         var shuffled: Bool
         var advances: Bool
         var rate: Double
+        var lyrics: String?
     }
 
     private var state: State {
@@ -48,7 +49,7 @@ extension Store {
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seeking: music.seekingTo != nil, video: store.playing != nil,
                      repeatMode: music.repeatMode, shuffled: music.shuffled, advances: music.canAdvance,
-                     rate: music.playbackRate)
+                     rate: music.playbackRate, lyrics: music.lyrics?.plainText)
     }
 
     private func observe() {
@@ -89,6 +90,9 @@ extension Store {
             MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? music.playbackRate : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: music.playbackRate,
         ]
+        if let lyrics = music.lyrics?.plainText, !lyrics.isEmpty {
+            info[MPMediaItemPropertyLyrics] = lyrics
+        }
         if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = music.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let queue = music.queue, queue.tracks.count > 1 {
