@@ -92,6 +92,22 @@ import Testing
     }
 
     /// A share page's 302 sets the cookie the next hop needs. Following it must carry the new jar (#2811 follow-up).
+    /// After minutes in the background the drive said "not signed in" until the app restarted (#3200): a cookie it set
+    /// during the run had gone stale. The saved sign-in, as a relaunch starts from, is tried once before giving up.
+    @Test func aCookieThisRunPickedUpThatTheDriveTurnsDownIsDropped() async throws {
+        BaiduStub.reset()
+        let baidu = drive()
+        _ = try await baidu.list("/stale")
+        let url = try await baidu.playlist("/电视剧/第1集 a+b.mkv")
+        #expect(url.absoluteString.contains("type=M3U8_AUTO_720"))
+        let cookies = BaiduStub.cookies
+        #expect(cookies.dropFirst().first?.contains("PANPSC=stale") == true)
+        #expect(cookies.last == Self.signedIn)
+        // Folders list again too.
+        _ = try await baidu.list("/stale")
+        #expect(try await baidu.list("/电视剧").count == 2)
+    }
+
     @Test func aRedirectCarriesTheCookieItJustSet() async throws {
         BaiduRedirectStub.reset(.once)
         let files = try await BaiduFiles(session: BaiduRedirectStub.session, account: { Self.signedIn }).list("/电视剧")
@@ -149,7 +165,7 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
         Self.lock.withLock { Self.log.append((url.absoluteString, cookie)) }
         let query = url.query(percentEncoded: true) ?? ""
         var body: Data
-        if !cookie.hasPrefix("BDUSS=ok") {
+        if !cookie.hasPrefix("BDUSS=ok") || cookie.contains("PANPSC=stale") {
             body = Self.json(["errno": -6, "request_id": 1])
         } else {
             switch url.path() {
@@ -169,7 +185,9 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
             default: body = Self.json(["errno": 2])
             }
         }
-        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+        // A cookie that the drive turns down later in the run.
+        let fields = url.path() == "/api/list" && query.contains("dir=/stale") ? ["Set-Cookie": "PANPSC=stale; path=/; domain=.baidu.com"] : [:]
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: fields)!, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: body)
         client.urlProtocolDidFinishLoading(self)
     }
