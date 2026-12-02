@@ -378,3 +378,12 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(latin.matches("QUEEN rhap"))
     #expect(latin.matches("Ｑｕｅｅｎ"))
 }
+
+@Test func aStallAtTheVeryEndCountsAsTheEnd() {
+    #expect(MusicQueue.isAtEnd(position: 189.9, duration: 190.4))
+    #expect(MusicQueue.isAtEnd(position: 191, duration: 190.4))
+    #expect(!MusicQueue.isAtEnd(position: 120, duration: 190.4))
+    #expect(!MusicQueue.isAtEnd(position: 0, duration: nil))
+    #expect(!MusicQueue.isAtEnd(position: 1, duration: 1.5))
+    #expect(!MusicQueue.isAtEnd(position: .nan, duration: 190))
+}
