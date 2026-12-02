@@ -9,6 +9,8 @@ import Testing
     let now = Date()
     let old = cache.ticket()
     #expect(cache.store(Data([1,2,3]), for: "episode1", kind: .danmaku, scope: "series", ttl: 60, ticket: old, now: now))
+    // The index lands on disk off the lock (#3620); a second instance reads what it says.
+    cache.waitForPendingWrites()
     #expect(MediaCache(root: root, budget: 100).data(for: "episode1", kind: .danmaku, scope: "series", now: now) == Data([1,2,3]))
     cache.remove(scope: "series")
     #expect(cache.data(for: "episode1", kind: .danmaku, scope: "series") == nil)
