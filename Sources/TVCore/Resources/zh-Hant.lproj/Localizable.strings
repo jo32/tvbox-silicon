@@ -2458,6 +2458,8 @@
 "The video's own subtitles are under the speech bubble button." = "影片自帶的字幕在對話氣泡按鈕裡。";
 "Remove from Recently Played" = "從最近播放中移除";
 "Go to Artist" = "查看歌手";
+"Go to Album" = "查看專輯";
+"Album Not Found" = "找不到專輯";
 "Liked Albums & Playlists" = "喜歡的專輯和歌單";
 "%lld albums and playlists" = "%lld 個專輯和歌單";
 "No Liked Albums or Playlists" = "還沒有喜歡的專輯或歌單";

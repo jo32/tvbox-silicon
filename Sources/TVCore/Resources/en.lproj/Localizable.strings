@@ -2461,6 +2461,8 @@
 "The video's own subtitles are under the speech bubble button." = "The video's own subtitles are under the speech bubble button.";
 "Remove from Recently Played" = "Remove from Recently Played";
 "Go to Artist" = "Go to Artist";
+"Go to Album" = "Go to Album";
+"Album Not Found" = "Album Not Found";
 "Liked Albums & Playlists" = "Liked Albums & Playlists";
 "%lld albums and playlists" = "%lld albums and playlists";
 "No Liked Albums or Playlists" = "No Liked Albums or Playlists";

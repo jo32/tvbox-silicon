@@ -59,6 +59,9 @@ public struct MusicTrack: Identifiable, Hashable, Codable, Sendable {
     public var year: Int?
     public var genre: MusicGenre?
     public var language: MusicLanguage?
+    /// Its album's ID in each catalog that listed one (QQ's album mid, NetEase's album ID), for Go to Album (#3862).
+    /// Nil in songs saved before it was kept: those find their album by a search (`MusicAlbumLookup`).
+    public var albumIDs: [MusicPlatform: String]?
 
     public init(platform: MusicPlatform, songID: String, title: String, artists: [String], album: String? = nil,
                 duration: Double? = nil, artwork: URL? = nil) {

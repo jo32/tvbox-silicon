@@ -2458,6 +2458,8 @@
 "The video's own subtitles are under the speech bubble button." = "動画に含まれる字幕は吹き出しボタンにあります。";
 "Remove from Recently Played" = "最近再生した項目から削除";
 "Go to Artist" = "アーティストを表示";
+"Go to Album" = "アルバムを表示";
+"Album Not Found" = "アルバムが見つかりません";
 "Liked Albums & Playlists" = "お気に入りのアルバムとプレイリスト";
 "%lld albums and playlists" = "%lld 件のアルバムとプレイリスト";
 "No Liked Albums or Playlists" = "お気に入りのアルバムやプレイリストはまだありません";
