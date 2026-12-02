@@ -1375,7 +1375,18 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
         .sheet(isPresented: $showsSignIn, onDismiss: {
             Task { await actions.load(bvid); if let mid = creator?.mid { await maker.load(mid) } }
         }) {
-            NavigationStack { BilibiliAccountView() }.discoverSheetSize(width: 520, height: 640)
+            // A Mac sheet has no swipe-to-dismiss and no close control, and the window's close button is disabled
+            // while a sheet is attached: without this, the sign-in sheet traps the app (#3628).
+            NavigationStack {
+                BilibiliAccountView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.text("Cancel")) { showsSignIn = false }
+                                .keyboardShortcut(.cancelAction)
+                        }
+                    }
+            }
+            .discoverSheetSize(width: 520, height: 640)
         }
     }
 
