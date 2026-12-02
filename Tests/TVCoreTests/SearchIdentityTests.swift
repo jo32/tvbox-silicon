@@ -69,3 +69,14 @@ private actor IdentityAnswers {
                               query: "query", http: HTTPClient(session: session)) { await answers.record($0) }
     #expect(await answers.ids.sorted() == ["other:same", "same"])
 }
+
+/// #3788: CatPawOpen sources search in Node's own, wider lane; other scripts and JAR sources keep theirs.
+@Test func catPawOpenSourcesSearchInTheNodeLane() {
+    let catPaw = Site(key: "nodejs_jinpai", name: "金牌", type: 3, api: "https://example.com/index.js", raw: ["catPawOpen": .string("/spider/jinpai/3")])
+    let script = Site(key: "drpy", name: "drpy", type: 3, api: "https://example.com/drpy.js", raw: [:])
+    let jar = Site(key: "csp_A", name: "A", type: 3, api: "csp_A", raw: [:])
+    #expect(catPaw.runsOnNode)
+    #expect(!script.runsOnNode)
+    #expect(!jar.runsOnNode)
+    #expect(GlobalSearch.nodeSearchWidth >= 4)
+}
