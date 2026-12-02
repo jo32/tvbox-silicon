@@ -144,3 +144,19 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(moved.map(\.address) == ["bing", "yi", "jia"])
     #expect(moved.map(\.name) == ["Bing", "Yi", "Jia"])
 }
+
+/// TVBox's `style` (#3220): a rect wider than tall asks for landscape covers; no style, or a portrait one, keeps posters.
+@Test func coverStyleAsksForLandscapeOnlyWhenWide() {
+    func site(_ style: JSONValue?) -> Site {
+        var raw: [String: JSONValue] = ["key": .string("a")]
+        if let style { raw["style"] = style }
+        return Site(key: "a", name: "a", type: 3, api: "csp_A", raw: raw)
+    }
+    #expect(site(nil).coverRatio == nil)
+    #expect(!site(nil).landscapeCovers)
+    #expect(site(.object(["type": .string("rect"), "ratio": .number(1.597)])).landscapeCovers)
+    #expect(site(.object(["type": .string("rect"), "ratio": .string("1.78")])).coverRatio == 1.78)
+    #expect(!site(.object(["type": .string("rect"), "ratio": .number(0.75)])).landscapeCovers)
+    #expect(!site(.object(["type": .string("oval"), "ratio": .number(1.5)])).landscapeCovers)
+    #expect(!site(.object(["type": .string("list")])).landscapeCovers)
+}

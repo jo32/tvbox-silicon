@@ -89,8 +89,10 @@ struct LivePlatformView: View {
         if platform.account == "douyin" && !searchable { DouyinSignInBanner() }
         if areaGroups.count > 1 {
             ChipRow {
+                // Lazy: a platform can list hundreds of categories, and hundreds of glass chips made at once in one
+                // glass container stuttered as the row scrolled (#3587). Only the chips in view are made.
                 GlassGroup(spacing: 8) {
-                    HStack(spacing: 8) {
+                    LazyHStack(spacing: 8) {
                         ForEach(areaGroups) { group in
                             Chip(title: group.name, selected: selectedGroup?.id == group.id) { select(group) }
                         }
@@ -103,7 +105,7 @@ struct LivePlatformView: View {
         if let selectedGroup, selectedGroup.isHierarchical, selectedGroup.areas.count > 1 {
             ChipRow {
                 GlassGroup(spacing: 8) {
-                    HStack(spacing: 8) {
+                    LazyHStack(spacing: 8) {
                         ForEach(selectedGroup.areas) { value in
                             Chip(title: value.name, selected: area == value) { select(value) }
                         }
