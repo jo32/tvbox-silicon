@@ -231,8 +231,10 @@ struct AccountView: View {
     /// A code adds Pro time; in gold, the page's one way to Pro.
     @ViewBuilder private func redeemSection(_ account: Account) -> some View {
         SettingsGroup(title: L10n.text("Redeem Code"),
-                      footer: account.feedback.rewardDays > 0
-                        ? L10n.text("Each message the developer adopts also gives %lld days of Pro.", account.feedback.rewardDays) : nil) {
+                      footer: [L10n.text("Bought Pro on ifdian? Enter the order number (订单号) here instead of a code."),
+                               account.feedback.rewardDays > 0
+                                ? L10n.text("Each message the developer adopts also gives %lld days of Pro.", account.feedback.rewardDays) : nil]
+                        .compactMap { $0 }.joined(separator: " ")) {
             #if os(tvOS)
             TVSettingsField(title: L10n.text("Redeem Code"), text: $code, emptyValue: L10n.text("Enter a code"))
             if !code.isEmpty {
@@ -262,6 +264,21 @@ struct AccountView: View {
         guard !entered.isEmpty else { return }
         error = nil
         notice = nil
+        // An ifdian order number is only digits, 10 or more; a redeem code has letters and dashes.
+        let order = entered.filter { !$0.isWhitespace }
+        if order.count >= 10, order.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            Task {
+                do {
+                    let gifts = try await accounts.attachOrder(order)
+                    code = ""
+                    let added = L10n.text("Order added: Pro for life.")
+                    notice = gifts.isEmpty ? added : added + " " + L10n.text("The order also has codes to give away: %@", gifts.joined(separator: ", "))
+                } catch {
+                    show(error)
+                }
+            }
+            return
+        }
         Task {
             do {
                 let days = try await accounts.redeem(entered)

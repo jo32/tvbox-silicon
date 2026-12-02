@@ -2585,6 +2585,7 @@ struct VideoDetailView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
     let video: Video
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
@@ -3398,21 +3399,31 @@ struct VideoDetailView: View {
             .frame(height: bannerHeight)
     }
     /// The source's own tags (`vod_tag` / `vod_class` / `type_name`, folded into
-    /// `Video.category`): tappable capsules that search the same tag across
-    /// sources (#3222). The `folder` driver marker is not a tag. Same-type search
-    /// provided by the source itself is what #1354 asked for; this only asks the
-    /// source to return `vod_tag`.
+    /// `Video.category`): tappable capsules that open the tag's listing on this
+    /// source when it maps tags to category ids (`vod_tag_ids`, #3645) — a site's
+    /// tags are category ids (tid), and a global search only finds titles whose
+    /// name happens to contain the word — and that search the same tag across
+    /// sources otherwise (#3222). The `folder` driver marker is not a tag.
     private var tagCapsules: some View {
         // Sources separate tags with commas, slashes or 、, and type_name often repeats a vod_class tag: each shows once.
         var seen = Set<String>()
         let tags = (video.category ?? "").split(whereSeparator: { ",，/、|".contains($0) })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+        // The detail answer is fresher than the listing's and usually carries `vod_tag_ids` itself.
+        let ids = detail?.tagIDs ?? video.tagIDs
         return Group {
             if !tags.isEmpty {
                 ChipRow {
                     ForEach(tags, id: \.self) { tag in
-                        Chip(title: tag) { store.searchVideos(tag) }
+                        Chip(title: tag) {
+                            if let id = ids?[tag] {
+                                openRoute?(Route { AnyView(SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL,
+                                                                   category: TVCore.Category(id: id, name: tag))) })
+                            } else {
+                                store.searchVideos(tag)
+                            }
+                        }
                     }
                 }
             }
@@ -4198,7 +4209,13 @@ extension VideoDetailView {
                 selectedFlag = flag; episodePage = nil
                 guard watchChannel != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
-                let same = episodes.first { $0.flag == flag && $0.name == playing?.name } ?? episodes.first { $0.flag == flag }
+                // The same episode on the new line, by the same rules automatic line fallback uses (#2560):
+                // exact name, else episode number (drive files name episodes by file), else a single-episode
+                // film — so switching lines keeps the episode instead of restarting at the first one (#3651, #3517).
+                let same = (watchChannel?.historyContext ?? watchHistory?.context)
+                    .flatMap { EpisodePlaylist(episodes).alternates(for: $0).first { $0.flag == flag } }
+                    ?? episodes.first { $0.flag == flag && $0.name == playing?.name }
+                    ?? episodes.first { $0.flag == flag }
                 if let same, same.id != currentEpisodeID { startRequest { await play(same) } }
             }
             // Edge to edge and unclipped, like the episodes, so the strip doesn't cut the chips' glass shadow (#293).
@@ -4265,7 +4282,10 @@ extension VideoDetailView {
                 if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
                 VStack(alignment: compact ? .center : .leading, spacing: 1) {
                     // With the small line under it, a long name keeps to one line so the card keeps its height.
-                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2)
+                    // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
+                    // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
+                    // (#3574; same trick as poster titles, #3244).
+                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
                         .multilineTextAlignment(compact ? .center : .leading)
                     if let detail { EpisodeFileDetail(text: detail) }
                 }

@@ -1,8 +1,0 @@
-{
-  "name": "yingxia-accounts",
-  "private": true,
-  "description": "The accounts Worker's one dependency: the disposable-email list for Pro addresses (src/tf.ts). Run npm ci before wrangler deploy.",
-  "dependencies": {
-    "disposable-email-domains": "1.0.62"
-  }
-}

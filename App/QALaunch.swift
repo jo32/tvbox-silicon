@@ -386,7 +386,7 @@ enum QALaunch {
             // `-qaPage profiles`: Settings › Profiles (#1456).
             ProfilesView()
         } else if section == self.section, page == "account" {
-            // `-qaPage account`: Settings › Account; `-qaAccounts <url>` for a local server (Services/accounts/test/serve.mjs).
+            // `-qaPage account`: Settings › Account; `-qaAccounts <url>` for a local server (yingxia-accounts test/serve.mjs).
             AccountView()
         } else if section == self.section, page == "pro-testflight" {
             // `-qaPage pro-testflight`: Settings › Account › Join Yingxia Pro on TestFlight (with `-qaAccounts` and `-qaAccountToken`).

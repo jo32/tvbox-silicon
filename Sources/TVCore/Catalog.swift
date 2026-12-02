@@ -145,23 +145,36 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public let credits: [VideoCredit]?
     /// Optional film or TV subject supplied by the source.
     public let doubanID: String?
+    /// The source's tag → category-id map (`vod_tag_ids: "羞耻:12,OL:35"`): a detail page's capsule for such a tag
+    /// opens the source's own category, which lists the tag's titles in full, instead of a global search (#3645).
+    public let tagIDs: [String: String]?
     public init(id: String, name: String, poster: URL? = nil, posterHeaders: [String: String] = [:], year: String? = nil,
                 remarks: String = "", synopsis: String = "", episodes: [Episode] = [], category: String? = nil, action: String? = nil,
-                credits: [VideoCredit]? = nil, doubanID: String? = nil) {
+                credits: [VideoCredit]? = nil, doubanID: String? = nil, tagIDs: [String: String]? = nil) {
         self.id = id; self.name = name; self.poster = poster; self.posterHeaders = posterHeaders
         self.year = year; self.remarks = remarks; self.synopsis = synopsis; self.episodes = episodes; self.category = category
-        self.action = action; self.credits = credits; self.doubanID = doubanID
+        self.action = action; self.credits = credits; self.doubanID = doubanID; self.tagIDs = tagIDs
     }
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
+    /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
+    static func tagIDs(_ text: String) -> [String: String]? {
+        var ids: [String: String] = [:]
+        for pair in text.split(whereSeparator: { ",，;；".contains($0) }) {
+            let parts = pair.split(maxSplits: 1, whereSeparator: { ":：".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { ids[parts[0]] = parts[1] }
+        }
+        return ids.isEmpty ? nil : ids
+    }
     /// This video with `poster` when it has none of its own. Many sources leave `vod_pic` out of the detail
     /// answer although their list or search answer had it, and history, favorites and Now Playing keep what plays.
     public func keepingPoster(_ poster: URL?, headers: [String: String]? = nil) -> Video {
         guard self.poster == nil, let poster else { return self }
         return Video(id: id, name: name, poster: poster, posterHeaders: headers ?? [:], year: year,
                      remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action,
-                     credits: credits, doubanID: doubanID)
+                     credits: credits, doubanID: doubanID, tagIDs: tagIDs)
     }
     public init?(json: [String: JSONValue], origin: URL) {
         guard let id = json["vod_id"]?.string, !id.isEmpty else { return nil }
@@ -178,6 +191,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         credits = credited.isEmpty ? nil : credited
         doubanID = ["vod_douban_id", "douban_id", "vod_douban_url", "douban_url"].lazy
             .compactMap { json[$0]?.string.flatMap(DoubanRating.subjectID) }.first
+        tagIDs = Self.tagIDs(json["vod_tag_ids"]?.string ?? "")
         let flags = (json["vod_play_from"]?.string ?? "").components(separatedBy: "$$$")
         var groups: [[Episode]] = []
         for (groupIndex, group) in (json["vod_play_url"]?.string ?? "").components(separatedBy: "$$$").enumerated() {

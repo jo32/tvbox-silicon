@@ -72,6 +72,12 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
                             ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
                         }
+                        Picker(L10n.text("Precache Progress"), selection: Binding(
+                            get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
+                            ForEach(Store.precacheProgressOptions, id: \.self) { percent in
+                                Text("\(percent)%").tag(percent)
+                            }
+                        }
                     }
                 }
             }

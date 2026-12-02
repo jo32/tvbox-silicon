@@ -679,12 +679,16 @@
 "Auto-play next episode" = "Auto-play next episode";
 "Precache next episode" = "Precache next episode";
 "Precache Size" = "Precache Size";
+"Precache Progress" = "Precache Progress";
 
 // Player episodes
 "Previous Episode" = "Previous Episode";
 "Next Episode" = "Next Episode";
 
 "Episode %@" = "Episode %@";
+"New Episode Alerts" = "New Episode Alerts";
+"New Episodes" = "New Episodes";
+"%@ shows have new episodes" = "%@ shows have new episodes";
 "Episode %1$@" = "Episode %1$@";
 "Episodes %1$@–%2$@" = "Episodes %1$@–%2$@";
 "Live-action Drama" = "Live-action Drama";
@@ -1016,6 +1020,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@ hasn't prepared a version of this video that Apple devices can play.";
 "%@ says: %@" = "%@ says: %@";
 "%@ didn't accept the user name and password." = "%@ didn't accept the user name and password.";
+"%@ didn't accept the access token." = "%@ didn't accept the access token.";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate.";
 "Added the AList server %@. Browse it in Cloud Files." = "Added the AList server %@. Browse it in Cloud Files.";
 "Added %lld AList servers. Browse them in Cloud Files." = "Added %lld AList servers. Browse them in Cloud Files.";
@@ -1033,12 +1038,15 @@
 "Password" = "Password";
 "Open" = "Open";
 "Enter the password for %@." = "Enter the password for %@.";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse.";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"Access Token" = "Access Token";
+"A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
 "This server doesn't let guests browse. Enter a user name and password." = "This server doesn't let guests browse. Enter a user name and password.";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac.";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device.";
@@ -3053,6 +3061,16 @@
 "Translate with Assistant" = "Translate with Assistant";
 "Translating…" = "Translating…";
 "These subtitles are already in %@." = "These subtitles are already in %@.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "There's no ifdian order with this number. Check the 订单号 in ifdian › My orders.";
+"This ifdian order isn't paid yet." = "This ifdian order isn't paid yet.";
+"This ifdian order isn't for Yingxia Pro." = "This ifdian order isn't for Yingxia Pro.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over.";
+"This order already belongs to another Yingxia account." = "This order already belongs to another Yingxia account.";
+"ifdian can't be reached right now. Try again in a few minutes." = "ifdian can't be reached right now. Try again in a few minutes.";
+"Couldn't add this order." = "Couldn't add this order.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "Bought Pro on ifdian? Enter the order number (订单号) here instead of a code.";
+"Order added: Pro for life." = "Order added: Pro for life.";
+"The order also has codes to give away: %@" = "The order also has codes to give away: %@";
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on.";
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
