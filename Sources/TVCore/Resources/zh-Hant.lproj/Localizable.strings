@@ -3237,3 +3237,8 @@
 "%lld pages" = "%lld 頁";
 "Chapters cached from a comic's page to read without a connection. They stay until you delete them." = "在漫畫頁面快取的章節沒有網路也能閱讀，刪除前會一直保留。";
 "The site limits how many pages can be fetched. Try again later." = "該網站限制了可取得的頁數，請稍後再試。";
+"Response Times" = "回應時間";
+"Show Response Times" = "顯示回應時間";
+"Hide Response Times" = "隱藏回應時間";
+"%lld ms" = "%lld 毫秒";
+"No Response" = "無回應";

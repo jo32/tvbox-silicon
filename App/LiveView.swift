@@ -298,6 +298,7 @@ struct ChannelListView: View {
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Search channels")).screenTitle(source.name)
         .toolbar {
+            ChannelResponseTimesButton()
             Button { editingGuide = true } label: { Image(systemName: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
             Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
         }
@@ -396,6 +397,7 @@ private struct TVChannelGuide: View {
                     Button { query = "" } label: { Image(systemName: "xmark") }
                         .controlButton().accessibilityLabel(L10n.text("Clear search"))
                 }
+                ChannelResponseTimesButton().controlButton()
                 Button(action: editGuide) { Image(systemName: "calendar") }
                     .controlButton().accessibilityLabel(L10n.text("Program Guide"))
                 Button(action: reload) { Image(systemName: "arrow.clockwise") }
@@ -422,6 +424,13 @@ private struct TVChannelGuide: View {
                     TVGuideLogo(channel: channel, size: 112)
                         .frame(width: 350, height: 198)
                         .background(TVStyle.surface, in: RoundedRectangle(cornerRadius: 10))
+                        // The channel's live picture once focus rests on it for a second (#3843), as in APTV.
+                        .overlay {
+                            if focusedChannel != nil, LiveChannelPreview.previews(channel.url) {
+                                LiveChannelPreview(channel: channel, delay: .seconds(1)).id(channel.id)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .frame(minHeight: 218)
                 // The full width is one section, so Down from anywhere in the top bar reaches Replay Programs (at the
@@ -480,6 +489,15 @@ private struct TVChannelGuide: View {
         .screenBackdrop()
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: focusedChannel) { _, channel in if let channel { lastFocusedChannel = channel } }
+        #if DEBUG
+        // `-qaGuideFocus <index>` puts focus on that channel once the list shows, for the preview (#3843).
+        .task(id: filtered.count) {
+            let index = UserDefaults.standard.integer(forKey: "qaGuideFocus")
+            guard index > 0, filtered.indices.contains(index - 1) else { return }
+            try? await Task.sleep(for: .seconds(1))
+            focusedChannel = filtered[index - 1].id
+        }
+        #endif
         .fullScreenCover(isPresented: $showingSearch) {
             NavigationStack {
                 ScrollView {
@@ -523,6 +541,7 @@ private struct TVChannelGuide: View {
                 Text(channel.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 20)
                 NowOnText(channel: channel, otherwise: channel.displayGroup).font(.system(size: 22)).opacity(0.65).lineLimit(1)
+                ChannelResponseBadge(channel: channel).font(.system(size: 20)).opacity(0.75)
                 if store.isFavorite(channel) { Image(systemName: "heart.fill").font(.system(size: 20)) }
                 Image(systemName: "play.fill").font(.system(size: 20)).frame(width: 44)
             }.padding(.horizontal, 22).frame(height: 90)
@@ -960,7 +979,11 @@ struct ChannelCard: View {
                 HStack(spacing: 14) {
                     ChannelLogo(channel: channel)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            // How quickly it answers, with Response Times on (#3843).
+                            ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
+                        }
                         // What's on now, when the playlist has a guide (#802).
                         NowOnText(channel: channel, otherwise: channel.displayGroup).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -981,6 +1004,12 @@ struct ChannelCard: View {
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .contentPanel()
+        #if os(iOS)
+        // Not in a strip that reorders by dragging: there a long press starts a drag.
+        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
+            if let play { play(channel) } else { store.playing = channel }
+        })
+        #endif
     }
 }
 
