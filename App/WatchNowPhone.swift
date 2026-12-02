@@ -527,12 +527,69 @@ private struct WatchNowPhoneFavorite: View {
 /// A row of a source's category on Watch Now: its first page, kept in `WatchNowRows` as on Apple TV.
 struct WatchNowPhoneCategoryRail: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
     let title: String
     let category: String
     let client: CatalogClient
     let seeAll: Route
+    @Binding var expanded: Bool
+    @State private var containerWidth: CGFloat = 0
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var cardWidth: CGFloat {
+        client.site.landscapeCovers ? DiscoverLayout.landscapeWidth : WatchNowPhoneCover.width
+    }
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: cardWidth, maximum: cardWidth), spacing: Layout.gridSpacing, alignment: .top)]
+    }
+    private var showsExpandButton: Bool {
+        guard let row = WatchNowRows.shared.rows[key] else { return false }
+        return DiscoverLayout.horizontalRailOverflows(
+            count: min(row.videos.count, 20), cardWidth: cardWidth, containerWidth: containerWidth
+        )
+    }
+
+    private func toggleExpanded() {
+        expanded.toggle()
+    }
+
+    private var heading: some View {
+        HStack(spacing: DiscoverLayout.railButtonSpacing) {
+            Text(title)
+                .font(.system(size: DiscoverLayout.heading, weight: .semibold))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            if showsExpandButton {
+                Button(action: toggleExpanded) {
+                    Text(L10n.text(expanded ? "Collapse" : "Expand"))
+                }
+                .categoryGlassButton()
+                .accessibilityIdentifier("watchnow.category.expand.\(key)")
+            }
+            Button { openRoute?(seeAll) } label: {
+                Text(L10n.text("More"))
+            }
+            .categoryGlassButton()
+            .accessibilityLabel(L10n.text("More"))
+            .accessibilityIdentifier("watchnow.category.more.\(key)")
+        }
+        .frame(minHeight: DiscoverLayout.headingHeight)
+        .padding(.horizontal, DiscoverLayout.gutter)
+        .padding(.bottom, DiscoverLayout.headerCardSpacing)
+    }
+
+    @ViewBuilder private func videoLink(_ video: Video) -> some View {
+        let cover = WatchNowPhoneCover(
+            title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+            landscape: client.site.landscapeCovers
+        )
+        if isIndex {
+            Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
+        } else {
+            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
+        }
+    }
 
     var body: some View {
         let row = WatchNowRows.shared.rows[key]
@@ -542,17 +599,16 @@ struct WatchNowPhoneCategoryRail: View {
                 Color.clear.frame(height: 0)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    WatchNowPhoneHeading(title: title, route: seeAll)
+                    heading
                     if let row {
-                        WatchNowPhoneRow {
-                            ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
-                                                              landscape: client.site.landscapeCovers)
-                                if isIndex {
-                                    Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
-                                } else {
-                                    RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
-                                }
+                        if expanded {
+                            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                                ForEach(row.videos) { videoLink($0) }
+                            }
+                            .padding(.horizontal, DiscoverLayout.gutter)
+                        } else {
+                            WatchNowPhoneRow {
+                                ForEach(row.videos.prefix(20)) { videoLink($0) }
                             }
                         }
                     } else {
@@ -562,6 +618,24 @@ struct WatchNowPhoneCategoryRail: View {
             }
         }
         .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { containerWidth = geometry.size.width }
+                    .onChange(of: geometry.size.width) { _, width in containerWidth = width }
+            }
+        }
+    }
+}
+
+private extension View {
+    func categoryGlassButton() -> some View {
+        font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+            .contentShape(Capsule())
+            .buttonStyle(.plain)
     }
 }
 
