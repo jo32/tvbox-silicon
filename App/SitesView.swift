@@ -4808,10 +4808,53 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            revealBarBesidePage()
             if let edgeSwipe { edgeSwipe.view?.removeGestureRecognizer(edgeSwipe); self.edgeSwipe = nil }
             // The swipe already under way goes on; other pages get the system's own rules back.
             if let recognizer, recognizer.delegate === self { recognizer.delegate = previous }
             if let content, content.delegate === self { content.delegate = previousContent }
+        }
+
+        /// Going back to a page with a navigation bar, UIKit shows that page's bar at once, at its full width, over this
+        /// page while it slides away: its Back, title and search field sat on the picture during a swipe back (#3671).
+        /// A mask that follows this page's edge, frame by frame, shows the bar only beside it.
+        private var barMask: CADisplayLink?
+        private weak var leaving: UIView?
+        /// The stack's bar, kept: a page on its way out may no longer reach its navigation controller.
+        private weak var maskedBar: UINavigationBar?
+        private func revealBarBesidePage() {
+            guard let stack = navigationController, let coordinator = transitionCoordinator,
+                  let from = coordinator.viewController(forKey: .from), !stack.viewControllers.contains(from),
+                  let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
+            let bar = stack.navigationBar
+            let mask = UIView()
+            mask.backgroundColor = .black
+            bar.mask = mask
+            maskedBar = bar
+            leaving = from.view
+            barMask?.invalidate()
+            let link = CADisplayLink(target: self, selector: #selector(followPage))
+            link.add(to: .main, forMode: .common)
+            barMask = link
+            followPage()
+            coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                self?.barMask?.invalidate(); self?.barMask = nil
+                if bar.mask === mask { bar.mask = nil }
+            }
+        }
+
+        @objc private func followPage() {
+            guard let bar = maskedBar, let mask = bar.mask, let page = leaving else { return }
+            // Where the page is on screen now, mid-animation (presentation layers); the bar shows only beside it.
+            let shown = page.layer.presentation() ?? page.layer
+            let edge = shown.convert(shown.bounds, to: bar.layer.presentation() ?? bar.layer)
+            // Tall enough for the bar's search field and the strip it draws under the status bar.
+            let top = -bar.frame.minY, height = bar.frame.minY + bar.bounds.height + 200
+            if bar.effectiveUserInterfaceLayoutDirection == .rightToLeft {
+                mask.frame = CGRect(x: edge.maxX, y: top, width: max(0, bar.bounds.width - edge.maxX), height: height)
+            } else {
+                mask.frame = CGRect(x: 0, y: top, width: max(0, edge.minX), height: height)
+            }
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -5290,12 +5333,13 @@ extension SiteView {
     var isBilibiliSpace: Bool { site.isBilibili && folder.flatMap { BilibiliAPI.creator(category: $0.id) } != nil }
 
     /// Bilibili's videos as its own apps show them on iPhone, iPad and the Mac: 16:9 covers, two or more across, rather
-    /// than cropped into posters. Anime and films (whose covers are posters) keep the posters.
+    /// than cropped into posters. Anime and films (whose covers are posters) keep the posters. So does any source whose
+    /// TVBox `style` says its covers are wider than tall (#3220).
     var showsBilibiliTiles: Bool {
         #if os(tvOS)
         false
         #else
-        site.isBilibili && browser.videos.first.map { BilibiliAPI.isVideo($0.id) } == true
+        site.landscapeCovers || site.isBilibili && browser.videos.first.map { BilibiliAPI.isVideo($0.id) } == true
         #endif
     }
 
