@@ -1880,7 +1880,11 @@ struct SiteView: View {
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { await home() }
-        else { await browser.load(.list(category: nil, query: text, page: 1), client: client) }
+        else {
+            // A search run from the source's own page joins Recent Searches, as Global Search's do (#3854).
+            store.rememberVideoSearch(text)
+            await browser.load(.list(category: nil, query: text, page: 1), client: client)
+        }
     }
     private func loadMore() async { await browser.loadMore(client: client) }
 }
