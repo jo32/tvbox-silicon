@@ -1373,10 +1373,13 @@ import TVCore
     private func episodeChannel(_ resolved: Channel, video: Video, episode: Episode, client: CatalogClient,
                                 resumePosition: Double? = nil) -> Channel {
         let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: video, episode: episode)
-        return Channel(name: context.displayName, group: resolved.group, url: resolved.url,
-                       logo: resolved.logo, headers: resolved.headers, skipScope: context.id,
-                       historyContext: context, resumePosition: resumePosition, subtitles: resolved.subtitles, skips: resolved.skips,
-                       bilibiliPart: client.site.isBilibili ? BilibiliAPI.Part(address: episode.address) : nil)
+        var channel = Channel(name: context.displayName, group: resolved.group, url: resolved.url,
+                              logo: resolved.logo, headers: resolved.headers, skipScope: context.id,
+                              historyContext: context, resumePosition: resumePosition, subtitles: resolved.subtitles, skips: resolved.skips,
+                              bilibiliPart: client.site.isBilibili ? BilibiliAPI.Part(address: episode.address) : nil)
+        channel.qualities = resolved.qualities
+        channel.quality = resolved.quality
+        return channel
     }
 
     /// The video and its episode list, for the player's episode buttons and the next episode.
@@ -1505,10 +1508,12 @@ import TVCore
         // The first bytes of this link were fetched while the last episode played: play from the local copy,
         // which answers at once and passes the rest of the stream through from the source.
         if precacheNext, let local = await StreamPrecache.shared.served(resolved.url), local != resolved.url {
+            let qualities = resolved.qualities, quality = resolved.quality
             resolved = Channel(name: resolved.name, group: resolved.group, url: local, logo: resolved.logo, headers: [:],
                                skipScope: resolved.skipScope, historyContext: resolved.historyContext,
                                resumePosition: resolved.resumePosition, subtitles: resolved.subtitles,
                                skips: resolved.skips, bilibiliPart: resolved.bilibiliPart)
+            resolved.qualities = qualities; resolved.quality = quality
             Diagnostics.shared.record(.info, "catalog", "next episode starts from its precached prefix")
         }
         return resolved
@@ -1622,6 +1627,55 @@ import TVCore
             }
         }
         return true
+    }
+
+    /// Plays the episode `channel` plays in another of the qualities its source offers, from where it is now, and keeps
+    /// that quality for the source (#2371, #2500, #3072). The source is asked again: the plan's addresses can be
+    /// short-lived. When the other quality doesn't play, the player says so, and Try Again resolves the source's
+    /// remembered quality again.
+    func switchQuality(to name: String, from channel: Channel, session: PlaybackSession) {
+        guard playing == channel, name != channel.quality, channel.qualities.contains(name),
+              let context = channel.historyContext, let catalog = catalog(for: channel),
+              let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
+                ?? catalog.video.episodes.first(where: { $0.id == context.episodeID }) else { return }
+        session.saveHistory()
+        let resume = session.position > 1 ? session.position : channel.resumePosition
+        cancelEpisodeSelection()
+        let request = episodeRequest
+        resolvingEpisode = episode; episodeError = nil
+        session.beginQualitySwitch(to: name)
+        episodeTask = Task { [weak self, weak session] in
+            guard let self else { return }
+            defer { if self.episodeRequest == request { self.resolvingEpisode = nil; self.episodeTask = nil } }
+            do {
+                let plan = try await catalog.client.preparePlayback(episode)
+                guard let choice = plan.choices.first(where: { $0.name == name }) else {
+                    throw TVError.unsupported(L10n.text("The source no longer offers this quality for this episode."))
+                }
+                let resolved = try await catalog.client.resolvePlayback(plan, choice: choice)
+                guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
+                // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
+                self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil; self.precacheFor = nil
+                let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
+                self.playing = fresh
+                // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
+                // and Try Again on that failure should play the quality kept before, not this one again.
+                let site = catalog.client.site.key
+                Task { [weak self] in
+                    for _ in 0..<240 {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        guard let self, self.playing == fresh else { return }
+                        if PlaybackSession.current?.showsPicture == true { return RememberedQuality.remember(choice.name, for: site) }
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
+                Diagnostics.shared.failure("catalog", "quality \(catalog.client.reportContext) flag=\(episode.flag)", error)
+                let reason = ErrorPresentation.reason(for: error)
+                self.episodeError = reason
+                session?.lineSwitchFailed(reason)
+            }
+        }
     }
 
     func selectEpisode(_ episode: Episode, from channel: Channel, failed: ((String) -> Void)? = nil) {
@@ -1818,6 +1872,29 @@ extension Store {
         playing = saved.map { CloudFiles.channel(file, in: folder.drive, folder: folder.id, folderName: folder.name, resumePosition: $0.resumePosition,
                                                  subtitles: folder.subtitles) } ?? channel
     }
+
+    #if !os(tvOS)
+    /// Plays a video or song opened with the app from Files, the share sheet or Finder, or picked with Play a File…
+    /// (#2755). It is kept as a local file, so it plays and resumes as a Cloud Files folder's file does.
+    func playLocalFile(_ url: URL) {
+        let name = url.lastPathComponent
+        let file = CloudFile(id: "/" + name, name: name, isFolder: false)
+        do {
+            let drive = CloudFilesDrive.local(try LocalFolders.opened(url))
+            guard drive.plays(file) else { throw CloudFilesError.unsupportedFormat(url.pathExtension) }
+            playFile(file, in: CloudFilesFolder(drive: drive, id: "/", name: (name as NSString).deletingPathExtension, files: [file]))
+        } catch {
+            Diagnostics.shared.failure("files", "open local file ext=\(url.pathExtension)", error)
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Whether a file opened with the app is one to play rather than a subscription file.
+    static func playsOpenedFile(_ url: URL) -> Bool {
+        url.isFileURL && CloudFile(id: url.path, name: url.lastPathComponent, isFolder: false).isPlayable
+            && url.pathExtension.lowercased() != "m3u8"
+    }
+    #endif
 
     /// Use an exact episode match, including its source and line. Another episode's newer history belongs to that episode.
     func cachedProgress(_ item: DownloadItem) -> DownloadWatchProgress? {

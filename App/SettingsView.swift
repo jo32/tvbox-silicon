@@ -210,6 +210,17 @@ struct SettingsPage<Content: View>: View {
                         withAnimation(.easeOut(duration: 0.55)) { highlight = nil }
                     }
                 }
+                #if DEBUG
+                // `-qaScrollTo <anchor>` opens a pushed page at that row for screenshots, as on Settings itself
+                // (`settings.search playback.doubleTap`, say).
+                .task {
+                    guard let target = UserDefaults.standard.string(forKey: "qaScrollTo") else { return }
+                    for _ in 0..<2 {
+                        try? await Task.sleep(for: .seconds(1))
+                        proxy.scrollTo(target, anchor: .center)
+                    }
+                }
+                #endif
         }
         #endif
     }
@@ -879,6 +890,7 @@ struct FormSettingsView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(tvOS)
     @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
+    @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
     #endif
     @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
@@ -892,6 +904,7 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
@@ -1110,6 +1123,14 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.backStaysInApp")
                 .settingsAnchor(.backStaysInApp)
+                // A Back meant to hide the transport bar, pressed once too often, stopped the video (#1907, #2456).
+                Toggle(isOn: $backTwiceToStop) {
+                    FormLabel(symbol: "stop.circle", tint: .gray, title: L10n.text("Press Back Twice to Stop"),
+                              subtitle: L10n.text("While a video plays, the first Back says a second one stops it."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.backTwiceToStop")
+                .settingsAnchor(.backStaysInApp)
                 #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
@@ -1161,6 +1182,14 @@ struct FormSettingsView: View {
                 .onAppear { startSpeed = PlaybackSpeed.load() }
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .settingsAnchor(.startSpeed)
+                // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
+                .settingsAnchor(.videoQuality)
                 Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
                                           set: { playerWindowSize = $0.rawValue })) {
                     ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -1615,6 +1644,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case playOn
     case showVideoInfo
     case startSpeed
+    case videoQuality
     case playerWindowSize
     case skipIntroOutro
     case subtitleStyle
@@ -1702,7 +1732,7 @@ enum SettingsRowAnchor {
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .mediaBadges, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-            .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
+            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
@@ -2006,12 +2036,14 @@ private extension FormSettingsView {
             keywords: ["hold", "speed", "长按", "倍速"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "interval", "sec", "跳过", "秒"])
-        add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap to Skip"), section: secPlayback,
-            keywords: ["double", "tap", "skip", "双击", "跳过"])
+        add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap"), section: secPlayback,
+            keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["start", "speed", "默认", "倍速"])
+        add(.playbackRow("videoQuality"), title: L10n.text("Default Quality"), section: secPlayback,
+            keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
@@ -2020,6 +2052,10 @@ private extension FormSettingsView {
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
             keywords: ["pip", "picture", "画中画", "小窗"])
+        add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
+            keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
+            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "按钮", "投屏", "画面尺寸", "旋转", "截图"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -2067,7 +2103,9 @@ private extension FormSettingsView {
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         #if os(tvOS)
         add(.backStaysInApp, title: L10n.text("Back Stays in the App"), section: secGeneral,
-            keywords: ["back", "menu", "exit", "quit", "leave", "返回", "退出", "返回键"])
+            keywords: ["back", "menu", "exit", "quit", "leave", "返回", "退出", "返回键",
+                       // The row under it, Press Back Twice to Stop, scrolls to the same place.
+                       "twice", "stop", "player", "两次", "误触", "停止播放"])
         #endif
         #endif
 
@@ -2086,6 +2124,8 @@ private extension FormSettingsView {
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
+        add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
+            keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -2225,7 +2265,13 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PictureLevel.key) private var slidesLevels = true
-    @AppStorage(PictureDoubleTap.key) private var doubleTapSkips = PictureDoubleTap.standard
+    @AppStorage(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
+    @AppStorage(BackgroundSound.key) private var playsSoundInBackground = false
+    @AppStorage(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @AppStorage(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @AppStorage(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @AppStorage(PlayerButtons.rotateKey) private var showsRotateButton = true
+    @AppStorage(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @AppStorage(PlaybackTags.key) private var showsTags = true
     @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -2239,6 +2285,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(AdSkip.key) private var skipsAds = true
     @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
     @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
@@ -2270,7 +2317,9 @@ struct PlaybackSettingsView: View {
             // fragments, and a long title pushed the switch's row to two lines.
             SettingsGroup(title: L10n.text("Gestures"), footer: L10n.text("Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.")
                           + " " + L10n.text("Slide up or down on the left of the video to change the brightness, or on the right to change the volume.")
-                          + " " + L10n.text("Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead.")) {
+                          + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
+                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses.") : "")
+                          + " " + L10n.text("With Off, a tap shows or hides the controls at once.")) {
                 // Off for those who'd rather a hold did nothing (#1149).
                 Picker(selection: $holdSpeed) {
                     Text(L10n.text("Off")).tag(SpeedBoost.off)
@@ -2287,10 +2336,18 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.skipInterval")
                 .settingsAnchor(.playbackRow("skipInterval"))
-                Toggle(isOn: $doubleTapSkips) {
-                    FormLabel(symbol: "hand.tap.fill", tint: .green, title: L10n.text("Double-Tap to Skip"))
+                // What two taps do (#3360): Full Screen only on iPhone, whose video page has a player to enlarge.
+                Picker(selection: $doubleTap) {
+                    Text(L10n.text("Play/Pause")).tag(PictureDoubleTap.playPause)
+                    Text(L10n.text("Seek")).tag(PictureDoubleTap.seek)
+                    if UIDevice.current.userInterfaceIdiom == .phone || doubleTap == .fullScreen {
+                        Text(L10n.text("Full Screen")).tag(PictureDoubleTap.fullScreen)
+                    }
+                    Text(L10n.text("Off")).tag(PictureDoubleTap.off)
+                } label: {
+                    FormLabel(symbol: "hand.tap.fill", tint: .green, title: L10n.text("Double-Tap"))
                 }
-                .settingsSwitch()
+                .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
                 Toggle(isOn: $slidesLevels) {
                     FormLabel(symbol: "sun.max.fill", tint: .yellow, title: L10n.text("Brightness and Volume"))
@@ -2308,6 +2365,16 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .onAppear { playbackSpeed = PlaybackSpeed.load() }
                 .settingsAnchor(.playbackRow("startSpeed"))
+            }
+            // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+            SettingsGroup(title: L10n.text("Quality"), footer: QualityDefault.note) {
+                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"))
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
+                .settingsAnchor(.playbackRow("videoQuality"))
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -2339,7 +2406,8 @@ struct PlaybackSettingsView: View {
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
-            SettingsGroup(title: L10n.text("Controls"), footer: L10n.text("With Picture in Picture on, a video carries on in a small window when you leave the app.")) {
+            SettingsGroup(title: L10n.text("Controls"), footer: L10n.text("With Picture in Picture on, a video carries on in a small window when you leave the app.")
+                          + " " + L10n.text("With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return.")) {
                 Picker(selection: Binding(get: { LockButtonSide.side(lockSide) }, set: { lockSide = $0.rawValue })) {
                     Text(L10n.text("Left")).tag(LockButtonSide.left)
                     Text(L10n.text("Right")).tag(LockButtonSide.right)
@@ -2354,6 +2422,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pictureInPicture")
                 .settingsAnchor(.playbackRow("pip"))
+                // The sound alone when leaving the app (#2968), as a podcast or a concert is listened to.
+                Toggle(isOn: $playsSoundInBackground) {
+                    FormLabel(symbol: "speaker.wave.2.fill", tint: .pink, title: L10n.text("Play Sound in Background"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.backgroundSound")
+                .settingsAnchor(.playbackRow("backgroundSound"))
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
                 }
@@ -2372,6 +2447,44 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
                 #endif
+            }
+            // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
+            // Picture in Picture's button goes with its switch above.
+            SettingsGroup(title: L10n.text("Player Buttons"), footer: L10n.text("Picture Size and Save Frame are in the player's Settings menu too.")) {
+                Toggle(isOn: $showsAirPlayButton) {
+                    FormLabel(symbol: "airplayvideo", tint: .blue, title: L10n.text("AirPlay"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.airPlay")
+                .settingsAnchor(.playbackRow("buttonAirPlay"))
+                Toggle(isOn: $showsPictureSizeButton) {
+                    FormLabel(symbol: "aspectratio.fill", tint: .indigo, title: L10n.text("Picture Size"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.pictureSize")
+                .settingsAnchor(.playbackRow("buttonPictureSize"))
+                if store.extrasUnlocked {
+                    Toggle(isOn: $showsDanmakuButton) {
+                        FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Danmaku"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.button.danmaku")
+                    .settingsAnchor(.playbackRow("buttonDanmaku"))
+                }
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Toggle(isOn: $showsRotateButton) {
+                        FormLabel(symbol: "rectangle.landscape.rotate", tint: .orange, title: L10n.text("Rotate"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.button.rotate")
+                    .settingsAnchor(.playbackRow("buttonRotate"))
+                }
+                Toggle(isOn: $showsSaveFrameButton) {
+                    FormLabel(symbol: "camera.fill", tint: .gray, title: L10n.text("Save Frame"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.saveFrame")
+                .settingsAnchor(.playbackRow("buttonSaveFrame"))
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
@@ -3293,6 +3406,7 @@ struct TVSettingsView: View {
     @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
 
     var body: some View {
         TVSettingsLayout {
@@ -3355,6 +3469,15 @@ struct TVSettingsView: View {
                         if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() }
                     }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
+            }
+            // What plays when a source offers several qualities (#2609, #1708). Selecting the row moves to the next choice.
+            TVSettingsSection(footer: QualityDefault.note) {
+                let mode = QualityDefault(rawValue: qualityDefault) ?? .standard
+                TVSettingsAction(title: L10n.text("Default Quality"), value: mode.title) {
+                    let all = QualityDefault.allCases
+                    qualityDefault = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                }
+                .accessibilityIdentifier("settings.qualityDefault")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {

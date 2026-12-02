@@ -67,6 +67,12 @@ enum QALaunch {
             server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
             if (try? await FnOS.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
         }
+        #if !os(tvOS)
+        // `-qaLocalFolder <path>` adds that folder to Cloud Files, as picking it would; `-qaOpenFile <path>` plays that
+        // file as opening it with the app would.
+        if let path = UserDefaults.standard.string(forKey: "qaLocalFolder") { _ = try? LocalFolders.add(URL(fileURLWithPath: path)) }
+        if let path = UserDefaults.standard.string(forKey: "qaOpenFile") { store.playLocalFile(URL(fileURLWithPath: path)) }
+        #endif
         // `-qaBackupWebDAV <address> -qaBackupUser <name> -qaBackupPassword <password>` sets up backups to that server.
         await QABackup.prepare()
         guard section != nil || page != nil || UserDefaults.standard.string(forKey: "qaPlay") != nil
