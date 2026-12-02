@@ -176,7 +176,9 @@ struct MobilePlayerView: View {
     @State private var askedEpisode = ""
 
     var body: some View {
-        ZStack {
+        // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
+        // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
+        AnyView(ZStack {
             PlayerLayerView(player: session.player, gravity: videoFill.gravity, pip: pip) { session.setDisplayReady($0) }.playerBleed(!inline)
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
                 // ML enhancer steps aside while PiP runs.
@@ -271,7 +273,7 @@ struct MobilePlayerView: View {
             controls.opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
-        }
+        })
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil)
         .animation(waiting?.starting == true ? .easeInOut(duration: 0.4) : nil, value: waiting?.starting)
