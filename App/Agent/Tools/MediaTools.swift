@@ -134,7 +134,7 @@ import TVCore
                     let collectionCards = model.collections.prefix(20).map { collection in
                         AgentCard(id: collection.id, title: collection.title, subtitle: collection.subtitle, poster: collection.artwork,
                                   play: ["collection_id": .str(collection.id), "title": .str(collection.title),
-                                         "artist": .text(collection.subtitle)],
+                                         "artist": .str(collection.subtitle ?? "")],
                                   action: "music_open",
                                   symbol: collection.kind == .album ? "square.stack" : "music.note.list", square: true)
                     }
