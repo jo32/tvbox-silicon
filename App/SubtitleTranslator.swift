@@ -25,9 +25,36 @@ enum SubtitleTranslationSetup {
         if #available(iOS 18.0, macOS 15.0, *) {
             SubtitleTranslation.translator = OnDeviceSubtitleTranslator(target: Locale.Language(identifier: L10n.resolvedLanguage()))
         }
+        #if DEBUG
+        // `-qaDeviceTranslator stub`: a stand-in for Apple's Translation, which the simulator doesn't have, marking each
+        // line "⟦<target>⟧ …" and logging what it was asked, for the on-device engine's QA (#3616).
+        if UserDefaults.standard.string(forKey: "qaDeviceTranslator") == "stub" {
+            SubtitleTranslation.translator = QAStubTranslator(target: Locale.Language(identifier: L10n.resolvedLanguage()))
+        }
+        #endif
+        #endif
+    }
+
+    /// Lets a language whose download was declined be asked for again (`SubtitleTranslationQueue` pauses it): the
+    /// viewer turned Translate on again, or another subtitle is translated.
+    @MainActor static func askAgain() {
+        #if canImport(Translation) && !os(tvOS)
+        if #available(iOS 18.0, macOS 15.0, *) { SubtitleTranslationQueue.shared.askAgain() }
         #endif
     }
 }
+
+#if DEBUG
+private struct QAStubTranslator: SubtitleTranslating {
+    let target: Locale.Language
+    func supports(_ source: Locale.Language) async -> Bool { true }
+    func translate(_ lines: [String], from source: Locale.Language) async throws -> [String] {
+        Diagnostics.shared.record(.info, "qa", "stub translator lines=\(lines.count) from=\(source.minimalIdentifier)")
+        try await Task.sleep(for: .milliseconds(300))
+        return lines.map { "⟦\(target.minimalIdentifier)⟧ " + $0 }
+    }
+}
+#endif
 
 #if canImport(Translation) && !os(tvOS)
 /// Apple's on-device Translation, for the translated subtitles the repackager offers (`SubtitleTranslating`).
@@ -87,6 +114,8 @@ struct OnDeviceSubtitleTranslator: SubtitleTranslating {
         wake?.resume()
         wake = nil
     }
+
+    func askAgain() { failed = [:] }
 
     private func cancel(_ id: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }

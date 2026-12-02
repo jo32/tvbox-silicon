@@ -1217,6 +1217,8 @@ struct FormSettingsView: View {
                     .settingsAnchor(.subtitleStyle)
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                     .settingsAnchor(.subtitleSources)
+                SubtitleTranslationEnginePicker()
+                    .settingsAnchor(.translationEngine)
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                     .settingsAnchor(.playURL)
             } header: {
@@ -1655,6 +1657,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case skipIntroOutro
     case subtitleStyle
     case subtitleSources
+    case translationEngine
     case sharperPicture
     case smoothMotion
     case sdrToHDR
@@ -1748,7 +1751,7 @@ enum SettingsRowAnchor {
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .mediaBadges, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
+            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
@@ -2086,6 +2089,10 @@ private extension FormSettingsView {
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
             keywords: ["subtitle", "source", "search", "字幕", "来源"])
+        if SubtitleTranslationEngine.onDeviceAvailable {
+            add(.playbackRow("translationEngine"), title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
+                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕"])
+        }
         add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
@@ -2158,6 +2165,10 @@ private extension FormSettingsView {
             keywords: ["subtitle", "font", "size", "color", "ass", "srt", "字幕", "样式", "字体"])
         add(.subtitleSources, title: L10n.text("Subtitle Sources"), section: secPlayback,
             keywords: ["subtitle", "search", "shooter", "opensubtitles", "字幕", "刮削", "搜索"])
+        if SubtitleTranslationEngine.onDeviceAvailable {
+            add(.translationEngine, title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
+                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕"])
+        }
         add(.playURL, title: L10n.text("Play a URL"), section: secPlayback,
             keywords: ["url", "stream", "link", "播放链接", "串流"])
 
@@ -2541,6 +2552,13 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("skipAds"))
+            }
+            // Its own group, so the long note sits under it as a footer rather than pushing the choice onto a line of its own.
+            if SubtitleTranslationEngine.onDeviceAvailable {
+                SettingsGroup(footer: SubtitleTranslationEnginePicker.footer) {
+                    SubtitleTranslationEnginePicker(showsNote: false)
+                        .settingsAnchor(.playbackRow("translationEngine"))
+                }
             }
             if store.extrasUnlocked {
                 SettingsGroup(title: L10n.text("Danmaku"), footer: SettingsNote.danmaku) {

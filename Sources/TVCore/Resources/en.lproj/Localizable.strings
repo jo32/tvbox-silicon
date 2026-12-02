@@ -1047,7 +1047,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "This address is now an AList server. Add it again to browse it in Cloud Files.";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here.";
 "This file no longer exists." = "This file no longer exists.";
-"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.";
 "Edit Server" = "Edit Server";
 "Remove Server" = "Remove Server";
 "Add Server" = "Add Server";
@@ -3017,7 +3017,7 @@
 ".py / .js spiders" = ".py / .js spiders";
 "1 drive connected" = "1 drive connected";
 "1 subscription" = "1 subscription";
-"AList, WebDAV, Emby or fnOS, shown in Cloud Files" = "AList, WebDAV, Emby or fnOS, shown in Cloud Files";
+"AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files" = "AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files";
 "Add AngelLive plugins" = "Add AngelLive plugins";
 "Add Your First Source" = "Add Your First Source";
 "Add a TVBox subscription from the + on the Sources tab." = "Add a TVBox subscription from the + on the Sources tab.";
@@ -3267,3 +3267,12 @@
 "Drag a shelf to move it." = "Drag a shelf to move it.";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
+
+/* Subtitle translation on the device (#3616) */
+"On-Device" = "On-Device";
+"Translation Engine" = "Translation Engine";
+"Translate on Device" = "Translate on Device";
+"This device can't translate %@ into %@." = "This device can't translate %@ into %@.";
+"Couldn't translate on this device: %@" = "Couldn't translate on this device: %@";
+"How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant.";
+"The assistant isn't set up, so subtitles are translated on this device for now." = "The assistant isn't set up, so subtitles are translated on this device for now.";
