@@ -483,6 +483,7 @@ struct SourcesLibraryView: View {
                 }
                 .tileButton()
                 .accessibilityIdentifier("sources.playFile")
+                PhotosVideoTile(failure: $localError)
             }
         }
     }
@@ -1706,7 +1707,7 @@ private struct AccountTile: View {
 
 /// A compact tile for something to connect: its icon, its name, and a status line that turns green with a check once
 /// it's connected. Not connected, the icon is muted and the tile carries only a hint of its colour.
-private struct ConnectTile<Icon: View>: View {
+struct ConnectTile<Icon: View>: View {
     @Environment(\.isFocused) private var isFocused
     let title: String
     let status: String
@@ -2018,6 +2019,10 @@ struct AddSourceSheet: View {
                 .disabled(adding || store.importing)
                 .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
                 .accessibilityIdentifier("sources.add.file")
+            // A phone on the same network pastes the address into a page this device serves (#3719).
+            NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
+                .disabled(adding || store.importing)
+                .accessibilityIdentifier("sources.add.lan")
             Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
                 .help(L10n.text("AList, WebDAV, Emby or fnOS, shown in Cloud Files"))
             if store.extrasUnlocked {
@@ -2165,6 +2170,10 @@ struct TVAddSourcePage: View {
         let empty = store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         TVSettingsSubpage(symbol: "plus.square.on.square", title: L10n.text("Add a Source"),
                           subtitle: L10n.text("TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.")) {
+            // Paste the address on a phone instead of typing it with the remote (#3719).
+            TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
+                TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }
+            }
             TVSettingsSection(title: L10n.text("Address"), footer: store.importError ?? L10n.text("Type with the remote, or with your iPhone's keyboard when it offers to help.")) {
                 TVSettingsField(title: L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress)
                 TVSettingsField(title: L10n.text("Name (optional)"), text: $store.subscriptionName)
