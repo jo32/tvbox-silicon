@@ -159,3 +159,44 @@ export default {
     #expect(ScriptAssets.resolve("lib/cat.js", from: "https://x.example/a.js") == "assets://js/lib/cat.js")
     #expect(ScriptAssets.bundled("assets://js/lib/../../../etc/passwd") == nil)
 }
+
+/// A runtime's heap cap follows the device's memory (#3781): 128 MB on a 2 GB Apple TV, 256 MB from 4 GB up.
+@Test func scriptHeapLimitFollowsTheDevicesMemory() {
+    let gb: UInt64 = 1 << 30
+    #expect(ScriptSession.heapLimit(physicalMemory: 2 * gb) == 128 << 20)
+    #expect(ScriptSession.heapLimit(physicalMemory: 3 * gb) == 192 << 20)
+    #expect(ScriptSession.heapLimit(physicalMemory: 4 * gb) == 256 << 20)
+    #expect(ScriptSession.heapLimit(physicalMemory: 64 * gb) == 256 << 20)
+    #expect(ScriptSession.heapLimit(physicalMemory: 1 * gb) == 128 << 20)
+}
+
+/// A script that fills its heap gets an "out of memory" error (not null, #3781), the app goes on, and so does the
+/// session: under a 64 MB cap a 270 KB page still parses with cheerio after each failure.
+@Test func aScriptOverItsHeapCapGetsAnErrorNotTheApp() async throws {
+    let source = #"""
+    import cheerio from 'assets://js/lib/cheerio.min.js';
+    export default {
+        async home() {
+            const parts = ['<ul>'];
+            for (let i = 0; i < 3000; i++) parts.push('<li class="v"><a href="/play/' + i + '" title="第' + i + '集 一部很长的剧名">第' + i + '集</a><span>2026</span></li>');
+            const html = parts.join('') + '</ul>';
+            return [cheerio.load(html)('li.v a').length, pdfa(html, 'li.v').length].join(' ');
+        }
+    };
+    """#
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-heap-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await ScriptSession.start(api: "https://scripts.example/heap.js", key: "test", ext: "",
+                                                profile: folder.appendingPathComponent("profile"), label: "test", source: source,
+                                                memoryLimit: 64 << 20)
+    defer { session.close() }
+    let first = try await session.call([:])
+    #expect(first["result"]?.string == "3000 3000", "\(first)")
+    for grow in ["kept.push('x'.repeat(1 << 20) + kept.length)", "kept.push({ n: kept.length, s: String(kept.length) })"] {
+        let grown = await session.evaluate("(() => { const kept = []; for (;;) \(grow); })()", within: 60)
+        let error = try #require(grown["error"]?.string, "\(grown)")
+        #expect(error.contains("out of memory"), "\(error)")
+        #expect(await session.evaluate("6 * 7", within: 5)["value"]?.int == 42)
+        #expect(try await session.call([:])["result"]?.string == "3000 3000")
+    }
+}
