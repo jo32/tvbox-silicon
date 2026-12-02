@@ -30,7 +30,7 @@ settings:
     # (Config/AppleSignIn.entitlements or Config/iCloud-AppleSignIn.entitlements as ICLOUD_ENTITLEMENTS). Info.plist's
     # YingxiaAppleSignIn tells the app (App/AccountStore.swift); Telegram sign-in works without it.
     APPLE_SIGN_IN: 'NO'
-    # Debug builds only: another accounts server baked in, e.g. Services/accounts/test/serve.mjs on the Mac's LAN address
+    # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
     ACCOUNTS_SERVER: ''
     # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty
@@ -199,7 +199,11 @@ targets:
         # App Lock and Profile Lock (App/AppLock.swift) open with Face ID.
         NSFaceIDUsageDescription: Unlocks Yingxia and its locked profiles.
         # Downloads keep going in the background as continued-processing tasks (iOS 26, App/DownloadsView.swift).
-        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*]
+        # The follow-update check's refresh task (App/FollowNotifications.swift) is the fixed identifier.
+        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*, $(PRODUCT_BUNDLE_IDENTIFIER).followrefresh]
+        # fetch, for that refresh task. XcodeGen appends this to the template's [audio] (listing audio here
+        # too wrote it twice); the other platforms keep the template's.
+        UIBackgroundModes: [fetch]
         # The video plays on a connected display (App/ExternalDisplay.swift). iOS 27 also needs the scene
         # accessory the player screen registers; earlier systems offer the scene from this role alone.
         UIApplicationSceneManifest:

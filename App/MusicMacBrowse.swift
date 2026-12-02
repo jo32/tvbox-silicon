@@ -457,10 +457,13 @@ struct MusicCollectionHeader: View {
     @Environment(Store.self) private var store
     let collection: MusicCollection
     let tracks: [MusicTrack]
+    /// Apple Music's cover of the album, when its catalog has it (`MusicLargeArtwork`).
+    var apple: String?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 28) {
-            MusicArtwork(url: collection.artwork, size: 236, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+            MusicLargeArtwork(url: collection.artwork, lookup: .album(apple), size: 236,
+                              symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
             VStack(alignment: .leading, spacing: 4) {
                 Text(collection.title).font(.system(size: 26, weight: .bold)).lineLimit(2)

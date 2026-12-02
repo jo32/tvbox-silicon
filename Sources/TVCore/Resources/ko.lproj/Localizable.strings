@@ -679,12 +679,16 @@
 "Auto-play next episode" = "다음 회차 자동 재생";
 "Precache next episode" = "다음 화 미리 캐시";
 "Precache Size" = "미리 캐시 크기";
+"Precache Progress" = "미리 캐시 시작 진행률";
 
 // Player episodes
 "Previous Episode" = "이전 회차";
 "Next Episode" = "다음 회차";
 
 "Episode %@" = "%@화";
+"New Episode Alerts" = "새 에피소드 알림";
+"New Episodes" = "새 에피소드";
+"%@ shows have new episodes" = "%@개 작품에 새 에피소드가 나왔습니다";
 "Episode %1$@" = "%1$@화";
 "Episodes %1$@–%2$@" = "%1$@–%2$@화";
 "Live-action Drama" = "실사 드라마";
@@ -1016,6 +1020,7 @@
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@에서 Apple 기기가 재생할 수 있는 버전의 비디오를 아직 준비하지 않았습니다.";
 "%@ says: %@" = "%@: %@";
 "%@ didn't accept the user name and password." = "%@에서 사용자 이름과 암호를 승인하지 않았습니다.";
+"%@ didn't accept the access token." = "%@에서 액세스 토큰을 승인하지 않았습니다.";
 "%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate." = "%@에서 이 기기가 신뢰하지 않는 인증서(예: 자체 서명 인증서)를 사용합니다. 서버의 http:// 주소를 사용하거나 서버에 신뢰할 수 있는 인증서를 설정하세요.";
 "Added the AList server %@. Browse it in Cloud Files." = "AList 서버 %@을(를) 추가했습니다. 클라우드 파일에서 탐색할 수 있습니다.";
 "Added %lld AList servers. Browse them in Cloud Files." = "AList 서버 %lld개를 추가했습니다. 클라우드 파일에서 탐색할 수 있습니다.";
@@ -1033,12 +1038,15 @@
 "Password" = "암호";
 "Open" = "열기";
 "Enter the password for %@." = "‘%@’의 암호를 입력하세요.";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, NAS에 표시되는 WebDAV 주소, SMB 공유는 smb://192.168.1.10). AList, WebDAV 또는 SMB 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, Plex는 http://192.168.1.10:32400, NAS에 표시되는 WebDAV 주소, SMB 공유는 smb://192.168.1.10). AList, WebDAV 또는 SMB 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하고, Plex는 비밀번호 대신 액세스 토큰이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
 "Address" = "주소";
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
-"No AList, WebDAV, Emby, Jellyfin or fnOS server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin 또는 fnOS 서버가 없습니다.";
+"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex 또는 fnOS 서버가 없습니다.";
+"Access Token" = "액세스 토큰";
+"A Plex server doesn't take a password. Enter its access token instead." = "Plex 서버는 비밀번호를 사용하지 않습니다. 대신 액세스 토큰을 입력하세요.";
+"In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web에서 항목을 열고 '정보'에서 'XML 보기'를 선택하면 표시되는 주소에 토큰(X-Plex-Token)이 들어 있습니다.";
 "This server doesn't let guests browse. Enter a user name and password." = "이 서버는 게스트 탐색을 허용하지 않습니다. 사용자 이름과 암호를 입력하세요.";
 "Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac." = "Quark 및 UC의 공식 페이지에서 로그인하세요. Yingxia는 로그인 정보를 이 Mac에 저장합니다.";
 "Sign in on the drive's own page, or scan a code with the drive's app on another phone. Yingxia keeps the sign-in on this device." = "드라이브 자체 페이지에서 로그인하거나, 다른 휴대폰의 드라이브 앱으로 코드를 스캔하세요. Yingxia는 이 기기에 로그인 정보를 보관합니다.";
@@ -2940,6 +2948,8 @@
 "Hide Promo Posts" = "홍보 게시물 숨기기";
 "Show Promo Posts" = "홍보 게시물 보기";
 "AI Sort" = "AI 정렬";
+"Show Trending Searches" = "인기 검색어 보기";
+"Hide Trending Searches" = "인기 검색어 숨기기";
 "Trending Searches" = "인기 검색어";
 "By Title" = "작품별";
 "By Source" = "소스별";
@@ -3051,6 +3061,16 @@
 "Translate with Assistant" = "어시스턴트로 번역";
 "Translating…" = "번역 중…";
 "These subtitles are already in %@." = "이 자막은 이미 %@입니다.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "이 번호의 ifdian(爱发电) 주문을 찾을 수 없습니다. ifdian › '我的订单'의 订单号를 확인하세요.";
+"This ifdian order isn't paid yet." = "이 ifdian 주문은 아직 결제되지 않았습니다.";
+"This ifdian order isn't for Yingxia Pro." = "이 ifdian 주문은 映匣 Pro 주문이 아닙니다.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "이 주문은 Telegram 봇에서 이미 받았습니다. 아래에서 해당 Telegram 계정을 이 계정에 추가하면 넘어옵니다.";
+"This order already belongs to another Yingxia account." = "이 주문은 이미 다른 映匣 계정의 것입니다.";
+"ifdian can't be reached right now. Try again in a few minutes." = "지금은 ifdian에 연결할 수 없습니다. 몇 분 뒤에 다시 시도하세요.";
+"Couldn't add this order." = "이 주문을 추가할 수 없습니다.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "ifdian에서 Pro를 구매하셨나요? 코드 대신 주문 번호(订单号)를 여기에 입력하세요.";
+"Order added: Pro for life." = "주문을 추가했습니다. 평생 Pro가 적용되었습니다.";
+"The order also has codes to give away: %@" = "이 주문에는 선물할 수 있는 코드도 있습니다: %@";
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@에서 SMB 서버가 응답하지 않았습니다. 주소와 서버에서 SMB 파일 공유가 켜져 있는지 확인하세요.";
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";

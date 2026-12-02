@@ -20,7 +20,7 @@ public struct Supporter: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// The last people to buy Pro (Telegram Stars or ifdian), newest first, at most 10 (Services/accounts
+/// The last people to buy Pro (Telegram Stars or ifdian), newest first, at most 10 (the private yingxia-accounts repo
 /// src/supporters.ts). Only people with a Yingxia account are listed, and each can leave the list in Settings › Account.
 public struct Supporters: Decodable, Sendable, Equatable {
     public var supporters: [Supporter]
