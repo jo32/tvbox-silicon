@@ -22,6 +22,10 @@ struct MangaDetailView: View {
     @State private var expanded = false
     /// A source switch is in flight.
     @State private var switchingSource = false
+    #if !os(tvOS)
+    /// Chapters chosen to cache (#3700); nil when not choosing.
+    @State private var selection: Set<String>?
+    #endif
     @Environment(\.openRoute) private var openRoute
 
     private var current: MangaComic { details?.comic ?? comic }
@@ -97,6 +101,17 @@ struct MangaDetailView: View {
             where loaded.chapters.indices.contains(at) && !store.isBookmarked(loaded.chapters[at].id, of: comic) {
                 store.toggleBookmark(loaded.chapters[at], at: at, of: named)
             }
+            #if !os(tvOS)
+            // `-qaMangaDownload all|unread|<n,n>` caches those chapters; `-qaMangaSelect <n,n>` chooses chapters to cache.
+            if let spec = UserDefaults.standard.string(forKey: "qaMangaDownload") {
+                let picked = spec == "all" ? loaded.chapters : spec == "unread" ? loaded.chapters.filter { !store.isChapterRead($0, of: comic) }
+                    : spec.split(separator: ",").compactMap { Int($0) }.filter(loaded.chapters.indices.contains).map { loaded.chapters[$0] }
+                ComicDownloadLibrary.shared.download(picked, of: named, in: loaded.chapters)
+            }
+            if let spec = UserDefaults.standard.string(forKey: "qaMangaSelect") {
+                selection = Set(spec.split(separator: ",").compactMap { Int($0) }.filter(loaded.chapters.indices.contains).map { loaded.chapters[$0].id })
+            }
+            #endif
             if UserDefaults.standard.bool(forKey: "qaMangaRead"), reading == nil { read(at: max(0, UserDefaults.standard.integer(forKey: "qaMangaChapter")), page: UserDefaults.standard.integer(forKey: "qaMangaStartPage")) }
             #endif
         } catch { failure = error.mangaMessage }
@@ -341,14 +356,16 @@ struct MangaDetailView: View {
                     .accessibilityIdentifier("manga.chapters.reverse")
                 }
                 Spacer(minLength: 0)
+                MangaChapterCacheButton(comic: named, chapters: chapters, selection: $selection)
             }
             if details.groups.count > 1 {
                 SourceStrip(items: details.groups.indices.map { .init(id: "\($0)", name: details.groups[$0].title, count: details.groups[$0].chapters.count) },
                             selection: "\(group)") { group = Int($0) ?? 0 }
             }
             if details.isSingle {
-                Button { read(at: 0, page: progress?.page ?? 0) } label: { chapterLabel(L10n.text("Read"), last: progress != nil) }
+                Button { read(at: 0, page: progress?.page ?? 0) } label: { chapterLabel(L10n.text("Read"), last: progress != nil, cache: .some(nil)) }
                     .buttonStyle(.plain).frame(maxWidth: 240)
+                    .contextMenu { MangaChapterCacheMenuItems(comic: named, chapter: nil, chapters: []) }
             } else {
                 let shown = details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
                 GlassGroup(spacing: 10) {
@@ -356,8 +373,9 @@ struct MangaDetailView: View {
                         ForEach(newestFirst ? shown.reversed() : shown) { chapter in
                             let last = chapter.id == progress?.chapterID
                             let read = store.isChapterRead(chapter, of: comic)
-                            Button { open(chapter, last: last) } label: {
-                                chapterLabel(chapter.title, last: last, read: read, bookmarked: store.isBookmarked(chapter.id, of: comic))
+                            Button { if selection != nil { choose(chapter) } else { open(chapter, last: last) } } label: {
+                                chapterLabel(chapter.title, last: last, read: read, bookmarked: store.isBookmarked(chapter.id, of: comic),
+                                             cache: .some(chapter.id), selected: selection.map { $0.contains(chapter.id) })
                             }
                             .buttonStyle(.plain)
                             .contextMenu { chapterMenu(chapter, read: read, in: shown) }
@@ -370,13 +388,19 @@ struct MangaDetailView: View {
     }
 
     /// A chapter as a glass capsule; the one last read is filled with the accent, a finished one is dimmed with a
-    /// small checkmark, as the novel list dims the chapters before the one being read.
-    private func chapterLabel(_ title: String, last: Bool, read: Bool = false, bookmarked: Bool = false) -> some View {
+    /// small checkmark, as the novel list dims the chapters before the one being read. `cache`: the chapter whose cache
+    /// state shows at its end (nil inside for a one-shot comic); `selected`: chosen or not, while choosing chapters.
+    private func chapterLabel(_ title: String, last: Bool, read: Bool = false, bookmarked: Bool = false, cache: String?? = .none,
+                              selected: Bool? = nil) -> some View {
         HStack(spacing: 5) {
-            if last { Image(systemName: "book.fill").font(.caption2) }
+            if let selected {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.caption)
+                    .foregroundStyle(last ? AnyShapeStyle(Brand.onAccent) : selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
+            } else if last { Image(systemName: "book.fill").font(.caption2) }
             else if read { Image(systemName: "checkmark").font(.caption2).foregroundStyle(.secondary) }
             Text(title).lineLimit(1).minimumScaleFactor(0.85)
             if bookmarked { Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(last ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(Brand.accent)) }
+            if case .some(let chapter) = cache { MangaChapterCacheBadge(comic: comic, chapter: chapter, onAccent: last) }
         }
         .font(.subheadline.weight(last ? .semibold : .regular))
         .foregroundStyle(last ? Brand.onAccent : Color.primary.opacity(read ? 0.55 : 1))
@@ -414,7 +438,34 @@ struct MangaDetailView: View {
         Button(bookmarked ? L10n.text("Remove Bookmark") : L10n.text("Bookmark Chapter"), systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
             withAnimation(.smooth) { store.toggleBookmark(chapter, at: chapters.firstIndex(of: chapter) ?? 0, of: named) }
         }
+        #if !os(tvOS)
+        // Cache Chapter, or Remove from Cache (#3700).
+        MangaChapterCacheMenuItems(comic: named, chapter: chapter, chapters: chapters)
+        #endif
     }
+
+    #if !os(tvOS)
+    /// Chooses a chapter to cache, or unchooses it.
+    private func choose(_ chapter: MangaChapter) {
+        guard var chosen = selection else { return }
+        if chosen.remove(chapter.id) == nil { chosen.insert(chapter.id) }
+        selection = chosen
+    }
+
+    /// The chapters of the group shown, which Select All picks.
+    private var shownChapters: [MangaChapter] {
+        guard let details else { return [] }
+        return details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
+    }
+
+    /// Cache and Select All under the chapters while choosing some.
+    @ViewBuilder private var selectionBar: some View {
+        if selection != nil {
+            MangaChapterSelectionBar(comic: named, chapters: chapters, shown: shownChapters, selection: $selection)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+    #endif
 
     #if os(iOS)
     // MARK: The iPhone's page
@@ -451,6 +502,7 @@ struct MangaDetailView: View {
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
         }
         .background { MangaPageBackground(image: heroCover) }
         .environment(\.colorScheme, .dark)
@@ -559,6 +611,7 @@ struct MangaDetailView: View {
             // From the window's top edge: the picture runs on under the toolbar, as the video page's.
             .ignoresSafeArea(edges: .top)
             .macHeroScroll(heroHeight: height, past: $macPastHero)
+            .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
         }
         .background { MangaPageBackground(image: heroCover) }
         .environment(\.colorScheme, .dark)

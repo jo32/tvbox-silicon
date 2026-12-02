@@ -398,6 +398,9 @@ enum QALaunch {
             ColorThemeSettingsView()
         } else if section == self.section, page == "appearance" {
             appearancePage
+        } else if section == self.section, page == "cache" {
+            // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
+            CacheSettingsView()
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
             SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
@@ -523,7 +526,6 @@ enum QALaunch {
             #if os(tvOS)
             case "telegram": TelegramGroupView()
             #endif
-            case "cache": CacheSettingsView()
             #if os(iOS)
             case "playback": PlaybackSettingsView()
             case "privacy": PrivacySettingsView()
