@@ -755,6 +755,15 @@ struct PlaybackView: View {
             }
             .controlButton()
         }
+        // A failed channel in a swipe-through run had no way forward but Close: Try Again
+        // retries the same dead channel, and Switch Line only exists with several lines (#3687).
+        // The same step the Next button and the settings menu's "Next Channel" use.
+        if let next = store.step(back: false, from: channel, session: session) {
+            Button(action: next.go) {
+                Label(next.title(back: false), systemImage: "forward.end.fill")
+            }
+            .controlButton()
+        }
         Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark") }.controlButton()
     }
     #endif

@@ -267,6 +267,9 @@ public enum TelegramSource {
             add(link.name, embedAddress(link.url, endpoint: endpoint))
         }
         guard !episodes.isEmpty || !drives.isEmpty else {
+            if post.videoWithheld {
+                throw TVError.unsupported(L10n.text("Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app."))
+            }
             throw TVError.unsupported(L10n.text("This Telegram post has no playable video."))
         }
         let telegram = episodes.isEmpty ? [] : [(name: "Telegram", episodes: episodes.map { "\($0.name)$\($0.address)" })]
@@ -309,6 +312,9 @@ public enum TelegramSource {
         let date: String
         let video: String?
         let links: [Link]
+        /// The post's video is one the public preview won't serve ("Media is too big", #3669): only Telegram's
+        /// own apps can play it.
+        var videoWithheld = false
     }
 
     /// Every post a preview or embed page carries, in page order.
@@ -336,7 +342,8 @@ public enum TelegramSource {
         let title = text.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         let date = first("<time[^>]+datetime=\"([^\"]+)\"", in: chunk).map { String($0.prefix(10)) } ?? ""
         return Post(id: id, title: title.isEmpty ? L10n.text("Telegram post") : title, text: text, poster: poster,
-                    date: date, video: video(in: chunk), links: links(in: textHTML, channel: channel, postID: id))
+                    date: date, video: video(in: chunk), links: links(in: textHTML, channel: channel, postID: id),
+                    videoWithheld: chunk.contains("message_video_player not_supported"))
     }
 
     /// The direct video address a page carries, if any.

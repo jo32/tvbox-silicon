@@ -101,6 +101,16 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
     public static let restartThreshold: Double = 3
+
+    /// AVPlayer can stop a moment before a stream's end and wait there for data that never comes, as with a FLAC whose
+    /// last frame is cut short: the song then neither ends nor goes on, and the spinner turns for good (#3677, #3678).
+    /// Waiting `endStallWait` seconds within `endStallMargin` seconds of the end counts as the end.
+    public static let endStallWait: Double = 3
+    public static let endStallMargin: Double = 3
+    public static func isAtEnd(position: Double, duration: Double?) -> Bool {
+        guard let duration, duration > endStallMargin, position.isFinite else { return false }
+        return position >= duration - endStallMargin
+    }
 }
 
 /// Whether the queue plays once, again from the top, or the same song again; stored by the player.
