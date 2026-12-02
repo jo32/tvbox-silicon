@@ -127,6 +127,25 @@ public enum WebAddress {
         }
         return try resolve(value)
     }
+    /// The address of a server a person typed in Cloud Files' Add Server form (#3618). A bare `host:port` gets a
+    /// scheme even without a dot (`nas:8096`): `https://` for port 443, else `http://`. Port 443 always speaks TLS, so
+    /// `http://host:443` becomes `https://host`, and a scheme's own port (443, 80) is left out: some reverse proxies
+    /// turn away the `Host: host:443` an explicit port sends.
+    public static func server(typed text: String) throws -> URL {
+        var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{FF1A}", with: ":").replacingOccurrences(of: "\u{FF0F}", with: "/")
+        if value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil,
+           value.range(of: "^[^\\s/?#:@]+(:[0-9]+)?([/?#]\\S*)?$", options: .regularExpression) != nil {
+            let tls = value.range(of: "^[^/?#]*:443([/?#]|$)", options: .regularExpression) != nil
+            value = (tls ? "https://" : "http://") + value
+        }
+        let url = try resolve(value)
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let port = parts.port else { return url }
+        let scheme = parts.scheme?.lowercased()
+        if port == 443 { parts.scheme = "https"; parts.port = nil } else if port == 80, scheme == "http" { parts.port = nil }
+        return parts.url ?? url
+    }
+
     public static func resolve(_ text: String, relativeTo base: URL? = nil) throws -> URL {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // As browsers do (WHATWG URL), an absolute http(s) address ignores missing or extra slashes:

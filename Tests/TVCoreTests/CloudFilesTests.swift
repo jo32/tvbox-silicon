@@ -247,6 +247,23 @@ import Testing
         } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
     }
 
+    /// #3505: a share whose http:// address redirects to https:// (as some hosted ones do) turned the right account
+    /// away, because URLSession drops `Authorization` on a redirect. It keeps it within the host now, and the share is
+    /// saved at the address it moved to.
+    @Test func aShareThatRedirectsKeepsItsAccount() async throws {
+        WebDAVStub.reset()
+        let client = WebDAV(session: WebDAVStub.session)
+        let server = try #require(try await client.probe(URL(string: "http://tls.test/NAS/")!, username: "me", password: "pw"))
+        #expect(server.address == "https://tls.test" && server.root == "/NAS")
+        #expect(WebDAVStub.calls == ["PROPFIND /NAS/ 0 Basic bWU6cHc=", "PROPFIND /NAS/ 0 Basic bWU6cHc="])
+        #expect(try await client.list(server, path: server.root).count == 2)
+        #expect(WebDAVStub.calls.count == 3)
+        // Another host isn't given the account.
+        WebDAVStub.reset()
+        await #expect(throws: TVError.self) { try await client.probe(URL(string: "http://away.test/NAS/")!, username: "me", password: "pw") }
+        #expect(WebDAVStub.calls.last == "PROPFIND /NAS/ 0 -")
+    }
+
     @Test func aWebDAVFilePlaysByRangedReadsWithTheAccount() async throws {
         WebDAVStub.reset()
         let server = AListServer(name: "NAS", address: "http://dav.test", root: "/NAS", username: "me", password: "pw", kind: .webdav)
@@ -742,13 +759,24 @@ final class WebDAVStub: URLProtocol, @unchecked Sendable {
         configuration.protocolClasses = [WebDAVStub.self]
         return URLSession(configuration: configuration)
     }()
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "dav.test" }
+    override class func canInit(with request: URLRequest) -> Bool { ["dav.test", "tls.test", "away.test"].contains(request.url?.host() ?? "") }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url, let client else { return }
         let path = url.path(percentEncoded: true), account = request.value(forHTTPHeaderField: "Authorization")
         let depth = request.value(forHTTPHeaderField: "Depth") ?? "-"
         Self.lock.withLock { Self.log.append("\(request.httpMethod ?? "-") \(path) \(depth) \(account ?? "-")") }
+        // tls.test answers http:// with a 308 to https:// (away.test to another host), as URLSession follows it: the
+        // method, body and Depth stay, the account goes.
+        if url.scheme == "http", let host = url.host(), host != "dav.test" {
+            let target = URL(string: (host == "tls.test" ? "https://tls.test" : "https://dav.test") + path)!
+            var next = request
+            next.url = target
+            next.setValue(nil, forHTTPHeaderField: "Authorization")
+            let moved = HTTPURLResponse(url: url, statusCode: 308, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
+            client.urlProtocol(self, wasRedirectedTo: next, redirectResponse: moved)
+            return
+        }
         let folder = #"<D:response><D:href>/NAS/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype><D:getlastmodified>Fri, 30 Oct 2026 07:40:00 GMT</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"#
         let file = #"<D:response><D:href>http://dav.test/NAS/S01E01%20%231.mp4</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>1048576</D:getcontentlength><D:getlastmodified>Fri, 30 Oct 2026 07:40:00 GMT</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop><D:quota/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"#
         let subfolder = #"<D:response><D:href>/NAS/%E5%89%A7%E9%9B%86/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"#
