@@ -679,7 +679,8 @@ struct FavoritesView: View {
             SectionHeader(title: L10n.text("Liked Songs"))
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 ForEach(store.favorites.items(.music)) { item in
-                    if case .music(let track) = item {
+                    if case .music(let saved) = item {
+                        let track = store.favorites.liked(saved)
                         HStack(spacing: 10) {
                             MusicTrackRow(track: track, showsFavoriteMark: false) { store.music.play(track) }
                                 .frame(maxWidth: .infinity, alignment: .leading)

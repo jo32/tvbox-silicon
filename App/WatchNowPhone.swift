@@ -484,7 +484,8 @@ private struct WatchNowPhoneFavorite: View {
             plate(title: channel.name, detail: channel.displayGroup, action: { store.watchFavorite(channel) }) {
                 ChannelLogo(channel: channel, size: 64)
             }
-        case .music(let track):
+        case .music(let saved):
+            let track = store.favorites.liked(saved)
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
                 PosterImage(url: track.artwork, symbol: "music.note")
             }
