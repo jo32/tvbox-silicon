@@ -1097,6 +1097,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     @AppStorage(DanmakuStyle.speedKey) private var danmakuSpeed = DanmakuStyle.standardSpeed
     @AppStorage(DanmakuStyle.spacingKey) private var danmakuSpacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var danmakuDensity = DanmakuDensity.standard
+    #if os(tvOS)
+    /// The saved subtitle styles: a change rebuilds the Subtitle Style menu, so its ticks follow it.
+    @AppStorage(SubtitleStyle.key) private var subtitleStyleData: Data?
+    @AppStorage(SubtitleStyle.Slot.secondary.key) private var secondarySubtitleStyleData: Data?
+    #endif
     /// Subtitle files beside the video (#576); the item's own are in AVKit's Subtitles menu.
     var external: ExternalSubtitles? = nil
     /// The item has subtitle tracks of its own: Subtitle Files says where they are (#1524).
@@ -1360,9 +1365,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
                                                secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
         }
-        items.append(UIAction(title: L10n.text("Subtitle Settings"), image: UIImage(systemName: "textformat.size")) { [weak controller] _ in
-            if let controller { Self.present(UIHostingController(rootView: SubtitleSettingsSheet()), over: controller) }
-        })
+        // The look of the subtitles, changed on the playing video (#3734, #3560). This used to open Settings' editor over
+        // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
+        #if os(tvOS)
+        _ = (subtitleStyleData, secondarySubtitleStyleData)
+        items.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
+        #endif
         let skipSource = skipSource
         let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
