@@ -213,6 +213,17 @@ extension View {
     }
     #endif
 
+    /// Before iOS 26 the tab bar is a band of the system's grey chrome material, which clashed with the theme's canvas
+    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour.
+    /// The tab bar reads this from the page on top of a tab's stack, so every stack's root and pushed pages get it.
+    @ViewBuilder func blendingTabBar() -> some View {
+        #if os(iOS)
+        if #available(iOS 26, *) { self } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
+        #else
+        self
+        #endif
+    }
+
     // iOS 17 and tvOS 17 stand-ins for iOS 18 and tvOS 18 APIs. macOS 15 always takes the first branch.
 
     /// Calls `action` when someone starts scrolling by hand. Before iOS 18 there is no scroll phase,
@@ -574,6 +585,13 @@ enum Layout {
 /// Shared opaque surfaces keep content and controls legible in both appearances.
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
+    /// The canvas along the foot of the screen, where the tab bar sits: a one-colour theme's canvas, the end of a mixed
+    /// theme's gradient.
+    static var foot: Color {
+        let palette = ColorThemes.shared.current.palette
+        guard let regions = palette.regions, let light = regions.canvasLight.last, let dark = regions.canvasDark.last else { return palette.canvas }
+        return Color(light: light, dark: dark)
+    }
     var body: some View {
         // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour.
         ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark).ignoresSafeArea()
