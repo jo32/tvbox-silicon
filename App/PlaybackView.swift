@@ -1962,6 +1962,9 @@ import CoreAudio
             applyRememberedQuality()
             if DanmakuSource.has(channel.url), let comments = await DanmakuSource.comments(for: channel.url),
                self.generation == activeGeneration { self.sourceDanmaku = comments }
+            #if DEBUG
+            if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
+            #endif
         }
     }
     private func configure(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
