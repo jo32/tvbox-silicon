@@ -1759,6 +1759,7 @@ struct AddSourceSheet: View {
     @State private var server: AListServer?
     @State private var failure: String?
     @State private var adding = false
+    @State private var customName = ""
 
     private var links: [String] { PastedLinks.find(in: text) }
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
@@ -1769,6 +1770,20 @@ struct AddSourceSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     pasteBox
                     if links.isEmpty { hint } else { found }
+                    if !links.isEmpty {
+                        // Naming the subscription at add time: it would otherwise go in as its host
+                        // name, renamable only afterwards one list at a time (#3809).
+                        TextField(L10n.text("Name (Optional)"), text: $customName)
+                            .textFieldStyle(.plain)
+                            .font(LibraryFont.body)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
+                            .padding(14)
+                            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1) }
+                    }
                     if let failure {
                         Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1926,8 +1941,9 @@ struct AddSourceSheet: View {
         Task {
             var failed: [String] = []
             var reason: String?
+            let name = pending.count == 1 ? customName.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             for link in pending {
-                await store.importSubscription(address: link)
+                await store.importSubscription(address: link, name: name.isEmpty ? nil : name)
                 if let error = store.importError { failed.append(link); reason = error }
             }
             adding = false
