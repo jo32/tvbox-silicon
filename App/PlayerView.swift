@@ -360,15 +360,15 @@ struct PlaybackView: View {
     #if os(tvOS)
     /// Back with the picture bare closes the player. With Press Back Twice to Stop on (#1907, #2456), the first only
     /// says so, and a second within `TVBack.twiceWindow` closes it. A Back that hides the transport bar or the info
-    /// panel never gets here: AVKit takes those itself. Before the picture starts, `exitWhileWaiting` closes it.
+    /// panel never gets here: AVKit takes those itself. Before the picture starts it always closes: there is nothing
+    /// to lose yet, and a wait whose transport bar took focus from `exitWhileWaiting` must still be left with Back.
     private func pressedBack() {
-        guard session.showsPicture else { return }
         if !holdsBack() { dismiss() }
     }
 
     /// Whether this Back only arms the next.
     private func holdsBack() -> Bool {
-        guard backTwiceToStop, session.error == nil else { return false }
+        guard backTwiceToStop, session.showsPicture, session.error == nil else { return false }
         backArmedTask?.cancel()
         if backArmed {
             backArmed = false
