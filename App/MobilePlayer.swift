@@ -2728,7 +2728,9 @@ private struct LockButtonStyle: ViewModifier {
                 .glassSurface(.regular.interactive(), in: Capsule())
                 .contentShape(Capsule())
         } else {
-            content.chromeButton()
+            // The circle a thumb swipes at from across the player (#3823): the reach widens what
+            // takes the tap, the drawn button stays its 44 points, as the way out's does.
+            content.chromeButton(reach: 12)
         }
     }
 }
