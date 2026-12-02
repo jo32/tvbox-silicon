@@ -22,6 +22,8 @@ import TVCore
     private(set) var playbackHistory: PlaybackHistory
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
+    /// Watch Now's row order and the sources whose home rows it shows (#3808).
+    private(set) var watchNowLayout: WatchNowLayout
     private(set) var hiddenSources: HiddenSources
     /// Which sources searches ask, apart from hiding (#1552).
     private(set) var searchSources: SearchSources
@@ -339,6 +341,7 @@ import TVCore
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout = WatchNowLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -457,6 +460,7 @@ import TVCore
         playbackHistory = library.history
         profileFolder = library.folder
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout = WatchNowLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -883,6 +887,7 @@ import TVCore
     }
     private func moveSavedState(from old: URL, to new: URL) {
         pinnedSources.moveOrigin(from: old, to: new)
+        watchNowLayout.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
@@ -1001,7 +1006,7 @@ import TVCore
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
         let favorites = favorites, history = playbackHistory, pinned = pinnedSources, hidden = hiddenSources, order = sourceOrder
-        let hiddenLive = hiddenLiveSources, searched = searchSources
+        let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
         let titles = followedTitles
         sync.register("favorites", current: { favorites.syncValues }, apply: { favorites.adopt($0) })
@@ -1018,6 +1023,7 @@ import TVCore
                           Task { await self?.restoreSubscription() }
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
+        sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -1034,6 +1040,7 @@ import TVCore
         titles.onChange = { sync.changed("followedTitles") }
         history.onChange = { sync.changed("history") }
         pinned.onChange = { sync.changed("pinnedSources") }
+        watchNow.onChange = { sync.changed("watchNowLayout") }
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         searched.onChange = { sync.changed("searchSources") }
@@ -1114,7 +1121,8 @@ import TVCore
     private var openLibrary: BackupLibrary {
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
-                      search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder)
+                      search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
+                      watchNow: watchNowLayout)
     }
 
     /// Another profile's library, from what it saved.

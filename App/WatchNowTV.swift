@@ -59,7 +59,20 @@ struct WatchNowTVPage: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if sections.contains(.continueWatching) {
+        // In the viewer's order, with the sources they added (#3808).
+        ForEach(store.watchNowRows(config, shown: sections)) { row in
+            switch row {
+            case .section(let section): sectionRow(section)
+            case .source(let site): WatchNowTVSourceRail(site: site, config: config)
+            }
+        }
+        WatchNowEditButton().focusSection()
+    }
+
+    @ViewBuilder private func sectionRow(_ section: HomeSection) -> some View {
+        switch section {
+        case .upNext: EmptyView()
+        case .continueWatching:
             // The hero already shows the newest unfinished titles; leave them out of the rail below it (#2618).
             let heroIDs = Set(upNext.map(\.id))
             let history = store.continueWatching.filter { !heroIDs.contains($0.id) }
@@ -69,8 +82,7 @@ struct WatchNowTVPage: View {
                 }
                 .id("continue")
             }
-        }
-        if sections.contains(.pinnedSources) {
+        case .pinnedSources:
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -87,23 +99,25 @@ struct WatchNowTVPage: View {
                 }
                 .accessibilityIdentifier("home.pinnedSources")
             }
-        }
-        if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true).id("recommendations") }
-        if sections.contains(.favorites), !store.visibleFavorites.isEmpty {
-            WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
-                ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
+        case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
+        case .favorites:
+            if !store.visibleFavorites.isEmpty {
+                WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
+                    ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
+                }
+                .id("favorites")
             }
-            .id("favorites")
-        }
-        if sections.contains(.liveTV), !store.liveSources.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                WatchNowTVHeading(title: L10n.text("Live TV"))
-                // Every platform, then one row of playlists.
-                LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false)
-                    .padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 24)
-                    .focusSection()
+        case .liveTV:
+            if !store.liveSources.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    WatchNowTVHeading(title: L10n.text("Live TV"))
+                    // Every platform, then one row of playlists.
+                    LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false)
+                        .padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 24)
+                        .focusSection()
+                }
+                .id("live")
             }
-            .id("live")
         }
     }
 }

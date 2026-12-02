@@ -278,6 +278,7 @@ private struct MusicSongCell: View {
             MusicPlaylistMenu(tracks: [track])
             MusicArtistMenu(track: track)
             MusicAlbumMenu(track: track)
+            MusicVideoMenuItem(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
         }
@@ -340,6 +341,7 @@ struct MusicTrackMenu: View {
             if tracks.count == 1, let track = tracks.first {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicVideoMenuItem(track: track)
             }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)

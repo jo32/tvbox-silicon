@@ -100,6 +100,8 @@ struct DiscoverView: View {
     @FocusState private var tvFocus: DiscoverTVFocus?
     #endif
     @AppStorage("discover.hiddenSections") private var hiddenSections = ""
+    /// The shelves in the viewer's order (#3663), Featured Titles always first.
+    @AppStorage("discover.sectionOrder") private var sectionOrder = ""
     /// Douban's lists are in Chinese: shown by default only when the app is.
     @AppStorage("discover.doubanShown") private var doubanShown = TMDBMatch.language.hasPrefix("zh")
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
@@ -130,7 +132,7 @@ struct DiscoverView: View {
                         if waiting {
                             ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                         }
-                        ForEach(DiscoverSection.allCases.filter(visible)) { section in
+                        ForEach(DiscoverSection.ordered(sectionOrder).filter(visible)) { section in
                             sectionView(section, width: proxy.size.width)
                         }
                         if !model.failures.isEmpty || model.collectionsFailed {
@@ -243,6 +245,12 @@ struct DiscoverView: View {
         }
         #else
         .toolbar {
+            // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
+            ToolbarItem(placement: .primaryAction) {
+                Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
+                    .accessibilityLabel(L10n.text("Edit Layout"))
+                    .accessibilityIdentifier("discover.editLayout")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
@@ -284,17 +292,10 @@ struct DiscoverView: View {
         #endif
         .sheet(isPresented: $editing) {
             NavigationStack {
-                Form {
-                    ForEach(DiscoverSection.allCases) { section in
-                        Toggle(section.title, isOn: shown(section))
-                            #if !os(tvOS)
-                            .settingsSwitch()
-                            #endif
-                    }
-                }
-                .navigationTitle(L10n.text("Edit Layout"))
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
-            }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 560)
+                DiscoverLayoutEditor(order: $sectionOrder, shown: shown)
+                    .navigationTitle(L10n.text("Edit Layout"))
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
+            }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
         }
     }
 
@@ -1727,6 +1728,11 @@ private extension TMDBCatalog.Feed {
 private enum DiscoverSection: String, CaseIterable, Identifiable {
     case hero, following, favorites, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
+    /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
+    static func ordered(_ saved: String) -> [DiscoverSection] {
+        let shelves = allCases.filter { $0 != .hero }.map(\.rawValue)
+        return [.hero] + RowOrder.arrange(saved.split(separator: ",").map(String.init), defaults: shelves).compactMap(DiscoverSection.init)
+    }
     var title: String {
         switch self {
         case .hero: L10n.text("Featured Titles")
@@ -1992,5 +1998,51 @@ private struct DoubanTitleView: View {
         }
         .background { DiscoverCanvas(poster: item.cover) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
+    }
+}
+
+/// Edit Layout on Discover: Featured Titles' switch, then every shelf with its switch, in order. A shelf moves by dragging
+/// (iPhone, iPad, Mac) or from its menu (everywhere; press and hold on Apple TV) (#3663).
+private struct DiscoverLayoutEditor: View {
+    @Binding var order: String
+    let shown: (DiscoverSection) -> Binding<Bool>
+    var body: some View {
+        let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
+        let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
+        List {
+            Section { toggle(.hero) }
+            Section {
+                ForEach(shelves) { section in
+                    toggle(section).contextMenu {
+                        let ids = shelves.map(\.rawValue), index = shelves.firstIndex(of: section) ?? 0
+                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+                            .disabled(index == 0)
+                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+                            .disabled(index == shelves.count - 1)
+                    }
+                }
+                #if !os(tvOS)
+                .onMove { save(RowOrder.move(shelves.map(\.rawValue), fromOffsets: $0, toOffset: $1)) }
+                #endif
+            } footer: {
+                #if os(tvOS)
+                Text(L10n.text("Press and hold a shelf to move it."))
+                #else
+                Text(L10n.text("Drag a shelf to move it."))
+                #endif
+            }
+        }
+        #if os(iOS)
+        // The drag handles from the start: this page is only for arranging.
+        .environment(\.editMode, .constant(.active))
+        #endif
+    }
+
+    private func toggle(_ section: DiscoverSection) -> some View {
+        Toggle(section.title, isOn: shown(section))
+            #if !os(tvOS)
+            .settingsSwitch()
+            #endif
+            .accessibilityIdentifier("discover.layout." + section.rawValue)
     }
 }

@@ -10,6 +10,8 @@ struct SitesView: View {
     var pick: ((Site) -> Void)? = nil
     var pickable: [Site] = []
     var picked: String? = nil
+    /// What the picking page is called; Recommendation Source by default.
+    var pickTitle: String? = nil
     /// One group's sources alone (a subscription opened from the library), by its id; nil for every group.
     var only: String? = nil
     @FocusState private var focusedSite: String?
@@ -52,8 +54,9 @@ struct SitesView: View {
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
-    init(pick: ((Site) -> Void)? = nil, pickable: [Site] = [], picked: String? = nil, only: String? = nil) {
+    init(pick: ((Site) -> Void)? = nil, pickable: [Site] = [], picked: String? = nil, pickTitle: String? = nil, only: String? = nil) {
         self.pick = pick
+        self.pickTitle = pickTitle
         self.pickable = pickable
         self.picked = picked
         self.only = only
@@ -170,7 +173,7 @@ struct SitesView: View {
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
-        .modifier(SitesTitle(picking: pick != nil, title: only.map { id in
+        .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: only.map { id in
             store.sourceGroups(includeHidden: false).first { $0.id == id }.map { L10n.text($0.title) } ?? L10n.text("Sources")
         }))
         #if DEBUG
@@ -291,6 +294,7 @@ struct SitesView: View {
             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
+                    WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
                     if site.isTelegram { TelegramPromosButton(site: site) }
                     if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
@@ -700,6 +704,7 @@ struct SourceSearchMatches: View {
         .tileButton()
         .contextMenu {
             PinSourceButton(site: site, origin: config.origin)
+            WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
         }
         .accessibilityIdentifier("sources.match." + site.key)
@@ -710,10 +715,11 @@ struct SourceSearchMatches: View {
 /// The Sources tab names itself in the sidebar; a page pushed to pick a source says what is being chosen.
 private struct SitesTitle: ViewModifier {
     let picking: Bool
+    var pickTitle: String? = nil
     /// A pushed page's own title (one subscription's sources, or all of them); nil for the tab's root.
     var title: String? = nil
     func body(content: Content) -> some View {
-        if picking { content.screenTitle(L10n.text("Recommendation Source")) }
+        if picking { content.screenTitle(pickTitle ?? L10n.text("Recommendation Source")) }
         else if let title { content.screenTitle(title) }
         else { content.tabTitle(L10n.text("Sources")) }
     }
