@@ -67,7 +67,10 @@ struct BackupSettingsView: View {
             }
             exportFile = nil
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in open(result) }
+        // `.data` as well as `.json`: a file whose UTI doesn't conform to public.json is greyed out by the
+        // picker, as a backup is under LiveContainer, where the UTI is unclear (#3608). The content is still
+        // validated on open — `BackupDocument.decode` rejects anything that isn't a backup.
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
         .task { if QABackup.action == "export" { export() } }
         #endif
     }
