@@ -54,7 +54,7 @@ enum SpiderSandbox {
                     "-D", "CACHE_ROOT=\(canonical(cacheRoot))",
                     "-D", "JOB=\(canonical(job))",
                     "-D", "PROFILE=\(canonical(profile))",
-                    "-D", "ACCOUNTS=\(canonical(CloudDriveAccounts.fileURL))",
+                    "-D", "ACCOUNTS=\(canonical(CloudDriveAccounts.pluginFileURL))",
                     "-D", "HOME=\(home)",
                     "--", executable.path] + interpreterOptions
         argv.append(contentsOf: arguments)
