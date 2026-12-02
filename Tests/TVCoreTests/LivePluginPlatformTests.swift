@@ -8,6 +8,68 @@ struct LivePluginPlatformTests {
                               requiresLogin: false, installedAt: Date(timeIntervalSince1970: 0))
     }
 
+    @Test func pluginCategoriesPreserveTheirParentChildStructure() throws {
+        let reply = try #require(JSONValue.parse(#"""
+        [
+            {"id":"1","title":"游戏","subList":[
+                {"id":"11","title":"全部"},
+                {"id":"12","title":"英雄联盟"},
+                {"id":"13","title":"王者荣耀"}
+            ]},
+            {"id":"2","name":"户外","children":[
+                {"id":"21","name":"户外直播"}
+            ]},
+            {"id":"3","title":"颜值"}
+        ]
+        """#))
+        let groups = LivePluginCatalog.parseAreaGroups(reply)
+        #expect(groups.count == 3)
+        #expect(groups[0].name == "游戏")
+        #expect(groups[0].isHierarchical)
+        #expect(groups[0].areas.map(\.name) == ["全部", "英雄联盟", "王者荣耀"])
+        #expect(groups[0].areas.map(\.id) == ["1\u{1F}11", "1\u{1F}12", "1\u{1F}13"])
+        #expect(groups[1].name == "户外")
+        #expect(groups[1].areas.map(\.id) == ["2\u{1F}21"])
+        #expect(!groups[2].isHierarchical)
+        #expect(groups[2].areas == [LiveArea(id: "3", name: "颜值")])
+    }
+
+    @Test func pluginCategoryParserKeepsFlatCompatibilityAndHomeFeed() throws {
+        let reply = try #require(JSONValue.parse(#"""
+        {"categories":[
+            {"id":"1","title":"全部"},
+            {"id":"2","name":"游戏"},
+            {"id":"3","title":"户外","subList":[]},
+            {"id":"4","title":"broken","children":[{"id":"","title":""}]}
+        ]}
+        """#))
+        let groups = LivePluginCatalog.parseAreaGroups(reply, includesHome: true)
+        #expect(groups.count == 4)
+        #expect(groups[0].areas.first?.id == LivePluginCatalog.homeArea)
+        #expect(groups[1].areas == [LiveArea(id: "1", name: "全部")])
+        #expect(groups[2].areas == [LiveArea(id: "2", name: "游戏")])
+        #expect(groups[3].areas == [LiveArea(id: "3", name: "户外")])
+    }
+
+    @Test func pluginFlatCategoryLabelsRemainCompatibleAndDeduplicated() throws {
+        let reply = try #require(JSONValue.parse(#"""
+        [
+            {"id":"1","title":"游戏","subList":[
+                {"id":"11","title":"全部"},
+                {"id":"12","title":"英雄联盟"},
+                {"id":"12","title":"重复项目"}
+            ]},
+            {"id":"2","title":"体育","subList":[
+                {"id":"21","title":"全部"}
+            ]},
+            {"id":"3","title":"颜值"}
+        ]
+        """#))
+        let areas = LivePluginCatalog.parseAreas(reply)
+        #expect(areas.map(\.name) == ["游戏 · 全部", "英雄联盟", "体育", "颜值"])
+        #expect(areas.map(\.id) == ["1\u{1F}11", "1\u{1F}12", "2\u{1F}21", "3"])
+    }
+
     /// Plugin IDs may start with a digit, "-" or ".", which a URL scheme can't (report fcf1a90b1cfb: a launch crash).
     @Test func everyValidPluginIDMakesAUsableScheme() throws {
         for id in ["douyu", "9xiu", "17live", "-live", ".live", "_live", "___", "a_b.c-d"] {
