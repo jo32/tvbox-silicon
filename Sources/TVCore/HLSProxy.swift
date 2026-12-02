@@ -102,6 +102,13 @@ public actor HLSProxy {
     private var renewalFailed = false
     private var lastRenewal: ContinuousClock.Instant?
     private var cooldown = LiveHLSRenewal.cooldown
+    /// The names each live media playlist listed when AVPlayer last read it, by the playlist's key (#3783).
+    private var listed: [String: Set<String>] = [:]
+    /// Names that went out of every live playlist's window, oldest first. A live stream adds a name for each segment,
+    /// for hours: past `retiredLimit` of these, the oldest are forgotten. AVPlayer never asks again for a segment its
+    /// live playlist stopped listing that long ago; a VOD playlist's names are kept for as long as the stream plays.
+    private var retired: [String] = []
+    static let retiredLimit = 512
     static let playlistLimit = 16 << 20
     /// How much of a segment is looked at before it is passed on: enough to find a picture put before it.
     static let headLimit = 64 << 10
@@ -200,6 +207,7 @@ public actor HLSProxy {
     public func stop() {
         listener?.cancel(); listener = nil; routes.removeAll(); keys.removeAll(); prefetched.removeAll()
         windows.removeAll(); renewedKeys.removeAll(); renewing?.cancel(); renewing = nil; renew = nil
+        listed.removeAll(); retired.removeAll()
         startup?.resume(throwing: CancellationError()); startup = nil
     }
 
@@ -554,7 +562,9 @@ public actor HLSProxy {
         if let playlistText = servedText(reply, quiet: false) {
             mime = "application/vnd.apple.mpegurl"
             if let key, renew != nil { noteWindow(key, playlistText, origin: reply.url) }
-            data = Data(rewrite(playlistText, origin: reply.url).utf8)
+            let rewritten = rewrite(playlistText, origin: reply.url)
+            data = Data(rewritten.text.utf8)
+            if let key { note(rewritten.names, listedBy: key, live: !rewritten.master && !playlistText.contains("#EXT-X-ENDLIST")) }
         } else {
             let cleaned = MediaPayload.transportStream(data)
             if cleaned.count != data.count { mime = "video/mp2t"; repaired("image-header", host: url.host(), detail: "bytes=\(data.count - cleaned.count)") }
@@ -701,21 +711,45 @@ public actor HLSProxy {
         connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
     }
 
-    /// The playlist with every http(s) address in it pointing here.
-    private func rewrite(_ text: String, origin: URL) -> String {
+    /// The playlist with every http(s) address in it pointing here, and the names it gave them.
+    private func rewrite(_ text: String, origin: URL) -> (text: String, names: Set<String>, master: Bool) {
         let master = text.contains("#EXT-X-STREAM-INF")
-        return text.components(separatedBy: "\n").map { line in
+        var names = Set<String>(), lines: [String] = []
+        for line in text.components(separatedBy: "\n") {
             let value = line.trimmingCharacters(in: .whitespaces)
-            if value.isEmpty { return line }
+            if value.isEmpty { lines.append(line); continue }
             if !value.hasPrefix("#") {
-                guard let url = Self.web(value, origin: origin) else { return line }
-                return register(url, kind: master ? .playlist : .segment).absoluteString
+                guard let url = Self.web(value, origin: origin) else { lines.append(line); continue }
+                let address = register(url, kind: master ? .playlist : .segment)
+                names.insert(address.lastPathComponent); lines.append(address.absoluteString); continue
             }
-            guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { return line }
+            guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { lines.append(line); continue }
             let kind: Kind = value.hasPrefix("#EXT-X-MEDIA:") || value.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") ? .playlist : .segment
-            return value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(register(url, kind: kind).absoluteString)\"")
-        }.joined(separator: "\n")
+            let local = register(url, kind: kind)
+            names.insert(local.lastPathComponent)
+            lines.append(value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\""))
+        }
+        return (lines.joined(separator: "\n"), names, master)
     }
+
+    /// Notes the names live media playlist `playlist` lists now. Those its window moved past, and no other playlist
+    /// lists, are retired; past `retiredLimit` retired names, the oldest are forgotten (#3783). Playlists' own names
+    /// are never forgotten.
+    private func note(_ names: Set<String>, listedBy playlist: String, live: Bool) {
+        guard live else { listed[playlist] = nil; return }
+        let gone = (listed[playlist] ?? []).subtracting(names)
+        listed[playlist] = names
+        func stillListed(_ name: String) -> Bool { listed.values.contains { $0.contains(name) } }
+        retired.append(contentsOf: gone.filter { !$0.hasSuffix(".m3u8") && !stillListed($0) }.sorted())
+        guard retired.count > Self.retiredLimit else { return }
+        let forgotten = Set(retired.prefix(retired.count - Self.retiredLimit)).filter { !stillListed($0) }
+        retired.removeFirst(retired.count - Self.retiredLimit)
+        guard !forgotten.isEmpty else { return }
+        for name in forgotten { routes[name] = nil; prefetched[name] = nil }
+        keys = keys.filter { !forgotten.contains($0.value) }
+    }
+    /// How many addresses the proxy knows by name, for tests.
+    var routeCount: Int { routes.count }
 
     /// An address of the playlist that this proxy fetches: http or https. A `data:` key or an `skd:` one stays as it is.
     private static func web(_ address: String, origin: URL) -> URL? {

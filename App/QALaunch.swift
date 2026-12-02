@@ -416,6 +416,8 @@ enum QALaunch {
         } else if section == self.section, page == "points" {
             // `-qaPage points`: How Points Work.
             PointsGuideView()
+        } else if section == self.section, page == "config-center" {
+            QAConfigCenter()
         } else if section == self.section, page == "feedback" {
             // `-qaPage feedback`: Send Feedback, with or without a subscription.
             FeedbackView()
@@ -588,7 +590,21 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+    }
+}
+
+/// `-qaPage config-center -qaConfigCenterURL <address>` (iPhone and iPad debug builds): a source's config center on that
+/// address, with the address shown above the page (#3458).
+private struct QAConfigCenter: View {
+    var body: some View {
+        #if os(iOS) && DEBUG
+        if let address = UserDefaults.standard.string(forKey: "qaConfigCenterURL").flatMap(URL.init(string:)) {
+            QASheet { ConfigCenterView { address } }
+        }
+        #else
+        EmptyView()
+        #endif
     }
 }
 
@@ -856,6 +872,37 @@ private struct QALivePluginQR: View {
             plan = await LivePlugins.shared.qrLogin(plugin.pluginId)
             device = await LivePlugins.shared.signsInByDeviceCode(plugin.pluginId)
         }
+    }
+}
+#endif
+
+#if DEBUG && !os(macOS)
+/// `-qaFrameLog 1`: prints the main thread's frame pacing every 5 seconds: frames, hitches (a frame half an interval or
+/// more late), the time they lost and the worst frame, for before and after numbers on a page's scrolling (#3412).
+@MainActor final class QAFramePacing: NSObject {
+    static let shared = QAFramePacing()
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0, start: CFTimeInterval = 0, lost: CFTimeInterval = 0, worst: CFTimeInterval = 0
+    private var frames = 0, hitches = 0
+
+    static func startIfAsked() {
+        guard UserDefaults.standard.bool(forKey: "qaFrameLog"), shared.link == nil else { return }
+        let link = CADisplayLink(target: shared, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        shared.link = link
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = link.timestamp, expected = link.targetTimestamp - link.timestamp
+        if last == 0 { start = now } else {
+            let interval = now - last
+            frames += 1
+            if interval > expected * 1.5 { hitches += 1; lost += interval - expected; worst = max(worst, interval) }
+        }
+        last = now
+        guard now - start >= 5 else { return }
+        print(String(format: "qaFrameLog frames=%d hitches=%d lost=%.0fms worst=%.0fms", frames, hitches, lost * 1000, worst * 1000))
+        frames = 0; hitches = 0; lost = 0; worst = 0; start = now
     }
 }
 #endif

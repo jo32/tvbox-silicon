@@ -96,6 +96,9 @@ struct SourcesLibraryView: View {
             .pageContainer()
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
+        // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
+        // the list rebuilt at the top (#3638).
+        .modifier(KeepsScrollPosition())
         #if os(iOS)
         // Refresh All, which the banner no longer carries.
         .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
@@ -2075,5 +2078,19 @@ extension SubscriptionExtra {
         case .lxSource: "k-music-pink"
         case .livePlugin: "k-puzzle-purple"
         }
+    }
+}
+
+/// Keeps a scroll view where it was scrolled to while its content reloads (#3638). `ScrollPosition` is iOS 18, tvOS 18
+/// and macOS 15; on iOS and tvOS 17 the page rebuilds at the top, as before.
+private struct KeepsScrollPosition: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }
+    }
+
+    @available(iOS 18, macOS 15, tvOS 18, *)
+    private struct Kept: ViewModifier {
+        @State private var position = ScrollPosition()
+        func body(content: Content) -> some View { content.scrollPosition($position) }
     }
 }

@@ -96,49 +96,67 @@ import Security
         var reused: String?, answered = false
         do {
             let discovery = try await loadDiscovery()
-            let verifier = Self.randomToken()
-            let state = Self.randomToken(), nonce = Self.randomToken()
-            let listener = try await LoopbackListener.start(ports: endpoints.callbackPorts, path: "/auth/callback", state: state)
-            opened = listener
-            guard mine == attempt else { throw CancellationError() }
-            self.listener = listener
-            let redirect = "http://127.0.0.1:\(listener.port)/auth/callback"
-            let saved = clientID
-            reused = saved
-            let url = Self.authorizationURL(endpoint: discovery.authorization, clientID: saved, hostID: hostID, redirectURI: redirect,
-                                            challenge: Self.challenge(verifier), state: state, nonce: nonce,
-                                            resource: endpoints.resource, idTokenHint: credentials?.idToken)
-            Diagnostics.shared.record(.info, "assistant", "signin start port=\(listener.port) registered=\(saved != nil)")
-            open(url)
-            let answer = try await withTaskCancellationHandler { try await listener.callback() } onCancel: { listener.cancel() }
-            if let error = answer["error"] {
-                Diagnostics.shared.record(.info, "assistant", "signin callback error=\(error.prefix(64))")
-                if error == "access_denied" { answered = true; throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled."), code: error) }
-                throw AgentFailure(.unauthorized, L10n.text("Sign-in didn't finish. Try again."), code: error)
+            // OpenAI: a code the token endpoint refuses (invalid_grant) is discarded and the sign-in starts again with the
+            // issued client id kept. Some first registrations had their code refused at once (#3756) while OpenAI told the
+            // viewer the app was connected; the second authorization goes to the registration just made, so it runs once
+            // by itself instead of ending at "Sign-in didn't finish".
+            var retried = false
+            var tokens: TokenResponse?
+            var client = "", nonce = "", scope: String?
+            while tokens == nil {
+                let verifier = Self.randomToken()
+                let state = Self.randomToken()
+                nonce = Self.randomToken()
+                answered = false
+                opened?.stop()
+                let listener = try await LoopbackListener.start(ports: endpoints.callbackPorts, path: "/auth/callback", state: state)
+                opened = listener
+                guard mine == attempt else { throw CancellationError() }
+                self.listener = listener
+                let redirect = "http://127.0.0.1:\(listener.port)/auth/callback"
+                let saved = clientID
+                reused = saved
+                let url = Self.authorizationURL(endpoint: discovery.authorization, clientID: saved, hostID: hostID, redirectURI: redirect,
+                                                challenge: Self.challenge(verifier), state: state, nonce: nonce,
+                                                resource: endpoints.resource, idTokenHint: credentials?.idToken)
+                Diagnostics.shared.record(.info, "assistant", "signin start port=\(listener.port) registered=\(saved != nil)")
+                open(url)
+                let answer = try await withTaskCancellationHandler { try await listener.callback() } onCancel: { listener.cancel() }
+                if let error = answer["error"] {
+                    Diagnostics.shared.record(.info, "assistant", "signin callback error=\(error.prefix(64))")
+                    if error == "access_denied" { answered = true; throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled."), code: error) }
+                    throw AgentFailure(.unauthorized, L10n.text("Sign-in didn't finish. Try again."), code: error)
+                }
+                guard let code = answer["code"], !code.isEmpty else { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "no_code") }
+                answered = true
+                let issued = answer["client_id"].flatMap { $0.isEmpty ? nil : $0 }
+                if let saved {
+                    if let issued, issued != saved { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "client_mismatch") }
+                    client = saved
+                } else {
+                    guard let issued else { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "registration_incomplete") }
+                    client = issued
+                    // Saved before the code is exchanged, as OpenAI asks: if the exchange fails, the next attempt signs in to
+                    // this registration instead of registering the app again.
+                    defaults.set(issued, forKey: Self.clientIDKey)
+                    Diagnostics.shared.record(.info, "assistant", "signin registered")
+                }
+                do {
+                    tokens = try await tokenRequest(discovery.token, ["grant_type": "authorization_code", "client_id": client, "code": code,
+                                                                      "code_verifier": verifier, "redirect_uri": redirect, "resource": endpoints.resource])
+                } catch let failure as AgentFailure where failure.code == "invalid_grant" && !retried {
+                    retried = true
+                    Diagnostics.shared.record(.info, "assistant", "signin retry after invalid_grant")
+                }
+                scope = answer["scope"]
             }
-            guard let code = answer["code"], !code.isEmpty else { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "no_code") }
-            answered = true
-            let issued = answer["client_id"].flatMap { $0.isEmpty ? nil : $0 }
-            let client: String
-            if let saved {
-                if let issued, issued != saved { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "client_mismatch") }
-                client = saved
-            } else {
-                guard let issued else { throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "registration_incomplete") }
-                client = issued
-                // Saved before the code is exchanged, as OpenAI asks: if the exchange fails, the next attempt signs in to
-                // this registration instead of registering the app again.
-                defaults.set(issued, forKey: Self.clientIDKey)
-                Diagnostics.shared.record(.info, "assistant", "signin registered")
-            }
-            let tokens = try await tokenRequest(discovery.token, ["grant_type": "authorization_code", "client_id": client, "code": code,
-                                                                  "code_verifier": verifier, "redirect_uri": redirect, "resource": endpoints.resource])
+            guard let tokens else { throw CancellationError() }
             guard let idToken = tokens.idToken, let refresh = tokens.refreshToken else {
                 throw AgentFailure(.invalidResponse, L10n.text("Sign-in didn't finish. Try again."), code: "missing_tokens")
             }
             let keys = try await loadKeys(discovery.jwks)
             let claims = try Self.verifyIDToken(idToken, issuer: discovery.issuer, clientID: client, nonce: nonce, now: now(), keys: keys)
-            let scopes = (tokens.scope ?? answer["scope"] ?? "").split(separator: " ").map(String.init)
+            let scopes = (tokens.scope ?? scope ?? "").split(separator: " ").map(String.init)
             let record = Credentials(email: claims["email"]?.string ?? "", subject: claims["sub"]?.string ?? "", clientID: client,
                                      idToken: idToken, accessToken: tokens.accessToken, refreshToken: refresh,
                                      expiresAt: now().addingTimeInterval(tokens.expiresIn ?? 3600), earliestRefreshAt: tokens.earliestRefreshAt,

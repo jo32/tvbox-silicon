@@ -20,6 +20,9 @@ public actor EmbeddedNodeHost {
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 150
+        // Every call goes to the one loopback host. The default six connections per host would queue Global Search's
+        // wider Node lane (`GlobalSearch.nodeSearchWidth`) together with the page's own detail or play calls.
+        configuration.httpMaximumConnectionsPerHost = 16
         configuration.connectionProxyDictionary = [:]
         return URLSession(configuration: configuration)
     }()
