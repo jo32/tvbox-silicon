@@ -301,3 +301,11 @@ import Testing
     #expect(site.runtime == .unsupported)
     #endif
 }
+
+@Test func configCentersShowTheirAddress() throws {
+    // The config center's page is shown with its address above it (#3458), without a query that can carry a token.
+    #expect(ConfigCenter.shown(try #require(URL(string: "http://127.0.0.1:52380/website"))) == "127.0.0.1:52380/website")
+    #expect(ConfigCenter.shown(try #require(URL(string: "http://127.0.0.1:9978/proxy?do=pan&token=secret"))) == "127.0.0.1:9978/proxy")
+    #expect(ConfigCenter.shown(try #require(URL(string: "https://pan.example.com/"))) == "pan.example.com")
+    #expect(ConfigCenter.shown(try #require(URL(string: "http://[::1]:8080/config"))) == "[::1]:8080/config")
+}

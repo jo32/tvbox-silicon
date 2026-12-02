@@ -87,6 +87,11 @@ public actor LocalJarHost {
                 let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost", isDirectory: true)
                 let job = root.appendingPathComponent("Sessions/" + UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
+                // Node looks for the nearest package.json above a script, up to the home folder, which
+                // the sandbox cuts off: a package.json there failed every script with "operation not
+                // permitted". An empty one here ends the search inside the cache (it sets no module type).
+                let packageFile = root.appendingPathComponent("package.json")
+                if !FileManager.default.fileExists(atPath: packageFile.path) { try? Data("{}\n".utf8).write(to: packageFile) }
                 do {
                     Diagnostics.shared.record(.info, "jar.download", "\(context) downloading host=\(jarURL.host ?? "local")")
                     let data: Data

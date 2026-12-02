@@ -102,6 +102,24 @@ import Testing
     #expect(snapshot.entries.last?.message.contains("last line") == true)
 }
 
+@Test func pluginStackTracesKeepTheirFirstFrames() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let logger = Diagnostics(directory: root)
+    let output = DiagnosticOutput(context: "host=test", logger: logger)
+    var text = "java.net.ConnectException: Failed to connect\n"
+    for index in 0..<20 { text += "\tat okhttp3.Frame.call\(index)(Frame.kt:1)\n" }
+    text += "Caused by: java.net.ConnectException: Connection refused\n\tat sun.nio.ch.Net.pollConnect(Native Method)\n\t... 62 more\nHTTP_RESULT 200\n"
+    output.accept(Data(text.utf8), end: true)
+    let messages = await logger.snapshot().entries.map(\.message)
+    #expect(messages.count == 1 + DiagnosticOutput.framesKept + 1 + 1 + 2 + 1)
+    #expect(messages.contains("host=test \t... 14 more frames not logged"))
+    #expect(messages.contains { $0.contains("Frame.call5(") })
+    #expect(!messages.contains { $0.contains("Frame.call6(") })
+    #expect(messages.contains { $0.contains("... 62 more") })
+    #expect(messages.last == "host=test HTTP_RESULT 200")
+}
+
 @Test func diagnosticOverloadPreservesErrors() async {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

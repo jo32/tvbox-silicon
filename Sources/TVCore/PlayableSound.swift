@@ -21,6 +21,9 @@ public enum PlayableSound {
         case undecodable
         /// It lists no sound: the file has none, or has sound AVFoundation leaves out (DTS in MP4).
         case missing
+        /// Its sound tracks couldn't be read, or the asset and the player disagree about them: nothing is concluded,
+        /// and the file plays as it is (#3540: a drive's MP4 with AAC sound was repackaged as soundless, and failed).
+        case unread
     }
 
     public struct Check: Sendable {
@@ -37,12 +40,12 @@ public enum PlayableSound {
         public var needsConverting: Bool { verdict == .undecodable || verdict == .missing }
     }
 
-    /// The asset's sound tracks, in its order.
-    public static func tracks(_ asset: AVAsset) async -> [Track] {
-        guard let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return [] }
+    /// The asset's sound tracks, in its order; nil when any of them couldn't be read.
+    public static func tracks(_ asset: AVAsset) async -> [Track]? {
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return nil }
         var found: [Track] = []
         for track in tracks {
-            guard let (formats, playable) = try? await track.load(.formatDescriptions, .isPlayable) else { continue }
+            guard let (formats, playable) = try? await track.load(.formatDescriptions, .isPlayable) else { return nil }
             let codecs = formats.map { format -> String in
                 let code = CMFormatDescriptionGetMediaSubType(format)
                 return String(decoding: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }, as: UTF8.self)
@@ -68,7 +71,11 @@ public enum PlayableSound {
     /// Plays sound that decodes in place of sound that doesn't, where the file has both, and says what is heard.
     /// Run once the item is ready to play.
     @MainActor public static func check(_ item: AVPlayerItem) async -> Check {
-        let tracks = await tracks(item.asset)
+        guard let tracks = await tracks(item.asset) else { return Check(tracks: [], verdict: .unread, ungroupedUnplayable: []) }
+        // A sound track the player itself lists is sound, whatever the asset said.
+        if tracks.isEmpty, item.tracks.contains(where: { $0.assetTrack?.mediaType == .audio }) {
+            return Check(tracks: [], verdict: .unread, ungroupedUnplayable: [])
+        }
         if let verdict = verdict(tracks) { return Check(tracks: tracks, verdict: verdict, ungroupedUnplayable: []) }
         let unplayable = Set(tracks.filter { !$0.playable }.map(\.id))
         guard !unplayable.isEmpty else { return Check(tracks: tracks, verdict: .plays, ungroupedUnplayable: []) }
