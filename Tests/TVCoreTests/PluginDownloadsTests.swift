@@ -267,8 +267,8 @@ private final class TransferSamples: @unchecked Sendable {
     #expect(DeclaredChecksums.shared.md5(for: bundle) == checksum)
 }
 
-// #3456: a module that can't be refreshed stands in for 30 days after its last download, no longer; old copies and
-// the oldest beyond the limits are deleted.
+// #3456: a module that can't be refreshed stands in however old it is, and using it keeps it from being trimmed; only
+// the least recently downloaded or used beyond the limits are deleted.
 @Test func scriptModuleCacheIsBoundedAndCleaned() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -279,16 +279,19 @@ private final class TransferSamples: @unchecked Sendable {
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-daysAgo * 86_400)], ofItemAtPath: file.path)
         return file
     }
+    let old = try stored("https://example.com/old.js", daysAgo: 400)
     let recent = try stored("https://example.com/recent.js", daysAgo: 1)
-    let old = try stored("https://example.com/old.js", daysAgo: 31)
     #expect(ScriptModuleCache.source(recent, within: ScriptModuleCache.fresh, now: now) == nil)
-    #expect(ScriptModuleCache.source(recent, within: ScriptModuleCache.stale, now: now) == "// https://example.com/recent.js")
-    #expect(ScriptModuleCache.source(old, within: ScriptModuleCache.stale, now: now) == nil)
-    ScriptModuleCache.trim(folder, now: now)
-    #expect(FileManager.default.fileExists(atPath: recent.path))
-    #expect(!FileManager.default.fileExists(atPath: old.path))
-    let newer = try stored("https://example.com/newer.js", daysAgo: 0.5)
-    ScriptModuleCache.trim(folder, now: now, fileLimit: 1)
-    #expect(FileManager.default.fileExists(atPath: newer.path))
+    ScriptModuleCache.trim(folder)
+    #expect(FileManager.default.fileExists(atPath: old.path))
+    // The year-old copy stands in for a failed download, and is now the most recently used.
+    #expect(ScriptModuleCache.fallback(old, now: now) == "// https://example.com/old.js")
+    #expect(ScriptModuleCache.source(old, within: ScriptModuleCache.fresh, now: now) == "// https://example.com/old.js")
+    ScriptModuleCache.trim(folder, fileLimit: 1)
+    #expect(FileManager.default.fileExists(atPath: old.path))
     #expect(!FileManager.default.fileExists(atPath: recent.path))
+    #expect(ScriptModuleCache.fallback(recent) == nil)
+    let size = try #require(try old.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+    ScriptModuleCache.trim(folder, byteLimit: size - 1)
+    #expect(!FileManager.default.fileExists(atPath: old.path))
 }

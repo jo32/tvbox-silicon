@@ -133,11 +133,11 @@ enum ScriptAssets {
 }
 
 /// Script modules downloaded from the network (`ScriptBridge.module`), one file per address. A copy is used for five
-/// minutes, then downloaded again. When that fails (offline, the host down) the copy stands in, but only for 30 days
-/// after it was last downloaded; older copies, and the oldest beyond the file and size limits, are deleted (#3456).
+/// minutes, then downloaded again. When that fails the copy stands in, however old: module hosts can be out of reach
+/// for months on some networks, and the copy keeps the source working. A copy's date is its last download or last use
+/// as a stand-in, and the least recent beyond the file and size limits are deleted (#3456).
 enum ScriptModuleCache {
     static let fresh: TimeInterval = 300
-    static let stale: TimeInterval = 30 * 86_400
     static let fileLimit = 300
     static let byteLimit = 64 << 20
     static let folder = ScriptAssets.cache.appendingPathComponent("Modules", isDirectory: true)
@@ -153,14 +153,22 @@ enum ScriptModuleCache {
               now.timeIntervalSince(saved) < age else { return nil }
         return try? String(contentsOf: file, encoding: .utf8)
     }
+    /// The stored copy, of any age, standing in for a download that failed. Using it dates it now, so that a module
+    /// still in use isn't the first to go when the cache is trimmed; it then also counts as fresh for five minutes,
+    /// which spares each load the wait for a host that is out of reach.
+    static func fallback(_ file: URL, now: Date = Date()) -> String? {
+        guard let source = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: file.path)
+        return source
+    }
     static func save(_ source: String, to file: URL) {
         let folder = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data(source.utf8).write(to: file, options: .atomic)
         trim(folder)
     }
-    /// Deletes the copies older than `stale`, then the oldest beyond `fileLimit` files or `byteLimit` bytes.
-    static func trim(_ folder: URL, now: Date = Date(), fileLimit: Int = fileLimit, byteLimit: Int = byteLimit) {
+    /// Deletes the least recently downloaded or used copies beyond `fileLimit` files or `byteLimit` bytes.
+    static func trim(_ folder: URL, fileLimit: Int = fileLimit, byteLimit: Int = byteLimit) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
         let entries = files.map { file -> (file: URL, saved: Date, size: Int) in
@@ -169,7 +177,7 @@ enum ScriptModuleCache {
         }.sorted { $0.saved > $1.saved }
         var count = 0, bytes = 0
         for entry in entries {
-            if now.timeIntervalSince(entry.saved) >= stale || count + 1 > fileLimit || bytes + entry.size > byteLimit {
+            if count + 1 > fileLimit || bytes + entry.size > byteLimit {
                 try? FileManager.default.removeItem(at: entry.file)
             } else {
                 count += 1; bytes += entry.size
@@ -469,7 +477,7 @@ final class ScriptBridge: @unchecked Sendable {
             ScriptModuleCache.save(source, to: file)
             return source
         }
-        if let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.stale) {
+        if let cached = ScriptModuleCache.fallback(file) {
             Diagnostics.shared.record(.warning, "script.module", "source=\(label) could not refresh a module (HTTP \(answer["code"]?.int ?? 0)); using the stored copy")
             return cached
         }
