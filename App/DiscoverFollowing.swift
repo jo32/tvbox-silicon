@@ -996,6 +996,7 @@ struct DiscoverFollowingView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #endif
+        #if !os(tvOS)
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Menu {
@@ -1008,6 +1009,7 @@ struct DiscoverFollowingView: View {
                 .accessibilityLabel(L10n.text("New Episode Alerts"))
             }
         }
+        #endif
         .background { DiscoverCanvas(poster: shows.first?.poster) }
         .foregroundStyle(.white).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
         .modifier(DiscoverToastHost())
