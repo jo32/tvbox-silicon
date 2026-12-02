@@ -25,43 +25,23 @@ struct MusicView: View {
     @State private var qaDownloads = UserDefaults.standard.bool(forKey: "qaMusicDownloads")
     #endif
 
-    private var history: [String] { (try? JSONDecoder().decode([String].self, from: historyData)) ?? [] }
+    private var history: [String] { SearchHistory.decode(historyData) }
 
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
-        let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty, Incognito.remembers else { return }
-        historyData = (try? JSONEncoder().encode(Array(([keyword] + history.filter { $0 != keyword }).prefix(20)))) ?? Data()
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
     /// typing it (#1362). Shown while the field is empty, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
-        let past = Array(history.prefix(8))
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty, !past.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L10n.text("Recent Searches")).font(.headline)
-                    Spacer()
-                    Button(L10n.text("Clear")) { historyData = Data() }
-                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                ChipRow {
-                    GlassGroup(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(past, id: \.self) { item in
-                                Chip(title: item) {
-                                    query = item
-                                    remember(item)
-                                    store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
-                                }
-                            }
-                        }
-                    }.padding(.vertical, 4)
-                }
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
+            RecentSearches(history: history, clear: { historyData = Data() }) { item in
+                query = item
+                remember(item)
+                store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
             }
-            .tvFocusSection()
-            .padding(.bottom, 8)
         }
     }
 
@@ -90,6 +70,9 @@ struct MusicView: View {
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
+        #if os(macOS)
+        .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
+        #endif
         .onChange(of: query) { _, text in
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != autoPlayQuery { autoPlayQuery = nil }
             #if os(tvOS)
