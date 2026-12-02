@@ -38,7 +38,8 @@ struct MangaView: View {
                         }
                     }
                     .padding(.vertical, Layout.gutter)
-                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
+                    .frame(maxWidth: Layout.maxWidth, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
         }
@@ -121,6 +122,8 @@ struct MangaSourceBrowse: View {
     @State private var page = 0
     @State private var shelves: [MangaShelf] = []
     @State private var loadingShelves = false
+    /// The explore page answered, so no shelves means it had none rather than that it hasn't loaded yet.
+    @State private var shelvesLoaded = false
     @State private var shelfFailure: String?
 
     var body: some View {
@@ -225,6 +228,9 @@ struct MangaSourceBrowse: View {
                         EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure, action: L10n.text("Try Again")) {
                             Task { await loadShelves() }
                         }
+                    } else if shelvesLoaded, shelves.isEmpty, !loadingShelves {
+                        // A page that parsed to nothing (the site sent another page, say) said nothing at all (#3851).
+                        EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"))
                     }
                     ForEach(shelves) { shelf in
                         MangaShelfRow(title: info.text(shelf.title), comics: shelf.comics, route: shelfRoute(shelf, info))
@@ -240,12 +246,13 @@ struct MangaSourceBrowse: View {
     }
 
     private func loadShelves() async {
-        loadingShelves = true; shelfFailure = nil
+        loadingShelves = true; shelfFailure = nil; shelvesLoaded = false
         defer { loadingShelves = false }
         do {
             let result = try await MangaRuntime.shared.explore(source, page: page, cursor: nil)
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
             shelves = result.shelves
+            shelvesLoaded = true
         } catch { shelves = []; shelfFailure = error.mangaMessage }
     }
 }
