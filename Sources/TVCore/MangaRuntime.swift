@@ -209,6 +209,16 @@ extension MangaRuntime {
     }
 
     public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
+        do {
+            return try await onlineDetails(key, id: id, fresh: fresh)
+        } catch {
+            // A comic with cached chapters (#3700) opens offline from what was kept with them.
+            if !(error is CancellationError), let kept = ComicDownloadIndex.shared.details(comic: MangaComic.identity(source: key, id: id)) { return kept }
+            throw error
+        }
+    }
+
+    private func onlineDetails(_ key: String, id: String, fresh: Bool) async throws -> MangaDetails {
         // A comic read from Cloud Files: its volumes are its chapters.
         if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"
@@ -221,6 +231,8 @@ extension MangaRuntime {
 
     /// Page image addresses of a chapter (`nil` for a one-shot comic).
     public func pages(_ key: String, comic: String, chapter: String?) async throws -> [String] {
+        // A chapter cached for reading offline (#3700) reads the pages it was cached with.
+        if let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter) { return saved }
         if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
         if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
