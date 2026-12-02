@@ -65,7 +65,11 @@ import TVCore
         if selectedSource == nil || !sources.contains(where: { $0.key == selectedSource }) { selectedSource = sources.first?.key }
     }
 
-    func name(of key: String) -> String { sources.first { $0.key == key }?.name ?? key }
+    func name(of key: String) -> String {
+        // Comics read from Cloud Files have no source of their own to name.
+        if ComicFiles.handles(key) { return L10n.text("Cloud Files") }
+        return sources.first { $0.key == key }?.name ?? key
+    }
 
     // MARK: Shelf
 
