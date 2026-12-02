@@ -617,13 +617,7 @@ private struct TVSubtitleStylePage: View {
     }
 
     /// #2725: the row's value, named as the novel reader's script picker names the same three choices.
-    private static func scriptTitle(_ script: NovelScript) -> String {
-        switch script {
-        case .original: L10n.text("Original Text")
-        case .traditional: L10n.text("Traditional")
-        case .simplified: L10n.text("Simplified")
-        }
-    }
+    private static func scriptTitle(_ script: NovelScript) -> String { TVSubtitleStyleMenu.scriptTitle(script) }
 
     private static func next<Choice: CaseIterable & Equatable>(_ choice: Choice) -> Choice where Choice.AllCases == [Choice] {
         let all = Choice.allCases
@@ -732,6 +726,78 @@ private struct TVSubtitleFontPage: View {
                     .glassRow()
                 }
             }
+        }
+    }
+}
+
+/// The player's Subtitle Style menu (#3734, #3560): the common choices of the editor above, saved at once, so the
+/// playing video's subtitles take them live (`SubtitleStyle.changed`) while it plays on. The rest of the editor
+/// stays in Settings.
+enum TVSubtitleStyleMenu {
+    @MainActor static func make(secondary: Bool) -> UIMenu {
+        var children = items(for: .primary)
+        if secondary {
+            children.append(UIMenu(title: SubtitleStyle.Slot.secondary.title, image: UIImage(systemName: "captions.bubble"),
+                                   children: items(for: .secondary)))
+        }
+        return UIMenu(title: L10n.text("Subtitle Style"), image: UIImage(systemName: "textformat.size"), children: children)
+    }
+
+    @MainActor private static func items(for slot: SubtitleStyle.Slot) -> [UIMenuElement] {
+        let style = SubtitleStyle.load(for: slot)
+        let percent = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0))
+        var sizes: [Double] = [3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9]
+        if !sizes.contains(where: { abs($0 - style.size) < 0.001 }) { sizes.append(style.size); sizes.sort() }
+        var opacities: [Double] = [0.25, 0.5, 0.75, 1]
+        if !opacities.contains(where: { abs($0 - style.opacity) < 0.001 }) { opacities.append(style.opacity); opacities.sort() }
+        let spot = SubtitleSpot.of(style)
+        return [
+            choices(L10n.text("Size"), "textformat.size", sizes, slot: slot, title: { ($0 / 5).formatted(percent) },
+                    isOn: { abs($0 - style.size) < 0.001 }) { $0.size = $1 },
+            choices(L10n.text("Position"), "arrow.up.and.down", SubtitleSpot.allCases, slot: slot, title: \.title,
+                    isOn: { $0 == spot }) { $1.apply(to: &$0) },
+            choices(L10n.text("Opacity"), "circle.lefthalf.filled", opacities, slot: slot, title: { $0.formatted(percent) },
+                    isOn: { abs($0 - style.opacity) < 0.001 }) { $0.opacity = $1 },
+            UIAction(title: L10n.text("Use Custom Style"), state: style.usesCustomStyle ? .on : .off) { _ in
+                change(slot) { $0.usesCustomStyle.toggle() }
+            },
+            choices(L10n.text("Color"), "paintpalette", SubtitleStyle.TextColor.allCases, slot: slot, title: \.title,
+                    isOn: { style.customColor == nil && $0 == style.color }) { $0.color = $1; $0.customColor = nil },
+            UIAction(title: L10n.text("Bold"), state: style.bold ? .on : .off) { _ in change(slot) { $0.bold.toggle() } },
+            choices(L10n.text("Shadow"), "shadow", SubtitleStyle.Edge.allCases, slot: slot, title: \.title,
+                    isOn: { $0 == style.edge }) { $0.edge = $1 },
+            choices(L10n.text("Background"), "rectangle.fill", SubtitleStyle.Backdrop.allCases, slot: slot, title: \.title,
+                    isOn: { style.backgroundColor == nil && $0 == style.backdrop }) { $0.backdrop = $1; $0.backgroundColor = nil },
+            choices(L10n.text("Chinese Script"), "character", NovelScript.allCases, slot: slot, title: scriptTitle,
+                    isOn: { $0 == style.script }) { $0.script = $1 },
+            UIMenu(options: .displayInline, children: [
+                UIAction(title: L10n.text("Reset to Standard"), image: UIImage(systemName: "arrow.counterclockwise"),
+                         attributes: style == slot.standardStyle ? [.disabled] : []) { _ in slot.standardStyle.save(for: slot) },
+            ]),
+        ]
+    }
+
+    @MainActor private static func choices<Choice: Sendable>(_ title: String, _ symbol: String, _ options: [Choice], slot: SubtitleStyle.Slot,
+                                                              title name: (Choice) -> String, isOn: (Choice) -> Bool,
+                                                              set: @escaping @MainActor @Sendable (inout SubtitleStyle, Choice) -> Void) -> UIMenu {
+        UIMenu(title: title, image: UIImage(systemName: symbol), children: options.map { option in
+            UIAction(title: name(option), state: isOn(option) ? .on : .off) { _ in change(slot) { set(&$0, option) } }
+        })
+    }
+
+    /// The style saved after `edit`, which the player's subtitles follow at once.
+    @MainActor private static func change(_ slot: SubtitleStyle.Slot, _ edit: (inout SubtitleStyle) -> Void) {
+        var style = SubtitleStyle.load(for: slot)
+        edit(&style)
+        style.save(for: slot)
+    }
+
+    /// #2725: the choice named as the novel reader's script picker names the same three.
+    static func scriptTitle(_ script: NovelScript) -> String {
+        switch script {
+        case .original: L10n.text("Original Text")
+        case .traditional: L10n.text("Traditional")
+        case .simplified: L10n.text("Simplified")
         }
     }
 }
