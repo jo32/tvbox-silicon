@@ -3141,3 +3141,17 @@
 "Trim Margins" = "Trim Margins";
 "Comic Reader" = "Comic Reader";
 "Crops the blank paper around each page so the picture fills the screen." = "Crops the blank paper around each page so the picture fills the screen.";
+
+/* AI upscaling (Anime4K, Waifu2x) */
+"Apple's super resolution, good for any video." = "Apple's super resolution, good for any video.";
+"Made for anime and cartoons: crisp lines, fast enough for HD video. Downloads a small model the first time." = "Made for anime and cartoons: crisp lines, fast enough for HD video. Downloads a small model the first time.";
+"The sharpest for anime, and it removes compression noise, but heavy: it upscales videos up to 540p, and Anime4K takes bigger ones. Downloads a model (about 1 MB) the first time." = "The sharpest for anime, and it removes compression noise, but heavy: it upscales videos up to 540p, and Anime4K takes bigger ones. Downloads a model (about 1 MB) the first time.";
+"Download Model" = "Download Model";
+"Downloading Model…" = "Downloading Model…";
+"Upscaler" = "Upscaler";
+"Upscale Pages" = "Upscale Pages";
+"The upscaling model %@ isn't available." = "The upscaling model %@ isn't available.";
+"Couldn't download %@." = "Couldn't download %@.";
+"The download of %@ was damaged." = "The download of %@ was damaged.";
+"This device's graphics processor can't run the upscaler." = "This device's graphics processor can't run the upscaler.";
+"Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.";

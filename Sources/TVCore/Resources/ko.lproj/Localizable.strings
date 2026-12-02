@@ -3141,3 +3141,17 @@
 "Trim Margins" = "여백 자르기";
 "Comic Reader" = "만화 뷰어";
 "Crops the blank paper around each page so the picture fills the screen." = "각 페이지 둘레의 빈 여백을 잘라 그림이 화면을 가득 채웁니다.";
+
+/* AI upscaling (Anime4K, Waifu2x) */
+"Apple's super resolution, good for any video." = "Apple의 초해상도. 어떤 동영상에도 잘 맞습니다.";
+"Made for anime and cartoons: crisp lines, fast enough for HD video. Downloads a small model the first time." = "애니메이션과 카툰용: 선이 선명하고 HD 동영상에도 충분히 빠릅니다. 처음 사용할 때 작은 모델을 다운로드합니다.";
+"The sharpest for anime, and it removes compression noise, but heavy: it upscales videos up to 540p, and Anime4K takes bigger ones. Downloads a model (about 1 MB) the first time." = "애니메이션에서 가장 선명하고 압축 노이즈도 없애지만 무겁습니다: 540p 이하 동영상만 업스케일하고, 더 큰 동영상은 Anime4K가 맡습니다. 처음 사용할 때 모델(약 1MB)을 다운로드합니다.";
+"Download Model" = "모델 다운로드";
+"Downloading Model…" = "모델 다운로드 중…";
+"Upscaler" = "업스케일러";
+"Upscale Pages" = "페이지 업스케일";
+"The upscaling model %@ isn't available." = "업스케일 모델 %@을(를) 사용할 수 없습니다.";
+"Couldn't download %@." = "%@을(를) 다운로드할 수 없습니다.";
+"The download of %@ was damaged." = "%@ 다운로드가 손상되었습니다.";
+"This device's graphics processor can't run the upscaler." = "이 기기의 그래픽 프로세서로는 업스케일러를 실행할 수 없습니다.";
+"Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "페이지 업스케일은 화면보다 작은 페이지를 Anime4K나 Waifu2x로 선명하게 만듭니다.";

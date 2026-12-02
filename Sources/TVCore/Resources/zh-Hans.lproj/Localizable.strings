@@ -3141,3 +3141,17 @@
 "Trim Margins" = "裁剪白边";
 "Comic Reader" = "漫画阅读器";
 "Crops the blank paper around each page so the picture fills the screen." = "裁掉每页四周的空白纸边，让画面填满屏幕。";
+
+/* AI upscaling (Anime4K, Waifu2x) */
+"Apple's super resolution, good for any video." = "Apple 的超分辨率，适合各种视频。";
+"Made for anime and cartoons: crisp lines, fast enough for HD video. Downloads a small model the first time." = "专为动画和卡通打造：线条清晰，速度足以处理高清视频。首次使用时会下载一个小模型。";
+"The sharpest for anime, and it removes compression noise, but heavy: it upscales videos up to 540p, and Anime4K takes bigger ones. Downloads a model (about 1 MB) the first time." = "动画画面最清晰，还能去除压缩噪点，但计算量大：只放大 540p 及以下的视频，更大的由 Anime4K 处理。首次使用时会下载模型（约 1 MB）。";
+"Download Model" = "下载模型";
+"Downloading Model…" = "正在下载模型…";
+"Upscaler" = "超分方式";
+"Upscale Pages" = "页面超分";
+"The upscaling model %@ isn't available." = "超分模型 %@ 不可用。";
+"Couldn't download %@." = "无法下载 %@。";
+"The download of %@ was damaged." = "%@ 的下载已损坏。";
+"This device's graphics processor can't run the upscaler." = "此设备的图形处理器无法运行超分。";
+"Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x." = "页面超分会用 Anime4K 或 Waifu2x 让比屏幕小的页面更清晰。";
