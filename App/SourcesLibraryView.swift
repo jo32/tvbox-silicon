@@ -1130,15 +1130,18 @@ private struct SubscriptionCard: View {
                     Text(detail(live: live, loaded: copy != nil)).font(LibraryFont.caption).foregroundStyle(ink.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
-                HStack(spacing: 12) {
-                    if let copy {
+                if let copy, !copy.sites.isEmpty || !copy.lives.isEmpty {
+                    HStack(spacing: 12) {
                         if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
                         if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
                     }
-                    status(copy: copy, ink: ink)
+                    .font(LibraryFont.caption)
+                    .lineLimit(1)
                 }
-                .font(LibraryFont.caption)
-                .lineLimit(1)
+                // The refresh time gets its own line: beside the counts a long name squeezes it out (#3576).
+                status(copy: copy, ink: ink)
+                    .font(LibraryFont.caption)
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
             #if !os(tvOS)
