@@ -915,6 +915,8 @@
 "Smooth Motion (60 fps)" = "なめらか補間 (60fps)";
 "Upscales video smaller than your screen with on-device machine learning." = "画面より小さい動画をデバイス上の機械学習でアップスケールします。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "フレームを補間して 24〜30fps の動画を 60fps で再生します。電池の消費が増え、映画がテレビドラマのように見えることがあります。";
+"SDR to HDR" = "SDR を HDR に変換";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "HDR 対応の画面で SDR の動画を HDR で表示し、明るい部分をより明るくします。電池の消費が増えます。";
 "%d comments" = "%d 件のコメント";
 "Back to Now" = "現在に戻る";
 "Rotate to Landscape" = "横向きにする";

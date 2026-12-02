@@ -916,6 +916,8 @@
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
+"SDR to HDR" = "SDR to HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery.";
 "%d comments" = "%d comments";
 "Back to Now" = "Back to Now";
 "Rotate to Landscape" = "Rotate to Landscape";

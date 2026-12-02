@@ -914,8 +914,10 @@
 "Picture" = "화면";
 "Sharper Picture" = "선명한 화질";
 "Smooth Motion (60 fps)" = "부드러운 움직임(60fps)";
+"SDR to HDR" = "SDR을 HDR로 변환";
 "Upscales video smaller than your screen with on-device machine learning." = "기기 내 머신 러닝으로 화면보다 작은 비디오를 업스케일합니다.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "중간 프레임을 추가하여 24–30fps 비디오를 60fps로 재생합니다. 배터리 사용량이 늘어나며, 영화가 TV 드라마처럼 보일 수 있습니다.";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "HDR 화면에서 SDR 동영상을 HDR로 표시하여 밝은 부분을 더 밝게 표현합니다. 배터리를 더 많이 사용합니다.";
 "%d comments" = "탄막 %d개";
 "Back to Now" = "현재로 돌아가기";
 "Rotate to Landscape" = "가로로 회전";
