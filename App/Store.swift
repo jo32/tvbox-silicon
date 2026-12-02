@@ -381,6 +381,17 @@ import TVCore
         }
         // Songs that were downloading when the app quit carry on.
         MusicDownloadLibrary.shared.wake()
+        #if !os(tvOS)
+        // And comic chapters (#3700), their failures worded as the comic pages word them.
+        ComicDownloadLibrary.shared.describe = { error in
+            // Komiic's daily page quota (402), or a site asking to slow down.
+            if case .http(let status)? = error as? TVError, status == 402 || status == 429 {
+                return L10n.text("The site limits how many pages can be fetched. Try again later.")
+            }
+            return error.mangaMessage
+        }
+        ComicDownloadLibrary.shared.wake()
+        #endif
         setUpListening()
         // A liked song keeps the cover and catalogs found for it while it played (#3865).
         music.trackWidened = { [weak self] track in self?.favorites.widen(track) }

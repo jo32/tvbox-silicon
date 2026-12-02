@@ -149,8 +149,18 @@ public actor MangaImages {
     }
 
     public func cached(source: String, url: String) -> Data? {
+        if let saved = Self.saved(source: source, url: url, kind: .cover, comic: nil, chapter: nil) { return saved }
         let request = MangaImageRequest(source: source, url: url, page: false, comic: nil, chapter: nil)
         return Self.cachedData(request)
+    }
+
+    /// A page of a chapter cached for reading offline (#3700), or a cached comic's cover: read from its file before the
+    /// reading cache or the source.
+    private static func saved(source: String, url: String, kind: Kind, comic: String?, chapter: String?) -> Data? {
+        let index = ComicDownloadIndex.shared
+        let file = kind == .page ? comic.flatMap { index.file(comic: MangaComic.identity(source: source, id: $0), chapter: chapter, url: url) }
+            : index.cover(source: source, url: url)
+        return file.flatMap { try? Data(contentsOf: $0) }
     }
 
     private static func cachedData(_ request: MangaImageRequest) -> Data? {
@@ -159,8 +169,10 @@ public actor MangaImages {
         return try? Data(contentsOf: path)
     }
 
-    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil) async throws -> Data {
+    /// `keeps` false: not written to the reading cache (a page fetched to be cached for offline reading is kept there).
+    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
         try Task.checkCancellation()
+        if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
         let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
         // A comic of Cloud Files reads its pages from the archive or folder, and keeps them here unless they are on
         // this device already.
@@ -176,8 +188,10 @@ public actor MangaImages {
                 : try await Self.download(source: source, url: url, kind: kind, comic: comic, chapter: chapter,
                                           thumbnail: thumbnail, maximumBytes: request.maximumBytes)
             try Task.checkCancellation()
-            try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
+            if keeps {
+                try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+                try? data.write(to: file, options: .atomic)
+            }
             return data
         }
         writes += 1

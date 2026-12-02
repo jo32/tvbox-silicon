@@ -78,6 +78,13 @@ enum MangaHTTP {
     /// Image callers supply a bound; source API calls keep their existing transport policy. A bounded read stays on
     /// this session, so redirects still update the source cookie jar.
     private static func read(_ request: URLRequest, maximumBytes: Int?) async throws -> (Data, URLResponse) {
+        #if DEBUG
+        // `-qaMangaOffline 1`: no comic site or page answers, as in airplane mode, to check cached chapters read offline.
+        if UserDefaults.standard.bool(forKey: "qaMangaOffline") {
+            NSLog("[mangaoffline] blocked %@", request.url?.absoluteString ?? "")
+            throw URLError(.notConnectedToInternet)
+        }
+        #endif
         guard let maximumBytes else { return try await session.data(for: request) }
         try Task.checkCancellation()
         return try await BoundedRead(limit: max(0, maximumBytes)).run(request, in: session)
