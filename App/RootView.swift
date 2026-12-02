@@ -128,7 +128,8 @@ struct RootView: View {
         Group {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
-                MacSidebar()
+                // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
+                MacSidebar(reselect: { detailPath = NavigationPath() })
                     .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
@@ -576,6 +577,8 @@ private struct PlayerPresentation: ViewModifier {
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
+    /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
+    let reselect: () -> Void
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
@@ -602,7 +605,9 @@ private struct MacSidebar: View {
                                        decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
                                        badge: item.showsUpdateBadge && !updates.available.isEmpty,
                                        shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
-                                if toggles { Incognito.shared.toggle() } else { store.section = item }
+                                if toggles { Incognito.shared.toggle() }
+                                else if store.section == item { reselect() }
+                                else { store.section = item }
                             }
                         }
                     }
