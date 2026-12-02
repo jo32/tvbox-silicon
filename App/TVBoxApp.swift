@@ -34,6 +34,8 @@ import TVCore
         #if os(iOS)
         _ = MusicRemoteControl.shared
         DownloadsLifecycle.install()
+        // The follow-update check's background leg registers before launch ends, as the scheduler requires.
+        FollowNotifications.registerBackgroundTask()
         #endif
         SubtitleTranslationSetup.install()
     }
@@ -121,6 +123,10 @@ import TVCore
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await AccountStore.shared.markActiveDay() } }
                 }
+                // A followed series may have aired new episodes since the last look (#1186).
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active { Task { await FollowNotifications.checkNow(store: store) } }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         #if os(iOS) || os(tvOS)
@@ -150,6 +156,10 @@ import TVCore
                     #if !os(macOS)
                     if phase == .background { DownloadsLifecycle.enteredBackground() }
                     if phase == .active { DownloadsLifecycle.becameActive() }
+                    #endif
+                    #if os(iOS)
+                    // Ask for the follow-update check's next background look as the app leaves.
+                    if phase == .background { FollowNotifications.scheduleBackgroundTask() }
                     #endif
                     // Apple TV and Mac sessions run for days; look again when the app comes back.
                     if phase == .active { Task { await updates.check(); await announcements.check() } }
