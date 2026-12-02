@@ -1219,6 +1219,7 @@
 "Trouble with %@ (%@), trying again" = "%@ 出現問題（%@），正在重試";
 "Jumping to %@" = "正在跳轉到 %@";
 "%@ received" = "已接收 %@";
+"%@ of video loaded" = "已載入 %@ 的影片";
 "the video server" = "影片伺服器";
 "Privacy" = "隱私";
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "螢幕正在鏡像輸出或錄製，杜比視界影片無法播放。請停止鏡像輸出或錄影後再試一次。";

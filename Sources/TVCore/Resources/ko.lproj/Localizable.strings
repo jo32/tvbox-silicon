@@ -1219,6 +1219,7 @@
 "Trouble with %@ (%@), trying again" = "%@에 문제 발생(%@), 다시 시도하는 중";
 "Jumping to %@" = "%@(으)로 이동하는 중";
 "%@ received" = "%@ 받음";
+"%@ of video loaded" = "동영상 %@ 분량을 불러옴";
 "the video server" = "비디오 서버";
 "Privacy" = "개인정보 보호";
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "화면을 미러링하거나 녹화하는 동안에는 Dolby Vision 비디오를 재생할 수 없습니다. 미러링 또는 녹화를 중지한 다음 다시 시도하세요.";
