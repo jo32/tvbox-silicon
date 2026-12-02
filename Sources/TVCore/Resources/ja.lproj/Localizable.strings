@@ -3102,6 +3102,8 @@
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
 "Media Badges" = "メディアバッジ";
+"Icon Style" = "アイコンのスタイル";
+"System Symbols" = "システムシンボル";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "ファイル名やソースの備考に書かれているとき、エピソード、ファイル、ビデオのページに 4K、Dolby Vision、Dolby Atmos などのバッジを表示します。";
 "Disc" = "ディスク";
 "On This Device" = "このデバイス";

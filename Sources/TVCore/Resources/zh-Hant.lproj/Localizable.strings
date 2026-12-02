@@ -3102,6 +3102,8 @@
 "This account can't open this folder on %@." = "此帳號無法開啟 %@ 上的這個檔案夾。";
 "%@ has no share named %@." = "%@ 上沒有名為 %@ 的共享。";
 "Media Badges" = "媒體徽章";
+"Icon Style" = "圖示樣式";
+"System Symbols" = "系統圖示";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "當檔名或片源備註中寫有相關資訊時，在劇集、檔案和影片頁上顯示 4K、杜比視界、杜比全景聲等徽章。";
 "Disc" = "原盤";
 "On This Device" = "本機";
