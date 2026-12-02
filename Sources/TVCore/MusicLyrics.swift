@@ -104,6 +104,37 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
     }
 }
 
+public extension MusicLyrics {
+    /// The script the interface language reads in (#3838): Traditional for zh-Hant, Simplified for
+    /// zh-Hans, nil for every other language. The novel reader (#1007) and subtitles (#2725) offer
+    /// the same conversion.
+    static func script(of language: String) -> StringTransform? {
+        switch language {
+        case "zh-Hant": StringTransform("Hans-Hant")
+        case "zh-Hans": StringTransform("Hant-Hans")
+        default: nil
+        }
+    }
+
+    /// The lyrics with their lines and translations rewritten in the script `language` shows the
+    /// interface in; unchanged when the language isn't Chinese. The ICU transform touches only the
+    /// characters it knows, so Latin or Japanese text passes through. Applied once when a song's
+    /// lyrics load, never while the lines turn — as the novel reader converts a chapter (#1007).
+    func converted(to language: String = L10n.resolvedLanguage()) -> MusicLyrics {
+        guard let transform = Self.script(of: language), !lines.isEmpty else { return self }
+        var result = self
+        result.lines = lines.map { line in
+            var line = line
+            line.text = line.text.applyingTransform(transform, reverse: false) ?? line.text
+            if let translation = line.translation {
+                line.translation = translation.applyingTransform(transform, reverse: false) ?? translation
+            }
+            return line
+        }
+        return result
+    }
+}
+
 public protocol MusicLyricsSource: Sendable {
     var platform: MusicPlatform { get }
     /// Nil when the catalog has none for the song.
