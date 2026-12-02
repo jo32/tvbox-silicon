@@ -316,6 +316,9 @@ public final class CloudDriveBridge implements AutoCloseable {
 
     private static HttpServer standard;
 
+    /** The port of the TVBox-style {@code /proxy} server (9978 unless taken), or -1 when none could be opened. */
+    public static synchronized int standardPort() { return standard == null ? -1 : standard.getAddress().getPort(); }
+
     /**
      * TVBox serves plugin proxies at 127.0.0.1:9978 (or the next free port up to 9999), and plugins
      * find it by asking /proxy?do=ck for "ok". Without it they build addresses with port -1 inside

@@ -4,6 +4,15 @@ extension Site {
     public var searchable: Bool { (raw["searchable"]?.int ?? 1) == 1 }
     /// TVBox's `hide: 1` keeps a search-only source out of the source lists.
     public var hidden: Bool { raw["hide"]?.int == 1 }
+    /// TVBox's `style`, `{"type": "rect", "ratio": 1.597}`: the shape the source asks its covers to have, width over
+    /// height. Most sources send none, and their covers stay 2:3 posters.
+    public var coverRatio: Double? {
+        guard let style = raw["style"]?.object, (style["type"]?.string ?? "rect") == "rect",
+              let ratio = style["ratio"]?.string.flatMap(Double.init), ratio.isFinite, ratio > 0 else { return nil }
+        return ratio
+    }
+    /// The source's covers are wider than tall (#3220): rows and grids show them as landscape cards.
+    public var landscapeCovers: Bool { (coverRatio ?? 0) > 1 }
     public func canBrowse(jarURL: URL?) -> Bool {
         // Cloud Files and Telegram channels are answered by the app itself, not by a spider.
         if isCloudFiles || isTelegram { return true }

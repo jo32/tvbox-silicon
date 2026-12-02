@@ -197,6 +197,10 @@ struct ReleaseNotesView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    #if os(macOS)
+    /// The feature rows' height, for the list's frame.
+    @State private var gridHeight: CGFloat?
+    #endif
 
     private var releases: [ReleaseFeed.Release] {
         switch sheet { case .available(let value), .whatsNew(let value): value }
@@ -309,7 +313,12 @@ struct ReleaseNotesView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(feature.title.text()).font(.system(size: Size.cardTitle, weight: .semibold)).lineLimit(1)
                 Text(feature.detail.text()).font(.system(size: Size.cardDetail)).foregroundStyle(.white.opacity(0.62))
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    #if os(tvOS)
+                    .lineLimit(3)
+                    #endif
+                    // The Mac shows the whole description: cut at three lines it ended mid-sentence, and the
+                    // rows open nothing that would show the rest (#3305). The list scrolls when it is long.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -336,9 +345,11 @@ struct ReleaseNotesView: View {
         #if os(tvOS)
         ScrollView { rows.padding(.vertical, 20) }.scrollIndicators(.hidden).scrollClipDisabled()
         #else
-        // A sheet sizes to its content, so a long list gets a fixed window (about four rows) and scrolls.
-        let height = min(CGFloat((features.count + 1) / 2) * 96, 400)
-        ScrollView { rows }.scrollIndicators(.automatic).frame(height: height)
+        // A sheet sizes to its content: the rows' own height, up to about four rows, past which the list scrolls.
+        // Measured, since whole descriptions make rows of different heights (#3305).
+        ScrollView { rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridHeight = $0 } }
+            .scrollIndicators(.automatic)
+            .frame(height: min(gridHeight ?? CGFloat((features.count + 1) / 2) * 96, 420))
         #endif
     }
     #endif
