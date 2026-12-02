@@ -143,7 +143,12 @@ struct RootView: View {
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
             // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
             .assistantHost()
-            .onChange(of: store.section) { detailPath = NavigationPath() }
+            .onChange(of: store.section) {
+                // Editing ends first. Send Feedback puts the cursor in its message, and on macOS 15 its page stayed over the
+                // section picked in the sidebar, which showed only after Back (#3692; macOS 26 pops it either way).
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                detailPath = NavigationPath()
+            }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
@@ -338,13 +343,16 @@ struct RootView: View {
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
                     // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
                     // nothing (#1012, #1115). iOS 26 and 27 didn't.
-                    Tab(value: item) { tabPage(item).id(item) } label: { tabLabel(item) }
+                    Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
                         #if os(iOS)
                         .badge(tabBadge(item))
                         #endif
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+            .modifier(TabBarTint())
+            #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
             // bottom on iPad too. tvOS 18 gets it as well: its sidebar, which our sections are too many to fit in a bar
@@ -783,6 +791,19 @@ private struct MacRouteDestinations: ViewModifier {
         #else
         content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
         #endif
+    }
+}
+#endif
+
+#if os(iOS)
+/// The tab bar's accent, fixed for the app's appearance; the pages keep the accent that follows theirs. The glass bar
+/// resolved a light-and-dark accent by what was under it, so over Discover's light covers the selected tab took the
+/// light appearance's accent, black in Classic, on a dark bar (#3850).
+private struct TabBarTint: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
     }
 }
 #endif
