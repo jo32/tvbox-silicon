@@ -8,7 +8,11 @@ import TVCore
     let context: GuideRequestContext
     private(set) var guide: ProgramGuide?
     private(set) var perChannel: [String: [Programme]] = [:]
+    /// Why the guide shows nothing, when it doesn't (#3810): it didn't load, or it has nothing for these channels.
+    /// Saving an address used to give no sign either way.
+    private(set) var problem: String?
     @ObservationIgnored private var asked: [String: Date] = [:]
+    @ObservationIgnored private var answered = false
     private let rowOwner = UUID()
 
     struct RowRequestID: Hashable {
@@ -25,12 +29,20 @@ import TVCore
     /// The guide a playlist uses: the address the viewer typed in for it, else its subscription entry's `epg`, else
     /// the `x-tvg-url` its M3U header names.
     static func address(for source: LiveSource, playlist: String?, in store: Store) -> GuideAddress? {
-        let typed = store.guideAddresses[source.url.absoluteString]
-        for text in [typed, source.guide, playlist].compactMap({ $0 }) {
+        if let typed = store.guideAddresses[source.url.absoluteString], let address = GuideAddress(typed: typed) { return address }
+        for text in [source.guide, playlist].compactMap({ $0 }) {
             if let address = GuideAddress(text, relativeTo: source.url) { return address }
         }
         return nil
     }
+
+    /// What to say when the address typed in for the playlist can't be used; the playlist's own guide is used then.
+    static func unusableAddress(for source: LiveSource, in store: Store) -> String? {
+        guard let typed = store.guideAddresses[source.url.absoluteString], GuideAddress(typed: typed) == nil else { return nil }
+        return L10n.text("This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel.")
+    }
+
+    private static var nothing: String { L10n.text("The program guide has nothing for these channels right now.") }
 
     func schedule(for channel: Channel) -> [Programme]? {
         switch address {
@@ -42,10 +54,15 @@ import TVCore
     /// Loads an XMLTV guide for the playlist's channels.
     func load(_ channels: [Channel]) async {
         guard case let .xmltv(url) = address else { return }
-        do { guide = try await ProgramGuides.shared.guide(url, for: channels, context: context) }
-        catch {
+        do {
+            let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
+            guide = loaded
+            // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
+            problem = channels.contains { loaded.schedule(for: $0)?.isEmpty == false } ? nil : Self.nothing
+        } catch {
             guard !(error is CancellationError) else { return }
             Diagnostics.shared.record(.warning, "live", "guide not loaded host=\(url.host() ?? "-"): \(error.localizedDescription)")
+            problem = L10n.text("Couldn't load the program guide: %@", error.localizedDescription)
         }
     }
 
@@ -57,7 +74,8 @@ import TVCore
         if let last = asked[name], now.timeIntervalSince(last) < 30 { return }
         asked[name] = now
         if let programmes = await ProgramGuides.shared.schedule(address, name: name, context: context) {
-            if !programmes.isEmpty { perChannel[name] = programmes }
+            if !programmes.isEmpty { perChannel[name] = programmes; answered = true; problem = nil }
+            else if !answered { problem = Self.nothing }
         } else {
             asked[name] = nil
         }
