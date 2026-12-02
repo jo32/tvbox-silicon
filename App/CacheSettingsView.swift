@@ -17,17 +17,32 @@ struct CacheSettingsView: View {
             SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept.")) {
                 SettingsActionRow(symbol: "trash", title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
+                    .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
         }
         .task { summary = await Task.detached { MediaCache.shared.summary() }.value }
-        .confirmationDialog(L10n.text("Clear all local cached content?"), isPresented: $confirmsClear, titleVisibility: .visible) {
-            Button(L10n.text("Clear local cache"), role: .destructive) {
-                clearing = true
-                Task {
-                    await Task.detached { MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses() }.value
-                    summary = MediaCache.shared.summary(); clearing = false
-                }
-            }.accessibilityIdentifier("cache.confirmClear")
+        #if os(tvOS)
+        .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
+        #endif
+    }
+
+    private func clearCache() {
+        clearing = true
+        Task {
+            await Task.detached { MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses() }.value
+            summary = MediaCache.shared.summary(); clearing = false
+        }
+    }
+}
+
+private extension View {
+    /// Asks before clearing the local cache. Off Apple TV it hangs on the button that asked: an iPad shows it as
+    /// a popover pointing at its source, and hung on the whole page it pointed at the top edge, under the tab bar,
+    /// its title cut off and its message gone (#3609, same failure as #3446).
+    func cacheClearConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        confirmationDialog(L10n.text("Clear all local cached content?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L10n.text("Clear local cache"), role: .destructive, action: perform)
+                .accessibilityIdentifier("cache.confirmClear")
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
     }
