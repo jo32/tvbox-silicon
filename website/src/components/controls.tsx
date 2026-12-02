@@ -33,7 +33,7 @@ export const TESTFLIGHT = {
 } as const;
 
 /** Yingxia Beta's places: the public beta above is full, so new testers claim one of the day's places on the page
- * (or ask the bot with /tf <email>). The accounts Worker (Services/accounts) counts them and sends the invitations;
+ * (or ask the bot with /tf <email>). The accounts Worker (the private yingxia-accounts repo) counts them and sends the invitations;
  * VITE_TF_API points a QA build at another one. */
 export const TF_API: string = import.meta.env.VITE_TF_API ?? "https://yingxia-accounts.getmegaportal.com";
 export const TF_SLOTS = `${TF_API}/v1/tf/slots`;

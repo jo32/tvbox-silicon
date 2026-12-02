@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gives a closed feedback issue the label that pays its reporter points (Services/accounts/src/feedback.ts):
+# Gives a closed feedback issue the label that pays its reporter points (yingxia-accounts src/feedback.ts):
 # `adopted` for an enhancement, `fixed` otherwise, but only when a merged pull request or a commit on main closed
 # it ("Fixes #N"). Issues closed by hand are left alone: questions, "already exists" and source problems earn nothing.
 # Usage: label-fixed-feedback.sh <issue number>   (DRY_RUN=1 prints instead of labeling)
