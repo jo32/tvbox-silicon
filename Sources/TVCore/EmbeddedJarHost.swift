@@ -119,7 +119,7 @@ public actor EmbeddedJarHost {
         // Plugins read the loaded subscription from the host app's database (see HostDatabase.java).
         input["subscription"] = .string(configurationOrigin.absoluteString)
         // Saved Quark/UC sign-ins; the spider reads them when it is created.
-        input["cloudAccounts"] = .string(CloudDriveAccounts.fileURL.path)
+        input["cloudAccounts"] = .string(CloudDriveAccounts.pluginFileURL.path)
         #if !os(macOS)
         // The embedded JVM cannot restart, so a new sign-in opens a fresh session for the source.
         let accounts = CloudDriveAccounts.revision
