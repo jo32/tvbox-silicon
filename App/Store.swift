@@ -1254,6 +1254,8 @@ import TVCore
             let visible = subscription.sites.filter { !hiddenSources.contains($0, origin: subscription.origin) }
             let origin = subscription.origin, spider = subscription.spiderURL
             Task { await PluginConversionAhead.shared.schedule(sites: visible, origin: origin, spider: spider) }
+            // Opens the source watched last before the viewer goes back to it (#3796).
+            if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
         }
     }

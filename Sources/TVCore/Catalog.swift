@@ -371,6 +371,16 @@ public struct CatalogClient: Sendable {
         let json = try await EmbeddedJarHost.shared.request(site: site, jarURL: archive, params: ["proxy": query], http: http, configurationOrigin: origin)
         return try LoopbackPlaylist.Answer(json)
     }
+    /// Opens this source's JAR spider ahead of the viewer (`PluginWarmUp`), from the archive a request would use.
+    func warmPlugin() async throws {
+        guard PluginWarmUp.eligible(site), EmbeddedJarHost.available, var plugin = try site.pluginURL(origin: origin, fallback: jarURL) else { return }
+        let ownArchive = site.raw["jar"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if !ownArchive {
+            if let known = await PluginLocator.shared.known(source: site.key) { plugin = known }
+            else if let known = await PluginLocator.shared.known(String(site.api.dropFirst("csp_".count))) { plugin = known }
+        }
+        try await EmbeddedJarHost.shared.warm(site: site, jarURL: plugin, http: http, configurationOrigin: origin)
+    }
 
     private func perform(_ params: [String: String]) async throws -> [String: JSONValue] {
         if site.isCloudFiles { return try await CloudFilesSource.request(site, params: params) }

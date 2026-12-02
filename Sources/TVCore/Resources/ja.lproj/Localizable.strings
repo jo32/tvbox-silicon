@@ -1219,6 +1219,7 @@
 "Trouble with %@ (%@), trying again" = "%@ で問題が発生しました（%@）。再試行しています";
 "Jumping to %@" = "%@ へ移動しています";
 "%@ received" = "%@ 受信済み";
+"%@ of video loaded" = "動画を %@ 分読み込みました";
 "the video server" = "動画サーバー";
 "Privacy" = "プライバシー";
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "画面のミラーリングまたは収録中は Dolby Vision のビデオを再生できません。停止してからもう一度お試しください。";
