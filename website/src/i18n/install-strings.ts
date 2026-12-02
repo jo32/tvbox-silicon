@@ -58,7 +58,7 @@ export interface InstallCopy {
     keep: { t: string; b: string; days: string; daysLabel: string; devices: string; devicesLabel: string };
     /** iPhone and iPad: Yingxia Pro, a lifetime code sold on ifdian (爱发电) and for Telegram Stars in the bot. */
     pro: { tag: string; t: string; b: string; cta: string; life: string; lifeLabel: string; wait: string; waitLabel: string; ifdian: string; pay: string; stars: string; after: string };
-    /** iPhone and iPad: Claim Pro with an ifdian order number, no Telegram (Services/accounts src/proweb.ts), then the
+    /** iPhone and iPad: Claim Pro with an ifdian order number, no Telegram (yingxia-accounts src/proweb.ts), then the
      * Yingxia Pro invitation to any address that gets mail (no emailed code: the order proves it). Placeholders: {n}, {email},
      * {date}. `err` keys are the API's errors that `claim.err` doesn't cover. */
     proClaim: {

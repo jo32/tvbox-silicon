@@ -3,7 +3,7 @@ import TVCore
 
 #if !os(tvOS)
 /// Settings › Account › Join Yingxia Pro on TestFlight, for Pro members: what the Telegram bot's /pro does, in the app
-/// (Services/accounts/src/tfapp.ts, the same rules). Enter an address, then the 6-digit code emailed to it, and App Store
+/// (yingxia-accounts src/tfapp.ts, the same rules). Enter an address, then the 6-digit code emailed to it, and App Store
 /// Connect invites it to Yingxia Pro. One address per Pro account; it can change every 90 days. Not on Apple TV: the
 /// invitation is opened on iPhone, iPad or Mac.
 struct ProTestFlightView: View {
