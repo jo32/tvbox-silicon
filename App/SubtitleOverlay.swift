@@ -553,26 +553,13 @@ extension View {
         /// The menu's names for them (`TrackLabel`): the language and what else is known, not just the language.
         let names: [AVMediaSelectionOption: String]
         let descriptions: [TrackLabel.Option]
-        /// What an option's own track says, off the asset: an HLS option's metadata carries neither its codec
-        /// nor its channels (#3557).
-        struct AudioTrackInfo {
-            let codec: UInt32?
-            let channels: Int?
-        }
-        init(group: AVMediaSelectionGroup, options: [AVMediaSelectionOption], details: [String: TrackDetail],
-             trackInfo: [CMPersistentTrackID: AudioTrackInfo] = [:]) {
+        init(group: AVMediaSelectionGroup, options: [AVMediaSelectionOption], details: [String: TrackDetail]) {
             self.group = group; self.options = options
             descriptions = options.map { option in
                 let title = AVMetadataItem.metadataItems(from: option.commonMetadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue
                 let detail = title.flatMap { details[$0] }
                 // A file that wasn't repackaged has no details: its audio codec comes from the option itself (#2204).
-                var format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
-                // An option with neither source still has its track: the label gets codec and channels from it (#3557).
-                if format == nil, let info = trackInfo[option.trackID] {
-                    let parts = [info.codec.flatMap { TrackLabel.format(subTypes: [$0]) },
-                                 info.channels.flatMap(TrackLabel.channelLayout)].compactMap { $0 }
-                    format = parts.isEmpty ? nil : parts.joined(separator: " ")
-                }
+                let format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
                 return TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
                                          title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
             }
@@ -600,22 +587,7 @@ extension View {
     static func audioGroup(_ item: AVPlayerItem) async -> Group? {
         guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return nil }
         let details = (item.asset as? AVURLAsset).map { Remux.trackDetails($0.url).audio } ?? [:]
-        return Group(group: group, options: group.options, details: details, trackInfo: await Self.trackInfo(item))
-    }
-
-    /// Each audio track's codec FourCC and channel count, by its track's id (#3557). Empty when the tracks
-    /// can't be read.
-    private static func trackInfo(_ item: AVPlayerItem) async -> [CMPersistentTrackID: Group.AudioTrackInfo] {
-        guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio) else { return [:] }
-        var info: [CMPersistentTrackID: Group.AudioTrackInfo] = [:]
-        for track in tracks {
-            guard let descriptions = try? await track.load(.formatDescriptions), let format = descriptions.first else { continue }
-            let codec = CMFormatDescriptionGetMediaSubType(format)
-            let channels = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee.mChannelsPerFrame
-            info[track.trackID] = Group.AudioTrackInfo(codec: codec == 0 ? nil : codec,
-                                                       channels: channels.map(Int.init).flatMap { $0 > 0 ? $0 : nil })
-        }
-        return info
+        return Group(group: group, options: group.options, details: details)
     }
 
     func load(_ item: AVPlayerItem) async {
