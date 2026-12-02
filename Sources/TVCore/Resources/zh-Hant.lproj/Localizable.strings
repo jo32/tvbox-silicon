@@ -1046,7 +1046,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "此網址現在是 AList 伺服器。重新新增即可在「網盤檔案」中瀏覽。";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "在「網盤帳號」中登入夸克、UC、115 或百度網盤後，即可在此瀏覽其中的檔案。";
 "This file no longer exists." = "此檔案已不存在。";
-"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用開啟 AList、OpenList 伺服器、NAS 的 WebDAV 或 SMB 共享、Emby、Jellyfin 伺服器或飛牛 fnOS 飛牛影視的網址來新增它。在「新增訂閱」中貼上 AList 網址或 TVBox AList 設定，也能新增伺服器。";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用開啟 AList、OpenList 伺服器、NAS 的 WebDAV 或 SMB 共享、Emby、Jellyfin、Plex 伺服器或飛牛 fnOS 飛牛影視的網址來新增它。在「新增訂閱」中貼上 AList 網址或 TVBox AList 設定，也能新增伺服器。";
 "Edit Server" = "編輯伺服器";
 "Remove Server" = "移除伺服器";
 "Add Server" = "新增伺服器";
@@ -3014,7 +3014,7 @@
 ".py / .js spiders" = ".py / .js 爬蟲";
 "1 drive connected" = "已連接 1 個網盤";
 "1 subscription" = "1 個訂閱";
-"AList, WebDAV, Emby or fnOS, shown in Cloud Files" = "AList、WebDAV、Emby 或飛牛 fnOS，顯示在雲端檔案中";
+"AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files" = "AList、WebDAV、Emby、Plex 或飛牛 fnOS，顯示在雲端檔案中";
 "Add AngelLive plugins" = "新增 AngelLive 外掛";
 "Add Your First Source" = "新增你的第一個來源";
 "Add a TVBox subscription from the + on the Sources tab." = "在「點播源」分頁點 + 新增 TVBox 訂閱。";
@@ -3267,3 +3267,12 @@
 "Drag a shelf to move it." = "拖移欄目可調整順序。";
 "Play Music Video" = "播放 MV";
 "No music video was found for this song." = "找不到這首歌的 MV。";
+
+/* Subtitle translation on the device (#3616) */
+"On-Device" = "本機";
+"Translation Engine" = "翻譯引擎";
+"Translate on Device" = "本機翻譯";
+"This device can't translate %@ into %@." = "這部裝置無法將%@翻譯成%@。";
+"Couldn't translate on this device: %@" = "本機翻譯失敗：%@";
+"How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "播放器「字幕」選單中翻譯字幕所用的方式。「本機」使用這部裝置上的 Apple 翻譯：免費，不會傳送任何內容，每種語言在第一次用到時下載一次。「助理」使用在「設定 › 助理」中設定的模型。";
+"The assistant isn't set up, so subtitles are translated on this device for now." = "助理尚未設定，暫時以本機翻譯字幕。";
