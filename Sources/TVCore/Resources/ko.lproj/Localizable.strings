@@ -3132,3 +3132,6 @@
 "The source no longer offers this quality for this episode." = "소스가 이 에피소드를 더 이상 이 화질로 제공하지 않습니다.";
 "Try Another Line" = "다른 회선 시도";
 "Another import or refresh is running. Try again when it finishes." = "다른 가져오기 또는 새로 고침이 진행 중입니다. 끝난 뒤 다시 시도하세요.";
+"Show Password" = "암호 보기";
+"Hide Password" = "암호 숨기기";
+"Paste" = "붙여넣기";
