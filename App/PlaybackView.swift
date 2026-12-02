@@ -368,7 +368,7 @@ import CoreAudio
         }
     }
 
-    var error: String? { didSet { if error != nil { countPlay(.failed); releaseSound() } } }
+    var error: String? { didSet { if error != nil { countPlay(.failed) } } }
     /// Technical details behind the latest failure (host, HTTP status, domain/code chain) for Show details (#2560).
     private(set) var errorDetails: String?
     /// This play on its way to the first frame, counted for the play success rate (`PlayAttempt`).
@@ -384,6 +384,9 @@ import CoreAudio
     var buffering = false
     /// Whether the picture has started moving: the waiting screen stays until then, so no black frame shows between.
     private(set) var showsPicture = false
+    /// The sound held for the first frame (#3582): set in `attach`, released in `showPicture`. Only the hold's
+    /// own mute is ever released — a viewer-muted player is never touched.
+    @ObservationIgnored private var audioHeldForPicture = false
     @ObservationIgnored private var pictureReadiness = PictureReadiness()
     /// Whether `checkSegmentedPicture` is still watching a playlist that has shown no video frames yet.
     @ObservationIgnored private var checkingSegmentsActive = false
@@ -414,37 +417,15 @@ import CoreAudio
     private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
-        releaseSound()
+        // The sound held for the first frame (#3582): release it now that something is on screen — a frame,
+        // or the audio-only reveal. Only the hold's own mute is released; a viewer-muted player stays muted.
+        if audioHeldForPicture { player.isMuted = false; audioHeldForPicture = false }
         countPlay(.started)
         // How long the viewer waited, and from where it plays: a slow resume shows up in a report (#1455). Whether a frame
         // was there tells a picture from sound over a black screen (#2737).
         let seconds = player.currentTime().seconds
         let waited = max(0, Date().timeIntervalSince(openedAt) - delay)
         Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(seconds.isFinite ? Int(seconds) : -1)s frame=\(frame)")
-    }
-    /// The sound is held back while a playlist plays with no picture yet (#3582): one whose picture this device can't
-    /// draw plays its sound alone for the seconds `checkSegmentedPicture` takes to tell, and it was heard over the
-    /// waiting screen before the repackaged video came. The player is muted for that while, and `muted` keeps
-    /// showing the viewer's own choice; the sound comes back with the picture, an error, or the viewer's unmute.
-    @ObservationIgnored private var soundHeld = false
-    /// The item whose stream lists a picture (`HLSPicture.listed`): only its sound is held. Radio never is.
-    @ObservationIgnored private var listsPicture: ObjectIdentifier?
-    /// Whether the item playing now lists a picture, in its tracks or in its stream.
-    private var itemListsPicture: Bool {
-        guard let item = player.currentItem else { return false }
-        return listsPicture == ObjectIdentifier(item) || item.tracks.contains { $0.assetTrack?.mediaType == .video }
-    }
-    private func holdSound() {
-        guard !soundHeld, !showsPicture, !player.isMuted else { return }
-        soundHeld = true
-        player.isMuted = true
-        Diagnostics.shared.record(.info, "player", "sound held until the picture shows")
-    }
-    private func releaseSound() {
-        guard soundHeld else { return }
-        soundHeld = false
-        player.isMuted = false
-        Diagnostics.shared.record(.info, "player", "sound back muted=\(player.isMuted)")
     }
     /// Reveals an audio-only stream once checks confirm there is no video picture waiting to be repackaged.
     private func revealAudioIfPlaying() {
@@ -730,7 +711,6 @@ import CoreAudio
 
     /// Stops listening to the current item, before another replaces it in the same playback.
     private func detachItem() {
-        releaseSound()
         cancelSleepFade()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
@@ -1472,8 +1452,7 @@ import CoreAudio
             bufferedAhead().map { String(format: "%.1f", $0) } ?? "-", item.canPlayFastForward ? "yes" : "no", item.audioTimePitchAlgorithm.rawValue))
     }
     #endif
-    /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
-    private var generation = UUID() { didSet { releaseSound() } }
+    private var generation = UUID()
     init() {
         let player = AVQueuePlayer()
         #if !os(macOS)
@@ -2002,6 +1981,11 @@ import CoreAudio
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
+        // Hold the sound until the first frame: audio starts a beat before the picture, so without this the
+        // viewer hears the video over the waiting screen (#3582). Frames only arrive once the item plays, so
+        // delaying `play()` can't work — the sound is muted instead, and `showPicture` releases it, on the
+        // frame or on the audio-only reveal. Only when sound is on: a muted player stays muted.
+        if !player.isMuted { player.isMuted = true; audioHeldForPicture = true }
         #if DEBUG
         // `-qaSpeed <rate>` plays at that speed, as picking it in the speed menu does.
         let qaSpeed = UserDefaults.standard.float(forKey: "qaSpeed")
@@ -2269,14 +2253,6 @@ import CoreAudio
         let isAdOrRepair = LiveRepair.upstream(url) != nil
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
-        // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
-        // (#3582). A plain file isn't read here: it would be downloaded whole.
-        if checkingSegmentsActive { Task { [weak self] in
-            guard await HLSPicture.listed(upstream, headers: channel.headers) == true,
-                  let self, self.generation == active, self.item === item else { return }
-            self.listsPicture = ObjectIdentifier(item)
-            if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
-        } }
         Task { [weak self] in
             var pictureless = 0
             for _ in 0..<120 {
@@ -2298,21 +2274,17 @@ import CoreAudio
                 if !video.isEmpty, await !Self.mayBeHEVC(video) {
                     guard self.generation == active, self.item === item else { return }
                     self.checkingSegmentsActive = false
-                    self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
                 guard self.generation == active, self.item === item else { return }
                 // The first frames land a beat after sound starts; four checks without any is no picture.
                 guard self.player.timeControlStatus == .playing else { pictureless = 0; continue }
-                // A listed picture that may be HEVC and draws nothing yet (a non-HEVC one returned above).
-                if playlist, self.itemListsPicture { self.holdSound() }
                 pictureless += 1
                 guard pictureless >= 4 else { continue }
                 // Only a playlist can be repackaged; a plain file mustn't be read whole to find that out.
                 guard playlist else {
                     self.checkingSegmentsActive = false
-                    self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
@@ -2321,7 +2293,6 @@ import CoreAudio
             }
             if let self, self.generation == active, self.item === item {
                 self.checkingSegmentsActive = false
-                self.releaseSound()
                 self.revealAudioIfPlaying()
             }
         }
@@ -2383,7 +2354,6 @@ import CoreAudio
             guard let remuxed else {
                 // Not repackaged (an audio-only stream, radio): it never paused, so its sound plays on.
                 self.repackagingSegments = false
-                self.releaseSound()
                 self.revealAudioIfPlaying()
                 return
             }
@@ -2657,11 +2627,6 @@ import CoreAudio
                 if playing, self.showsPicture { self.countPlay(.started) }
                 if playing, !self.showsPicture {
                     self.revealPictureIfReady()
-                    // Only an item that lists a picture: a radio stream's sound is all there is (never held).
-                    // So is the repackaged item that follows, until its own picture shows.
-                    if !self.showsPicture, (self.checkingSegmentsActive && self.itemListsPicture) || self.repackagedForPicture {
-                        self.holdSound()
-                    }
                     if !self.showsPicture {
                         Task { @MainActor [weak self] in
                             try? await Task.sleep(for: .milliseconds(350))
@@ -2683,12 +2648,7 @@ import CoreAudio
         }
         muteObservation = player.observe(\.isMuted, options: [.initial, .new]) { [weak self] player, _ in
             let muted = player.isMuted
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                // The hold's own mute isn't the viewer's; an unmute meanwhile is, and ends the hold.
-                if self.soundHeld { if !muted { self.soundHeld = false } else { return } }
-                self.muted = muted
-            }
+            Task { @MainActor [weak self] in self?.muted = muted }
         }
         // Every way of changing the player's sound goes through this property: AVKit's own slider, the Mac wheel
         // and arrow keys, and the Sleep Timer's fade. Keep the last level for the next launch.
@@ -2837,7 +2797,6 @@ import CoreAudio
     }
     func stop() {
         countPlay(.abandoned); attempt = nil
-        releaseSound()
         cancelSleepFade()
         #if os(macOS)
         displayAwake.hold(false)
