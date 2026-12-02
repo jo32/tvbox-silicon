@@ -17,6 +17,7 @@ struct MobilePlayerView: View {
     @Binding var showsDanmaku: Bool
     @Binding var upscalesVideo: Bool
     @Binding var smoothsVideo: Bool
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     var waiting: PlaybackWaitContent?
     /// Whether the controls show. The player screen runs the timer that hides them.
     let chromeVisible: Bool
@@ -978,8 +979,8 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// Whether the options have the smoothing and upscaling switches (iPhone and iPad on OS 26).
-    private var pictureSwitches: Bool { VideoEnhancement.canUpscale || VideoEnhancement.canSmooth }
+    /// Whether the options have the smoothing, upscaling or SDR to HDR switches (iPhone and iPad on OS 26).
+    private var pictureSwitches: Bool { VideoEnhancement.offered }
 
     /// The picture, sound and subtitle settings in one menu: what AVKit's ⋯ menu held, and the stream's quality.
     /// Its switches leave the menu open, so several can be changed in one go (#2913); a tap outside closes it.
@@ -993,6 +994,7 @@ struct MobilePlayerView: View {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
                     if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
+                    if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
                 }
                 .menuActionDismissBehavior(.disabled)
             }
@@ -1083,7 +1085,7 @@ struct MobilePlayerView: View {
             .onDisappear { menuFreeze = nil }
         } label: {
             Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
-                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo) ? .fill : .none)
+                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
         }
         .chromeButton()
         .accessibilityLabel(L10n.text("Settings"))
@@ -1908,9 +1910,9 @@ extension VideoFill {
 }
 
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
-/// shows; the simulator, which has none, shows the time alone. The battery is a gauge without a number: iOS tells apps
-/// the level in steps of 5%, so a number read 60% beside the system's 62% (#1366). Those who'd rather read that
-/// number choose Battery Percentage in the player's options (#1743).
+/// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
+/// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
+/// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// In the buttons' glass capsule, or bare on the title's row.
@@ -1925,15 +1927,7 @@ struct PlayerStatusBadge: View {
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
             }
             if let level = battery.level {
-                if showsPercentage {
-                    // The gauge's colors: green while charging, red when low.
-                    Text(Double(BatteryPercentage.percent(level)) / 100, format: .percent.precision(.fractionLength(0)))
-                        .foregroundStyle(battery.charging ? Color.green : level <= 0.2 ? .red : .white)
-                        .accessibilityLabel(L10n.text(battery.charging ? "Battery, charging" : "Battery"))
-                        .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
-                } else {
-                    BatteryGauge(level: level, charging: battery.charging)
-                }
+                BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
             }
         }
         .font(.system(size: 14, weight: .semibold)).monospacedDigit()
@@ -1947,9 +1941,11 @@ struct PlayerStatusBadge: View {
 }
 
 /// The status bar's battery: an outline filled to the level, green while charging and red when low.
+/// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359).
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
+    var showsPercentage = false
     var body: some View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
         HStack(spacing: 1.5) {
@@ -1962,7 +1958,16 @@ private struct BatteryGauge: View {
                             .padding(2)
                     }
                 }
-                .frame(width: 25, height: 12)
+                .overlay {
+                    if showsPercentage {
+                        // Dark where the fill reaches the middle, light where it doesn't, so the
+                        // number reads against whatever is behind it.
+                        Text(verbatim: "\(BatteryPercentage.percent(level))%")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(level >= 0.5 ? Color.black : Color.white)
+                    }
+                }
+                .frame(width: showsPercentage ? 44 : 25, height: 12)
             RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
         }
         .accessibilityElement()
@@ -2033,6 +2038,9 @@ private struct BatteryGauge: View {
         // A video can keep floating after its player screen closed. Settings changes while it is away
         // would otherwise leave this PiP holding the old flag and start on the next exit (#3368).
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UserDefaults.didChangeNotification, object: nil)
+        // The setting is read once more as the app is about to leave (#3554): however a stale flag got
+        // here, a start decision must not float the window over another app with Picture in Picture off.
+        NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -2049,14 +2057,17 @@ private struct BatteryGauge: View {
             // A new layer for the same player: Picture in Picture follows the one on screen.
             if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {
                 controller.contentSource = .init(playerLayer: layer)
+                // A new content source: state the setting again, so the layer now shown starts only
+                // as it is allowed to (#3554).
+                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
             }
             return
         }
         let controller = AVPictureInPictureController(contentSource: .init(playerLayer: layer))
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
-        // Settings turned Picture in Picture off (#1731).
-        controller.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving
+        // Settings turned Picture in Picture off (#1731). Read live, not from a flag an earlier session left.
+        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.isOn()
         observation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             let possible = controller.isPictureInPicturePossible
             Task { @MainActor [weak self] in self?.possible = possible }

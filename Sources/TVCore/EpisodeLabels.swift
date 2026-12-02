@@ -62,6 +62,14 @@ public enum EpisodeLabels {
         return Set(shown).count == shown.count ? shown : nil
     }
 
+    /// A source's bare episode number ("1", "02") as the localized short label (第1集 / Episode 1).
+    /// Other episode names are returned unchanged.
+    public static func displayLabel(_ text: String, language: String? = nil) -> String {
+        let number = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !number.isEmpty, number.allSatisfy({ $0.isASCII && $0.isNumber }), let episode = Int(number) else { return text }
+        return L10n.text("Episode %1$@", String(episode), language: language)
+    }
+
     /// The label History and Watch Now show for one stored episode name (#521, #522), or the name itself when it gives
     /// no number. A season past the first stays (S2 第5集): with no line around it, the label is all that tells S1E05
     /// from S2E05. Cached, since cards and headers ask again on every redraw.
@@ -74,7 +82,7 @@ public enum EpisodeLabels {
     public static func historyLabel(_ name: String, showsDetails: Bool, language: String? = nil) -> String {
         let key = ((language ?? "") + "\u{1}" + (showsDetails ? "1" : "0") + "\u{1}" + name) as NSString
         if let cached = historyLabels.object(forKey: key) { return cached as String }
-        var label = labels(names: [name], language: language)?.first ?? name
+        var label = labels(names: [name], language: language)?.first ?? displayLabel(name, language: language)
         if label != name {
             if let season = marked(clean(name))?.season, season > 1 { label = "S\(season) " + label }
             if showsDetails, let details = fileDetails(name) { label += " · " + details }

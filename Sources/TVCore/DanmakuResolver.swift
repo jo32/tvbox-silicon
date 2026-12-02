@@ -72,10 +72,19 @@ public struct DanmakuResolver: Sendable {
         /// The episode's official page was found, but no comment server could be reached for it.
         var unreachable = false
     }
-    /// How long a comment server that timed out or answered 5xx is left out of automatic matching, so later
-    /// episodes don't each wait for it again (a Cloudflare 522 takes ~20 s to arrive).
+    /// How long a comment server that timed out or answered 5xx is left out of automatic matching for the
+    /// episode it failed on, so the same episode doesn't wait for it again (a Cloudflare 522 takes ~20 s to
+    /// arrive). The pause is scoped to that episode's page (#3473): a transient failure while one episode
+    /// played used to poison the next episode too, which showed "service unavailable" without ever asking
+    /// the server again, even though a hand retry (which clears the pause) matched fine.
     static let serverPause: TimeInterval = 600
     private static func pauseKey(_ server: URL) -> String { "danmaku-server-down|" + server.absoluteString }
+    /// The page a server failed on, or "" when the pause marker has no page (written before this scoping);
+    /// nil when the server isn't paused.
+    private func pausedPage(_ server: URL) -> String? {
+        guard let data = cache.data(for: Self.pauseKey(server), kind: .lookup) else { return nil }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
     /// Whether the server itself failed, rather than had nothing for this page.
     static func serverFailed(_ error: Error) -> Bool {
         if case TVError.http(let code) = error { return code >= 500 }
@@ -500,8 +509,9 @@ public struct DanmakuResolver: Sendable {
         }
         var comments: [CatalogDanmakuComment] = [], source = "dmku", failure: Error = URLError(.cannotConnectToHost), answered = false
         for (name, server, query) in servers {
-            // A server that just failed is skipped for a while, and the next one asked at once.
-            if cache.data(for: Self.pauseKey(server), kind: .lookup) != nil {
+            // A server that just failed is skipped for a while, and the next one asked at once — but only
+            // for the page it failed on, so a new episode asks it again (#3473).
+            if let paused = pausedPage(server), paused.isEmpty || paused == safe.absoluteString {
                 Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(name) skipped=paused")
                 continue
             }
@@ -515,7 +525,7 @@ public struct DanmakuResolver: Sendable {
                 if error is CancellationError { throw error }
                 failure = error
                 if Self.serverFailed(error), !Task.isCancelled {
-                    cache.store(Data([1]), for: Self.pauseKey(server), kind: .lookup, ttl: Self.serverPause, ticket: ticket)
+                    cache.store(Data(safe.absoluteString.utf8), for: Self.pauseKey(server), kind: .lookup, ttl: Self.serverPause, ticket: ticket)
                 }
                 Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(name) failed=\((error as NSError).domain):\((error as NSError).code)")
             }

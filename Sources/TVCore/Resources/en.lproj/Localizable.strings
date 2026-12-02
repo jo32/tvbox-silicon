@@ -677,6 +677,8 @@
 "%lld titles" = "%lld titles";
 "Removing a title also clears its cached content and skip times." = "Removing a title also clears its cached content and skip times.";
 "Auto-play next episode" = "Auto-play next episode";
+"Precache next episode" = "Precache next episode";
+"Precache Size" = "Precache Size";
 
 // Player episodes
 "Previous Episode" = "Previous Episode";
@@ -916,6 +918,8 @@
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
+"SDR to HDR" = "SDR to HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery.";
 "%d comments" = "%d comments";
 "Back to Now" = "Back to Now";
 "Rotate to Landscape" = "Rotate to Landscape";
@@ -951,12 +955,14 @@
 "Included Details" = "Included Details";
 "Include Details" = "Include Details";
 "Add Photos or Videos" = "Add Photos or Videos";
+"Paste Image" = "Paste Image";
 "Uploading…" = "Uploading…";
 "Uploading… %@" = "Uploading… %@";
 "Attach Diagnostic Log" = "Attach Diagnostic Log";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong.";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "Pictures and videos you add appear in the public issue, without where they were taken.";
 "You can add up to %lld pictures or videos." = "You can add up to %lld pictures or videos.";
+"The clipboard doesn't contain an image." = "The clipboard doesn't contain an image.";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "You've uploaded a lot of pictures and videos today. You can send more after %@.";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "You've uploaded a lot of pictures and videos today. Please try again tomorrow.";
 "This file can't be added. Choose a picture or a video." = "This file can't be added. Choose a picture or a video.";
@@ -2938,6 +2944,8 @@
 "Hide Promo Posts" = "Hide Promo Posts";
 "Show Promo Posts" = "Show Promo Posts";
 "AI Sort" = "AI Sort";
+"Show Trending Searches" = "Show Trending Searches";
+"Hide Trending Searches" = "Hide Trending Searches";
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
@@ -3049,3 +3057,13 @@
 "Translate with Assistant" = "Translate with Assistant";
 "Translating…" = "Translating…";
 "These subtitles are already in %@." = "These subtitles are already in %@.";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "There's no ifdian order with this number. Check the 订单号 in ifdian › My orders.";
+"This ifdian order isn't paid yet." = "This ifdian order isn't paid yet.";
+"This ifdian order isn't for Yingxia Pro." = "This ifdian order isn't for Yingxia Pro.";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over.";
+"This order already belongs to another Yingxia account." = "This order already belongs to another Yingxia account.";
+"ifdian can't be reached right now. Try again in a few minutes." = "ifdian can't be reached right now. Try again in a few minutes.";
+"Couldn't add this order." = "Couldn't add this order.";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "Bought Pro on ifdian? Enter the order number (订单号) here instead of a code.";
+"Order added: Pro for life." = "Order added: Pro for life.";
+"The order also has codes to give away: %@" = "The order also has codes to give away: %@";

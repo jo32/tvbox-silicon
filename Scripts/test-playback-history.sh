@@ -24,6 +24,14 @@ if [[ ! -f "$OUT/clip.mp4" ]]; then
     -f lavfi -i 'anullsrc=r=44100:cl=stereo' -t 120 -c:v libx264 -preset ultrafast \
     -g 2 -c:a aac -movflags +faststart "$OUT/clip.mp4"
 fi
+# Native PQ and HLG sources prove that HDR track detection is independent of 8-bit output attachments.
+# Tag frames too: FFmpeg 9 initializes encoder color metadata from frame properties.
+for transfer in smpte2084 arib-std-b67; do
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=128x72:rate=24' -t 1 \
+    -vf "setparams=color_primaries=bt2020:color_trc=$transfer:colorspace=bt2020nc" \
+    -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 -x265-params log-level=error \
+    -color_primaries bt2020 -color_trc "$transfer" -colorspace bt2020nc "$OUT/$transfer.mp4"
+done
 # Three Chinese tracks on a cropped picture, then the same renditions reordered and one episode without SRT.
 FIXTURES=Tests/TVCoreTests/Fixtures
 printf '1\n00:00:00,100 --> 00:00:08,000\n简体中文字幕\n' > "$OUT/simplified.srt"
@@ -96,6 +104,7 @@ $MAC_DEPENDENCIES
       - path: ../../AppTests/PlaybackHistoryTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
+      - path: ../../AppTests/HDRConversionTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv
@@ -103,6 +112,10 @@ $MAC_DEPENDENCIES
       - path: missing.mkv
         buildPhase: resources
       - path: clip.mp4
+        buildPhase: resources
+      - path: smpte2084.mp4
+        buildPhase: resources
+      - path: arib-std-b67.mp4
         buildPhase: resources
     dependencies:
       - target: PlaybackHistoryQA

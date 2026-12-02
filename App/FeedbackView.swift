@@ -3,6 +3,9 @@ import TVCore
 import UniformTypeIdentifiers
 #if os(iOS)
 import PhotosUI
+import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Where people talk with the developer and each other, besides Send Feedback's public issues.
@@ -399,7 +402,10 @@ private struct FeedbackPage: View {
             }
             Divider()
             HStack(spacing: 10) {
-                attachButton
+                HStack(spacing: 6) {
+                    attachButton
+                    pasteImageButton
+                }
                 // What is sent: the message and the included details. Not while sending: on a phone the
                 // row has no room for it next to the progress and the button (#363).
                 if !sending {
@@ -465,6 +471,10 @@ private struct FeedbackPage: View {
         Label(L10n.text("Add Photos or Videos"), systemImage: "paperclip").labelStyle(.iconOnly).font(.body.weight(.medium))
     }
 
+    private var pasteImageLabel: some View {
+        Label(L10n.text("Paste Image"), systemImage: "doc.on.clipboard").labelStyle(.iconOnly).font(.body.weight(.medium))
+    }
+
     /// Adds pictures and videos: from Photos on iPhone and iPad, from files on the Mac.
     @ViewBuilder private var attachButton: some View {
         let room = Feedback.attachmentLimit - attachments.count - adding
@@ -490,6 +500,33 @@ private struct FeedbackPage: View {
         #endif
     }
 
+    private var pasteImageButton: some View {
+        let room = Feedback.attachmentLimit - attachments.count - adding
+        return Button(action: pasteImage) { pasteImageLabel }
+            .buttonStyle(.borderless)
+            .help(L10n.text("Paste Image"))
+            .accessibilityLabel(L10n.text("Paste Image"))
+            .disabled(room <= 0 || sending)
+    }
+
+    private func pasteImage() {
+        let room = Feedback.attachmentLimit - attachments.count - adding
+        guard room > 0 else {
+            attachError = L10n.text("You can add up to %lld pictures or videos.", Feedback.attachmentLimit)
+            return
+        }
+        guard let data = ClipboardImage.data() else {
+            attachError = L10n.text("The clipboard doesn't contain an image.")
+            return
+        }
+        do {
+            let url = try ClipboardImage.write(data)
+            add([{ url }])
+        } catch {
+            attachError = error.localizedDescription
+        }
+    }
+
     /// Prepares the chosen files one after another (Feedback.attachment), as many as there is room for.
     private func add(_ sources: [@Sendable () async throws -> URL?]) {
         let room = Feedback.attachmentLimit - attachments.count - adding
@@ -503,6 +540,7 @@ private struct FeedbackPage: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer {
                         if scoped { url.stopAccessingSecurityScopedResource() }
+                        ClipboardImage.remove(url)
                         #if os(iOS)
                         PickedFile.remove(url)
                         #endif
@@ -721,6 +759,39 @@ private func feedbackImage(from data: Data) -> Image? {
     UIImage(data: data).map { Image(uiImage: $0) }
     #endif
 }
+
+#if !os(tvOS)
+/// An image on the pasteboard, copied out to a PNG for the attachment pipeline.
+private enum ClipboardImage {
+    static var folder: URL { FileManager.default.temporaryDirectory.appending(path: "FeedbackClipboard", directoryHint: .isDirectory) }
+
+    static func data() -> Data? {
+        #if os(iOS)
+        UIPasteboard.general.image?.pngData()
+        #else
+        let pasteboard = NSPasteboard.general
+        if let data = pasteboard.data(forType: .png) { return data }
+        if let data = pasteboard.data(forType: .tiff),
+           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) { return png }
+        guard let tiff = NSImage(pasteboard: pasteboard)?.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        #endif
+    }
+
+    static func write(_ data: Data) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: UUID().uuidString + ".png")
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    /// The copy, once Feedback.attachment has made its own.
+    static func remove(_ url: URL) {
+        guard url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+#endif
 
 #if os(iOS)
 /// A picture or video from Photos, copied out before the picker deletes its own copy.

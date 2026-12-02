@@ -173,6 +173,21 @@ import TVCore
         }
     }
 
+    /// An ifdian order number: the Pro it paid for comes into this account. The order's other codes, if any.
+    func attachOrder(_ order: String) async throws -> [String] {
+        guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await AccountService.attachOrder(order, token: token)
+            keep(result.account)
+            return result.gifts
+        } catch AccountService.Failure.signedOut {
+            signedOutLocally()
+            throw AccountService.Failure.signedOut
+        }
+    }
+
     /// Settings › Account's switch for the Supporters list.
     func setSupporterShown(_ shown: Bool) async throws {
         guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }

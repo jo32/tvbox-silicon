@@ -871,6 +871,7 @@ struct FormSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
@@ -1173,7 +1174,7 @@ struct FormSettingsView: View {
             } header: {
                 Text(L10n.text("Playback"))
             }
-            if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
+            if VideoEnhancement.offered {
                 Section {
                     if VideoEnhancement.canUpscale {
                         Toggle(isOn: $upscalesVideo) {
@@ -1188,6 +1189,13 @@ struct FormSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.smoothMotion)
+                    }
+                    if VideoEnhancement.canConvertHDR {
+                        Toggle(isOn: $convertsToHDR) {
+                            FormLabel(symbol: "sun.max", tint: .orange, title: L10n.text("SDR to HDR"), subtitle: hdrNote)
+                        }
+                        .settingsSwitch()
+                        .settingsAnchor(.sdrToHDR)
                     }
                 } header: {
                     Text(L10n.text("Picture"))
@@ -1537,6 +1545,7 @@ struct FormSettingsView: View {
     private var danmakuNote: String { SettingsNote.danmaku }
     private var upscaleNote: String { VideoEnhancement.upscaleNote }
     private var smoothNote: String { VideoEnhancement.smoothNote }
+    private var hdrNote: String { VideoEnhancement.hdrNote }
     private var tmdbNote: String { SettingsNote.tmdb }
     private var supportNote: String { SettingsNote.support }
     private var errorReportsNote: String { SettingsNote.errorReports }
@@ -1591,6 +1600,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case subtitleSources
     case sharperPicture
     case smoothMotion
+    case sdrToHDR
     case localCache
     case jarRuntime
     case diagnostics
@@ -1672,7 +1682,7 @@ enum SettingsRowAnchor {
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .playback, .playURL, .editTabBar, .launchPage,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .sharperPicture,
-            .smoothMotion, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
         return targets.first { "\($0)" == name }?.anchor
@@ -2011,6 +2021,10 @@ private extension FormSettingsView {
             keywords: ["upscale", "sharp", "画质", "超分"])
         add(.playbackRow("smooth"), title: L10n.text("Smooth Motion (60 fps)"), section: secPlayback,
             keywords: ["smooth", "fps", "补帧", "流畅"])
+        if VideoEnhancement.canConvertHDR {
+            add(.playbackRow("hdr"), title: L10n.text("SDR to HDR"), section: secPlayback,
+                keywords: ["hdr", "sdr", "hlg", "brightness", "高动态", "亮度"])
+        }
         add(.playURL, title: L10n.text("Play a URL"), section: secPlayback,
             keywords: ["url", "stream", "link", "播放链接", "串流"])
         add(.editTabBar, title: L10n.text("Edit Tab Bar"), section: secGeneral, subtitle: L10n.text("Choose your tabs and their order."),
@@ -2063,6 +2077,10 @@ private extension FormSettingsView {
         if VideoEnhancement.canSmooth {
             add(.smoothMotion, title: L10n.text("Smooth Motion (60 fps)"), section: secPicture, subtitle: smoothNote,
                 keywords: ["smooth", "60", "fps", "motion", "interpolation", "补帧", "流畅", "帧率"])
+        }
+        if VideoEnhancement.canConvertHDR {
+            add(.sdrToHDR, title: L10n.text("SDR to HDR"), section: secPicture, subtitle: hdrNote,
+                keywords: ["hdr", "sdr", "hlg", "brightness", "highlight", "高动态", "亮度", "转换"])
         }
         #endif
 
@@ -2189,6 +2207,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(AdSkip.key) private var skipsAds = true
     @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
@@ -2372,7 +2391,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.downloadsWifiOnly")
                 .settingsAnchor(.playbackRow("wifiOnly"))
             }
-            if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
+            if VideoEnhancement.offered {
                 SettingsGroup(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
                     if VideoEnhancement.canUpscale {
                         Toggle(isOn: $upscalesVideo) {
@@ -2387,6 +2406,13 @@ struct PlaybackSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("smooth"))
+                    }
+                    if VideoEnhancement.canConvertHDR {
+                        Toggle(isOn: $convertsToHDR) {
+                            FormLabel(symbol: "sun.max", tint: .orange, title: L10n.text("SDR to HDR"))
+                        }
+                        .settingsSwitch()
+                        .settingsAnchor(.playbackRow("hdr"))
                     }
                 }
             }
@@ -3220,6 +3246,7 @@ struct TVSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
@@ -3304,10 +3331,11 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
             }
-            if VideoEnhancement.canUpscale || VideoEnhancement.canSmooth {
+            if VideoEnhancement.offered {
                 TVSettingsSection(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
                     if VideoEnhancement.canUpscale { TVSettingsToggle(title: L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
                     if VideoEnhancement.canSmooth { TVSettingsToggle(title: L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
+                    if VideoEnhancement.canConvertHDR { TVSettingsToggle(title: L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
                 }
             }
             TVSettingsSection(title: L10n.text("Advanced"),

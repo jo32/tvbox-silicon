@@ -17,6 +17,7 @@ struct MemberCard: View {
     let points: Int
     let tier: Tier
     var memberSince: Date? = nil
+    var avatarURL: URL? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheen: CGFloat = -0.7
@@ -132,17 +133,14 @@ struct MemberCard: View {
     }
 
     private var avatar: some View {
-        let initial = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "•"
-        return Text(initial)
-            .font(.system(size: Metrics.avatar * 0.44, weight: .semibold, design: .rounded))
-            .foregroundStyle(isPro ? MemberCard.ink : .white)
-            .frame(width: Metrics.avatar, height: Metrics.avatar)
-            .background {
-                Circle().fill(isPro ? AnyShapeStyle(MemberCard.gold)
-                              : AnyShapeStyle(LinearGradient(colors: [Color(red: 0.42, green: 0.55, blue: 1), Color(red: 0.25, green: 0.78, blue: 0.95)],
-                                                             startPoint: .topLeading, endPoint: .bottomTrailing)))
-            }
-            .overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1) }
+        AccountAvatar(name: name, url: avatarURL, size: Metrics.avatar,
+                      initialFont: .system(size: Metrics.avatar * 0.44, weight: .semibold, design: .rounded),
+                      foreground: isPro ? MemberCard.ink : .white,
+                      background: isPro ? MemberCard.gold
+                                        : LinearGradient(colors: [Color(red: 0.42, green: 0.55, blue: 1),
+                                                                  Color(red: 0.25, green: 0.78, blue: 0.95)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing),
+                      border: .white.opacity(0.35))
     }
 
     // MARK: Surface
@@ -206,6 +204,49 @@ struct MemberCard: View {
         static let mark: CGFloat = 28, brand: CGFloat = 16, badge: CGFloat = 12, caption: CGFloat = 12, points: CGFloat = 46
         static let name: CGFloat = 17, value: CGFloat = 15, avatar: CGFloat = 40, small: CGFloat = 10
         #endif
+    }
+}
+
+/// A person's picture, with their initial underneath it while it loads or when Telegram has no public picture.
+struct AccountAvatar: View {
+    let name: String
+    let url: URL?
+    let size: CGFloat
+    let initialFont: Font
+    let foreground: Color
+    let background: LinearGradient
+    var border: Color = .clear
+
+    @State private var image: CGImage?
+
+    private var initial: String {
+        name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "•"
+    }
+
+    /// A picture loaded by this view or already decoded by the shared poster cache.
+    private var shown: CGImage? {
+        image ?? url.flatMap { PosterPalette.cachedImage($0) }
+    }
+
+    var body: some View {
+        ZStack {
+            Text(initial).font(initialFont).foregroundStyle(foreground)
+            if let shown {
+                Image(decorative: shown, scale: 1).resizable().scaledToFill()
+            }
+        }
+        .frame(width: size, height: size)
+        .background(background, in: Circle())
+        .clipShape(Circle())
+        .overlay { Circle().strokeBorder(border, lineWidth: 1) }
+        .accessibilityHidden(true)
+        .task(id: url) {
+            image = nil
+            guard let url, PosterPalette.cachedImage(url) == nil else { return }
+            let loaded = await PosterPalette.image(url)
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
     }
 }
 

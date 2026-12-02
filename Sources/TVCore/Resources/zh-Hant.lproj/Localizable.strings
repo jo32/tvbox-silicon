@@ -676,6 +676,8 @@
 "%lld titles" = "%lld 部影片";
 "Removing a title also clears its cached content and skip times." = "刪除記錄也會清理該劇的快取與跳過時間。";
 "Auto-play next episode" = "自動播放下一集";
+"Precache next episode" = "預先載入下一集";
+"Precache Size" = "預先載入大小";
 
 // Player episodes
 "Previous Episode" = "上一集";
@@ -915,6 +917,8 @@
 "Smooth Motion (60 fps)" = "智慧補幀 (60 幀)";
 "Upscales video smaller than your screen with on-device machine learning." = "以裝置上的機器學習放大解析度低於螢幕的影片。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在畫面之間產生新幀，讓 24–30 幀的影片以 60 幀播放。會更耗電，電影可能看起來像電視劇。";
+"SDR to HDR" = "SDR 轉 HDR";
+"Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery." = "在支援 HDR 的螢幕上以 HDR 顯示 SDR 影片，高光更明亮。會更耗電。";
 "%d comments" = "%d 則彈幕";
 "Back to Now" = "回到目前";
 "Rotate to Landscape" = "切換為橫向";
@@ -950,12 +954,14 @@
 "Included Details" = "附帶資訊";
 "Include Details" = "附帶資訊";
 "Add Photos or Videos" = "加入照片或影片";
+"Paste Image" = "貼上圖片";
 "Uploading…" = "正在上傳…";
 "Uploading… %@" = "正在上傳… %@";
 "Attach Diagnostic Log" = "附帶診斷日誌";
 "The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong." = "診斷日誌只會傳給開發者，不會出現在公開的 Issue 中，可協助找出問題所在。";
 "Pictures and videos you add appear in the public issue, without where they were taken." = "你加入的圖片和影片會顯示在公開的 Issue 中，拍攝地點等資訊會被移除。";
 "You can add up to %lld pictures or videos." = "最多可加入 %lld 張圖片或影片。";
+"The clipboard doesn't contain an image." = "剪貼簿裡沒有圖片。";
 "You've uploaded a lot of pictures and videos today. You can send more after %@." = "你今天上傳的圖片和影片已經很多了，%@ 之後可以再傳送。";
 "You've uploaded a lot of pictures and videos today. Please try again tomorrow." = "你今天上傳的圖片和影片已經很多了，請明天再試。";
 "This file can't be added. Choose a picture or a video." = "無法加入此檔案，請選擇圖片或影片。";
@@ -2938,6 +2944,8 @@
 "Hide Promo Posts" = "隱藏推廣貼文";
 "Show Promo Posts" = "顯示推廣貼文";
 "AI Sort" = "AI 排序";
+"Show Trending Searches" = "顯示熱門搜尋";
+"Hide Trending Searches" = "隱藏熱門搜尋";
 "Trending Searches" = "熱門搜尋";
 "By Title" = "按影片";
 "By Source" = "按來源";
@@ -3049,3 +3057,13 @@
 "Translate with Assistant" = "用助理翻譯";
 "Translating…" = "正在翻譯…";
 "These subtitles are already in %@." = "這些字幕已經是%@。";
+"There's no ifdian order with this number. Check the 订单号 in ifdian › My orders." = "找不到這個愛發電訂單。請檢查訂單號：在愛發電「我的訂單」裡。";
+"This ifdian order isn't paid yet." = "這個愛發電訂單還沒有付款成功。";
+"This ifdian order isn't for Yingxia Pro." = "這個愛發電訂單不是映匣 Pro 的訂單。";
+"This order was claimed in the Telegram bot. Add that Telegram account to this one below, and it comes over." = "這個訂單已在 Telegram 機器人裡領取。請在下方把那個 Telegram 帳號加到目前帳號，Pro 就會轉過來。";
+"This order already belongs to another Yingxia account." = "這個訂單已屬於另一個映匣帳號。";
+"ifdian can't be reached right now. Try again in a few minutes." = "暫時連不上愛發電，請過幾分鐘再試。";
+"Couldn't add this order." = "無法加入這個訂單。";
+"Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "在愛發電購買了 Pro？在這裡輸入訂單號代替兌換碼。";
+"Order added: Pro for life." = "訂單已加入：永久 Pro。";
+"The order also has codes to give away: %@" = "這個訂單還有可送人的兌換碼：%@";

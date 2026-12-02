@@ -3,7 +3,7 @@ import Testing
 @testable import TVCore
 
 @Test func supportersDecodeTheWorkersList() throws {
-    // As Services/accounts answers /v1/supporters: newest payment first; someone without a Telegram picture has null.
+    // As the private yingxia-accounts repo answers /v1/supporters: newest payment first; someone without a Telegram picture has null.
     let json = #"{"supporters":[{"name":"小明","avatar":"https://yingxia-accounts.getmegaportal.com/v1/supporters/avatar/1b80e9b3c623685f8b169868","paid":"2026-11-29"},{"name":"Fan","avatar":null,"paid":"2026-11-28"}]}"#
     let list = try JSONDecoder().decode(Supporters.self, from: Data(json.utf8))
     #expect(list.supporters.map(\.name) == ["小明", "Fan"])

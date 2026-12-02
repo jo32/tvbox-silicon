@@ -58,6 +58,8 @@ extension Subscription {
         var sites: [Site] = [], keys = Set<String>(), offered = Set<String>()
         var lives: [LiveSource] = [], liveURLs = Set<URL>()
         var parses: [JSONValue] = [], parseURLs = Set<String>()
+        var hosts: [JSONValue] = [], hostEntries = Set<String>()
+        var doh: [JSONValue]?
         for part in parts {
             let provenance = SourceProvenance(origin: part.origin, spider: part.spiderURL)
             var own = Set<String>()
@@ -79,9 +81,16 @@ extension Subscription {
                 guard let url = parse.object?["url"]?.string, parseURLs.insert(url).inserted else { continue }
                 parses.append(parse)
             }
+            for host in part.raw["hosts"]?.array ?? [] {
+                guard let text = host.string, hostEntries.insert(text).inserted else { continue }
+                hosts.append(host)
+            }
+            if doh == nil, let providers = part.raw["doh"]?.array, !providers.isEmpty { doh = providers }
         }
         var raw = first.raw
         if !parses.isEmpty { raw["parses"] = .array(parses) }
+        if !hosts.isEmpty { raw["hosts"] = .array(hosts) }
+        if raw["doh"] == nil, let doh { raw["doh"] = .array(doh) }
         return Subscription(origin: first.origin, importedAt: parts.map(\.importedAt).max() ?? first.importedAt,
                             sites: sites, lives: lives, raw: raw)
     }

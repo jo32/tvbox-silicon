@@ -478,8 +478,10 @@ private struct TVDanmakuServerPage: View {
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
         // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press
         // went to the system and left the app instead of going back (#3341). Claim focus and route
-        // the exit to dismiss, as the account pages do.
-        .loadingFocus(takeFocus: true) { dismiss() }
+        // the exit to dismiss, as the account pages do. With two or more servers the page has focusable
+        // rows (move, remove), so focus must stay with them — claiming it here left every row
+        // unreachable from the remote (#3644).
+        .loadingFocus(takeFocus: servers.count <= 1) { dismiss() }
     }
 }
 
