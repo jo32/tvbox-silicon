@@ -199,7 +199,10 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     private var missingAPI: Bool { api.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public func pluginURL(origin: URL, fallback: URL?) throws -> URL? {
         guard let address = raw["jar"]?.string, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return fallback }
-        return try WebAddress.resolve(address.components(separatedBy: ";md5;")[0], relativeTo: origin)
+        let fields = address.components(separatedBy: ";md5;")
+        let url = try WebAddress.resolve(fields[0], relativeTo: origin)
+        if fields.count > 1 { DeclaredChecksums.shared.declare(fields[1], for: url) }
+        return url
     }
     func pluginExtension(origin: URL?) throws -> JSONValue? {
         if isBuiltIn { return builtInExtension }
@@ -293,8 +296,10 @@ public struct Subscription: Codable, Sendable {
     public let lives: [LiveSource]
     public let raw: [String: JSONValue]
     public var spiderURL: URL? {
-        guard let text = raw["spider"]?.string?.components(separatedBy: ";md5;").first else { return nil }
-        return try? WebAddress.resolve(text, relativeTo: origin)
+        guard let fields = raw["spider"]?.string?.components(separatedBy: ";md5;"),
+              let url = try? WebAddress.resolve(fields[0], relativeTo: origin) else { return nil }
+        if fields.count > 1 { DeclaredChecksums.shared.declare(fields[1], for: url) }
+        return url
     }
     /// `headers` are the ones written after the added address (`url|User-Agent=…`); a bare playlist's channels take them.
     public static func parse(_ data: Data, origin: URL, headers: [String: String] = [:]) throws -> Subscription {
