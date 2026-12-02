@@ -3074,6 +3074,9 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on.";
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
+"Media Badges" = "Media Badges";
+"Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";
+"Disc" = "Disc";
 "On This Device" = "On This Device";
 "%@ can't be opened any more. Remove it and add it again." = "%@ can't be opened any more. Remove it and add it again.";
 "Remove Folder" = "Remove Folder";

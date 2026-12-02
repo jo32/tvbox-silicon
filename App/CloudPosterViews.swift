@@ -14,6 +14,7 @@ struct CloudPosterLink<Folder: View>: View {
     var play: (() -> Void)? = nil
     @ViewBuilder let folder: () -> Folder
     @State private var work: CloudPosters.Work?
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
 
     private var name: MediaName { Self.name(file, parent: parent) }
     /// A folder that names a title, or a video that found one.
@@ -24,7 +25,7 @@ struct CloudPosterLink<Folder: View>: View {
 
     var body: some View {
         let label = PosterCard(name: Self.caption(file), poster: file.artwork ?? work?.poster, remarks: remarks,
-                               symbol: file.isFolder ? "folder.fill" : "film")
+                               symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags(file.name).badges : [])
         Group {
             if opensTitle {
                 RouteLink { VideoDetailView(video: CloudFilesSource.titleVideo(file, poster: work?.poster), client: client) } label: { label }
