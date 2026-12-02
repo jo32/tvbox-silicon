@@ -31,6 +31,8 @@ import TVCore
     var videoTitles: [String: String] = [:]
     /// Songs the last music searches found, by id.
     var tracks: [String: MusicTrack] = [:]
+    /// Albums and playlists the last music searches found, by id.
+    var collections: [String: MusicCollection] = [:]
     /// Live playlists loaded, by live playlist id, with the guide they name and when.
     var playlists: [String: (channels: [Channel], guide: String?, at: Date)] = [:]
     /// Books and comics the last searches found, by id.

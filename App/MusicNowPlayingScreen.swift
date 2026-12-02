@@ -15,6 +15,7 @@ struct MusicNowPlayingScreen: View {
     @State private var panel: Panel?
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
+    @State private var showsSongInfo = false
     @State private var showsSkip = false
     @Namespace private var cover
 
@@ -39,7 +40,7 @@ struct MusicNowPlayingScreen: View {
                 header(music, compact: false)
             }
             MusicScrubber().padding(.top, 16)
-            quality(music)
+            playbackStatus(music)
             transport(music)
             MusicVolumeSlider().padding(.top, 4)
             bottomBar
@@ -77,6 +78,7 @@ struct MusicNowPlayingScreen: View {
         }
         #endif
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -108,7 +110,7 @@ struct MusicNowPlayingScreen: View {
     private func artwork(_ music: MusicPlaybackSession) -> some View {
         let large = panel == nil
         return MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), cornerRadius: large ? 12 : 8, fades: true)
-            .shadow(color: .black.opacity(large ? 0.35 : 0.3), radius: large ? 24 : 10, y: large ? 14 : 5)
+            .shadow(color: .black.opacity(large ? 0.35 : 0.3), radius: large ? 16 : 8, y: large ? 14 : 5)
             // As in Music, the large cover steps back while paused.
             .scaleEffect(!large || music.isPlaying || music.busy ? 1 : 0.84)
             .animation(.spring(response: 0.5, dampingFraction: 0.72), value: music.isPlaying)
@@ -129,12 +131,15 @@ struct MusicNowPlayingScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {
-                FavoriteHeartButton(item: .music(track), name: track.title)
+                FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
             Menu {
                 if let track = music.track {
                     FavoriteMenuButton(item: .music(track), name: track.title)
-                MusicPlaylistMenu(tracks: [track])
+                    Button { showsSongInfo = true } label: {
+                        Label(L10n.text("Song Info"), systemImage: "info.circle")
+                    }
+                    MusicPlaylistMenu(tracks: [track])
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -157,45 +162,34 @@ struct MusicNowPlayingScreen: View {
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold))
-                    .frame(width: 32, height: 32).background(.white.opacity(0.16), in: Circle())
+                Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
+                    .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
             .accessibilityLabel(L10n.text("More"))
         }
         .padding(.bottom, compact ? 14 : 0)
     }
 
-    /// What is actually playing, one line, the same height in every state; tapping lists channels.
-    private func quality(_ music: MusicPlaybackSession) -> some View {
+    /// The current playback status and sleep timer take up the same row without exposing format metadata.
+    private func playbackStatus(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 8) {
-            qualityButton(music)
-            SleepTimerBadge(item: music.sleepItem)
-        }
-        .animation(.smooth, value: SleepTimer.shared.isOn)
-        .frame(height: 26)
-        .padding(.top, 2)
-    }
-
-    private func qualityButton(_ music: MusicPlaybackSession) -> some View {
-        Button { showsChannels = true } label: {
             Group {
                 if let failure = music.failure {
                     Text(failure).foregroundStyle(Brand.amber)
                 } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let selection = music.selection {
-                    let format = selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label
-                    Text(selection.degraded ? format + " · " + L10n.text("Lossy quality") : format)
+                    Text(L10n.text("Finding the best channel…")).foregroundStyle(.secondary)
                 } else {
-                    Text(" ")
+                    Color.clear.frame(width: 20)
                 }
             }
-            .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(.white.opacity(music.selection == nil ? 0 : 0.1), in: Capsule())
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            SleepTimerBadge(item: music.sleepItem)
         }
-        .buttonStyle(.plain)
+        .animation(.smooth, value: SleepTimer.shared.isOn)
+        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
+        .padding(.top, 2)
     }
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
