@@ -411,15 +411,17 @@ struct WatchNowPhoneCover: View {
     let detail: String
     let poster: URL?
     var headers: [String: String] = [:]
+    /// A source whose covers are wider than tall (`Site.landscapeCovers`): Discover's 16:9 card.
+    var landscape = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
+            Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay { PosterImage(url: poster, headers: headers) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             WatchNowPhoneCaption(title: title, detail: detail)
         }
-        .frame(width: Self.width)
+        .frame(width: landscape ? DiscoverLayout.landscapeWidth : Self.width)
         .accessibilityElement(children: .combine)
     }
 }
@@ -547,7 +549,8 @@ struct WatchNowPhoneCategoryRail: View {
                     if let row {
                         WatchNowPhoneRow {
                             ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
+                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                                              landscape: client.site.landscapeCovers)
                                 if isIndex {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
                                 } else {
