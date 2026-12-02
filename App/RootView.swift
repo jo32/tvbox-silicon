@@ -40,6 +40,13 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+#if os(tvOS)
+enum TVBack {
+    /// Settings › Back Stays in the App: Back on the sidebar never leaves the app.
+    static let staysInAppKey = "tv.backStaysInApp"
+}
+#endif
+
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
@@ -283,7 +290,8 @@ struct RootView: View {
     }
 
     /// On Apple TV, Back on the sidebar leaves the app, which is easy to do by mistake (#499). From any other section it
-    /// goes to Watch Now first, and only Back on Watch Now's sidebar leaves.
+    /// goes to Watch Now first, and only Back on Watch Now's sidebar leaves. With Back Stays in the App on, Back on the
+    /// sidebar goes to the launch page and never leaves; the TV button still does.
     /// `onExitCommand` on the tab view hears Back only while the sidebar has focus: pages, pushed pages, sheets and the
     /// player handle their own, and Back from a page still moves to the sidebar (#404). An empty handler would keep the
     /// press too, so on Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
@@ -291,11 +299,23 @@ struct RootView: View {
     /// Watch Now. The tab bar with More on tvOS 17 and 18 is left as it was.
     @ViewBuilder private var rootTabs: some View {
         #if os(tvOS)
-        tabView.onExitCommand(perform: store.section == .home || !tvMore.isEmpty ? nil : { store.section = .home })
+        tabView.onExitCommand(perform: sidebarBack)
         #else
         tabView
         #endif
     }
+    #if os(tvOS)
+    @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
+    /// What Back on the sidebar does; nil lets it leave the app.
+    private var sidebarBack: (() -> Void)? {
+        guard tvMore.isEmpty else { return nil }
+        if backStaysInApp {
+            let launch = store.openingSection
+            return { if store.section != launch { store.section = launch } }
+        }
+        return store.section == .home ? nil : { store.section = .home }
+    }
+    #endif
 
     @ViewBuilder private var tabView: some View {
         @Bindable var store = store
