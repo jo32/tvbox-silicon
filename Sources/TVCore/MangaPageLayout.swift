@@ -29,9 +29,11 @@ extension MangaSpreads {
     /// What the paged reader shows at a time, in reading order. In a landscape view (`twoUp`) pages pair as in `spreads`,
     /// and a wide page stands alone whole. In a portrait view each page stands alone, and with `split` a double-page
     /// spread shows as its two halves one after the other: the right half first in a right-to-left comic, as it is read.
-    /// `aspect` is a page's width over its height before any trimming, nil while unknown.
-    public static func screens(count: Int, twoUp: Bool, split: Bool, rightToLeft: Bool, aspect: (Int) -> Double?) -> [[MangaPiece]] {
-        if twoUp { return spreads(count: count) { isWide(aspect: aspect($0)) }.map { $0.map { MangaPiece($0) } } }
+    /// `aspect` is a page's width over its height before any trimming, nil while unknown. Two pages never split: a spread
+    /// shows whole there. `coverAlone` is `spreads`'.
+    public static func screens(count: Int, twoUp: Bool, split: Bool, rightToLeft: Bool, coverAlone: Bool = true,
+                               aspect: (Int) -> Double?) -> [[MangaPiece]] {
+        if twoUp { return spreads(count: count, coverAlone: coverAlone) { isWide(aspect: aspect($0)) }.map { $0.map { MangaPiece($0) } } }
         let halves: [MangaPiece.Part] = rightToLeft ? [.right, .left] : [.left, .right]
         return (0..<max(count, 0)).flatMap { page -> [[MangaPiece]] in
             split && isSpread(aspect: aspect(page)) ? halves.map { [MangaPiece(page, $0)] } : [[MangaPiece(page)]]

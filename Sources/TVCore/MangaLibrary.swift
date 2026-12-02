@@ -38,6 +38,33 @@ public enum MangaLibrary {
         public init(comic: MangaComic, added: Date = Date()) { self.comic = comic; self.added = added }
     }
 
+    /// One chapter of a comic kept to come back to (#3721).
+    public struct Bookmark: Codable, Hashable, Sendable, Identifiable {
+        public var comic: MangaComic
+        public var chapterID: String
+        public var chapterTitle: String
+        /// Where the chapter was in the list, for a source whose chapter IDs changed since.
+        public var chapterIndex: Int
+        public var added: Date
+        public var id: String { comic.identity + "\n" + chapterID }
+        public init(comic: MangaComic, chapterID: String, chapterTitle: String, chapterIndex: Int, added: Date = Date()) {
+            self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex; self.added = added
+        }
+    }
+
+    /// Adds `bookmark` first, or takes it away if its chapter was bookmarked. Says whether it is bookmarked now.
+    @discardableResult public static func toggle(_ bookmark: Bookmark, in bookmarks: inout [Bookmark]) -> Bool {
+        if bookmarks.contains(where: { $0.id == bookmark.id }) { bookmarks.removeAll { $0.id == bookmark.id }; return false }
+        bookmarks.insert(bookmark, at: 0)
+        return true
+    }
+
+    /// The comics with bookmarks, each once with its latest bookmark, the latest first: the Comics page's shelf.
+    public static func bookmarkedComics(_ bookmarks: [Bookmark]) -> [Bookmark] {
+        var seen = Set<String>()
+        return bookmarks.sorted { $0.added > $1.added }.filter { seen.insert($0.comic.identity).inserted }
+    }
+
     /// Chapters the viewer has finished, by comic: read to the end of a chapter, or marked by hand. The progress
     /// only keeps one position, so earlier chapters need a set of their own to show as read.
     public struct ReadChapters: Codable, Equatable, Sendable {
@@ -46,6 +73,16 @@ public enum MangaLibrary {
         public init() {}
         public func isRead(_ chapter: String, of comic: String) -> Bool { read[comic]?.contains(chapter) ?? false }
         public mutating func mark(_ chapter: String, of comic: String) { read[comic, default: []].insert(chapter) }
+        /// Mark as Read Up to Here (#3720): `chapter` and every chapter before it in `order` (reading order). Says
+        /// whether any mark was new.
+        @discardableResult public mutating func mark(upTo chapter: String, in order: [String], of comic: String) -> Bool {
+            guard let end = order.firstIndex(of: chapter) else { return false }
+            let marks = Set(order[...end].filter { !$0.isEmpty })
+            let before = read[comic] ?? []
+            guard !marks.isSubset(of: before) else { return false }
+            read[comic] = before.union(marks)
+            return true
+        }
         public mutating func unmark(_ chapter: String, of comic: String) {
             read[comic]?.remove(chapter)
             if read[comic]?.isEmpty == true { read[comic] = nil }
