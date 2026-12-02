@@ -138,9 +138,10 @@ public enum Remux {
                           transfer: plan.videoRange == "HLG" ? 18 : 16, dolbyVision: plan.isDolbyVision)
     }
 
-    /// The source's Dolby Vision profile when the picture behind `url` is served without it (profile 7, say).
+    /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile
+    /// (profile 7 as 8.1).
     public static func droppedDolbyVision(_ url: URL) -> Int? {
-        guard let track = session(url)?.plan.tracks.first, track.kind == .video, track.dolbyVision == .drop,
+        guard let track = session(url)?.plan.tracks.first, track.kind == .video, [.drop, .profile81].contains(track.dolbyVision),
               track.stream.doviProfile > 0 else { return nil }
         return track.stream.doviProfile
     }

@@ -28,8 +28,9 @@ public enum Rewrap {
         guard audio.isEmpty || !kept.isEmpty else { return nil }
         let text = streams.filter { $0.kind == .subtitle && $0.isText }
         let dropped = audio.filter { !kept.contains($0) } + streams.filter { $0.kind == .subtitle && !$0.isText }
-        // Profile 8 keeps its Dolby Vision configuration on an HDR10 picture, as in the repackager.
-        return Selection(streams: [video] + kept + text, dolbyVision: video.doviProfile == 8 ? .hvc1 : .drop, dropped: dropped)
+        // Profile 8 keeps its Dolby Vision configuration on an HDR10 picture, and 7 becomes 8.1, as in the repackager.
+        let dolbyVision: RemuxPlan.DolbyVision = video.doviProfile == 8 ? .hvc1 : video.doviProfile == 7 ? .profile81 : .drop
+        return Selection(streams: [video] + kept + text, dolbyVision: dolbyVision, dropped: dropped)
     }
 
     /// Writes `source` as an MP4 at `target` when the MP4 plays it better, on a thread of its own; returns what
