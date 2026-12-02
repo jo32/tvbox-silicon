@@ -97,6 +97,8 @@ public final class MediaCache: @unchecked Sendable {
     public func remove(_ key: String, kind: Kind, scope: String = "") {
         lock.withLock { generation &+= 1; erase(id(key, kind, scope)); persist() }
     }
+    /// Waits for an index write under way, if any: for a caller that reads the index back from disk at once.
+    func waitForPendingWrites() { saveQueue.sync {} }
     public func clear() {
         lock.withLock {
             generation &+= 1; entries.removeAll()
