@@ -1,5 +1,8 @@
 import Foundation
 import AVFoundation
+import CoreML
+import ImageIO
+import UniformTypeIdentifiers
 import TVCore
 
 @main struct Probe {
@@ -166,6 +169,25 @@ import TVCore
             } catch { step("page FAILED: \(error.localizedDescription)") }
         }
     }
+    static func upscale(output: String, input: String, models: [String]) async throws {
+        var files: [URL] = []
+        for path in models {
+            let url = URL(fileURLWithPath: path)
+            files.append(url.pathExtension == "mlpackage" ? try await MLModel.compileModel(at: url) : url)
+        }
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: input) as CFURL, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw TVError.invalidURL }
+        let engine = try AIUpscaleEngine()
+        var result = try engine.upscale(picture, models: files)
+        let started = Date()
+        result = try engine.upscale(picture, models: files)
+        print("upscaled \(picture.width)x\(picture.height) -> \(result.width)x\(result.height) in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: output) as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { throw TVError.invalidURL }
+        CGImageDestinationAddImage(destination, result, nil)
+        CGImageDestinationFinalize(destination)
+    }
+
     static func main() async throws {
         let args = CommandLine.arguments
         // Yingxia's own sources and live platforms come from its subscription.
@@ -175,6 +197,13 @@ import TVCore
         guard args.count >= 2 else {
             print("Usage: TVBoxProbe <jar path> [class descriptor] [static int method]")
             print("       TVBoxProbe --subscription-check <URL> [...]")
+            return
+        }
+        if args[1] == "--upscale", args.count >= 5 {
+            // --upscale <out.png> <picture> <model>...: a picture through Anime4K (.a4k) or Waifu2x (.mlpackage or
+            // .mlmodelc) models as the app runs them, timed (the second run, after the models load).
+            setvbuf(stdout, nil, _IONBF, 0)
+            try await upscale(output: args[2], input: args[3], models: Array(args[4...]))
             return
         }
         if args[1] == "--manga", args.count >= 3 {
