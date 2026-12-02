@@ -416,6 +416,8 @@ enum QALaunch {
         } else if section == self.section, page == "points" {
             // `-qaPage points`: How Points Work.
             PointsGuideView()
+        } else if section == self.section, page == "config-center" {
+            QAConfigCenter()
         } else if section == self.section, page == "feedback" {
             // `-qaPage feedback`: Send Feedback, with or without a subscription.
             FeedbackView()
@@ -588,7 +590,21 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+    }
+}
+
+/// `-qaPage config-center -qaConfigCenterURL <address>` (iPhone and iPad debug builds): a source's config center on that
+/// address, with the address shown above the page (#3458).
+private struct QAConfigCenter: View {
+    var body: some View {
+        #if os(iOS) && DEBUG
+        if let address = UserDefaults.standard.string(forKey: "qaConfigCenterURL").flatMap(URL.init(string:)) {
+            QASheet { ConfigCenterView { address } }
+        }
+        #else
+        EmptyView()
+        #endif
     }
 }
 

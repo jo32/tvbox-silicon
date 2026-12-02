@@ -132,6 +132,52 @@ enum ScriptAssets {
     }
 }
 
+/// Script modules downloaded from the network (`ScriptBridge.module`), one file per address. A copy is used for five
+/// minutes, then downloaded again. When that fails (offline, the host down) the copy stands in, but only for 30 days
+/// after it was last downloaded; older copies, and the oldest beyond the file and size limits, are deleted (#3456).
+enum ScriptModuleCache {
+    static let fresh: TimeInterval = 300
+    static let stale: TimeInterval = 30 * 86_400
+    static let fileLimit = 300
+    static let byteLimit = 64 << 20
+    static let folder = ScriptAssets.cache.appendingPathComponent("Modules", isDirectory: true)
+    /// The first module a launch loads trims what earlier launches left.
+    static let trimmedAtLaunch: Void = trim(folder)
+
+    static func file(for address: String, in folder: URL = folder) -> URL {
+        folder.appendingPathComponent(PluginChecksum.sha256(Data(address.utf8)) + ".js")
+    }
+    /// The stored copy, when it was downloaded less than `age` ago.
+    static func source(_ file: URL, within age: TimeInterval, now: Date = Date()) -> String? {
+        guard let saved = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              now.timeIntervalSince(saved) < age else { return nil }
+        return try? String(contentsOf: file, encoding: .utf8)
+    }
+    static func save(_ source: String, to file: URL) {
+        let folder = file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data(source.utf8).write(to: file, options: .atomic)
+        trim(folder)
+    }
+    /// Deletes the copies older than `stale`, then the oldest beyond `fileLimit` files or `byteLimit` bytes.
+    static func trim(_ folder: URL, now: Date = Date(), fileLimit: Int = fileLimit, byteLimit: Int = byteLimit) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
+        let entries = files.map { file -> (file: URL, saved: Date, size: Int) in
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            return (file, values?.contentModificationDate ?? .distantPast, values?.fileSize ?? 0)
+        }.sorted { $0.saved > $1.saved }
+        var count = 0, bytes = 0
+        for entry in entries {
+            if now.timeIntervalSince(entry.saved) >= stale || count + 1 > fileLimit || bytes + entry.size > byteLimit {
+                try? FileManager.default.removeItem(at: entry.file)
+            } else {
+                count += 1; bytes += entry.size
+            }
+        }
+    }
+}
+
 /// One QuickJS runtime pinned to one thread. Cancellation retains the native execution fence.
 final class ScriptSession: @unchecked Sendable {
     private let thread: ScriptThread
@@ -405,7 +451,7 @@ final class ScriptBridge: @unchecked Sendable {
         }
     }
 
-    /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline.
+    /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
     private func module(_ address: String) throws -> String {
         if let source = supplied[address] { return source }
         // A sandboxed script (a subtitle source) runs the app's modules and its own, nothing fetched or read.
@@ -415,17 +461,18 @@ final class ScriptBridge: @unchecked Sendable {
             guard let source = ScriptAssets.bundled(address) else { throw ScriptHostError("no bundled module \(address)") }
             return source
         }
-        let folder = ScriptAssets.cache.appendingPathComponent("Modules", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent(PluginChecksum.sha256(Data(address.utf8)) + ".js")
-        let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { Date().timeIntervalSince($0) }
-        if let age, age < 300, let cached = try? String(contentsOf: file, encoding: .utf8) { return cached }
+        _ = ScriptModuleCache.trimmedAtLaunch
+        let file = ScriptModuleCache.file(for: address)
+        if let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.fresh) { return cached }
         let answer = try JSONDecoder().decode([String: JSONValue].self, from: Data(try ScriptHTTP.perform(String(decoding: JSONSerialization.data(withJSONObject: ["url": address, "timeout": 20000]), as: UTF8.self), scope: request).utf8))
         if let code = answer["code"]?.int, (200..<300).contains(code), let source = answer["content"]?.string, !source.isEmpty {
-            try? Data(source.utf8).write(to: file, options: .atomic)
+            ScriptModuleCache.save(source, to: file)
             return source
         }
-        if let cached = try? String(contentsOf: file, encoding: .utf8) { return cached }
+        if let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.stale) {
+            Diagnostics.shared.record(.warning, "script.module", "source=\(label) could not refresh a module (HTTP \(answer["code"]?.int ?? 0)); using the stored copy")
+            return cached
+        }
         throw ScriptHostError("cannot download module \(address) (HTTP \(answer["code"]?.int ?? 0))")
     }
 }
