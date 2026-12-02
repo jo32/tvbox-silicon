@@ -46,6 +46,13 @@ enum QALaunch {
     #endif
 
     @MainActor static func start(_ store: Store) async {
+        #if !os(macOS)
+        QAFramePacing.startIfAsked()
+        #endif
+        // `-qaMainStall <seconds>`: holds the main thread that long every 5 seconds, to see what keeps moving through a
+        // stall (danmaku, #3612).
+        let stall = UserDefaults.standard.double(forKey: "qaMainStall")
+        if stall > 0 { Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Thread.sleep(forTimeInterval: stall) } }
         #if os(iOS)
         // Temporary screenshot sessions only; a regular launch restores normal auto-lock.
         UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.bool(forKey: "qaKeepAwake")
@@ -949,7 +956,26 @@ private struct QALivePluginQR: View {
         last = now
         guard now - start >= 5 else { return }
         print(String(format: "qaFrameLog frames=%d hitches=%d lost=%.0fms worst=%.0fms", frames, hitches, lost * 1000, worst * 1000))
+        // Launched with its output in a file (`simctl launch --stdout`), stdout is block-buffered: show each line now.
+        fflush(stdout)
         frames = 0; hitches = 0; lost = 0; worst = 0; start = now
+    }
+}
+#endif
+
+#if DEBUG
+/// `-qaDanmakuRate <n>`: n made-up comments a second over the first hour of any video, mixed lengths, colours and a few
+/// top and bottom ones, to load and time the danmaku layer without a danmaku server (#3612).
+enum QADanmaku {
+    static var rate: Double { UserDefaults.standard.double(forKey: "qaDanmakuRate") }
+    static func comments(rate: Double, length: Double = 3600) -> [Danmaku] {
+        let words = ["哈哈哈哈", "前方高能", "这段太好看了吧", "666", "awsl", "弹幕护体", "名场面来了！！！", "第一次看，好紧张", "泪目", "这配乐绝了，单曲循环中"]
+        let colors: [UInt32] = [0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFE0302, 0x00CD00, 0xFFFF00, 0x00A1D6]
+        let count = Int(length * rate)
+        return (0..<count).map { index in
+            let position: Danmaku.Position = index % 23 == 0 ? .top : index % 29 == 0 ? .bottom : .scroll
+            return Danmaku(time: Double(index) / rate, position: position, color: colors[index % colors.count], text: words[(index * 7) % words.count])
+        }
     }
 }
 #endif
