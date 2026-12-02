@@ -163,6 +163,9 @@ struct GlobalSearchView: View {
         #else
         searchResults
             .scrollPosition(id: $model.scrollID)
+            // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
+            // nowhere, so a source with one result showed a blank page after a source with many (#3561).
+            .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
             // A hard edge: the summary, the activity and the source chips are a tall bar, and results showed through it.
             .topBar(hardEdge: true) { if let config = store.subscription, showsHeader { searchHeader(config) } }
             .screenBackdrop()
