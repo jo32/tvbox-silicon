@@ -44,6 +44,10 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 enum TVBack {
     /// Settings › Back Stays in the App: Back on the sidebar never leaves the app.
     static let staysInAppKey = "tv.backStaysInApp"
+    /// Settings › Press Back Twice to Stop: in the player, the first Back only says a second one stops (#1907, #2456).
+    static let twiceToStopKey = "tv.backTwiceToStop"
+    /// How long the first Back waits for the second.
+    static let twiceWindow = 2.5
 }
 #endif
 

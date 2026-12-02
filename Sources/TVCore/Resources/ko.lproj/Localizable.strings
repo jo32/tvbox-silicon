@@ -1877,7 +1877,6 @@
 "The archive uses a kind of ZIP that isn't supported." = "지원되지 않는 ZIP 형식의 압축 파일입니다.";
 "The archive holds no SRT, WebVTT or ASS files." = "압축 파일에 SRT, WebVTT 또는 ASS 파일이 없습니다.";
 "None of the archive's files is for this episode." = "압축 파일에 이 회차용 파일이 없습니다.";
-"Double-Tap to Skip" = "이중 탭하여 건너뛰기";
 "Skip Ad Segments" = "광고 구간 건너뛰기";
 "Turn Off" = "끄기";
 "Turn On" = "켜기";
@@ -2472,7 +2471,6 @@
 "Play Now" = "지금 재생";
 "Plays After Caching Finishes" = "캐싱 완료 후 재생 가능";
 "This video can play once it has finished caching." = "이 비디오는 캐싱이 완료되면 재생할 수 있습니다.";
-"Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead." = "비디오를 이중 탭하면 재생하거나 일시 정지합니다. ‘이중 탭하여 건너뛰기’를 켜면 왼쪽이나 오른쪽을 이중 탭할 때 대신 뒤로 또는 앞으로 건너뜁니다.";
 "Controls" = "컨트롤";
 "Left" = "왼쪽";
 "Right" = "오른쪽";
@@ -3089,3 +3087,17 @@
 "On My iPad" = "나의 iPad";
 "On My iPhone" = "나의 iPhone";
 "Open File…" = "파일 열기…";
+"Double-Tap" = "이중 탭";
+"Play/Pause" = "재생/일시 정지";
+"Seek" = "앞뒤로 건너뛰기";
+"Rotate" = "회전";
+"Player Buttons" = "플레이어 버튼";
+"Play Sound in Background" = "백그라운드에서 소리 재생";
+"With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "이중 탭을 ‘앞뒤로 건너뛰기’로 설정하면 비디오의 왼쪽이나 오른쪽을 이중 탭하여 뒤로 또는 앞으로 건너뛰고, 가운데를 이중 탭하여 재생하거나 일시 정지합니다.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "‘전체 화면’으로 설정하면 비디오 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 외의 곳에서는 재생하거나 일시 정지합니다.";
+"With Off, a tap shows or hides the controls at once." = "‘끔’으로 설정하면 탭하는 즉시 컨트롤을 보거나 가립니다.";
+"With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "‘백그라운드에서 소리 재생’을 켜면 대신 소리만 계속 재생되고, 돌아오면 화면이 다시 나타납니다.";
+"Picture Size and Save Frame are in the player's Settings menu too." = "‘화면 크기’와 ‘프레임 저장’은 플레이어의 설정 메뉴에도 있습니다.";
+"Press Back Twice to Stop" = "뒤로 버튼을 두 번 눌러 정지";
+"While a video plays, the first Back says a second one stops it." = "비디오 재생 중에 뒤로 버튼을 처음 누르면 한 번 더 눌러야 정지된다고 알려 줍니다.";
+"Press Back again to stop playing" = "뒤로 버튼을 한 번 더 누르면 재생을 정지합니다";

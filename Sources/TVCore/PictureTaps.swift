@@ -97,11 +97,49 @@ public enum VideoFill: String, CaseIterable, Sendable {
     public static let key = "player.videoFill"
 }
 
-/// Whether two taps on a side skip or, with this off, play or pause as two taps in the middle do. Off unless turned
-/// on: skipping by accident was the commoner complaint (#1745).
-public enum PictureDoubleTap {
-    public static let key = "player.doubleTapSkips"
-    public static let standard = false
+/// What two taps on the picture do (#3360). Play or pause unless chosen otherwise: skipping by accident was the
+/// commoner complaint (#1745). Seek skips on the sides and plays or pauses in the middle, as in YouTube (#3679);
+/// Full Screen switches a video page's player between the page and the whole screen; Off leaves a tap to the
+/// controls alone, with no wait for a second one.
+public enum PictureDoubleTap: String, CaseIterable, Sendable {
+    case playPause, seek, fullScreen, off
+    public static let key = "player.doubleTap"
+    /// The switch this replaced, Double-Tap to Skip: on, it was Seek.
+    public static let legacyKey = "player.doubleTapSkips"
+
+    /// Unchosen, what the old switch said.
+    public static func standard(_ defaults: UserDefaults = .standard) -> PictureDoubleTap {
+        defaults.bool(forKey: legacyKey) ? .seek : .playPause
+    }
+
+    public static func action(_ stored: String?, _ defaults: UserDefaults = .standard) -> PictureDoubleTap {
+        stored.flatMap(PictureDoubleTap.init(rawValue:)) ?? standard(defaults)
+    }
+
+    /// What two taps do where the player has nothing to switch: Full Screen on a player that is only ever full
+    /// screen plays or pauses instead.
+    public func effective(canToggleFullScreen: Bool) -> PictureDoubleTap {
+        self == .fullScreen && !canToggleFullScreen ? .playPause : self
+    }
+}
+
+/// The full-screen player's buttons that can be hidden (#3358), and a Save Frame button across from the lock
+/// (#2182), which is hidden until turned on: it puts the frame to Photos in one tap, as the options menu's Save
+/// Frame does.
+public enum PlayerButtons {
+    public static let airPlayKey = "player.button.airPlay"
+    public static let pictureSizeKey = "player.button.pictureSize"
+    public static let danmakuKey = "player.button.danmaku"
+    public static let rotateKey = "player.button.rotate"
+    public static let saveFrameKey = "player.button.saveFrame"
+}
+
+/// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a
+/// music app would; the picture is back on return. Off unless turned on.
+public enum BackgroundSound {
+    public static let key = "player.backgroundSound"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
 }
 
 /// The edge the full-screen lock button sits on: the left, as in Bilibili, or the right, for the thumb of a hand that
@@ -121,6 +159,12 @@ public enum PictureInPicturePreference {
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
+    }
+
+    /// Whether leaving the app floats the video: not when Background Sound keeps only its sound playing instead.
+    /// The button still starts it.
+    public static func startsWhenLeaving(_ defaults: UserDefaults = .standard) -> Bool {
+        isOn(defaults) && !BackgroundSound.isOn(defaults)
     }
 }
 

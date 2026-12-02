@@ -1877,7 +1877,6 @@
 "The archive uses a kind of ZIP that isn't supported." = "不支援這種 ZIP 壓縮方式。";
 "The archive holds no SRT, WebVTT or ASS files." = "壓縮檔裡沒有 SRT、WebVTT 或 ASS 檔案。";
 "None of the archive's files is for this episode." = "壓縮檔裡沒有這一集的檔案。";
-"Double-Tap to Skip" = "雙擊快轉倒轉";
 "Skip Ad Segments" = "跳過廣告片段";
 "Turn Off" = "關閉";
 "Turn On" = "開啟";
@@ -2472,7 +2471,6 @@
 "Play Now" = "立即播放";
 "Plays After Caching Finishes" = "快取完成後才能播放";
 "This video can play once it has finished caching." = "此影片快取完成後才能播放。";
-"Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead." = "雙擊影片可播放或暫停。打開「雙擊快轉倒轉」後，雙擊左側或右側將改為倒轉或快轉。";
 "Controls" = "控制按鈕";
 "Left" = "左側";
 "Right" = "右側";
@@ -3089,3 +3087,17 @@
 "On My iPad" = "我的 iPad";
 "On My iPhone" = "我的 iPhone";
 "Open File…" = "開啟檔案…";
+"Double-Tap" = "雙擊";
+"Play/Pause" = "播放/暫停";
+"Seek" = "快轉倒轉";
+"Rotate" = "旋轉";
+"Player Buttons" = "播放器按鈕";
+"Play Sound in Background" = "背景播放聲音";
+"With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "雙擊設為「快轉倒轉」時，雙擊影片左側或右側可倒轉或快轉，雙擊中間可播放或暫停。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或結束全螢幕；在其他地方雙擊則播放或暫停。";
+"With Off, a tap shows or hides the controls at once." = "設為「關」時，點一下會立即顯示或隱藏控制項目。";
+"With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "打開「背景播放聲音」後，離開時改為只繼續播放聲音，返回時畫面會恢復。";
+"Picture Size and Save Frame are in the player's Settings menu too." = "「畫面尺寸」和「截圖」也在播放器的設定選單中。";
+"Press Back Twice to Stop" = "按兩次返回鍵停止播放";
+"While a video plays, the first Back says a second one stops it." = "播放影片時，按第一下返回鍵會提示再按一次才停止播放。";
+"Press Back again to stop playing" = "再按一次返回鍵停止播放";
