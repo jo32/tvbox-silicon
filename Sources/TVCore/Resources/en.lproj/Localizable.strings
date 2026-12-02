@@ -1532,8 +1532,8 @@
 "Left to Right" = "Left to Right";
 "Manga" = "Manga";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want.";
-"Mark as read" = "Mark as read";
-"Mark as unread" = "Mark as unread";
+"Mark as Read" = "Mark as Read";
+"Mark as Unread" = "Mark as Unread";
 "Next Chapter" = "Next Chapter";
 "Next: %@" = "Next: %@";
 "No Comic Sources" = "No Comic Sources";
@@ -3141,6 +3141,11 @@
 "Another import or refresh is running. Try again when it finishes." = "Another import or refresh is running. Try again when it finishes.";
 "Split Wide Pages" = "Split Wide Pages";
 "Trim Margins" = "Trim Margins";
+"Two Pages in Landscape" = "Two Pages in Landscape";
+"First Page Alone" = "First Page Alone";
+"Mark as Read Up to Here" = "Mark as Read Up to Here";
+"Bookmark Chapter" = "Bookmark Chapter";
+"%@, bookmarked" = "%@, bookmarked";
 "Comic Reader" = "Comic Reader";
 "Crops the blank paper around each page so the picture fills the screen." = "Crops the blank paper around each page so the picture fills the screen.";
 
