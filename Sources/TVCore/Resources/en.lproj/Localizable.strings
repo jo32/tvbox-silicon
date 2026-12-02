@@ -797,8 +797,13 @@
 "Music Settings" = "Music Settings";
 "Song Info" = "Song Info";
 "Track" = "Track";
+"Audio Details" = "Audio Details";
+"Track Details" = "Track Details";
 "Audio Format" = "Audio Format";
 "File Size" = "File Size";
+"Sample Rate" = "Sample Rate";
+"Bit Depth" = "Bit Depth";
+"Bitrate" = "Bitrate";
 "Duration" = "Duration";
 "Completeness" = "Completeness";
 "Complete" = "Complete";
