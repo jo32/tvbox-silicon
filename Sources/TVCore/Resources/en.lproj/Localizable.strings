@@ -3131,3 +3131,4 @@
 "Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source.";
 "The source no longer offers this quality for this episode." = "The source no longer offers this quality for this episode.";
 "Try Another Line" = "Try Another Line";
+"Another import or refresh is running. Try again when it finishes." = "Another import or refresh is running. Try again when it finishes.";
