@@ -3237,3 +3237,8 @@
 "%lld pages" = "%lld페이지";
 "Chapters cached from a comic's page to read without a connection. They stay until you delete them." = "만화 페이지에서 캐시한 챕터는 인터넷 연결 없이 읽을 수 있으며, 삭제할 때까지 보관됩니다.";
 "The site limits how many pages can be fetched. Try again later." = "이 사이트는 가져올 수 있는 페이지 수를 제한합니다. 나중에 다시 시도하세요.";
+"Response Times" = "응답 시간";
+"Show Response Times" = "응답 시간 보기";
+"Hide Response Times" = "응답 시간 숨기기";
+"%lld ms" = "%lld밀리초";
+"No Response" = "응답 없음";
