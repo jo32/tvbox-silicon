@@ -890,6 +890,12 @@ struct ChannelLogo: View {
     private var colors: [Color] {
         Self.palette[channel.name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
     }
+    @State private var loaded: ChannelLogoArt?
+    /// The loaded logo or, until it arrives, the one already decoded for this address, so a row made again draws it at once.
+    private var art: ChannelLogoArt? {
+        if let loaded, loaded.url == channel.logo { return loaded }
+        return channel.logo.flatMap(ChannelLogoArt.cached)
+    }
     var body: some View {
         #if os(tvOS)
         let size: CGFloat = 72
@@ -898,17 +904,42 @@ struct ChannelLogo: View {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(channel.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                 .font(.system(size: size * 0.4, weight: .bold, design: .rounded)).foregroundStyle(.white)
-            if let logo = channel.logo {
-                AsyncImage(url: logo) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFit().padding(size * 0.12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.85))
-                    }
-                }
+            if let art {
+                Image(decorative: art.image, scale: 1).resizable().scaledToFit().padding(size * 0.12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(art.plate)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+        .task(id: channel.logo) {
+            guard let url = channel.logo, art == nil else { return }
+            loaded = await ChannelLogoArt.load(url)
+        }
+    }
+}
+
+/// A channel's logo and the plate it sits on: light grey, or dark grey for a light logo with a transparent background,
+/// whose white lettering vanished on the light plate (#3643).
+struct ChannelLogoArt {
+    let url: URL
+    let image: CGImage
+    let light: Bool
+    var plate: Color { light ? Color(white: 0.24) : Color(white: 0.85) }
+
+    /// NSCache is safe from any thread; the tone is worked out once per logo.
+    private nonisolated(unsafe) static let tones = NSCache<NSURL, NSNumber>()
+
+    static func cached(_ url: URL) -> ChannelLogoArt? {
+        guard let image = PosterPalette.cachedImage(url), let light = tones.object(forKey: url as NSURL) else { return nil }
+        return ChannelLogoArt(url: url, image: image, light: light.boolValue)
+    }
+
+    /// Through the poster loader, which keeps logos on disk too: a long channel list no longer fetches them every visit.
+    static func load(_ url: URL) async -> ChannelLogoArt? {
+        guard let image = await PosterPalette.image(url) else { return nil }
+        let light = tones.object(forKey: url as NSURL)?.boolValue ?? LogoTone.isLight(image)
+        tones.setObject(NSNumber(value: light), forKey: url as NSURL)
+        return ChannelLogoArt(url: url, image: image, light: light)
     }
 }
 
