@@ -1601,6 +1601,10 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var query = ""
+    #if !os(tvOS)
+    /// The Mac's search field has the keyboard: Recent Searches show then (#3854).
+    @FocusState private var searchFocused: Bool
+    #endif
     #if os(tvOS)
     /// The category chips, for the first focus (#3170).
     @FocusState private var contentFocused: Bool
@@ -1650,8 +1654,12 @@ struct SiteView: View {
                         // the Search tab, a focusable button below the keyboard runs the search.
                         let pending = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !pending.isEmpty, pending != browser.query {
-                            SearchQueryButton(query: pending) { startRequest { await search() } }
+                            SearchQueryButton(query: pending) { submitSearch() }
                                 .accessibilityIdentifier("site.search.submit")
+                        }
+                        #else
+                        if query.isEmpty, browser.query.isEmpty {
+                            SiteRecentSearches(focused: searchFocused) { item in query = item; submitSearch() }
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
@@ -1763,7 +1771,10 @@ struct SiteView: View {
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
-                .onSearchSubmit { startRequest { await search() } }
+                .onSearchSubmit { submitSearch() }
+                #if os(macOS)
+                .searchFieldFocused($searchFocused)
+                #endif
                 }
             }
         }
@@ -1883,7 +1894,34 @@ struct SiteView: View {
         else { await browser.load(.list(category: nil, query: text, page: 1), client: client) }
     }
     private func loadMore() async { await browser.loadMore(client: client) }
+    /// A search the viewer asked for: it joins Recent Searches, as Global Search's do (#3854).
+    private func submitSearch() {
+        store.rememberVideoSearch(query)
+        startRequest { await search() }
+    }
 }
+
+#if !os(tvOS)
+/// A source page's Recent Searches (#3854): Global Search's list, which this page's searches add to. Shown while the
+/// search field is up and empty, so the page itself opens as before.
+private struct SiteRecentSearches: View {
+    /// The Mac's toolbar field has the keyboard; it sets no `isSearching`.
+    var focused = false
+    let pick: (String) -> Void
+    @AppStorage("videoSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
+    #if os(iOS)
+    @Environment(\.isSearching) private var isSearching
+    #endif
+    var body: some View {
+        #if os(iOS)
+        let shown = isSearching
+        #else
+        let shown = focused
+        #endif
+        if shown { RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }, pick: pick) }
+    }
+}
+#endif
 
 /// A category's filters (TVBox `filters`: 类型, 地区, 年份…) drawn as Discover's catalog search draws its own: one
 /// "地区：全部 ⌄" chip per filter. On the Mac a chip opens a popover of choices, on iPhone, iPad and Apple TV a

@@ -1056,6 +1056,35 @@ struct Chip: View {
     }
 }
 
+/// A page's past searches (`SearchHistory`), one tap each, under "Recent Searches" with Clear: Music's (#1362), a
+/// source's page (#3854) and Live TV (#3864). Nothing shows without any.
+struct RecentSearches: View {
+    let history: [String]
+    let clear: () -> Void
+    let pick: (String) -> Void
+    var body: some View {
+        if !history.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L10n.text("Recent Searches")).font(.headline)
+                    Spacer()
+                    Button(L10n.text("Clear"), action: clear)
+                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                ChipRow {
+                    GlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(history.prefix(8), id: \.self) { item in Chip(title: item) { pick(item) } }
+                        }
+                    }.padding(.vertical, 4)
+                }
+            }
+            .tvFocusSection()
+            .padding(.bottom, 8)
+        }
+    }
+}
+
 /// Two-line card title that always takes two lines of height (so cards in a grid row match)
 /// but centres a one-line title instead of leaving a gap under it.
 struct CardTitle: View {
@@ -1875,6 +1904,23 @@ extension View {
         }
         #endif
     }
+
+    #if os(macOS)
+    /// A section page showing its search results in place (Live TV, Music, Global Search): there is no page under them for
+    /// the window's back button, and only the field's × led back to where the search started (#3690). While `active`, a
+    /// Back button in the toolbar's leading place runs `back`, which clears the search.
+    func searchBackButton(_ active: Bool, back: @escaping () -> Void) -> some View {
+        toolbar {
+            if active {
+                ToolbarItem(placement: .navigation) {
+                    Button(action: back) { Label(L10n.text("Back"), systemImage: "chevron.left") }
+                        .help(L10n.text("Back"))
+                        .accessibilityIdentifier("search.clear.back")
+                }
+            }
+        }
+    }
+    #endif
 
     /// Return in the page's search field: `onSubmit(of: .search)`, and on the Mac `PageSearchField`'s Return.
     func onSearchSubmit(_ action: @escaping () -> Void) -> some View {
