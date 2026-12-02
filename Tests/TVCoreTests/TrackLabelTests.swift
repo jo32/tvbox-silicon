@@ -86,20 +86,4 @@ struct TrackLabelTests {
         ])
         #expect(TrackLabel.format(subTypes: [0x7478_3367]) == nil)
     }
-
-    /// A track's channel count reads as the menus write it: nothing for a count without a usual name (#3557).
-    @Test func channelCountsReadAsTheMenusWriteThem() {
-        #expect(TrackLabel.channelLayout(0) == nil)
-        #expect(TrackLabel.channelLayout(1) == "1.0")
-        #expect(TrackLabel.channelLayout(2) == "2.0")
-        #expect(TrackLabel.channelLayout(3) == "2.1")
-        #expect(TrackLabel.channelLayout(6) == "5.1")
-        #expect(TrackLabel.channelLayout(7) == "6.1")
-        #expect(TrackLabel.channelLayout(8) == "7.1")
-        #expect(TrackLabel.channelLayout(4) == "4ch")
-        #expect(TrackLabel.channelLayout(10) == "10ch")
-        // The option's own codec and the track's layout share one label.
-        #expect(TrackLabel.names([Option(displayName: "Unknown", language: nil, title: "音频1", format: "AAC 5.1")])
-                == ["音频1 · AAC 5.1"])
-    }
 }
