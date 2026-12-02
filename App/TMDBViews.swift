@@ -1108,6 +1108,7 @@ struct TMDBEpisodeTile: View {
         return backdrops[(number - 1) % backdrops.count]
     }
     var body: some View {
+        let shownName = EpisodeLabels.displayLabel(name)
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay {
@@ -1115,9 +1116,9 @@ struct TMDBEpisodeTile: View {
                         PosterImage(url: still, symbol: "play.rectangle")
                     } else if let backdrop {
                         // Written first, so on Apple TV it's painted under the other overlays, into the lifted cover.
-                        PosterImage(url: backdrop, symbol: "play.rectangle").coverOverlay { EpisodeNumberArt(name: name, onImage: true) }
+                        PosterImage(url: backdrop, symbol: "play.rectangle").coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
                     } else {
-                        EpisodeNumberArt(name: name).overlay { CoverOverlayStack() }
+                        EpisodeNumberArt(name: shownName).overlay { CoverOverlayStack() }
                     }
                 }
                 .coverOverlay(animated: true) { if loading { ProgressView().padding(8).background(.black.opacity(0.45), in: Circle()) } }
@@ -1135,11 +1136,12 @@ struct TMDBEpisodeTile: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white, lineWidth: 3)
                         .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Brand.accent, lineWidth: 2) }
                 } }
-            let episodeTitle = info.map(\.name).flatMap { $0.isEmpty || $0 == name || Self.isPlaceholder($0) ? nil : $0 }
+            let episodeTitle = info.map { EpisodeLabels.displayLabel($0.name) }
+                .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name.
-            let primary = episodeTitle ?? name
-            let resourceName: String? = episodeTitle == nil ? nil : name
+            let primary = episodeTitle ?? shownName
+            let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
                     .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
