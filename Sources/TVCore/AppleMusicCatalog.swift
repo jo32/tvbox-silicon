@@ -108,6 +108,20 @@ public actor AppleMusicCatalog {
         return await ask("identify", items, Wrapped<Song>.self)
     }
 
+    /// Apple Music's cover template for `track`, which Apple serves at any size where QQ Music's covers stop at 800
+    /// pixels (#3184). Only the cover of the same album: the song also comes out on compilations and live albums, whose
+    /// pictures are other pictures. Nil for a chapter of a source, or a song without an album to compare.
+    public func cover(for track: MusicTrack) async -> String? {
+        guard track.source == nil, let album = track.album else { return nil }
+        let song = await identify(title: track.title, artists: track.artists, duration: track.duration)
+        return Self.sameAlbum(song, album) ? song?.artwork : nil
+    }
+
+    static func sameAlbum(_ song: Song?, _ album: String) -> Bool {
+        guard let found = song?.album else { return false }
+        return MusicMatching.baseTitle(found) == MusicMatching.baseTitle(album)
+    }
+
     public func artist(named name: String) async -> Artist? {
         await ask("artist", [URLQueryItem(name: "name", value: name)], Wrapped<Artist>.self)
     }

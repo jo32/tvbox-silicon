@@ -91,3 +91,45 @@ struct MusicAppleAlbumAbout: View {
         return date.formatted(date: .long, time: .omitted)
     }
 }
+
+/// A cover drawn large (an album's head, Now Playing), sharpened with Apple Music's copy when its catalog has the same
+/// album: Apple serves covers at any size, where QQ Music's stop at 800 pixels and other sources' are smaller (#3184).
+/// The source's cover shows at once and Apple's replaces it once loaded, so it never goes blank in between. Rows don't
+/// look covers up: that would be a request for every song on the screen.
+struct MusicLargeArtwork: View {
+    enum Lookup: Hashable {
+        /// The cover of the album Apple Music's catalog matched (`AppleMusicCatalog.Album.artwork`).
+        case album(String?)
+        /// The song's album's cover, looked up when it shows (`AppleMusicCatalog.cover(for:)`).
+        case song(MusicTrack?)
+    }
+    let url: URL?
+    let lookup: Lookup
+    var size: CGFloat?
+    var symbol = "music.note"
+    var cornerRadius: CGFloat?
+    var fades = false
+    @Environment(\.displayScale) private var displayScale
+    /// Apple's copy, loaded, with the cover it stands for: the next song shows its own cover until its copy loads.
+    @State private var sharp: (source: URL?, copy: URL)?
+
+    private struct Request: Hashable { let url: URL?, lookup: Lookup, side: Int }
+
+    var body: some View {
+        let copy = sharp.flatMap { $0.source == url ? $0.copy : nil }
+        let side = MusicArtwork.side(size.map { $0 * displayScale })
+        MusicArtwork(url: copy ?? url, size: size, symbol: symbol, cornerRadius: cornerRadius, fades: fades)
+            .task(id: Request(url: url, lookup: lookup, side: side)) {
+                guard let copy = AppleMusicCatalog.artwork(await template(), side: side),
+                      await PosterPalette.preload(copy, pixels: side), !Task.isCancelled else { return }
+                sharp = (url, copy)
+            }
+    }
+
+    private func template() async -> String? {
+        switch lookup {
+        case .album(let template): return template
+        case .song(let track): return if let track { await AppleMusicCatalog.shared.cover(for: track) } else { nil }
+        }
+    }
+}
