@@ -14,6 +14,9 @@ struct SourcesLibraryView: View {
     @AppStorage(Store.autoUpdateKey) private var updatesOnLaunch = false
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
+    /// Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
+    /// the list rebuilt at the top (#3638). Same pattern as the search results and Discover's hero.
+    @State private var scrollPosition = ScrollPosition()
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
     @State private var signingIn: CloudProvider?
@@ -96,6 +99,7 @@ struct SourcesLibraryView: View {
             .pageContainer()
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
+        .scrollPosition($scrollPosition)
         #if os(iOS)
         // Refresh All, which the banner no longer carries.
         .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
