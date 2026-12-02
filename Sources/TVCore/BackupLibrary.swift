@@ -15,14 +15,15 @@ import Foundation
     public let search: SearchSources
     public let hiddenLive: HiddenLiveSources
     public let order: SourceOrder
+    public let watchNow: WatchNowLayout
 
     public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
-                search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder) {
+                search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
         self.search = search
-        self.hiddenLive = hiddenLive; self.order = order
+        self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow
     }
 
     /// A library that isn't open: read from, and written to, its saved state.
@@ -31,7 +32,8 @@ import Foundation
                   followedShows: FollowedShows(defaults: defaults), followedTitles: FollowedTitles(defaults: defaults), history: history,
                   pinned: PinnedSources(defaults: playback), hidden: HiddenSources(defaults: playback),
                   search: SearchSources(defaults: playback),
-                  hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback))
+                  hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback),
+                  watchNow: WatchNowLayout(defaults: playback))
     }
 
     /// The subscription list saved in `defaults`.
@@ -60,6 +62,7 @@ import Foundation
         backup.hiddenLiveSources = hiddenLive.savedKeys
         backup.sourceOrder = order.savedKeys
         backup.sourceOrderOn = order.enabled
+        backup.watchNowRows = watchNow.savedKeys
         backup.settings = BackupSettings.read(defaults, keys: BackupSettings.profileKeys)
         return backup
     }
@@ -92,6 +95,8 @@ import Foundation
         // Merge turns the custom order on when either device used it.
         let orderOn = mode == .replace ? backup.sourceOrderOn : backup.sourceOrderOn || order.enabled
         if order.enabled != orderOn { order.enabled = orderOn } else { order.onChange?() }
+        // Watch Now's layout is one arrangement, not a set: a merge keeps this device's once it has one.
+        if mode == .replace || watchNow.savedKeys.isEmpty { watchNow.adopt(backup.watchNowRows); watchNow.onChange?() }
         BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode)
         // A subscription in both keeps this device's name and switch: neither says which changed last.
         return BackupMerge.apply(mode, local: local, backup: backup.subscriptions, key: \.address)

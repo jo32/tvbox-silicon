@@ -12,16 +12,20 @@ struct MusicPlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// Lyrics show by themselves when the song has them; the transport bar turns them off.
     @State private var showsLyrics = true
+    /// The song's music video, once found: the transport bar offers it, for singing along (#3715).
+    @State private var video: MusicVideo?
 
     var body: some View {
         let music = store.music
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
-                        music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics)]
+                        music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
+                        video?.url.absoluteString ?? ""]
             .joined(separator: "|")
-        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, revision: revision)
+        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
+            .musicVideoLookup(music.track, into: $video)
     }
 }
 
@@ -41,6 +45,7 @@ private final class MusicPlayerController: AVPlayerViewController {
 private struct MusicNativePlayer: UIViewControllerRepresentable {
     let store: Store
     @Binding var showsLyrics: Bool
+    let video: MusicVideo?
     let revision: String
     final class Coordinator { var host: UIHostingController<AnyView>? }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -86,6 +91,12 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             if queue.tracks.count > 1 {
                 items.append(UIAction(title: L10n.text("Shuffle"), image: UIImage(systemName: "shuffle"), state: music.shuffled ? .on : .off) { _ in music.toggleShuffle() })
             }
+        }
+        if let video, let track = music.track {
+            let store = store
+            items.append(UIAction(title: L10n.text("Play Music Video"), subtitle: video.quality, image: UIImage(systemName: "music.note.tv")) { _ in
+                store.playMusicVideo(video, for: track)
+            })
         }
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
             let binding = $showsLyrics
