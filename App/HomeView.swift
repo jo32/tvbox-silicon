@@ -302,7 +302,9 @@ struct HomeView: View {
             SectionHeader(title: L10n.text("Continue Watching")) { openSection(.history) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(entries.prefix(12)) { HistoryCard(entry: $0) }
+                    ForEach(entries.prefix(12)) {
+                        HistoryCard(entry: $0, posterAspectRatio: 16.0 / 9.0, cardWidth: HistoryMetrics.landscapeCard)
+                    }
                 }.padding(.vertical, 6)
             }
         }

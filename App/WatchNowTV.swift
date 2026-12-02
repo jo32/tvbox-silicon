@@ -65,7 +65,9 @@ struct WatchNowTVPage: View {
             let history = store.visibleHistory.filter { !heroIDs.contains($0.id) }
             if !history.isEmpty {
                 WatchNowTVRail(title: L10n.text("Continue Watching"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .history }) {
-                    ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
+                    ForEach(history.prefix(12)) {
+                        HistoryCard(entry: $0, posterAspectRatio: 16.0 / 9.0, cardWidth: HistoryMetrics.landscapeCard)
+                    }
                 }
                 .id("continue")
             }

@@ -176,6 +176,7 @@ enum HistoryMetrics {
     #else
     static let card: CGFloat = 120
     #endif
+    static let landscapeCard = card * 2
 }
 
 enum HistoryFormat {
@@ -198,6 +199,8 @@ struct HistoryCard: View {
     /// Whether the card is selected while managing history; nil outside managing.
     var selection: Bool? = nil
     var details = false
+    var posterAspectRatio: CGFloat = 2.0 / 3.0
+    var cardWidth: CGFloat = HistoryMetrics.card
     /// Replaces resuming, for managing.
     var action: (() -> Void)? = nil
     @State private var hovering = false
@@ -326,7 +329,7 @@ struct HistoryCard: View {
 
     private var cardLabel: some View {
         VStack(alignment: centredCaptions ? .center : .leading, spacing: 8) {
-            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+            Color.clear.aspectRatio(posterAspectRatio, contentMode: .fit)
                 .overlay { PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:]) }
                 .coverOverlay(alignment: .bottom) {
                     if entry.duration > 0 {
@@ -370,7 +373,7 @@ struct HistoryCard: View {
                 Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
             }
         }
-        .frame(width: details ? nil : HistoryMetrics.card)
+        .frame(width: details ? nil : cardWidth)
         .frame(maxWidth: details ? .infinity : nil, alignment: .leading)
     }
 
