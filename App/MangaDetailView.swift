@@ -60,6 +60,7 @@ struct MangaDetailView: View {
                 header
                 if let details {
                     if !details.tags.isEmpty { tags(details) }
+                    MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
                     chapterList(details)
                     if !details.recommend.isEmpty {
                         MangaShelfRow(title: L10n.text("Related"), comics: details.recommend).padding(.horizontal, -Layout.gutter)
@@ -88,6 +89,14 @@ struct MangaDetailView: View {
             store.saw(loaded.chapters.count, of: comic)
             if let index = store.progress(comic).flatMap({ progress in loaded.groups.firstIndex { $0.chapters.contains { $0.id == progress.chapterID } } }) { group = index }
             #if DEBUG
+            // `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>`: what the chapters' long-press menu does, for screenshots.
+            if let upTo = UserDefaults.standard.object(forKey: "qaMangaReadUpTo") as? String, let at = Int(upTo), loaded.chapters.indices.contains(at) {
+                store.markChaptersRead(upTo: loaded.chapters[at], in: loaded.chapters, chapters: loaded.chapters, of: named)
+            }
+            for at in (UserDefaults.standard.string(forKey: "qaMangaBookmarks") ?? "").split(separator: ",").compactMap({ Int($0) })
+            where loaded.chapters.indices.contains(at) && !store.isBookmarked(loaded.chapters[at].id, of: comic) {
+                store.toggleBookmark(loaded.chapters[at], at: at, of: named)
+            }
             if UserDefaults.standard.bool(forKey: "qaMangaRead"), reading == nil { read(at: max(0, UserDefaults.standard.integer(forKey: "qaMangaChapter")), page: UserDefaults.standard.integer(forKey: "qaMangaStartPage")) }
             #endif
         } catch { failure = error.mangaMessage }
@@ -295,8 +304,9 @@ struct MangaDetailView: View {
                     ForEach(newestFirst ? shown.reversed() : shown) { chapter in
                         let last = chapter.id == progress?.chapterID
                         let read = store.isChapterRead(chapter, of: comic)
-                        Chip(title: chapter.title, selected: last, fill: true, read: read) { open(chapter, last: last) }
-                            .contextMenu { chapterReadMenu(chapter, read: read) }
+                        Chip(title: chapter.title, selected: last, fill: true, symbol: store.isBookmarked(chapter.id, of: comic) ? "bookmark.fill" : nil,
+                             read: read) { open(chapter, last: last) }
+                            .contextMenu { chapterMenu(chapter, read: read, in: shown) }
                             .accessibilityLabel(accessibilityLabel(for: chapter, last: last, read: read))
                     }
                 }
@@ -346,10 +356,12 @@ struct MangaDetailView: View {
                         ForEach(newestFirst ? shown.reversed() : shown) { chapter in
                             let last = chapter.id == progress?.chapterID
                             let read = store.isChapterRead(chapter, of: comic)
-                            Button { open(chapter, last: last) } label: { chapterLabel(chapter.title, last: last, read: read) }
-                                .buttonStyle(.plain)
-                                .contextMenu { chapterReadMenu(chapter, read: read) }
-                                .accessibilityLabel(accessibilityLabel(for: chapter, last: last, read: read))
+                            Button { open(chapter, last: last) } label: {
+                                chapterLabel(chapter.title, last: last, read: read, bookmarked: store.isBookmarked(chapter.id, of: comic))
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu { chapterMenu(chapter, read: read, in: shown) }
+                            .accessibilityLabel(accessibilityLabel(for: chapter, last: last, read: read))
                         }
                     }
                 }
@@ -359,11 +371,12 @@ struct MangaDetailView: View {
 
     /// A chapter as a glass capsule; the one last read is filled with the accent, a finished one is dimmed with a
     /// small checkmark, as the novel list dims the chapters before the one being read.
-    private func chapterLabel(_ title: String, last: Bool, read: Bool = false) -> some View {
+    private func chapterLabel(_ title: String, last: Bool, read: Bool = false, bookmarked: Bool = false) -> some View {
         HStack(spacing: 5) {
             if last { Image(systemName: "book.fill").font(.caption2) }
             else if read { Image(systemName: "checkmark").font(.caption2).foregroundStyle(.secondary) }
             Text(title).lineLimit(1).minimumScaleFactor(0.85)
+            if bookmarked { Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(last ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(Brand.accent)) }
         }
         .font(.subheadline.weight(last ? .semibold : .regular))
         .foregroundStyle(last ? Brand.onAccent : Color.primary.opacity(read ? 0.55 : 1))
@@ -381,11 +394,25 @@ struct MangaDetailView: View {
         return chapter.title
     }
 
-    /// Mark a chapter read, or unmark it: the chapter list's context menu.
-    @ViewBuilder private func chapterReadMenu(_ chapter: MangaChapter, read: Bool) -> some View {
-        Button(read ? L10n.text("Mark as unread") : L10n.text("Mark as read"),
+    /// The comic as the details name it, for what the shelf keeps (Continue Reading, bookmarks).
+    private var named: MangaComic { details.map { $0.comic.merged(comic) } ?? comic }
+
+    /// A chapter's long-press menu: mark it read or unread, mark it and those before it in its group read (#3720), and
+    /// bookmark it (#3721).
+    @ViewBuilder private func chapterMenu(_ chapter: MangaChapter, read: Bool, in list: [MangaChapter]) -> some View {
+        Button(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
                systemImage: read ? "xmark.circle" : "checkmark.circle") {
             store.toggleChapterRead(chapter, of: comic)
+        }
+        // The first chapter has nothing before it: Mark as Read says it all.
+        if list.first != chapter {
+            Button(L10n.text("Mark as Read Up to Here"), systemImage: "text.badge.checkmark") {
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, of: named) }
+            }
+        }
+        let bookmarked = store.isBookmarked(chapter.id, of: comic)
+        Button(bookmarked ? L10n.text("Remove Bookmark") : L10n.text("Bookmark Chapter"), systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
+            withAnimation(.smooth) { store.toggleBookmark(chapter, at: chapters.firstIndex(of: chapter) ?? 0, of: named) }
         }
     }
 
@@ -406,6 +433,7 @@ struct MangaDetailView: View {
                     Group {
                         if let details {
                             if !details.tags.isEmpty { tags(details) }
+                            MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
                             chapterList(details)
                         } else if let failure {
                             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
@@ -514,6 +542,7 @@ struct MangaDetailView: View {
                     macHero(height: height, width: geometry.size.width)
                     Group {
                         if let details {
+                            MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
                             chapterList(details)
                         } else if let failure {
                             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
@@ -699,6 +728,75 @@ struct MangaPhoneCover: View {
     }
 }
 #endif
+
+/// The comic's bookmarked chapters (#3721), above its chapter list: one tap opens the chapter, a long press takes the
+/// bookmark away. Nothing shows without any.
+private struct MangaBookmarkList: View {
+    let comic: MangaComic
+    let chapters: [MangaChapter]
+    let open: (Int) -> Void
+    @State private var store = MangaStore.shared
+
+    var body: some View {
+        // In the chapters' order, as the list under them.
+        let bookmarks = store.bookmarks(of: comic).sorted { (index($0) ?? .max) < (index($1) ?? .max) }
+        if !bookmarks.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                #if os(tvOS)
+                SectionHeader(title: L10n.text("Bookmarks"))
+                #else
+                Text(L10n.text("Bookmarks")).font(.title3.weight(.bold))
+                #endif
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                    ForEach(bookmarks) { bookmark in
+                        item(bookmark)
+                            .contextMenu {
+                                Button(L10n.text("Remove Bookmark"), systemImage: "bookmark.slash", role: .destructive) {
+                                    withAnimation(.smooth) { store.removeBookmark(bookmark) }
+                                }
+                            }
+                    }
+                }
+            }
+            #if os(tvOS)
+            .tvFocusSection()
+            #endif
+        }
+    }
+
+    /// The chapter by its ID, or where it was if the source renamed its chapters since.
+    private func index(_ bookmark: MangaLibrary.Bookmark) -> Int? {
+        chapters.firstIndex { $0.id == bookmark.chapterID } ?? (chapters.indices.contains(bookmark.chapterIndex) ? bookmark.chapterIndex : nil)
+    }
+
+    #if os(tvOS)
+    private let columns = [GridItem(.adaptive(minimum: 320), spacing: 8)]
+    private func item(_ bookmark: MangaLibrary.Bookmark) -> some View {
+        Chip(title: bookmark.chapterTitle, fill: true, symbol: "bookmark.fill") { if let index = index(bookmark) { open(index) } }
+            .disabled(chapters.isEmpty)
+    }
+    #else
+    #if os(macOS)
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
+    #else
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 10)]
+    #endif
+    private func item(_ bookmark: MangaLibrary.Bookmark) -> some View {
+        Button { if let index = index(bookmark) { open(index) } } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(Brand.accent)
+                Text(bookmark.chapterTitle).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 42)
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("%@, bookmarked", bookmark.chapterTitle))
+    }
+    #endif
+}
 
 extension MangaComic {
     /// The details' copy, keeping what the list knew when the details leave it out.

@@ -1529,8 +1529,8 @@
 "Left to Right" = "由左至右";
 "Manga" = "漫畫";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "漫畫透過 Venera 漫畫源閱讀。先加入一個源列表（例如 Venera 的），再安裝需要的漫畫源。";
-"Mark as read" = "標為已讀";
-"Mark as unread" = "標為未讀";
+"Mark as Read" = "標為已讀";
+"Mark as Unread" = "標為未讀";
 "Next Chapter" = "下一話";
 "Next: %@" = "下一話：%@";
 "No Comic Sources" = "沒有漫畫源";
@@ -3141,6 +3141,11 @@
 "Paste" = "貼上";
 "Split Wide Pages" = "拆分跨頁";
 "Trim Margins" = "裁切白邊";
+"Two Pages in Landscape" = "橫向雙頁";
+"First Page Alone" = "首頁單獨顯示";
+"Mark as Read Up to Here" = "標為已讀到此處";
+"Bookmark Chapter" = "為本章加入書籤";
+"%@, bookmarked" = "%@，已加入書籤";
 "Comic Reader" = "漫畫閱讀器";
 "Crops the blank paper around each page so the picture fills the screen." = "裁掉每頁四周的空白紙邊，讓畫面填滿螢幕。";
 
