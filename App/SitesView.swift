@@ -3684,7 +3684,8 @@ struct VideoDetailView: View {
     private func download(_ episode: Episode) -> DownloadItem? {
         DownloadLibrary.shared.item(for: DownloadSource(site: client.site, videoID: video.id, episode: episode))
     }
-    private func play(_ episode: Episode) async {
+    /// `asking`: the episode menu's Choose Quality, which asks even when a quality would play by itself.
+    private func play(_ episode: Episode, asking: Bool = false) async {
         guard !busy else { return }
         // Picking the episode watched last picks it up where it stopped; any other starts at 0 (#593).
         let resume = resumePosition(for: episode)
@@ -3702,8 +3703,10 @@ struct VideoDetailView: View {
             let plan = try await client.preparePlayback(episode)
             try Task.checkCancellation()
             if plan.choices.count > 1 {
-                if let choice = plan.choices.first(where: { $0.name == RememberedQuality.remembered(for: client.site.key) ?? "" }) {
-                    // The last quality picked for this source still plays: use it without asking (#2609).
+                RememberedQuality.noteChoices(in: plan, for: client.site.key)
+                // The last quality picked for this source, else the app's default (Settings › Playback › Default Quality), plays
+                // without asking (#2609, #1708); the player's Quality menu switches (#2500).
+                if !asking, let choice = RememberedQuality.automaticChoice(in: plan, for: client.site.key) {
                     do {
                         let playback = store.subscription.map { client.applying($0) } ?? client
                         let resolved = try await playback.resolvePlayback(plan, choice: choice)
@@ -3726,13 +3729,12 @@ struct VideoDetailView: View {
             }
         } catch { fail(episode, error) }
     }
-    /// A remembered quality plays without asking (#2609), so the episode's menu is where another one is picked: it
-    /// asks again, and the new pick is remembered.
+    /// A quality plays without asking (#2609), so the episode's menu is one place another is picked, beside the
+    /// player's Quality menu: it asks, and the new pick is remembered. Only for a source seen offering several.
     @ViewBuilder private func chooseQualityButton(_ episode: Episode) -> some View {
-        if RememberedQuality.remembered(for: client.site.key) != nil {
+        if RememberedQuality.offersSeveral(client.site.key) {
             Button(L10n.text("Choose quality"), systemImage: "slider.horizontal.3") {
-                RememberedQuality.forget(for: client.site.key)
-                startRequest { await play(episode) }
+                startRequest { await play(episode, asking: true) }
             }
         }
     }

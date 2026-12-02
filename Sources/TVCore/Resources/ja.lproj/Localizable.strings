@@ -3101,3 +3101,9 @@
 "Press Back Twice to Stop" = "戻るを2回押して停止";
 "While a video plays, the first Back says a second one stops it." = "動画の再生中は、最初に「戻る」を押すと、もう一度押すと停止することを知らせます。";
 "Press Back again to stop playing" = "もう一度「戻る」を押すと再生を停止します";
+"Default Quality" = "デフォルトの画質";
+"Last Picked" = "前回選んだ画質";
+"Source's First" = "ソースの先頭";
+"Ask for Each Source" = "ソースごとに確認";
+"Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "ソースによっては、1つのエピソードを原画やプロキシなど複数の画質で提供します。「前回選んだ画質」は前回選んだ画質を名前で探して再生し、なければソースの先頭を再生します。ソースで選んだ画質（確認されたときや、プレーヤーの「画質」メニューで選んだもの）は、そのソースで使われ続けます。";
+"The source no longer offers this quality for this episode." = "ソースはこのエピソードをこの画質で提供しなくなりました。";

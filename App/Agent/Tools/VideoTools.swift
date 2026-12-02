@@ -234,8 +234,8 @@ import TVCore
         let channel = try await AgentToolKit.withTimeout(45, "Getting the video's address") {
             let plan = try await client.preparePlayback(chosen)
             guard !plan.choices.isEmpty else { throw AgentToolError("The source gave no address for this episode.") }
-            let remembered = await RememberedQuality.remembered(for: client.site.key)
-            let choice = plan.choices.first { $0.name == remembered } ?? plan.choices[0]
+            // The assistant can't ask: Ask plays the source's first.
+            let choice = RememberedQuality.automaticChoice(in: plan, for: client.site.key) ?? plan.choices[0]
             return try await playback.resolvePlayback(plan, choice: choice)
         }
         store.playing = store.catalogChannel(channel, video: video, episode: chosen, client: playback, resumePosition: resume)
