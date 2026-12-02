@@ -3069,6 +3069,10 @@ struct VideoDetailView: View {
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
+            // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
+            // drop the match and let the next one try, while another match is left. A config-center entry
+            // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
+            if value.episodes.isEmpty, ConfigCenter.page(of: value, site: client.site) == nil { onDetailFailed?() }
             // Start on the line watched last (#362), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
             if selectedFlag == nil { selectedFlag = watchedFlag ?? CloudDrive.preferredFlag(flags) }
