@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Mac app's App Group, shared with its widget extension (Docs/widgets.md). Team-prefixed: a Developer ID app may
+     use it without a provisioning profile (a group.* one needs one on macOS 15+). Scripts/package-mac-release.sh signs
+     the release with the same group. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(YINGXIA_APP_GROUP)</string>
+	</array>
+</dict>
+</plist>

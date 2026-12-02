@@ -149,6 +149,8 @@
 	</array>
 	<key>YingxiaAccountsServer</key>
 	<string>$(ACCOUNTS_SERVER)</string>
+	<key>YingxiaAppGroup</key>
+	<string>$(YINGXIA_APP_GROUP)</string>
 	<key>YingxiaAppleSignIn</key>
 	<string>$(APPLE_SIGN_IN)</string>
 	<key>YingxiaTraktClientID</key>

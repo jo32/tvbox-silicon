@@ -46,4 +46,31 @@ for paths in ((root / "App").rglob("*.swift"), (root / "Sources/TVCore").glob("*
             literal = re.sub(r'\\u\{([0-9a-fA-F]+)\}', lambda match: json.dumps(chr(int(match[1], 16)))[1:-1], literal)
             key = json.loads(literal)
             assert key in source, f"Missing localization: {path.name}: {key}"
+# The widgets' own table (Widgets/Resources, Docs/widgets.md): same languages and checks, every key used and none missing.
+widget_tables = {}
+for language in languages:
+    path = root / "Widgets/Resources" / f"{language}.lproj/Widgets.strings"
+    rows = [(json.loads(k), json.loads(v)) for k, v in entry.findall(path.read_text())]
+    assert len(rows) == len(dict(rows)), f"Duplicate widget keys: {language}"
+    widget_tables[language] = dict(rows)
+widget_source = widget_tables["en"]
+for language, table in widget_tables.items():
+    assert table.keys() == widget_source.keys(), f"Mismatched widget keys: {language}"
+    for key, value in table.items():
+        assert value.strip(), f"Empty widget translation: {language} {key}"
+        assert arguments(key) == arguments(value), f"Widget format mismatch: {language} {key}"
+        if language == "en":
+            assert value == key, f"English widget source drift: {key}"
+widget_keys = set()
+for path in [*(root / "Widgets").rglob("*.swift"), *(root / "App").glob("Widget*.swift")]:
+    text = path.read_text()
+    literals = re.findall(r'strings\.text\(("(?:[^"\\]|\\.)*")', text)
+    literals += re.findall(r'LocalizedStringResource\(("(?:[^"\\]|\\.)*"), table: "Widgets"', text)
+    for literal in literals:
+        key = json.loads(literal)
+        assert key in widget_source, f"Missing widget localization: {path.name}: {key}"
+        widget_keys.add(key)
+unused = sorted(set(widget_source) - widget_keys)
+assert not unused, f"Unused widget keys: {unused}"
 print(f"Verified {len(source)} keys in {len(languages)} languages, including format arguments and Swift references.")
+print(f"Verified {len(widget_source)} widget keys in {len(languages)} languages.")
