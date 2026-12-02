@@ -150,13 +150,11 @@ public actor Plex {
         return ["matroska": "mkv", "mpegts": "ts", "mpeg": "mpg"][first] ?? first
     }
 
-    /// The item's poster, at the server, with the token in the address: image loaders send no
-    /// headers, as with Emby's `api_key`.
+    /// The item's poster, at the server, without the token: the poster loader sends it as a header
+    /// (`MediaServerArtwork`), so playback history, sync and backups never keep it.
     static func artwork(_ item: [String: Any], server: AListServer) -> URL? {
-        guard let thumb = item["thumb"] as? String, !thumb.isEmpty, !server.password.isEmpty,
-              var parts = URLComponents(string: server.address + thumb) else { return nil }
-        parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "X-Plex-Token", value: server.password)]
-        return parts.url
+        guard let thumb = item["thumb"] as? String, !thumb.isEmpty else { return nil }
+        return URL(string: server.address + thumb)
     }
 
     /// A library folder's id is `section:` and its key; an item is named by its bare rating key, so

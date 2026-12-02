@@ -33,7 +33,8 @@ import Testing
         let films = try await client.list(server, id: "section:1")
         #expect(films.map(\.name) == ["Arrival (2016).mkv", "Dune (2021).mp4"] && films.allSatisfy { !$0.isFolder })
         #expect(films[0].size == 2_000_000 && films[0].title == "Arrival")
-        #expect(films[0].artwork?.absoluteString == "http://plex.test:32400/library/metadata/11/thumb/1700000000?X-Plex-Token=tok-1")
+        // No token in the poster's address: the poster loader sends it as a header (MediaServerArtwork).
+        #expect(films[0].artwork?.absoluteString == "http://plex.test:32400/library/metadata/11/thumb/1700000000")
         #expect(films[1].artwork == nil)
 
         // A series library's series; a series' seasons; a season's episodes in order, led by their
