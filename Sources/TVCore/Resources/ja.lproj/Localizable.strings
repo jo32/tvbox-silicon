@@ -3122,7 +3122,6 @@
 "Player Buttons" = "プレーヤーのボタン";
 "Play Sound in Background" = "バックグラウンドでサウンドを再生";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "ダブルタップを「早送り・早戻し」にすると、動画の左側または右側のダブルタップで早戻し・早送りし、中央のダブルタップで再生/一時停止します。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "「フルスクリーン」にすると、動画ページのプレーヤーをフルスクリーンにしたり元に戻したりします。それ以外の場所では再生/一時停止します。";
 "With Off, a tap shows or hides the controls at once." = "「オフ」にすると、タップですぐにコントロールを表示または非表示にします。";
 "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "「バックグラウンドでサウンドを再生」がオンの場合は、代わりにサウンドだけが再生を続け、戻ると映像も戻ります。";
 "Picture Size and Save Frame are in the player's Settings menu too." = "「画面サイズ」と「フレームを保存」はプレーヤーの設定メニューにもあります。";
@@ -3242,3 +3241,14 @@
 "Hide Response Times" = "応答時間を隠す";
 "%lld ms" = "%lld ミリ秒";
 "No Response" = "応答なし";
+"On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "ライブ配信には飛ばせる位置がないため、ダブルタップが「早送り・早戻し」のときは何もしません。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。それ以外の場所では何もしません。";
+"Low" = "弱";
+"Medium" = "中";
+"High" = "強";
+"HDR Strength" = "HDR の強さ";
+"HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR の強さ」でハイライトをどれだけ明るくするかを選べます。顔などの中間調はそのままです。";
+"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されると通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにしてください。";
+"Check All" = "すべて確認";
+"Checking %@ of %@" = "確認中 %@/%@";
