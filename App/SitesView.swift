@@ -1664,6 +1664,7 @@ struct SiteView: View {
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
+    @State private var covers = CoverShapes()
     @State private var query = ""
     #if !os(tvOS)
     /// The Mac's search field has the keyboard: Recent Searches show then (#3854).
@@ -1763,7 +1764,8 @@ struct SiteView: View {
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
-                        if isIndex && !browser.videos.isEmpty {
+                        // Not over a page of lists (a source's charts): those open, as the titles in them are searched for.
+                        if isIndex && browser.videos.contains(where: { !$0.isFolder }) {
                             Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                         }
                         if browser.busy {
@@ -1784,19 +1786,21 @@ struct SiteView: View {
                         }
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
-                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                        let shape = coverShape
+                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                             ForEach(browser.videos) { video in
                                 Group {
-                                    // An index source (a ranking or list site) names titles; other sources play them.
-                                    if isIndex {
-                                        Button { store.searchVideos(video.name) } label: { PosterCard(video: video) }.cardButton()
+                                    // An index source (a ranking or list site) names titles; other sources play them. Its
+                                    // lists (a chart, a playlist) open as lists of their titles (#3739).
+                                    if isIndex && !video.isFolder {
+                                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
                                     } else if landscape {
                                         RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
                                     } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
                                         // A drive's folders and videos with the posters their names find (#880).
                                         CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
                                     } else {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { PosterCard(video: video) }.cardButton()
+                                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
                                     }
                                 }
                                 .onAppear {
@@ -1807,6 +1811,7 @@ struct SiteView: View {
                                 }
                             }
                         }
+                        .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
                             // A focus section, so moving down from a cover in any column reaches Load More or Try Again.
@@ -1897,6 +1902,20 @@ struct SiteView: View {
                 else { query = initialQuery; await search(); await browser.loadCategories(client: client) }
             }
         }
+    }
+    /// The shape of the shown list's covers (#3622): what the source gives the category, the answer or itself, else what
+    /// the first covers to load showed; posters when nothing tells.
+    private var coverShape: Double {
+        let category = browser.query.isEmpty ? browser.categories.first { $0.id == browser.category }?.coverRatio : nil
+        return category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled ?? CoverShape.poster
+    }
+    /// The shown list, for `covers`: this source's home, folder, category or search.
+    private var coverKey: String {
+        [origin.absoluteString, site.key, folder?.id ?? "", browser.category, browser.query].joined(separator: "\u{1}")
+    }
+    private func cover(_ video: Video, shape: Double) -> PosterCard {
+        let key = coverKey, listed = browser.videos.count, covers = covers
+        return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
     }
     private var showsTopTitle: Bool {
         #if os(tvOS)
@@ -3295,10 +3314,27 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
-        if let detail, doubanApplies(detail) {
+        if showsDoubanMatch {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
+                .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.douban.match")
         }
+        #endif
+    }
+    /// The manual Douban matcher under the title (#3619). Every page had it, and on most it changed nothing: the
+    /// lookups had already found the work, or Douban has no score for it yet. It shows only once they are done and found
+    /// no work, and to change a match the viewer made; with TMDB's details it sits in their footer instead.
+    private var showsDoubanMatch: Bool {
+        guard let detail, doubanApplies(detail), tmdb.details == nil, ![.idle, .looking].contains(tmdb.phase) else { return false }
+        return doubanRating == nil || DoubanRating.chosenSubject(for: doubanKey) != nil
+    }
+    /// The footer's way to the Douban matcher, where the page offers it (not on Apple TV: see `tmdbStatus`).
+    private var doubanMatchAction: (() -> Void)? {
+        #if os(tvOS)
+        nil
+        #else
+        guard let detail, doubanApplies(detail) else { return nil }
+        return { editingDouban = true }
         #endif
     }
     /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
@@ -3356,7 +3392,7 @@ struct VideoDetailView: View {
                 if let related = details.recommendations, !related.isEmpty {
                     TMDBRelatedRow(titles: related)
                 }
-                TMDBFooter(lookup: tmdb, title: currentVideo().name)
+                TMDBFooter(lookup: tmdb, title: currentVideo().name, matchDouban: doubanMatchAction)
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
