@@ -903,9 +903,12 @@ private struct MangaReaderChrome: View {
                 })) {
                     ForEach(MangaReaderMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
-            } label: { Image(systemName: model.mode.symbol).font(.headline).frame(width: 36, height: 36) }
+            // A fixed page-layout glyph opens the menu, not the mode's own arrow: the compact arrows read as download
+            // or eject, so viewers never found the switch (#3844). The current mode is the menu's checkmark; VoiceOver reads it too.
+            } label: { Image(systemName: "rectangle.split.2x1").font(.headline).frame(width: 36, height: 36) }
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
+            .accessibilityValue(Text(model.mode.title))
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
