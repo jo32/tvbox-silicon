@@ -279,6 +279,84 @@ import Testing
         try await plays(WebDAV.shared.stream(server, path: video.id, name: video.name))
     }
 
+    @Test func smbAddressesNameTheServerAndTheFolderToStartIn() throws {
+        // Typed as Windows shows it, or as Finder's Connect to Server takes it.
+        #expect(SMB.address(#"\\nas\video\Films"#)?.absoluteString == "smb://nas/video/Films")
+        #expect(SMB.address("http://nas:5005/video") == nil)
+        let typed = try #require(SMB.address("smb://192.168.1.10:4445/影视/Season 1"))
+        let split = try #require(SMB.split(typed))
+        #expect(split.address == "smb://192.168.1.10:4445" && split.root == "/影视/Season 1")
+        #expect(SMB.split(try #require(SMB.address("smb://nas")))?.root == "/")
+        // The first folder is the share; the top lists the shares.
+        #expect(SMB.share(of: "/") == nil)
+        #expect(SMB.share(of: "/video").map { [$0.share, $0.inside] } == ["video", ""])
+        #expect(SMB.share(of: "/video/Films/clip.mkv").map { [$0.share, $0.inside] } == ["video", "Films/clip.mkv"])
+        // Saved and loaded again it is still a share, which can't be searched.
+        let server = AListServer(name: "nas", address: "smb://nas", root: "/video", kind: .smb)
+        #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isSMB)
+        #expect(!CloudFilesDrive.alist(server).searches)
+    }
+
+    /// A real SMB share: TVBOX_SMB_URL (smb://host[:port]/share) holding Films/clip.mp4, Films/clip.mkv and
+    /// "Films/Season 1/第1集 random.bin", whose copy is at TVBOX_SMB_RANDOM; TVBOX_SMB_USER/PASSWORD for its account.
+    /// impacket's smbserver.py makes one: `smbserver.py -smb2support -port 4445 -username u -password p video <folder>`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_SMB_URL"] != nil))
+    func aRealSMBShareListsReadsAndPlays() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let address = try #require(SMB.address(environment["TVBOX_SMB_URL"]!))
+        let user = environment["TVBOX_SMB_USER"] ?? "", password = environment["TVBOX_SMB_PASSWORD"] ?? ""
+        let server = try #require(try await SMB.shared.probe(address, username: user, password: password))
+        #expect(server.isSMB && server.root.split(separator: "/").count == 1)
+        // Without a share in the address, browsing starts at the server's shares.
+        let shares = try await SMB.shared.list(AListServer(name: "nas", address: server.address, username: user, password: password, kind: .smb), path: "/")
+        // Share names don't mind case (impacket lists them in capitals).
+        #expect(shares.contains { ("/" + $0.name).lowercased() == server.root.lowercased() && $0.isFolder } && !shares.contains { $0.name.hasSuffix("$") })
+        let top = CloudFile.arranged(try await SMB.shared.list(server, path: server.root))
+        // Hidden files stay out of sight.
+        #expect(top.contains { $0.name == "Films" && $0.isFolder } && !top.contains { $0.name.hasPrefix(".") })
+        // The server closed the idle session: the next call opens a new one instead of failing.
+        await SMB.shared.dropConnections()
+        let films = try await SMB.shared.list(server, path: server.root + "/Films")
+        #expect(Set(films.map(\.name)).isSuperset(of: ["clip.mp4", "clip.mkv", "Season 1"]))
+        let random = try #require(try await SMB.shared.list(server, path: server.root + "/Films/Season 1").first)
+        #expect(random.name == "第1集 random.bin" && random.size == 7_340_033)
+
+        // Ranges read through the loopback address are the file's bytes, across reads and at the end.
+        let source = try await SMB.shared.source(server, path: random.id, name: random.name)
+        #expect(source.length == 7_340_033)
+        if let copy = environment["TVBOX_SMB_RANDOM"].flatMap({ FileManager.default.contents(atPath: $0) }) {
+            for (from, to) in [(0, 99), (1_048_000, 3_200_000), (7_340_000, 7_340_032)] {
+                var request = URLRequest(url: source.url)
+                request.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                #expect((response as? HTTPURLResponse)?.statusCode == 206)
+                #expect(data == copy[from...to], "bytes \(from)-\(to)")
+            }
+        }
+
+        let mp4 = try #require(films.first { $0.name == "clip.mp4" })
+        try await plays(SMB.shared.stream(server, path: mp4.id, name: mp4.name))
+        // An MKV is read for Remux, like a drive's.
+        let mkv = try #require(films.first { $0.name == "clip.mkv" })
+        let stream = try await SMB.shared.stream(server, path: mkv.id, name: mkv.name)
+        #expect(await CloudStreams.needsRemux(stream))
+        CloudStreams.stop(stream)
+
+        // A wrong password, and a share that isn't there, are told in words.
+        if !user.isEmpty {
+            await #expect(throws: TVError.self) {
+                try await SMB.shared.check(AListServer(name: "nas", address: server.address, root: server.root, username: user, password: "wrong", kind: .smb))
+            }
+        }
+        await #expect(throws: TVError.self) {
+            try await SMB.shared.check(AListServer(name: "nas", address: server.address, root: "/nosuchshare", username: user, password: password, kind: .smb))
+        }
+        // Nothing listens there.
+        await #expect(throws: TVError.self) {
+            try await SMB.shared.check(AListServer(name: "nas", address: "smb://127.0.0.1:9", root: "/video", kind: .smb))
+        }
+    }
+
     @Test func anEmbyServerIsFoundByTheAddressItsWebAppOpensAt() async throws {
         EmbyStub.reset()
         let server = try #require(await Emby.probe(URL(string: "http://emby.test/emby/web/index.html#!/home")!, session: EmbyStub.session))

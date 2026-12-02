@@ -1022,7 +1022,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "이 주소는 이제 AList 서버입니다. 다시 추가하면 클라우드 파일에서 탐색할 수 있습니다.";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "‘클라우드 드라이브 계정’에서 Quark, UC, 115 또는 Baidu Netdisk에 로그인하면 여기에서 파일을 탐색할 수 있습니다.";
 "This file no longer exists." = "이 파일은 더 이상 존재하지 않습니다.";
-"Add an AList or OpenList server, a NAS's WebDAV share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList 또는 OpenList 서버, NAS의 WebDAV 공유, Emby 또는 Jellyfin 서버, fnOS NAS의 미디어 보관함을 열 때 사용하는 주소로 추가하세요. ‘구독 추가’에 AList 주소나 TVBox AList 구성을 붙여 넣어도 서버가 추가됩니다.";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "AList 또는 OpenList 서버, NAS의 WebDAV 또는 SMB 공유, Emby 또는 Jellyfin 서버, fnOS NAS의 미디어 보관함을 열 때 사용하는 주소로 추가하세요. ‘구독 추가’에 AList 주소나 TVBox AList 구성을 붙여 넣어도 서버가 추가됩니다.";
 "Edit Server" = "서버 편집";
 "Remove Server" = "서버 제거";
 "Add Server" = "서버 추가";
@@ -1033,7 +1033,7 @@
 "Password" = "암호";
 "Open" = "열기";
 "Enter the password for %@." = "‘%@’의 암호를 입력하세요.";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, 또는 NAS에 표시되는 WebDAV 주소). AList 또는 WebDAV 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, NAS에 표시되는 WebDAV 주소, SMB 공유는 smb://192.168.1.10). AList, WebDAV 또는 SMB 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
 "Address" = "주소";
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
@@ -3051,3 +3051,6 @@
 "Translate with Assistant" = "어시스턴트로 번역";
 "Translating…" = "번역 중…";
 "These subtitles are already in %@." = "이 자막은 이미 %@입니다.";
+"No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@에서 SMB 서버가 응답하지 않았습니다. 주소와 서버에서 SMB 파일 공유가 켜져 있는지 확인하세요.";
+"This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
+"%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
