@@ -1054,39 +1054,41 @@ struct MobilePlayerView: View {
                 Menu {
                     PlayerQualityItems(channel: channel, session: session)
                 } label: {
-                    Text(L10n.text("Quality"))
-                    if let quality = channel.quality { Text(quality) }
+                    Label {
+                        Text(L10n.text("Quality"))
+                        if let quality = channel.quality { Text(quality) }
+                    } icon: { Image(systemName: "sparkles.tv") }
                 }
                 .accessibilityIdentifier("player.qualityOptions")
             }
             if pictureSwitches {
                 Section(L10n.text("Picture")) {
-                    if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
-                    if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
-                    if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
+                    if VideoEnhancement.canSmooth { Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), systemImage: "film.stack") } }
+                    if VideoEnhancement.canUpscale { Toggle(isOn: $upscalesVideo) { Label(L10n.text("Sharper Picture"), systemImage: "wand.and.sparkles") } }
+                    if VideoEnhancement.canConvertHDR { Toggle(isOn: $convertsToHDR) { Label(L10n.text("SDR to HDR"), systemImage: "sun.max") } }
                 }
                 .menuActionDismissBehavior(.disabled)
             }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
             if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
-                Menu(L10n.text("Audio")) {
+                Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                         ForEach(session.audioChoices) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .pickerStyle(.inline)
-                }
+                } label: { Label(L10n.text("Audio"), systemImage: "speaker.wave.2") }
             } else if menuFreeze?.trackAudio ?? ((tracks.audio?.options.count ?? 0) > 1), let audio = tracks.audio {
-                Menu(L10n.text("Audio")) {
+                Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { tracks.selected(in: audio) }, set: { if let option = $0 { session.chooseAudioTrack(option, in: audio.group) } })) {
                         ForEach(audio.options, id: \.self) { Text(audio.name($0)).tag(Optional($0)) }
                     }
                     .pickerStyle(.inline)
-                }
+                } label: { Label(L10n.text("Audio"), systemImage: "speaker.wave.2") }
             }
             // The item's own subtitles, then subtitle files beside the video or added now (#576). A drive's transcoded
             // copy has none of the file's: the menu says why (#1343).
-            Menu(L10n.text("Subtitles")) {
+            Menu {
                 EmbeddedSubtitlePicker(session: session)
                 ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: { subtitleSlot = .primary; importsSubtitleFile = true },
                                      addAddress: { subtitleSlot = .primary; asksSubtitleAddress = true },
@@ -1102,10 +1104,10 @@ struct MobilePlayerView: View {
                 Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
                     .accessibilityIdentifier("player.subtitleSettings")
                 if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
-            }
+            } label: { Label(L10n.text("Subtitles"), systemImage: "captions.bubble") }
             if menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true)) {
                 // A subtitle file that runs ahead of its picture (#599): each step holds it back half a second.
-                Menu(L10n.text("Subtitle Delay")) {
+                Menu {
                     Text(SubtitleDelay.title(session.subtitles.delay))
                     Button(String(format: "%+.1f s", -SubtitleDelay.step)) {
                         SubtitleDelay.save(session.subtitles.delay - SubtitleDelay.step)
@@ -1118,16 +1120,18 @@ struct MobilePlayerView: View {
                     if session.subtitles.delay != 0 {
                         Button(L10n.text("Reset")) { SubtitleDelay.save(0) }
                     }
-                }
+                } label: { Label(L10n.text("Subtitle Delay"), systemImage: "clock.arrow.2.circlepath") }
             }
             // With a seek bar the speed has its own button beside it (`speedButton`).
             if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
-                Menu(L10n.text("Playback Speed")) { speedPicker }
+                Menu { speedPicker } label: { Label(L10n.text("Playback Speed"), systemImage: "speedometer") }
             }
             // A series' intro and outro (#1488), here with the player's other settings, on the video page too.
             if menuFreeze?.skips ?? (session.canSkip && !session.isLive) {
                 SkipTimesMenuButton(session: session) { showsSkip = true }
-                Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 }))
+                Toggle(isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 })) {
+                    Label(L10n.text("Look Up Intro and Outro Times Online"), systemImage: "globe")
+                }
                     .menuActionDismissBehavior(.disabled)
             }
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
@@ -1141,11 +1145,11 @@ struct MobilePlayerView: View {
                 .disabled(!session.showsPicture || frames.busy || playingOn != nil)
                 .accessibilityIdentifier("player.saveFrame")
             Group {
-                Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+                Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), systemImage: "info.circle") }
                 if !inline {
-                    Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-                    Toggle(L10n.text("Show Time and Battery"), isOn: $showsStatus)
-                    if showsStatus { Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage) }
+                    Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), systemImage: "tag") }
+                    Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), systemImage: "battery.75percent") }
+                    if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), systemImage: "percent") } }
                 }
             }
             .menuActionDismissBehavior(.disabled)
