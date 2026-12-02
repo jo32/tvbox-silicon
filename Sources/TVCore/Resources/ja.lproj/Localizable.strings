@@ -1438,6 +1438,8 @@
 "No works match these filters." = "この条件に合う作品はありません。";
 
 "Show Video Info" = "ビデオ情報を表示";
+"Match Dynamic Range for HDR Only" = "HDR のみダイナミックレンジを合わせる";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "Apple TV の設定で「ダイナミックレンジを合わせる」がオンのとき：これをオンにすると、SDR のビデオではテレビのモードを切り替えないため、HDR との切り替えで画面が暗くなりません。ただし、SDR のビデオではフレームレートも合わせなくなります。";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "プレーヤーの隅にビデオの形式、解像度、フレームレート、ビットレートを表示します。";
 

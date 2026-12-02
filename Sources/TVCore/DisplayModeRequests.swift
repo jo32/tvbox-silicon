@@ -1,10 +1,14 @@
 import Foundation
 
-/// Which display mode the Apple TV player asks for (#3835). With Match Dynamic Range on, asking for an SDR video's own
-/// criteria switched a TV kept in HDR down to SDR at every start and back at every stop, a black screen each time.
-/// Like other players (mvsion), only an HDR picture asks for its mode; an SDR one leaves the TV in the mode chosen in
-/// Settings. Smoothing still asks for the rate its in-between frames are drawn at.
+/// Which display mode the Apple TV player asks for. Normally every video asks for its own criteria, so the TV matches
+/// its dynamic range and frame rate (25 Hz judder, #3612). With Match Dynamic Range on, that switches a TV kept in HDR
+/// down to SDR at every start and back at every stop, a black screen each time (#3835); "Match Dynamic Range for HDR
+/// Only" (off unless chosen) has only an HDR picture ask, like mvsion, at the cost of SDR's frame-rate matching.
+/// Smoothing always asks for the rate its in-between frames are drawn at.
 public enum DisplayModeRule {
+    /// The Apple TV setting "Match Dynamic Range for HDR Only".
+    public static let hdrOnlyKey = "displayMatchHDROnly"
+
     public enum Choice: Equatable, Sendable {
         /// No request: the TV stays in its own mode.
         case keep
@@ -14,9 +18,9 @@ public enum DisplayModeRule {
         case smoothing
     }
 
-    public static func choose(smoothing: Bool, sourceHDR: Bool) -> Choice {
+    public static func choose(smoothing: Bool, sourceHDR: Bool, hdrOnly: Bool) -> Choice {
         if smoothing { return .smoothing }
-        return sourceHDR ? .content : .keep
+        return sourceHDR || !hdrOnly ? .content : .keep
     }
 
     /// Whether a stream's variants offer an HDR picture: the VIDEO-RANGE values of its master playlist (PQ, HLG, SDR).

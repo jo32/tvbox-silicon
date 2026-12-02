@@ -347,6 +347,10 @@ import TVCore
                          anchor: "playOn", keywords: ["play on", "airplay", "receive", "接收"], available: macOrTV,
                          changed: { store, on in if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() } }))
         #endif
+        #if os(tvOS)
+        list.append(flag("match_dynamic_range_hdr_only", DisplayModeRule.hdrOnlyKey, "Match Dynamic Range for HDR Only", page: playback,
+                         standard: false, keywords: ["hdr", "sdr", "black screen", "frame rate", "黑屏", "动态范围"]))
+        #endif
 
         // Picture
         list.append(flag("sharper_picture", VideoEnhancement.upscaleKey, "Sharper Picture", page: picture, standard: false,

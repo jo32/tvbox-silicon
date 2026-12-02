@@ -39,11 +39,18 @@ struct DisplayModeRequestsTests {
         #expect(!requests.owns(display, ObjectIdentifier(new)))
     }
 
-    /// #3835: with Match Dynamic Range on, an SDR video switched a TV kept in HDR to SDR and back.
-    @Test func onlyHDRVideosAskForTheirMode() {
-        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: false) == .keep)
-        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: true) == .content)
-        #expect(DisplayModeRule.choose(smoothing: true, sourceHDR: false) == .smoothing)
+    /// By default every video asks for its own mode, so SDR is still matched for frame rate (#3612).
+    @Test func everyVideoAsksForItsModeByDefault() {
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: false, hdrOnly: false) == .content)
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: true, hdrOnly: false) == .content)
+        #expect(DisplayModeRule.choose(smoothing: true, sourceHDR: false, hdrOnly: false) == .smoothing)
+    }
+
+    /// #3835, "Match Dynamic Range for HDR Only": an SDR video switched a TV kept in HDR to SDR and back.
+    @Test func onlyHDRVideosAskForTheirModeWhenChosen() {
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: false, hdrOnly: true) == .keep)
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: true, hdrOnly: true) == .content)
+        #expect(DisplayModeRule.choose(smoothing: true, sourceHDR: false, hdrOnly: true) == .smoothing)
         #expect(DisplayModeRule.isHDR(videoRanges: ["SDR", "PQ"]))
         #expect(DisplayModeRule.isHDR(videoRanges: ["hlg"]))
         #expect(!DisplayModeRule.isHDR(videoRanges: ["SDR"]))

@@ -1441,6 +1441,8 @@
 "No works match these filters." = "没有符合筛选条件的作品。";
 
 "Show Video Info" = "显示视频信息";
+"Match Dynamic Range for HDR Only" = "仅为 HDR 匹配动态范围";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "在 Apple TV 设置中打开“匹配动态范围”时：打开此项后，SDR 视频不会切换电视的模式，从 HDR 切换过去再切回来时就不会黑屏。但 SDR 视频也不会再匹配帧率。";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "在播放器一角显示视频的格式、分辨率、帧率和码率。";
 
