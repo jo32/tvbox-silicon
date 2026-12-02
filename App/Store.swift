@@ -1177,6 +1177,7 @@ import TVCore
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+        HostRedirects.shared.update(subscription?.hostRedirects ?? [])
         refreshOtherProfileExtras()
         if let subscription {
             // Older downloads only had the last episode in Continue Watching. Keep that position before the
