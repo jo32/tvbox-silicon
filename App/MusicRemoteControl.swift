@@ -19,12 +19,15 @@ extension Store {
     private var targets: [(MPRemoteCommand, Any)] = []
     private var artworkURL: URL?
     private var artwork: MPMediaItemArtwork?
+    private var baseArtwork: UIImage?
+    private var renderedLyricArtwork: (track: String, line: Int?)?
     private var artworkTask: Task<Void, Never>?
 
     private init(store: Store) {
         self.store = store
         update()
         observe()
+        observeLyricArtwork()
     }
 
     /// What the Now Playing info depends on. The position is read when it is written, not
@@ -100,6 +103,7 @@ extension Store {
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.tracks.count
         }
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
+        _ = refreshLyricArtwork()
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
         center.playbackState = switch music.phase {
@@ -110,13 +114,73 @@ extension Store {
     }
 
     private func loadArtwork(_ url: URL?) {
-        artworkURL = url; artwork = nil
+        artworkURL = url; artwork = nil; baseArtwork = nil; renderedLyricArtwork = nil
         artworkTask?.cancel()
         guard let url else { return }
         artworkTask = Task { [weak self] in
             guard let bitmap = await PosterPalette.image(url), !Task.isCancelled, let self, self.artworkURL == url else { return }
-            self.artwork = Self.artwork(UIImage(cgImage: bitmap))
+            self.baseArtwork = UIImage(cgImage: bitmap)
+            self.renderedLyricArtwork = nil
+            _ = self.refreshLyricArtwork()
             self.update()
+        }
+    }
+
+    /// Now Playing has no synchronized lyric layer; redraw its artwork only when the current LRC line changes.
+    private func observeLyricArtwork() {
+        withObservationTracking { _ = store.music.currentLyric } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.refreshLyricArtwork() { self.update() }
+                self.observeLyricArtwork()
+            }
+        }
+    }
+
+    @discardableResult private func refreshLyricArtwork() -> Bool {
+        let music = store.music
+        guard let track = music.track, store.playing == nil, let baseArtwork else { return false }
+        let index = music.currentLyric
+        let lyric = index.flatMap { index -> String? in
+            guard let lyrics = music.lyrics, lyrics.lines.indices.contains(index) else { return nil }
+            let text = lyrics.lines[index].text
+            return text.isEmpty ? nil : text
+        }
+        let key = (track: track.id, line: lyric == nil ? nil : index)
+        guard renderedLyricArtwork?.track != key.track || renderedLyricArtwork?.line != key.line else { return false }
+        renderedLyricArtwork = key
+        artwork = Self.artwork(lyric.map { Self.renderArtwork(baseArtwork, lyric: $0) } ?? baseArtwork)
+        return true
+    }
+
+    private static func renderArtwork(_ cover: UIImage, lyric: String) -> UIImage {
+        let size = cover.size
+        let side = min(size.width, size.height)
+        let maxWidth = side * 0.86
+        let baseFontSize = min(72, max(18, side * 0.07))
+        let font = UIFont.systemFont(ofSize: baseFontSize, weight: .bold)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white,
+            .paragraphStyle: paragraph,
+        ]
+        var outline = attributes
+        outline[.foregroundColor] = UIColor.black.withAlphaComponent(0.72)
+        outline[.strokeColor] = UIColor.black.withAlphaComponent(0.72)
+        outline[.strokeWidth] = 2.0
+        let drawOptions: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine]
+        let textHeight = font.lineHeight * 2
+        let textRect = CGRect(x: (size.width - maxWidth) / 2, y: size.height * 0.82 - textHeight / 2,
+                              width: maxWidth, height: textHeight)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = cover.scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            cover.draw(in: CGRect(origin: .zero, size: size))
+            (lyric as NSString).draw(with: textRect, options: drawOptions, attributes: outline, context: nil)
+            (lyric as NSString).draw(with: textRect, options: drawOptions, attributes: attributes, context: nil)
         }
     }
 
