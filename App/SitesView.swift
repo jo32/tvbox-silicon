@@ -41,6 +41,8 @@ struct SitesView: View {
     private var listed: Bool { sizeClass == .compact }
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
+    /// The health the phone's list is narrowed to, from a count in the summary above it (#3892); nil shows every source.
+    @State private var healthFilter: SourceHealth.Status?
     #endif
     @State private var arranging = false
     @State private var choosingHidden = false
@@ -250,8 +252,12 @@ struct SitesView: View {
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
             #if os(iOS)
             if listed {
-                if pick == nil, query.isEmpty { SourceHealthSummary(sites: group.sites) }
-                SiteList(sites: group.sites) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                let filtering = pick == nil && query.isEmpty
+                if filtering {
+                    SourceHealthSummary(sites: group.sites, filter: $healthFilter, origin: config.origin, jarURL: config.spiderURL)
+                }
+                let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
+                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
             } else {
                 siteGrid(group, config: config, sites: sites)
             }
@@ -262,6 +268,8 @@ struct SitesView: View {
         #if os(iOS)
         // Swiping the sources sideways moves along the chips above (#1052). Not while picking.
         .background { if pick == nil, query.isEmpty, groups.count > 1 { groupSwipe(groups) } }
+        // Another group starts unfiltered.
+        .onChange(of: group.id) { healthFilter = nil }
         #endif
     }
 
@@ -802,10 +810,15 @@ struct SiteList<Row: View>: View {
     }
 }
 
-/// Above a phone's list: how many sources the group has, and how they answered lately, as one bar.
+/// Above a phone's list: how many sources the group has and how they answered lately, as one bar. Each count narrows
+/// the list to its sources (#3892), and Check All asks every source at once instead of opening them one by one.
 struct SourceHealthSummary: View {
     @Environment(Store.self) private var store
     let sites: [Site]
+    @Binding var filter: SourceHealth.Status?
+    let origin: URL
+    let jarURL: URL?
+    private var checker: SourceChecker { .shared }
     private static let kinds: [SourceHealth.Status] = [.healthy, .unstable, .failing, .unknown]
     var body: some View {
         let statuses = sites.map { store.health(of: $0) }
@@ -814,38 +827,89 @@ struct SourceHealthSummary: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
                 Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                checkButton
             }
             // Nothing to show until a source has answered or failed: then the count alone.
             if counts.contains(where: { $0.0 != .unknown }) {
-            GeometryReader { proxy in
-                let gaps = CGFloat(max(counts.count - 1, 0)) * 2
-                HStack(spacing: 2) {
-                    ForEach(counts, id: \.0) { kind, count in
-                        Rectangle().fill(Self.color(kind))
-                            .frame(width: max(4, (proxy.size.width - gaps) * CGFloat(count) / CGFloat(max(sites.count, 1))))
-                    }
+                bar(counts)
+                // Each count's capsule reaches past its text; the row moves out by as much, so the text lines up above.
+                FlowLayout(spacing: 2) {
+                    ForEach(counts, id: \.0) { kind, count in countButton(kind, count) }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.08))
-                .clipShape(Capsule())
-            }
-            .frame(height: 10)
-            FlowLayout(spacing: 14) {
-                ForEach(counts, id: \.0) { kind, count in
-                    HStack(spacing: 5) {
-                        Circle().fill(Self.color(kind)).frame(width: 8, height: 8)
-                        Text(Self.title(kind)).foregroundStyle(.secondary)
-                        Text("\(count)").monospacedDigit().foregroundStyle(.primary)
-                    }
-                    .font(.footnote)
-                }
-            }
+                .padding(.horizontal, -8)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { Color.clear.contentPanel(cornerRadius: 22) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        // A filter whose last source moved on (a check made it healthy) shows everything again.
+        .onChange(of: counts.map(\.0)) { _, kinds in if let filter, !kinds.contains(filter) { self.filter = nil } }
+    }
+
+    private func bar(_ counts: [(SourceHealth.Status, Int)]) -> some View {
+        GeometryReader { proxy in
+            let gaps = CGFloat(max(counts.count - 1, 0)) * 2
+            HStack(spacing: 2) {
+                ForEach(counts, id: \.0) { kind, count in
+                    Rectangle().fill(Self.color(kind))
+                        .frame(width: max(4, (proxy.size.width - gaps) * CGFloat(count) / CGFloat(max(sites.count, 1))))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.08))
+            .clipShape(Capsule())
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+
+    /// A status and its count; tapped, the list below shows only those sources, and tapped again, all of them.
+    private func countButton(_ kind: SourceHealth.Status, _ count: Int) -> some View {
+        let chosen = filter == kind
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) { filter = chosen ? nil : kind }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(Self.color(kind)).frame(width: 8, height: 8)
+                Text(Self.title(kind)).foregroundStyle(chosen ? .primary : .secondary)
+                Text("\(count)").monospacedDigit().foregroundStyle(.primary)
+            }
+            .font(.footnote.weight(chosen ? .semibold : .regular))
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Capsule().fill(Color.primary.opacity(chosen ? 0.14 : 0)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("sources.health." + Self.id(kind))
+    }
+
+    /// Check All, or while checking how far it got; tapped then, it stops.
+    @ViewBuilder private var checkButton: some View {
+        if let progress = checker.progress {
+            Button { checker.cancel() } label: {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.text("Checking %@ of %@", String(progress.done), String(progress.total))).monospacedDigit()
+                }
+                .font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityHint(L10n.text("Stop"))
+            .accessibilityIdentifier("sources.checkAll")
+        } else {
+            Button { checker.check(sites, origin: origin, jarURL: jarURL) } label: {
+                Label(L10n.text("Check All"), systemImage: "stethoscope").font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(sites.isEmpty)
+            .accessibilityIdentifier("sources.checkAll")
+        }
     }
 
     private static func color(_ kind: SourceHealth.Status) -> Color { kind.tint ?? Color.secondary.opacity(0.45) }
@@ -856,6 +920,77 @@ struct SourceHealthSummary: View {
         case .failing: L10n.text("Failing")
         case .unknown: L10n.text("Not Checked")
         }
+    }
+    private static func id(_ kind: SourceHealth.Status) -> String {
+        switch kind {
+        case .healthy: "healthy"
+        case .unstable: "slow"
+        case .failing: "failing"
+        case .unknown: "unknown"
+        }
+    }
+}
+
+/// Checks a group's sources together (#3892): each loads its home page, as opening it would, and the answer or the
+/// failure lands in `SourceHealth`, so the dots and the summary fill in. A few at a time, so a long list doesn't start
+/// every plugin at once; one that takes longer than `timeout` counts as a failure. It keeps going when the page is left.
+@MainActor @Observable final class SourceChecker {
+    static let shared = SourceChecker()
+    static let concurrency = 3
+    nonisolated static let timeout: Duration = .seconds(20)
+
+    /// How far the running check got; nil when none runs.
+    private(set) var progress: (done: Int, total: Int)?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func check(_ sites: [Site], origin: URL, jarURL: URL?) {
+        cancel()
+        guard !sites.isEmpty else { return }
+        progress = (0, sites.count)
+        let clients = sites.map { CatalogClient(site: $0, origin: origin, jarURL: jarURL) }
+        task = Task { [weak self] in
+            await withTaskGroup(of: Void.self) { group in
+                var next = 0
+                func start() {
+                    guard next < clients.count else { return }
+                    let client = clients[next]
+                    next += 1
+                    group.addTask { await Self.check(client) }
+                }
+                for _ in 0..<Self.concurrency { start() }
+                while await group.next() != nil {
+                    guard !Task.isCancelled else { group.cancelAll(); break }
+                    if let self, let progress = self.progress { self.progress = (progress.done + 1, progress.total) }
+                    start()
+                }
+            }
+            if !Task.isCancelled { self?.finish() }
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        finish()
+    }
+
+    private func finish() {
+        task = nil
+        progress = nil
+    }
+
+    /// One source's home page. Its own answer or failure is recorded by the catalog; a source still silent at the
+    /// timeout is recorded here, since a cancelled request records nothing.
+    private nonisolated static func check(_ client: CatalogClient) async {
+        let answered = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { _ = try? await client.home(); return true }
+            group.addTask { try? await Task.sleep(for: timeout); return false }
+            let first = await group.next() ?? true
+            group.cancelAll()
+            return first
+        }
+        guard !answered, !Task.isCancelled else { return }
+        await SourceHealth.shared.record(client.site, origin: client.origin, seconds: Double(timeout.components.seconds),
+                                         error: URLError(.timedOut))
     }
 }
 #endif

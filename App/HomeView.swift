@@ -676,6 +676,9 @@ struct WatchNowSettingsView: View {
                 .settingsSwitch()
                 #endif
             }
+            #if !os(tvOS)
+            FollowAlertsSettingsGroup()
+            #endif
         }
     }
 }

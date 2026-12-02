@@ -3122,7 +3122,6 @@
 "Player Buttons" = "播放器按鈕";
 "Play Sound in Background" = "背景播放聲音";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "雙擊設為「快轉倒轉」時，雙擊影片左側或右側可倒轉或快轉，雙擊中間可播放或暫停。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或結束全螢幕；在其他地方雙擊則播放或暫停。";
 "With Off, a tap shows or hides the controls at once." = "設為「關」時，點一下會立即顯示或隱藏控制項目。";
 "With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "打開「背景播放聲音」後，離開時改為只繼續播放聲音，返回時畫面會恢復。";
 "Picture Size and Save Frame are in the player's Settings menu too." = "「畫面尺寸」和「截圖」也在播放器的設定選單中。";
@@ -3242,3 +3241,14 @@
 "Hide Response Times" = "隱藏回應時間";
 "%lld ms" = "%lld 毫秒";
 "No Response" = "無回應";
+"On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播沒有可跳過的進度，雙擊設為「快轉倒轉」時不起作用。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在其他地方雙擊不起作用。";
+"Low" = "低";
+"Medium" = "中";
+"High" = "高";
+"HDR Strength" = "HDR 強度";
+"HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR 強度」決定高光提亮多少；人臉等中間調保持不變。";
+"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "關注的劇集播出新集時收到通知。「追劇日曆」的選單裡也有同一個開關。";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕」選單裡開啟「用助理翻譯」。";
+"Check All" = "全部檢測";
+"Checking %@ of %@" = "正在檢測 %@/%@";

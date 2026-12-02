@@ -142,8 +142,11 @@ struct MobilePlayerView: View {
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @AppStorage(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    /// The double tap's action here: Full Screen only where there is a page to go back to.
-    private var doubleTap: PictureDoubleTap { doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil) }
+    /// The double tap's action here: Full Screen only where there is a page to go back to, Seek only with a timeline
+    /// (not live TV); otherwise none, so a double tap never pauses unless Play/Pause is chosen (#3880).
+    private var doubleTap: PictureDoubleTap {
+        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil, canSeek: seekable || !showsTransport)
+    }
     /// Two taps on a side skip right now: Seek is chosen, and the picture takes taps (not cast, not floating,
     /// and not under VoiceOver, which can't reach the tap zones).
     private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
@@ -1095,7 +1098,7 @@ struct MobilePlayerView: View {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), systemImage: "film.stack") } }
                     if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
-                    if VideoEnhancement.canConvertHDR { Toggle(isOn: $convertsToHDR) { Label(L10n.text("SDR to HDR"), systemImage: "sun.max") } }
+                    if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
                 }
                 .menuActionDismissBehavior(.disabled)
             }
