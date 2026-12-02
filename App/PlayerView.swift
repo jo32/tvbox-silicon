@@ -630,6 +630,10 @@ struct PlaybackView: View {
     private func showOnStart(opening: Bool = true) {}
     #endif
 
+    /// The next episode or channel of the list it plays from, on the failure screen (#3687).
+    private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
+        store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
+    }
     private var switchLineAction: (() -> Void)? {
         if session.lines.count > 1 {
             let next = (session.line + 1) % session.lines.count
@@ -648,6 +652,7 @@ struct PlaybackView: View {
             TVPlaybackFailureView(channelName: channel.name, message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol, backdrop: waitContent,
                                   retry: { retryCatalogPlayback(session, channel: channel, store: store) },
                                   switchLine: switchLineAction,
+                                  next: store.step(back: false, from: channel, session: session),
                                   goBack: { dismiss() })
             #elseif os(iOS)
             if playerLayout == .inline {
@@ -728,7 +733,7 @@ struct PlaybackView: View {
             ErrorState(title: L10n.text("Can't play this right now"), message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol,
                        retry: { retryCatalogPlayback(session, channel: channel, store: store) },
                        alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
-                       goBack: { dismiss() }, backTitle: L10n.text("Close"))
+                       next: nextAction, goBack: { dismiss() }, backTitle: L10n.text("Close"))
                 .padding(30).frame(maxWidth: 480)
                 .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous)).padding(30)
             #endif
@@ -755,6 +760,11 @@ struct PlaybackView: View {
             }
             .controlButton()
         }
+        // A room or episode that won't connect needn't end the run through the list: the next one is a tap away (#3687).
+        if let next = store.step(back: false, from: channel, session: session) {
+            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill") }
+                .controlButton().disabled(next.busy)
+        }
         Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark") }.controlButton()
     }
     #endif
@@ -778,7 +788,10 @@ extension PlaybackWaitContent {
         let catalog = store.catalog(for: channel)
         let artwork = PlaybackArtwork(poster: catalog?.video.poster ?? channel.historyContext?.poster,
                                       headers: catalog?.video.posterHeaders ?? channel.historyContext?.posterHeaders ?? [:])
-        let resume = channel.resumePosition, hint = linesHint && catalog != nil
+        // Only when the video has another line, which Episodes lists: with one line the hint pointed at a list of
+        // episodes alone (#3420).
+        let resume = channel.resumePosition
+        let hint = linesHint && catalog != nil && !store.alternateLines(for: channel).isEmpty
         // Until the first frame, the wait runs from the episode's start, so a wait view made again (the Mac's player view is
         // remade as the video gets ready) carries on where it was rather than starting over.
         let since = starting && !session.showsPicture ? session.openedAt : nil
@@ -856,6 +869,8 @@ private struct TVPlaybackFailureView: View {
     var backdrop: PlaybackWaitContent? = nil
     let retry: () -> Void
     var switchLine: (() -> Void)? = nil
+    /// The next episode or channel of the list it plays from (#3687).
+    var next: PlayerStep? = nil
     let goBack: () -> Void
     @State private var showsDetails = false
     @FocusState private var retryFocused: Bool
@@ -890,6 +905,9 @@ private struct TVPlaybackFailureView: View {
                         Button(action: retry) { Label(L10n.text("Try Again"), systemImage: "arrow.clockwise") }.focused($retryFocused)
                         if let switchLine {
                             Button(action: switchLine) { Label(L10n.text("Switch Line"), systemImage: "arrow.triangle.2.circlepath") }
+                        }
+                        if let next {
+                            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill") }.disabled(next.busy)
                         }
                         Button(action: goBack) { Label(L10n.text("Go back"), systemImage: "chevron.backward") }
                         if !details.isEmpty {
@@ -2245,6 +2263,10 @@ private struct DesktopPlaybackView: View {
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
     private var seekable: Bool { session.hasTimeline && !session.isLive }
+    /// The next episode or channel of the list it plays from, on the failure screen (#3687).
+    private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
+        store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
+    }
     private var switchLineAction: (() -> Void)? {
         if session.lines.count > 1 {
             let next = (session.line + 1) % session.lines.count
@@ -2293,7 +2315,8 @@ private struct DesktopPlaybackView: View {
                 if let error = session.error {
                     ErrorState(title: L10n.text("Can't play this right now"), message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol,
                                retry: { retryCatalogPlayback(session, channel: channel, store: store) },
-                               alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) })
+                               alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
+                               next: nextAction)
                         .padding(28).frame(maxWidth: 460)
                         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).padding()
                         .environment(\.colorScheme, .dark)
