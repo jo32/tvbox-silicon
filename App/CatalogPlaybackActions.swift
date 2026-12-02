@@ -64,6 +64,16 @@ struct CatalogPlaybackItems<Middle: View>: View {
             if store.catalog(for: channel) != nil {
                 Toggle(L10n.text("Auto-play next episode"), isOn: Binding(
                     get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 }))
+                if store.autoPlayNext {
+                    Toggle(L10n.text("Precache next episode"), isOn: Binding(
+                        get: { store.precacheNext }, set: { store.precacheNext = $0 }))
+                    if store.precacheNext {
+                        Picker(L10n.text("Precache Size"), selection: Binding(
+                            get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
+                            ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
+                        }
+                    }
+                }
             }
             middle()
             if !session.chapters.isEmpty {

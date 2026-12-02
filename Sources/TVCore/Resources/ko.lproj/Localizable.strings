@@ -677,6 +677,8 @@
 "%lld titles" = "작품 %lld개";
 "Removing a title also clears its cached content and skip times." = "작품을 제거하면 캐시된 콘텐츠와 건너뛰기 시간도 지워집니다.";
 "Auto-play next episode" = "다음 회차 자동 재생";
+"Precache next episode" = "다음 화 미리 캐시";
+"Precache Size" = "미리 캐시 크기";
 
 // Player episodes
 "Previous Episode" = "이전 회차";
