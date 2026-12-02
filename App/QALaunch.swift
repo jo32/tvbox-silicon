@@ -517,7 +517,7 @@ enum QALaunch {
             case "privacy": PrivacySettingsView()
             #endif
             case "licenses": LicensesView()
-            case "bilibili-account": BilibiliAccountView()
+            case "bilibili-account": BilibiliAccountView(opensSource: true)
             case "douyin-account": DouyinAccountView()
             #if !os(tvOS)
             case "douyin-login": DouyinLoginView { _ in }
