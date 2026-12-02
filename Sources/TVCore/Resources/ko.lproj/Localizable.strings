@@ -3166,3 +3166,6 @@
 "Opening Comic…" = "만화를 여는 중…";
 "Unable to Open" = "열 수 없음";
 "Read as Comic" = "만화로 읽기";
+"This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel." = "이 편성표 주소는 사용할 수 없습니다. XMLTV 파일의 http(s) 주소나 채널별로 {name}이 들어간 주소를 입력하세요.";
+"The program guide has nothing for these channels right now." = "편성표에 지금 이 채널들의 프로그램이 없습니다.";
+"Couldn't load the program guide: %@" = "편성표를 불러올 수 없습니다: %@";

@@ -120,12 +120,16 @@ public enum WebAddress {
     /// `example.com/config.json` or `192.168.1.5:8080/a` gets `http://` (as browsers do). Text with a
     /// space, another scheme, or no dot in the host is left for `resolve` to reject.
     public static func resolve(typed text: String) throws -> URL {
+        try resolve(schemed(typed: text))
+    }
+    /// A typed address as text, with `http://` in front of a bare `host.name/…` as `resolve(typed:)` reads it.
+    public static func schemed(typed text: String) -> String {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "：", with: ":").replacingOccurrences(of: "／", with: "/")
         if value.range(of: "^[^\\s/?#:]+\\.[^\\s/?#:]+(:[0-9]+)?([/?#]\\S*)?$", options: .regularExpression) != nil {
             value = "http://" + value
         }
-        return try resolve(value)
+        return value
     }
     /// The address of a server a person typed in Cloud Files' Add Server form (#3618). A bare `host:port` gets a
     /// scheme even without a dot (`nas:8096`): `https://` for port 443, else `http://`. Port 443 always speaks TLS, so
