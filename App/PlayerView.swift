@@ -1316,7 +1316,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let select = episodes.select
             func actions(_ list: [Episode]) -> [UIMenuElement] {
                 list.map { episode in
-                    UIAction(title: episodes.labels[episode.id] ?? EpisodeRow.title(episode.name),
+                    UIAction(title: EpisodeLabels.displayLabel(episodes.labels[episode.id] ?? EpisodeRow.title(episode.name)),
                              attributes: episodes.busy ? [.disabled] : [],
                              state: episode.id == episodes.current ? .on : .off) { _ in
                         if episode.id != episodes.current { select(episode) }

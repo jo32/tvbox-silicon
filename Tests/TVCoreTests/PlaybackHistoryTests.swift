@@ -116,6 +116,11 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     // Different names still read as "video · episode".
     #expect(context(video: "Series", episode: "Episode 2").displayName == "Series · Episode 2")
     #expect(context(video: "Series", episode: "").displayName == "Series")
+    // A bare episode number uses the same localized short label as the episode picker.
+    #expect(PlaybackHistoryContext.displayName(video: "绝命毒师第一季", episode: "1", language: "zh-Hans")
+            == "绝命毒师第一季 · 第1集")
+    #expect(PlaybackHistoryContext.displayName(video: "Breaking Bad Season 1", episode: "1", language: "en")
+            == "Breaking Bad Season 1 · Episode 1")
 }
 
 @Test func anEpisodePickedFromAListResumesWhereItStopped() {
