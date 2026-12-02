@@ -321,10 +321,19 @@ struct RootView: View {
     }
     #endif
 
+    /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
+    /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
+    /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
+    /// ("No Observable object of type Store found", #2793, #3845).
+    private var tabSelection: Binding<AppSection> {
+        Binding(get: { [tabs, store] in
+            tabs.contains(store.section) || !tabs.contains(.more) ? store.section : .more
+        }, set: { [store] in store.section = $0 })
+    }
+
     @ViewBuilder private var tabView: some View {
-        @Bindable var store = store
         if #available(iOS 18, tvOS 26, *) {
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
                     // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
@@ -341,7 +350,7 @@ struct RootView: View {
             // bottom on iPad too. tvOS 18 gets it as well: its sidebar, which our sections are too many to fit in a bar
             // along the top, can't be reached from a page: once focus left it, neither Back nor Left brought it back, so
             // the viewer was stuck in that section (#1315). tvOS 26 fixed that.
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     tabPage(item).tabItem { tabLabel(item) }.tag(item)
                         #if os(iOS)

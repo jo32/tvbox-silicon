@@ -7,7 +7,14 @@ struct LiveView: View {
     #if !os(tvOS)
     @State private var editing = false
     #endif
+    /// The open profile's live searches, as Music keeps its own (#3864).
+    @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// A search the viewer asked for (Return, or a past one picked): newest first in Recent Searches.
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: SearchHistory.decode(historyData)))
+    }
     var body: some View {
         Group {
             if case let sources = store.liveSources, !sources.isEmpty {
@@ -15,6 +22,9 @@ struct LiveView: View {
                     Group {
                         if trimmed.isEmpty {
                             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                                RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }) { item in
+                                    query = item; remember(item)
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
@@ -30,6 +40,10 @@ struct LiveView: View {
                     }.pageContainer()
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
+                .onSearchSubmit { remember(query) }
+                #if os(macOS)
+                .searchBackButton(!trimmed.isEmpty) { query = "" }
+                #endif
                 #if DEBUG
                 // `-qaSection live -qaQuery <text>` shows the Live tab's search.
                 .task { if QALaunch.page == nil, let text = UserDefaults.standard.string(forKey: "qaQuery") { query = text } }
