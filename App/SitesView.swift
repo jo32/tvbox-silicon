@@ -1641,7 +1641,9 @@ struct SiteView: View {
             } else {
                 ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
+                    // A plain VStack: the grid below is the lazy part. A LazyVStack around one long LazyVGrid lost
+                    // its place on a fast scroll back up and left the page blank (#3747).
+                    VStack(alignment: .leading, spacing: 20) {
                         Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
