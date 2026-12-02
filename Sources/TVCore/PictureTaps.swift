@@ -130,6 +130,8 @@ public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
     public static let danmakuKey = "player.button.danmaku"
+    /// Subtitles beside Danmaku instead of in the options menu (#3650).
+    public static let subtitlesKey = "player.button.subtitles"
     public static let rotateKey = "player.button.rotate"
     public static let saveFrameKey = "player.button.saveFrame"
 }

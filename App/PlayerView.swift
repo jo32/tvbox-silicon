@@ -3152,6 +3152,8 @@ struct PlaybackInfoPanel: View {
     var body: some View {
         let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
+                    // The file's size, where it's known (#3636).
+                    Row(id: "doc", text: info.file() ?? ""),
                     // A reminder that this play won't be in the history (#3021).
                     Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
@@ -3396,6 +3398,10 @@ struct TVPlayerTitleRow: View {
             let source = enhancement.sourceRate > 0 ? enhancement.sourceRate : next.frameRate ?? 0
             next.smoothedFrameRate = VideoEnhancer.outputRate(source: source, matching: false)
         }
+        // Named only while it really upscales or converts the frames on screen (#3646).
+        next.upscaler = enhancement.upscaling ? enhancement.upscaler?.tag : nil
+        next.convertedToHDR = enhancement.converting
+        if let asset = item.asset as? AVURLAsset { next.fileSize = fileSize(of: asset.url, in: session) }
         next.audioCodec = sound?.codec
         next.sampleRate = sound?.sampleRate
         next.channels = sound?.channels
@@ -3404,6 +3410,33 @@ struct TVPlayerTitleRow: View {
         next.bitrate = session.transfer.required.map { $0 * 8 } ?? (declared > 0 ? declared : nil)
         next.download = session.transfer.bytesPerSecond
         return next
+    }
+
+    /// The playing file's size (#3636), worked out once per address: at once for a download, a file here, a drive's
+    /// file or a repackaged one; a web server's file is asked about once in the background (`PlaybackFileSize.ask`),
+    /// and the tags show it from the next sample on. Live streams and playlists are never asked.
+    private var sized: (url: URL, bytes: Int64?)?
+    private var sizing: Task<Void, Never>?
+
+    private func fileSize(of url: URL, in session: PlaybackSession) -> Int64? {
+        if let sized, sized.url == url { return sized.bytes }
+        sizing?.cancel()
+        let channel = session.castChannel
+        var bytes: Int64?
+        // A saved episode: everything it saved (an HLS download is many files).
+        if let channel, channel.url.scheme == DownloadLibrary.scheme, let id = channel.url.host(),
+           let item = DownloadLibrary.shared.item(id: id), item.size > 0 { bytes = item.size }
+        bytes = bytes ?? PlaybackFileSize.known(url)
+        sized = (url, bytes)
+        if bytes == nil, !session.isLive, PlaybackFileSize.asks(url) {
+            let headers = channel?.headers ?? [:]
+            sizing = Task { [weak self] in
+                let asked = await PlaybackFileSize.ask(url, headers: headers)
+                guard let self, !Task.isCancelled, self.sized?.url == url else { return }
+                self.sized = (url, asked)
+            }
+        }
+        return bytes
     }
 
     private static var hardware: [UInt32: Bool] = [:]
