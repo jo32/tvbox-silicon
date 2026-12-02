@@ -46,6 +46,21 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
         #expect(throws: (any Error).self) { try WebAddress.resolve(typed: value) }
     }
 }
+@Test func serverAddressesWithPort443SpeakTLS() throws {
+    // #3618: a domain with port 443, typed with or without a scheme.
+    #expect(try WebAddress.server(typed: "media.example.com:443").absoluteString == "https://media.example.com")
+    #expect(try WebAddress.server(typed: "https://media.example.com:443/emby").absoluteString == "https://media.example.com/emby")
+    #expect(try WebAddress.server(typed: "http://media.example.com:443").absoluteString == "https://media.example.com")
+    #expect(try WebAddress.server(typed: "https://media.example.com:8920").absoluteString == "https://media.example.com:8920")
+    #expect(try WebAddress.server(typed: "http://nas:80/dav").absoluteString == "http://nas/dav")
+    #expect(try WebAddress.server(typed: "nas:8096").absoluteString == "http://nas:8096")
+    #expect(try WebAddress.server(typed: " 192.168.1.10:5244 ").absoluteString == "http://192.168.1.10:5244")
+    #expect(try WebAddress.server(typed: "dav.example.com/dav/").absoluteString == "http://dav.example.com/dav/")
+    #expect(try WebAddress.server(typed: "https://u:p@nas.example.com/x").absoluteString == "https://u:p@nas.example.com/x")
+    for value in ["", "ftp://example.com", "not a url"] {
+        #expect(throws: (any Error).self) { try WebAddress.server(typed: value) }
+    }
+}
 @Test func m3uGroupsHeadersAndCommas() throws {
     let text = """
     #EXTM3U

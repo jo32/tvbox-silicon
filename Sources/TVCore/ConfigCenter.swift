@@ -26,6 +26,14 @@ public enum ConfigCenter {
         return parts.url
     }
 
+    /// The address the config center shows above its page, so the viewer can see what they type into (#3458): the host,
+    /// port and path, without the scheme (a lock stands for https) or the query, which can carry a token.
+    public static func shown(_ url: URL) -> String {
+        guard let host = url.host(), !host.isEmpty else { return url.absoluteString }
+        let path = url.path()
+        return (host.contains(":") ? "[\(host)]" : host) + (url.port.map { ":\($0)" } ?? "") + (path == "/" ? "" : path)
+    }
+
     /// The IPv4 and IPv6 addresses of this device's interfaces that are up.
     static func ownAddresses() -> Set<String> {
         var list: UnsafeMutablePointer<ifaddrs>?

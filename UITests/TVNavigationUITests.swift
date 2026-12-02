@@ -198,6 +198,49 @@ final class TVNavigationUITests: XCTestCase {
                       "The note is missing")
     }
 
+    /// Subtitle Style in the transport bar changes the look on the playing video (#3734, #3560): it used to open
+    /// Settings' editor over the player, which took the player off screen, so the video stopped and loaded again.
+    func testSubtitleStyleChangesWithoutReloading() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "home", "-qaPlayURL", "http://127.0.0.1:8776/clip.mp4", "-qaIsolatedData", "1",
+                               "-autoPlayNextEpisode", "NO", "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? focused.label : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        let waiting = app.descendants(matching: .any)["player.waiting"]
+        let player = app.descendants(matching: .any)["player.qa.position"]
+        _ = waiting.waitForExistence(timeout: 15)
+        for _ in 0..<30 where waiting.exists { sleep(1) }
+        sleep(1)
+        remote.press(.up); sleep(2)
+        var trail = [focus()]
+        for _ in 0..<16 where !focus().hasPrefix("Subtitle Style") { remote.press(.right); sleep(1); trail.append(focus()) }
+        snap("bar")
+        XCTAssertTrue(focus().hasPrefix("Subtitle Style"), "Subtitle Style was not reached: \(trail)")
+        remote.press(.select); sleep(2)
+        snap("menu")
+        trail = [focus()]
+        for _ in 0..<6 where !focus().hasPrefix("Size") { remote.press(.down); sleep(1); trail.append(focus()) }
+        XCTAssertTrue(focus().hasPrefix("Size"), "Size was not reached: \(trail)")
+        remote.press(.select); sleep(2)
+        trail = [focus()]
+        for _ in 0..<10 where !focus().hasPrefix("160%") { remote.press(.down); sleep(1); trail.append(focus()) }
+        snap("sizes")
+        XCTAssertTrue(focus().hasPrefix("160%"), "160% was not reached: \(trail)")
+        let before = Double(player.value as? String ?? "") ?? -1
+        remote.press(.select)
+        // The player stays: no waiting screen, and the position keeps going on from where it was.
+        var reloaded = false
+        for _ in 0..<6 { if waiting.exists || !player.exists { reloaded = true }; sleep(1) }
+        snap("after")
+        let after = Double(player.value as? String ?? "") ?? -1
+        XCTAssertFalse(reloaded, "The video loaded again")
+        XCTAssertGreaterThan(after, before, "Playback did not go on (\(before) -> \(after))")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     /// A source page searches from the remote: the search keyboard has no return key, so a Search
     /// button below it runs the query that was typed, and typing alone does not search.
     func testSourcePageSearchesWithTheSearchButton() throws {

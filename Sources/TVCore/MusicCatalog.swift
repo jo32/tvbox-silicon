@@ -55,8 +55,9 @@ public struct QQMusicCatalog: MusicCatalogSource {
     }
 }
 
-/// NetEase Cloud Music, searched through GD Studio's API (which counts against its request
-/// budget), with durations and covers from NetEase's own song details in one more request.
+/// NetEase Cloud Music, searched with NetEase's own search, or through GD Studio's API (which counts
+/// against its request budget) when that doesn't answer, with durations and covers from NetEase's own
+/// song details in one more request.
 public struct NeteaseMusicCatalog: MusicCatalogSource {
     public let platform = MusicPlatform.netease
     let transport: MusicTransport
@@ -68,6 +69,22 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
     }
 
     public func search(_ query: String, page: Int) async throws -> [MusicTrack] {
+        // NetEase's own search first (#3499): one request that brings durations and covers, outside GD Studio's
+        // budget, which playback spends too. Searches through GD often got no answer while NetEase's album search
+        // (MusicNeteaseCollections) did. GD's copy of the same search is the fallback.
+        do {
+            let url = MusicHTTP.url("https://music.163.com/api/cloudsearch/pc", [
+                ("s", query), ("type", "1"), ("limit", String(Self.pageSize)), ("offset", String((page - 1) * Self.pageSize)),
+            ])
+            let json = try await neteaseJSON(url)
+            if let result = json["result"], result.object != nil { return (result["songs"]?.array ?? []).compactMap(Self.track) }
+        } catch {
+            if Task.isCancelled || MusicProviderError(error) == .cancelled { throw MusicProviderError.cancelled }
+        }
+        return try await searchThroughGD(query, page: page)
+    }
+
+    func searchThroughGD(_ query: String, page: Int) async throws -> [MusicTrack] {
         try await health.admit("gdstudio")
         let url = MusicHTTP.url("https://music-api.gdstudio.xyz/api.php", [
             ("types", "search"), ("source", "netease"), ("name", query), ("count", String(Self.pageSize)), ("pages", String(page)),
@@ -112,7 +129,10 @@ public struct NeteaseMusicCatalog: MusicCatalogSource {
         let milliseconds = song["dt"]?.double ?? song["duration"]?.double
         return MusicTrack(platform: .netease, songID: id, title: title, artists: artists, album: album?["name"]?.string,
                           duration: milliseconds.map { $0 / 1000 },
-                          artwork: album?["picUrl"]?.string.flatMap { URL(string: $0 + "?param=300y300") })
+                          // Search lists covers as http://; the same CDN answers https.
+                          artwork: album?["picUrl"]?.string.flatMap {
+                              URL(string: $0.replacingOccurrences(of: "http://", with: "https://", options: .anchored) + "?param=300y300")
+                          })
     }
 
     static func parseDetails(_ json: JSONValue) -> [String: Detail] {
