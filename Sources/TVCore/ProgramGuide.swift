@@ -33,6 +33,12 @@ public enum GuideAddress: Hashable, Sendable {
         }
     }
 
+    /// An address the viewer typed in for a playlist (#3810). It stands on its own: a bare `epg.example.com/e.xml` was
+    /// read as a path on the playlist's server, and a `{name}` address without `http://` was dropped without a word.
+    public init?(typed text: String) {
+        self.init(WebAddress.schemed(typed: text))
+    }
+
     /// A per-channel address for `name` on the day of `date`, in China's time zone as those servers keep it (or the
     /// source's own).
     public func address(for name: String, on date: Date, timeZone: TimeZone = ProgramGuide.chinaTime) -> URL? {
@@ -361,6 +367,10 @@ public actor ProgramGuides {
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { return nil }
             if failures.count > 600 { failures = failures.filter { now < $0.value } }
+            // Once per server, so a diagnostic log says why a guide stays empty (#3810), not once per channel.
+            if !failures.keys.contains(where: { $0.url.host() == url.host() }) {
+                Diagnostics.shared.record(.warning, "live", "guide not loaded host=\(url.host() ?? "-"): \(error.localizedDescription)")
+            }
             failures[key] = now.addingTimeInterval(300)
             return days[key]?.programmes ?? []
         }

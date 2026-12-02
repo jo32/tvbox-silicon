@@ -3166,3 +3166,6 @@
 "Opening Comic…" = "正在打開漫畫…";
 "Unable to Open" = "無法打開";
 "Read as Comic" = "作為漫畫閱讀";
+"This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel." = "無法使用這個節目表網址。請填寫 XMLTV 檔案的 http(s) 網址，或帶 {name} 的按頻道查詢網址。";
+"The program guide has nothing for these channels right now." = "節目表裡暫時沒有這些頻道的節目。";
+"Couldn't load the program guide: %@" = "無法載入節目表：%@";

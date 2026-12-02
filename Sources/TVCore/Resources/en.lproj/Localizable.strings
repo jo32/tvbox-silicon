@@ -3166,3 +3166,6 @@
 "Opening Comic…" = "Opening Comic…";
 "Unable to Open" = "Unable to Open";
 "Read as Comic" = "Read as Comic";
+"This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel." = "This program guide address can't be used. Enter an http(s) address of an XMLTV file, or one with {name} for each channel.";
+"The program guide has nothing for these channels right now." = "The program guide has nothing for these channels right now.";
+"Couldn't load the program guide: %@" = "Couldn't load the program guide: %@";

@@ -229,10 +229,12 @@ struct ChannelListView: View {
     private var filtered: [Channel] {
         channels.filter { (group == nil || $0.group == group) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
+    /// Why the program guide shows nothing, once it's known (#3810).
+    private var guideNote: String? { LiveGuide.unusableAddress(for: source, in: store) ?? guide?.problem }
     var body: some View {
         #if os(tvOS)
         TVChannelGuide(source: source, channels: channels, query: $query, group: $group,
-                       loading: waiting, refreshing: loading, error: error,
+                       loading: waiting, refreshing: loading, error: error, guideNote: guideNote,
                        reload: { Task { await load() } }, editGuide: { editingGuide = true })
             .environment(guide)
             .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))
@@ -303,6 +305,7 @@ struct ChannelListView: View {
                 }.padding(.vertical, 4)
             }
             Text(L10n.text("Channels: %lld", filtered.count)).font(.caption).foregroundStyle(.secondary)
+            if let guideNote { Text(guideNote).font(.caption).foregroundStyle(Brand.amber) }
         }
     }
     /// Plays a channel with the whole playlist to switch through in the player (#1010), and its guide (#802).
@@ -350,6 +353,7 @@ private struct TVChannelGuide: View {
     let loading: Bool
     let refreshing: Bool
     let error: String?
+    let guideNote: String?
     let reload: () -> Void
     let editGuide: () -> Void
     @Environment(Store.self) private var store
@@ -398,6 +402,7 @@ private struct TVChannelGuide: View {
                             if store.isFavorite(channel) { Image(systemName: "heart.fill") }
                         }.font(.system(size: 24)).foregroundStyle(.secondary)
                         NowAndNext(channel: channel).font(.system(size: 24))
+                        if let guideNote { Text(guideNote).font(.system(size: 21)).foregroundStyle(Brand.amber).lineLimit(2) }
                         ProgrammeCatchupButton(channel: channel, play: watch).controlButton()
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     TVGuideLogo(channel: channel, size: 112)
@@ -1048,7 +1053,7 @@ struct LiveSourcesEditor: View {
             }
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task { await store.importSubscriptionFiles(result) }
         }
         #if os(iOS)

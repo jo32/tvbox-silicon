@@ -1823,7 +1823,7 @@ struct AddSourceSheet: View {
             #endif
             focused = text.isEmpty
         }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task {
                 await store.importSubscriptionFiles(result)
                 if let error = store.importError { failure = error } else if case .success = result { dismiss() }
