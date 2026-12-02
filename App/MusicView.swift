@@ -920,6 +920,24 @@ struct MusicLikedLink: View {
     }
 }
 
+/// Liked songs saved without a cover (#3865) look for one in the other catalogs when Liked Songs opens: a few at a time,
+/// each once a launch, so the list shows covers before every song has been played.
+@MainActor enum MusicLikedCovers {
+    private static var looked: Set<String> = []
+    static let perVisit = 12
+
+    static func fill(_ favorites: Favorites) async {
+        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && $0.ids[.ext] == nil && !looked.contains($0.id) }
+        guard !bare.isEmpty else { return }
+        let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
+        for track in bare.prefix(perVisit) {
+            guard !Task.isCancelled else { return }
+            looked.insert(track.id)
+            if let wider = await finder.find(track) { favorites.widen(wider) }
+        }
+    }
+}
+
 /// The songs saved with Like, newest first. Play, Shuffle and Add to Up Next treat them as one list,
 /// so liking songs is all it takes to build a playlist.
 struct MusicLikedView: View {
@@ -977,6 +995,7 @@ struct MusicLikedView: View {
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         #endif
+        .task { await MusicLikedCovers.fill(store.favorites) }
     }
 
     private func header(_ tracks: [MusicTrack]) -> some View {

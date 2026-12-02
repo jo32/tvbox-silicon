@@ -391,7 +391,8 @@ private struct HomeFavoriteCard: View {
             tvButton(name: episode.video.videoName) { store.play(episode) } label: {
                 media(poster(url: episode.video.poster, headers: episode.video.posterHeaders), title: episode.video.videoName, subtitle: episode.episodeName)
             }
-        case .music(let track):
+        case .music(let saved):
+            let track = store.favorites.liked(saved)
             tvButton(name: track.title) { store.music.play(track) } label: {
                 media(MusicArtwork(url: track.artwork, size: Self.thumb), title: track.title, subtitle: track.artistLine)
             }
@@ -455,8 +456,10 @@ private struct HomeFavoriteCard: View {
         .contentPanel()
     }
 
-    private func musicCard(_ track: MusicTrack) -> some View {
-        HStack(spacing: 10) {
+    private func musicCard(_ saved: MusicTrack) -> some View {
+        // With the cover found since it was liked (#3865).
+        let track = store.favorites.liked(saved)
+        return HStack(spacing: 10) {
             Button {
                 if drag?.active != true { store.music.play(track) }
             } label: {
