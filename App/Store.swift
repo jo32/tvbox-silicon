@@ -174,6 +174,9 @@ import TVCore
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
     var sectionBeforeSearch: AppSection?
+    /// Counts video searches started from code (`searchVideos`). Search's stack goes back to its results on each: a
+    /// player's Change Source, closed over a title's page on that stack, left the page on screen (#3728).
+    private(set) var videoSearches = 0
     /// A page the assistant opened, waiting for its section's stack to push it (App/Agent/Tools/AgentNavigation.swift).
     var agentPage: AgentPageRequest?
     /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
@@ -1264,6 +1267,7 @@ import TVCore
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
         if section != .search { sectionBeforeSearch = section }
+        videoSearches += 1
         section = .search
     }
     /// Adds a video search to Recent Searches: Global Search's, which a source's own search shares (#3854).

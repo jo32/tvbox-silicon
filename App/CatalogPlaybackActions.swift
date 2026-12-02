@@ -112,6 +112,26 @@ struct CatalogPlaybackItems<Middle: View>: View {
     }
 }
 
+/// Change Source in the player's settings menu (#3728): a source that plays badly is left for the same title on the
+/// other sources, as its page's Change Source does, without going back to that page first. The player closes and Search
+/// shows the title across every source. Only for a source's video: a drive's file or a link has no title to look for.
+struct PlayerChangeSourceButton: View {
+    let channel: Channel
+    let close: () -> Void
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if store.subscription != nil, store.catalog(for: channel) != nil, let name = channel.historyContext?.videoName,
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button {
+                close()
+                store.searchVideos(name)
+            } label: { Label(L10n.text("Change Source"), systemImage: "magnifyingglass") }
+            .accessibilityIdentifier("player.changeSource")
+        }
+    }
+}
+
 extension CatalogPlaybackItems where Middle == EmptyView {
     init(channel: Channel, session: PlaybackSession) {
         self.init(channel: channel, session: session) { EmptyView() }

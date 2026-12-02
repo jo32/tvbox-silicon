@@ -356,6 +356,23 @@ struct HistoryCard: View {
                         }
                     }
                 }
+                #if os(macOS)
+                // A play button in the middle under the pointer (#3688): a click on the card already resumes, but
+                // nothing on it said so. Drawn in the card's own button, so a click on it resumes as the card does;
+                // not while managing, nor over the spinner of a title being prepared.
+                .overlay {
+                    if hovering, selection == nil, action == nil, store.resumingHistoryID != entry.id {
+                        Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                            .offset(x: 1.5)
+                            .frame(width: 52, height: 52)
+                            .background(Circle().fill(.black.opacity(0.55)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                            .transition(.opacity)
+                            .accessibilityHidden(true)
+                    }
+                }
+                #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
             Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
