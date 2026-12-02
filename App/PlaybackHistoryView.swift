@@ -279,7 +279,7 @@ struct HistoryCard: View {
     private var detailsRoute: Route? {
         guard action == nil, openDetails != nil, let client = store.historyClient(entry) else { return nil }
         #if os(iOS)
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass) { return nil }
+        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), !store.resumesInMusicPlayer(entry, client: client) { return nil }
         #endif
         let video = entry.listVideo
         return Route { AnyView(VideoDetailView(video: video, client: client)) }
@@ -289,7 +289,9 @@ struct HistoryCard: View {
         Group {
             #if os(iOS)
             // On an iPhone the title's watch page opens and resumes it at the top (`VideoDetailView`).
-            if action == nil, WatchPage.applies(horizontalSizeClass, verticalSizeClass), let client = store.historyClient(entry) {
+            // A listening source's episode resumes in the music player instead, with no page under it (#3407).
+            if action == nil, WatchPage.applies(horizontalSizeClass, verticalSizeClass), let client = store.historyClient(entry),
+               !store.resumesInMusicPlayer(entry, client: client) {
                 NavigationLink(value: Route { AnyView(VideoDetailView(video: entry.listVideo, client: client, resume: entry)) }) { cardLabel }
                     .cardButton()
             } else {

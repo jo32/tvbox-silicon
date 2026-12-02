@@ -89,7 +89,11 @@ typealias MusicTrack = TVCore.MusicTrack
     }
     let library: MusicLibrary
 
-    let player = AVPlayer()
+    /// Made again when the system's media services restart (`replacePlayer`).
+    private(set) var player = AVPlayer()
+    /// When the player was last made again, so a player failing the same way at once is not made again forever.
+    @ObservationIgnored private var playerReplacedAt: Date?
+    @ObservationIgnored private var endWatch: Task<Void, Never>?
     private let grace = BackgroundGrace(name: "Next song")
     private var generation = UUID()
     private var task: Task<Void, Never>?
@@ -168,22 +172,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     init(library: MusicLibrary = .shared) {
         self.library = library
-        player.volume = Float(volume)
-        // AirPlay gets the sound this player makes, not the stream's address. Allowed to, AVPlayer hands the address
-        // to a receiver that can play video, and an Android TV box's AirPlay app then plays the FLAC itself: with
-        // static on some songs, or not at all (-11870, "external playback not supported for asset") (#376).
-        player.allowsExternalPlayback = false
-        #if DEBUG
-        // `-qaMute 1`: QA runs on a shared Mac play silently, as the video player does.
-        if UserDefaults.standard.bool(forKey: "qaMute") { player.isMuted = true }
-        #endif
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time) }
-        }
-        rateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            let status = player.timeControlStatus
-            Task { @MainActor [weak self] in self?.statusChanged(status) }
-        }
+        configurePlayer()
         #if DEBUG
         SleepTimer.shared.qaStart()
         #endif
@@ -211,6 +200,31 @@ typealias MusicTrack = TVCore.MusicTrack
             MainActor.assumeIsolated { self?.interrupted(began: began, mayResume: options.contains(.shouldResume)) }
         }
         #endif
+    }
+
+    /// The player's settings and observers, again for each new player.
+    private func configurePlayer() {
+        player.volume = Float(volume)
+        player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
+        // AirPlay gets the sound this player makes, not the stream's address. Allowed to, AVPlayer hands the address
+        // to a receiver that can play video, and an Android TV box's AirPlay app then plays the FLAC itself: with
+        // static on some songs, or not at all (-11870, "external playback not supported for asset") (#376).
+        player.allowsExternalPlayback = false
+        #if DEBUG
+        // `-qaMute 1`: QA runs on a shared Mac play silently, as the video player does.
+        if UserDefaults.standard.bool(forKey: "qaMute") { player.isMuted = true }
+        #endif
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.tick(time) }
+        }
+        rateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            Task { @MainActor [weak self, weak player] in
+                // A status from a player made obsolete by `replacePlayer` says nothing about the new one.
+                guard let self, let player, player === self.player else { return }
+                self.statusChanged(status)
+            }
+        }
     }
 
     var busy: Bool { phase == .resolving || phase == .loading }
@@ -609,8 +623,10 @@ typealias MusicTrack = TVCore.MusicTrack
         #endif
         itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let failed = item.status == .failed, detail = item.error.map { String(describing: type(of: $0)) + " " + (($0 as NSError).code.description) }
+            let reset = (item.error as NSError?)?.code == Self.mediaServicesWereReset
             Task { @MainActor [weak self] in
                 guard let self, self.generation == run, failed else { return }
+                if reset, self.replacePlayer(run: run) { return }
                 self.playbackFailed("item failed \(detail ?? "-")", run: run)
             }
         }
@@ -634,6 +650,31 @@ typealias MusicTrack = TVCore.MusicTrack
             self.playbackFailed("no sound within 10 s", run: run)
         }
         return item
+    }
+
+    /// AVError.mediaServicesWereReset, which the macOS SDK doesn't name.
+    private static let mediaServicesWereReset = -11819
+
+    /// The system's media services restarted (-11819, as after a crash of its media server): the player is dead, and
+    /// every song set on it fails at once, on every channel and even from a download, until the app is quit (#3537,
+    /// #3581). Makes a new player and sets the song again where it was, paused if it was. Not again within a minute,
+    /// so a player that fails the same way at once takes the usual way of a failure.
+    private func replacePlayer(run: UUID) -> Bool {
+        guard playerReplacedAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return false }
+        playerReplacedAt = Date()
+        let at = currentSeconds > 1 ? currentSeconds : position, paused = phase == .paused
+        Diagnostics.shared.record(.warning, "music", String(format: "media services were reset: new player at %.1fs", at))
+        startWatch?.cancel()
+        tearDownItem()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil; rateObservation = nil
+        player = AVPlayer()
+        configurePlayer()
+        if let selection { start(selection, at: at >= 1 ? at : nil, run: run) }
+        else if let stream = sourceStream, let track { startSource(stream, track: track, at: at >= 1 ? at : nil, run: run) }
+        else { return true }
+        if paused { player.pause(); phase = .paused }
+        return true
     }
 
     /// A TVBox episode: its source gives the stream, unless the page that started the queue already has it.
@@ -1016,6 +1057,7 @@ typealias MusicTrack = TVCore.MusicTrack
             }
         case .waitingToPlayAtSpecifiedRate:
             if phase == .playing { phase = .loading }
+            watchForStallAtEnd()
         case .paused:
             // Only when it still is: the status comes through a task, and the one from a song's end lands after
             // Repeat has started it again, which read as the system pausing it (#2605).
@@ -1024,6 +1066,20 @@ typealias MusicTrack = TVCore.MusicTrack
                 phase = .paused; interruption.systemPaused()
             }
         @unknown default: break
+        }
+    }
+
+    /// Ends the song when the player waits at its very end and no sound comes (`MusicQueue.isAtEnd`, #3677, #3678).
+    private func watchForStallAtEnd() {
+        endWatch?.cancel()
+        let run = generation
+        endWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(MusicQueue.endStallWait))
+            guard let self, !Task.isCancelled, self.generation == run, self.phase == .loading, self.seekingTo == nil,
+                  self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                  MusicQueue.isAtEnd(position: self.currentSeconds, duration: self.duration) else { return }
+            Diagnostics.shared.record(.warning, "music", String(format: "stuck at %.1fs of %.1fs: the song ends here", self.currentSeconds, self.duration ?? 0))
+            self.songEnded(run: run)
         }
     }
 
@@ -1061,6 +1117,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     private func tearDownItem() {
         artworkTask?.cancel()
+        endWatch?.cancel(); endWatch = nil
         cancelSleepFade()
         // A seek lands through the item it was made on. Replacing that item while the seek is out leaves its
         // completion to be dropped, since the generation has moved on, so clear it here or the clock stays

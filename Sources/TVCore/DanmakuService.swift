@@ -133,6 +133,8 @@ public enum DanmakuService {
     }
     public static func cacheIdentity(server: String, preferredSource: DanmakuProvider = .automatic) -> String {
         let canonical = (try? CatalogDanmakuClient(address: server).server.absoluteString) ?? server.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(decoding: try! JSONEncoder().encode([canonical, preferredSource.rawValue]), as: UTF8.self)
+        // The address comes from a plugin's configuration; encoding falls back like MediaCache's key id does
+        // (#3780) instead of crashing on input the app does not control.
+        return String(decoding: (try? JSONEncoder().encode([canonical, preferredSource.rawValue])) ?? Data(), as: UTF8.self)
     }
 }
