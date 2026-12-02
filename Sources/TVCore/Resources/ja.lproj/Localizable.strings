@@ -796,8 +796,13 @@
 "Music Settings" = "ミュージック設定";
 "Song Info" = "曲情報";
 "Track" = "曲の情報";
+"Audio Details" = "オーディオ情報";
+"Track Details" = "曲の情報";
 "Audio Format" = "音声形式";
 "File Size" = "ファイルサイズ";
+"Sample Rate" = "サンプルレート";
+"Bit Depth" = "ビット深度";
+"Bitrate" = "ビットレート";
 "Duration" = "長さ";
 "Completeness" = "収録状態";
 "Complete" = "フルバージョン";

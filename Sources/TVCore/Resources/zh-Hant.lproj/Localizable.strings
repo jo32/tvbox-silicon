@@ -796,8 +796,13 @@
 "Music Settings" = "音樂設定";
 "Song Info" = "歌曲資訊";
 "Track" = "曲目資訊";
+"Audio Details" = "音訊規格";
+"Track Details" = "曲目資訊";
 "Audio Format" = "音訊格式";
 "File Size" = "檔案大小";
+"Sample Rate" = "取樣率";
+"Bit Depth" = "位元深度";
+"Bitrate" = "位元率";
 "Duration" = "長度";
 "Completeness" = "完整性";
 "Complete" = "完整版";

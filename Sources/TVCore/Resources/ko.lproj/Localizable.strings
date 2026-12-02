@@ -797,8 +797,13 @@
 "Music Settings" = "음악 설정";
 "Song Info" = "곡 정보";
 "Track" = "곡 정보";
+"Audio Details" = "오디오 정보";
+"Track Details" = "곡 정보";
 "Audio Format" = "오디오 형식";
 "File Size" = "파일 크기";
+"Sample Rate" = "샘플 레이트";
+"Bit Depth" = "비트 깊이";
+"Bitrate" = "비트레이트";
 "Duration" = "재생 시간";
 "Completeness" = "전체 곡 여부";
 "Complete" = "전체 곡";
