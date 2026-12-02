@@ -1375,7 +1375,13 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
         .sheet(isPresented: $showsSignIn, onDismiss: {
             Task { await actions.load(bvid); if let mid = creator?.mid { await maker.load(mid) } }
         }) {
-            NavigationStack { BilibiliAccountView() }.discoverSheetSize(width: 520, height: 640)
+            // The sign-in sheet has no close of its own: a Like tapped while signed out opened it
+            // by accident and nothing on the Mac closed it, leaving it stuck over the video (#3628).
+            // Done closes it, as the comments sheet does.
+            NavigationStack {
+                BilibiliAccountView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { showsSignIn = false } } }
+            }.discoverSheetSize(width: 520, height: 640)
         }
     }
 
