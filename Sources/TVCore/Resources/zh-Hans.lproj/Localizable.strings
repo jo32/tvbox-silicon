@@ -1877,7 +1877,6 @@
 "The archive uses a kind of ZIP that isn't supported." = "不支持这种 ZIP 压缩方式。";
 "The archive holds no SRT, WebVTT or ASS files." = "压缩包里没有 SRT、WebVTT 或 ASS 文件。";
 "None of the archive's files is for this episode." = "压缩包里没有这一集的文件。";
-"Double-Tap to Skip" = "双击快进快退";
 "Skip Ad Segments" = "跳过广告片段";
 "Turn Off" = "关闭";
 "Turn On" = "开启";
@@ -2472,7 +2471,6 @@
 "Play Now" = "立即播放";
 "Plays After Caching Finishes" = "缓存完成后才能播放";
 "This video can play once it has finished caching." = "此视频缓存完成后才能播放。";
-"Double-tap the video to play or pause. With Double-Tap to Skip on, a double tap on the left or right skips back or forward instead." = "双击视频可播放或暂停。打开“双击快进快退”后，双击左侧或右侧将改为快退或快进。";
 "Controls" = "控制按钮";
 "Left" = "左侧";
 "Right" = "右侧";
@@ -3076,3 +3074,17 @@
 "No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上没有 SMB 服务器应答。请检查地址，并确认服务器已打开 SMB 文件共享。";
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
+"Double-Tap" = "双击";
+"Play/Pause" = "播放/暂停";
+"Seek" = "快进快退";
+"Rotate" = "旋转";
+"Player Buttons" = "播放器按钮";
+"Play Sound in Background" = "后台播放声音";
+"With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "双击设为“快进快退”时，双击视频左侧或右侧可快退或快进，双击中间可播放或暂停。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap plays or pauses." = "设为“全屏”时，双击可让视频页的播放器进入或退出全屏；在其他地方双击则播放或暂停。";
+"With Off, a tap shows or hides the controls at once." = "设为“关”时，轻点一下会立即显示或隐藏控制项。";
+"With Play Sound in Background on, only its sound carries on instead, and the picture is back when you return." = "打开“后台播放声音”后，离开时改为只继续播放声音，返回时画面会恢复。";
+"Picture Size and Save Frame are in the player's Settings menu too." = "“画面尺寸”和“截图”也在播放器的设置菜单中。";
+"Press Back Twice to Stop" = "按两次返回键停止播放";
+"While a video plays, the first Back says a second one stops it." = "播放视频时，按第一下返回键会提示再按一次才停止播放。";
+"Press Back again to stop playing" = "再按一次返回键停止播放";
