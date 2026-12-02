@@ -475,7 +475,8 @@ private struct WatchNowTVFavorite: View {
             plate(title: channel.name, detail: channel.displayGroup, action: { store.watchFavorite(channel) }) {
                 ChannelLogo(channel: channel).frame(width: 140, height: 140)
             }
-        case .music(let track):
+        case .music(let saved):
+            let track = store.favorites.liked(saved)
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
                 MusicArtwork(url: track.artwork, size: 170)
             }

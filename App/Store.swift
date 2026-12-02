@@ -377,6 +377,8 @@ import TVCore
         // Songs that were downloading when the app quit carry on.
         MusicDownloadLibrary.shared.wake()
         setUpListening()
+        // A liked song keeps the cover and catalogs found for it while it played (#3865).
+        music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection

@@ -55,6 +55,17 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// Puts `new` at the end.
     public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
 
+    /// Puts a fuller copy of a queued song, found after it was queued (its cover, other catalogs' IDs), in the place
+    /// of every copy of it (#3865). False when nothing changed.
+    @discardableResult public mutating func widen(_ track: MusicTrack) -> Bool {
+        var changed = false
+        for index in tracks.indices where tracks[index].id == track.id && tracks[index] != track {
+            tracks[index] = track
+            changed = true
+        }
+        return changed
+    }
+
     /// Removes a song that still plays after the current one (#3329). Everything after it moves up a place; the
     /// current song and the ones before it keep theirs. False for the current song or any before it — those are
     /// the player's to move through — or a position outside the queue.
@@ -101,6 +112,15 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
     public static let restartThreshold: Double = 3
+
+    /// Whether "Previous" at `seconds` into the current item starts it again rather than going back one. A song restarts
+    /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
+    /// restarting it from the top lost the listener's place instead of turning back a chapter.
+    public func restartsOnPrevious(at seconds: Double) -> Bool {
+        guard hasPrevious else { return true }
+        if current?.source != nil { return false }
+        return seconds > Self.restartThreshold
+    }
 
     /// AVPlayer can stop a moment before a stream's end and wait there for data that never comes, as with a FLAC whose
     /// last frame is cut short: the song then neither ends nor goes on, and the spinner turns for good (#3677, #3678).
