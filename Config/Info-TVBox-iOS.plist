@@ -45,6 +45,7 @@
 				<string>public.iso-image</string>
 				<string>org.matroska.mkv</string>
 				<string>org.webmproject.webm</string>
+				<string>public.avchd-mpeg-2-transport-stream</string>
 			</array>
 		</dict>
 	</array>
@@ -96,7 +97,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlocks Yingxia and its locked profiles.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to the local media and subscription services you configure, and find Yingxia on your other devices.</string>
+	<string>Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Adds frames you save from videos, and sign-in codes, to Photos.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -179,6 +180,24 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>video/webm</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.movie</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>AVCHD MPEG-2 Transport Stream</string>
+			<key>UTTypeIdentifier</key>
+			<string>public.avchd-mpeg-2-transport-stream</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>m2ts</string>
+					<string>mts</string>
 				</array>
 			</dict>
 		</dict>

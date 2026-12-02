@@ -2702,6 +2702,13 @@ struct AddSubscriptionSheet: View {
                     }
                     .disabled(store.importing)
                 } footer: { Text(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider.")) }
+                // A phone on the same network pastes the address into a page this device serves (#3719).
+                Section {
+                    NavigationLink { LANAddView() } label: {
+                        FormLabel(symbol: "qrcode", tint: .blue, title: L10n.text("Add from Another Device")).foregroundStyle(.primary)
+                    }
+                    .disabled(store.importing)
+                }
             }.settingsRows() }
             .settingsForm(L10n.text("Add Subscription"))
             .toolbar {
@@ -3968,6 +3975,10 @@ struct TVAddSubscriptionPage: View {
                     }
                 }
                 .disabled(store.importing || empty)
+            }
+            // Paste the address on a phone instead of typing it with the remote (#3719).
+            TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
+                TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }
             }
         }
     }

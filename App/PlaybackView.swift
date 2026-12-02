@@ -3175,8 +3175,10 @@ extension PlaybackSession {
             try Task.checkCancellation()
         }
         // A link or saved file whose name says MKV, a disc image and the like is repackaged too; when that fails
-        // AVPlayer tries it as it is.
-        if Remux.handles(name: address.lastPathComponent) || DiscImage.handles(name: address.lastPathComponent),
+        // AVPlayer tries it as it is. So is an MPEG-TS file on this device (.ts, .m2ts from a camera, #3847): AVPlayer
+        // reads that container only inside HLS, and refused the file opened with the app.
+        let localStream = address.isFileURL && ["ts", "m2ts", "mts"].contains(address.pathExtension.lowercased())
+        if Remux.handles(name: address.lastPathComponent) || DiscImage.handles(name: address.lastPathComponent) || localStream,
            ["http", "https", "file"].contains(address.scheme) {
             note(L10n.text("Repackaging the video for this device"))
             let source: RemuxSource?
