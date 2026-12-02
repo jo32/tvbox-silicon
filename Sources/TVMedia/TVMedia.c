@@ -1379,6 +1379,18 @@ static int feed_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
         if (expected == AV_NOPTS_VALUE || llabs(at - expected) > encoder->sample_rate / 5) {
             av_audio_fifo_reset(track->fifo);
             track->nextSample = at;
+        } else if (at - expected > encoder->sample_rate / 50) {
+            // Sound the decoder dropped (damaged TrueHD access units, often dozens in a segment) leaves a hole in the
+            // clock. Counted on, everything after it played that much early, ahead of the picture, until the hole
+            // grew past the jump above (#3736, #3751). Silence fills it, so the sound stays where the file has it.
+            int gap = (int)(at - expected), channels = encoder->ch_layout.nb_channels;
+            uint8_t **silence = NULL;
+            if ((status = av_samples_alloc_array_and_samples(&silence, NULL, channels, gap, encoder->sample_fmt, 0)) < 0) return status;
+            av_samples_set_silence(silence, 0, gap, channels, encoder->sample_fmt);
+            status = av_audio_fifo_write(track->fifo, (void **)silence, gap);
+            av_freep(&silence[0]);
+            av_freep(&silence);
+            if (status < 0) return status;
         }
     } else if (track->nextSample == AV_NOPTS_VALUE) return 0;
     int capacity = swr_get_out_samples(track->resampler, frame->nb_samples);
