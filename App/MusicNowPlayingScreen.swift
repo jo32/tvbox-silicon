@@ -131,7 +131,7 @@ struct MusicNowPlayingScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {
-                FavoriteHeartButton(item: .music(track), name: track.title)
+                FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
             Menu {
                 if let track = music.track {
@@ -162,8 +162,8 @@ struct MusicNowPlayingScreen: View {
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold))
-                    .frame(width: 32, height: 32).background(.white.opacity(0.16), in: Circle())
+                Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
+                    .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
             .accessibilityLabel(L10n.text("More"))
         }
