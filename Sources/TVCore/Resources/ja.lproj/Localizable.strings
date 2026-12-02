@@ -687,6 +687,7 @@
 
 "Episode %@" = "エピソード %@";
 "New Episode Alerts" = "新エピソードのお知らせ";
+"Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off." = "発見のフォロー・カレンダーでシリーズをフォローすると、新しいエピソードの放送時に通知が届きます。カレンダーのメニューのスイッチも同じ通知を切り替えます。";
 "New Episodes" = "新エピソード";
 "%@ shows have new episodes" = "%@ 件の作品に新エピソードがあります";
 "Episode %1$@" = "第%1$@話";

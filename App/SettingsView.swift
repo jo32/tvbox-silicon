@@ -2287,6 +2287,8 @@ struct PlaybackSettingsView: View {
     @AppStorage(AdSkip.key) private var skipsAds = true
     @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
     @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    /// New Episode Alerts for followed shows (#3875): the switch used to live only in the Following Calendar's menu.
+    @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
     @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
@@ -2406,6 +2408,18 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("autoPlay"))
                 }
             }
+            // New Episode Alerts (#3875): the release notes point to Settings, but the switch only lived in the
+            // Following Calendar's "…" menu, so viewers could not find it. It sits here, with the follows it belongs to.
+            #if os(iOS) || os(macOS)
+            SettingsGroup(title: L10n.text("Following"), footer: L10n.text("Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off.")) {
+                Toggle(isOn: $followAlerts) {
+                    FormLabel(symbol: "bell", tint: .orange, title: L10n.text("New Episode Alerts"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.followAlerts")
+                .settingsAnchor(.playbackRow("newEpisodes"))
+            }
+            #endif
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
             SettingsGroup(title: L10n.text("Controls"), footer: L10n.text("With Picture in Picture on, a video carries on in a small window when you leave the app.")

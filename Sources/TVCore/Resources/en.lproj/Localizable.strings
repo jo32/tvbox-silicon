@@ -688,6 +688,7 @@
 
 "Episode %@" = "Episode %@";
 "New Episode Alerts" = "New Episode Alerts";
+"Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off." = "Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off.";
 "New Episodes" = "New Episodes";
 "%@ shows have new episodes" = "%@ shows have new episodes";
 "Episode %1$@" = "Episode %1$@";
