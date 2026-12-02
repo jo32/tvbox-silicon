@@ -1,6 +1,9 @@
 import CoreGraphics
 import Metal
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import TVCore
 
 /// What Sharper Picture upscales video with: Apple's own super resolution (VideoToolbox), or Anime4K or Waifu2x, made
@@ -87,6 +90,69 @@ enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
 
     /// Any GPU at all: pictures don't need the video pipeline's OS 26.
     static let available: Bool = MTLCreateSystemDefaultDevice() != nil
+}
+
+/// The player's own Sharper Picture control: Off, or which upscaler (Apple, Anime4K, Waifu2x), the same two settings
+/// as Settings › Picture. The pipeline reads them four times a second, so a choice applies to the video playing.
+enum PlayerUpscaling {
+    /// The upscaler in use; nil when Sharper Picture is off.
+    static var current: VideoUpscaler? {
+        UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey) ? VideoUpscaler.current : nil
+    }
+
+    /// A choice of upscaler only where there is more than Apple's: elsewhere the control stays an on/off switch.
+    static var offersChoice: Bool { VideoUpscaler.choices.count > 1 }
+
+    @MainActor static func choose(_ upscaler: VideoUpscaler?) {
+        if let upscaler {
+            UserDefaults.standard.set(upscaler.rawValue, forKey: VideoUpscaler.key)
+            // Anime4K and Waifu2x need their models: Apple's scaler stands in until they are here.
+            VideoUpscaler.download(upscaler)
+        }
+        UserDefaults.standard.set(upscaler != nil, forKey: VideoEnhancement.upscaleKey)
+    }
+
+    #if canImport(UIKit)
+    /// The UIKit players' Picture menu item: a submenu of Off and the upscalers, or the plain switch.
+    @MainActor static func menuElement(_ upscale: Binding<Bool>) -> UIMenuElement {
+        guard offersChoice else {
+            return UIAction(title: L10n.text("Sharper Picture"), state: upscale.wrappedValue ? .on : .off) { _ in upscale.wrappedValue.toggle() }
+        }
+        let chosen = current
+        let off = UIAction(title: L10n.text("Off"), state: chosen == nil ? .on : .off) { _ in choose(nil) }
+        let choices = VideoUpscaler.choices.map { upscaler in
+            UIAction(title: upscaler.title, state: chosen == upscaler ? .on : .off) { _ in choose(upscaler) }
+        }
+        return UIMenu(title: L10n.text("Sharper Picture"), subtitle: chosen?.title ?? L10n.text("Off"), image: UIImage(systemName: "wand.and.sparkles"),
+                      options: .singleSelection, children: [off] + choices)
+    }
+    #endif
+}
+
+/// The SwiftUI players' Sharper Picture item (iPhone and iPad menu, Mac options menu): Off and the upscalers.
+struct PlayerUpscalerMenu: View {
+    @AppStorage(VideoEnhancement.upscaleKey) private var upscales = false
+    @AppStorage(VideoUpscaler.key) private var stored = ""
+
+    var body: some View {
+        if PlayerUpscaling.offersChoice {
+            let chosen: VideoUpscaler? = upscales ? VideoUpscaler.stored(stored) : nil
+            Menu {
+                Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
+                    Text(L10n.text("Off")).tag(VideoUpscaler?.none)
+                    ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label {
+                    Text(L10n.text("Sharper Picture"))
+                    Text(chosen?.title ?? L10n.text("Off"))
+                } icon: { Image(systemName: "wand.and.sparkles") }
+            }
+        } else {
+            Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), systemImage: "wand.and.sparkles") }
+        }
+    }
 }
 
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
