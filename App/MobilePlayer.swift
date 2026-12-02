@@ -1064,7 +1064,7 @@ struct MobilePlayerView: View {
             if pictureSwitches {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), systemImage: "film.stack") } }
-                    if VideoEnhancement.canUpscale { Toggle(isOn: $upscalesVideo) { Label(L10n.text("Sharper Picture"), systemImage: "wand.and.sparkles") } }
+                    if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
                     if VideoEnhancement.canConvertHDR { Toggle(isOn: $convertsToHDR) { Label(L10n.text("SDR to HDR"), systemImage: "sun.max") } }
                 }
                 .menuActionDismissBehavior(.disabled)
