@@ -39,6 +39,7 @@ import Testing
     cache.store(Data(repeating: 2, count: 60), for: "browsing", kind: .artwork, ttl: 100, ticket: cache.ticket(), now: now.addingTimeInterval(1))
     #expect(cache.data(for: "saved", kind: .danmaku, scope: "history", now: now) != nil)
     #expect(cache.data(for: "browsing", kind: .artwork, now: now) == nil)
+    // The index's save, still under way off the lock, is not counted (it was now and then: 62 or 227).
     #expect(cache.summary(now: now).bytes == 60)
 }
 
