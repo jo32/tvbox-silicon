@@ -1,0 +1,134 @@
+import Foundation
+import Observation
+
+/// Check Sources (#3626): asks every source for its home page once, a few at a time and with a short deadline, so the
+/// ones that stopped answering can be found in one go. Each answer feeds `SourceHealth` like any other request, so
+/// the sources' dots show it. Nothing is hidden here: the page lists the failing sources for the viewer to hide.
+@MainActor @Observable public final class SourceCheck {
+    public enum Outcome: Equatable, Sendable {
+        case working(seconds: Double)
+        case failed(String)
+        case timedOut
+        /// Not asked: the check was stopped, the device is offline, or the plugin runtime stayed busy.
+        case skipped
+        public var isFailure: Bool {
+            switch self {
+            case .failed, .timedOut: true
+            case .working, .skipped: false
+            }
+        }
+    }
+
+    /// Sources asked at once: enough to finish a long list in a minute or two, few enough that a long list doesn't
+    /// start every plugin at once or flood the network.
+    public static let width = 3
+    /// Seconds a source has to answer before it counts as not responding.
+    public nonisolated static let timeout = 20
+
+    public private(set) var running = false
+    /// The sources of the latest check, in the order they were asked.
+    public private(set) var sites: [Site] = []
+    /// By `Site.id`, as answers arrive.
+    public private(set) var outcomes: [String: Outcome] = [:]
+    public private(set) var finishedAt: Date?
+    private var task: Task<Void, Never>?
+    /// Which check is current, so a stopped one's late answers land nowhere.
+    private var generation = 0
+
+    public init() {}
+
+    public var total: Int { sites.count }
+    public var done: Int { outcomes.count }
+    public var failing: [Site] { sites.filter { outcomes[$0.id]?.isFailure == true } }
+    public func outcome(_ site: Site) -> Outcome? { outcomes[site.id] }
+
+    /// Checks `sites` with `probe`, `width` at a time; a check already running stops first.
+    public func start(_ sites: [Site], width: Int = SourceCheck.width, probe: @escaping @Sendable (Site) async -> Outcome) {
+        task?.cancel()
+        generation += 1
+        let current = generation
+        self.sites = sites
+        outcomes = [:]
+        finishedAt = nil
+        running = true
+        task = Task { [weak self] in
+            await Self.run(sites, width: width, probe: probe) { site, outcome in
+                guard let self, self.generation == current else { return }
+                self.outcomes[site.id] = outcome
+            }
+            guard let self, self.generation == current else { return }
+            self.running = false
+            self.finishedAt = Date()
+            self.task = nil
+        }
+    }
+
+    /// Stops asking; the answers so far stay, and the rest count as not checked.
+    public func stop() {
+        guard running else { return }
+        task?.cancel()
+        task = nil
+        generation += 1
+        running = false
+        finishedAt = Date()
+    }
+
+    /// Asks `items` with `probe`, at most `width` at once and in their order, handing each answer to `report` as it
+    /// arrives. Once cancelled it asks nothing more.
+    nonisolated static func run<Item: Sendable, Answer: Sendable>(_ items: [Item], width: Int,
+                                                                  probe: @escaping @Sendable (Item) async -> Answer,
+                                                                  report: @escaping @MainActor (Item, Answer) -> Void) async {
+        await withTaskGroup(of: (Item, Answer).self) { group in
+            var next = 0
+            while next < min(max(width, 1), items.count) {
+                let item = items[next]
+                group.addTask { (item, await probe(item)) }
+                next += 1
+            }
+            while let (item, answer) = await group.next() {
+                await report(item, answer)
+                guard !Task.isCancelled, next < items.count else { continue }
+                let item = items[next]
+                group.addTask { (item, await probe(item)) }
+                next += 1
+            }
+        }
+    }
+
+    /// Runs `operation` against a deadline. A late operation is cancelled and not waited for: a plugin that ignores
+    /// cancellation can't hold the check up.
+    public nonisolated static func probe(timeout: Duration, _ operation: @escaping @Sendable () async throws -> Void) async -> Outcome {
+        let started = ContinuousClock.now
+        let (answers, answer) = AsyncStream.makeStream(of: Outcome.self)
+        let work = Task {
+            do {
+                try await operation()
+                answer.yield(.working(seconds: started.duration(to: .now).seconds))
+            } catch {
+                answer.yield(outcome(for: error))
+            }
+        }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            answer.yield(.timedOut)
+        }
+        let first = await withTaskCancellationHandler {
+            var iterator = answers.makeAsyncIterator()
+            return await iterator.next() ?? .skipped
+        } onCancel: {
+            answer.yield(.skipped)
+        }
+        answer.finish()
+        work.cancel()
+        timer.cancel()
+        return first
+    }
+
+    /// What a failed request says about the source. Cancelling, being offline and a busy plugin runtime say nothing.
+    nonisolated static func outcome(for error: Error) -> Outcome {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return .skipped }
+        if !SourceHealth.counts(error) { return .skipped }
+        if (error as? URLError)?.code == .timedOut { return .timedOut }
+        return .failed(error.localizedDescription)
+    }
+}
