@@ -12,6 +12,8 @@ import MetricKit
 public final class CrashReports: NSObject, @unchecked Sendable {
     public static let shared = CrashReports()
     private var started = false
+    /// On a Mac, the last exception the previous run threw on the main thread, when it didn't quit normally.
+    var previousRunException: String?
 
     func start() {
         guard !started else { return }
@@ -26,6 +28,9 @@ public final class CrashReports: NSObject, @unchecked Sendable {
             CrashReports.keep(exception)
             CrashReports.previousHandler?(exception)
         }
+        #if os(macOS)
+        watchMainThreadExceptions()
+        #endif
         #if canImport(MetricKit) && !os(tvOS)
         MXMetricManager.shared.add(self)
         #endif
@@ -53,7 +58,7 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         var lines = ["crash uncaught \(name) in \(place(frames, executable: executable))"]
         if let reason { lines.append("reason: " + reason) }
         lines.append(origin)
-        lines.append(contentsOf: frames.prefix(16))
+        lines.append(contentsOf: kept(frames, executable: executable))
         return lines.joined(separator: "\n")
     }
 
@@ -69,7 +74,10 @@ public final class CrashReports: NSObject, @unchecked Sendable {
     }
 
     /// One (category, message) per crash or hang in a MetricKit diagnostic payload's JSON.
-    static func summaries(_ json: Data, executable: String = Bundle.main.infoDictionary?["CFBundleExecutable"] as? String ?? "") -> [(category: String, message: String)] {
+    /// `lastException`: on a Mac, the last exception the previous run threw on the main thread, for a trap AppKit
+    /// made of one (see `watchMainThreadExceptions`).
+    static func summaries(_ json: Data, executable: String = Bundle.main.infoDictionary?["CFBundleExecutable"] as? String ?? "",
+                          lastException: String? = nil) -> [(category: String, message: String)] {
         guard let payload = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return [] }
         var found: [(String, String)] = []
         for crash in payload["crashDiagnostics"] as? [[String: Any]] ?? [] {
@@ -81,7 +89,10 @@ public final class CrashReports: NSObject, @unchecked Sendable {
             if let message = reason?["composedMessage"] as? String { lines.append("reason: " + message) }
             if let termination = meta["terminationReason"] as? String { lines.append("termination: " + termination) }
             lines.append(Self.origin(meta))
-            lines.append(contentsOf: frames.prefix(16))
+            lines.append(contentsOf: Self.kept(frames, executable: executable))
+            if reason == nil, let lastException, frames.first?.hasPrefix("AppKit+") == true {
+                lines.append("last main-thread exception before it: " + lastException)
+            }
             found.append(("crash", lines.joined(separator: "\n")))
         }
         for hang in payload["hangDiagnostics"] as? [[String: Any]] ?? [] {
@@ -89,7 +100,7 @@ public final class CrashReports: NSObject, @unchecked Sendable {
             let frames = Self.frames(hang["callStackTree"])
             var lines = ["hang in \(Self.place(frames, executable: executable))"]
             lines.append("duration \(meta["hangDuration"] as? String ?? "-") " + Self.origin(meta))
-            lines.append(contentsOf: frames.prefix(16))
+            lines.append(contentsOf: Self.kept(frames, executable: executable))
             found.append(("hang", lines.joined(separator: "\n")))
         }
         return found
@@ -112,13 +123,24 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         frames.first { !executable.isEmpty && $0.hasPrefix(executable + "+") } ?? frames.first ?? "-"
     }
 
+    /// The innermost 16 frames, then, after "…", up to 8 more in the app's own binary. A trap inside SwiftUI or
+    /// AppKit is often more than 16 frames above the app's code that set it off, and those frames are what find it
+    /// (signatures 97aa0c0fd29c and beca6c862a9a in 1.7.7 (77) had no app frame in their 16).
+    static func kept(_ frames: [String], executable: String) -> [String] {
+        var lines = Array(frames.prefix(16))
+        guard !executable.isEmpty else { return lines }
+        let own = frames.dropFirst(16).filter { $0.hasPrefix(executable + "+") }.prefix(8)
+        if !own.isEmpty { lines.append("…"); lines.append(contentsOf: own) }
+        return lines
+    }
+
     /// The attributed thread's frames, innermost first, as "binary+0xoffset".
     private static func frames(_ tree: Any?) -> [String] {
         let stacks = (tree as? [String: Any])?["callStacks"] as? [[String: Any]] ?? []
         let stack = stacks.first { $0["threadAttributed"] as? Bool == true } ?? stacks.first
         var frame = (stack?["callStackRootFrames"] as? [[String: Any]])?.first
         var result: [String] = []
-        while let current = frame, result.count < 64 {
+        while let current = frame, result.count < 256 {
             let offset = (current["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
             result.append("\(current["binaryName"] as? String ?? "?")+0x\(String(offset, radix: 16))")
             frame = (current["subFrames"] as? [[String: Any]])?.first
@@ -155,11 +177,57 @@ public final class CrashReports: NSObject, @unchecked Sendable {
     }
 }
 
+#if os(macOS)
+/// AppKit catches an exception thrown while it lays out a window (the display cycle's Update Constraints pass) and ends
+/// the app with a trap of its own, `+[NSApplication _crashOnException:]`: the uncaught-exception handler never runs, and
+/// MetricKit's report has only AppKit frames under `main`, no reason. That is the most common Mac crash (ten Macs on
+/// builds 66 to 77). So the last exception thrown on the main thread is written down as it is thrown, the file goes at
+/// a normal quit, and a launch that finds it adds it to the trap MetricKit then reports.
+extension CrashReports {
+    private static var lastExceptionFile: URL { Diagnostics.shared.directory.appendingPathComponent("last-main-exception.txt") }
+    // Set once in watchMainThreadExceptions(), before the preprocessor that reads them; written on the main thread only.
+    nonisolated(unsafe) private static var lastExceptionPath: String?
+    nonisolated(unsafe) private static var lastExceptionNoted: String?
+    nonisolated(unsafe) private static var previousPreprocessor: objc_exception_preprocessor?
+
+    func watchMainThreadExceptions() {
+        let file = Self.lastExceptionFile
+        previousRunException = try? String(contentsOf: file, encoding: .utf8)
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        Self.lastExceptionPath = file.path
+        Self.previousPreprocessor = objc_setExceptionPreprocessor { object in
+            if Thread.isMainThread, let exception = object as? NSException { CrashReports.note(exception) }
+            return CrashReports.previousPreprocessor?(object) ?? object
+        }
+        // NSApplication.willTerminateNotification, by name: TVCore doesn't link AppKit.
+        NotificationCenter.default.addObserver(forName: .init("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { _ in
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Name, reason and the app's own frames where it was thrown; most exceptions are caught, so it stays a file
+    /// write, and the same one again writes nothing.
+    private static func note(_ exception: NSException) {
+        guard let path = lastExceptionPath else { return }
+        let executable = Bundle.main.infoDictionary?["CFBundleExecutable"] as? String ?? ""
+        let own = frames(Thread.callStackReturnAddresses.map(\.uintValue)).filter { $0.hasPrefix(executable + "+") }.prefix(12)
+        let message = (["\(exception.name.rawValue): \(exception.reason.map { String($0.prefix(500)) } ?? "-")"] + own)
+            .joined(separator: "\n")
+        guard message != lastExceptionNoted else { return }
+        lastExceptionNoted = message
+        try? Data(message.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+}
+#endif
+
 #if canImport(MetricKit) && !os(tvOS)
 extension CrashReports: MXMetricManagerSubscriber {
     public func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        let lastException = previousRunException
+        previousRunException = nil
         for payload in payloads {
-            for summary in Self.summaries(payload.jsonRepresentation()) {
+            for summary in Self.summaries(payload.jsonRepresentation(), lastException: lastException) {
                 Diagnostics.shared.record(.error, summary.category, summary.message)
             }
         }
