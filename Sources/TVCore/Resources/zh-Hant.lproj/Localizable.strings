@@ -3101,3 +3101,9 @@
 "Press Back Twice to Stop" = "按兩次返回鍵停止播放";
 "While a video plays, the first Back says a second one stops it." = "播放影片時，按第一下返回鍵會提示再按一次才停止播放。";
 "Press Back again to stop playing" = "再按一次返回鍵停止播放";
+"Default Quality" = "預設畫質";
+"Last Picked" = "上次選擇的";
+"Source's First" = "來源的第一項";
+"Ask for Each Source" = "每個來源詢問一次";
+"Some sources offer an episode in several qualities, such as original and proxy. Last Picked plays the one you chose last, matched by name, or else the source's first. A quality you choose for a source, when asked or from the player's Quality menu, stays with that source." = "有些來源會為一集提供多種畫質，例如原畫和代理。「上次選擇的」會按名稱播放你上次選的畫質，沒有則播放來源的第一項。為某個來源選的畫質（無論是在詢問時還是在播放器的「畫質」選單中選的）會一直用於這個來源。";
+"The source no longer offers this quality for this episode." = "來源已不再為這一集提供這個畫質。";

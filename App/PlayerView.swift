@@ -95,6 +95,8 @@ struct PlaybackView: View {
             if session.error == nil {
                 NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                                  subtitles: session.subtitles, qualities: session.qualities, quality: session.quality, choose: { session.choose(quality: $0) },
+                                 sourceQualities: channel.qualities, sourceQuality: channel.quality,
+                                 chooseSourceQuality: { store.switchQuality(to: $0, from: channel, session: session) },
                                  audioTracks: session.mediaTracks.audio,
                                  selectedAudioTrack: session.mediaTracks.audio.flatMap { session.mediaTracks.selected(in: $0) },
                                  chooseAudioTrack: { session.chooseAudioTrack($0, in: $1) },
@@ -476,9 +478,9 @@ struct PlaybackView: View {
             }
             .chromeButton()
             CatalogPlaybackActions(channel: channel, session: session, offersSkip: true)
-            if session.qualities.count > 1 {
+            if PlayerQualityItems.offered(channel, session) {
                 Menu {
-                    QualityPicker(session: session)
+                    PlayerQualityItems(channel: channel, session: session)
                 } label: {
                     Image(systemName: "sparkles.tv").font(.headline).frame(width: 22, height: 22)
                 }
@@ -1059,6 +1061,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var qualities: [StreamQuality] = []
     var quality: Int? = nil
     var choose: @MainActor (Int?) -> Void = { _ in }
+    /// The qualities the source offers the episode in (原画, 代理…, #2371) and the one playing, in the same Quality menu.
+    var sourceQualities: [String] = []
+    var sourceQuality: String? = nil
+    var chooseSourceQuality: @MainActor (String) -> Void = { _ in }
     /// The item's selectable audio tracks, with `TrackLabel` names (the system Audio menu only shows languages).
     var audioTracks: MediaTracks.Group? = nil
     var selectedAudioTrack: AVMediaSelectionOption? = nil
@@ -1312,11 +1318,24 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIMenu(title: L10n.text("Density"), image: UIImage(systemName: "line.3.horizontal.decrease"), children: densities),
             ]))
         }
+        // The source's qualities first, then the stream's own levels below them in the same menu.
+        let chooseSource = chooseSourceQuality, playingSource = sourceQuality
+        let sourceOptions: [UIMenuElement] = sourceQualities.count > 1 ? sourceQualities.map { name in
+            UIAction(title: name, state: name == playingSource ? .on : .off) { _ in if name != playingSource { chooseSource(name) } }
+        } : []
+        var streamOptions: [UIMenuElement] = []
+        var current = qualities.first { $0.id == quality }?.label ?? L10n.text("Auto")
         if qualities.count > 1 {
             let choose = choose
-            let current = qualities.first { $0.id == quality }?.label ?? L10n.text("Auto")
-            let options = [UIAction(title: L10n.text("Auto"), state: quality == nil ? .on : .off) { _ in choose(nil) }]
+            streamOptions = [UIAction(title: L10n.text("Auto"), state: quality == nil ? .on : .off) { _ in choose(nil) }]
                 + qualities.map { option in UIAction(title: option.label, state: quality == option.id ? .on : .off) { _ in choose(option.id) } }
+        }
+        if !sourceOptions.isEmpty || !streamOptions.isEmpty {
+            var options = sourceOptions.isEmpty ? streamOptions : sourceOptions
+            if !sourceOptions.isEmpty {
+                current = playingSource ?? current
+                if !streamOptions.isEmpty { options.append(UIMenu(title: "", options: .displayInline, children: streamOptions)) }
+            }
             items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: UIImage(systemName: "sparkles.tv"), children: options))
         }
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
@@ -2711,8 +2730,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
             if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
             if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
-            if session.qualities.count > 1 {
-                Menu(L10n.text("Quality")) { QualityPicker(session: session) }
+            // The source's qualities (原画, 代理…, #2371) and the stream's own.
+            if PlayerQualityItems.offered(channel, session) {
+                Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
             }
             // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
             // Chinese tracks all read "中文" (#2204).
