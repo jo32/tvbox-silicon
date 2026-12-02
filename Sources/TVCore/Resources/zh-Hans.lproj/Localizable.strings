@@ -2417,6 +2417,7 @@
 "Telegram returned a page Yingxia can't read." = "Telegram 返回了映匣无法读取的页面。";
 "This Telegram post is no longer in the channel's public preview." = "这条 Telegram 帖子已不在频道的公开预览中。";
 "This Telegram post has no playable video." = "这条 Telegram 帖子没有可播放的视频。";
+"Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "这个视频太大，Telegram 的公开网页预览不提供，所以映匣无法播放。请在 Telegram App 里观看。";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "这条线路是网盘分享链接，不是可播放的视频。请用对应网盘的 App 打开链接，把文件转存到自己的网盘，然后从「网盘文件」中播放。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "百度网盘没有返回该分享的文件列表，链接可能已失效。";
 "This Baidu share has no video Yingxia can play." = "这个百度分享里没有映匣能播放的视频。";

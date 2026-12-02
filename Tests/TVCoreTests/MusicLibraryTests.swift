@@ -33,6 +33,18 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(MusicLyrics.parse("[ti:x]\n[00:01.00]", platform: .qq) == nil)
 }
 
+@Test func lyricsExposePlainTextForNowPlaying() throws {
+    let synced = try #require(MusicLyrics.parse(
+        "[00:01.00]第一句\n[00:02.00]第二句",
+        translation: "[00:01.00]First line",
+        platform: .qq
+    ))
+    #expect(synced.plainText == "第一句\n第二句")
+
+    let unsynced = try #require(MusicLyrics.parse("只有文字\n第二行", platform: .netease))
+    #expect(unsynced.plainText == "只有文字\n第二行")
+}
+
 @Test func catalogLyricsAnswersParse() throws {
     let qq = try #require(QQMusicCatalog.parseLyrics(try json(#"{"retcode":0,"code":0,"lyric":"[00:01.00]Don&apos;t stop","trans":""}"#)))
     #expect(qq.lines.first?.text == "Don't stop" && qq.platform == .qq)
@@ -365,4 +377,13 @@ private struct PagedSongs: MusicCatalogSource {
     let latin = MusicTrack(platform: .netease, songID: "2", title: "Bohemian Rhapsody", artists: ["Queen"])
     #expect(latin.matches("QUEEN rhap"))
     #expect(latin.matches("Ｑｕｅｅｎ"))
+}
+
+@Test func aStallAtTheVeryEndCountsAsTheEnd() {
+    #expect(MusicQueue.isAtEnd(position: 189.9, duration: 190.4))
+    #expect(MusicQueue.isAtEnd(position: 191, duration: 190.4))
+    #expect(!MusicQueue.isAtEnd(position: 120, duration: 190.4))
+    #expect(!MusicQueue.isAtEnd(position: 0, duration: nil))
+    #expect(!MusicQueue.isAtEnd(position: 1, duration: 1.5))
+    #expect(!MusicQueue.isAtEnd(position: .nan, duration: 190))
 }
