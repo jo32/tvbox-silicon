@@ -495,7 +495,9 @@ struct SubscriptionListExportView: View {
                         BackupActionLabel(symbol: "doc.on.doc", tint: .blue, title: L10n.text("Copy"), value: copied ? L10n.text("Copied") : nil)
                     }
                     .formRowButton().tint(.primary)
-                    ShareLink(item: text) {
+                    // A preview of its own: given bare addresses, the share sheet fetched them to show the first one,
+                    // and a slow or unreachable host left it on Loading (#3666).
+                    ShareLink(item: text, preview: SharePreview(L10n.text("Export Subscriptions"))) {
                         BackupActionLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share…"))
                     }
                     .tint(.primary)
