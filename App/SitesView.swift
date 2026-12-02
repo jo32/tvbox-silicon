@@ -2988,6 +2988,18 @@ struct VideoDetailView: View {
                         }
                         Button(L10n.text("Retry")) { startRequest { await play(issue.episode) } }
                             .settingsButton(prominent: issue.signIn == nil)
+                        // The resolve failed on this line, and the episode has other lines (#3518):
+                        // offer the same episode on the next one, by the same rules automatic line
+                        // fallback uses (#2560) — exact name, else episode number, else a single-episode
+                        // film. Not for sign-in failures: another line of the same drive needs the same sign-in.
+                        if issue.signIn == nil, issue.ownSignIn == nil, let next = nextLineEpisode(after: issue.episode) {
+                            Button(L10n.text("Try Another Line")) {
+                                selectedFlag = next.flag
+                                startRequest { await play(next) }
+                            }
+                            .settingsButton()
+                            .accessibilityIdentifier("playbackIssue.tryAnotherLine")
+                        }
                         #if os(tvOS)
                         // A focusable action instead of the small corner close button.
                         Button(L10n.text("Dismiss")) { withAnimation(.smooth(duration: 0.2)) { playbackIssue = nil } }.settingsButton()
@@ -3775,6 +3787,13 @@ struct VideoDetailView: View {
     }
     private func retryAfterSignIn() {
         if let episode = playbackIssue?.episode { startRequest { await play(episode) } }
+    }
+    /// The same episode on another line, by the same rules automatic line fallback uses (#2560):
+    /// exact name, else episode number, else a single-episode film. Nil when no other line has it (#3518).
+    private func nextLineEpisode(after episode: Episode) -> Episode? {
+        guard let episodes = detail?.episodes else { return nil }
+        let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: currentVideo(), episode: episode)
+        return EpisodePlaylist(episodes).alternates(for: context).first
     }
     /// The app's own sign-in for a drive, as `CatPawSignInView` shows it for a bundle without one of its own: the web
     /// page on a phone, else the code to scan. Playback resumes once the drive is signed in (#3514).
