@@ -1230,6 +1230,7 @@ struct FormSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.sharperPicture)
+                        if upscalesVideo { VideoUpscalerPicker() }
                     }
                     if VideoEnhancement.canSmooth {
                         Toggle(isOn: $smoothsVideo) {
@@ -2139,7 +2140,7 @@ private extension FormSettingsView {
 
         if VideoEnhancement.canUpscale {
             add(.sharperPicture, title: L10n.text("Sharper Picture"), section: secPicture, subtitle: upscaleNote,
-                keywords: ["upscale", "sharp", "metal", "ai", "超分", "锐化", "画质"])
+                keywords: ["upscale", "sharp", "metal", "ai", "anime4k", "waifu2x", "超分", "锐化", "画质"])
         }
         if VideoEnhancement.canSmooth {
             add(.smoothMotion, title: L10n.text("Smooth Motion (60 fps)"), section: secPicture, subtitle: smoothNote,
@@ -2539,6 +2540,7 @@ struct PlaybackSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("sharper"))
+                        if upscalesVideo { VideoUpscalerPicker() }
                     }
                     if VideoEnhancement.canSmooth {
                         Toggle(isOn: $smoothsVideo) {
@@ -3505,6 +3507,7 @@ struct TVSettingsView: View {
             if VideoEnhancement.offered {
                 TVSettingsSection(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
                     if VideoEnhancement.canUpscale { TVSettingsToggle(title: L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
+                    if upscalesVideo && VideoEnhancement.canUpscale { TVUpscalerRows() }
                     if VideoEnhancement.canSmooth { TVSettingsToggle(title: L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
                     if VideoEnhancement.canConvertHDR { TVSettingsToggle(title: L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
                 }
