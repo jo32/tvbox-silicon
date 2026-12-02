@@ -1096,6 +1096,8 @@
 "Slide for Brightness and Volume" = "滑动调节亮度和音量";
 "Tab Bar Labels" = "标签栏文字";
 "Launch Page" = "启动页面";
+"Back Stays in the App" = "返回键不退出 App";
+"Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave." = "在侧边栏按返回键会回到启动页面，而不是退出。按 TV 键可离开。";
 "Collapse Tab Bar When Scrolling" = "滚动时收起标签栏";
 "Off shows only the icons in the tab bar along the bottom." = "关闭后，底部标签栏只显示图标。";
 "Slide up or down on the left of the video to change the brightness, or on the right to change the volume." = "在视频左侧上下滑动调节亮度，在右侧上下滑动调节音量。";
