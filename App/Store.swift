@@ -1750,6 +1750,12 @@ import TVCore
         return CloudFilesSource.drive(sourceKey: entry.context.sourceKey).map { CloudFilesSource.client($0, origin: entry.context.origin) }
     }
 
+    /// A watched episode of a listening source (#289) resumes in the music player. On an iPhone its watch page isn't
+    /// opened first: the player covered it at once and left it behind, so the page flashed (#3407).
+    func resumesInMusicPlayer(_ entry: PlaybackHistoryEntry, client: CatalogClient) -> Bool {
+        AudioSources.isCandidate(client.site) && !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(entry.context)
+    }
+
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
