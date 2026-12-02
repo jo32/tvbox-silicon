@@ -64,6 +64,10 @@ struct CatalogPlaybackItems<Middle: View>: View {
             if store.catalog(for: channel) != nil {
                 Toggle(L10n.text("Auto-play next episode"), isOn: Binding(
                     get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 }))
+                if store.autoPlayNext {
+                    Toggle(L10n.text("Precache next episode"), isOn: Binding(
+                        get: { store.precacheNext }, set: { store.precacheNext = $0 }))
+                }
             }
             middle()
             if !session.chapters.isEmpty {
