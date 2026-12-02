@@ -1026,7 +1026,7 @@
 "This address is now an AList server. Add it again to browse it in Cloud Files." = "此網址現在是 AList 伺服器。重新新增即可在「網盤檔案」中瀏覽。";
 "Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here." = "在「網盤帳號」中登入夸克、UC、115 或百度網盤後，即可在此瀏覽其中的檔案。";
 "This file no longer exists." = "此檔案已不存在。";
-"Add an AList or OpenList server, a NAS's WebDAV share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用開啟 AList、OpenList 伺服器、NAS 的 WebDAV 共享、Emby、Jellyfin 伺服器或飛牛 fnOS 飛牛影視的網址來新增它。在「新增訂閱」中貼上 AList 網址或 TVBox AList 設定，也能新增伺服器。";
+"Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too." = "用開啟 AList、OpenList 伺服器、NAS 的 WebDAV 或 SMB 共享、Emby、Jellyfin 伺服器或飛牛 fnOS 飛牛影視的網址來新增它。在「新增訂閱」中貼上 AList 網址或 TVBox AList 設定，也能新增伺服器。";
 "Edit Server" = "編輯伺服器";
 "Remove Server" = "移除伺服器";
 "Add Server" = "新增伺服器";
@@ -1037,7 +1037,7 @@
 "Password" = "密碼";
 "Open" = "開啟";
 "Enter the password for %@." = "輸入「%@」的密碼。";
-"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400，或 NAS 顯示的 WebDAV 網址。在 AList 或 WebDAV 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；Plex 伺服器需要用存取權杖代替密碼；其他伺服器僅在不允許訪客瀏覽時需要。";
+"The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400、NAS 顯示的 WebDAV 網址，或 SMB 共享的 smb://192.168.1.10。在 AList、WebDAV 或 SMB 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；Plex 伺服器需要用存取權杖代替密碼；其他伺服器僅在不允許訪客瀏覽時需要。";
 "Address" = "網址";
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
@@ -3071,3 +3071,6 @@
 "Bought Pro on ifdian? Enter the order number (订单号) here instead of a code." = "在愛發電購買了 Pro？在這裡輸入訂單號代替兌換碼。";
 "Order added: Pro for life." = "訂單已加入：永久 Pro。";
 "The order also has codes to give away: %@" = "這個訂單還有可送人的兌換碼：%@";
+"No SMB server answered at %@. Check the address, and that the server has SMB file sharing turned on." = "%@ 上沒有 SMB 伺服器回應。請檢查網址，並確認伺服器已開啟 SMB 檔案共享。";
+"This account can't open this folder on %@." = "此帳號無法開啟 %@ 上的這個檔案夾。";
+"%@ has no share named %@." = "%@ 上沒有名為 %@ 的共享。";

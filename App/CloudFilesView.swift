@@ -30,7 +30,7 @@ struct CloudFilesView: View {
                     .glassRow()
                 }
             }
-            FilesSection(title: "AList · WebDAV · Emby", footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
+            FilesSection(title: "AList · WebDAV · SMB · Emby", footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
                 ForEach(servers) { server in
                     FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
                         FileRowLabel(symbol: CloudFilesDrive.alist(server).symbol, tint: .teal, title: server.name,
@@ -461,7 +461,7 @@ struct CloudFolderView: View {
     }
 }
 
-/// Adding or editing an AList server, a WebDAV share or an Emby or Jellyfin server: its address, and
+/// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
 /// an account for servers that keep guests out. The server is checked before it is saved.
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
@@ -502,7 +502,7 @@ struct AListServerForm: View {
                 Section {
                     fields
                 } footer: {
-                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, or the WebDAV address your NAS shows. Add a folder after an AList or WebDAV address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
+                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
                 }
                 if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
             }
@@ -561,15 +561,21 @@ struct AListServerForm: View {
         Task {
             defer { checking = false }
             do {
-                let url = try WebAddress.resolve(address)
                 let username = server.username.trimmingCharacters(in: .whitespaces)
-                // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
-                // server, else a WebDAV share such as a NAS's.
-                var probed = await AList.probe(url)
-                if probed == nil { probed = await Emby.probe(url) }
-                if probed == nil { probed = await FnOS.probe(url) }
-                if probed == nil { probed = await Plex.probe(url) }
-                if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
+                var probed: AListServer?
+                if let smb = SMB.address(address) {
+                    // An SMB share, typed as smb://host/share or \\host\share.
+                    probed = try await SMB.shared.probe(smb, username: username, password: server.password)
+                } else {
+                    let url = try WebAddress.resolve(address)
+                    // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
+                    // server, else a WebDAV share such as a NAS's.
+                    probed = await AList.probe(url)
+                    if probed == nil { probed = await Emby.probe(url) }
+                    if probed == nil { probed = await FnOS.probe(url) }
+                    if probed == nil { probed = await Plex.probe(url) }
+                    if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
+                }
                 guard var found = probed else {
                     error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.")
                     return
@@ -584,6 +590,7 @@ struct AListServerForm: View {
                     return
                 }
                 if found.isWebDAV { try await WebDAV.shared.check(found) }
+                else if found.isSMB { try await SMB.shared.check(found) }
                 else if found.isEmby { try await Emby.shared.check(found) }
                 else if found.isFnOS { try await FnOS.shared.check(found) }
                 else if found.isPlex { try await Plex.shared.check(found) }
@@ -856,7 +863,7 @@ extension CloudFilesDrive {
         case .tianyi: CloudProvider.tianyi.symbol
         case .pan123: CloudProvider.pan123.symbol
         case .guangya: CloudProvider.guangya.symbol
-        case .alist(let server): server.isEmby || server.isFnOS ? "play.tv" : server.isWebDAV ? "externaldrive.connected.to.line.below" : "server.rack"
+        case .alist(let server): server.isEmby || server.isFnOS ? "play.tv" : server.isWebDAV || server.isSMB ? "externaldrive.connected.to.line.below" : "server.rack"
         }
     }
     var tint: Color {
