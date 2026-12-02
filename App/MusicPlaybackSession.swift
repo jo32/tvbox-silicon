@@ -134,6 +134,11 @@ typealias MusicTrack = TVCore.MusicTrack
     /// An audiobook's chapter that didn't play, at a second: true when the store asks its source for the chapters again
     /// and plays on from them (#1840).
     @ObservationIgnored var renewAudiobook: ((MusicSourceEpisode, Double) -> Bool)?
+    /// Told of a song made fuller while it played (#3865): the cover and other catalogs' IDs it lacked. The store keeps
+    /// them for a liked song.
+    @ObservationIgnored var trackWidened: ((MusicTrack) -> Void)?
+    /// Songs without a cover already looked up in the other catalogs, so a replay doesn't search again.
+    @ObservationIgnored private var coverLookups: Set<String> = []
     /// Saves where a TVBox episode is under its book, as the video player saves a series.
     @ObservationIgnored var recordSource: ((MusicSourceEpisode, Double, Double) -> Void)?
     /// The stream of the TVBox episode playing.
@@ -377,9 +382,10 @@ typealias MusicTrack = TVCore.MusicTrack
         return MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks)
     }
 
-    /// Back to the start of the song once a few seconds played, otherwise to the song before.
+    /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
+    /// the chapter before (`MusicQueue.restartsOnPrevious`).
     func previous() {
-        if currentSeconds > MusicQueue.restartThreshold || queue?.hasPrevious != true { seek(to: 0); return }
+        if queue?.restartsOnPrevious(at: currentSeconds) != false { seek(to: 0); return }
         guard var queue, queue.back() != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
@@ -598,7 +604,40 @@ typealias MusicTrack = TVCore.MusicTrack
         setItem(url: stream.url, headers: stream.headers, precise: selection.probe.format.codec.needsPreciseTiming,
                 metadata: track ?? selection.track, at: seconds, run: run)
         loadLyrics(for: selection)
+        widen(after: selection)
         Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "")")
+    }
+
+    /// A song saved without a cover (#3865: a liked one, opened from Favorites) kept none, nor any catalog but its own,
+    /// while the same song found by search had both. The resolver's own lookup in the other catalogs may already have
+    /// joined it to them; otherwise, once it plays, they are searched for it here, and what they add goes to the queue,
+    /// the Channels list and, through `trackWidened`, the liked copy.
+    private func widen(after selection: MusicPlaybackSelection) {
+        guard let current = track, current.id == selection.track.id, current.source == nil else { return }
+        if selection.track.ids.count > current.ids.count { adopt(selection.track) }
+        guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
+        let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
+        Task { [weak self] in
+            // Into the queue even when another song plays by then: the copy queued gets the cover too.
+            guard let wider = await finder.find(bare), let self else { return }
+            Diagnostics.shared.record(.info, "music", "song widened: cover=\(wider.artwork != nil) catalogs=\(wider.ids.count)")
+            self.adopt(wider)
+        }
+    }
+
+    /// Takes a fuller copy of a song into the queue, and its new catalogs' channels into the Channels list while it plays.
+    private func adopt(_ wider: MusicTrack) {
+        if var queue, queue.widen(wider) {
+            self.queue = queue
+            unshuffled = unshuffled?.map { $0.id == wider.id ? wider : $0 }
+        }
+        if var selection, selection.track.id == wider.id {
+            let known = Set([selection.candidate.id] + selection.attempts.map(\.candidate.id) + selection.untried.map(\.id))
+            selection.untried += MusicResolver(preferences: preferences).candidates(for: wider).filter { !known.contains($0.id) }
+            selection.track = wider
+            self.selection = selection
+        }
+        trackWidened?(wider)
     }
 
     /// Plays a stream, watching for its failure and its end, and for no sound within the start window.
