@@ -351,7 +351,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         if audio {
             lines.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"1.m3u8\"")
         }
-        var attributes = ["BANDWIDTH=\(seconds > 0 ? Int(Double(first.bytes) * 8 / seconds * 1.5) : 8_000_000)"]
+        var attributes = ["BANDWIDTH=\(Self.bandwidth(bytes: first.bytes, seconds: seconds, width: first.width, height: first.height))"]
         // Codecs are named only when one picture runs throughout: an inserted advert can bring another.
         if !discontinuous, let codecs = codecs(first) { attributes.append("CODECS=\"\(codecs)\"") }
         if first.width > 0 { attributes.append("RESOLUTION=\(first.width)x\(first.height)") }
@@ -360,6 +360,16 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
         master = lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The bits a second the variant declares. One segment says little: a 4K episode's first ten seconds (titles over a
+    /// still picture) came to 1.2 Mbps and its later segments to 17 (#3509). AVPlayer rejects segments that far over the
+    /// declared rate ("Segment exceeds specified bandwidth for variant"), stalls and fetches them again, and the picture
+    /// stopped and started over and over. So the picture's size sets a floor: 3 bits per pixel a second, 25 Mbps at 4K,
+    /// 6 at 1080p.
+    static func bandwidth(bytes: Int, seconds: Double, width: Int, height: Int) -> Int {
+        guard seconds > 0 else { return max(8_000_000, width * height * 3) }
+        return max(Int(Double(bytes) * 8 / seconds * 1.5), width * height * 3)
     }
 
     private func codecs(_ first: HLSRemux.Output) -> String? {

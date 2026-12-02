@@ -12,6 +12,8 @@ public enum CatPawOpen {
         if path.hasSuffix(".js.md5") {
             let checksum = String(decoding: data.prefix(64), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             guard checksum.count == 32, checksum.allSatisfy(\.isHexDigit) else { return nil }
+            // The bundle this checksum names: a stored copy of an older one is downloaded again (#3455).
+            DeclaredChecksums.shared.declare(checksum, for: url.deletingPathExtension())
             return url.deletingPathExtension()
         }
         if path.hasSuffix(".js"), data.range(of: Data("catServerFactory".utf8)) != nil { return url }

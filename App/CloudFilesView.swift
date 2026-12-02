@@ -137,10 +137,11 @@ struct CloudFolderView: View {
                     if case CloudFilesError.signInRequired = failure, !drive.isAList {
                         RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
                     }
-                    if case CloudFilesError.signInRequired = failure, case .alist(let server) = drive {
+                    if case .alist(let server) = drive {
                         // A server adopted from another device arrives without its password (#2884),
                         // and this page offered no way to add one (#3426): the only path was backing
-                        // out to edit the server. Offer it here instead.
+                        // out to edit the server. Offer it here instead, for any failure: with the user
+                        // name synced, the empty password reads as a refused sign-in, not a missing one.
                         Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
                     }
                 }
@@ -567,7 +568,7 @@ struct AListServerForm: View {
                     // An SMB share, typed as smb://host/share or \\host\share.
                     probed = try await SMB.shared.probe(smb, username: username, password: server.password)
                 } else {
-                    let url = try WebAddress.resolve(address)
+                    let url = try WebAddress.server(typed: address)
                     // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
                     // server, else a WebDAV share such as a NAS's.
                     probed = await AList.probe(url)

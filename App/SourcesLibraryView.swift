@@ -1810,10 +1810,9 @@ struct AddSourceSheet: View {
             focused = text.isEmpty
         }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            guard case .success(let files) = result else { return }
             Task {
-                await store.importSubscriptionFiles(files)
-                if let error = store.importError { failure = error } else { dismiss() }
+                await store.importSubscriptionFiles(result)
+                if let error = store.importError { failure = error } else if case .success = result { dismiss() }
             }
         }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }

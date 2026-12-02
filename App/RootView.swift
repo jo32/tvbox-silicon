@@ -689,6 +689,8 @@ struct Route: Hashable, @unchecked Sendable {
 }
 
 /// Drop-in for `NavigationLink(destination:label:)` that pushes through the stack's path.
+/// The destination must not wrap itself in a NavigationStack: a stack inside a pushed page drew only a yellow warning
+/// sign, and from then on the tab's stack pushed blank pages that bounced back until the app was quit (#3689).
 struct RouteLink<Label: View>: View {
     private let route: Route
     private let label: Label
