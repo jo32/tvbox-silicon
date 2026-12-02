@@ -682,6 +682,9 @@
 "Next Episode" = "下一集";
 
 "Episode %@" = "第 %@ 集";
+"New Episode Alerts" = "新集提醒";
+"New Episodes" = "新集更新";
+"%@ shows have new episodes" = "%@ 部剧更新了新集";
 "Episode %1$@" = "第%1$@集";
 "Episodes %1$@–%2$@" = "第%1$@-%2$@集";
 "Live-action Drama" = "真人剧";
