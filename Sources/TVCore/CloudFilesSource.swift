@@ -75,7 +75,7 @@ public enum CloudFilesSource {
         case .pan123: found = try await Pan123Files.shared.search(query, page: page, size: pageSize)
         // Guangya's web page has no search to ask.
         case .guangya: return ([], 1)
-        case .alist(let server) where server.isWebDAV: return ([], 1)
+        case .alist(let server) where server.isWebDAV || server.isSMB: return ([], 1)
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
@@ -195,9 +195,9 @@ extension Site {
 }
 
 extension CloudFilesDrive {
-    /// Whether its files can be searched: all but WebDAV shares.
+    /// Whether its files can be searched: all but WebDAV and SMB shares.
     public var searches: Bool {
-        if case .alist(let server) = self { return !server.isWebDAV }
+        if case .alist(let server) = self { return !server.isWebDAV && !server.isSMB }
         return true
     }
 }

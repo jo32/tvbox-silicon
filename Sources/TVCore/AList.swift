@@ -1,6 +1,6 @@
 import Foundation
 
-/// An AList (or OpenList) server, a WebDAV share or an Emby or Jellyfin server in Cloud Files: where
+/// An AList (or OpenList) server, a WebDAV or SMB share or an Emby or Jellyfin server in Cloud Files: where
 /// its API lives, the folder browsing starts in, and the account and folder password it may need.
 /// Kept beside the cloud-drive accounts.
 public struct AListServer: Codable, Hashable, Identifiable, Sendable {
@@ -17,8 +17,10 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var folderPassword: String
     /// What answers at `address`. Nil in servers saved before WebDAV shares could be added, which are all AList.
     public var kind: Kind?
-    public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos, plex }
+    public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos, plex, smb }
     public var isWebDAV: Bool { kind == .webdav }
+    /// An SMB share (`smb://host`): its folders are paths under the share, which is the first folder.
+    public var isSMB: Bool { kind == .smb }
     /// An Emby or Jellyfin server: its folders are libraries and items, named by their ids.
     public var isEmby: Bool { kind == .emby }
     /// A 飞牛 fnOS NAS's 飞牛影视: its folders are libraries, folders, series and seasons, named `<type>:<guid>`.
