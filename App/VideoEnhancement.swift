@@ -413,9 +413,9 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
 #if os(tvOS)
 /// In-between frames need the TV at 60 Hz, but AVKit's automatic display matching would switch it to the film's
-/// own 24 Hz and drop them, and AVKit refuses to turn that off once playback has begun. So on an Apple TV that can
-/// smooth, the player applies the display criteria itself: the video's own, as AVKit would, and while smoothing
-/// none, which leaves the TV in the mode chosen in Settings (normally 60 Hz).
+/// own 24 Hz and drop them, and AVKit refuses to turn that off once playback has begun. So the player applies the
+/// display criteria itself, on every Apple TV: an HDR video's own, as AVKit would; none for an SDR video, which AVKit
+/// can't be told (#3835, `DisplayModeRule`); and while smoothing, the rate of the frames drawn.
 @MainActor final class DisplayCriteriaKeeper {
     private weak var controller: AVPlayerViewController?
     private weak var enhancer: VideoEnhancer?
@@ -463,7 +463,14 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         let asset = request == nil ? controller?.player?.currentItem?.asset : nil
         applying = Task { [weak self] in
             var criteria = wanted
-            if let asset { criteria = try? await asset.load(.preferredDisplayCriteria) }
+            if let asset {
+                // Only an HDR picture asks for its mode (#3835): an SDR one leaves the TV in the mode chosen in Settings,
+                // where asking for its own criteria switched a TV kept in HDR to SDR and back, black each time.
+                let hdr = await DisplayCriteria.showsHDR(asset)
+                guard !Task.isCancelled else { return }
+                criteria = DisplayModeRule.choose(smoothing: false, sourceHDR: hdr) == .content ? try? await asset.load(.preferredDisplayCriteria) : nil
+                Diagnostics.shared.record(.info, "player", "display criteria hdr=\(hdr) asked=\(criteria != nil)")
+            }
             // The HDR mode the player switched to before the item opened (`HDRDisplay`) stays until it stops.
             if criteria == nil, HDRDisplay.requested != nil { return }
             // The controller joins its window a moment after it is made.

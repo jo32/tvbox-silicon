@@ -106,6 +106,10 @@ import TVCore
                 #if os(tvOS) || os(macOS)
                 .task { PlayOnController.shared.start(store) }
                 #endif
+                #if os(tvOS)
+                // The Top Shelf's rows, and the yingxia://widget links its posters open (#3686).
+                .topShelf(store)
+                #endif
                 #if os(macOS)
                 // The Dock icon picked in Settings › App Icon; the bundle's own shows until here.
                 .task { AppIcons.shared.apply() }

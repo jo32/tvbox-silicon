@@ -38,4 +38,15 @@ struct DisplayModeRequestsTests {
         #expect(requests.displays.isEmpty)
         #expect(!requests.owns(display, ObjectIdentifier(new)))
     }
+
+    /// #3835: with Match Dynamic Range on, an SDR video switched a TV kept in HDR to SDR and back.
+    @Test func onlyHDRVideosAskForTheirMode() {
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: false) == .keep)
+        #expect(DisplayModeRule.choose(smoothing: false, sourceHDR: true) == .content)
+        #expect(DisplayModeRule.choose(smoothing: true, sourceHDR: false) == .smoothing)
+        #expect(DisplayModeRule.isHDR(videoRanges: ["SDR", "PQ"]))
+        #expect(DisplayModeRule.isHDR(videoRanges: ["hlg"]))
+        #expect(!DisplayModeRule.isHDR(videoRanges: ["SDR"]))
+        #expect(!DisplayModeRule.isHDR(videoRanges: []))
+    }
 }

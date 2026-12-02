@@ -191,6 +191,17 @@ enum QALaunch {
                 store.watchNowLayout.toggle(site, origin: config.origin, sections: HomeSection.rowIDs)
             }
         }
+        // `-qaSeedFavorites <source key>:<video id>,...` adds those videos to Favorites, for the Top Shelf's second row (#3686).
+        if let seeds = UserDefaults.standard.string(forKey: "qaSeedFavorites"), let config = store.subscription {
+            for seed in seeds.split(separator: ",") {
+                let parts = seed.split(separator: ":", maxSplits: 1).map(String.init)
+                guard parts.count == 2, let site = config.sites.first(where: { $0.key == parts[0] }) else { continue }
+                let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+                guard let video = try? await client.detail(parts[1]) else { continue }
+                let item = FavoriteItem.video(FavoriteVideo(origin: config.origin, site: site, video: video))
+                if !store.favorites.contains(item) { store.favorites.toggle(item) }
+            }
+        }
         if let section { store.section = section }
         if let page, page.hasPrefix("search:") {
             // Let the tab settle first: switching sections suspends a search that is already running.
