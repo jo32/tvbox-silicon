@@ -1349,10 +1349,12 @@ import CoreAudio
         error = L10n.text("This video is an MKV file, which Apple devices can't play."); loading = false
     }
 
+    /// The speed picked in a player's menu (or by the assistant): this title's speed from now on (#3813).
     func setSpeed(_ speed: Float) {
         clearBoost()
         setDefaultSpeed(speed)
         if player.rate != 0 { player.rate = player.defaultRate }
+        if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
 
     /// The fastest the item plays (`PlaybackSpeed.withoutFastForward` for one that can't fast-forward), or nil.
@@ -1360,13 +1362,15 @@ import CoreAudio
     /// The speed chosen in the menu while the item plays slower (`speedLimit`); nil while it plays as chosen.
     private(set) var speedWanted: Float?
     /// The speed chosen in the menu. AVPlayer's default rate, which `play()` starts at, follows it as far as the
-    /// item allows, and goes back up to it with the next item that can play faster.
-    var chosenSpeed: Float { speedWanted ?? player.defaultRate }
+    /// item allows, and goes back up to it with the next item that can play faster. Observed, so the menus show a
+    /// title's own speed once its episode begins (#3813).
+    private(set) var chosenSpeed: Float = 1
     @ObservationIgnored private var speedLimitObservations: [NSKeyValueObservation] = []
     private func setDefaultSpeed(_ speed: Float) {
         let playable = PlaybackSpeed.playable(speed, limit: speedLimit)
         speedWanted = playable < speed ? speed : nil
         player.defaultRate = playable
+        if chosenSpeed != speed { chosenSpeed = speed }
     }
     /// Whether the item can play faster than 2× is known once it is ready: a slideshow at 3× from an HLS stream without
     /// I-frame playlists (#2550, #2679) becomes 2×, and a file gets the chosen speed back.
@@ -2113,24 +2117,40 @@ import CoreAudio
 
     /// The video's codec and size, for reports of sound without a picture (a codec the decoder
     /// refuses, such as HEVC tagged `hev1` in MP4, plays its audio only). Returns the codecs of a picture
-    /// AVPlayer can't decode; none when it decodes one, or there is none.
-    private static func recordVideoFormat(_ item: AVPlayerItem) async -> [String] {
-        guard let tracks = try? await item.asset.loadTracks(withMediaType: .video) else { return [] }
-        if tracks.isEmpty { Diagnostics.shared.record(.info, "player", "video none"); return [] }
-        var refused: [String] = [], decodes = false
+    /// AVPlayer can't decode; none when it decodes one, or there is none. And the picture's size as shown, turned
+    /// by its track's transform (`PictureShape`); nil for HLS, whose asset has no tracks.
+    private static func recordVideoFormat(_ item: AVPlayerItem) async -> (refused: [String], shown: CGSize?) {
+        guard let tracks = try? await item.asset.loadTracks(withMediaType: .video) else { return ([], nil) }
+        if tracks.isEmpty { Diagnostics.shared.record(.info, "player", "video none"); return ([], nil) }
+        var refused: [String] = [], decodes = false, shown: CGSize?
         for track in tracks {
             let formats = (try? await track.load(.formatDescriptions)) ?? []
             let size = (try? await track.load(.naturalSize)) ?? .zero
+            let transform = (try? await track.load(.preferredTransform)) ?? .identity
             let playable = (try? await track.load(.isPlayable)) ?? false
             let codecs = formats.map { format -> String in
                 let code = CMFormatDescriptionGetMediaSubType(format)
                 return String(decoding: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }, as: UTF8.self)
             }
-            Diagnostics.shared.record(.info, "player", "video codec=\(codecs.joined(separator: ",")) size=\(Int(size.width))x\(Int(size.height)) playable=\(playable)")
+            let turned = PictureShape.shown(natural: size, transform: transform)
+            let turn = turned.width == size.width ? "" : " shown=\(Int(turned.width))x\(Int(turned.height))"
+            Diagnostics.shared.record(.info, "player", "video codec=\(codecs.joined(separator: ",")) size=\(Int(size.width))x\(Int(size.height))\(turn) playable=\(playable)")
             if playable { decodes = true } else { refused += codecs }
+            if shown == nil, turned.width > 0, turned.height > 0 { shown = turned }
         }
-        return decodes ? [] : refused
+        return (decodes ? [] : refused, shown)
     }
+
+    /// Whether the picture is wider than tall as it shows, for which way an iPhone's full screen turns (#3805,
+    /// #3806): the playing file's track, known as soon as the item is ready (before the first frame, when Start in
+    /// Full Screen may already ask), else the player's own size. Nil while neither is.
+    var pictureLandscape: Bool? {
+        let item = player.currentItem
+        let track = trackPicture.flatMap { item.map(ObjectIdentifier.init) == $0.item ? $0.size : nil }
+        return PictureShape.landscape(track: track, presented: item?.presentationSize ?? .zero)
+    }
+    /// The shown size of the item's video track (`recordVideoFormat`), with the item it belongs to.
+    @ObservationIgnored private var trackPicture: (item: ObjectIdentifier, size: CGSize)?
 
     /// A file AVPlayer reads by itself and `Remux` can read too: not HLS, and not already repackaged.
     private static func repackagable(_ url: URL) -> Bool {
@@ -2525,8 +2545,11 @@ import CoreAudio
                     }
                     self.rescueAttempt.ready = true
                     Task { [weak self] in
-                        let refused = await Self.recordVideoFormat(item)
-                        guard let self, self.generation == activeGeneration, self.item === item, self.checkingPicture else { return }
+                        let format = await Self.recordVideoFormat(item)
+                        guard let self, self.generation == activeGeneration, self.item === item else { return }
+                        self.trackPicture = format.shown.map { (ObjectIdentifier(item), $0) }
+                        guard self.checkingPicture else { return }
+                        let refused = format.refused
                         // While it is repackaged, `checkingPicture` stays on: the once-a-second resume would otherwise
                         // jump to the saved position and play this item's sound with no picture until then (#515).
                         if Remux.showsPicture(refused) { self.repackage(item, channel: channel, url: url, generation: activeGeneration); return }
@@ -2919,13 +2942,13 @@ import CoreAudio
         subtitleScope = Self.subtitleScope(for: channel)
         skipScope = channel.skipScope
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
-        // A new title starts at the speed set in Settings › Playback, when one is set. Its next episodes and other
-        // lines keep the speed picked in the player (#1015, #1076). Channels without a title (live playlists, a
-        // pasted address) keep the speed as before; live rooms play at 1×.
+        // A new title starts at the speed last picked for it, else at the one set in Settings › Playback (#3813).
+        // Its next episodes and other lines keep the speed picked in the player (#1015, #1076). Channels without a
+        // title (live playlists, a pasted address) keep the speed as before; live rooms play at 1×.
         if live {
             setDefaultSpeed(1)
-        } else if let scope = channel.skipScope, scope != speedScope, let start = PlaybackSpeed.chosen() {
-            setDefaultSpeed(start)
+        } else if let scope = channel.skipScope, scope != speedScope {
+            setDefaultSpeed(TitleSpeed.start(for: scope, defaults: skipDefaults))
         }
         if channel.skipScope != nil { speedScope = channel.skipScope }
         if player.rate != 0, boost == nil, player.rate != player.defaultRate { player.rate = player.defaultRate }
