@@ -62,7 +62,8 @@ import Testing
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
         let text = String(decoding: data, as: UTF8.self)
         #expect(text.contains("#EXT-X-STREAM-INF"))
-        #expect(text.contains("127.0.0.1"))
+        // Each address is a route name relative to the playlist's own relay address, never the origin's.
+        #expect(!text.contains("variant.m3u8") && !text.contains(source.url.absoluteString))
 
         // The best variant's playlist, also served through the relay.
         let variant = try #require(text.components(separatedBy: .newlines)

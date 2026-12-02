@@ -221,19 +221,26 @@ private actor DanmakuTestTransport {
     #expect(first.state == "unavailable")
     #expect(await transport.count(host: "dmku.test") == 1)
     #expect(await transport.count(host: "backup.test") == 1)
-    // The next episode asks neither server again, nor searches iQIYI again: the page list was kept.
+    // The next episode asks both servers again at once: the pause covers only the page that failed (#3473).
+    // It doesn't search iQIYI again: the page list was kept.
     let next = try await resolver.resolve(automaticContext(episode: "第2集"))
     #expect(next.state == "unavailable")
-    #expect(await transport.count(host: "dmku.test") == 1)
-    #expect(await transport.count(host: "backup.test") == 1)
+    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "backup.test") == 2)
     #expect(await transport.count("mesh.if.iqiyi.com/portal/lw/search/homePageV3") == 1)
+    // The same episode asked again skips them: they just failed for its page.
+    resolver.forget(automaticContext(episode: "第2集"))
+    let again = try await resolver.resolve(automaticContext(episode: "第2集"))
+    #expect(again.state == "unavailable")
+    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "backup.test") == 2)
     // A retry asks them again, and they are back.
     resolver.forgetUnreachableServers()
     await transport.setMode("dmku")
     resolver.forget(automaticContext(episode: "第2集"))
     let recovered = try await resolver.resolve(automaticContext(episode: "第2集"))
     #expect(recovered.state == "loaded")
-    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "dmku.test") == 3)
 }
 
 @Test func onlyServerFailuresPauseACommentServer() {
