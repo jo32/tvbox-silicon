@@ -204,7 +204,8 @@ struct AccountView: View {
         let tier: MemberCard.Tier = accounts.isPro ? .pro(until: accounts.isLifetime ? nil : accounts.proUntil) : .member
         return MemberCard(name: account.displayName, providers: account.identities.map(\.provider),
                           points: account.points?.total ?? account.feedback.points, tier: tier,
-                          memberSince: account.identities.map(\.created).min().map { Date(timeIntervalSince1970: $0) })
+                          memberSince: account.identities.map(\.created).min().map { Date(timeIntervalSince1970: $0) },
+                          avatarURL: account.telegramAvatar)
     }
 
     @ViewBuilder private func cardSection(_ account: Account) -> some View {
@@ -680,15 +681,14 @@ struct AccountHeaderRow: View {
         .task { await accounts.checkAppTransaction() }
     }
 
-    /// The signed-in person's initial on a gradient disc; signed out, the account artwork.
+    /// The signed-in person's Telegram picture or initial; signed out, the account artwork.
     @ViewBuilder private var avatar: some View {
-        if let name = accounts.account?.displayName, let initial = name.trimmingCharacters(in: .whitespaces).first {
-            Text(String(initial).uppercased())
-                .font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                .frame(width: 58, height: 58)
-                .background(LinearGradient(colors: [Color(red: 0.45, green: 0.47, blue: 1), Color(red: 0.32, green: 0.3, blue: 0.86)],
-                                           startPoint: .top, endPoint: .bottom), in: Circle())
-                .accessibilityHidden(true)
+        if let account = accounts.account, !account.displayName.trimmingCharacters(in: .whitespaces).isEmpty {
+            AccountAvatar(name: account.displayName, url: account.telegramAvatar, size: 58,
+                          initialFont: .system(size: 24, weight: .semibold, design: .rounded), foreground: .white,
+                          background: LinearGradient(colors: [Color(red: 0.45, green: 0.47, blue: 1),
+                                                              Color(red: 0.32, green: 0.3, blue: 0.86)],
+                                                     startPoint: .top, endPoint: .bottom))
         } else {
             Image("k-user-round-indigo").resizable().interpolation(.high).scaledToFit()
                 .frame(width: 64, height: 64).frame(width: 58, height: 58)
