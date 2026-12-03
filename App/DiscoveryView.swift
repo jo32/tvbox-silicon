@@ -110,7 +110,7 @@ private struct SourceMenuButton: UIViewRepresentable {
 }
 #endif
 
-struct SearchPoster: Identifiable {
+struct SearchPoster: Identifiable, Sendable {
     let site: Site
     let video: Video
     var id: String { "\(site.id.utf8.count):\(site.id)\(video.id)" }
@@ -151,6 +151,10 @@ struct GlobalSearchView: View {
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
     /// grouping every result once per redraw is plenty (#910).
     @State private var cardCache = SearchCardCache()
+    /// The cards' rebuild running off the main thread (#3961), and the epoch that applies its result: one rebuild
+    /// at a time, the last cards on show until the fresh ones land.
+    @State private var rebuildTask: Task<Void, Never>?
+    @State private var cardEpoch = 0
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
@@ -180,51 +184,94 @@ struct GlobalSearchView: View {
     private var posters: [SearchPoster] { listing.posters }
     /// The results on the page, and how many loosely related ones are kept behind "Show Other Results".
     private var listing: (posters: [SearchPoster], others: Int) {
-        let shown = model.matches.filter { model.selectedSource == nil || $0.id == model.selectedSource }
+        Self.resultsList(matches: model.matches, batches: model.batches, selectedSource: model.selectedSource,
+                         keyword: model.keyword, showsOthers: showsOthers)
+    }
+
+    /// The same, pure over a snapshot of the model, so the background rebuild can run it off the main thread (#3961).
+    static func resultsList(matches: [SearchSourceResult], batches: [SearchBatch], selectedSource: String?,
+                            keyword: String, showsOthers: Bool) -> (posters: [SearchPoster], others: Int) {
+        let shown = matches.filter { selectedSource == nil || $0.id == selectedSource }
         let sites = Dictionary(shown.map { ($0.id, $0.site) }) { first, _ in first }
         var seen = Set<String>()
         // The titles that are what was searched for lead (#374). Later pages still only add at the end, so the grid
         // doesn't move under a scrolling thumb.
         let first = TitleMatch.split(
             shown.flatMap { result in (result.page?.videos ?? []).map { SearchPoster(site: result.site, video: $0) } },
-            keyword: model.keyword, title: { $0.video.name })
-        let later = model.batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
+            keyword: keyword, title: { $0.video.name })
+        let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
         // shows everything, as before.
         if !showsOthers, !first.matching.isEmpty, !first.other.isEmpty {
-            let more = TitleMatch.split(later, keyword: model.keyword, title: { $0.video.name })
+            let more = TitleMatch.split(later, keyword: keyword, title: { $0.video.name })
             let posters = (first.matching + more.matching).filter { seen.insert($0.id).inserted }
             return (posters, (first.other + more.other).filter { seen.insert($0.id).inserted }.count)
         }
         return ((first.matching + first.other + later).filter { seen.insert($0.id).inserted }, 0)
     }
+    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
+    /// with the works it called unrelated folded behind "Show Other Results" too. A cache miss rebuilds off the
+    /// main thread (#3961): while a search streams answers in, every source's answer changed this key, and building
+    /// the cards on the main thread under the scrolling thumb is what stuttered the list. What was on show stays
+    /// until the fresh cards land, so the page never draws an empty grid in between.
     private var displayed: (cards: [SearchCard], others: Int) {
+        _ = cardEpoch  // a finished rebuild lands through this redraw
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
-        let value = display(listing)
-        cardCache.key = key; cardCache.value = value
-        return value
+        rebuildCards(key)
+        return cardCache.value
     }
 
-    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
-    /// with the works it called unrelated folded behind "Show Other Results" too.
-    private func display(_ listing: (posters: [SearchPoster], others: Int)) -> (cards: [SearchCard], others: Int) {
-        var cards = SearchCard.cards(listing.posters, merged: merged) { store.health(of: $0) }
-        guard aiSorted, let ranking = aiRanking?.ranking else { return (cards, listing.others) }
+    /// Snapshots the model and the health ranks on the main thread, then groups and matches off it. One rebuild at
+    /// a time; when one lands stale (the search moved on meanwhile), the next miss starts another.
+    private func rebuildCards(_ key: String) {
+        guard rebuildTask == nil else { return }
+        let matches = model.matches, batches = model.batches
+        let selectedSource = model.selectedSource, keyword = model.keyword
+        let merged = merged, showsOthers = showsOthers
+        let ranking = aiSorted ? aiRanking?.ranking : nil
+        // The ranks the grouping sorts by, read once per source here rather than per result off the Store on the way.
+        let origin = store.subscription?.origin
+        var ranks: [String: Int] = [:]
+        for result in matches {
+            ranks[result.id] = switch (origin.map { SourceHealth.shared.status(result.site, origin: $0) } ?? .unknown) {
+            case .failing: 2
+            case .unstable: 1
+            default: 0
+            }
+        }
+        rebuildTask = Task.detached(priority: .userInitiated) {
+            let listing = Self.resultsList(matches: matches, batches: batches, selectedSource: selectedSource,
+                                           keyword: keyword, showsOthers: showsOthers)
+            let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: ranks)
+            let value = Self.ordered(cards, others: listing.others, ranking: ranking, showsOthers: showsOthers)
+            await MainActor.run {
+                cardCache.key = key; cardCache.value = value
+                rebuildTask = nil
+                cardEpoch += 1
+            }
+        }
+    }
+
+    /// ✨ AI Sort's order applied, with the works it called unrelated folded behind "Show Other Results" too.
+    /// Pure over its inputs, for the background rebuild (#3961).
+    static func ordered(_ cards: [SearchCard], others: Int, ranking: SearchAIRanking.Ranking?,
+                        showsOthers: Bool) -> (cards: [SearchCard], others: Int) {
+        guard let ranking else { return (cards, others) }
         let place = Dictionary(ranking.order.enumerated().map { ($1, $0) }) { first, _ in first }
         // Cards that arrived after the sort keep their order after the ones it placed.
-        cards = cards.enumerated().sorted { lhs, rhs in
+        let ordered = cards.enumerated().sorted { lhs, rhs in
             let left = (ranking.unrelated.contains(lhs.element.id) ? 1 : 0, place[lhs.element.id] ?? .max, lhs.offset)
             let right = (ranking.unrelated.contains(rhs.element.id) ? 1 : 0, place[rhs.element.id] ?? .max, rhs.offset)
             return left < right
         }.map(\.element)
-        guard !showsOthers else { return (cards, listing.others) }
-        let hidden = cards.filter { ranking.unrelated.contains($0.id) }.count
+        if showsOthers { return (ordered, others) }
+        let hidden = ordered.filter { ranking.unrelated.contains($0.id) }.count
         // Never fold everything away.
-        guard hidden < cards.count else { return (cards, listing.others) }
-        return (Array(cards.dropLast(hidden)), listing.others + hidden)
+        guard hidden < ordered.count else { return (ordered, others) }
+        return (Array(ordered.dropLast(hidden)), others + hidden)
     }
 
     /// Every source a search can ask, read from the subscription itself: the scope chips and menu are all
@@ -680,10 +727,11 @@ struct GlobalSearchView: View {
         }
     }
 
-    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them.
+    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them. The order
+    /// starts from the cards on show, exactly what the viewer asked to have sorted.
     private func startAISort() {
         let keyword = model.keyword, scope = aiScope
-        let cards = display(listing).cards
+        let cards = displayed.cards
         aiError = nil
         aiTask = Task {
             do {
@@ -2216,3 +2264,4 @@ private struct SearchTabEdgeSwipe: UIViewRepresentable {
     }
 }
 #endif
+
