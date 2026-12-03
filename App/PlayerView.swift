@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 import VideoToolbox
 import CoreImage
+import QuartzCore
 #if os(iOS)
 import Photos
 #endif
@@ -3710,8 +3711,19 @@ struct PlayerChaptersView: View {
         ])
         item.add(output)
         defer { item.remove(output) }
-        for attempt in 0..<20 {
+        // A freshly added output has nothing buffered yet, and item.currentTime() is the playhead, not a time
+        // the output can necessarily hand a frame back for — asking for it returns nil intermittently (#4195),
+        // especially while playing. Map the current host time onto the item's timeline instead, the way the
+        // enhancement renderer and the 27.x compatibility probe do, and only copy when a frame is ready.
+        for attempt in 0..<30 {
+            let mapped = output.itemTime(forHostTime: CACurrentMediaTime())
+            if mapped.isValid, output.hasNewPixelBuffer(forItemTime: mapped),
+               let buffer = output.copyPixelBuffer(forItemTime: mapped, itemTimeForDisplay: nil) { return buffer }
+            // The mapped time can run ahead of what a paused or just-seeked item has buffered. Fall back to
+            // the playhead, which is where that frame is timed, so neither timing loses the grab.
             if let buffer = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) { return buffer }
+            // A paused item decodes nothing new for a fresh output, so nudge the decoder once to make it
+            // produce the frame under the playhead.
             if attempt == 2, paused { await item.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero) }
             try? await Task.sleep(for: .milliseconds(50))
         }
