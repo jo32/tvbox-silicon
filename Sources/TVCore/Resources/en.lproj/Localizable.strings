@@ -3340,3 +3340,8 @@
 "Tags" = "Tags";
 "No Tags" = "No Tags";
 "Each tag shows only when the player knows it: a stream, for example, has no file size." = "Each tag shows only when the player knows it: a stream, for example, has no file size.";
+"Speak" = "Speak";
+"Stop Listening" = "Stop Listening";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant.";
+"Speech recognition isn't available right now. Try again later." = "Speech recognition isn't available right now. Try again later.";
+"The microphone couldn't start. Try again." = "The microphone couldn't start. Try again.";
