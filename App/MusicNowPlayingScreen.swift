@@ -363,9 +363,15 @@ struct MusicVolumeSlider: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.22))
-                    Capsule().fill(.white.opacity(dragging ? 1 : 0.78)).frame(width: max(0, proxy.size.width * level))
+                    // A rectangle clipped to the track's capsule, not a capsule of its own: a capsule
+                    // narrower than the bar's height draws as a lens, so the fill's left end came out
+                    // pointed and lost the bar's rounded corner at low volume (#4162). The scrubber
+                    // already draws its fill this way; the volume bar was left with a capsule of its own.
+                    Rectangle().fill(.white.opacity(dragging ? 1 : 0.78))
+                        .frame(width: max(0, proxy.size.width * level))
                 }
                 .frame(height: dragging ? 12 : 7)
+                .clipShape(Capsule())
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
