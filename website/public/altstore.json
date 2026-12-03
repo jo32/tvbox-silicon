@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.39",
+          "buildVersion": "78",
+          "date": "2026-12-03",
+          "localizedDescription": "• 支持韩语\n• 边看边翻译字幕\n• 不再每次询问画质\n• 下一集秒开\n• 按你的习惯设置播放器\n• 杜比视界、HDR 与媒体标签\n• SMB、Plex 与本地文件\n• 新集提醒\n• 更多改进\n\n• Now in Korean\n• Translate Subtitles While You Watch\n• Quality Without the Question\n• Next Episode Starts at Once\n• Your Player, Your Way\n• Dolby Vision, HDR and Media Badges\n• SMB, Plex and Local Files\n• New Episode Alerts\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-ios.ipa",
+          "size": 196883502,
+          "sha256": "47e58c9b7940303836a86a9f8b7b164d14e1e612a29c3f199783efb3066d30a8",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.38",
           "buildVersion": "77",
           "date": "2026-12-02",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.35/Yingxia-1.8.35-ios.ipa",
           "size": 189973734,
           "sha256": "98d4906946e9698a1494e53c01f3af674b3b640e0d458d274116329c95e2ed57",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.34",
-          "buildVersion": "72",
-          "date": "2026-11-29",
-          "localizedDescription": "• 助手\n• 声音、画面和 AirPlay 修复\n• 任何屏幕都能播放杜比视界\n• 倍速播放更流畅\n• 豆瓣评分和收藏电影\n• 小说离线阅读等改进\n• 播放器细节\n• 其他修复\n\n• Assistant\n• Sound, picture and AirPlay fixes\n• Dolby Vision on any screen\n• Smoother fast playback\n• Douban ratings and favorite movies\n• Novels offline, and more\n• Player touches\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.34/Yingxia-1.8.34-ios.ipa",
-          "size": 188599314,
-          "sha256": "83dbe22d4a7c92fbb72fc0f0a4fb6fbb5a4ed98533b7fc2d1a94f20082c54e03",
           "minOSVersion": "17.0"
         }
       ],

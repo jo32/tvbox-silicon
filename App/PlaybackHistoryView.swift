@@ -180,7 +180,8 @@ enum HistoryMetrics {
 
 enum HistoryFormat {
     static func status(_ entry: PlaybackHistoryEntry) -> String {
-        entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
+        entry.isWatched ? L10n.text("Watched")
+            : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
 }
 
@@ -356,6 +357,23 @@ struct HistoryCard: View {
                         }
                     }
                 }
+                #if os(macOS)
+                // A play button in the middle under the pointer (#3688): a click on the card already resumes, but
+                // nothing on it said so. Drawn in the card's own button, so a click on it resumes as the card does;
+                // not while managing, nor over the spinner of a title being prepared.
+                .overlay {
+                    if hovering, selection == nil, action == nil, store.resumingHistoryID != entry.id {
+                        Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                            .offset(x: 1.5)
+                            .frame(width: 52, height: 52)
+                            .background(Circle().fill(.black.opacity(0.55)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                            .transition(.opacity)
+                            .accessibilityHidden(true)
+                    }
+                }
+                #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
             Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
@@ -388,7 +406,38 @@ struct HistoryCard: View {
             Button(L10n.text("Show Details"), systemImage: "info.circle") { openDetails?(details) }
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
+        WatchedMenuButtons(context: entry.context, wholeTitle: true)
         Button(L10n.text("Remove from history"), systemImage: "trash", role: .destructive) { store.playbackHistory.remove(entry.id) }
+    }
+}
+
+/// Mark as Watched and Mark as Unwatched in a title's or an episode's menu (#3833), as Infuse has them. History keeps
+/// one entry per title: the episode watched last and where it stopped. A title marked watched leaves Continue Watching
+/// until it is played again; an episode marked watched is finished, so the title's page and Continue Watching go on
+/// with the next one, as after playing it through, and its line's last episode marks the whole title. Unwatched
+/// forgets where the title stopped. Both change the history as playing does, so they sync as it does. Incognito
+/// remembers nothing, so it has neither.
+struct WatchedMenuButtons: View {
+    @Environment(Store.self) private var store
+    let context: PlaybackHistoryContext
+    /// The whole title (a Continue Watching or History card) rather than one of its episodes.
+    var wholeTitle = false
+    /// For an episode: it is the last on its line, so watching it finishes the title.
+    var lastEpisode = false
+    var body: some View {
+        if Incognito.shared.remembers {
+            let entry = store.playbackHistory.entries.first { $0.id == context.id }
+            let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
+            let watched = wholeTitle ? entry?.isWatched == true : here && entry?.completed == true
+            if !watched {
+                Button(L10n.text("Mark as Watched"), systemImage: "checkmark.circle") {
+                    store.playbackHistory.markWatched(context, title: wholeTitle || lastEpisode)
+                }
+            }
+            if let entry, wholeTitle || here {
+                Button(L10n.text("Mark as Unwatched"), systemImage: "circle") { store.playbackHistory.markUnwatched(entry.id) }
+            }
+        }
     }
 }
 

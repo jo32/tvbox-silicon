@@ -136,13 +136,16 @@ public final class MediaCache: @unchecked Sendable {
                                                        options: [], errorHandler: { _, _ in true }) {
             while let url = walker.nextObject() as? URL {
                 guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
-                      let size = values.fileSize, url.lastPathComponent != "index.json" else { continue }
-                // Only a file named like an entry (a SHA-256 key) can be an orphan: an atomic write's temporary file
-                // (index.json.sb-…, or an entry's) belongs to a save under way and is never swept. A store in flight
-                // writes its file before its entry lands, so a sweep can take that file; the entry then reads as a
-                // miss and is dropped, as for any lost file.
+                      let size = values.fileSize else { continue }
+                // Only a file named like an entry (a SHA-256 key) is cached data, and only such a file can be an
+                // orphan: the index, and an atomic write's temporary file (index.json.sb-…, or an entry's), belong to a
+                // save under way, so they are neither swept nor counted. The index's save runs off the lock and often
+                // overlaps this walk; counting its temporary file made the total jump by the index's size now and then.
+                // A store in flight writes its file before its entry lands, so a sweep can take that file; the entry
+                // then reads as a miss and is dropped, as for any lost file.
                 let name = url.lastPathComponent
-                if Self.isEntryName(name), !live.contains(name), lock.withLock({ entries[name] == nil }) {
+                guard Self.isEntryName(name) else { continue }
+                if !live.contains(name), lock.withLock({ entries[name] == nil }) {
                     try? FileManager.default.removeItem(at: url)
                     continue
                 }

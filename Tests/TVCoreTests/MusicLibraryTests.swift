@@ -387,3 +387,37 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(!MusicQueue.isAtEnd(position: 1, duration: 1.5))
     #expect(!MusicQueue.isAtEnd(position: .nan, duration: 190))
 }
+
+/// A cover found for a song while it plays (#3865) replaces every queued copy of it, and nothing else moves.
+@Test func widenReplacesTheQueuedCopiesOfASong() {
+    let a = MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"])
+    let b = MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"])
+    var queue = MusicQueue(tracks: [a, b, a], start: 1)
+    var wider = a
+    wider.artwork = URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000x.jpg")
+    wider.ids[.netease] = "1"
+    let changed = queue.widen(wider)
+    #expect(changed)
+    #expect(queue.tracks == [wider, b, wider])
+    #expect(queue.index == 1)
+    let again = queue.widen(wider)
+    #expect(!again)
+}
+
+/// "Previous" restarts a song that has played a few seconds, but turns a book back a chapter wherever in it the listener
+/// is (#3848); the first item of a queue starts again either way.
+@Test func previousTurnsBackAChapterButRestartsASong() {
+    func chapter(_ id: String) -> MusicTrack {
+        MusicTrack(source: PlaybackHistoryContext(origin: URL(string: "https://s.example")!, sourceKey: "k", sourceName: "Books", videoID: "v",
+                                                  videoName: "Book", episodeID: id, episodeName: "Chapter " + id, episodeFlag: "f"), address: "v:" + id)
+    }
+    let book = MusicQueue(tracks: [chapter("1"), chapter("2")], start: 1)
+    #expect(!book.restartsOnPrevious(at: 504))
+    #expect(!book.restartsOnPrevious(at: 1))
+    #expect(MusicQueue(tracks: [chapter("1"), chapter("2")], start: 0).restartsOnPrevious(at: 504))
+
+    let songs = MusicQueue(tracks: [MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"]),
+                                    MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"])], start: 1)
+    #expect(songs.restartsOnPrevious(at: MusicQueue.restartThreshold + 1))
+    #expect(!songs.restartsOnPrevious(at: 1))
+}
