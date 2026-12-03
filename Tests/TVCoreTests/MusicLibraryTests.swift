@@ -51,22 +51,22 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     let simplified = try #require(MusicLyrics.parse(
         "[00:01.00]故事的小黄花\n[00:02.00]头发的芬芳",
         translation: "[00:01.00]發", platform: .qq))
-    let traditional = simplified.converted(to: "zh-Hant")
+    let traditional = simplified.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant"))
     #expect(traditional.lines.map(\.text) == ["故事的小黃花", "頭髮的芬芳"])
     #expect(traditional.lines.first?.translation == "發")
     // Timing and syncedness survive; only the characters change.
     #expect(traditional.synced == simplified.synced && traditional.lines.map(\.time) == simplified.lines.map(\.time))
 
     let fromTraditional = try #require(MusicLyrics.parse("[00:01.00]頭髮", platform: .netease))
-    #expect(fromTraditional.converted(to: "zh-Hans").lines.map(\.text) == ["头发"])
+    #expect(fromTraditional.written(in: MusicLyrics.script(forAppLanguage: "zh-Hans")).lines.map(\.text) == ["头发"])
 
     // English and Japanese show the lines as the catalog served them.
-    #expect(simplified.converted(to: "en") == simplified)
-    #expect(simplified.converted(to: "ja") == simplified)
+    #expect(simplified.written(in: MusicLyrics.script(forAppLanguage: "en")) == simplified)
+    #expect(simplified.written(in: MusicLyrics.script(forAppLanguage: "ja")) == simplified)
     // Lines without a character the transform touches pass through untouched.
     let latin = try #require(MusicLyrics.parse("[00:01.00]Love Story", platform: .qq))
-    #expect(latin.converted(to: "zh-Hant") == latin)
-    #expect(MusicLyrics.script(of: "zh-Hant") != nil && MusicLyrics.script(of: "ko") == nil)
+    #expect(latin.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant")) == latin)
+    #expect(MusicLyrics.script(forAppLanguage: "zh-Hant") == .traditional && MusicLyrics.script(forAppLanguage: "ko") == .original)
 }
 
 @Test func catalogLyricsAnswersParse() throws {
@@ -410,4 +410,38 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(!MusicQueue.isAtEnd(position: 0, duration: nil))
     #expect(!MusicQueue.isAtEnd(position: 1, duration: 1.5))
     #expect(!MusicQueue.isAtEnd(position: .nan, duration: 190))
+}
+
+/// A cover found for a song while it plays (#3865) replaces every queued copy of it, and nothing else moves.
+@Test func widenReplacesTheQueuedCopiesOfASong() {
+    let a = MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"])
+    let b = MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"])
+    var queue = MusicQueue(tracks: [a, b, a], start: 1)
+    var wider = a
+    wider.artwork = URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000x.jpg")
+    wider.ids[.netease] = "1"
+    let changed = queue.widen(wider)
+    #expect(changed)
+    #expect(queue.tracks == [wider, b, wider])
+    #expect(queue.index == 1)
+    let again = queue.widen(wider)
+    #expect(!again)
+}
+
+/// "Previous" restarts a song that has played a few seconds, but turns a book back a chapter wherever in it the listener
+/// is (#3848); the first item of a queue starts again either way.
+@Test func previousTurnsBackAChapterButRestartsASong() {
+    func chapter(_ id: String) -> MusicTrack {
+        MusicTrack(source: PlaybackHistoryContext(origin: URL(string: "https://s.example")!, sourceKey: "k", sourceName: "Books", videoID: "v",
+                                                  videoName: "Book", episodeID: id, episodeName: "Chapter " + id, episodeFlag: "f"), address: "v:" + id)
+    }
+    let book = MusicQueue(tracks: [chapter("1"), chapter("2")], start: 1)
+    #expect(!book.restartsOnPrevious(at: 504))
+    #expect(!book.restartsOnPrevious(at: 1))
+    #expect(MusicQueue(tracks: [chapter("1"), chapter("2")], start: 0).restartsOnPrevious(at: 504))
+
+    let songs = MusicQueue(tracks: [MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"]),
+                                    MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"])], start: 1)
+    #expect(songs.restartsOnPrevious(at: MusicQueue.restartThreshold + 1))
+    #expect(!songs.restartsOnPrevious(at: 1))
 }

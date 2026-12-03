@@ -1,6 +1,183 @@
 {
   "releases": [
     {
+      "version": "1.8.39",
+      "build": 78,
+      "date": "2026-12-03",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "globe",
+          "title": {
+            "en": "Now in Korean",
+            "zh-Hans": "支持韩语",
+            "zh-Hant": "支援韓文",
+            "ja": "韓国語に対応",
+            "ko": "한국어 지원"
+          },
+          "detail": {
+            "en": "The app now speaks Korean (한국어) on iPhone, iPad, Apple TV and Mac. It follows your device's language.",
+            "zh-Hans": "App 现已提供韩语（한국어）界面，iPhone、iPad、Apple TV 和 Mac 均可使用，跟随设备语言自动切换。",
+            "zh-Hant": "App 現已提供韓文（한국어）介面，iPhone、iPad、Apple TV 和 Mac 皆可使用，跟隨裝置語言自動切換。",
+            "ja": "アプリが韓国語（한국어）に対応しました。iPhone、iPad、Apple TV、Mac で、デバイスの言語設定に合わせて切り替わります。",
+            "ko": "이제 iPhone, iPad, Apple TV, Mac에서 앱을 한국어로 사용할 수 있습니다. 기기의 언어 설정을 따릅니다."
+          }
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": {
+            "en": "Translate Subtitles While You Watch",
+            "zh-Hans": "边看边翻译字幕",
+            "zh-Hant": "邊看邊翻譯字幕",
+            "ja": "視聴しながら字幕を翻訳",
+            "ko": "보면서 자막 번역"
+          },
+          "detail": {
+            "en": "Turn on Translate with Assistant in the player's Subtitles menu, and the Assistant translates a subtitle file into your language as the video plays. It needs an Assistant connection in Settings.",
+            "zh-Hans": "在播放器的“字幕”菜单里打开“用助手翻译”，助手会在播放时把字幕文件翻译成你的语言。需要先在设置中连接助手。",
+            "zh-Hant": "在播放器的「字幕」選單裡開啟「用助理翻譯」，助理會在播放時把字幕檔翻譯成你的語言。需要先在設定中連接助理。",
+            "ja": "プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにすると、再生しながらアシスタントが字幕ファイルをあなたの言語に翻訳します。設定でアシスタントを接続しておく必要があります。",
+            "ko": "플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜면 재생하는 동안 어시스턴트가 자막 파일을 내 언어로 번역합니다. 설정에서 어시스턴트를 먼저 연결해야 합니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "sparkles.tv",
+          "title": {
+            "en": "Quality Without the Question",
+            "zh-Hans": "不再每次询问画质",
+            "zh-Hant": "不再每次詢問畫質",
+            "ja": "画質を毎回選ぶ必要なし",
+            "ko": "화질을 매번 묻지 않음"
+          },
+          "detail": {
+            "en": "Sources that offer several qualities (such as 原画 and 代理) no longer ask each time. Settings › Playback › Default Quality plays the one you picked last, and you can switch quality in the player while it plays.",
+            "zh-Hans": "提供多种画质（如原画、代理）的源不再每次询问。设置 › 播放 › 默认画质 会播放你上次选择的画质，播放时也能在播放器里切换。",
+            "zh-Hant": "提供多種畫質（如原畫、代理）的來源不再每次詢問。設定 › 播放 › 預設畫質 會播放你上次選擇的畫質，播放時也能在播放器裡切換。",
+            "ja": "複数の画質（原画、代理など）がある配信ソースで、毎回選ぶ必要がなくなりました。設定 › 再生 › デフォルトの画質 で前回選んだ画質が再生され、再生中もプレーヤーから切り替えられます。",
+            "ko": "여러 화질(原画, 代理 등)을 제공하는 소스에서 더 이상 매번 묻지 않습니다. 설정 › 재생 › 기본 화질에서 마지막으로 선택한 화질을 재생하며, 재생 중에도 플레이어에서 화질을 바꿀 수 있습니다."
+          }
+        },
+        {
+          "symbol": "forward.end",
+          "title": {
+            "en": "Next Episode Starts at Once",
+            "zh-Hans": "下一集秒开",
+            "zh-Hant": "下一集秒開",
+            "ja": "次のエピソードがすぐ始まる",
+            "ko": "다음 화 바로 재생"
+          },
+          "detail": {
+            "en": "While an episode plays, the beginning of the next one loads ahead (100 MB once 70% has played, by default; change both in the player's settings menu), so the next episode starts right away.",
+            "zh-Hans": "播放时会提前预取下一集的开头（默认播放到 70% 时预取 100 MB，可在播放器的设置菜单里调整），切到下一集立即开播。",
+            "zh-Hant": "播放時會提前預先載入下一集的開頭（預設播放到 70% 時載入 100 MB，可在播放器的設定選單裡調整），切到下一集立即開播。",
+            "ja": "再生中に次のエピソードの冒頭を先読みします（既定では 70% 再生した時点で 100 MB。プレーヤーの設定メニューで変更できます）。次のエピソードがすぐに始まります。",
+            "ko": "재생하는 동안 다음 화의 앞부분을 미리 불러옵니다(기본값은 70% 재생 시 100 MB이며 플레이어 설정 메뉴에서 바꿀 수 있습니다). 다음 화가 바로 시작됩니다."
+          }
+        },
+        {
+          "symbol": "hand.tap",
+          "title": {
+            "en": "Your Player, Your Way",
+            "zh-Hans": "按你的习惯设置播放器",
+            "zh-Hant": "依你的習慣設定播放器",
+            "ja": "プレーヤーを自分好みに",
+            "ko": "내 방식대로 플레이어 설정"
+          },
+          "detail": {
+            "en": "Choose what a double tap does: play/pause, seek, full screen or nothing. Pick which Player Buttons show, including a new Save Frame button, and keep the sound playing when you leave the app. Every item in the player's settings menu now has an icon.",
+            "zh-Hans": "可以选择双击的作用：播放/暂停、快进快退、全屏或不做任何事。在“播放器按钮”中选择要显示的按钮，包括新的截图按钮；离开 App 时声音也可以继续播放。播放器设置菜单的每一项现在都有图标。",
+            "zh-Hant": "可以選擇雙擊的作用：播放/暫停、快轉倒轉、全螢幕或不做任何事。在「播放器按鈕」中選擇要顯示的按鈕，包括新的截圖按鈕；離開 App 時聲音也可以繼續播放。播放器設定選單的每一項現在都有圖示。",
+            "ja": "ダブルタップの動作を、再生/一時停止、シーク、フルスクリーン、オフから選べます。「プレーヤーのボタン」で表示するボタンを選べ、新しい「フレームを保存」ボタンも追加できます。アプリを離れても音声を再生し続けられます。プレーヤーの設定メニューのすべての項目にアイコンが付きました。",
+            "ko": "이중 탭 동작을 재생/일시 정지, 탐색, 전체 화면, 끔 중에서 고를 수 있습니다. '플레이어 버튼'에서 표시할 버튼을 고르고 새 '프레임 저장' 버튼도 추가할 수 있으며, 앱을 나가도 소리가 계속 재생되게 할 수 있습니다. 플레이어 설정 메뉴의 모든 항목에 아이콘이 생겼습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "4k.tv",
+          "title": {
+            "en": "Dolby Vision, HDR and Media Badges",
+            "zh-Hans": "杜比视界、HDR 与媒体标签",
+            "zh-Hant": "杜比視界、HDR 與媒體標籤",
+            "ja": "Dolby Vision・HDR・メディアバッジ",
+            "ko": "Dolby Vision, HDR, 미디어 배지"
+          },
+          "detail": {
+            "en": "Dolby Vision profile 7 files now play as Dolby Vision (profile 8.1) instead of HDR10. Episodes, files and video pages show badges such as 4K, Dolby Vision and Atmos. On OS 26 with an HDR screen, a new SDR to HDR switch brightens ordinary videos.",
+            "zh-Hans": "杜比视界 Profile 7 文件现在按杜比视界（Profile 8.1）播放，不再降为 HDR10。剧集、文件和影片页会显示 4K、杜比视界、全景声等标签。在 OS 26 且屏幕支持 HDR 时，新的“SDR 转 HDR”开关能让普通视频更明亮。",
+            "zh-Hant": "杜比視界 Profile 7 檔案現在以杜比視界（Profile 8.1）播放，不再降為 HDR10。劇集、檔案和影片頁會顯示 4K、杜比視界、全景聲等標籤。在 OS 26 且螢幕支援 HDR 時，新的「SDR 轉 HDR」開關能讓一般影片更明亮。",
+            "ja": "Dolby Vision プロファイル 7 のファイルを、HDR10 ではなく Dolby Vision（プロファイル 8.1）として再生するようになりました。エピソード、ファイル、作品ページに 4K、Dolby Vision、Atmos などのバッジが表示されます。OS 26 と HDR 対応の画面では、新しい「SDR を HDR に変換」スイッチで通常の動画を明るくできます。",
+            "ko": "Dolby Vision 프로파일 7 파일을 이제 HDR10이 아닌 Dolby Vision(프로파일 8.1)으로 재생합니다. 에피소드, 파일, 작품 페이지에 4K, Dolby Vision, Atmos 같은 배지가 표시됩니다. OS 26과 HDR 화면에서는 새 'SDR을 HDR로 변환' 스위치로 일반 동영상을 더 밝게 볼 수 있습니다."
+          }
+        },
+        {
+          "symbol": "externaldrive.connected.to.line.below",
+          "title": {
+            "en": "SMB, Plex and Local Files",
+            "zh-Hans": "SMB、Plex 与本地文件",
+            "zh-Hant": "SMB、Plex 與本機檔案",
+            "ja": "SMB・Plex・ローカルファイル",
+            "ko": "SMB, Plex, 로컬 파일"
+          },
+          "detail": {
+            "en": "Cloud drives now include SMB shares on a NAS or computer, and Plex servers. On iPhone, iPad and Mac, add folders as Local Files, or open a video with the app straight from Files or Finder.",
+            "zh-Hans": "网盘现在可以添加 NAS 或电脑上的 SMB 共享，以及 Plex 服务器。在 iPhone、iPad 和 Mac 上，可以把文件夹加入“本地文件”，也可以从“文件”或“访达”直接用本 App 打开视频。",
+            "zh-Hant": "網盤現在可以加入 NAS 或電腦上的 SMB 共享，以及 Plex 伺服器。在 iPhone、iPad 和 Mac 上，可以把資料夾加入「本機檔案」，也可以從「檔案」或「Finder」直接用本 App 打開影片。",
+            "ja": "クラウドドライブに、NAS やコンピュータの SMB 共有と Plex サーバを追加できるようになりました。iPhone、iPad、Mac では、フォルダを「ローカルファイル」として追加したり、「ファイル」や Finder から動画をこのアプリで直接開いたりできます。",
+            "ko": "이제 클라우드 드라이브에 NAS나 컴퓨터의 SMB 공유와 Plex 서버를 추가할 수 있습니다. iPhone, iPad, Mac에서는 폴더를 '로컬 파일'로 추가하거나, 파일 앱이나 Finder에서 동영상을 이 앱으로 바로 열 수 있습니다."
+          }
+        },
+        {
+          "symbol": "bell.badge",
+          "title": {
+            "en": "New Episode Alerts",
+            "zh-Hans": "新集提醒",
+            "zh-Hant": "新集提醒",
+            "ja": "新エピソードのお知らせ",
+            "ko": "새 에피소드 알림"
+          },
+          "detail": {
+            "en": "Follow a series and get a notification when new episodes air. Turn it on with New Episode Alerts in Settings.",
+            "zh-Hans": "关注一部剧，新集播出时就会收到通知。在设置中打开“新集提醒”即可。",
+            "zh-Hant": "關注一部劇，新集播出時就會收到通知。在設定中開啟「新集提醒」即可。",
+            "ja": "シリーズをフォローすると、新しいエピソードの配信時に通知が届きます。設定の「新エピソードのお知らせ」でオンにできます。",
+            "ko": "시리즈를 팔로우하면 새 에피소드가 공개될 때 알림을 받습니다. 설정에서 '새 에피소드 알림'을 켜세요."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "More Improvements",
+            "zh-Hans": "更多改进",
+            "zh-Hant": "更多改進",
+            "ja": "その他の改善",
+            "ko": "기타 개선"
+          },
+          "detail": {
+            "en": "Python sources written for FongMi's newer syntax now load, and subscriptions' hosts redirects work. Music has Song Info, and on iPhone and iPad shows the current lyric line on the Lock Screen artwork. On Apple TV, Back Stays in the App keeps Back from leaving the app. Plus many smaller fixes.",
+            "zh-Hans": "为 FongMi 新语法编写的 Python 源现在可以正常加载，订阅里的 hosts 重定向也已生效。音乐新增“歌曲信息”，在 iPhone 和 iPad 上锁屏封面会显示当前歌词。在 Apple TV 上，“返回键不退出 App”可以防止按返回键时意外退出。另有许多小修复。",
+            "zh-Hant": "為 FongMi 新語法撰寫的 Python 來源現在可以正常載入，訂閱裡的 hosts 重新導向也已生效。音樂新增「歌曲資訊」，在 iPhone 和 iPad 上鎖定畫面封面會顯示目前歌詞。在 Apple TV 上，「返回鍵不退出 App」可以防止按返回鍵時意外退出。另有許多小修正。",
+            "ja": "FongMi の新しい構文で書かれた Python ソースが読み込めるようになり、配信設定の hosts リダイレクトにも対応しました。音楽に「曲情報」が加わり、iPhone と iPad ではロック画面のアートワークに現在の歌詞が表示されます。Apple TV では「戻るでアプリを終了しない」で、戻るボタンによる誤終了を防げます。そのほか多数の細かな修正。",
+            "ko": "FongMi의 새 문법으로 작성된 Python 소스를 이제 불러올 수 있고, 구독의 hosts 리디렉션도 작동합니다. 음악에 '곡 정보'가 추가되었고, iPhone과 iPad에서는 잠금 화면 아트워크에 현재 가사가 표시됩니다. Apple TV에서는 '뒤로 버튼으로 앱 종료 안 함'으로 뒤로 버튼을 눌러 앱이 종료되는 것을 막을 수 있습니다. 그 밖에 여러 작은 수정이 있습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.38",
       "build": 77,
       "date": "2026-12-02",
@@ -6784,11 +6961,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 77,
+      "build": 78,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 77,
+      "build": 78,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

@@ -17,6 +17,8 @@ import Observation
     public private(set) var filters: [String: String] = [:]
     public private(set) var query = ""
     public private(set) var page = 1
+    /// The shape the shown list's answer gives its covers (TVBox `style`), width over height; nil when it gave none.
+    public private(set) var coverRatio: Double?
     public private(set) var pageCount = 1
     /// Whether the shown list has another page to append. A home page is never appended.
     public var hasMore: Bool {
@@ -123,7 +125,7 @@ import Observation
         case let .list(category, query, page, filters):
             self.category = category ?? ""; self.query = query; self.page = page; self.filters = filters
         }
-        if !refreshing { videos = []; pageCount = 1 }
+        if !refreshing { videos = []; pageCount = 1; coverRatio = nil }
         defer { if generation == current { pending = nil; busy = false; if !Task.isCancelled { loaded = true } } }
         func perform(_ request: Request) async throws -> CatalogPage {
             let task = Task { try await fetch(request) }
@@ -151,6 +153,7 @@ import Observation
             // A refresh that answers the same leaves the shown covers untouched.
             if !refreshing || fresh != videos { videos = fresh }
             pageCount = result.pageCount
+            coverRatio = result.coverRatio
         } catch {
             guard generation == current, !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "\(request == .home ? "home" : "list") \(context)", error)

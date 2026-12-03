@@ -183,6 +183,7 @@ import TVCore
     private static let videoPage = { L10n.text("Video Page") }
     private static let danmaku = { L10n.text("Danmaku") }
     private static let watchNow = { L10n.text("Show on Watch Now") }
+    private static let following = { L10n.text("Following") }
     private static let privacy = { L10n.text("Privacy") }
     private static let subtitles = { L10n.text("Subtitles") }
 
@@ -239,15 +240,20 @@ import TVCore
         // Watch Now
         for section in HomeSection.available {
             list.append(AgentSetting(
-                id: "watch_now_" + section.rawValue.snakeCased, key: section.key, title: { section.title },
+                id: "watch_now_" + section.rawValue.snakeCased, key: nil, title: { section.title },
                 titleKey: ["upNext": "Up Next", "continueWatching": "Continue Watching", "pinnedSources": "Pinned Sources",
                            "recommendations": "Recommendations", "favorites": "Favorites", "liveTV": "Live TV"][section.rawValue], page: watchNow,
                 kind: .bool, keywords: ["watch now", "home", "首页"], anchor: "watchNow",
-                read: { _ in .bool(UserDefaults.standard.object(forKey: section.key) as? Bool ?? true) },
-                write: { _, value in UserDefaults.standard.set(AgentArguments.flag(value) ?? true, forKey: section.key) }))
+                read: { store in .bool(store.watchNowLayout.shows(section.rawValue)) },
+                write: { store, value in store.watchNowLayout.setShows(section.rawValue, AgentArguments.flag(value) ?? true) }))
         }
         list.append(flag("history_file_details", HistoryFileDetails.key, "Show File Size and Quality", page: watchNow,
                          standard: false, anchor: "watchNow"))
+        #if !os(tvOS)
+        list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following, standard: true,
+                         anchor: "followAlerts", keywords: ["notification", "follow", "new episode", "通知", "追剧", "更新提醒"],
+                         changed: { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }))
+        #endif
 
         // Playback
         list.append(flag("show_danmaku", DanmakuPreference.key, "Show Danmaku", page: playback, standard: true, anchor: "showDanmaku",
@@ -312,6 +318,8 @@ import TVCore
                          anchor: "playback", keywords: ["button", "fill", "画面尺寸", "按钮"]))
         list.append(flag("danmaku_button", PlayerButtons.danmakuKey, "Danmaku", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "弹幕", "按钮"], available: extras))
+        list.append(flag("subtitles_button", PlayerButtons.subtitlesKey, "Subtitles", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "captions", "字幕", "按钮"]))
         list.append(flag("rotate_button", PlayerButtons.rotateKey, "Rotate", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "旋转", "按钮"], available: { _ in phone }))
         list.append(flag("save_frame_button", PlayerButtons.saveFrameKey, "Save Frame", page: playerButtons, standard: false,
@@ -345,6 +353,9 @@ import TVCore
                          anchor: "smoothMotion", keywords: ["60fps", "frame", "补帧"], available: { _ in VideoEnhancement.canSmooth }))
         list.append(flag("sdr_to_hdr", VideoEnhancement.hdrKey, "SDR to HDR", page: picture, standard: false,
                          anchor: "sdrToHDR", keywords: ["hdr", "hlg", "highlights", "高动态"], available: { _ in VideoEnhancement.canConvertHDR }))
+        list.append(texts("hdr_strength", HDRStrength.key, "HDR Strength", page: picture, standard: HDRStrength.standard.rawValue,
+                          choices: { HDRStrength.allCases.map { ($0.rawValue, $0.title) } }, anchor: "sdrToHDR",
+                          keywords: ["hdr", "strength", "brightness", "强度", "亮度"], available: { _ in VideoEnhancement.canConvertHDR }))
 
         // Privacy
         list.append(flag("send_error_reports", ErrorReports.key, "Send Error Reports", page: privacy, standard: true, anchor: "errorReports",
@@ -398,7 +409,7 @@ import TVCore
                                          "skip_interval", "double_tap", "brightness_and_volume", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "danmaku_button",
-                                         "rotate_button", "save_frame_button"]
+                                         "subtitles_button", "rotate_button", "save_frame_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

@@ -10,12 +10,6 @@ struct HomeView: View {
     #if os(tvOS)
     @FocusState private var primaryFocused: Bool
     #endif
-    @AppStorage(HomeSection.continueWatching.key) private var showsContinueWatching = true
-    @AppStorage(HomeSection.pinnedSources.key) private var showsPinnedSources = true
-    @AppStorage(HomeSection.recommendations.key) private var showsRecommendations = true
-    @AppStorage(HomeSection.favorites.key) private var showsFavorites = true
-    @AppStorage(HomeSection.liveTV.key) private var showsLiveTV = true
-    @AppStorage(HomeSection.upNext.key) private var showsUpNext = true
     /// The first frame is only the section placeholders. The source row is built on the next turn, so the page can appear before that layout.
     @State private var settled = false
 
@@ -26,7 +20,7 @@ struct HomeView: View {
                 .historyDetailsDestination()
                 // The tab sidebar already names this page; a second heading just repeats it.
                 .toolbar(.hidden, for: .navigationBar)
-                .overlay { if shownSections.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
         } else {
             classic
         }
@@ -35,7 +29,7 @@ struct HomeView: View {
         if let config = store.subscription, settled, sizeClass == .compact {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
         } else {
             classic
         }
@@ -43,25 +37,23 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
         } else {
             classic
         }
         #endif
     }
 
+    /// The sections the profile has switched on (#3904 follow-up: each profile's own, like the order).
     private var shownSections: Set<HomeSection> {
-        Set(HomeSection.allCases.filter { section in
-            switch section {
-            case .upNext: showsUpNext
-            case .continueWatching: showsContinueWatching
-            case .pinnedSources: showsPinnedSources
-            case .recommendations: showsRecommendations
-            case .favorites: showsFavorites
-            case .liveTV: showsLiveTV
-            }
-        })
+        let layout = store.watchNowLayout
+        return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
     }
+    private var showsContinueWatching: Bool { store.watchNowLayout.shows(HomeSection.continueWatching.rawValue) }
+    private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
+    private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
+    private var showsFavorites: Bool { store.watchNowLayout.shows(HomeSection.favorites.rawValue) }
+    private var showsLiveTV: Bool { store.watchNowLayout.shows(HomeSection.liveTV.rawValue) }
 
     private var classic: some View {
         // The column width, not the placeholders' own width. A row of fixed cards is wider than the
@@ -109,7 +101,7 @@ struct HomeView: View {
 
     /// A section that will be on the page once it is built. Empty data is skipped so a placeholder does not appear and then vanish.
     private func showsPlaceholder(_ config: Subscription) -> Bool {
-        (showsContinueWatching && !store.visibleHistory.isEmpty)
+        (showsContinueWatching && !store.continueWatching.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
             || (showsFavorites && !store.visibleFavorites.isEmpty)
@@ -117,26 +109,43 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var sections: some View {
-        let history = showsContinueWatching ? store.visibleHistory : []
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-            if !history.isEmpty { continueWatching(history) }
             if let config = store.subscription {
-                if showsPinnedSources, store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) {
-                    pinnedSources(config)
+                // In the viewer's order, with the sources they added (#3808).
+                ForEach(store.watchNowRows(config, shown: shownSections)) { row in
+                    switch row {
+                    case .section(let section): classicSection(section, config)
+                    case .source(let site): WatchNowClassicSourceRow(site: site, config: config)
+                    }
                 }
-                if showsRecommendations { RecommendationsView(config: config) }
-                if showsFavorites, !store.visibleFavorites.isEmpty { favorites }
-                if showsLiveTV, !store.liveSources.isEmpty { playlists(config).id("live") }
-                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV) { allHidden }
+                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),
+                   store.watchNowLayout.sourceRows.isEmpty { allHidden }
+                WatchNowEditButton()
             } else {
+                if showsContinueWatching, !store.continueWatching.isEmpty { continueWatching(store.continueWatching) }
                 welcome
             }
         }
     }
 
+    @ViewBuilder private func classicSection(_ section: HomeSection, _ config: Subscription) -> some View {
+        switch section {
+        case .upNext: EmptyView()
+        case .continueWatching:
+            if !store.continueWatching.isEmpty { continueWatching(store.continueWatching) }
+        case .pinnedSources:
+            if store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) { pinnedSources(config) }
+        case .recommendations: RecommendationsView(config: config)
+        case .favorites:
+            if !store.visibleFavorites.isEmpty { favorites }
+        case .liveTV:
+            if !store.liveSources.isEmpty { playlists(config).id("live") }
+        }
+    }
+
     private func placeholders(_ config: Subscription) -> some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-            if showsContinueWatching, !store.visibleHistory.isEmpty {
+            if showsContinueWatching, !store.continueWatching.isEmpty {
                 loadingSection(HomeSection.continueWatching.title, action: { openSection(.history) }) { cardRow }
             }
             if showsPinnedSources, !store.pinnedSources.isEmpty {
@@ -391,7 +400,8 @@ private struct HomeFavoriteCard: View {
             tvButton(name: episode.video.videoName) { store.play(episode) } label: {
                 media(poster(url: episode.video.poster, headers: episode.video.posterHeaders), title: episode.video.videoName, subtitle: episode.episodeName)
             }
-        case .music(let track):
+        case .music(let saved):
+            let track = store.favorites.liked(saved)
             tvButton(name: track.title) { store.music.play(track) } label: {
                 media(MusicArtwork(url: track.artwork, size: Self.thumb), title: track.title, subtitle: track.artistLine)
             }
@@ -455,8 +465,10 @@ private struct HomeFavoriteCard: View {
         .contentPanel()
     }
 
-    private func musicCard(_ track: MusicTrack) -> some View {
-        HStack(spacing: 10) {
+    private func musicCard(_ saved: MusicTrack) -> some View {
+        // With the cover found since it was liked (#3865).
+        let track = store.favorites.liked(saved)
+        return HStack(spacing: 10) {
             Button {
                 if drag?.active != true { store.music.play(track) }
             } label: {
@@ -613,14 +625,15 @@ private enum PosterSurface {
     static let raised = Color(light: Color(red: 0.83, green: 0.86, blue: 0.91), dark: Color(red: 0.11, green: 0.15, blue: 0.25))
 }
 
-/// A section of Watch Now that Settings can hide. Each one shows until it is switched off.
+/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, in each profile on its own
+/// (`WatchNowLayout.shows`).
 enum HomeSection: String, CaseIterable, Identifiable {
     case upNext, continueWatching, pinnedSources, recommendations, favorites, liveTV
     var id: String { rawValue }
     /// The sections Watch Now has.
     static var available: [HomeSection] { allCases }
-    /// The switch's key in the user defaults.
-    var key: String { "homeShows." + rawValue }
+    /// The sections that are rows, in their default order: Up Next is the page's top, not a row.
+    static var rowIDs: [String] { allCases.filter { $0 != .upNext }.map(\.rawValue) }
     var title: String {
         switch self {
         case .upNext: L10n.text("Up Next")
@@ -658,10 +671,8 @@ struct WatchNowSettingsView: View {
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     var body: some View {
         SettingsPage(title: L10n.text("Watch Now"), symbol: AppSection.home.icon) {
-            SettingsGroup(title: L10n.text("Show on Watch Now"),
-                          footer: L10n.text("A section you switch off only leaves Watch Now: Playback History, Favorites, Sources and Live TV still have everything.")) {
-                ForEach(HomeSection.available) { HomeSectionToggle(section: $0) }
-            }
+            // The rows in order, and the sources whose homes are rows of their own (#3808).
+            WatchNowLayoutGroups()
             SettingsGroup(title: L10n.text("Playback History"),
                           footer: L10n.text("Playback History and Continue Watching show the file's size and picture quality beside the episode number, read from the file's name. A name without them shows the episode alone.")) {
                 #if os(tvOS)
@@ -673,24 +684,28 @@ struct WatchNowSettingsView: View {
                 .settingsSwitch()
                 #endif
             }
+            #if !os(tvOS)
+            FollowAlertsSettingsGroup()
+            #endif
         }
+        .watchNowEditing()
     }
 }
 
-/// One section's switch, stored under the section's own key.
-private struct HomeSectionToggle: View {
+/// One section's switch, kept with the open profile's Watch Now layout.
+struct HomeSectionToggle: View {
+    @Environment(Store.self) private var store
     let section: HomeSection
-    @AppStorage private var shown: Bool
-    init(section: HomeSection) {
-        self.section = section
-        _shown = AppStorage(wrappedValue: true, section.key)
+    private var shown: Binding<Bool> {
+        let layout = store.watchNowLayout, id = section.rawValue
+        return Binding(get: { layout.shows(id) }, set: { layout.setShows(id, $0) })
     }
     var body: some View {
         Group {
             #if os(tvOS)
-            TVSettingsToggle(title: section.title, isOn: $shown)
+            TVSettingsToggle(title: section.title, isOn: shown)
             #else
-            Toggle(isOn: $shown) { FormLabel(symbol: section.symbol, tint: section.tint, title: section.title) }
+            Toggle(isOn: shown) { FormLabel(symbol: section.symbol, tint: section.tint, title: section.title) }
                 .settingsSwitch()
             #endif
         }
