@@ -432,5 +432,5 @@ private final class SkipSessionProtocol: URLProtocol, @unchecked Sendable {
         let probe = Self.probe
         Task { [request, probe] in await probe.start(request) }
     }
-    override func stopLoading() { Task { await Self.probe.stop() } }
+    override func stopLoading() { let probe = Self.probe; Task { await probe.stop() } }
 }

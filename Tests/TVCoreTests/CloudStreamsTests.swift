@@ -7,7 +7,7 @@ struct CloudStreamsTests {
     /// A file the size of a few chunks whose bytes encode their own offset, behind a Range server.
     private func served(_ name: String, size: Int) async throws -> (url: URL, bytes: Data) {
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 31 &+ i >> 9) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 31 &+ i >> 9) } }
         bytes.replaceSubrange(0..<12, with: Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D]))
         return (RangeServer.add(name, bytes), bytes)
     }
@@ -124,7 +124,7 @@ struct CloudStreamsTests {
         let chunk = CloudByteStream.chunkSize
         let size = chunk * 48
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 11 &+ i >> 13) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 11 &+ i >> 13) } }
         let name = "overlap-\(UUID().uuidString).mp4"
         // Answered a little later, so the chunks read ahead are still on their way when the next read comes.
         let url = RangeServer.add(name, bytes, connections: 64)
@@ -177,7 +177,7 @@ struct CloudStreamsTests {
     @Test func aPlayingStreamHandsOverBytesAsTheyArrive() async throws {
         let size = CloudByteStream.chunkSize * 4 + 4321
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 29 &+ i >> 10) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 29 &+ i >> 10) } }
         let name = "trickle-\(UUID().uuidString).mkv"
         let url = RangeServer.add(name, bytes, trickle: true, breaks: 2)
         let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session) { nil }
@@ -205,7 +205,7 @@ struct CloudStreamsTests {
         let chunk = CloudByteStream.chunkSize
         let size = chunk * 12 + 333
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 17 &+ i >> 12) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 17 &+ i >> 12) } }
         for parallel in [CloudByteStream.parallel, 2] {
             let name = "burst-\(parallel)-\(UUID().uuidString).mp4"
             let url = RangeServer.add(name, bytes)
@@ -244,7 +244,7 @@ struct CloudStreamsTests {
     @Test func aRangeAnsweredWithNoBytesIsAskedAgain() async throws {
         let size = CloudByteStream.chunkSize * 2 + 77
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
         let name = "empty-\(UUID().uuidString).mkv"
         let url = RangeServer.add(name, bytes, empty: 2)
         let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 1) { nil }
@@ -257,7 +257,7 @@ struct CloudStreamsTests {
     @Test func aDriveThatSendsPartOfARangeIsAskedForTheRest() async throws {
         let size = CloudByteStream.chunkSize + 999
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 13 &+ i >> 7) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 13 &+ i >> 7) } }
         let name = "capped-\(UUID().uuidString).mkv"
         let url = RangeServer.add(name, bytes, cap: 700_000)
         let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 1) { nil }
@@ -291,7 +291,7 @@ struct CloudStreamsTests {
         let chunk = CloudByteStream.chunkSize
         let size = chunk * 24
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
         let url = RangeServer.add("capped.mkv", bytes, connections: 2)
         let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "capped.mkv"), session: RangeServer.session) { nil }
         func sequential(from start: Int, chunks: Int) async throws -> Data {
