@@ -466,10 +466,11 @@ struct WatchedMenuButtons: View {
     }
 }
 
-private extension View {
+extension View {
     /// Asks before removing history. Off Apple TV it hangs on the button that asked (the selection bar's Delete or
     /// the bar's More menu, never both on screen): an iPad shows it as a popover pointing at its source, and hung on
     /// the whole page it pointed at the top edge, under the tab bar, its title cut off and its message gone (#3446).
+    /// Shared with Watch Now's Clear history button (#3520), so the same confirmation guards both places.
     func historyDeleteConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
         confirmationDialog(L10n.text("Remove selected history and its cached content?"), isPresented: isPresented, titleVisibility: .visible) {
             Button(L10n.text("Remove from history"), role: .destructive, action: perform)

@@ -688,7 +688,10 @@ struct DiscoverDetailView: View {
         return TMDBCatalog.Item(id: item.id, mediaType: item.mediaType, name: details.name.isEmpty ? item.name : details.name,
                                 originalName: details.originalName, year: details.year ?? item.year,
                                 overview: details.overview.isEmpty ? item.overview : details.overview,
-                                poster: details.poster ?? item.poster, backdrop: details.backdrop ?? item.backdrop,
+                                // The show's poster is very often season one's; when a later season is selected,
+                                // keep its own artwork on the followed card (#3271).
+                                poster: season?.poster ?? details.poster ?? item.poster,
+                                backdrop: details.backdrop ?? item.backdrop,
                                 rating: details.rating ?? item.rating, genreIDs: item.genreIDs, date: details.date ?? item.date)
     }
 
