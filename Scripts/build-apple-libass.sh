@@ -12,6 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CACHE="${TVBOX_LIBASS_CACHE:-$HOME/Library/Caches/tvbox-libass}"
 SIGNATURE="$(sed -n '/^# RECIPE$/,/^# END$/p' "$0" | shasum -a 256 | cut -c1-16)"
+if [ "${TVBOX_APPLE_PLATFORM:-all}" = ios-simulator ]; then SIGNATURE="$SIGNATURE-ios-simulator"; fi
 OUTPUT="$CACHE/$SIGNATURE/LibASS.xcframework"
 LINK="$PWD/build/LibASS/LibASS.xcframework"
 link() {
@@ -114,6 +115,21 @@ CROSS
   rm -rf "$prefix/headers"; mkdir -p "$prefix/headers"; cp -R "$prefix/include/ass" "$prefix/headers/ass"
   echo "libass $name built"
 }
+
+# Reuse the production recipe for the isolated iOS Simulator QA build only.
+if [ "${TVBOX_APPLE_PLATFORM:-all}" = ios-simulator ]; then
+  build_slice ios-simulator iphonesimulator aarch64 arm64-apple-ios17.0-simulator
+  PARTIAL="$CACHE/$SIGNATURE.partial"
+  mkdir -p "$PARTIAL"
+  xcodebuild -create-xcframework -library "$WORK/install-ios-simulator/libASS.a" \
+    -headers "$WORK/install-ios-simulator/headers" -output "$PARTIAL/LibASS.xcframework" > /dev/null
+  mkdir -p "$(dirname "$OUTPUT")"
+  mv "$PARTIAL/LibASS.xcframework" "$OUTPUT"
+  rmdir "$PARTIAL"
+  link
+  echo "LibASS: iOS Simulator slice ready"
+  exit 0
+fi
 
 build_slice macos-arm64 macosx aarch64 arm64-apple-macos14.0
 build_slice macos-x86_64 macosx x86_64 x86_64-apple-macos14.0

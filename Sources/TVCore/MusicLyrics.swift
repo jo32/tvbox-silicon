@@ -26,6 +26,11 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         return low
     }
 
+    /// The lyric text without LRC timestamps or per-line translations.
+    public var plainText: String {
+        lines.map(\.text).joined(separator: "\n")
+    }
+
     private static let stamp = try! NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]")
     private static let tag = try! NSRegularExpression(pattern: "^\\[([a-zA-Z#]+):([^\\]]*)\\]\\s*$")
 
@@ -96,6 +101,54 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             if times.isEmpty { plain.append(text) } else { timed += times.map { (time: $0, text: text) } }
         }
         return (timed, plain, offset)
+    }
+}
+
+/// Lyrics in the Chinese script the app is read in (#3838): QQ and NetEase list most Chinese lyrics in Simplified
+/// characters and some (Cantonese and Taiwanese releases) in Traditional, whatever the listener reads.
+extension MusicLyrics {
+    /// The script Chinese lyrics show in for an app language: Traditional for zh-Hant, Simplified for zh-Hans, and
+    /// as the catalog lists them for any other language.
+    public static func script(forAppLanguage language: String) -> NovelScript {
+        switch language {
+        case "zh-Hant": .traditional
+        case "zh-Hans": .simplified
+        default: .original
+        }
+    }
+
+    /// These lyrics with their Chinese written in `script`. The words and the translations are judged apart: a
+    /// Japanese song keeps its kanji (the transform would swap them for Chinese forms) while its Chinese translation
+    /// is converted. Each goes through the transform in one pass.
+    public func written(in script: NovelScript) -> MusicLyrics {
+        guard script != .original else { return self }
+        var result = self
+        let texts = lines.map(\.text)
+        if Self.isChinese(texts) {
+            for (index, text) in script.convert(texts).enumerated() { result.lines[index].text = text }
+        }
+        let translated = lines.indices.filter { lines[$0].translation != nil }
+        let translations = translated.map { lines[$0].translation ?? "" }
+        if Self.isChinese(translations) {
+            for (index, text) in zip(translated, script.convert(translations)) { result.lines[index].translation = text }
+        }
+        return result
+    }
+
+    /// Whether text is Chinese: Han characters, with kana and Hangul under a tenth of their number. Japanese and Korean
+    /// lyrics carry kana or Hangul on nearly every line; a Chinese song may quote a line of either.
+    static func isChinese(_ texts: [String]) -> Bool {
+        var han = 0, other = 0
+        for text in texts {
+            for scalar in text.unicodeScalars {
+                switch scalar.value {
+                case 0x4E00...0x9FFF, 0x3400...0x4DBF, 0xF900...0xFAFF, 0x20000...0x2A6DF: han += 1
+                case 0x3040...0x30FF, 0x31F0...0x31FF, 0xFF66...0xFF9D, 0x1100...0x11FF, 0x3130...0x318F, 0xAC00...0xD7AF: other += 1
+                default: break
+                }
+            }
+        }
+        return han > 0 && other * 10 < han
     }
 }
 

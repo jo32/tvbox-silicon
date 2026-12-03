@@ -1,5 +1,6 @@
 #!/bin/bash
-# Uploads the iPhone/iPad and Apple TV apps to TestFlight and hands them to the public testers.
+# Uploads the iPhone/iPad and Apple TV apps to TestFlight and hands them to the public testers, and the same iPhone/iPad
+# build to the two extra TestFlight apps, Yingxia Beta (com.jo32.yingxia.ios.beta) and Yingxia Pro (.ios.pro).
 # Run from the repository root as part of every release, after the release build (same tree, same Java host):
 #
 #   Scripts/testflight-upload.sh <build> [--no-upload]
@@ -18,7 +19,10 @@
 # App Store profiles must have the iCloud capability, or the export fails. ICLOUD=0 builds without it.
 # APPLE_SIGN_IN=1 also signs in Sign in with Apple (Settings › Account); the App IDs and profiles need that capability
 # first. Without it the app still signs in with Telegram.
-# TF_PLATFORMS="tvOS" (or "iOS") uploads one platform, for a release of one app only.
+# TF_PLATFORMS picks the apps, by default "iOS tvOS Beta Pro"; e.g. "tvOS" for a release of the Apple TV app only, or
+# "Beta Pro" to add a build to the extra apps later. Beta and Pro are the iOS app under their own bundle ID, App Store
+# profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...); they sign in with Apple like the
+# iOS app (their App IDs and profiles have the capability since 12-01, and the accounts Worker's APPLE_AUDIENCES lists them).
 set -euo pipefail
 
 TESTFLIGHT_VERSION=${TESTFLIGHT_VERSION:-1.7.7}
@@ -36,6 +40,11 @@ case $ICLOUD$APPLE_SIGN_IN in
   *) echo "ICLOUD and APPLE_SIGN_IN must be 1 or 0: $ICLOUD $APPLE_SIGN_IN" >&2; exit 1 ;;
 esac
 APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || echo NO)
+# Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
+# (TRAKT_CLIENT_ID=...). Without it the builds have no Trakt.
+if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
+TRAKT_SETTINGS=(TRAKT_CLIENT_ID="${TRAKT_CLIENT_ID:-}")
+echo "== Trakt: $([ -n "${TRAKT_CLIENT_ID:-}" ] && echo on || echo 'off (no TRAKT_CLIENT_ID)')"
 
 TEAM=WWNM49L69R
 DISTRIBUTION=8871E484354649A0272A1FD042C4EBDAF5989C28 # Apple Distribution: Dailin Jiang
@@ -65,25 +74,47 @@ echo "== FFmpeg and libass"
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
 
-for platform in ${TF_PLATFORMS:-iOS tvOS}; do
+for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
+  settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
   case $platform in
-    iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios ;;
-    tvOS) bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos ;;
+    iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios; apple_id=6825717102 ;;
+    tvOS) bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931 ;;
+    Beta|Pro)
+      scheme=TVBox-iOS
+      bundle=com.jo32.yingxia.ios.$(printf %s "$platform" | tr '[:upper:]' '[:lower:]')
+      profile="Yingxia $platform iOS App Store"; type=ios
+      case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
+      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+      ;;
+    *) echo "unknown TF_PLATFORMS entry: $platform (iOS, tvOS, Beta or Pro)" >&2; exit 1 ;;
   esac
-  archive=$OUT/$scheme.xcarchive
+  destination=$([ "$platform" = tvOS ] && echo tvOS || echo iOS)
+  archive=$OUT/TVBox-$platform.xcarchive
 
   echo "== $platform: archive $TESTFLIGHT_VERSION ($BUILD)"
   rm -rf "$archive"
-  if ! xcodebuild archive -scheme "$scheme" -destination "generic/platform=$platform" \
-      -derivedDataPath "build/testflight/DerivedData-$platform" -archivePath "$archive" \
+  if ! xcodebuild archive -scheme "$scheme" -destination "generic/platform=$destination" \
+      -derivedDataPath "build/testflight/DerivedData-$destination" -archivePath "$archive" \
       -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
       DEVELOPMENT_TEAM=$TEAM MARKETING_VERSION="$TESTFLIGHT_VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-      ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" \
+      "${settings[@]}" \
       'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) APPSTORE' >"$OUT/$platform-archive.log" 2>&1; then
     grep -E 'error:|BUILD FAILED|ARCHIVE FAILED' "$OUT/$platform-archive.log" | tail -20
     echo "archive failed, log: $OUT/$platform-archive.log" >&2
     exit 1
+  fi
+
+  # Beta and Pro: their name on the Home Screen ("Yingxia Beta", "映匣 Beta"). The export below signs the app again.
+  if [ "$scheme" != "TVBox-$platform" ]; then
+    app=$archive/Products/Applications/$scheme.app
+    plutil -replace CFBundleDisplayName -string "Yingxia $platform" "$app/Info.plist"
+    for strings in "$app"/*.lproj/InfoPlist.strings; do
+      for key in CFBundleDisplayName CFBundleName; do
+        name=$(plutil -extract "$key" raw "$strings" 2>/dev/null) || continue
+        plutil -replace "$key" -string "$name $platform" "$strings"
+      done
+    done
   fi
 
   # The version, build and bundle ID App Store Connect will see.
@@ -126,13 +157,21 @@ EOF
   fi
   ipa=$OUT/$platform/$scheme.ipa
   echo "   $ipa ($(du -h "$ipa" | cut -f1))"
+  if [ "$scheme" != "TVBox-$platform" ]; then
+    # The renamed app must come out of the export signed again, under its own bundle ID and name.
+    check=$OUT/$platform/check
+    rm -rf "$check" && mkdir -p "$check" && ditto -x -k "$ipa" "$check"
+    codesign --verify --deep --strict "$check/Payload/$scheme.app"
+    got="$(plutil -extract CFBundleIdentifier raw "$check/Payload/$scheme.app/Info.plist") $(plutil -extract CFBundleDisplayName raw "$check/Payload/$scheme.app/Info.plist")"
+    [ "$got" = "$bundle Yingxia $platform" ] || { echo "exported $platform app is \"$got\"" >&2; exit 1; }
+    rm -rf "$check"
+  fi
 
   if [ $UPLOAD = 1 ]; then
     echo "== $platform: upload"
     # The App Store app IDs (as in testflight-publish.py): without them altool guesses the bundle ID and can
     # pick an embedded Python module framework instead of the app. With --apple-id it also needs the bundle
     # ID and versions, or it assumes 1.0 (1).
-    case $platform in iOS) apple_id=6825717102 ;; tvOS) apple_id=6825717931 ;; esac
     xcrun altool --upload-app --type "$type" -f "$ipa" --apple-id "$apple_id" \
       --bundle-id "$bundle" --bundle-version "$BUILD" --bundle-short-version-string "$TESTFLIGHT_VERSION" --apiKey "$KEY_ID" --apiIssuer "$ISSUER" >"$OUT/$platform-upload.log" 2>&1 || true
     grep -q "UPLOAD SUCCEEDED" "$OUT/$platform-upload.log" || { cat "$OUT/$platform-upload.log"; exit 1; }

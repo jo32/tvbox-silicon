@@ -37,6 +37,13 @@ globalThis.catDartServerPort = () => messagesPort;
 let server;
 globalThis.catServerFactory = handler => {
     server = http.createServer(handler);
+    // Whether the server is answering anything, such as a video streaming through the bundle's proxy: main.mjs ends
+    // only an idle worker to make room for another bundle.
+    let answering = 0;
+    server.on('request', (req, res) => {
+        if (answering++ === 0) parentPort.postMessage({ busy: true });
+        res.once('close', () => { if (--answering === 0) parentPort.postMessage({ busy: false }); });
+    });
     const listen = server.listen.bind(server);
     server.listen = (...args) => listen(0, '127.0.0.1', args.find(arg => typeof arg === 'function'));
     return server;

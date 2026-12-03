@@ -97,3 +97,15 @@ private func guides() -> ProgramGuides {
     let schedule = ProgramGuide.diyp(data, on: date, timeZone: zone)
     #expect(schedule.first?.start == Date(timeIntervalSince1970: 1772971200)) // 12:00 UTC
 }
+
+/// A guide address typed in for a playlist stands on its own, and a bare host gets http:// (#3810).
+@Test func typedGuideAddressesStandOnTheirOwn() {
+    #expect(GuideAddress(typed: " epg.example.com/e.xml.gz ") == .xmltv(URL(string: "http://epg.example.com/e.xml.gz")!))
+    #expect(GuideAddress(typed: "https://epg.example.com/e.xml") == .xmltv(URL(string: "https://epg.example.com/e.xml")!))
+    #expect(GuideAddress(typed: "192.168.6.66:1905/epg.xml") == .xmltv(URL(string: "http://192.168.6.66:1905/epg.xml")!))
+    #expect(GuideAddress(typed: "epg.example.com/?ch={name}&date={date}") == .perChannel("http://epg.example.com/?ch={name}&date={date}"))
+    // Not a path on the playlist's server, as the playlist's own relative `x-tvg-url` is.
+    #expect(GuideAddress(typed: "guides/e.xml") == nil)
+    #expect(GuideAddress(typed: "") == nil)
+    #expect(GuideAddress(typed: "ftp://epg.example.com/e.xml") == nil)
+}

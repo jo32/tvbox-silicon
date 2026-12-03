@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-undo-orange.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

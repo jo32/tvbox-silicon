@@ -35,8 +35,9 @@ struct RemuxPlan: Sendable, Equatable {
         var isAtmos: Bool { kind == .audio && codec == "eac3" && profile == 30 }
     }
     enum Mode: Int32, Sendable { case copy = 0, aac = 1, h264 = 2, hevc = 3 }
-    /// How copied HEVC keeps its Dolby Vision configuration.
-    enum DolbyVision: Int32, Sendable { case drop = 0, hvc1 = 1, dvh1 = 2 }
+    /// How copied HEVC keeps its Dolby Vision configuration. `profile81`: profile 7 rewritten as 8.1, on an hvc1 entry
+    /// as profile 8 is (`tvm_dovi_unit_p81`).
+    enum DolbyVision: Int32, Sendable { case drop = 0, hvc1 = 1, dvh1 = 2, profile81 = 3 }
     struct Track: Sendable, Equatable {
         var stream: Stream
         var mode: Mode = .copy
@@ -55,6 +56,8 @@ struct RemuxPlan: Sendable, Equatable {
         /// Whether AVPlayer plays HDR here. Without it, it refuses every HDR variant of an HLS stream ("cannot be
         /// played on the device"), although it tone maps the same picture in a plain file.
         var hdr = true
+        /// Whether it plays Dolby Vision 5 as well; without it, that is converted to SDR.
+        var dolbyVision = true
         /// The largest picture tone mapping makes, which costs the CPU by the pixel; 0 for no limit.
         var toneMapWidth = 0, toneMapHeight = 0
         /// Whether the player draws bitmap subtitles (PGS, VobSub) itself, so they are offered as (empty) renditions.
@@ -71,6 +74,9 @@ struct RemuxPlan: Sendable, Equatable {
     /// The size of the file, for the bit rate the master playlist declares.
     var size: Int64 = 0
     var segments: Int { bounds.count - 1 }
+    /// Every segment begins at one of the file's own keyframes (`segmentBounds` cut at its index), so a trick-play
+    /// playlist can name the segments themselves rather than byte ranges inside them.
+    var keyAligned = false
 
     /// Bitmap subtitles the player draws itself (#576 M3): Blu-ray PGS and DVD VobSub, by FFmpeg's names.
     static let bitmapCodecs: Set<String> = ["hdmv_pgs_subtitle", "dvd_subtitle"]
@@ -133,14 +139,18 @@ struct RemuxPlan: Sendable, Equatable {
         tracks += streams.filter { $0.kind == .subtitle && ($0.isText || device.bitmapSubtitles && bitmapCodecs.contains($0.codec)) }
             .prefix(16).map { Track(stream: $0) }
         let bounds = segmentBounds(keyframes: keyframes, start: start, duration: duration, copied: tracks[0].mode == .copy)
-        return RemuxPlan(tracks: tracks, bounds: bounds, size: size)
+        var plan = RemuxPlan(tracks: tracks, bounds: bounds, size: size)
+        plan.keyAligned = startsAtKeyframes(keyframes: keyframes, start: start, duration: duration)
+        return plan
     }
 
     static func videoTrack(_ stream: Stream, device: Device) -> Track {
         var track = Track(stream: stream)
         let plain = stream.chroma == 420 || stream.chroma == 0
-        // Dolby Vision 5 has no HDR10 picture to map; it stays as it is.
-        if !device.hdr, [16, 18].contains(stream.colorTransfer), stream.doviProfile != 5 {
+        // Dolby Vision 5 has no HDR10 picture to map: its frames are reshaped into one first (`tvm_compose`), whatever
+        // transfer the stream names (often none). It no longer counts as HDR, nor as Dolby Vision.
+        let vision5 = stream.doviProfile == 5 && (!device.hdr || !device.dolbyVision)
+        if !device.hdr && [16, 18].contains(stream.colorTransfer) || vision5 {
             track.mode = device.hevcEncoder ? .hevc : .h264
             track.toneMap = true
             var sized = stream
@@ -155,8 +165,9 @@ struct RemuxPlan: Sendable, Equatable {
         switch stream.codec {
         case "h264" where stream.bitDepth <= 8 && plain && !stream.intraRefresh: return track
         case "hevc" where device.hevc && stream.bitDepth <= 10 && plain:
-            // Profile 5 is Dolby Vision alone; 8 has an HDR10 (or SDR, HLG) base. Others keep their base only.
-            track.dolbyVision = stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1 : .drop
+            // Profile 5 is Dolby Vision alone; 8 has an HDR10 (or SDR, HLG) base. 7 adds an enhancement layer to an
+            // HDR10 base, which Apple devices don't decode: without it, it is 8.1. Others keep their base only.
+            track.dolbyVision = stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1 : stream.doviProfile == 7 ? .profile81 : .drop
             return track
         case "av1" where device.av1 && stream.bitDepth <= 10 && plain: return track
         default: break
@@ -206,9 +217,8 @@ struct RemuxPlan: Sendable, Equatable {
         let end = start + duration
         let keys = keyframes.filter { $0 < end }
         let widest = zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0
-        let slack = max(3 * widest, min(30_000_000, duration / 4))
         var bounds: [Int64]
-        if keys.count > 1, let last = keys.last, last >= end - slack {
+        if startsAtKeyframes(keyframes: keyframes, start: start, duration: duration) {
             bounds = [keys[0]]
             for key in keys.dropFirst() where key - bounds[bounds.count - 1] >= 4_000_000 { bounds.append(key) }
         } else {
@@ -220,6 +230,17 @@ struct RemuxPlan: Sendable, Equatable {
         return bounds + [end]
     }
 
+    /// Whether the file's index lists keyframes up to its end. `segmentBounds` then cuts at them, so every segment
+    /// begins with one; otherwise it cuts even segments, which begin wherever the stride falls.
+    static func startsAtKeyframes(keyframes: [Int64], start: Int64, duration: Int64) -> Bool {
+        let end = start + duration
+        let keys = keyframes.filter { $0 < end }
+        let widest = zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0
+        let slack = max(3 * widest, min(30_000_000, duration / 4))
+        guard keys.count > 1, let last = keys.last, last >= end - slack else { return false }
+        return true
+    }
+
     // MARK: - Playlists
 
     var defaultAudio: Int? {
@@ -229,7 +250,7 @@ struct RemuxPlan: Sendable, Equatable {
 
     /// The master playlist. `codecs` holds each track's codec string where it is known, from its initialization
     /// segment; `supplemental` the Dolby Vision one of a profile 8 picture.
-    func masterPlaylist(codecs: [Int: String], supplemental: String? = nil) -> String {
+    func masterPlaylist(codecs: [Int: String], supplemental: String? = nil, fastForward: Bool = false) -> String {
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"]
         var names = Set<String>()
         func unique(_ name: String) -> String {
@@ -267,7 +288,8 @@ struct RemuxPlan: Sendable, Equatable {
             if audio.allSatisfy({ codecs[$0] != nil }) { attributes.append("CODECS=\"\(list.joined(separator: ","))\"") }
             if let supplemental { attributes.append("SUPPLEMENTAL-CODECS=\"\(supplemental)\"") }
         }
-        attributes.append(video.width > 0 ? "RESOLUTION=\(video.width)x\(video.height)" : "RESOLUTION=\(video.stream.width)x\(video.stream.height)")
+        let resolution = video.width > 0 ? "\(video.width)x\(video.height)" : "\(video.stream.width)x\(video.stream.height)"
+        attributes.append("RESOLUTION=" + resolution)
         if video.stream.frameRate > 0 { attributes.append(String(format: "FRAME-RATE=%.3f", video.stream.frameRate)) }
         attributes.append("VIDEO-RANGE=\(videoRange)")
         if !audio.isEmpty { attributes.append("AUDIO=\"audio\"") }
@@ -275,6 +297,13 @@ struct RemuxPlan: Sendable, Equatable {
         attributes.append("CLOSED-CAPTIONS=NONE")
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
+        // Trick play (RFC 8216 §4.3.4.3): AVPlayer scans a stream above 2× only when its master names an I-frame
+        // playlist, which is what `canPlayFastForward` reports; without one the player holds the speed at 2×
+        // (`PlaybackSpeed.withoutFastForward`, #2550, #2679).
+        if fastForward, iFramePlaylist() != nil, let videoCodec = codecs[0] {
+            lines.append("#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=\(bandwidth(peak: true)),CODECS=\"\(videoCodec)\","
+                         + "RESOLUTION=\(resolution),URI=\"\(Self.iFramesName)\"")
+        }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -318,6 +347,33 @@ struct RemuxPlan: Sendable, Equatable {
             result[index] = quoted(value)
         }
         return result
+    }
+
+    /// The name the I-frame playlist is served under, beside `master.m3u8`: `iframes-0` with `.m3u8`.
+    static let iFramesBase = "iframes-0"
+    static var iFramesName: String { iFramesBase + ".m3u8" }
+
+    /// The segments as a trick-play playlist: each begins at a keyframe, so AVPlayer may jump between them above 2×
+    /// instead of scanning a stream it can't fast forward (#2550, #2679). Nil unless the segments were cut at the
+    /// file's own keyframes and the picture is copied as it is.
+    ///
+    /// RFC 8216 asks an I-frame playlist's segments to hold a single frame; these hold a whole segment, which is what
+    /// the repackager has without reading the file's sample tables. Whether AVPlayer takes them as they are is exactly
+    /// what `qaIFramePlaylist` exists to measure — it is not claimed here. The segments are fragments, so the
+    /// playlist names the picture's initialization segment, as its media playlist does.
+    func iFramePlaylist() -> String? {
+        guard keyAligned, let video = tracks.first, video.kind == .video, video.mode == .copy else { return nil }
+        let durations = (0..<segments).map { Double(bounds[$0 + 1] - bounds[$0]) / 1_000_000 }
+        let target = Int((durations.max() ?? 1).rounded(.up))
+        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, target))",
+                     "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-INDEPENDENT-SEGMENTS",
+                     "#EXT-X-I-FRAMES-ONLY", "#EXT-X-MAP:URI=\"0.mp4\""]
+        for (segment, duration) in durations.enumerated() {
+            lines.append(String(format: "#EXTINF:%.6f,", duration))
+            lines.append("0-\(segment).m4s")
+        }
+        lines.append("#EXT-X-ENDLIST")
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// A track's media playlist: fragmented MP4 after its initialization segment, or WebVTT for subtitles.
@@ -449,9 +505,9 @@ struct RemuxPlan: Sendable, Equatable {
         }
     }
 
-    /// A profile 8 picture's Dolby Vision entry for SUPPLEMENTAL-CODECS.
+    /// A profile 8 picture's Dolby Vision entry for SUPPLEMENTAL-CODECS (profile 7's too, made 8.1).
     func supplementalCodec(initialization data: Data) -> String? {
-        guard tracks[0].mode == .copy, tracks[0].dolbyVision == .hvc1,
+        guard tracks[0].mode == .copy, [.hvc1, .profile81].contains(tracks[0].dolbyVision),
               let dovi = Self.box("dvcC", in: data) ?? Self.box("dvvC", in: data), let value = Self.doviCodec(dovi) else { return nil }
         guard let brand = [1: "db1p", 2: "db2g", 4: "db4h"][value.compatibility] else { return nil }
         return "\(value.codec)/\(brand)"

@@ -90,6 +90,46 @@ import Testing
         #expect(BaiduFiles.signedOut(-6) && BaiduFiles.signedOut(9019) && !BaiduFiles.signedOut(0))
         #expect(BaiduFiles.isPlaylist(Data("\n#EXTM3U\n#EXT-X-VERSION:3".utf8)) && !BaiduFiles.isPlaylist(Data(#"{"errno":133}"#.utf8)))
     }
+
+    /// A share page's 302 sets the cookie the next hop needs. Following it must carry the new jar (#2811 follow-up).
+    /// After minutes in the background the drive said "not signed in" until the app restarted (#3200): a cookie it set
+    /// during the run had gone stale. The saved sign-in, as a relaunch starts from, is tried once before giving up.
+    @Test func aCookieThisRunPickedUpThatTheDriveTurnsDownIsDropped() async throws {
+        BaiduStub.reset()
+        let baidu = drive()
+        _ = try await baidu.list("/stale")
+        let url = try await baidu.playlist("/电视剧/第1集 a+b.mkv")
+        #expect(url.absoluteString.contains("type=M3U8_AUTO_720"))
+        let cookies = BaiduStub.cookies
+        #expect(cookies.dropFirst().first?.contains("PANPSC=stale") == true)
+        #expect(cookies.last == Self.signedIn)
+        // Folders list again too.
+        _ = try await baidu.list("/stale")
+        #expect(try await baidu.list("/电视剧").count == 2)
+    }
+
+    @Test func aRedirectCarriesTheCookieItJustSet() async throws {
+        BaiduRedirectStub.reset(.once)
+        let files = try await BaiduFiles(session: BaiduRedirectStub.session, account: { Self.signedIn }).list("/电视剧")
+        #expect(files.map(\.name) == ["庆余年", "第1集 a+b.mkv"])
+        let cookies = BaiduRedirectStub.cookies
+        #expect(cookies.count == 2)
+        #expect(!cookies[0].contains("BAIDUID=fresh"))
+        #expect(cookies[1].contains("BAIDUID=fresh"))
+    }
+
+    /// Baidu bouncing between two addresses must stop locally, never surface as NSURLError -1007.
+    @Test func aRedirectLoopStopsBeforeURLSessionGivesUp() async throws {
+        BaiduRedirectStub.reset(.loop)
+        do {
+            _ = try await BaiduFiles(session: BaiduRedirectStub.session, account: { Self.signedIn }).list("/电视剧")
+        } catch let error as URLError {
+            #expect(error.code != .httpTooManyRedirects)
+        } catch {
+            // Expected: a cut-short 302 reads as a Baidu API error rather than a transport error.
+        }
+        #expect(BaiduRedirectStub.count <= BaiduFiles.redirectLimit)
+    }
 }
 
 actor WaitLog {
@@ -125,7 +165,7 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
         Self.lock.withLock { Self.log.append((url.absoluteString, cookie)) }
         let query = url.query(percentEncoded: true) ?? ""
         var body: Data
-        if !cookie.hasPrefix("BDUSS=ok") {
+        if !cookie.hasPrefix("BDUSS=ok") || cookie.contains("PANPSC=stale") {
             body = Self.json(["errno": -6, "request_id": 1])
         } else {
             switch url.path() {
@@ -145,10 +185,54 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
             default: body = Self.json(["errno": 2])
             }
         }
-        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+        // A cookie that the drive turns down later in the run.
+        let fields = url.path() == "/api/list" && query.contains("dir=/stale") ? ["Set-Cookie": "PANPSC=stale; path=/; domain=.baidu.com"] : [:]
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: fields)!, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: body)
         client.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
     static func json(_ object: [String: Any]) -> Data { try! JSONSerialization.data(withJSONObject: object) }
+}
+
+/// Redirecting stub for the -1007 fix: `.once` bounces `/api/list` with a Set-Cookie then answers it;
+/// `.loop` keeps redirecting to the same hop. Its session refuses automatic redirects so `BaiduFiles`
+/// has to follow them itself, the way it does in production.
+final class BaiduRedirectStub: URLProtocol, @unchecked Sendable {
+    enum Mode { case once, loop }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var log: [String] = []
+    nonisolated(unsafe) private static var mode: Mode = .once
+    static var cookies: [String] { lock.withLock { log } }
+    static var count: Int { lock.withLock { log.count } }
+    static func reset(_ mode: Mode) { lock.withLock { log = []; self.mode = mode } }
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.protocolClasses = [BaiduRedirectStub.self]
+        return URLSession(configuration: configuration, delegate: BaiduNoRedirect(), delegateQueue: nil)
+    }()
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "pan.baidu.com" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let client else { return }
+        let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
+        let current = Self.lock.withLock { Self.log.append(cookie); return Self.mode }
+        if current == .loop || !cookie.contains("BAIDUID=fresh") {
+            // A distinct hop, so `visited` doesn't treat the first redirect as a loop.
+            let location = current == .loop ? "https://pan.baidu.com/api/loop?go=1" : url.absoluteString + "&r=1"
+            let fields = current == .loop ? ["Location": location] : ["Location": location, "Set-Cookie": "BAIDUID=fresh"]
+            let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: fields)!
+            client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: Data())
+            client.urlProtocolDidFinishLoading(self)
+            return
+        }
+        let body = BaiduStub.json(["errno": 0, "guid_info": "", "list": BaiduStub.rows, "request_id": 1, "guid": 0])
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: body)
+        client.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

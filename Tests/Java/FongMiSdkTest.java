@@ -37,6 +37,9 @@ public final class FongMiSdkTest {
         var bridge = new tvbox.runtime.CloudDriveBridge(root.resolve("bridge"));
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            // Plugins ask Proxy.getPort() by reflection; without it they probe 127.0.0.1 port by port (#3648).
+            check(com.github.catvod.Proxy.getPort() == tvbox.runtime.CloudDriveBridge.standardPort() && com.github.catvod.Proxy.getPort() > 0,
+                  "Proxy.getPort() does not name the /proxy server");
             var context = new android.app.Application(root.resolve("profile").toFile(), FongMiSdkTest.class.getClassLoader());
             com.github.catvod.Runtime.set(context);
             com.github.catvod.Runtime.setDialog((options, callback) -> com.github.catvod.utils.Task.failedFuture(new UnsupportedOperationException("no dialogs")));

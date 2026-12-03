@@ -5,8 +5,11 @@ public struct Category: Identifiable, Sendable {
     public let name: String
     /// The source's filters for this category (TVBox `filters`), such as 类型, 地区 or 年份, in its order.
     public let filters: [CategoryFilter]
-    public init(id: String, name: String, filters: [CategoryFilter] = []) {
-        self.id = id; self.name = name; self.filters = filters
+    /// The shape the source gives this category's covers, width over height (TVBox `style`, CatPaw `ratio`); nil when
+    /// it gives none (#3622).
+    public let coverRatio: Double?
+    public init(id: String, name: String, filters: [CategoryFilter] = [], coverRatio: Double? = nil) {
+        self.id = id; self.name = name; self.filters = filters; self.coverRatio = coverRatio
     }
 }
 
@@ -143,22 +146,38 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public let action: String?
     /// Directors, then actors, as the source credits them; nil when it gave none.
     public let credits: [VideoCredit]?
+    /// Optional film or TV subject supplied by the source.
+    public let doubanID: String?
+    /// The source's tag → category-id map (`vod_tag_ids: "羞耻:12,OL:35"`): a detail page's capsule for such a tag
+    /// opens the source's own category, which lists the tag's titles in full, instead of a global search (#3645).
+    public let tagIDs: [String: String]?
     public init(id: String, name: String, poster: URL? = nil, posterHeaders: [String: String] = [:], year: String? = nil,
                 remarks: String = "", synopsis: String = "", episodes: [Episode] = [], category: String? = nil, action: String? = nil,
-                credits: [VideoCredit]? = nil) {
+                credits: [VideoCredit]? = nil, doubanID: String? = nil, tagIDs: [String: String]? = nil) {
         self.id = id; self.name = name; self.poster = poster; self.posterHeaders = posterHeaders
         self.year = year; self.remarks = remarks; self.synopsis = synopsis; self.episodes = episodes; self.category = category
-        self.action = action; self.credits = credits
+        self.action = action; self.credits = credits; self.doubanID = doubanID; self.tagIDs = tagIDs
     }
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
+    /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
+    static func tagIDs(_ text: String) -> [String: String]? {
+        var ids: [String: String] = [:]
+        for pair in text.split(whereSeparator: { ",，;；".contains($0) }) {
+            let parts = pair.split(maxSplits: 1, whereSeparator: { ":：".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { ids[parts[0]] = parts[1] }
+        }
+        return ids.isEmpty ? nil : ids
+    }
     /// This video with `poster` when it has none of its own. Many sources leave `vod_pic` out of the detail
     /// answer although their list or search answer had it, and history, favorites and Now Playing keep what plays.
     public func keepingPoster(_ poster: URL?, headers: [String: String]? = nil) -> Video {
         guard self.poster == nil, let poster else { return self }
         return Video(id: id, name: name, poster: poster, posterHeaders: headers ?? [:], year: year,
-                     remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action, credits: credits)
+                     remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action,
+                     credits: credits, doubanID: doubanID, tagIDs: tagIDs)
     }
     public init?(json: [String: JSONValue], origin: URL) {
         guard let id = json["vod_id"]?.string, !id.isEmpty else { return nil }
@@ -168,11 +187,17 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         poster = artwork?.url; posterHeaders = artwork?.headers ?? [:]
         remarks = HTMLText.plain(json["vod_remarks"]?.string ?? "")
         synopsis = HTMLText.synopsis(json["vod_content"]?.string ?? "")
-        let labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        var labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        // CatPaw's sub-list (`cate: {}`): a list inside a category, such as a Douban chart, opened as TVBox opens a
+        // `vod_tag: "folder"` (#3739).
+        if json["cate"]?.object != nil, !labels.contains("folder") { labels.append("folder") }
         category = labels.isEmpty ? nil : labels.joined(separator: ",")
         action = json["action"]?.string.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let credited = VideoCredit.parse(json["vod_director"]?.string ?? "", role: .director) + VideoCredit.parse(json["vod_actor"]?.string ?? "", role: .actor)
         credits = credited.isEmpty ? nil : credited
+        doubanID = ["vod_douban_id", "douban_id", "vod_douban_url", "douban_url"].lazy
+            .compactMap { json[$0]?.string.flatMap(DoubanRating.subjectID) }.first
+        tagIDs = Self.tagIDs(json["vod_tag_ids"]?.string ?? "")
         let flags = (json["vod_play_from"]?.string ?? "").components(separatedBy: "$$$")
         var groups: [[Episode]] = []
         for (groupIndex, group) in (json["vod_play_url"]?.string ?? "").components(separatedBy: "$$$").enumerated() {
@@ -263,17 +288,21 @@ public struct CatalogPage: Sendable {
     public let categories: [Category]
     public let videos: [Video]
     public let pageCount: Int
+    /// The shape the answer gives its covers (TVBox `style`), width over height; nil when it gives none (#3622).
+    public let coverRatio: Double?
     init(videos: [Video], pageCount: Int = 1) {
-        categories = []; self.videos = videos; self.pageCount = pageCount
+        categories = []; self.videos = videos; self.pageCount = pageCount; coverRatio = nil
     }
     public init(json: [String: JSONValue], origin: URL) {
         let filters = CategoryFilter.all(json["filters"])
         categories = (json["class"]?.array ?? []).compactMap {
             guard let v = $0.object, let id = v["type_id"]?.string else { return nil }
-            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [])
+            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [],
+                            coverRatio: CoverShape.ratio(style: v["style"]) ?? CoverShape.ratio(v["ratio"]))
         }
         videos = (json["list"]?.array ?? []).compactMap { $0.object.flatMap { Video(json: $0, origin: origin) } }
         pageCount = max(1, json["pagecount"]?.int ?? 1)
+        coverRatio = CoverShape.ratio(style: json["style"])
     }
 }
 
@@ -325,15 +354,18 @@ public struct CatalogClient: Sendable {
         guard let url = parts.url else { throw TVError.invalidURL }
         return url
     }
-    /// Every answer, or failure, feeds the source's `SourceHealth`.
-    private func request(_ params: [String: String]) async throws -> [String: JSONValue] {
+    /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
+    private func request(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         do {
-            let json = try await perform(params)
+            let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
             return json
         } catch {
-            if !Task.isCancelled {
+            // #3521: a line that won't play is that line's, or the viewer's drive account's (Quark full or signed out,
+            // a UC transfer timing out), not the source's. Two such lines in a row paused a cloud-drive source in
+            // Global Search for hours, while its search answered every time it was asked on its own page.
+            if !Task.isCancelled, params["play"] == nil {
                 await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: error)
             }
             throw error
@@ -349,8 +381,18 @@ public struct CatalogClient: Sendable {
         let json = try await EmbeddedJarHost.shared.request(site: site, jarURL: archive, params: ["proxy": query], http: http, configurationOrigin: origin)
         return try LoopbackPlaylist.Answer(json)
     }
+    /// Opens this source's JAR spider ahead of the viewer (`PluginWarmUp`), from the archive a request would use.
+    func warmPlugin() async throws {
+        guard PluginWarmUp.eligible(site), EmbeddedJarHost.available, var plugin = try site.pluginURL(origin: origin, fallback: jarURL) else { return }
+        let ownArchive = site.raw["jar"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if !ownArchive {
+            if let known = await PluginLocator.shared.known(source: site.key) { plugin = known }
+            else if let known = await PluginLocator.shared.known(String(site.api.dropFirst("csp_".count))) { plugin = known }
+        }
+        try await EmbeddedJarHost.shared.warm(site: site, jarURL: plugin, http: http, configurationOrigin: origin)
+    }
 
-    private func perform(_ params: [String: String]) async throws -> [String: JSONValue] {
+    private func perform(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         if site.isCloudFiles { return try await CloudFilesSource.request(site, params: params) }
         if site.isTelegram { return try await TelegramSource.request(site, params: params, http: http) }
         // Yingxia's own sources run in-process on every platform, the Mac's included.
@@ -430,7 +472,7 @@ public struct CatalogClient: Sendable {
         // A play answer is a link that may expire: never one from this device's HTTP cache (a renewal would get the
         // expired link again).
         let (data, _) = try await http.get(requestURL(params), headers: site.raw["header"]?.object?.compactMapValues(\.string) ?? [:],
-                                           fresh: params["play"] != nil)
+                                           fresh: fresh || params["play"] != nil)
         do { return try await CatalogResponseParser.decode(data) }
         catch {
             // Dead or bot-protected sites answer with a web page; say that rather than a decoding error.
@@ -440,6 +482,11 @@ public struct CatalogClient: Sendable {
             }
             throw error
         }
+    }
+    /// Check Sources (#3626): one home request, asked of the server rather than this device's HTTP cache, recorded in
+    /// `SourceHealth` like any other. An answer with nothing in it still counts: some sources only search.
+    public func check() async throws {
+        _ = try await PluginQueue.retrying(delays: [1, 2]) { try await request(site.type == 4 ? ["filter": "true"] : [:], fresh: true) }
     }
     public func home() async throws -> CatalogPage {
         CatalogPage(json: try await homeJSON(), origin: origin)
@@ -553,7 +600,18 @@ public struct CatalogClient: Sendable {
     }
     public func playback(_ episode: Episode) async throws -> Channel {
         let plan = try await preparePlayback(episode)
-        return try await resolvePlayback(plan, choice: plan.choices[0])
+        // Keep the quality picked for this source across episodes: the next episode re-prepares its own choices,
+        // so always taking choices[0] dropped the viewer's pick (#2806). A source with no pick of its own plays the
+        // app's default quality (Settings › Playback); nothing here can ask, so Ask plays the source's first.
+        RememberedQuality.noteChoices(in: plan, for: site.key)
+        guard let picked = RememberedQuality.automaticChoice(in: plan, for: site.key), picked.id != plan.choices[0].id else {
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
+        do { return try await resolvePlayback(plan, choice: picked) } catch {
+            // That quality didn't play for this episode: the source's default still keeps playback going.
+            if error is CancellationError || Task.isCancelled { throw error }
+            return try await resolvePlayback(plan, choice: plan.choices[0])
+        }
     }
 
     static func playbackClick(site: Site, result: [String: JSONValue]?) -> String {
@@ -647,6 +705,19 @@ public struct CatalogClient: Sendable {
     /// Neither exists on Apple TV, which throws the existing web-detection error.
     /// This does not call a spider `isVideoFormat`.
     public func resolvePlayback(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
+        var channel = try await resolveChoice(plan, choice: choice)
+        // The plan's other qualities travel with the channel, for the player's Quality menu (#2371). By name, which is
+        // how a switch finds the choice again: choices without a name of their own all carry the episode's, and can't.
+        var seen = Set<String>()
+        let names = plan.choices.map(\.name).filter { seen.insert($0).inserted }
+        if names.count > 1 {
+            channel.qualities = names
+            channel.quality = choice.name
+        }
+        return channel
+    }
+
+    private func resolveChoice(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
         // Addresses the app made itself from the play result: a keyed MP4 or DASH described as HLS.
         if let url = URL(string: choice.address), url.scheme == CENCStreams.scheme || url.scheme == DashStreams.scheme {
             return Channel(name: choice.name, group: plan.group, url: url, headers: url.scheme == DashStreams.scheme ? plan.headers : [:],

@@ -1,8 +1,8 @@
 import { SFSymbol } from "./SFSymbol";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { INSTALL, type InstallCopy, type Mode, type Platform, type Sideload } from "../i18n/install-strings";
-import { AGENTS, CIDER, DOWNLOADS, ILOADER, IMPACTOR, INSTALL_GUIDE, INSTALL_SKILL, MAC_INTEL_DOWNLOAD, SIDELOADLY, TESTFLIGHT, TESTFLIGHT_APP } from "./controls";
+import { AGENTS, BOT, CIDER, IFDIAN_PRO, DOWNLOADS, ILOADER, IMPACTOR, INSTALL_GUIDE, INSTALL_SKILL, MAC_INTEL_DOWNLOAD, SIDELOADLY, TESTFLIGHT, TESTFLIGHT_APP, TF_API, TF_SLOTS } from "./controls";
 import { AppleTVIcon, IPhoneIPadIcon, MacIcon } from "./icons-devices";
 import { Reveal } from "./Reveal";
 
@@ -20,8 +20,9 @@ const MODES: { id: Mode; icon: string }[] = [
   { id: "app", icon: "laptopcomputer.and.iphone" },
 ];
 
-// Links like /#install-tv open a specific tab.
+// Links like /#install-tv open a specific tab; /#pro opens iPhone & iPad at the Pro card (the bot links there).
 function hashPlatform(): Platform | null {
+  if (location.hash === "#pro") return "ios";
   const match = /^#install-(mac|ios|tv)$/.exec(location.hash);
   return match ? (match[1] as Platform) : null;
 }
@@ -71,6 +72,11 @@ export function Install() {
   const howRef = useRef<HTMLDivElement>(null);
   const sideload = platform !== "mac";
   const testflight = sideload && mode === "testflight";
+
+  // /#pro: once the iPhone & iPad tab shows the Pro card, bring it into view.
+  useEffect(() => {
+    if (testflight && platform === "ios" && location.hash === "#pro") requestAnimationFrame(() => document.getElementById("pro")?.scrollIntoView({ block: "start" }));
+  }, [testflight, platform]);
 
   useEffect(() => {
     setPlatform(initialPlatform());
@@ -145,9 +151,20 @@ export function Install() {
           <p className="product-req">{copy.req[platform]}</p>
           <div className="product-actions">
             {testflight ? (
-              <a className="btn-blue" href={TESTFLIGHT[platform]} target="_blank" rel="noreferrer">
-                {copy.tf.join}
-              </a>
+              platform === "ios" ? (
+                <>
+                  <a className="btn-blue" href="#tf-claim" onClick={(event) => { event.preventDefault(); dispatchEvent(new Event(CLAIM_EVENT)); }}>
+                    {copy.tf.claim.get}
+                  </a>
+                  <a className="link-blue pro-link" href="#pro">
+                    {copy.tf.pro.cta} <SFSymbol name="chevron.right" />
+                  </a>
+                </>
+              ) : (
+                <a className="btn-blue" href={TESTFLIGHT[platform]} target="_blank" rel="noreferrer">
+                  {copy.tf.join}
+                </a>
+              )
             ) : (
               <a className="btn-blue" href={DOWNLOADS[platform]}>
                 {copy.get}
@@ -220,20 +237,40 @@ export function Install() {
           )}
         </div>
 
-        {testflight && (
-          <div className="keep">
-            <h3 className="how-title">{copy.tf.keep.t}</h3>
-            <div className="keep-stats">
-              <div className="stat">
-                <span className="stat-value">{copy.tf.keep.days}</span>
-                <span className="stat-label">{copy.tf.keep.daysLabel}</span>
-              </div>
-              <div className="stat">
-                <span className="stat-value">{copy.tf.keep.devices}</span>
-                <span className="stat-label">{copy.tf.keep.devicesLabel}</span>
+        {testflight && platform === "ios" && (
+          <div className="pro" id="pro">
+            <div className="pro-pitch">
+              <p className="pro-tag">{copy.tf.pro.tag}</p>
+              <h3 className="pro-t">{copy.tf.pro.t}</h3>
+              <ul className="pro-points">
+                <li><SFSymbol name="checkmark" /><b>{copy.tf.pro.life}</b> {copy.tf.pro.lifeLabel}</li>
+                <li><SFSymbol name="checkmark" /><b>{copy.tf.pro.wait}</b> {copy.tf.pro.waitLabel}</li>
+              </ul>
+              <p className="pro-b">{copy.tf.pro.b}</p>
+              <div className="pro-buy">
+                <span className="pro-ifdian">
+                  <a className="btn-blue" href={IFDIAN_PRO} target="_blank" rel="noreferrer">{copy.tf.pro.ifdian}</a>
+                  <span className="pro-pay">{copy.tf.pro.pay}</span>
+                </span>
+                <a className="link-blue" href={BOT} target="_blank" rel="noreferrer">
+                  {copy.tf.pro.stars} <SFSymbol name="chevron.right" />
+                </a>
               </div>
             </div>
-            <p className="keep-body">{copy.tf.keep.b}</p>
+            <ProClaim copy={copy} />
+            <p className="pro-after">{copy.tf.pro.after}</p>
+          </div>
+        )}
+        {testflight && (
+          <div className="tf-updates">
+            <div className="tf-updates-stats">
+              <span><b>{copy.tf.keep.days}</b>{copy.tf.keep.daysLabel}</span>
+              <span><b>{copy.tf.keep.devices}</b>{copy.tf.keep.devicesLabel}</span>
+            </div>
+            <div>
+              <h3 className="tf-updates-t">{copy.tf.keep.t}</h3>
+              <p className="tf-updates-b">{copy.tf.keep.b}</p>
+            </div>
           </div>
         )}
         {sideload && !testflight && (
@@ -302,23 +339,29 @@ function TerminalCard({ copy, platform }: { copy: InstallCopy; platform: Sideloa
 }
 
 /** TestFlight: the invite's QR code (with the app icon in the middle) beside the steps.
- * On an iPhone or iPad there's nothing to scan, so it shows the steps and the link. */
+ * On an iPhone or iPad there's nothing to scan, so it shows the steps and the link.
+ * iPhone and iPad: the public link is full, so the QR code's place is the claim card (ClaimCard). */
 function TestFlightPanel({ copy, platform, onDevice }: { copy: InstallCopy; platform: Sideload; onDevice: boolean }) {
+  const claim = platform === "ios";
   const link = TESTFLIGHT[platform];
   return (
-    <div className={onDevice ? "tf-panel here" : "tf-panel"} key={platform}>
-      {!onDevice && (
-        <div className="tf-scan">
-          <div className="tf-qr">
-            <img className="tf-code" src={`/testflight/${platform}.svg`} alt={link} width={232} height={232} />
-            <img className="tf-logo" src="/assets/icon-192.png" alt="" width={52} height={52} />
+    <div className={onDevice && !claim ? "tf-panel here" : "tf-panel"} key={platform}>
+      {claim ? (
+        <ClaimCard copy={copy} />
+      ) : (
+        !onDevice && (
+          <div className="tf-scan">
+            <div className="tf-qr">
+              <img className="tf-code" src={`/testflight/${platform}.svg`} alt={link} width={232} height={232} />
+              <img className="tf-logo" src="/assets/icon-192.png" alt="" width={52} height={52} />
+            </div>
+            <p className="tf-scan-title">
+              <SFSymbol name="qrcode" />
+              {copy.tf.t}
+            </p>
+            <p className="tf-url">{link.replace("https://", "")}</p>
           </div>
-          <p className="tf-scan-title">
-            <SFSymbol name="qrcode" />
-            {copy.tf.t}
-          </p>
-          <p className="tf-url">{link.replace("https://", "")}</p>
-        </div>
+        )
       )}
       <div className="tf-side">
         <ol className="tf-steps">
@@ -332,16 +375,418 @@ function TestFlightPanel({ copy, platform, onDevice }: { copy: InstallCopy; plat
         </ol>
         {onDevice && <p className="tf-here">{copy.tf.here[platform]}</p>}
         <div className="tf-actions">
-          <a className="btn-blue" href={link} target="_blank" rel="noreferrer">
-            {copy.tf.open}
-          </a>
+          {!claim && (
+            <a className="btn-blue" href={link} target="_blank" rel="noreferrer">
+              {copy.tf.open}
+            </a>
+          )}
           <a className="link-blue" href={TESTFLIGHT_APP} target="_blank" rel="noreferrer">
             {copy.tf.app} <SFSymbol name="chevron.right" />
           </a>
+          {claim && (
+            <a className="link-blue" href={BOT} target="_blank" rel="noreferrer">
+              {copy.tf.claim.bot} <SFSymbol name="chevron.right" />
+            </a>
+          )}
         </div>
+        {claim && <p className="tf-pro">{copy.tf.claim.pro}</p>}
       </div>
     </div>
   );
+}
+
+/** The button under the title asks the claim card to start (it scrolls to it and holds a place). */
+const CLAIM_EVENT = "yingxia:tf-claim";
+const CLAIM_KEY = "yingxia-tf-claim";
+
+type Claim =
+  | { step: "start"; note?: string }
+  | { step: "email"; hold: string; expires: number; email?: string; error?: string }
+  | { step: "code"; hold: string; expires: number; email: string; error?: string }
+  | { step: "done"; email: string };
+
+type Slots = { left: number; total: number; opens: number };
+
+const seconds = () => Math.floor(Date.now() / 1000);
+
+/** The claim in progress survives a reload of the tab (sessionStorage), until its hold runs out. */
+function savedClaim(): Claim | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(CLAIM_KEY) ?? "null");
+    if (value?.step === "done" || ((value?.step === "email" || value?.step === "code") && value.expires > seconds())) return value;
+  } catch {}
+  return null;
+}
+function saveClaim(claim: Claim) {
+  try {
+    if (claim.step === "start") sessionStorage.removeItem(CLAIM_KEY);
+    else sessionStorage.setItem(CLAIM_KEY, JSON.stringify({ ...claim, error: undefined }));
+  } catch {}
+}
+
+/** The accounts Worker's claim API (yingxia-accounts src/tfweb.ts). Network trouble reads as error "other". */
+async function claimAPI(path: "hold" | "email" | "confirm" | "release", body: object): Promise<any> {
+  try {
+    const response = await fetch(`${TF_API}/v1/tf/web/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return (await response.json().catch(() => null)) ?? { error: "other" };
+  } catch {
+    return { error: "other" };
+  }
+}
+
+const clock = (left: number) => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+const dayOf = (time: number) => new Date((time + 8 * 3600) * 1000).toISOString().slice(0, 10);
+
+/** iPhone & iPad: today's Yingxia Beta places and Get an invitation, which holds one for 10 minutes while the visitor
+ * enters an Apple account, Gmail, Yahoo, QQ Mail or 163 Mail address and the 6-digit code emailed to it; then App Store Connect invites it. */
+function ClaimCard({ copy }: { copy: InstallCopy }) {
+  const c = copy.tf.claim;
+  const [slots, reload] = useSlots(true);
+  const [claim, setClaimState] = useState<Claim>({ step: "start" });
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(seconds);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const card = useRef<HTMLDivElement>(null);
+  const setClaim = (next: Claim) => { setClaimState(next); saveClaim(next); };
+  const holding = claim.step === "email" || claim.step === "code";
+  const full = claim.step === "start" && slots?.left === 0;
+  const left = claim.step === "email" || claim.step === "code" ? Math.max(claim.expires - now, 0) : 0;
+
+  useEffect(() => {
+    const saved = savedClaim();
+    if (!saved) return;
+    setClaimState(saved);
+    if ((saved.step === "email" || saved.step === "code") && saved.email) setEmail(saved.email);
+  }, []);
+  useEffect(() => {
+    if (!holding && !full) return;
+    setNow(seconds());
+    const timer = window.setInterval(() => setNow(seconds()), 1000);
+    return () => window.clearInterval(timer);
+  }, [holding, full]);
+  useEffect(() => {
+    if (holding && left === 0) { setClaim({ step: "start", note: c.expired }); reload(); }
+  }, [holding, left]);
+
+  const say = (answer: any) => {
+    const key = (answer?.error in c.err ? answer.error : "other") as keyof typeof c.err;
+    return c.err[key].replace("{n}", String(answer?.left ?? "")).replace("{date}", answer?.again ? dayOf(answer.again) : "");
+  };
+  const focus = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+
+  const start = useCallback(async () => {
+    setBusy(true);
+    const answer = await claimAPI("hold", {});
+    setBusy(false);
+    reload(answer);
+    if (answer.hold) {
+      setClaim({ step: "email", hold: answer.hold, expires: answer.expires });
+      setNow(seconds());
+      focus("tf-email");
+    } else {
+      setClaim({ step: "start", note: say(answer) });
+    }
+  }, [copy]);
+
+  useEffect(() => {
+    const go = () => {
+      card.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      if (claim.step === "start" && !busy && !full) void start();
+    };
+    addEventListener(CLAIM_EVENT, go);
+    return () => removeEventListener(CLAIM_EVENT, go);
+  }, [claim.step, busy, full, start]);
+
+  const sendCode = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (busy || (claim.step !== "email" && claim.step !== "code")) return;
+    setBusy(true);
+    const answer = await claimAPI("email", { hold: claim.hold, email: email.trim() });
+    setBusy(false);
+    if (answer.sent) {
+      setCode("");
+      setClaim({ step: "code", hold: claim.hold, expires: answer.expires, email: answer.sent });
+      focus("tf-code");
+    } else if (answer.error === "expired") {
+      setClaim({ step: "start", note: c.expired });
+      reload();
+    } else {
+      setClaim({ ...claim, error: say(answer) });
+    }
+  };
+
+  const confirm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || claim.step !== "code") return;
+    setBusy(true);
+    const answer = await claimAPI("confirm", { hold: claim.hold, code });
+    setBusy(false);
+    if (answer.invited || answer.error === "used") setClaim({ step: "done", email: claim.email });
+    else if (answer.error === "expired") { setClaim({ step: "start", note: c.expired }); reload(); }
+    else setClaim({ ...claim, error: say(answer) });
+  };
+
+  const cancel = async () => {
+    if (claim.step !== "email" && claim.step !== "code") return;
+    const hold = claim.hold;
+    setClaim({ step: "start" });
+    await claimAPI("release", { hold });
+    reload();
+  };
+
+  return (
+    <div className={`tf-claim tf-claim-${claim.step}`} id="tf-claim" ref={card} aria-live="polite">
+      {claim.step === "start" && (
+        <>
+          <span className="tf-slots-n">{slots ? slots.left : "–"}</span>
+          <span className="tf-slots-of">{slots ? `/ ${slots.total}` : " "}</span>
+          <span className="tf-slots-label">{copy.tf.slots.left}</span>
+          <button type="button" className="btn-blue tf-claim-go" onClick={() => void start()} disabled={busy || full}>
+            {c.get}
+          </button>
+          {full && slots ? (
+            <>
+              <p className="tf-claim-note">{c.opensIn.replace("{time}", wait(slots.opens - now, c.units))}</p>
+              <a className="link-blue pro-link tf-claim-pro" href="#pro">
+                {copy.tf.pro.cta} <SFSymbol name="chevron.right" />
+              </a>
+            </>
+          ) : (
+            claim.note && <p className="tf-claim-note">{claim.note}</p>
+          )}
+        </>
+      )}
+      {(claim.step === "email" || claim.step === "code") && (
+        <>
+          <p className="tf-claim-timer">
+            <SFSymbol name="lock" />
+            {c.held}
+            <b>{clock(left)}</b>
+          </p>
+          {claim.step === "email" ? (
+            <form className="tf-claim-form" onSubmit={sendCode} noValidate>
+              <label htmlFor="tf-email">{c.email}</label>
+              <input id="tf-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+                placeholder="you@icloud.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+              <p className="tf-claim-hint">{c.hint}</p>
+              {claim.error && <p className="tf-claim-err" role="alert">{claim.error}</p>}
+              <button className="btn-blue" type="submit" disabled={busy || !email.includes("@")}>{c.send}</button>
+              <button type="button" className="tf-claim-link" onClick={() => void cancel()}>{c.cancel}</button>
+            </form>
+          ) : (
+            <form className="tf-claim-form" onSubmit={confirm} noValidate>
+              <p className="tf-claim-sent">{c.sent} <b>{claim.email}</b></p>
+              <input id="tf-code" className="tf-claim-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                placeholder="000000" aria-label={c.code} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+              {claim.error && <p className="tf-claim-err" role="alert">{claim.error}</p>}
+              <button className="btn-blue" type="submit" disabled={busy || code.length !== 6}>{c.confirm}</button>
+              <p className="tf-claim-links">
+                <button type="button" className="tf-claim-link" onClick={() => void sendCode()}>{c.resend}</button>
+                <button type="button" className="tf-claim-link" onClick={() => setClaim({ step: "email", hold: claim.hold, expires: claim.expires, email: claim.email })}>{c.other}</button>
+              </p>
+            </form>
+          )}
+        </>
+      )}
+      {claim.step === "done" && (
+        <>
+          <span className="tf-claim-ok"><SFSymbol name="checkmark" /></span>
+          <h4 className="tf-claim-title">{c.done}</h4>
+          <p className="tf-claim-hint">{c.doneB.replace("{email}", claim.email)}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function wait(seconds: number, [h, m]: [string, string]) {
+  const hours = Math.floor(Math.max(seconds, 0) / 3600);
+  const minutes = Math.max(Math.ceil((Math.max(seconds, 0) % 3600) / 60), hours ? 0 : 1);
+  // Non-breaking spaces: "5 h 49 min" stays on one line.
+  return (hours ? `${hours}${h} ${minutes}${m}` : `${minutes}${m}`).replace(/ /g, "\u00a0");
+}
+
+/** Today's Yingxia Beta places from the accounts Worker, every minute; null until known (or when it can't be reached).
+ * `reload(answer)` takes the counts from a claim API answer, or fetches them when it has none. */
+/** The Pro card's Claim Pro (yingxia-accounts src/proweb.ts): an ifdian order number gives Pro on the page, then the
+ * Yingxia Pro invitation goes to any address that gets mail, after one look at its spelling. No Telegram, no app and
+ * no emailed code: the order proves it's the buyer. The order number is kept for the tab (sessionStorage), so a reload
+ * comes back to the same claim. */
+const PRO_KEY = "yingxia-pro-order";
+
+type ProState = {
+  pro: boolean;
+  gifts: string[];
+  testflight: { invite: { email: string; invited: number; changeFrom: number } | null };
+};
+type ProView =
+  | { step: "order"; error?: string }
+  | { step: "email"; state: ProState; change?: boolean; error?: string }
+  | { step: "check"; state: ProState; email: string }
+  | { step: "done"; state: ProState; email: string };
+
+async function proAPI(path: "claim" | "invite", body: object): Promise<any> {
+  try {
+    const response = await fetch(`${TF_API}/v1/pro/web/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return (await response.json().catch(() => null)) ?? { error: "other" };
+  } catch {
+    return { error: "other" };
+  }
+}
+
+function ProClaim({ copy }: { copy: InstallCopy }) {
+  const p = copy.tf.proClaim;
+  const c = copy.tf.claim;
+  const [order, setOrder] = useState("");
+  const [view, setView] = useState<ProView>({ step: "order" });
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const focus = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+  const number = () => order.replace(/\s+/g, "");
+
+  // The API's own errors first, then the ones the Beta claim shares (invalid, slow_down, other).
+  const say = (answer: any) => {
+    const key = answer?.error as string;
+    const text = (p.err as Record<string, string>)[key] ?? (c.err as Record<string, string>)[key] ?? c.err.other;
+    return text.replace("{date}", answer?.changeFrom ? dayOf(answer.changeFrom) : "");
+  };
+
+  const claim = async (value: string, quiet = false) => {
+    setBusy(true);
+    const answer = await proAPI("claim", { order: value });
+    setBusy(false);
+    if (answer.error) {
+      if (quiet) { try { sessionStorage.removeItem(PRO_KEY); } catch {} return; }
+      setView({ step: "order", error: say(answer) });
+      return;
+    }
+    try { sessionStorage.setItem(PRO_KEY, value); } catch {}
+    setView({ step: "email", state: answer });
+    if (!answer.testflight.invite) focus("pro-email");
+  };
+
+  useEffect(() => {
+    let saved = "";
+    try { saved = sessionStorage.getItem(PRO_KEY) ?? ""; } catch {}
+    if (saved) { setOrder(saved); void claim(saved, true); }
+  }, []);
+
+  const submitOrder = (event: FormEvent) => {
+    event.preventDefault();
+    if (!busy) void claim(number());
+  };
+
+  const check = (event: FormEvent) => {
+    event.preventDefault();
+    if (view.step === "email" && email.includes("@")) setView({ step: "check", state: view.state, email: email.trim() });
+  };
+
+  const invite = async () => {
+    if (busy || view.step !== "check") return;
+    setBusy(true);
+    const answer = await proAPI("invite", { order: number(), email: view.email });
+    setBusy(false);
+    if (answer.invited) setView({ step: "done", state: answer, email: answer.invited });
+    else { setView({ step: "email", state: view.state, change: true, error: say(answer) }); focus("pro-email"); }
+  };
+
+  const restart = () => {
+    try { sessionStorage.removeItem(PRO_KEY); } catch {}
+    setOrder("");
+    setEmail("");
+    setView({ step: "order" });
+    focus("pro-order");
+  };
+
+  if (view.step === "order") {
+    return (
+      <div className="pro-claim" aria-live="polite">
+        <h4 className="pro-claim-t">{p.t}</h4>
+        <p className="tf-claim-hint">{p.b}</p>
+        <form className="tf-claim-form" onSubmit={submitOrder} noValidate>
+          <label htmlFor="pro-order">{p.order}</label>
+          <input id="pro-order" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="20261201…"
+            value={order} onChange={(event) => setOrder(event.target.value.replace(/[^\d\s]/g, "").slice(0, 60))} />
+          {view.error && <p className="tf-claim-err" role="alert">{view.error}</p>}
+          <button className="btn-blue" type="submit" disabled={busy || order.replace(/\D/g, "").length < 10}>{p.go}</button>
+        </form>
+      </div>
+    );
+  }
+
+  const { state } = view;
+  const invited = state.testflight.invite;
+  const asking = view.step === "email" && (!invited || view.change);
+  return (
+    <div className="pro-claim" aria-live="polite">
+      {state.pro ? (
+        <>
+          <span className="tf-claim-ok"><SFSymbol name="checkmark" /></span>
+          <h4 className="tf-claim-title">{view.step === "done" ? p.done : p.ok}</h4>
+        </>
+      ) : (
+        <p className="tf-claim-err" role="alert">{p.noPro}</p>
+      )}
+      {view.step === "done" && <p className="tf-claim-hint pro-claim-big">{p.doneB.replace("{email}", view.email)}</p>}
+      {state.pro && view.step === "email" && invited && !view.change && (
+        <>
+          <p className="tf-claim-hint pro-claim-big">{p.invited.replace("{email}", invited.email)}</p>
+          {invited.changeFrom > seconds() ? (
+            <p className="tf-claim-hint">{p.changeFrom.replace("{date}", dayOf(invited.changeFrom))}</p>
+          ) : (
+            <button type="button" className="tf-claim-link" onClick={() => setView({ ...view, change: true })}>{c.other}</button>
+          )}
+        </>
+      )}
+      {state.pro && asking && (
+        <form className="tf-claim-form" onSubmit={check} noValidate>
+          <p className="tf-claim-sent">{p.next}</p>
+          <label htmlFor="pro-email">{c.email}</label>
+          <input id="pro-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+            placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <p className="tf-claim-hint">{p.hint}</p>
+          {view.error && <p className="tf-claim-err" role="alert">{view.error}</p>}
+          <button className="btn-blue" type="submit" disabled={!email.includes("@")}>{p.send}</button>
+        </form>
+      )}
+      {view.step === "check" && (
+        <div className="tf-claim-form pro-check">
+          <p className="tf-claim-sent">{p.check} <b>{view.email}</b></p>
+          <p className="tf-claim-hint">{p.checkB}</p>
+          <button className="btn-blue" type="button" onClick={() => void invite()} disabled={busy}>{p.send}</button>
+          <button type="button" className="tf-claim-link" onClick={() => { setView({ step: "email", state: view.state, change: true }); focus("pro-email"); }}>{p.edit}</button>
+        </div>
+      )}
+      {state.gifts.length > 0 && (
+        <div className="pro-gifts">
+          <p className="tf-claim-hint">{p.gifts.replace("{n}", String(state.gifts.length))}</p>
+          <ul>{state.gifts.map((gift) => <li key={gift}><code>{gift}</code></li>)}</ul>
+        </div>
+      )}
+      <button type="button" className="tf-claim-link" onClick={restart}>{p.again}</button>
+    </div>
+  );
+}
+
+function useSlots(on: boolean) {
+  const [slots, setSlots] = useState<Slots | null>(null);
+  const reload = useCallback((answer?: any) => {
+    const take = (value: any) => { if (typeof value?.left === "number") setSlots({ left: value.left, total: value.total, opens: value.opens }); };
+    if (typeof answer?.left === "number") return take(answer);
+    // no-store: right after a hold or Give the place back, a cached count (max-age 30) would be out of date.
+    fetch(TF_SLOTS, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then(take)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!on) return;
+    reload();
+    const timer = window.setInterval(reload, 60_000);
+    return () => window.clearInterval(timer);
+  }, [on, reload]);
+  return [slots, reload] as const;
 }
 
 function AppsCard({ copy }: { copy: InstallCopy }) {

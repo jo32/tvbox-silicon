@@ -100,6 +100,16 @@ public enum DanmakuService {
         return url.path.isEmpty || url.path == "/" ? host : host + "/…"
     }
     static func canonical(_ address: String) -> String? { try? CatalogDanmakuClient(address: address).server.absoluteString }
+
+    /// Whether an address carries a private token in its path. The built-in server has no path; a self-hosted danmu_api
+    /// keeps its token there (e.g. `https://host/<token>`), so a backup holding it should be kept private. A path that
+    /// is only `/api/v2` is not a token: it is the API suffix a viewer may paste and the client drops.
+    public static func carriesToken(_ address: String) -> Bool {
+        guard let path = canonical(address).flatMap({ URLComponents(string: $0)?.percentEncodedPath.removingPercentEncoding })
+        else { return false }
+        let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return !trimmed.isEmpty && trimmed != "api/v2"
+    }
     public static func preferredSource(defaults: UserDefaults = .standard) -> DanmakuProvider {
         DanmakuProvider(rawValue: defaults.string(forKey: preferredSourceKey) ?? "") ?? .automatic
     }
@@ -123,6 +133,8 @@ public enum DanmakuService {
     }
     public static func cacheIdentity(server: String, preferredSource: DanmakuProvider = .automatic) -> String {
         let canonical = (try? CatalogDanmakuClient(address: server).server.absoluteString) ?? server.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(decoding: try! JSONEncoder().encode([canonical, preferredSource.rawValue]), as: UTF8.self)
+        // The address comes from a plugin's configuration; encoding falls back like MediaCache's key id does
+        // (#3780) instead of crashing on input the app does not control.
+        return String(decoding: (try? JSONEncoder().encode([canonical, preferredSource.rawValue])) ?? Data(), as: UTF8.self)
     }
 }

@@ -3,7 +3,7 @@ import Testing
 @testable import TVCore
 
 @Test func eachSupportedLanguageHasDistinctTranslations() {
-    let expected = ["en": "Settings", "zh-Hans": "设置", "zh-Hant": "設定", "ja": "設定"]
+    let expected = ["en": "Settings", "zh-Hans": "设置", "zh-Hant": "設定", "ja": "設定", "ko": "설정"]
     for language in L10n.supportedLanguages {
         #expect(L10n.text("Settings", language: language) == expected[language])
         #expect(!L10n.text("Your cinema,\non every screen.", language: language).contains("\\n"))
@@ -11,16 +11,18 @@ import Testing
     #expect(L10n.text("Sources", language: "zh-Hans") == "点播源")
     #expect(L10n.text("Sources", language: "zh-Hant") == "隨選來源")
     #expect(L10n.text("Sources", language: "ja") == "配信ソース")
+    #expect(L10n.text("Sources", language: "ko") == "소스")
 }
 @Test func englishIsTheFallbackAndRegionalLanguagesResolve() {
     #expect(L10n.text("Watch Now", language: "fr-FR") == "Watch Now")
     #expect(L10n.text("Sources", language: "zh-TW") == "隨選來源")
     #expect(L10n.text("Sources", language: "zh-CN") == "点播源")
     #expect(L10n.text("Sources", language: "ja-JP") == "配信ソース")
+    #expect(L10n.text("Sources", language: "ko-KR") == "소스")
     #expect(L10n.text("An unknown English key", language: "ja") == "An unknown English key")
 }
 @Test func watchNowSettingsAreTranslated() {
-    let expected = ["en": "Show on Watch Now", "zh-Hans": "在“现在观看”中显示", "zh-Hant": "在「立即觀看」中顯示", "ja": "「今すぐ観る」に表示"]
+    let expected = ["en": "Show on Watch Now", "zh-Hans": "在“现在观看”中显示", "zh-Hant": "在「立即觀看」中顯示", "ja": "「今すぐ観る」に表示", "ko": "‘지금 보기’에 표시"]
     for language in L10n.supportedLanguages {
         #expect(L10n.text("Show on Watch Now", language: language) == expected[language])
         if language != "en" {
@@ -33,9 +35,19 @@ import Testing
     #expect(L10n.text("Manage Sources", language: "zh-Hant") == "管理隨選來源")
     #expect(L10n.text("Manage Sources", language: "ja") == "配信ソースを管理")
 }
+@Test func feedbackPasteImageStringsAreTranslated() {
+    let paste = ["en": "Paste Image", "zh-Hans": "粘贴图片", "zh-Hant": "貼上圖片", "ja": "画像を貼り付け", "ko": "이미지 붙여넣기"]
+    for language in L10n.supportedLanguages {
+        #expect(L10n.text("Paste Image", language: language) == paste[language])
+        if language != "en" {
+            #expect(L10n.text("The clipboard doesn't contain an image.", language: language) != "The clipboard doesn't contain an image.")
+        }
+    }
+}
 @Test func formattedTranslationsPreserveArguments() {
     #expect(L10n.text("The source %@ returned HTTP %lld.", "example.com", 403, language: "en") == "The source example.com returned HTTP 403.")
     #expect(L10n.text("Searched %lld of %lld sources", 2, 12, language: "ja") == "2 / 12 ソースを検索済み")
+    #expect(L10n.text("Searched %lld of %lld sources", 2, 12, language: "ko") == "소스 2/12개 검색됨")
     #expect(L10n.text("Channels: %lld", 1, language: "en") == "Channels: 1")
     #expect(L10n.text("Remove %@ from favorites", "100% 日本語", language: "zh-Hant") == "取消收藏 100% 日本語")
 }

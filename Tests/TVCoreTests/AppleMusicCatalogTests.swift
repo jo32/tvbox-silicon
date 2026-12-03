@@ -33,6 +33,24 @@ private func json(_ text: String, status: Int = 200) -> MusicHTTPResponse { Musi
     #expect(AppleMusicCatalog.artwork(song?.artwork, side: 600)?.absoluteString == "https://a/600x600bb.jpg")
 }
 
+@Test func aSongTakesApplesCoverOnlyFromTheSameAlbum() async {
+    let stub = WorkerStub { asked in
+        let title = asked.queryItems?.first { $0.name == "title" }?.value ?? ""
+        let album = title == "晴天" ? "叶惠美" : "周杰伦的床边故事"
+        return json(#"{"song":{"id":"9","title":""# + title + #"","artist":"周杰伦","artists":["周杰伦"],"album":""# + album
+                    + #"","genres":[],"artwork":"https://a/{w}x{h}bb.jpg"}}"#)
+    }
+    let catalog = AppleMusicCatalog(transport: stub, base: URL(string: "https://w.example/v1/")!, storefront: "cn")
+    func track(_ title: String, album: String?) -> MusicTrack {
+        MusicTrack(platform: .qq, songID: title, title: title, artists: ["周杰伦"], album: album, duration: 269)
+    }
+    #expect(await catalog.cover(for: track("晴天", album: "叶惠美")) == "https://a/{w}x{h}bb.jpg")
+    // Another release of the song (here a different album name) keeps the source's own cover.
+    #expect(await catalog.cover(for: track("告白气球", album: "Jay Chou Greatest Hits")) == nil)
+    #expect(await catalog.cover(for: track("晴天", album: nil)) == nil)
+    #expect(stub.asked.count == 2)
+}
+
 @Test func appleMusicAnswersNothingWhenTheWorkerFailsAndAsksAgainLater() async {
     let stub = WorkerStub { components in
         components.path == "/v1/artist" ? json(#"{"artist":null}"#) : json(#"{"error":"not configured"}"#, status: 503)

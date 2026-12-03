@@ -16,6 +16,10 @@ public struct HTTPClient: Sendable {
     public func get(_ url: URL, headers: [String: String] = [:], fresh: Bool = false, limit: Int = 20_000_000) async throws -> (Data, URL) {
         if let data = try ImportedFiles.data(at: url) { return (data, url) }
         return try await mirrors.fetch(url, timeout: 25) { [session] address, timeout in
+            // The subscription's `hosts` redirects apply to the address actually fetched, mirror
+            // or origin; a mirror's address still isn't the file's origin (below).
+            let mirrored = address != url
+            let address = HostRedirects.shared.rewrite(address)
             var request = URLRequest(url: address, timeoutInterval: timeout)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
@@ -32,7 +36,7 @@ public struct HTTPClient: Sendable {
                                           : L10n.text("The file is larger than %lld MB.", limit / 1_000_000))
             }
             // A mirror's address isn't the file's origin: relative paths resolve against the original.
-            return (data, address == url ? response.url ?? url : url)
+            return (data, mirrored ? url : response.url ?? url)
         }
     }
     public func subscription(_ url: URL) async throws -> Subscription {
@@ -52,7 +56,9 @@ public struct HTTPClient: Sendable {
         if let platform = source.platform { return (try await LiveCatalog.channels(platform), nil) }
         let (data, finalURL) = try await playlistData(source)
         let text = Playlist.text(data)
-        let guide = Playlist.guideAddress(in: text).flatMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString }
+        // Every guide the header names, in order (#3810): the next one answers when one is down.
+        let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
+        let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
         return (try Playlist.parse(text, origin: finalURL, headers: source.headers), guide)
     }
 

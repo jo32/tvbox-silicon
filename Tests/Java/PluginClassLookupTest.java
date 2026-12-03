@@ -79,11 +79,58 @@ public final class PluginClassLookupTest {
         }
     }
 
+    /**
+     * XBPQ-family jars keep helpers in com/github/catvod/spider/merge-xbpq. dex2jar names them merge_xbpq, in the
+     * class and in every reference, so the JVM asks for that name: the lazy index (iPhone, iPad, Apple TV) knew
+     * only the DEX's name, and a type missing from the DEX got no placeholder on any platform (reports
+     * 2026-11-29, "NoClassDefFoundError: .../merge_xbpq/...").
+     */
+    static void hyphenatedPackage(boolean lazy) throws Exception {
+        System.setProperty("tvbox.lazyDex", Boolean.toString(lazy));
+        Path root = Files.createTempDirectory("hyphenated-package");
+        String pkg = "Ltvbox/merge-dash" + lazy + "/";
+        String spider = pkg + "Spider;", helper = pkg + "Helper;", gone = pkg + "Gone;";
+        var objectInit = new ImmutableMethodReference("Ljava/lang/Object;", "<init>", List.of(), "V");
+        int constructor = AccessFlags.PUBLIC.getValue() | AccessFlags.CONSTRUCTOR.getValue();
+        java.util.function.Function<String, ImmutableMethod> init = type -> new ImmutableMethod(type, "<init>", List.of(), "V", constructor, Set.of(), Set.of(),
+            new ImmutableMethodImplementation(1, List.of(
+                new ImmutableInstruction35c(Opcode.INVOKE_DIRECT, 1, 0, 0, 0, 0, 0, objectInit),
+                new ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null));
+        java.util.function.BiFunction<String, String, ImmutableMethod> create = (method, type) -> new ImmutableMethod(spider, method, List.of(), "Ljava/lang/Object;", AccessFlags.PUBLIC.getValue(), Set.of(), Set.of(),
+            new ImmutableMethodImplementation(2, List.of(
+                new ImmutableInstruction21c(Opcode.NEW_INSTANCE, 0, new ImmutableTypeReference(type)),
+                new ImmutableInstruction35c(Opcode.INVOKE_DIRECT, 1, 0, 0, 0, 0, 0, new ImmutableMethodReference(type, "<init>", List.of(), "V")),
+                new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)), null, null));
+        var pool = new DexPool(Opcodes.getDefault());
+        pool.internClass(new ImmutableClassDef(helper, AccessFlags.PUBLIC.getValue(), "Ljava/lang/Object;", List.of(), null, Set.of(), List.of(), List.of(init.apply(helper))));
+        pool.internClass(new ImmutableClassDef(spider, AccessFlags.PUBLIC.getValue(), "Ljava/lang/Object;", List.of(), null, Set.of(), List.of(),
+            List.of(init.apply(spider), create.apply("helper", helper), create.apply("gone", gone))));
+        var store = new MemoryDataStore();
+        pool.writeTo(store);
+        Path jar = root.resolve("hyphenated.jar");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new ZipEntry("classes.dex"));
+            zip.write(Arrays.copyOf(store.getBuffer(), store.getSize()));
+        }
+        java.util.function.Function<String, String> jvm = type -> type.substring(1, type.length() - 1).replace('-', '_').replace('/', '.');
+        try (var loader = new DexClassLoader(jar.toString(), root.toString(), "", PluginClassLookupTest.class.getClassLoader())) {
+            Class<?> type = loader.loadClass(jvm.apply(spider));
+            Object instance = type.getDeclaredConstructor().newInstance();
+            check(type.getMethod("helper").invoke(instance).getClass().getName().equals(jvm.apply(helper)), "A class of a hyphenated package did not load (lazy=" + lazy + ")");
+            check(type.getMethod("gone").invoke(instance).getClass().getName().equals(jvm.apply(gone)), "A type a hyphenated package lacks got no placeholder (lazy=" + lazy + ")");
+        } finally {
+            System.clearProperty("tvbox.lazyDex");
+            try (var files = Files.walk(root)) { for (Path p : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         lookup(false);
         lookup(true);
+        hyphenatedPackage(false);
+        hyphenatedPackage(true);
         guestKeepsTheClassItWasGiven(false);
         guestKeepsTheClassItWasGiven(true);
-        System.out.println("PluginClassLookupTest passed: native class lookups see every plugin DEX and keep the class a loader gave the guest");
+        System.out.println("PluginClassLookupTest passed: native class lookups see every plugin DEX and keep the class a loader gave the guest, and find hyphenated packages");
     }
 }

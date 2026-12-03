@@ -24,6 +24,8 @@ extension TMDBCatalog {
     public struct Filter: Codable, Hashable, Sendable {
         public var kind: SearchKind = .movie
         public var genres: Set<Int> = []
+        /// Several genres match any of them, as Discover's chips mean (#3442); the assistant asks for all.
+        public var matchAllGenres = false
         public var sort = "popularity.desc"
         public var from = ""
         public var to = ""
@@ -37,7 +39,7 @@ extension TMDBCatalog {
         public var keywords: [Keyword] = []
         public init() {}
         public var parameters: [String: String] {
-            ["genres": genres.sorted().map(String.init).joined(separator: ","), "sort": sort, "from": from, "to": to,
+            ["genres": genres.sorted().map(String.init).joined(separator: ","), "genreMatch": matchAllGenres ? "all" : "", "sort": sort, "from": from, "to": to,
              "originalLanguage": originalLanguage, "region": region, kind == .tv ? "networks" : "companies": company,
              "rating": String(rating), "votes": String(votes), "minRuntime": minRuntime, "maxRuntime": maxRuntime,
              "keywords": keywords.map { String($0.id) }.joined(separator: ",")]

@@ -64,6 +64,8 @@ struct NovelPageKey: Equatable {
     private(set) var loadingNext = false
     /// The line at the top of the screen.
     var anchor: String?
+    /// Index of each line in `lines` by its id, so anchor lookups stay O(1) as chapters accumulate; not observed.
+    @ObservationIgnored private var lineIndex: [String: Int] = [:]
     /// Heights measured as lines draw, for turning a screen at a time; not observed.
     @ObservationIgnored var heights: [String: CGFloat] = [:]
     @ObservationIgnored private var saved = Date.distantPast
@@ -73,11 +75,22 @@ struct NovelPageKey: Equatable {
         chapters = reading.chapters
     }
 
+    private func setLines(_ newLines: [NovelLine]) {
+        lines = newLines
+        lineIndex = Dictionary(newLines.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func appendLines(_ added: [NovelLine]) {
+        let base = lines.count
+        for (offset, line) in added.enumerated() { lineIndex[line.id] = base + offset }
+        lines += added
+    }
+
     private var pagesLayout: Bool { NovelStore.shared.pageTurn == .pages }
     var currentChapter: Int { pagesLayout ? (place?.chapter ?? 0) : scrollChapter }
     private var scrollChapter: Int {
-        guard let anchor, let line = lines.first(where: { $0.id == anchor }) else { return loaded.first ?? place?.chapter ?? 0 }
-        return line.chapter
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return loaded.first ?? place?.chapter ?? 0 }
+        return lines[at].chapter
     }
     var currentTitle: String { title(of: currentChapter) }
     /// A chapter's title as the reader shows it, in the picked script.
@@ -102,8 +115,12 @@ struct NovelPageKey: Equatable {
     func next(_ index: Int) -> Int? { index + 1 < chapters.count ? chapters[(index + 1)...].first { !$0.isVolume }?.index : nil }
     /// The current chapter's place among the readable ones, from 0.
     var readableIndex: Int { readable.firstIndex { $0.index == currentChapter } ?? 0 }
-    /// "12 / 340", counting chapters only.
-    var progressText: String { readable.isEmpty ? "" : "\(readableIndex + 1) / \(readable.count)" }
+    /// "12 / 340 · 4%", counting chapters only.
+    var progressText: String {
+        guard !readable.isEmpty else { return "" }
+        let percent = Int((Double(readableIndex + 1) / Double(readable.count) * 100).rounded())
+        return "\(readableIndex + 1) / \(readable.count) · \(percent)%"
+    }
 
     // MARK: Fetching
 
@@ -131,14 +148,20 @@ struct NovelPageKey: Equatable {
         for (index, source) in fetched { contents[index] = script.convert(source) }
         paged = [:]; pagedKey = nil
         guard !loaded.isEmpty else { return }
+        var existing: [Int: [NovelLine]] = [:]
+        for line in lines { existing[line.chapter, default: []].append(line) }
         var rebuilt: [NovelLine] = []
         for chapter in loaded {
-            guard let content = contents[chapter] else { continue }
-            let made = Self.lines(content, chapter: chapter)
-            rebuilt += made; counts[chapter] = made.count
+            if let content = contents[chapter] {
+                let made = Self.lines(content, chapter: chapter)
+                rebuilt += made; counts[chapter] = made.count
+            } else if let kept = existing[chapter] {
+                // Chapters evicted from the in-memory cache stay in the column so nothing above the viewport shifts.
+                rebuilt += kept
+            }
         }
-        lines = rebuilt
-        if let anchor, !rebuilt.contains(where: { $0.id == anchor }) { self.anchor = rebuilt.first?.id }
+        setLines(rebuilt)
+        if let anchor, lineIndex[anchor] == nil { self.anchor = rebuilt.first?.id }
     }
 
     /// Fetches the chapter the reader stands on when its text is gone, so a page never waits on nothing.
@@ -161,7 +184,7 @@ struct NovelPageKey: Equatable {
             let length = NovelTypeStyle.length(content)
             place = NovelPlace(chapter: index, location: position > 0 ? Int(Double(length) * min(1, position)) : 0)
             let made = Self.lines(content, chapter: index)
-            lines = made; loaded = [index]; counts = [index: made.count]
+            setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
             let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
             anchor = position > 0 ? made[target].id : made.first?.id
             save(force: true)
@@ -230,10 +253,15 @@ struct NovelPageKey: Equatable {
         switch turn {
         case .pages:
             let chapter = scrollChapter
-            guard let content = contents[chapter] else { return }
             var fraction = 0.0
-            if let anchor, let line = lines.first(where: { $0.id == anchor }) { fraction = Double(line.offset) / Double(max(1, counts[chapter] ?? 1)) }
-            place = NovelPlace(chapter: chapter, location: Int(Double(NovelTypeStyle.length(content)) * fraction))
+            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
+            }
+            if let content = contents[chapter] {
+                place = NovelPlace(chapter: chapter, location: Int(Double(NovelTypeStyle.length(content)) * fraction))
+            } else {
+                Task { await open(chapter, position: fraction) }
+            }
         case .scroll:
             guard let place, let content = contents[place.chapter] else { return }
             let fraction = Double(place.location) / Double(max(1, NovelTypeStyle.length(content)))
@@ -252,11 +280,9 @@ struct NovelPageKey: Equatable {
             let content = try await load(index)
             guard loaded.last == last else { return }
             let made = Self.lines(content, chapter: index)
-            lines += made; loaded.append(index); counts[index] = made.count
-            // Far behind the reader: drop the oldest chapters so the column stays light.
-            if loaded.count > 4, let first = loaded.first {
-                lines.removeAll { $0.chapter == first }; loaded.removeFirst(); counts[first] = nil
-            }
+            // Keep older chapters in the column: removing a chapter above the viewport shifts every later line up by
+            // its height without correcting the scroll offset, jumping the reader ahead a chapter or more (#2437, cf. #879).
+            appendLines(made); loaded.append(index); counts[index] = made.count
             fetchNeighbours(of: index)
         } catch is CancellationError {
         } catch {
@@ -268,7 +294,7 @@ struct NovelPageKey: Equatable {
 
     /// Called as the top line changes: saves the place now and then, and reads on near a chapter's end.
     func moved() {
-        guard let anchor, let at = lines.firstIndex(where: { $0.id == anchor }) else { return }
+        guard let anchor, let at = lineIndex[anchor] else { return }
         if lines.count - at < 40, hasNext { Task { await loadNext() } }
         save()
     }
@@ -281,7 +307,9 @@ struct NovelPageKey: Equatable {
             let length = max(1, NovelTypeStyle.length(content))
             NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length))
         } else {
-            guard let anchor, let line = lines.first(where: { $0.id == anchor }), chapters.indices.contains(line.chapter) else { return }
+            guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return }
+            let line = lines[at]
+            guard chapters.indices.contains(line.chapter) else { return }
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
             NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count, position: Double(line.offset) / Double(count))
@@ -299,7 +327,7 @@ struct NovelPageKey: Equatable {
             let words = body.substring(with: NSRange(location: start, length: min(120, body.length - start)))
             return (place.chapter, Double(place.location) / Double(max(1, NovelTypeStyle.length(content))), Self.excerpt(words))
         }
-        guard let anchor, let at = lines.firstIndex(where: { $0.id == anchor }), chapters.indices.contains(lines[at].chapter) else { return nil }
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at), chapters.indices.contains(lines[at].chapter) else { return nil }
         let line = lines[at]
         // A heading says nothing of the place: the first words under it.
         let words = line.heading ? lines[(at + 1)...].first { !$0.heading && $0.chapter == line.chapter }?.text ?? line.text : line.text
@@ -328,7 +356,7 @@ struct NovelPageKey: Equatable {
 
     /// The line one screen further on (`forward`) or back from the top line, from the heights measured so far.
     func turn(forward: Bool, viewport: CGFloat, lineHeight: CGFloat) -> String? {
-        guard let anchor, let at = lines.firstIndex(where: { $0.id == anchor }) else { return lines.first?.id }
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return lines.first?.id }
         let room = max(lineHeight * 2, viewport - lineHeight * 1.5)
         if forward {
             var used: CGFloat = 0, index = at
@@ -424,6 +452,7 @@ struct NovelReaderView: View {
     @State private var panel: Panel?
     @State private var showContents = false
     @State private var showsSources = false
+    @State private var showDownload = false
     /// The contents sheet's tab: it opens on the one used last.
     @State private var contentsShowsBookmarks = false
     /// While another source's copy loads (#1450), and why it couldn't.
@@ -432,6 +461,8 @@ struct NovelReaderView: View {
     @State private var viewport: CGFloat = 600
     // Page turning.
     @State private var drag: CGFloat = 0
+    /// How far the touch moved in the scroll layout, so a scroll isn't also read as a tap (#3370).
+    @State private var scrollDrag: CGFloat = 0
     @State private var turning = false
     @State private var pageKey: NovelPageKey?
     @State private var pageWidth: CGFloat = 400
@@ -536,6 +567,16 @@ struct NovelReaderView: View {
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #endif
+        }
+        .sheet(isPresented: $showDownload) {
+            NovelDownloadSheet(model: model,
+                               colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text),
+                               close: { showDownload = false })
+            #if os(macOS)
+            .frame(width: 500, height: 620)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .onChange(of: store.pageTurn) { _, turn in model.switchLayout(to: turn) }
@@ -693,7 +734,14 @@ struct NovelReaderView: View {
             return [PageLayer(place: next, offset: 0, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: shade)]
         }
         if drag > 0, let previous = model.step(from: place, forward: false, key: key) {
-            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: 1)]
+            // The shadow fades in as the page arrives, mirroring the turn-on fade.
+            let shade = max(0, min(1, drag / max(1, width)))
+            return [PageLayer(place: place, offset: 0, z: 0, shade: 0), PageLayer(place: previous, offset: drag - width, z: 1, shade: shade)]
+        }
+        // At rest, the previous page already waits off screen to the left: a page inserted mid-turn starts at its
+        // post-change offset, so turning back popped it in with no slide (#3685). Its shadow stays off until the turn.
+        if let previous = model.step(from: place, forward: false, key: key) {
+            return [PageLayer(place: previous, offset: -width, z: 0, shade: 0), PageLayer(place: place, offset: drag, z: 1, shade: 0)]
         }
         return [PageLayer(place: place, offset: drag, z: 1, shade: 0)]
     }
@@ -760,14 +808,18 @@ struct NovelReaderView: View {
     }
 
     /// The page colour, with the picked picture showing through it (#1265). The picture fills the page without
-    /// sizing it, and is decoded once, so turning draws nothing new.
-    private var pageBackground: some View {
-        colors.background.overlay {
-            if let image = store.backgroundImage {
+    /// sizing it, and is decoded once, so turning draws nothing new. Clipped only when a picture is set: on iOS 18
+    /// a bare `Color` with `.clipped()` keeps its layer pinned at the screen's origin while `.offset(x:)` slides the
+    /// rest of the page, covering the page underneath (#2713).
+    @ViewBuilder private var pageBackground: some View {
+        if let image = store.backgroundImage {
+            colors.background.overlay {
                 Image(decorative: image, scale: 1).resizable().scaledToFill().opacity(store.backgroundOpacity)
             }
+            .clipped()
+        } else {
+            colors.background
         }
-        .clipped()
     }
 
     private func remaining(_ pages: Int) -> String {
@@ -925,7 +977,17 @@ struct NovelReaderView: View {
             .onAppear { viewport = geometry.size.height }
             .onChange(of: geometry.size.height) { _, height in viewport = height }
             #if os(iOS) || os(macOS)
-            .simultaneousGesture(SpatialTapGesture().onEnded { tap($0.location, size: geometry.size) })
+            // A scroll drag ending with the finger lifting in the top or bottom zone was also
+            // delivered as a tap, turning a page (#3370): only a touch that barely moved counts
+            // as a tap, so scrolling never turns a page on lift.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { scrollDrag = max(scrollDrag, abs($0.translation.height)) }
+                    .onEnded { value in
+                        if scrollDrag < 10 { tap(value.location, size: geometry.size) }
+                        scrollDrag = 0
+                    }
+            )
             #endif
             #if os(tvOS)
             .focusable(!chrome && panel == nil)
@@ -1004,6 +1066,10 @@ struct NovelReaderView: View {
                     .disabled(model.here == nil)
                     .accessibilityLabel(marked == nil ? L10n.text("Add Bookmark") : L10n.text("Remove Bookmark"))
                     .accessibilityIdentifier("novel.reader.bookmark")
+                Button { showDownload = true } label: { Image(systemName: "arrow.down.circle") }
+                    .buttonStyle(NovelRoundButtonStyle(size: 40))
+                    .accessibilityLabel(L10n.text("Download Chapters"))
+                    .accessibilityIdentifier("novel.reader.download")
                 Button { showsSources = true } label: {
                     if switching { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.left.arrow.right") }
                 }
@@ -1011,9 +1077,6 @@ struct NovelReaderView: View {
                 .disabled(switching)
                 .accessibilityLabel(L10n.text("Change Source"))
                 .accessibilityIdentifier("novel.reader.source")
-                Button { showContents = true } label: { Image(systemName: "list.bullet") }
-                    .buttonStyle(NovelRoundButtonStyle(size: 40))
-                    .accessibilityLabel(L10n.text("Contents"))
             }
             #if os(macOS)
             // Up in the title bar, as in the manga reader: under the 52 pt title bar the buttons sat far below the top edge.
@@ -1510,8 +1573,12 @@ private struct NovelReaderContents: View {
             if showsBookmarks {
                 bookmarkList
             } else {
-                NovelChapterList(book: model.book, chapters: model.displayChapters, current: model.currentChapter,
+                let book = model.book, displayChapters = model.displayChapters
+                NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
                                  colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text)) { open($0, 0) }
+                    download: { indexes in
+                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
+                    }
             }
         }
     }

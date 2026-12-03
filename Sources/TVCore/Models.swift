@@ -120,13 +120,36 @@ public enum WebAddress {
     /// `example.com/config.json` or `192.168.1.5:8080/a` gets `http://` (as browsers do). Text with a
     /// space, another scheme, or no dot in the host is left for `resolve` to reject.
     public static func resolve(typed text: String) throws -> URL {
+        try resolve(schemed(typed: text))
+    }
+    /// A typed address as text, with `http://` in front of a bare `host.name/…` as `resolve(typed:)` reads it.
+    public static func schemed(typed text: String) -> String {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "：", with: ":").replacingOccurrences(of: "／", with: "/")
         if value.range(of: "^[^\\s/?#:]+\\.[^\\s/?#:]+(:[0-9]+)?([/?#]\\S*)?$", options: .regularExpression) != nil {
             value = "http://" + value
         }
-        return try resolve(value)
+        return value
     }
+    /// The address of a server a person typed in Cloud Files' Add Server form (#3618). A bare `host:port` gets a
+    /// scheme even without a dot (`nas:8096`): `https://` for port 443, else `http://`. Port 443 always speaks TLS, so
+    /// `http://host:443` becomes `https://host`, and a scheme's own port (443, 80) is left out: some reverse proxies
+    /// turn away the `Host: host:443` an explicit port sends.
+    public static func server(typed text: String) throws -> URL {
+        var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{FF1A}", with: ":").replacingOccurrences(of: "\u{FF0F}", with: "/")
+        if value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil,
+           value.range(of: "^[^\\s/?#:@]+(:[0-9]+)?([/?#]\\S*)?$", options: .regularExpression) != nil {
+            let tls = value.range(of: "^[^/?#]*:443([/?#]|$)", options: .regularExpression) != nil
+            value = (tls ? "https://" : "http://") + value
+        }
+        let url = try resolve(value)
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let port = parts.port else { return url }
+        let scheme = parts.scheme?.lowercased()
+        if port == 443 { parts.scheme = "https"; parts.port = nil } else if port == 80, scheme == "http" { parts.port = nil }
+        return parts.url ?? url
+    }
+
     public static func resolve(_ text: String, relativeTo base: URL? = nil) throws -> URL {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // As browsers do (WHATWG URL), an absolute http(s) address ignores missing or extra slashes:
@@ -180,7 +203,10 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     private var missingAPI: Bool { api.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public func pluginURL(origin: URL, fallback: URL?) throws -> URL? {
         guard let address = raw["jar"]?.string, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return fallback }
-        return try WebAddress.resolve(address.components(separatedBy: ";md5;")[0], relativeTo: origin)
+        let fields = address.components(separatedBy: ";md5;")
+        let url = try WebAddress.resolve(fields[0], relativeTo: origin)
+        if fields.count > 1 { DeclaredChecksums.shared.declare(fields[1], for: url) }
+        return url
     }
     func pluginExtension(origin: URL?) throws -> JSONValue? {
         if isBuiltIn { return builtInExtension }
@@ -274,8 +300,10 @@ public struct Subscription: Codable, Sendable {
     public let lives: [LiveSource]
     public let raw: [String: JSONValue]
     public var spiderURL: URL? {
-        guard let text = raw["spider"]?.string?.components(separatedBy: ";md5;").first else { return nil }
-        return try? WebAddress.resolve(text, relativeTo: origin)
+        guard let fields = raw["spider"]?.string?.components(separatedBy: ";md5;"),
+              let url = try? WebAddress.resolve(fields[0], relativeTo: origin) else { return nil }
+        if fields.count > 1 { DeclaredChecksums.shared.declare(fields[1], for: url) }
+        return url
     }
     /// `headers` are the ones written after the added address (`url|User-Agent=…`); a bare playlist's channels take them.
     public static func parse(_ data: Data, origin: URL, headers: [String: String] = [:]) throws -> Subscription {
@@ -341,6 +369,41 @@ public struct Subscription: Codable, Sendable {
     }
 }
 
+extension Subscription {
+    /// The configuration's `hosts` redirects (`["original=alias", …]`), read as TVBox players read
+    /// them: split on the first `=`, a later entry for a name replacing an earlier one. Entries
+    /// without an alias, the legacy `=ip` form (which names no alias), and an alias that is not a
+    /// bare host are dropped.
+    public var hostRedirects: [HostRedirect] {
+        var order: [String] = [], byPattern: [String: String] = [:]
+        for entry in Self.hostEntries(raw["hosts"]) {
+            guard let equal = entry.firstIndex(of: "=") else { continue }
+            let pattern = String(entry[..<equal]).trimmingCharacters(in: .whitespaces).lowercased()
+            let target = String(entry[entry.index(after: equal)...]).trimmingCharacters(in: .whitespaces).lowercased()
+            guard !pattern.isEmpty, !target.isEmpty, target != "ip",
+                  !target.contains("/"), !target.contains("="), !target.contains(" ") else { continue }
+            if byPattern[pattern] == nil { order.append(pattern) }
+            byPattern[pattern] = target
+        }
+        return order.map { HostRedirect(pattern: $0, target: byPattern[$0]!) }
+    }
+
+    /// The configuration's `doh` providers, in order: what the viewer may choose from (`EncryptedDNS`).
+    public var dohProviders: [DohProvider] {
+        (raw["doh"]?.array ?? []).compactMap { item in
+            guard let fields = item.object, let url = fields["url"]?.string,
+                  let parsed = URL(string: url), parsed.scheme == "https" || parsed.scheme == "http" else { return nil }
+            return DohProvider(name: fields["name"]?.string ?? url, url: url,
+                               ips: fields["ips"]?.array?.compactMap(\.string) ?? [])
+        }
+    }
+
+    private static func hostEntries(_ value: JSONValue?) -> [String] {
+        if let text = value?.string { return text.isEmpty ? [] : [text] }
+        return value?.array?.compactMap(\.string) ?? []
+    }
+}
+
 /// Another address of a live channel, with the request headers it needs (#679).
 public struct ChannelLine: Codable, Hashable, Sendable {
     public let url: URL
@@ -367,6 +430,10 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var skips: [PlaybackSkip] = []
     /// The Bilibili part playing, for its chapters, subtitles and the account's watch progress. Not saved.
     public var bilibiliPart: BilibiliAPI.Part? = nil
+    /// The qualities the source offers this episode in (原画, 代理…), when it offers more than one, and `quality` the one
+    /// playing: the player's Quality menu (#2371). Not saved.
+    public var qualities: [String] = []
+    public var quality: String? = nil
     /// A live channel's other addresses, after `url`: a playlist that lists the channel more than once in a group, or
     /// TVBox's `url1#url2`. The player tries the next when one doesn't play (#679). Saved with a favorite.
     public var alternates: [ChannelLine] = []

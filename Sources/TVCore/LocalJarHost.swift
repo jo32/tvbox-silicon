@@ -87,6 +87,11 @@ public actor LocalJarHost {
                 let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost", isDirectory: true)
                 let job = root.appendingPathComponent("Sessions/" + UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
+                // Node looks for the nearest package.json above a script, up to the home folder, which
+                // the sandbox cuts off: a package.json there failed every script with "operation not
+                // permitted". An empty one here ends the search inside the cache (it sets no module type).
+                let packageFile = root.appendingPathComponent("package.json")
+                if !FileManager.default.fileExists(atPath: packageFile.path) { try? Data("{}\n".utf8).write(to: packageFile) }
                 do {
                     Diagnostics.shared.record(.info, "jar.download", "\(context) downloading host=\(jarURL.host ?? "local")")
                     let data: Data
@@ -103,7 +108,7 @@ public actor LocalJarHost {
                     // legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
                     if runtime == .python, site.api.hasPrefix("py_") { ext = "" }
                     if runtime == .javascript, let scriptOrigin, !ext.isEmpty, !ext.hasPrefix("{") { ext = (try? WebAddress.resolve(ext, relativeTo: scriptOrigin).absoluteString) ?? ext }
-                    let input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "cloudAccounts": CloudDriveAccounts.fileURL.path, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
+                    let input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "cloudAccounts": CloudDriveAccounts.pluginFileURL.path, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
                     let request = job.appendingPathComponent("request.json")
                     try JSONSerialization.data(withJSONObject: input).write(to: request)
                     let host = resources.appendingPathComponent(runtime == .python ? "PythonHost" : script ? "ScriptHost" : "JavaHost")

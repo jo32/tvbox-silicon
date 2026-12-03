@@ -190,6 +190,10 @@ struct DiscoverBackdrop: View {
     @State private var videoReady = false
     /// Mac: the floating sidebar's width, which the split view reports as a leading inset.
     @State private var leadingInset: CGFloat = 0
+    /// The width the backdrop spans once it runs under the safe areas. `width` is the page's, inside them: where the
+    /// screen has side insets (the iPhone Duo's side bars and cameras, a phone held sideways), art only `width` wide
+    /// stood in the middle with bare strips of its colour on both sides (#3026).
+    @State private var bleedWidth: CGFloat = 0
     var body: some View {
         #if os(tvOS)
         ZStack(alignment: .top) {
@@ -203,36 +207,45 @@ struct DiscoverBackdrop: View {
                     DiscoverTrailer(trailer: trailer).frame(width: width, height: heroHeight).clipped()
                 }
                 LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .leading, endPoint: .trailing)
-                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Color(red: 0.018, green: 0.028, blue: 0.035), location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: Color(red: 0.018, green: 0.028, blue: 0.035), location: 1)], startPoint: .top, endPoint: .bottom)
             }
             .frame(width: width, height: heroHeight)
             .offset(y: -max(0, scrollY) * 0.6)
             .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
         }.ignoresSafeArea().accessibilityHidden(true).allowsHitTesting(false)
         #else
+        let artWidth = max(width, bleedWidth)
         ZStack(alignment: .top) {
             (paint?.color ?? Color(white: 0.06))
             if let paint {
-                Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
-                    .frame(width: width, height: heroHeight)
-                    .scaleEffect(1.2 + max(0, -scrollY) / max(heroHeight, 1), anchor: .center)
-                    .offset(y: -scrollY * 0.78)
-                    .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
-                    .opacity(videoReady ? 0 : 1)
-                    .frame(width: width, height: heroHeight, alignment: .top).clipped()
-                    .mask {
-                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                               .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                    }
+                // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
+                // widen the page under the side bars.
+                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
+                    Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
+                        .frame(width: artWidth, height: heroHeight)
+                        .scaleEffect(1.2 + max(0, -scrollY) / max(heroHeight, 1), anchor: .center)
+                        .offset(y: -scrollY * 0.78)
+                        .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                        .opacity(videoReady ? 0 : 1)
+                        .frame(width: artWidth, height: heroHeight, alignment: .top).clipped()
+                        // The foot fades into the colour under it. Drawn over in that colour, not masked: a mask over art
+                        // that moves with the scroll was rendered offscreen again on every frame (#3412). The same
+                        // picture: the art shows through the gradient as it did through the mask.
+                        .overlay {
+                            LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                }
             }
             if let trailer, playsTrailer {
                 // On the Mac the video runs on under the sidebar, mirrored there, while staying centred on the page
-                // (the inset is 0 elsewhere). An overlay, so the wider video doesn't widen the page.
-                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .trailing) {
+                // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
+                // video doesn't widen the page.
+                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
                     DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
                         withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
                     }
-                        .frame(width: width + leadingInset, height: heroHeight)
+                        .frame(width: artWidth + leadingInset, height: heroHeight)
                         .clipped()
                 }
                     .offset(y: -max(0, scrollY) * 0.78)
@@ -243,6 +256,8 @@ struct DiscoverBackdrop: View {
         #if os(macOS)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leadingInset = $0 }
         #endif
+        // Measured inside the full bleed below: the whole span the colour fills.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bleedWidth = $0 }
         .discoverFullBleed()
         .accessibilityHidden(true)
         .onChange(of: trailer?.key) { _, _ in videoReady = false }

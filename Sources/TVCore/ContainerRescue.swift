@@ -186,6 +186,21 @@ public enum ContainerRescue {
         }
     }
 
+    /// A video that AVFoundation opened as a sound file. An MP4 behind a name that says MP3, AAC, FLAC or WAV
+    /// (`…S01E019.mp4.mp3` from a source that disguises its files, #2210), or without a name and served as audio/mpeg,
+    /// lists its sound track alone: the sound plays over a black screen and nothing fails. Its first bytes tell; the
+    /// MIME type that shows its picture (`MediaTypeHint`), or nil for a real sound file or one that can't be read.
+    public static func hiddenVideoType(for url: URL, headers: [String: String]) async -> String? {
+        await hiddenVideoType(for: url, headers: headers, session: CloudByteStream.session)
+    }
+
+    static func hiddenVideoType(for url: URL, headers: [String: String], session: URLSession) async -> String? {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !Remux.isRemuxed(url),
+              let head = try? await Head.fetch(url, headers: headers, session: session), (200..<300).contains(head.status) else { return nil }
+        let kind = MediaSniff.kind(head.bytes)
+        return kind == .mp4 || kind == .quickTime ? kind.mimeType : nil
+    }
+
     /// The local HLS master for a link that names a DASH manifest (`.mpd`), which AVPlayer would refuse; nil when it
     /// isn't one this reads (`DashManifest`).
     public static func dashManifest(_ url: URL, headers: [String: String]) async -> URL? {

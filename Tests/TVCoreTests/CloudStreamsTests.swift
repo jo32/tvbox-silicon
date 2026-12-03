@@ -55,6 +55,11 @@ struct CloudStreamsTests {
         let quickTime = Data([0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20])
         #expect(try CloudStreams.contentType(quickTime, name: "a.mp4") == AVFileType.mov.rawValue)
         #expect(throws: TVError.self) { try CloudStreams.contentType(Data([0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]), name: "a.mp4") }
+        // A drive CDN's verification page or JSON error body is not a video (#2728).
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("<!doctype html><html>".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("<html><body>verify</body>".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data("{\"error\": \"not found\"}".utf8), name: "a.mp4") }
+        #expect(throws: TVError.self) { try CloudStreams.contentType(Data([0xEF, 0xBB, 0xBF] + Array("<head>".utf8)), name: "a.mp4") }
         #expect(try CloudStreams.contentType(Data(repeating: 0x47, count: 16), name: "a.bin") == "public.mpeg-2-transport-stream")
         #expect(try CloudStreams.contentType(Data(repeating: 1, count: 16), name: "a.mov") == AVFileType.mov.rawValue)
     }
@@ -324,6 +329,29 @@ struct CloudStreamsTests {
         }
         #expect(try await stream.read(at: size - 4, count: 4) == bytes[(size - 4)...])
         #expect(calls.value == 1)
+        await stream.clear()
+    }
+
+    /// Issue #2109: a read waiting on a refresh that never answers waited with it, and the player at 0 bytes/s. A
+    /// restart lets both go, and the next read refreshes again and gets the bytes.
+    @Test func restartLetsGoOfAReadThatWaitsForever() async throws {
+        let size = CloudByteStream.chunkSize + 10
+        let (url, bytes) = try await served("hung.mp4", size: size)
+        let expired = url.deletingLastPathComponent().appending(path: "hung-expired.mp4")
+        let calls = CloudCounter()
+        let stream = CloudByteStream(source: .init(url: expired, headers: [:], length: size, name: "hung.mp4"), session: RangeServer.session, parallel: 1) {
+            calls.add(1)
+            // The first refresh hangs (a plugin's proxy that never answers).
+            if calls.value == 1 { try? await Task.sleep(for: .seconds(3600)); return nil }
+            return .init(url: url, headers: [:], length: size, name: "hung.mp4")
+        }
+        let waiting = Task { try await stream.read(at: size - 4, count: 4) }
+        while calls.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        let report = await stream.restart()
+        #expect(report.contains("renewing=true"))
+        _ = try? await waiting.value
+        #expect(try await stream.read(at: size - 4, count: 4) == bytes[(size - 4)...])
+        #expect(calls.value == 2)
         await stream.clear()
     }
 

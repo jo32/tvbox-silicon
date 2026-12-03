@@ -63,22 +63,27 @@ struct LivePluginAccountSection: View {
         }
         #else
         Section {
-            LabeledContent(L10n.text("Status")) {
+            LabeledContent {
                 Text(status).foregroundStyle(valid == false ? Brand.amber : .secondary)
+            } label: {
+                FormLabel(symbol: signedIn ? "person.crop.circle.fill.badge.checkmark" : "person.crop.circle",
+                          tint: valid == false ? Brand.amber : signedIn ? .green : .gray, title: L10n.text("Status"))
             }
             if flow != nil {
-                Button(signedIn ? L10n.text("Sign In Again") : L10n.text("Sign In")) { webSignIn = true }
+                SettingsActionRow(symbol: "person.crop.circle", title: signedIn ? L10n.text("Sign In Again") : L10n.text("Sign In")) { webSignIn = true }
             }
             if qr != nil {
-                Button(L10n.text("Sign In by QR Code")) { qrSignIn = true }
+                SettingsActionRow(symbol: "qrcode", title: L10n.text("Sign In by QR Code")) { qrSignIn = true }
             }
             if device {
-                Button(signedIn ? L10n.text("Sign In Again") : L10n.text("Sign In")) { deviceSignIn = true }
+                SettingsActionRow(symbol: "person.crop.circle", title: signedIn ? L10n.text("Sign In Again") : L10n.text("Sign In")) { deviceSignIn = true }
             } else {
-                RouteLink { LivePluginCookiePage(plugin: plugin) } label: { Text(L10n.text("Paste a Cookie")) }
+                RouteLink { LivePluginCookiePage(plugin: plugin) } label: { FormLabel(symbol: "key.fill", tint: .orange, title: L10n.text("Paste a Cookie")) }
             }
             if signedIn {
-                Button(L10n.text("Sign Out"), role: .destructive) { LivePluginAccounts.signOut(plugin.pluginId) }
+                SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out"), destructive: true) {
+                    LivePluginAccounts.signOut(plugin.pluginId)
+                }
             }
         } header: {
             Text(L10n.text("Account"))
@@ -126,7 +131,7 @@ struct LivePluginCookiePage: View {
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
-                Button(L10n.text("Save")) { save() }.disabled(trimmed.isEmpty)
+                SettingsActionRow(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Save")) { save() }.disabled(trimmed.isEmpty)
             } footer: {
                 Text(Self.note)
             }

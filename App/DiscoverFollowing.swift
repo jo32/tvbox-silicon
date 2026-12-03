@@ -2,8 +2,7 @@ import SwiftUI
 import TVCore
 
 /// Following series from Discover (追剧, #1186): a Follow button on a series' page, its season's air calendar, and
-/// the Following Calendar shelf and page listing when the followed series' next episodes air. Only TMDB's air dates,
-/// through the Worker: no sources, no Douban.
+/// the Following Calendar shelf and page listing when the followed series' next episodes air.
 enum DiscoverFollowing {
     static var today: String { AirSchedule.day(Date()) }
 
@@ -41,32 +40,57 @@ enum DiscoverFollowing {
     #endif
 }
 
-/// The page's Follow Show button, beside Search Sources.
+/// The page's Follow Show button, beside Search Sources: a round icon as big as the trailer's, with the TV's symbols,
+/// so the source button keeps its words on one line on the smallest iPhone in every language. Followed, it fills white.
 struct DiscoverFollowButton: View {
     @Environment(Store.self) private var store
     let item: TMDBCatalog.Item
     var body: some View {
         let following = store.followedShows.contains(item.id)
-        Button { DiscoverFollowing.toggle(item, in: store) } label: {
-            // Words and a fill, not just a badge on the icon: whether the series is followed reads at a glance.
-            let label = HStack(spacing: 5) {
-                Image(systemName: following ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
-                Text(L10n.text(following ? "Following Show" : "Follow Show")).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-            }
-            .fixedSize()
-            .padding(.horizontal, 16)
-            .frame(height: 54)
-            if following {
-                label.foregroundStyle(.black).background(Capsule().fill(.white))
+        DiscoverRoundToggle(on: following, symbol: following ? "calendar.badge.checkmark" : "calendar.badge.plus") {
+            DiscoverFollowing.toggle(item, in: store)
+        }
+        .help(L10n.text(following ? "Unfollow Show" : "Follow Show"))
+        .accessibilityLabel(L10n.text(following ? "Following Show" : "Follow Show"))
+        .accessibilityHint(L10n.text(following ? "Removes it from My Shows." : "Adds it to My Shows."))
+        .accessibilityIdentifier("discover.detail.follow")
+    }
+}
+
+/// The page's Favorite Movie button (#2782), the same round icon as Follow Show: a movie is favorited as the TMDB title
+/// itself, without looking for a source to play it from.
+struct DiscoverFavoriteButton: View {
+    @Environment(Store.self) private var store
+    let item: TMDBCatalog.Item
+    var body: some View {
+        let favorited = store.followedTitles.contains(item.id)
+        DiscoverRoundToggle(on: favorited, symbol: favorited ? "star.fill" : "star") {
+            DiscoverFollowing.toggleFavorite(item, in: store)
+        }
+        .help(L10n.text(favorited ? "Remove from Favorites" : "Add to Favorites"))
+        .accessibilityLabel(L10n.text(favorited ? "Favorited" : "Favorite"))
+        .accessibilityHint(L10n.text(favorited ? "Removes it from Favorites." : "Adds it to Favorites."))
+        .accessibilityIdentifier("discover.detail.favorite")
+    }
+}
+
+/// A 54-point round button beside the trailer's: glass while off, white with a black symbol while on.
+private struct DiscoverRoundToggle: View {
+    let on: Bool
+    let symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            let icon = Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                .contentTransition(.symbolEffect(.replace))
+            if on {
+                icon.foregroundStyle(.black).background(Circle().fill(.white))
             } else {
-                label.glassSurface(.regular, in: Capsule())
+                icon.glassSurface(.regular, in: Circle())
             }
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: following)
-        .help(L10n.text(following ? "Unfollow Show" : "Follow Show"))
-        .accessibilityLabel(L10n.text(following ? "Unfollow Show" : "Follow Show"))
-        .accessibilityIdentifier("discover.detail.follow")
+        .sensoryFeedback(.selection, trigger: on)
     }
 }
 
@@ -100,7 +124,18 @@ extension DiscoverFollowing {
     @MainActor static func toggle(_ item: TMDBCatalog.Item, in store: Store) {
         let following = !store.followedShows.contains(item.id)
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
+        // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
+        if following { FollowNotifications.requestAuthorizationIfNeeded() }
         DiscoverToast.shared.show(following: following)
+    }
+
+    /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
+    @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
+        withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
+    }
+
+    @MainActor static func unfavorite(_ id: Int, in store: Store) {
+        withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
     }
 
     @MainActor static func unfollow(_ id: Int, in store: Store) {
@@ -330,16 +365,10 @@ struct DiscoverAirCalendarCard: View {
                     Text(show.overview).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
                 }
                 Spacer(minLength: 4)
-                HStack(spacing: 6) {
-                    if let rating = show.rating, rating > 0 {
-                        Text("TMDB").font(.system(size: 11, weight: .heavy)).foregroundStyle(.cyan)
-                        Text(String(format: "%.1f", rating)).font(.system(size: 13, weight: .semibold, design: .rounded))
-                        Text("·").foregroundStyle(.white.opacity(0.35))
-                    }
-                    Text(L10n.text("%@ of %@ aired", String(schedule.aired(today: today)), String(schedule.total)))
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6))
-                }
-                .monospacedDigit().lineLimit(1)
+                CatalogRatings(item: show, size: 13)
+                Text(L10n.text("%@ of %@ aired", String(schedule.aired(today: today)), String(schedule.total)))
+                    .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+                    .monospacedDigit().lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 135, alignment: .topLeading)
         }
@@ -658,6 +687,62 @@ struct DiscoverFollowingTile: View {
     }
 }
 
+/// A favorited movie as Discover draws its titles: the cover, the name and the year (#2782).
+struct DiscoverFavoriteTile: View {
+    let title: FollowedTitle
+    var width: CGFloat = DiscoverLayout.posterWidth
+    var body: some View {
+        #if os(tvOS)
+        VStack(spacing: 5) {
+            PosterImage(url: title.poster).frame(width: width, height: width * 1.5)
+            VStack(spacing: 0) {
+                Text(title.name).font(.system(size: DiscoverLayout.caption))
+                Text(title.year.map(String.init) ?? " ").font(.system(size: DiscoverLayout.secondary, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+            }.lineLimit(1).cardCaption()
+        }.frame(width: width)
+        #else
+        // `width` has to be applied here, not only at the call site (#2782): a card that leaves it out gives the
+        // cover nothing to size itself against, and the whole poster collapses to a sliver.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
+                .overlay { PosterImage(url: title.poster) }
+                .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                Text(title.year.map(String.init) ?? " ").lineLimit(1)
+                    .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(.primary.opacity(0.56))
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+        }
+        .frame(width: width)
+        .accessibilityElement(children: .combine)
+        #endif
+    }
+}
+
+/// Opens a favorited movie's Discover page; its menu unfavorites it.
+struct DiscoverFavoriteLink<Label: View>: View {
+    @Environment(Store.self) private var store
+    let title: FollowedTitle
+    @ViewBuilder let label: Label
+    var body: some View {
+        RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { label }
+        #if os(tvOS)
+        .cardButton()
+        #else
+        .tmdbCardButton()
+        #endif
+        .contextMenu {
+            Button(role: .destructive) { DiscoverFollowing.unfavorite(title.id, in: store) } label: {
+                SwiftUI.Label(L10n.text("Remove from Favorites"), systemImage: "star.slash")
+            }
+        }
+        .accessibilityIdentifier("discover.favorites.\(title.id)")
+    }
+}
+
 /// Opens a followed series' Discover page; its menu unfollows it.
 struct DiscoverFollowingLink<Label: View>: View {
     @Environment(Store.self) private var store
@@ -842,6 +927,8 @@ struct DiscoverFollowingView: View {
     @State private var loading = false
     /// Opened at this week, last week's episodes just above it.
     @State private var placed = false
+    /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
+    @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
 
     init(initial: [Int: AirSchedule] = [:]) { _schedules = State(initialValue: initial) }
 
@@ -908,6 +995,20 @@ struct DiscoverFollowingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Menu {
+                    Toggle(isOn: $followAlerts) {
+                        Label(L10n.text("New Episode Alerts"), systemImage: "bell")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel(L10n.text("New Episode Alerts"))
+            }
+        }
         #endif
         .background { DiscoverCanvas(poster: shows.first?.poster) }
         .foregroundStyle(.white).environment(\.colorScheme, .dark).preferredColorScheme(.dark)

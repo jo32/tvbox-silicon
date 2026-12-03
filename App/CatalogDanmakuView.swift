@@ -363,15 +363,38 @@ struct CatalogDanmakuSettingsView: View {
                     } header: { Text(L10n.text("Current Danmaku")) }
                     Section {
                         if servers.count > 1 {
+                            #if os(tvOS)
+                            // A form Picker pushes its own selection list on the TV, and pushing one over
+                            // the player's controls closed the whole overlay mid-choice (#3647). A row that
+                            // steps through the servers in place, as Settings > Danmaku does, stays put.
+                            Button {
+                                searchServer = servers[((servers.firstIndex(of: searchServer) ?? 0) + 1) % servers.count]
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(L10n.text("Search On"))
+                                    Text(DanmakuService.title(for: searchServer)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityIdentifier("danmaku.searchServer")
+                            #else
                             Picker(L10n.text("Search On"), selection: $searchServer) {
                                 ForEach(servers, id: \.self) { Text(DanmakuService.title(for: $0)).tag($0) }
                             }
                             .accessibilityIdentifier("danmaku.searchServer")
+                            #endif
                         }
+                        #if os(tvOS)
+                        // On tvOS the row focuses as a unit, so the field never got its own focus and the
+                        // pre-filled title could not be edited — only the Search button worked (#3427).
+                        // Separate rows so focus can land on the field itself.
+                        TextField(L10n.text("Video title"), text: $keyword).onSubmit { search() }.accessibilityIdentifier("danmaku.keyword")
+                        Button(L10n.text("Search")) { search() }.disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("danmaku.search")
+                        #else
                         HStack {
                             TextField(L10n.text("Video title"), text: $keyword).onSubmit { search() }.accessibilityIdentifier("danmaku.keyword")
                             Button(L10n.text("Search")) { search() }.disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("danmaku.search")
                         }
+                        #endif
                         if busy { ProgressView(L10n.text("Loading…")) }
                         if let error { Text(error).foregroundStyle(.red).font(.callout) }
                         if let anime = selectedAnime {
@@ -423,6 +446,12 @@ struct CatalogDanmakuSettingsView: View {
                 }
                 // Grouped forms scroll on Mac, including a show with thousands of episodes.
                 .formStyle(.grouped)
+                #if os(tvOS)
+                // Full screen, the screen's safe area keeps the rows in from the sides. The player's Find Danmaku tab
+                // has none, so the rows ran to its edges and a focused row's plate and first letters were cut off
+                // (12-03). contentMargins shifted the rows right instead of narrowing them, and hid the headers.
+                .safeAreaPadding(.horizontal, 60)
+                #endif
                 .navigationTitle(L10n.text("Danmaku"))
                 #if !os(tvOS)
                 // The remote's Back closes it on Apple TV.

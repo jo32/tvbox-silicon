@@ -1,0 +1,169 @@
+import Foundation
+import Observation
+
+/// A group the viewer made on the Sources page (#3670), for sources added one at a time (a single .py or .js file,
+/// a one-source subscription) that otherwise each became a group of their own. A source moved into one leaves its
+/// subscription's group, as a pinned source does; nothing else about it changes.
+public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    /// Groups are listed in the order they were made, on every device.
+    public var created: Date
+    /// Its sources, in the order they were moved in. Keys are subscription-qualified like `PinnedSources`.
+    public var keys: [String]
+
+    public init(id: String = UUID().uuidString, name: String, created: Date = Date(), keys: [String] = []) {
+        self.id = id; self.name = name; self.created = created; self.keys = keys
+    }
+}
+
+/// The viewer's source groups, saved with the library and synced like the source order.
+@MainActor @Observable public final class SourceFolders {
+    public private(set) var folders: [SourceFolder]
+    /// Bumps on every change, so a cached source list can be reused until then.
+    public private(set) var revision = 0
+    /// Called after a change here (not after `adopt`), for iCloud sync.
+    @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    private let defaults: UserDefaults
+    static let storageKey = "sourceFolders.v1"
+    /// The longest name kept; a group's name is a chip and a card title.
+    public static let maxNameLength = 40
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        folders = defaults.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode([SourceFolder].self, from: $0) } ?? []
+    }
+
+    public var isEmpty: Bool { folders.isEmpty }
+
+    public nonisolated static func key(_ site: Site, origin: URL) -> String {
+        EpisodeSkipSettings.scope(origin: site.origin(or: origin), source: site.sourceKey, video: "")
+    }
+
+    public func folder(id: String) -> SourceFolder? { folders.first { $0.id == id } }
+
+    /// The group a source is in; the first one, should two devices have filed it in different groups.
+    public func folder(containing site: Site, origin: URL) -> SourceFolder? {
+        guard !folders.isEmpty else { return nil }
+        let key = Self.key(site, origin: origin)
+        return folders.first { $0.keys.contains(key) }
+    }
+
+    /// A new group, with `sites` moved into it. A blank name makes nothing.
+    @discardableResult
+    public func create(named name: String, with sites: [Site] = [], origin: URL, now: Date = Date()) -> String? {
+        let name = Self.clean(name)
+        guard !name.isEmpty else { return nil }
+        var seen = Set<String>()
+        let moved = sites.map { Self.key($0, origin: origin) }.filter { seen.insert($0).inserted }
+        var next = folders.map { folder in
+            var folder = folder
+            folder.keys.removeAll { moved.contains($0) }
+            return folder
+        }.filter { !$0.keys.isEmpty }
+        let folder = SourceFolder(name: name, created: now, keys: moved)
+        next.append(folder)
+        commit(next)
+        return folder.id
+    }
+
+    public func rename(_ id: String, to name: String) {
+        let name = Self.clean(name)
+        guard !name.isEmpty, let index = folders.firstIndex(where: { $0.id == id }), folders[index].name != name else { return }
+        var next = folders
+        next[index].name = name
+        commit(next)
+    }
+
+    /// Removes the group; its sources go back to their subscriptions' groups.
+    public func delete(_ id: String) {
+        let next = folders.filter { $0.id != id }
+        guard next.count != folders.count else { return }
+        commit(next)
+    }
+
+    /// Moves a source into the group `id`, at its end, or out of every group for nil. A group left with no sources
+    /// goes, as an emptied folder on the Home Screen does.
+    public func move(_ site: Site, origin: URL, to id: String?) {
+        let key = Self.key(site, origin: origin)
+        guard id == nil || folders.contains(where: { $0.id == id }) else { return }
+        var next = folders.map { folder in
+            var folder = folder
+            if folder.id == id {
+                if !folder.keys.contains(key) { folder.keys.append(key) }
+            } else {
+                folder.keys.removeAll { $0 == key }
+            }
+            return folder
+        }
+        next.removeAll { $0.keys.isEmpty }
+        guard next != folders else { return }
+        commit(next)
+    }
+
+    /// Keys saved under a subscription's old address, moved to its new one (#982).
+    public func moveOrigin(from old: URL, to new: URL) {
+        let next = folders.map { folder in
+            var folder = folder
+            folder.keys = EpisodeSkipSettings.rescope(folder.keys, from: old, to: new)
+            return folder
+        }
+        guard next != folders else { return }
+        commit(next)
+    }
+
+    /// The groups by id, as iCloud sync compares them.
+    public var syncValues: [String: SourceFolder] {
+        Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The groups merged with other devices', in the order they were made.
+    public func adopt(_ folders: [SourceFolder]) {
+        let next = folders.sorted { ($0.created, $0.id) < ($1.created, $1.id) }
+        guard next != self.folders else { return }
+        self.folders = next
+        save()
+        revision += 1
+    }
+
+    /// `local` with a backup's groups added (#3670): a group on both, by id or else by name, gains the backup's sources
+    /// after its own and keeps this device's name; any other backup group is added. A source already in a group here
+    /// stays there, and a backup group left with no sources is dropped.
+    public nonisolated static func merged(_ local: [SourceFolder], _ backup: [SourceFolder]) -> [SourceFolder] {
+        var next = local
+        var filed = Set(local.flatMap(\.keys))
+        for group in backup {
+            let keys = group.keys.filter { filed.insert($0).inserted }
+            if let index = next.firstIndex(where: { $0.id == group.id }) ?? next.firstIndex(where: { $0.name == group.name }) {
+                next[index].keys += keys
+            } else if !keys.isEmpty {
+                var added = group
+                added.keys = keys
+                next.append(added)
+            }
+        }
+        return next.sorted { ($0.created, $0.id) < ($1.created, $1.id) }
+    }
+
+    /// A name no group has yet: `base`, else `base 2`, `base 3`…
+    public func unusedName(_ base: String) -> String {
+        let names = Set(folders.map(\.name))
+        guard names.contains(base) else { return base }
+        return (2...).lazy.map { "\(base) \($0)" }.first { !names.contains($0) }!
+    }
+
+    static func clean(_ name: String) -> String {
+        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxNameLength))
+    }
+
+    private func commit(_ next: [SourceFolder]) {
+        folders = next
+        save()
+        revision += 1
+        onChange?()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.storageKey) }
+    }
+}

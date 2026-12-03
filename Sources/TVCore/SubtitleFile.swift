@@ -86,6 +86,8 @@ enum SubtitleFile {
         if CloudFiles.isFile(url) {
             let source = try await CloudFiles.source(url)
             guard source.length <= limit else { throw SubtitleLoadError.tooLarge }
+            // Beside a video in a folder on this device.
+            if source.url.isFileURL { return try Data(contentsOf: source.url) }
             return try await download(source.url, headers: source.headers, session: session, limit: limit, loopbackHeaders: true)
         }
         return try await download(url, headers: headers, session: session, limit: limit, loopbackHeaders: false)

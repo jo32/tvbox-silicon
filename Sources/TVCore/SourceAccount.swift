@@ -14,46 +14,71 @@ public struct SourceAccount: Codable, Equatable, Sendable {
     /// `id` names the folder, so only plain names are accounts.
     static func valid(_ id: String) -> Bool { !id.isEmpty && id.count <= 40 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }
 
-    static func fileURL(_ id: String) -> URL {
-        #if os(tvOS)
-        // tvOS only permits Caches; `load` restores a purged copy from user defaults.
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        #else
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        #endif
-        // One folder per account, named after it with a capital, as versions up to 1.8.17 already kept theirs.
-        return base.appendingPathComponent("com.tvbox.yingxia/\(id.prefix(1).uppercased() + id.dropFirst())/account.json")
+    /// One folder per account, named after it with a capital, as versions up to 1.8.17 already kept theirs; the
+    /// Keychain item is named after the folder too, so both spellings of an id find the same sign-in.
+    static func folderName(_ id: String) -> String { id.prefix(1).uppercased() + id.dropFirst() }
+
+    /// Each account's sign-in is in the Keychain (#3782). It used to be a plain `com.tvbox.yingxia/<Id>/account.json`
+    /// (Caches and user defaults `<id>Account` on tvOS); the first read moves it in and deletes it.
+    static func vault(_ id: String) -> SecretVault {
+        // These two shared their folder (and so their file) with the app's own sign-ins; they still do.
+        switch folderName(id) {
+        case "Bilibili": return BilibiliAccount.vault
+        case "Douyin": return DouyinAccount.vault
+        default: break
+        }
+        return vaults.vault(folderName(id)) { SecretVault.signIn("source-account-" + $0, folder: $0, defaultsKey: id + "Account") }
     }
-    private static func defaultsKey(_ id: String) -> String { id + "Account" }
+    private static let vaults = SecretVaults()
 
     public static func load(_ id: String) -> Self {
         guard valid(id) else { return Self() }
-        if let data = try? Data(contentsOf: fileURL(id)), let account = try? JSONDecoder().decode(Self.self, from: data) { return account }
-        #if os(tvOS)
-        if let data = UserDefaults.standard.data(forKey: defaultsKey(id)), let account = try? JSONDecoder().decode(Self.self, from: data) {
-            try? account.save(id)
-            return account
-        }
-        #endif
-        return Self()
+        return load(from: vault(id))
     }
+    static func load(from vault: SecretVault) -> Self { vault.decoded(Self.self) ?? Self() }
 
     public func save(_ id: String) throws {
         guard Self.valid(id) else { throw TVError.invalidConfiguration }
-        let file = Self.fileURL(id), folder = file.deletingLastPathComponent()
-        let data = try JSONEncoder().encode(self)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: file, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        #if os(tvOS)
-        UserDefaults.standard.set(data, forKey: Self.defaultsKey(id))
-        #endif
+        try save(to: Self.vault(id))
+    }
+    func save(to vault: SecretVault) throws {
+        try vault.encode(self)
     }
 
     public static func signOut(_ id: String) {
         guard valid(id) else { return }
-        try? FileManager.default.removeItem(at: fileURL(id))
-        UserDefaults.standard.removeObject(forKey: defaultsKey(id))
+        vault(id).remove()
+    }
+
+    /// The ids of accounts still saved the old way, for the move at launch: one per `com.tvbox.yingxia/<Id>/account.json`,
+    /// and on tvOS per user defaults `<id>Account` (Bilibili's and Douyin's are their own, not a source's).
+    static func legacyIDs(root: URL = SecretVault.legacySignInRoot, defaults: UserDefaults? = nil) -> [String] {
+        let folders = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        var ids = folders.compactMap { folder -> String? in
+            guard FileManager.default.fileExists(atPath: root.appendingPathComponent("\(folder)/account.json").path) else { return nil }
+            return folder.prefix(1).lowercased() + folder.dropFirst()
+        }
+        if let defaults {
+            ids += defaults.dictionaryRepresentation().compactMap { key, value in
+                guard key.hasSuffix("Account"), let data = value as? Data, (try? JSONDecoder().decode(Self.self, from: data)) != nil else { return nil }
+                return String(key.dropLast("Account".count))
+            }
+        }
+        return Set(ids).filter { valid($0) && folderName($0) != "Bilibili" && folderName($0) != "Douyin" }.sorted()
+    }
+}
+
+/// Vaults made on first use, by name.
+final class SecretVaults: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made: [String: SecretVault] = [:]
+    func vault(_ name: String, make: (String) -> SecretVault) -> SecretVault {
+        lock.withLock {
+            if let vault = made[name] { return vault }
+            let vault = make(name)
+            made[name] = vault
+            return vault
+        }
     }
 }
 

@@ -14,7 +14,7 @@ public final class MediaCache: @unchecked Sendable {
         public let lookups: Int
         public let catalogs: Int
     }
-    private struct Entry: Codable {
+    private struct Entry: Codable, Equatable {
         let kind: Kind
         let scope: String
         let bytes: Int
@@ -27,6 +27,13 @@ public final class MediaCache: @unchecked Sendable {
     private var entries: [String: Entry] = [:]
     private var generation: UInt64 = 0
     private var frequentScopes = Set<String>()
+    /// The index lands on disk off the lock: every read renews its entry's `used`, and a burst of poster
+    /// loads would otherwise encode and write the whole index while every other read waited. A scheduled
+    /// write picks up whatever changed while it wrote; a cache that loses its last write to a crash only
+    /// costs a re-download.
+    private let saveQueue = DispatchQueue(label: "tvcore.MediaCache.index", qos: .utility)
+    private var saveScheduled = false
+    private var lastSaved: [String: Entry] = [:]
     public func prioritize(_ scopes: Set<String>) { lock.withLock { frequentScopes = scopes } }
     public var revision: UInt64 { lock.withLock { generation } }
 
@@ -36,6 +43,8 @@ public final class MediaCache: @unchecked Sendable {
            let loaded = try? JSONDecoder().decode([String: Entry].self, from: data) {
             entries = loaded.filter { $0.key.count == 64 && $0.key.allSatisfy { $0.isHexDigit } && $0.value.bytes >= 0 }
         }
+        // What the index on disk already says, so a launch that loaded it writes nothing until something changes.
+        lastSaved = entries
         lock.withLock { prune(now: Date()); persist() }
     }
     public func ticket() -> Ticket { lock.withLock { Ticket(generation: generation) } }
@@ -44,30 +53,44 @@ public final class MediaCache: @unchecked Sendable {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
     public func data(for key: String, kind: Kind, scope: String = "", now: Date = Date()) -> Data? {
-        lock.withLock {
-            let key = id(key, kind, scope)
-            guard var entry = entries[key] else { return nil }
-            guard entry.expires > now, let data = try? Data(contentsOf: root.appending(path: key)), data.count == entry.bytes else {
-                erase(key); persist(); return nil
+        let key = id(key, kind, scope)
+        guard let entry = lock.withLock({ entries[key] }) else { return nil }
+        // The file read runs off the lock (#3784): a burst of poster loads would otherwise hold the global
+        // lock through every disk read. The entry's byte count validates what comes back, as before.
+        guard entry.expires > now, let data = try? Data(contentsOf: root.appending(path: key)), data.count == entry.bytes else {
+            lock.withLock {
+                // A store may have replaced the entry and its file while we read; only drop a stale match.
+                if entries[key]?.bytes == entry.bytes { erase(key); persist() }
             }
-            let needsSave = now.timeIntervalSince(entry.used) > 60
-            entry.used = now; entries[key] = entry
-            if needsSave { persist() }
-            return data
+            return nil
         }
+        lock.withLock {
+            if entries[key]?.bytes == entry.bytes {
+                var renewed = entry
+                let needsSave = now.timeIntervalSince(renewed.used) > 60
+                renewed.used = now; entries[key] = renewed
+                if needsSave { persist() }
+            }
+        }
+        return data
     }
     @discardableResult public func store(_ data: Data, for key: String, kind: Kind, scope: String = "",
                                          ttl: TimeInterval, ticket: Ticket, now: Date = Date()) -> Bool {
-        lock.withLock {
-            guard ticket.generation == generation, !data.isEmpty, data.count <= min(budget, 8 * 1024 * 1024), ttl > 0 else { return false }
-            let key = id(key, kind, scope)
-            do {
-                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-                try data.write(to: root.appending(path: key), options: .atomic)
-                entries[key] = Entry(kind: kind, scope: scope, bytes: data.count, expires: now.addingTimeInterval(ttl), used: now)
-                prune(now: now); persist()
-                return entries[key] != nil
-            } catch { return false } // Cache failures never prevent playback.
+        // Admission under the lock, the file write off it (#3784): a poster burst would otherwise hold the
+        // global lock through every directory create and atomic write. The generation is re-checked when the
+        // entry lands, so a clear() under way cannot pair an entry with a file it deleted; a file written for
+        // a lost race is swept by summary().
+        let key = id(key, kind, scope)
+        guard lock.withLock({ ticket.generation == generation && !data.isEmpty && data.count <= min(budget, 8 * 1024 * 1024) && ttl > 0 }) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try data.write(to: root.appending(path: key), options: .atomic)
+        } catch { return false } // Cache failures never prevent playback.
+        return lock.withLock {
+            guard ticket.generation == generation else { return false }
+            entries[key] = Entry(kind: kind, scope: scope, bytes: data.count, expires: now.addingTimeInterval(ttl), used: now)
+            prune(now: now); persist()
+            return entries[key] != nil
         }
     }
     public func remove(scope: String) {
@@ -88,6 +111,8 @@ public final class MediaCache: @unchecked Sendable {
     public func remove(_ key: String, kind: Kind, scope: String = "") {
         lock.withLock { generation &+= 1; erase(id(key, kind, scope)); persist() }
     }
+    /// Waits for an index write under way, if any: for a caller that reads the index back from disk at once.
+    func waitForPendingWrites() { saveQueue.sync {} }
     public func clear() {
         lock.withLock {
             generation &+= 1; entries.removeAll()
@@ -95,12 +120,43 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     public func summary(now: Date = Date()) -> Summary {
-        lock.withLock {
+        let (counted, live) = lock.withLock { () -> ((artwork: Int, danmaku: Int, lookups: Int, catalogs: Int), Set<String>) in
             prune(now: now); persist()
-            return Summary(bytes: entries.values.reduce(0) { $0 + $1.bytes }, artwork: entries.values.filter { $0.kind == .artwork }.count,
-                           danmaku: entries.values.filter { $0.kind == .danmaku }.count, lookups: entries.values.filter { $0.kind == .lookup }.count,
-                           catalogs: entries.values.filter { $0.kind == .catalog }.count)
+            let count = { (kind: Kind) in self.entries.values.filter { $0.kind == kind }.count }
+            return ((count(.artwork), count(.danmaku), count(.lookup), count(.catalog)), Set(entries.keys))
         }
+        // The Settings storage card walks the disk, so measure the store the same way instead of trusting
+        // the index: a file whose index entry never landed (a crash between the write and the index save,
+        // #3744) used to sit here forever — uncounted here, unpruned and invisible to the budget, while
+        // the card still charged it to cache; and iOS can purge Library/Caches on its own, losing files
+        // the index still counts. Sweep the former and report only the bytes really on disk.
+        var bytes: Int64 = 0
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+                                                       options: [], errorHandler: { _, _ in true }) {
+            while let url = walker.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                      let size = values.fileSize else { continue }
+                // Only a file named like an entry (a SHA-256 key) is cached data, and only such a file can be an
+                // orphan: the index, and an atomic write's temporary file (index.json.sb-…, or an entry's), belong to a
+                // save under way, so they are neither swept nor counted. The index's save runs off the lock and often
+                // overlaps this walk; counting its temporary file made the total jump by the index's size now and then.
+                // A store in flight writes its file before its entry lands, so a sweep can take that file; the entry
+                // then reads as a miss and is dropped, as for any lost file.
+                let name = url.lastPathComponent
+                guard Self.isEntryName(name) else { continue }
+                if !live.contains(name), lock.withLock({ entries[name] == nil }) {
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                bytes += Int64(size)
+            }
+        }
+        return Summary(bytes: Int(bytes), artwork: counted.artwork, danmaku: counted.danmaku,
+                       lookups: counted.lookups, catalogs: counted.catalogs)
+    }
+    static func isEntryName(_ name: String) -> Bool {
+        name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
     private func erase(_ key: String) { entries[key] = nil; try? FileManager.default.removeItem(at: root.appending(path: key)) }
     private func prune(now: Date) {
@@ -118,8 +174,28 @@ public final class MediaCache: @unchecked Sendable {
         }
     }
     private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try? data.write(to: root.appending(path: "index.json"), options: .atomic)
+        // Called with the lock held and `entries` settled; the write itself runs off the lock, and a write
+        // already under way picks up whatever changed while it wrote.
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        saveQueue.async { self.savePendingIndex() }
+    }
+
+    /// Writes the index on `saveQueue` until what is on disk matches the entries in memory.
+    private func savePendingIndex() {
+        while true {
+            let snapshot: [String: Entry]? = lock.withLock { () -> [String: Entry]? in
+                if entries == lastSaved { saveScheduled = false; return nil }
+                lastSaved = entries
+                return entries
+            }
+            guard let snapshot else { return }
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                lock.withLock { saveScheduled = false }
+                return
+            }
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try? data.write(to: root.appending(path: "index.json"), options: .atomic)
+        }
     }
 }

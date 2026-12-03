@@ -24,10 +24,14 @@ public actor WebDAV {
         let root = AListServer.folder(parts.percentEncodedPath)
         parts.percentEncodedPath = ""; parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
         guard let address = parts.string else { return nil }
-        let server = AListServer(name: host, address: address, root: root, username: username, password: password, kind: .webdav)
+        var server = AListServer(name: host, address: address, root: root, username: username, password: password, kind: .webdav)
         let status: Int
         do {
-            status = try await propfind(server, path: root, folder: true, depth: 0).0
+            let answer = try await propfind(server, path: root, folder: true, depth: 0)
+            status = answer.status
+            // A share that moved to another address (`http://` to `https://`) is kept at its new one, so later
+            // requests and the player's reads don't each go through the redirect.
+            if status == 207, let moved = Self.moved(server, to: answer.url) { server.address = moved }
         } catch {
             // Nothing answered. A certificate the device doesn't trust (a NAS's or router's self-signed one, #864) has
             // its own message: "no server answered" sent people looking for a wrong address.
@@ -79,7 +83,7 @@ public actor WebDAV {
     }
 
     private func entries(_ server: AListServer, path: String, folder: Bool, depth: Int) async throws -> [Entry] {
-        let (status, data) = try await propfind(server, path: path, folder: folder, depth: depth)
+        let (status, data, _) = try await propfind(server, path: path, folder: folder, depth: depth)
         if status == 207 { return Self.entries(data) }
         Diagnostics.shared.record(.warning, "files", "webdav PROPFIND status=\(status)")
         if status == 401 { throw refusal(server) }
@@ -91,7 +95,7 @@ public actor WebDAV {
             : TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", server.name))
     }
 
-    private func propfind(_ server: AListServer, path: String, folder: Bool, depth: Int) async throws -> (Int, Data) {
+    private func propfind(_ server: AListServer, path: String, folder: Bool, depth: Int) async throws -> (status: Int, data: Data, url: URL?) {
         var request = URLRequest(url: try Self.url(server, path: path, folder: folder))
         request.httpMethod = "PROPFIND"
         request.setValue(String(depth), forHTTPHeaderField: "Depth")
@@ -99,8 +103,37 @@ public actor WebDAV {
         request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
         Self.headers(server).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.httpBody = Data(#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#.utf8)
-        let (data, response) = try await session.data(for: request)
-        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+        let (data, response) = try await session.data(for: request, delegate: KeepAccount.shared)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data, response.url)
+    }
+
+    /// The server's address after a redirect to another scheme or port of the same host, when the folder asked
+    /// for is still the one answering; nil when nothing moved.
+    static func moved(_ server: AListServer, to url: URL?) -> String? {
+        guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let before = URLComponents(string: server.address), before.host?.lowercased() == parts.host?.lowercased(),
+              AListServer.folder(parts.percentEncodedPath) == server.root,
+              before.scheme?.lowercased() != parts.scheme?.lowercased() || before.port != parts.port else { return nil }
+        parts.percentEncodedPath = ""; parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
+        return parts.string
+    }
+
+    /// Keeps the request whole on a redirect within the same host (`http://` to `https://`, `/dav` to `/dav/`):
+    /// URLSession drops the `Authorization` header on every redirect, so a share that redirects turned the right
+    /// user name and password away (#3505). Another host, or `https://` to `http://`, gets URLSession's request, without
+    /// the account.
+    final class KeepAccount: NSObject, URLSessionTaskDelegate, Sendable {
+        static let shared = KeepAccount()
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            guard let original = task.originalRequest, let target = request.url,
+                  original.url?.host()?.lowercased() == target.host()?.lowercased(),
+                  // Never sent in the clear after it went encrypted.
+                  !(original.url?.scheme?.lowercased() == "https" && target.scheme?.lowercased() != "https") else { return request }
+            var kept = original
+            kept.url = target
+            return kept
+        }
     }
 
     /// The share's address for `path`, each name percent-encoded; a folder's ends in a slash, as

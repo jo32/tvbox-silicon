@@ -98,12 +98,17 @@ struct NovelChapterList: View {
     let current: Int?
     var colors: NovelListColors = .standard
     let open: (Int) -> Void
+    /// Saves the chapters in `indexes` for offline reading (#1816); nil where the app does not offer it.
+    var download: ((_ indexes: [Int]) async -> Void)? = nil
 
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
     @State private var newestFirst = false
     @State private var scrolled = false
+    @State private var downloading = false
+    /// How many of the book's chapters are saved for reading offline.
+    @State private var savedCount = 0
     /// Where the list is and whether it moves, for the fast-scroll handle (#1199). Only the handle reads it: kept as
     /// state of this view, every frame of a scroll ran this body again, and with thousands of chapters dragging the
     /// handle stuttered (#1989).
@@ -137,11 +142,16 @@ struct NovelChapterList: View {
     }
 
     var body: some View {
-        #if os(tvOS)
-        tvBody
-        #else
-        listBody
-        #endif
+        Group {
+            #if os(tvOS)
+            tvBody
+            #else
+            listBody
+            #endif
+        }
+        .task(id: chapters.count) {
+            if download != nil { savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters) }
+        }
     }
 
     #if os(tvOS)
@@ -346,6 +356,14 @@ struct NovelChapterList: View {
                     withAnimation(.smooth) { newestFirst.toggle() }
                 }
                 .accessibilityHint(L10n.text("Reverse Order"))
+                if let download {
+                    pill(downloading ? L10n.text("Downloading…") : savedCount > 0 ? L10n.text("Offline: %lld", savedCount) : L10n.text("Download Offline"),
+                         symbol: savedCount > 0 && !downloading ? "checkmark.icloud" : "arrow.down.icloud") {
+                        downloadChapters(download)
+                    }
+                    .disabled(downloading)
+                    .accessibilityHint(L10n.text("Save Chapters for Offline Reading"))
+                }
                 Spacer(minLength: 0)
                 if let current, chapters.indices.contains(current) {
                     pill(L10n.text("Current Chapter"), symbol: "book") {
@@ -365,6 +383,21 @@ struct NovelChapterList: View {
         #else
         CGSize(width: 60, height: 80)
         #endif
+    }
+
+    /// Saves the next 50 chapters from the one being read for offline reading (#1816), the already-saved ones skipped,
+    /// then counts again what is saved.
+    private func downloadChapters(_ download: @escaping ([Int]) async -> Void) {
+        guard !downloading else { return }
+        let start = max(0, current ?? 0)
+        let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume }.prefix(50))
+        guard !indexes.isEmpty else { return }
+        downloading = true
+        Task {
+            await download(indexes)
+            savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters)
+            downloading = false
+        }
     }
 
     private func pill(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -620,8 +653,11 @@ struct NovelChapterGrid: View {
     @FocusState private var searchFocused: Bool
 
     private var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
+    // Ten points a digit: the cell sets its numbers in `.callout.monospacedDigit()` (16 pt), whose figures run
+    // about 9.6 points wide. Eight left a three-digit number ("102" is 28.8 points) no room in a 28-point
+    // column, and every chapter past 99 showed as "1…" (#3303).
     private var numberWidth: CGFloat {
-        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 8 + 4
+        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 10 + 4
     }
     private var shown: [NovelChapterSection] {
         let needle = query.trimmingCharacters(in: .whitespaces)
@@ -855,3 +891,108 @@ struct NovelChapterTVGrid: View {
     }
 }
 #endif
+
+/// Picks chapters to save for offline reading from the reader's toolbar. Nothing is selected on entry: the reader
+/// ticks what it wants, or takes all at once. Chapters already on disk are marked and left alone.
+struct NovelDownloadSheet: View {
+    let model: NovelReaderModel
+    let colors: NovelListColors
+    let close: () -> Void
+
+    @State private var selected: Set<Int> = []
+    @State private var offline: Set<Int> = []
+    @State private var downloading = false
+
+    @MainActor private var candidates: [NovelChapter] { model.displayChapters.filter { !$0.isVolume } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(L10n.text("Select Chapters to Download")).font(.headline)
+                Spacer(minLength: 8)
+                Button(L10n.text("Done"), action: close)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            HStack(spacing: 16) {
+                Button(L10n.text("Select All")) { selected = Set(candidates.map(\.index)).subtracting(offline) }
+                Button(L10n.text("Deselect All")) { selected = [] }
+                Spacer(minLength: 8)
+                Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 8)
+            Divider()
+            List(candidates) { chapter in
+                row(chapter)
+                    #if !os(tvOS)
+                    .listRowBackground(colors.background)
+                    #endif
+            }
+            .listStyle(.plain)
+            Divider()
+            HStack {
+                Button(L10n.text("Cancel"), action: close)
+                Spacer(minLength: 16)
+                Button { download() } label: {
+                    if downloading {
+                        ProgressView().appControlSize(.small)
+                    } else {
+                        Text(L10n.text("Download %lld Chapters", selected.count))
+                    }
+                }
+                .disabled(downloading || selected.isEmpty)
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(16)
+        }
+        .background(colors.background)
+        .foregroundStyle(colors.text)
+        .task(id: candidates.count) { offline = await savedChapters() }
+    }
+
+    @MainActor private func row(_ chapter: NovelChapter) -> some View {
+        let saved = offline.contains(chapter.index)
+        let picked = selected.contains(chapter.index)
+        return Button {
+            guard !saved else { return }
+            if picked { selected.remove(chapter.index) } else { selected.insert(chapter.index) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: saved ? "checkmark.icloud" : (picked ? "checkmark.square.fill" : "square"))
+                    .frame(width: 22)
+                    .foregroundStyle(colors.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chapter.title).font(.callout).lineLimit(1)
+                    if saved { Text(L10n.text("Already Offline")).font(.caption2).opacity(0.6) }
+                }
+                Spacer(minLength: 8)
+            }
+            .contentShape(Rectangle())
+            .opacity(saved ? 0.6 : 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(chapter.title)
+        .accessibilityValue(saved ? L10n.text("Already Offline") : (picked ? L10n.text("Selected") : ""))
+    }
+
+    @MainActor private func savedChapters() async -> Set<Int> {
+        let book = model.book, chapters = candidates
+        var saved: Set<Int> = []
+        for chapter in chapters {
+            if await NovelBooks.shared.hasContent(book, chapter) { saved.insert(chapter.index) }
+        }
+        return saved
+    }
+
+    @MainActor private func download() {
+        guard !downloading, !selected.isEmpty else { return }
+        downloading = true
+        let book = model.book, chapters = model.displayChapters, indexes = Array(selected).sorted()
+        Task { @MainActor in
+            _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes)
+            let saved = await savedChapters()
+            offline = saved
+            selected.subtract(saved)
+            downloading = false
+        }
+    }
+}

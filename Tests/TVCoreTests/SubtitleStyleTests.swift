@@ -67,6 +67,154 @@ struct SubtitleStyleTests {
         #expect(SubtitleStyle.load(defaults) == SubtitleStyle())
     }
 
+    /// #2725: the script is a new field, so a style saved before it must still read, in the script the text arrived in.
+    @Test func stylesSavedBeforeTheScriptChoiceStillLoad() throws {
+        let defaults = try #require(UserDefaults(suiteName: "SubtitleStyleTests-\(UUID().uuidString)"))
+        // Exactly what 1.8.33 saved: no "script" key.
+        let old = #"{"x":0.5,"y":0.92,"size":6,"bold":true,"italic":false,"color":"yellow","edge":"outline","backdrop":"none","positionWasChosen":false}"#
+        defaults.set(Data(old.utf8), forKey: SubtitleStyle.key)
+        let style = SubtitleStyle.load(defaults)
+        #expect(style.script == .original)
+        #expect(style.size == 6 && style.bold && style.color == .yellow && style.edge == .outline)
+        // A JSON object with nothing in it at all must not throw either.
+        #expect((try? JSONDecoder().decode(SubtitleStyle.self, from: Data("{}".utf8)))?.script == .original)
+    }
+
+    @Test func theScriptChoiceRoundTrips() throws {
+        var style = SubtitleStyle()
+        style.script = .traditional
+        let data = try JSONEncoder().encode(style)
+        #expect(try JSONDecoder().decode(SubtitleStyle.self, from: data).script == .traditional)
+        // A choice a newer app wrote falls back to the standard one rather than failing to read the style.
+        let odd = #"{"script":"bopomofo"}"#
+        #expect(try JSONDecoder().decode(SubtitleStyle.self, from: Data(odd.utf8)).script == .original)
+        // Equatable still tells the choices apart.
+        var other = style
+        other.script = .simplified
+        #expect(style != other)
+        #expect(SubtitleStyle().script == .original)
+    }
+
+    /// #2725: the lines are converted after `lines(_:)` has broken the cues up, in the chosen script's own phrases.
+    @Test func theScriptConvertsSubtitleLines() {
+        var style = SubtitleStyle()
+        style.script = .traditional
+        let lines = SubtitleStyle.lines(["头发很长\n后来我们干杯了"])
+        #expect(style.script.convert(lines) == ["頭髮很長", "後來我們乾杯了"])
+        style.script = .original
+        #expect(style.script.convert(lines) == lines)
+    }
+
+    @Test func newSettingsKeepLegacyDefaultsAndRoundTrip() throws {
+        let legacy = try JSONDecoder().decode(SubtitleStyle.self, from: Data(#"{"size":6,"color":"yellow","edge":"outline"}"#.utf8))
+        #expect(legacy.opacity == 1 && legacy.usesCustomStyle && legacy.correctsPGSAspectRatio)
+        #expect(legacy.customColor == nil && legacy.backgroundColor == nil)
+        #expect(legacy.outlineColor == .black && legacy.shadowColor == .black)
+        #expect(legacy.outlineWidth == 1 && legacy.shadowRadius == 1)
+        #expect(!legacy.hdrEnabled && legacy.hdrBrightness == 2)
+        #expect(legacy.foregroundRGBA == .init(red: 1, green: 0.86, blue: 0.2))
+        var custom = legacy
+        custom.opacity = 0.4; custom.usesCustomStyle = false; custom.correctsPGSAspectRatio = false
+        custom.customColor = .init(red: 0.2, green: 0.4, blue: 0.6, alpha: 0.8)
+        custom.backgroundColor = .init(red: 0.9, green: 0.3, blue: 0.1, alpha: 0.2)
+        custom.outlineColor = .init(red: 0.3, green: 0.5, blue: 0.7, alpha: 0.6)
+        custom.shadowColor = .init(red: 0.8, green: 0.4, blue: 0.2, alpha: 0.5)
+        custom.outlineWidth = 2.5; custom.shadowRadius = 3.5
+        custom.hdrEnabled = true; custom.hdrBrightness = 3
+        let data = try JSONEncoder().encode(custom)
+        #expect(try JSONDecoder().decode(SubtitleStyle.self, from: data) == custom)
+    }
+
+    @Test func primaryAndSecondaryStylesMigrateAndRemainIndependent() throws {
+        let name = "SubtitleStyleSlots-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var primary = SubtitleStyle()
+        primary.size = 7; primary.color = .yellow; primary.opacity = 0.65
+        primary.save(defaults)
+        #expect(SubtitleStyle.Slot.primary.key == SubtitleStyle.key)
+        #expect(defaults.data(forKey: SubtitleStyle.Slot.secondary.key) == nil)
+        var secondary = SubtitleStyle.load(for: .secondary, defaults: defaults)
+        #expect(secondary == SubtitleStyle.defaultStyle(for: .secondary, primary: primary))
+        #expect(secondary.y == 0.08 && secondary.size == 7 && secondary.opacity == 0.65)
+        secondary.size = 4; secondary.opacity = 0.3; secondary.hdrEnabled = true
+        secondary.customColor = .init(red: 0.7, green: 0.2, blue: 0.9, alpha: 0.6)
+        secondary.save(for: .secondary, defaults: defaults)
+        #expect(SubtitleStyle.load(defaults) == primary)
+        primary.size = 8; primary.place(at: CGPoint(x: 0.3, y: 0.1)); primary.save(defaults)
+        #expect(SubtitleStyle.load(for: .primary, defaults: defaults) == primary)
+        #expect(SubtitleStyle.load(for: .secondary, defaults: defaults) == secondary)
+        defaults.removeObject(forKey: SubtitleStyle.Slot.secondary.key)
+        #expect(SubtitleStyle.load(for: .secondary, defaults: defaults).y == SubtitleStyle.bottom)
+        defaults.set(Data("not json".utf8), forKey: SubtitleStyle.Slot.secondary.key)
+        #expect(SubtitleStyle.load(for: .secondary, defaults: defaults) == SubtitleStyle.defaultStyle(for: .secondary, primary: primary))
+    }
+
+    @Test func appearanceNumbersAndColoursAreClampedBeforeSaving() throws {
+        let name = "SubtitleStyleClamp-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var style = SubtitleStyle()
+        style.opacity = -.infinity; style.outlineWidth = .nan; style.shadowRadius = .infinity; style.hdrBrightness = .nan
+        style.customColor = .init(red: -.infinity, green: 4, blue: -1, alpha: .nan)
+        style.backgroundColor = .init(red: 0.2, green: 0.3, blue: 0.4, alpha: 9)
+        style.outlineColor = .init(red: 0.5, green: 0.6, blue: 0.7, alpha: -3)
+        #expect(style.clamped.opacity == 1 && style.clamped.outlineWidth == 1 && style.clamped.shadowRadius == 1)
+        #expect(style.clamped.hdrBrightness == 2)
+        #expect(style.clamped.customColor == .init(red: 0, green: 1, blue: 0))
+        #expect(style.clamped.backgroundRGBA.alpha == 1 && style.clamped.outlineColor.alpha == 0)
+        style.save(for: .secondary, defaults: defaults)
+        #expect(SubtitleStyle.load(for: .secondary, defaults: defaults) == style.clamped)
+        style.opacity = -1; style.outlineWidth = -1; style.shadowRadius = 9; style.hdrBrightness = 9
+        #expect(style.clamped.opacity == 0 && style.clamped.outlineWidth == 0 && style.clamped.shadowRadius == 5)
+        #expect(style.clamped.hdrBrightness == 4)
+        style.opacity = 2; style.outlineWidth = 9; style.shadowRadius = -1; style.hdrBrightness = -1
+        #expect(style.clamped.opacity == 1 && style.clamped.outlineWidth == 5 && style.clamped.shadowRadius == 0)
+        #expect(style.clamped.hdrBrightness == 1)
+        let rgba = try JSONDecoder().decode(SubtitleStyle.RGBA.self, from: Data(#"{"red":0.3,"green":0.5,"blue":0.7}"#.utf8))
+        #expect(rgba.alpha == 1)
+    }
+
+    @Test func combinedOutlineAndShadowRoundTripsAndFallsBackToNativeOutline() throws {
+        var style = SubtitleStyle()
+        style.edge = .outlineAndShadow
+        let data = try JSONEncoder().encode(style)
+        #expect(try JSONDecoder().decode(SubtitleStyle.self, from: data).edge == .outlineAndShadow)
+        #expect(style.edge.title == L10n.text("Outline and Shadow"))
+        #expect(value(style.attributes, kCMTextMarkupAttribute_CharacterEdgeStyle, as: String.self) == kCMTextMarkupCharacterEdgeStyle_Uniform as String)
+        #expect(AVTextStyleRule(textMarkupAttributes: style.attributes) != nil)
+        #expect(SubtitleStyle().edge == .shadow)
+    }
+
+    @Test func freeColourAndOverlayOpacityReachNativeTextMarkup() {
+        var style = SubtitleStyle()
+        style.color = .yellow
+        style.customColor = .init(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.4)
+        style.opacity = 0.5
+        #expect(value(style.attributes, kCMTextMarkupAttribute_ForegroundColorARGB, as: [Double].self) == [0.2, 0.25, 0.5, 0.75])
+        style.backgroundColor = .init(red: 0.8, green: 0.2, blue: 0.1, alpha: 0.6)
+        #expect(style.backgroundRGBA == style.backgroundColor)
+        style.backgroundColor = nil; style.backdrop = .translucent
+        #expect(style.backgroundRGBA.alpha == style.backdrop.opacity)
+    }
+
+    @Test func disablingCustomTypographyPreservesPlaybackAdjustments() {
+        var style = SubtitleStyle()
+        style.place(at: CGPoint(x: 0.3, y: 0.2))
+        style.size = 8; style.font = "Georgia"; style.bold = true; style.italic = true; style.edge = .outline
+        style.customColor = .init(red: 1, green: 0, blue: 0); style.backgroundColor = .white
+        style.outlineWidth = 4; style.shadowRadius = 3; style.script = .traditional; style.opacity = 0.4
+        style.hdrEnabled = true; style.hdrBrightness = 3
+        style.usesCustomStyle = false
+        let text = style.effectiveTextStyle
+        #expect(text.font == nil && !text.bold && !text.italic && text.edge == .shadow)
+        #expect(text.customColor == nil && text.backgroundColor == nil && text.foregroundRGBA == .white)
+        #expect(text.outlineWidth == 1 && text.shadowRadius == 1)
+        #expect(text.size == 8 && text.x == style.x && text.y == style.y && !text.followsSourcePosition)
+        #expect(text.opacity == 0.4 && text.script == .traditional && text.hdrEnabled && text.hdrBrightness == 3)
+        #expect(value(text.attributes, kCMTextMarkupAttribute_ForegroundColorARGB, as: [Double].self) == [0.4, 1, 1, 1])
+    }
+
     /// A legible output hands over one string for each cue on screen, each perhaps several lines.
     @Test func cuesBecomeLines() {
         #expect(SubtitleStyle.lines(["你好\n世界 ", "", "  Second\r\n\nthird"]) == ["你好", "世界", "Second", "third"])

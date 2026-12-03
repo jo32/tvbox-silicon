@@ -9,12 +9,15 @@ actor PluginDownloads {
         let data: Data
         let expires: Date
         var used: Date
+        let md5: String
     }
     private struct Metadata: Codable {
         let sha256: String
         let etag: String?
         let modified: String?
         var expires: Date
+        /// The declared MD5 this copy came down under without matching (#3455): it isn't downloaded again for it.
+        var mismatch: String? = nil
     }
     private struct Flight {
         let task: Task<Data, Error>
@@ -22,6 +25,8 @@ actor PluginDownloads {
         var latest: (PluginPreparation.Stage, Int64, Int64?) = (.checking, 0, nil)
     }
     private var cached: [URL: Cached] = [:]
+    /// The declared MD5 each plugin's fresh download didn't match this launch (see `DeclaredChecksums`).
+    private var mismatches: [URL: String] = [:]
     private var pending: [String: Flight] = [:]
     private let lifetime: TimeInterval
     private let directory: URL?
@@ -40,7 +45,8 @@ actor PluginDownloads {
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
         if let data = try ImportedFiles.data(at: url) { return data }
         progress?(.checking, 0, nil)
-        if var hit = cached[url], hit.expires > Date() {
+        let declared = DeclaredChecksums.shared.md5(for: url)
+        if var hit = cached[url], hit.expires > Date(), current(hit.md5, of: url, declared: declared) {
             hit.used = Date(); cached[url] = hit
             progress?(.reusing, 0, nil)
             return hit.data
@@ -55,12 +61,12 @@ actor PluginDownloads {
             defer { pending[key]?.observers[observer] = nil }
             return try await flight.task.value
         }
-        let download = Task { try await self.fetch(url, http: http, key: key) }
+        let download = Task { try await self.fetch(url, http: http, key: key, declared: declared) }
         pending[key] = Flight(task: download, observers: progress.map { [observer: $0] } ?? [:])
         do {
             let data = try await download.value
             pending[key] = nil
-            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date())
+            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
             while cached.count > 4 || cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000 {
                 guard let oldest = cached.min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
@@ -74,7 +80,7 @@ actor PluginDownloads {
         guard ImportedFiles.file(for: url) == nil else { return }
         let meta = Metadata(sha256: PluginChecksum.sha256(data), etag: nil, modified: nil, expires: Date().addingTimeInterval(lifetime))
         save(data, metadata: meta, url: url)
-        cached[url] = Cached(data: data, expires: meta.expires, used: Date())
+        cached[url] = Cached(data: data, expires: meta.expires, used: Date(), md5: PluginChecksum.md5(data))
     }
     private func report(_ key: String, _ stage: PluginPreparation.Stage, _ received: Int64 = 0, _ expected: Int64? = nil) {
         guard var flight = pending[key] else { return }
@@ -124,8 +130,24 @@ actor PluginDownloads {
         for file in files where file.pathExtension == "bin" && !kept.contains(file.deletingPathExtension().lastPathComponent) { try? FileManager.default.removeItem(at: file) }
     }
     private var revalidating: Set<URL> = []
-    private func fetch(_ url: URL, http: HTTPClient, key: String) async throws -> Data {
+    /// Whether a copy whose MD5 is `md5` is the plugin at `url`: no MD5 is declared for it, the copy matches, or a fresh
+    /// download didn't match the declared one either (`DeclaredChecksums`).
+    private func current(_ md5: String, of url: URL, declared: String?, mismatch: String? = nil) -> Bool {
+        guard let declared else { return true }
+        return md5 == declared || mismatches[url] == declared || mismatch == declared
+    }
+    private func fetch(_ url: URL, http: HTTPClient, key: String, declared: String?) async throws -> Data {
         let stored = read(url)
+        if let (meta, data) = stored, !current(PluginChecksum.md5(data), of: url, declared: declared, mismatch: meta.mismatch) {
+            // The subscription names another version than the stored copy (#3455): download it before running one.
+            Diagnostics.shared.record(.info, "jar.cache", "stored plugin from \(url.host ?? "local") doesn't match its declared MD5; downloading it again")
+            do { return try await download(url, http: http, key: key, stored: nil, declared: declared) }
+            catch {
+                if error is CancellationError || Task.isCancelled { throw error }
+                Diagnostics.shared.record(.warning, "jar.cache", "declared plugin download failed (\(error.localizedDescription)); using the stored copy")
+                report(key, .reusing); return data
+            }
+        }
         if let (meta, data) = stored {
             // A verified copy is on disk. Revalidating first made every source wait on the plugin
             // server after five minutes, and a slow host (e.g. raw.githubusercontent.com on some
@@ -133,17 +155,17 @@ actor PluginDownloads {
             if meta.expires <= Date(), !revalidating.contains(url) {
                 revalidating.insert(url)
                 Task.detached(priority: .utility) { [self] in
-                    _ = try? await self.download(url, http: http, key: nil, stored: stored)
+                    _ = try? await self.download(url, http: http, key: nil, stored: stored, declared: declared)
                     await self.revalidated(url)
                 }
             }
             report(key, .reusing); return data
         }
-        return try await download(url, http: http, key: key, stored: nil)
+        return try await download(url, http: http, key: key, stored: nil, declared: declared)
     }
     private func revalidated(_ url: URL) { revalidating.remove(url) }
     /// Fetches the plugin, or confirms the stored copy with a conditional request. A nil key reports no progress.
-    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?) async throws -> Data {
+    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, declared: String?) async throws -> Data {
         func report(_ key: String?, _ stage: PluginPreparation.Stage, _ received: Int64 = 0, _ expected: Int64? = nil) {
             if let key { self.report(key, stage, received, expected) }
         }
@@ -169,7 +191,12 @@ actor PluginDownloads {
         guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
         report(key, .downloading, Int64(data.count), response.expectedContentLength > 0 ? response.expectedContentLength : nil)
         report(key, .verifying)
-        let meta = Metadata(sha256: PluginChecksum.sha256(data), etag: response.value(forHTTPHeaderField: "ETag"), modified: response.value(forHTTPHeaderField: "Last-Modified"), expires: Date().addingTimeInterval(lifetime))
+        var meta = Metadata(sha256: PluginChecksum.sha256(data), etag: response.value(forHTTPHeaderField: "ETag"), modified: response.value(forHTTPHeaderField: "Last-Modified"), expires: Date().addingTimeInterval(lifetime))
+        if let declared, case let actual = PluginChecksum.md5(data), actual != declared {
+            // Run it as TVBox does: subscriptions often update a plugin but not the MD5 they declare for it.
+            Diagnostics.shared.record(.warning, "jar.cache", "plugin from \(url.host ?? "local") doesn't match the MD5 its subscription declares (declared \(declared), got \(actual)); running it")
+            mismatches[url] = declared; meta.mismatch = declared
+        }
         save(data, metadata: meta, url: url)
         return data
     }

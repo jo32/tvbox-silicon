@@ -36,6 +36,13 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
     #expect(AirSchedule.latestSeason(try details(1, seasons: [(0, 2), (1, 10), (2, 8)], season: nil, dates: []).seasons) == 2)
 }
 
+/// Air dates are checked without a formatter (#3504): real "yyyy-MM-dd" days only, as the formatter read them.
+@Test func airScheduleReadsOnlyRealDays() {
+    for day in ["2026-11-16", "2024-02-29", "2000-02-29", "2026-12-31", "2026-01-01"] { #expect(AirSchedule.isDate(day), "\(day)") }
+    for day in ["", "2026-11-1", "2026/11/16", "2026-13-01", "2026-00-10", "2026-11-00", "2026-11-31", "2026-02-29",
+                "1900-02-29", "0000-01-01", "２026-11-16", "2026-11-16 ", "20261116xx"] { #expect(!AirSchedule.isDate(day), "\(day)") }
+}
+
 @Test func followedShowsAgendaListsTheComingDays() throws {
     let a = FollowedShow(item: show(1, "A")), b = FollowedShow(item: show(2, "B")), c = FollowedShow(item: show(3, "C"))
     let schedules = [
@@ -95,8 +102,9 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
     let later = await store.schedule(7, now: start.addingTimeInterval(7200))
     #expect(later?.season == 2 && later?.total == 10)
     #expect(await calls.list == ["7:-", "7:1", "7:1", "7:2"])
-    // Kept on disk for the next launch.
+    // Kept on disk for the next launch, its days worked out again when read (#3504).
     #expect(await AirSchedules(file: file).cached(7)?.season == 2)
+    #expect(await AirSchedules(file: file).cached(7)?.days.map(\.date) == ["2026-11-16", "2026-11-17"])
 }
 
 private final class LockedBox<Value: Sendable>: @unchecked Sendable {
@@ -125,4 +133,14 @@ private final class LockedBox<Value: Sendable>: @unchecked Sendable {
     #expect(AirSchedule.agenda(shows, schedules: [1: schedule], today: "2026-11-17", days: 14).map(\.date) == ["2026-11-17", "2026-11-24"])
     #expect(AirSchedule.agenda(shows, schedules: [1: schedule], today: "2026-11-17", from: "2026-11-09", days: 21).map(\.date)
         == ["2026-11-10", "2026-11-17", "2026-11-24"])
+}
+
+@Test func airScheduleDayAndDateRoundTripThroughCachedFormatters() {
+    // The formatters are cached per time zone: the same day twice takes the cached one, and other zones stay distinct.
+    let shanghai = TimeZone(identifier: "Asia/Shanghai")!
+    let noon = AirSchedule.date("2026-11-16", timeZone: shanghai)
+    #expect(noon != nil && AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
+    #expect(AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
+    #expect(noon != nil && AirSchedule.day(noon!, timeZone: TimeZone(identifier: "America/New_York")!) == "2026-11-15")
+    #expect(AirSchedule.isDate("2026-11-16") && !AirSchedule.isDate("2026-11-16x") && !AirSchedule.isDate("not-a-date"))
 }

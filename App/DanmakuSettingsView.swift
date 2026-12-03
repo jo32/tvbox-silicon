@@ -237,7 +237,7 @@ private struct FormDanmakuSettingsPage: View {
                     }
                     ForEach(settings.words, id: \.self) { word in
                         HStack(spacing: 10) {
-                            Text(word).lineLimit(1).truncationMode(.middle)
+                            Label { Text(word).lineLimit(1).truncationMode(.middle) } icon: { SettingsIcon(symbol: "nosign", tint: .red) }
                             if DanmakuFilter.isPattern(word) {
                                 Image(systemName: "chevron.left.forwardslash.chevron.right").font(.caption).foregroundStyle(.secondary)
                             }
@@ -257,8 +257,7 @@ private struct FormDanmakuSettingsPage: View {
                 // Matching, the preferred platform and the server, as in the player's Danmaku Settings sheet.
                 DanmakuServiceSettings(showsSwitch: false, showsDisplay: false)
                 Section {
-                    Button(L10n.text("Reset to Standard")) { settings.reset() }
-                        .formRowButton()
+                    SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { settings.reset() }
                         .disabled(settings.isStandard)
                 } footer: {
                     Text(DanmakuSettings.appliesNote)
@@ -477,6 +476,12 @@ private struct TVDanmakuServerPage: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press
+        // went to the system and left the app instead of going back (#3341). Claim focus and route
+        // the exit to dismiss, as the account pages do. With two or more servers the page has focusable
+        // rows (move, remove), so focus must stay with them — claiming it here left every row
+        // unreachable from the remote (#3644).
+        .loadingFocus(takeFocus: servers.count <= 1) { dismiss() }
     }
 }
 

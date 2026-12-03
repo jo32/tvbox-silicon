@@ -10,6 +10,8 @@ import TVCore
     #endif
     @State private var updates = Updates()
     @State private var announcements = Announcements()
+    /// The assistant (App/Agent), shown on Watch Now and Discover once turned on in Settings.
+    @State private var assistant = AssistantController()
     #if os(iOS)
     /// An Apple TV's Douyin code, scanned with the Camera.
     @State private var douyinHandoff: DouyinHandoff.Link?
@@ -32,8 +34,12 @@ import TVCore
         #if os(iOS)
         _ = MusicRemoteControl.shared
         DownloadsLifecycle.install()
+        // The follow-update check's background leg registers before launch ends, as the scheduler requires.
+        FollowNotifications.registerBackgroundTask()
         #endif
         SubtitleTranslationSetup.install()
+        // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
+        Task.detached(priority: .utility) { SecretMigration.run() }
     }
     var body: some Scene {
         WindowGroup {
@@ -41,6 +47,8 @@ import TVCore
             RootView()
                 // Opening another profile starts every page again, so none of the last profile's stays on screen (#1456).
                 .id(store.profile.id)
+                // App Lock and Profile Lock (#2978, #3000): outside the id, so the lock outlasts a profile switch.
+                .appLock(store)
                 #if !os(tvOS)
                 // tvOS draws plain buttons and section links in the tint, so it keeps the neutral default.
                 .modifier(ThemeTint())
@@ -60,6 +68,8 @@ import TVCore
                     await store.restoreSubscription()
                     // After the saved subscriptions load, so the ones another device added load beside them.
                     store.cloudSync?.start()
+                    // A daily WebDAV backup that is due (#3057): checked here and on leaving the app, never on a timer.
+                    BackupCenter.shared.backUpIfDue(store)
                 }
                 .task {
                     #if DEBUG
@@ -88,8 +98,10 @@ import TVCore
                 #if os(iOS)
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
-                    // A .json, .m3u, .txt, .py or .js file from the share sheet or Open In (the document types in project.yml).
-                    if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
+                    // adds a subscription (the document types in project.yml).
+                    if Store.playsOpenedFile(url) { store.playLocalFile(url) }
+                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
                     else if let link = DouyinHandoff.Link(url) { douyinHandoff = link }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
@@ -99,8 +111,9 @@ import TVCore
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
                 #elseif os(macOS)
                 .onOpenURL { url in
-                    // A file opened with Yingxia from Finder (the document types in project.yml).
-                    if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
+                    if Store.playsOpenedFile(url) { store.playLocalFile(url) }
+                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
                 }
@@ -115,6 +128,10 @@ import TVCore
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await AccountStore.shared.markActiveDay() } }
                 }
+                // A followed series may have aired new episodes since the last look (#1186).
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active { Task { await FollowNotifications.checkNow(store: store) } }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         #if os(iOS) || os(tvOS)
@@ -124,6 +141,7 @@ import TVCore
                         #endif
                         Task { _ = await Diagnostics.shared.snapshot(); ErrorReports.shared.save() }
                         store.cloudSync?.flushPending()
+                        BackupCenter.shared.backUpIfDue(store)
                     }
                     if phase == .active {
                         Task { await ErrorReports.shared.sendIfDue() }
@@ -144,6 +162,10 @@ import TVCore
                     if phase == .background { DownloadsLifecycle.enteredBackground() }
                     if phase == .active { DownloadsLifecycle.becameActive() }
                     #endif
+                    #if os(iOS)
+                    // Ask for the follow-update check's next background look as the app leaves.
+                    if phase == .background { FollowNotifications.scheduleBackgroundTask() }
+                    #endif
                     // Apple TV and Mac sessions run for days; look again when the app comes back.
                     if phase == .active { Task { await updates.check(); await announcements.check() } }
                 }
@@ -155,7 +177,7 @@ import TVCore
                 #endif
                 // Outside every modifier above, so the import and Douyin sheets get them too: on RootView alone, a
                 // yingxia://import link stopped the app ("No Observable object of type Store found", TestFlight 49-51).
-                .environment(store).environment(updates).environment(announcements)
+                .environment(store).environment(updates).environment(announcements).environment(assistant)
         }
         #if os(macOS)
         .defaultSize(width: 1240, height: 820)
@@ -165,6 +187,17 @@ import TVCore
                     Button(L10n.text("Check for Updates…")) { Task { await updates.check(manual: true) } }
                         .disabled(updates.checking)
                 }
+            }
+            // File › Open File… plays a video or song from this Mac (#2755).
+            CommandGroup(after: .newItem) {
+                Button(L10n.text("Open File…")) {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    store.playLocalFile(url)
+                }
+                .keyboardShortcut("o")
             }
         }
         #endif

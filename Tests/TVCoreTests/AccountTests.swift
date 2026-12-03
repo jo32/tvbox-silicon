@@ -47,7 +47,11 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     let account = try JSONDecoder().decode(Account.self, from: Data(json.utf8))
     #expect(account.displayName == "Ann")
     #expect(account.has("telegram") && account.has("apple"))
+    #expect(account.telegramAvatar?.absoluteString == "https://t.me/i/userpic/320/ann.jpg")
     #expect(account.feedback.points == 23 && account.feedback.issues.first?.status == "adopted")
+    let noUsername = try JSONDecoder().decode(Account.self, from: Data(
+        json.replacingOccurrences(of: #""label":"@ann""#, with: #""label":"Ann""#).utf8))
+    #expect(noUsername.telegramAvatar == nil)
     let signedOut = try JSONDecoder().decode(Account.self, from: Data(json.replacingOccurrences(of: #""entitlement":{"payload":"eyJ2IjoxfQ","signature":"c2ln"}"#, with: #""entitlement":null"#).utf8))
     #expect(signedOut.entitlement == nil)
 }

@@ -173,16 +173,20 @@ struct PlayerEpisodesSheet: View {
         tmdb.phase == .looking || (tmdb.phase == .idle && TMDBLookup.applies(to: catalog.client.site))
     }
 
-    private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: String],
+    private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
                       current: Episode.ID?) -> some View {
         let stills = tmdb.episodes(items)
-        let titles = Dictionary(items.map { ($0.id, labels[$0.id] ?? EpisodeRow.title($0.name)) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(items.map {
+            ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
+        }, uniquingKeysWith: { first, _ in first })
         // 第1集, 01, 4K国语: small tiles. Longer titles: two-line cards. File names a card would cut short: a row
         // each, the whole name, because what tells two files of a film apart (HDR, the audio, the subtitles) is at the
         // end of the name, where a card's … was (#897).
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
         let rows = !showsStills && !short && titles.contains { Self.overflowsCard($0.value, withDetail: details[$0.key] != nil) }
-        let minimum: CGFloat = showsStills ? Self.stillTile : short ? Self.shortTile : Self.longTile
+        // A Chinese or Japanese character is about twice as wide as a digit: 第307集 needs a wider tile than 01 (#3153).
+        let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
+        let minimum: CGFloat = showsStills ? Self.stillTile : wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
         let columns = rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: showsStills ? 12 : 8, alignment: .top)]
@@ -216,10 +220,12 @@ struct PlayerEpisodesSheet: View {
         .animation(nil, value: showsStills)
     }
 
+    // Landscape fits more columns than portrait, so adaptive() shrinks each one toward its minimum: 76pt cut a
+    // three-digit Chinese label to 第 3… (#3153). Labels in digits and Latin letters keep the small tile.
     #if os(macOS)
-    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #else
-    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
     /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
@@ -261,8 +267,8 @@ struct EpisodePageTabs: View {
 /// An episode without TMDB's still: the page's tile (iPhone watch page), the one playing filled with the accent.
 private struct EpisodeCell: View {
     let title: String
-    /// Resolution and size from the file name (4K · 5.2G), under the title.
-    let detail: String?
+    /// Resolution and size from the file name (4K · 5.2G), or its badges, under the title.
+    let detail: EpisodeFileInfo.Detail?
     let current: Bool
     let loading: Bool
     let compact: Bool
@@ -282,7 +288,7 @@ private struct EpisodeCell: View {
                 Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact || detail != nil ? 1 : 2)
                     .multilineTextAlignment(compact ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: whole)
-                if let detail { EpisodeFileDetail(text: detail) }
+                if let detail { EpisodeFileDetail(detail: detail) }
             }
         }
         .font(.subheadline.weight(current ? .semibold : .regular))

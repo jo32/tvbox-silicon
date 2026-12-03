@@ -1,6 +1,6 @@
 import Foundation
 
-/// An AList (or OpenList) server, a WebDAV share or an Emby or Jellyfin server in Cloud Files: where
+/// An AList (or OpenList) server, a WebDAV or SMB share or an Emby or Jellyfin server in Cloud Files: where
 /// its API lives, the folder browsing starts in, and the account and folder password it may need.
 /// Kept beside the cloud-drive accounts.
 public struct AListServer: Codable, Hashable, Identifiable, Sendable {
@@ -17,12 +17,17 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var folderPassword: String
     /// What answers at `address`. Nil in servers saved before WebDAV shares could be added, which are all AList.
     public var kind: Kind?
-    public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos }
+    public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos, plex, smb }
     public var isWebDAV: Bool { kind == .webdav }
+    /// An SMB share (`smb://host`): its folders are paths under the share, which is the first folder.
+    public var isSMB: Bool { kind == .smb }
     /// An Emby or Jellyfin server: its folders are libraries and items, named by their ids.
     public var isEmby: Bool { kind == .emby }
     /// A 飞牛 fnOS NAS's 飞牛影视: its folders are libraries, folders, series and seasons, named `<type>:<guid>`.
     public var isFnOS: Bool { kind == .fnos }
+    /// A Plex server: its folders are libraries and items, named by their rating keys. Its password
+    /// field holds the access token Plex asks for instead of a password.
+    public var isPlex: Bool { kind == .plex }
 
     public init(id: String = UUID().uuidString, name: String, address: String, root: String = "/",
                 username: String = "", password: String = "", folderPassword: String = "", kind: Kind? = nil) {
@@ -59,35 +64,33 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// The saved AList servers. A file beside the cloud-drive accounts, readable only by the app: it
-/// can hold the servers' passwords.
+/// The saved AList servers (and WebDAV, SMB, Emby, fnOS and Plex ones), which can hold passwords and tokens: in the
+/// Keychain (#3782). They were a plain file beside the cloud-drive accounts (also user defaults on tvOS), which the
+/// first launch moves in.
 public enum AListServers {
-    static var fileURL: URL { CloudDriveAccounts.fileURL.deletingLastPathComponent().appendingPathComponent("alist.json") }
-    #if os(tvOS)
-    private static let defaultsKey = "alistServers"
-    #endif
+    static let vault = SecretVault(store: SecretStores.app, account: "cloud-files-servers",
+                                   legacyFile: SecretStores.isApp ? CloudDriveAccounts.folder.appendingPathComponent("alist.json") : nil,
+                                   legacyDefaults: legacyDefaults)
+    private static var legacyDefaults: (defaults: UserDefaults, key: String)? {
+        #if os(tvOS)
+        SecretStores.isApp ? (.standard, "alistServers") : nil
+        #else
+        nil
+        #endif
+    }
 
     public static func load() -> [AListServer] {
-        if let data = try? Data(contentsOf: fileURL) { return (try? JSONDecoder().decode([AListServer].self, from: data)) ?? [] }
-        #if os(tvOS)
-        // tvOS may purge Caches; the copy in user defaults brings the list back.
-        if let data = UserDefaults.standard.data(forKey: defaultsKey), let servers = try? JSONDecoder().decode([AListServer].self, from: data) {
-            try? save(servers)
-            return servers
+        do {
+            guard let data = try vault.read() else { return [] }
+            return (try? JSONDecoder().decode([AListServer].self, from: data)) ?? []
+        } catch {
+            Diagnostics.shared.record(.warning, "files", "servers not read: \(error)")
+            return []
         }
-        #endif
-        return []
     }
 
     public static func save(_ servers: [AListServer]) throws {
-        let data = try JSONEncoder().encode(servers)
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        try data.write(to: fileURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
-        #if os(tvOS)
-        UserDefaults.standard.set(data, forKey: defaultsKey)
-        #endif
+        try vault.write(servers.isEmpty ? nil : JSONEncoder().encode(servers))
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
     }
 
@@ -103,6 +106,7 @@ public enum AListServers {
             result.append(server)
         }
         try save(saved)
+        NotificationCenter.default.post(name: changed, object: nil)
         return result
     }
 
@@ -111,10 +115,57 @@ public enum AListServers {
         guard let index = saved.firstIndex(where: { $0.id == server.id }) else { return }
         saved[index] = server
         try save(saved)
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     public static func remove(_ id: String) throws {
         try save(load().filter { $0.id != id })
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// What iCloud sync carries for a server: where it lives and how browsing starts — never the passwords
+    /// (#2884). A server adopted from another device needs its password entered again there; the local file
+    /// stays the only place passwords live.
+    public struct SyncedAListServer: Codable, Hashable, Sendable {
+        public var id: String
+        public var name: String
+        public var address: String
+        public var root: String
+        public var username: String
+        public var kind: AListServer.Kind?
+        public init(_ server: AListServer) {
+            id = server.id; name = server.name; address = server.address; root = server.root
+            username = server.username; kind = server.kind
+        }
+    }
+
+    /// Posted when the viewer adds, edits or removes a server, so iCloud sync uploads the change.
+    public static let changed = Notification.Name("AListServersChanged")
+
+    /// Every server by its id, as iCloud sync compares them.
+    public static var syncValues: [String: SyncedAListServer] {
+        Dictionary(load().map { ($0.id, SyncedAListServer($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The list merged with other devices': servers they added arrive with empty passwords, servers they
+    /// removed go away, and a server edited there keeps this device's password.
+    public static func adopt(_ synced: [CloudSyncItem<SyncedAListServer>]) {
+        let local = load()
+        var next = local
+        for item in synced {
+            let value = item.value
+            if let index = next.firstIndex(where: { $0.id == value.id }) {
+                next[index].name = value.name; next[index].address = value.address; next[index].root = value.root
+                next[index].username = value.username; next[index].kind = value.kind
+            } else {
+                next.append(AListServer(id: value.id, name: value.name, address: value.address, root: value.root,
+                                        username: value.username, kind: value.kind))
+            }
+        }
+        let kept = Set(synced.map(\.id))
+        next = next.filter { kept.contains($0.id) }
+        guard next != local else { return }
+        try? save(next)
     }
 }
 

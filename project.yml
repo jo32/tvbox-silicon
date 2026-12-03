@@ -2,7 +2,7 @@ name: TVBox
 options:
   bundleIdPrefix: com.tvbox
   developmentLanguage: en
-  knownRegions: [en, zh-Hans, zh-Hant, ja]
+  knownRegions: [en, zh-Hans, zh-Hant, ja, ko]
   deploymentTarget:
     macOS: '15.0'
     iOS: '17.0'
@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.33'
-    CURRENT_PROJECT_VERSION: '71'
+    MARKETING_VERSION: '1.8.39'
+    CURRENT_PROJECT_VERSION: '78'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -30,9 +30,12 @@ settings:
     # (Config/AppleSignIn.entitlements or Config/iCloud-AppleSignIn.entitlements as ICLOUD_ENTITLEMENTS). Info.plist's
     # YingxiaAppleSignIn tells the app (App/AccountStore.swift); Telegram sign-in works without it.
     APPLE_SIGN_IN: 'NO'
-    # Debug builds only: another accounts server baked in, e.g. Services/accounts/test/serve.mjs on the Mac's LAN address
+    # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
     ACCOUNTS_SERVER: ''
+    # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty
+    # hides Trakt. Release scripts pass both from ~/.config/yingxia/trakt.env or the environment.
+    TRAKT_CLIENT_ID: ''
 packages:
   # Symlinks to the root Package.swift, Sources, Vendor and Tests. Xcode walks every file under a
   # local package before building, so pointing it at the repo root made it scan build/ (minutes).
@@ -64,7 +67,7 @@ targetTemplates:
         CFBundleLocalizations: [en, zh-Hans, zh-Hant, ja]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Connect to the local media and subscription services you configure, and find Yingxia on your other devices.
+        NSLocalNetworkUsageDescription: Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.
         # Play On (Sources/TVCore/PlayOn.swift): iOS browses and advertises only the Bonjour types listed here.
         NSBonjourServices: [_yingxia._tcp]
         UILaunchScreen: {}
@@ -72,6 +75,8 @@ targetTemplates:
         # Whether this build signs in with Apple (App/AccountStore.swift): the APPLE_SIGN_IN setting.
         YingxiaAppleSignIn: $(APPLE_SIGN_IN)
         YingxiaAccountsServer: $(ACCOUNTS_SERVER)
+        # Trakt sign-in (Sources/TVCore/Trakt.swift): the TRAKT_CLIENT_ID build setting.
+        YingxiaTraktClientID: $(TRAKT_CLIENT_ID)
 targets:
   TVBox-macOS:
     templates: [SharedApp]
@@ -120,6 +125,25 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV and WebM are
+          # declared below for systems that don't know them.
+          - CFBundleTypeName: Video or Audio File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Matroska Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [mkv]
+              public.mime-type: [video/x-matroska]
+          - UTTypeIdentifier: org.webmproject.webm
+            UTTypeDescription: WebM Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [webm]
+              public.mime-type: [video/webm]
         # Sparkle (App/MacUpdater.swift) picks the appcast for the package in code. Every update must be signed
         # with this key (private half: ~/.sparkle/yingxia_ed25519.key on the release Mac), and so must the appcast.
         SUPublicEDKey: GH90e0snzIFHgk1wn+91KyrD6jbOnOu7sC7GJPWdG6c=
@@ -191,8 +215,14 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Save Frame in the player (#1342), and Save Code to Photos, where a sign-in code can be scanned by the app on the same phone.
         NSPhotoLibraryAddUsageDescription: Adds frames you save from videos, and sign-in codes, to Photos.
+        # App Lock and Profile Lock (App/AppLock.swift) open with Face ID.
+        NSFaceIDUsageDescription: Unlocks Yingxia and its locked profiles.
         # Downloads keep going in the background as continued-processing tasks (iOS 26, App/DownloadsView.swift).
-        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*]
+        # The follow-update check's refresh task (App/FollowNotifications.swift) is the fixed identifier.
+        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*, $(PRODUCT_BUNDLE_IDENTIFIER).followrefresh]
+        # fetch, for that refresh task. XcodeGen appends this to the template's [audio] (listing audio here
+        # too wrote it twice); the other platforms keep the template's.
+        UIBackgroundModes: [fetch]
         # The video plays on a connected display (App/ExternalDisplay.swift). iOS 27 also needs the scene
         # accessory the player screen registers; earlier systems offer the scene from this role alone.
         UIApplicationSceneManifest:
@@ -213,7 +243,35 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM and AVCHD's
+          # .m2ts/.mts are declared below, as iOS doesn't know them (#3847).
+          - CFBundleTypeName: Video or Audio File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm, public.avchd-mpeg-2-transport-stream]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Matroska Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [mkv]
+              public.mime-type: [video/x-matroska]
+          - UTTypeIdentifier: org.webmproject.webm
+            UTTypeDescription: WebM Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [webm]
+              public.mime-type: [video/webm]
+          # macOS's own identifier for these, so the two systems agree.
+          - UTTypeIdentifier: public.avchd-mpeg-2-transport-stream
+            UTTypeDescription: AVCHD MPEG-2 Transport Stream
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [m2ts, mts]
         LSSupportsOpeningDocumentsInPlace: true
+        # The app's Documents folder shows in Files as On My iPhone › Yingxia, and in Finder's file sharing: videos put
+        # there play from Cloud Files › Local Files (Sources/TVCore/LocalFolders.swift).
+        UIFileSharingEnabled: true
   TVBox-tvOS:
     templates: [SharedApp]
     preBuildScripts:

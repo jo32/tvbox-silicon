@@ -48,11 +48,18 @@ struct MangaSourcesView: View {
                 TVSettingsAction(title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }
+            // The reader on the TV has no menu of its own. Split Wide Pages isn't here: a TV is never a portrait screen.
+            SettingsGroup(title: L10n.text("Comic Reader"), footer: L10n.text("Crops the blank paper around each page so the picture fills the screen.")
+                           + (MangaPageUpscaling.available ? " " + L10n.text("Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.") : "")) {
+                TVSettingsToggle(title: L10n.text("Trim Margins"), isOn: $store.trimsMargins)
+                TVMangaUpscalingRow()
+            }
         }
         .onAppear { store.reloadSources() }
     }
     #endif
 
+    #if !os(tvOS)
     private var listBody: some View {
         List {
             Section {
@@ -62,10 +69,8 @@ struct MangaSourcesView: View {
                 ForEach(store.sources) { source in
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(source.name)
-                                Text(source.version.isEmpty ? source.key : "\(source.key) · \(source.version)").font(.caption).foregroundStyle(.secondary)
-                            }
+                            FormLabel(symbol: "book.closed.fill", tint: .orange, title: source.name,
+                                      subtitle: source.version.isEmpty ? source.key : "\(source.key) · \(source.version)")
                             Spacer()
                             if MangaSourceData.shared.isSignedIn(source.key) {
                                 Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
@@ -93,9 +98,13 @@ struct MangaSourcesView: View {
             if !store.repositories.isEmpty {
                 Section {
                     ForEach(store.repositories, id: \.self) { url in
-                        RouteLink { MangaRepositoryView(url: url) } label: { Text(MangaSources.title(of: url)) }
+                        RouteLink { MangaRepositoryView(url: url) } label: {
+                            FormLabel(symbol: "books.vertical.fill", tint: .orange, title: MangaSources.title(of: url))
+                        }
                         #if !os(tvOS)
                         .contextMenu {
+                            // The repository's address to share or paste elsewhere (#3501).
+                            Button(L10n.text("Copy")) { copyToPasteboard(url.absoluteString) }
                             Button(L10n.text("Remove Source List"), role: .destructive) { store.removeRepository(url) }
                         }
                         #endif
@@ -118,16 +127,15 @@ struct MangaSourcesView: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     #endif
                     .onSubmit(installAddress)
-                Button(action: installAddress) {
-                    HStack { Text(L10n.text("Install")); if working { Spacer(); ProgressView() } }
-                }
-                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install"), busy: working, action: installAddress)
+                    .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
         }
         .screenTitle(L10n.text("Comic Sources"))
         .onAppear { store.reloadSources() }
     }
+    #endif
 
     private func addRepository() {
         guard let url = URL(string: repository.trimmingCharacters(in: .whitespaces)), url.scheme?.hasPrefix("http") == true else {
@@ -222,18 +230,19 @@ struct MangaRepositoryView: View {
     }
     #endif
 
+    #if !os(tvOS)
     private var listBody: some View {
         Group {
             if let entries, !entries.isEmpty {
                 List {
                     ForEach(shown) { entry in row(entry) }
                     Section {
-                        Button(L10n.text("Remove Source List"), role: .destructive) { store.removeRepository(url); dismiss() }
+                        SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source List"), destructive: true) {
+                            store.removeRepository(url); dismiss()
+                        }
                     }
                 }
-                    #if !os(tvOS)
-                    .searchable(text: $filter, prompt: Text(L10n.text("Filter comic sources")))
-                    #endif
+                    .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
             } else if entries != nil {
                 EmptyResults(symbol: "tray", title: L10n.text("This list has no sources."))
             } else if let failure {
@@ -250,6 +259,7 @@ struct MangaRepositoryView: View {
         let installed = entry.key.flatMap { key in store.sources.first { $0.key == key } }
         let update = MangaSources.shared.hasUpdate(entry)
         return HStack(alignment: .center, spacing: 16) {
+            SettingsIcon(symbol: "book.closed.fill", tint: .orange)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(entry.name).font(.body.weight(.semibold))
@@ -265,16 +275,13 @@ struct MangaRepositoryView: View {
                 Label(L10n.text("Installed"), systemImage: "checkmark").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else {
                 Button(update ? L10n.text("Update") : L10n.text("Install")) { install(entry) }
-                    #if os(tvOS)
-                    .buttonStyle(.bordered)
-                    #else
                     .prominentButton().appControlSize(.small)
-                    #endif
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
+    #endif
 
     private func install(_ entry: MangaRepositoryEntry) {
         busy.insert(entry.id); errors[entry.id] = nil
@@ -407,6 +414,7 @@ struct MangaSourceSettingsView: View {
     }
     #endif
 
+    #if !os(tvOS)
     private var listBody: some View {
         List {
             if let info {
@@ -423,10 +431,20 @@ struct MangaSourceSettingsView: View {
             }
             Section {
                 if let source = store.sources.first(where: { $0.key == key }) {
-                    LabeledContent(L10n.text("Version"), value: source.version.isEmpty ? "–" : source.version)
-                    if let origin = source.origin { LabeledContent(L10n.text("Address"), value: origin.absoluteString).lineLimit(1) }
+                    LabeledContent {
+                        Text(source.version.isEmpty ? "–" : source.version)
+                    } label: {
+                        FormLabel(symbol: "number", tint: .gray, title: L10n.text("Version"))
+                    }
+                    if let origin = source.origin {
+                        LabeledContent {
+                            Text(origin.absoluteString).lineLimit(1)
+                        } label: {
+                            FormLabel(symbol: "link", tint: .blue, title: L10n.text("Address"))
+                        }
+                    }
                 }
-                Button(L10n.text("Remove Source"), role: .destructive) {
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source"), destructive: true) {
                     Task { await store.remove(key); dismiss() }
                 }
             }
@@ -435,6 +453,7 @@ struct MangaSourceSettingsView: View {
         .screenTitle(store.name(of: key))
         .task(id: revision) { await loadInfo() }
     }
+    #endif
 
     private func loadInfo() async {
         do {
@@ -444,24 +463,30 @@ struct MangaSourceSettingsView: View {
         } catch { failure = error.mangaMessage }
     }
 
+    #if !os(tvOS)
     @ViewBuilder private func settingRow(_ setting: MangaSourceInfo.Setting, info: MangaSourceInfo) -> some View {
         let title = info.text(setting.title)
         let saved = MangaSourceData.shared.setting(key, setting.key)
         switch setting.type {
         case "select":
-            Picker(title, selection: Binding(
+            Picker(selection: Binding(
                 get: { (saved as? String) ?? (saved.map { "\($0)" }) ?? setting.defaultValue ?? setting.options.first ?? "" },
                 set: { change(setting.key, $0) })) {
                 ForEach(Array(setting.options.enumerated()), id: \.offset) { index, value in
                     Text(info.text(setting.optionTexts.indices.contains(index) ? setting.optionTexts[index] : value)).tag(value)
                 }
+            } label: {
+                FormLabel(symbol: "list.bullet", tint: .blue, title: title)
             }
         case "switch":
-            Toggle(title, isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { (saved as? Bool) ?? (setting.defaultValue.map { $0 == "true" || $0 == "1" }) ?? false },
-                set: { change(setting.key, $0) }))
+                set: { change(setting.key, $0) })) {
+                FormLabel(symbol: "switch.2", tint: .green, title: title)
+            }
+            .settingsSwitch()
         case "callback":
-            Button(title) {
+            SettingsActionRow(symbol: "hand.tap", title: title) {
                 Task {
                     do { try await MangaRuntime.shared.runSettingCallback(key, setting: setting.key) }
                     catch { message = error.mangaMessage }
@@ -471,6 +496,7 @@ struct MangaSourceSettingsView: View {
             MangaSettingField(title: title, value: (saved as? String) ?? (saved.map { "\($0)" }) ?? setting.defaultValue ?? "") { change(setting.key, $0) }
         }
     }
+    #endif
 
     private func change(_ name: String, _ value: Any) {
         MangaSourceData.shared.setSetting(key, name, value)
@@ -478,11 +504,12 @@ struct MangaSourceSettingsView: View {
         Task { await MangaRuntime.shared.reset(key); revision += 1 }
     }
 
+    #if !os(tvOS)
     @ViewBuilder private func accountSection(_ info: MangaSourceInfo) -> some View {
         Section {
             if signedIn {
-                Label(L10n.text("Signed In"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Button(L10n.text("Sign Out"), role: .destructive) {
+                FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Signed In"))
+                SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out"), destructive: true) {
                     Task { await MangaRuntime.shared.signOut(key); signedIn = false; message = nil }
                 }
             } else {
@@ -493,8 +520,8 @@ struct MangaSourceSettingsView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         #endif
                     SecureField(L10n.text("Password"), text: $password).textContentType(.password)
-                    Button { signIn { try await MangaRuntime.shared.signIn(key, account: account, password: password) } } label: {
-                        HStack { Text(L10n.text("Sign In")); if working { Spacer(); ProgressView() } }
+                    SettingsActionRow(symbol: "person.crop.circle", title: L10n.text("Sign In"), busy: working) {
+                        signIn { try await MangaRuntime.shared.signIn(key, account: account, password: password) }
                     }
                     .disabled(account.isEmpty || password.isEmpty || working)
                 }
@@ -506,19 +533,20 @@ struct MangaSourceSettingsView: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             #endif
                     }
-                    Button(L10n.text("Sign In with Cookies")) { signIn { try await MangaRuntime.shared.signIn(key, cookies: cookies) } }
-                        .disabled(cookies.contains(where: \.isEmpty) || working)
+                    SettingsActionRow(symbol: "key.fill", tint: .orange, title: L10n.text("Sign In with Cookies"), busy: working) {
+                        signIn { try await MangaRuntime.shared.signIn(key, cookies: cookies) }
+                    }
+                    .disabled(cookies.contains(where: \.isEmpty) || working)
                 }
-                #if !os(tvOS)
                 if let page = info.signInPage, let url = URL(string: page) {
-                    Link(destination: url) { Label(L10n.text("Open the Website to Sign Up"), systemImage: "safari") }
+                    Link(destination: url) { FormActionLabel(symbol: "safari", title: L10n.text("Open the Website to Sign Up")) }
                 }
-                #endif
             }
         } header: { Text(L10n.text("Account")) } footer: {
             Text(L10n.text("Your account and password are sent only to this source's website, and kept on this device."))
         }
     }
+    #endif
 
     private func signIn(_ action: @escaping () async throws -> Void) {
         working = true; message = nil
@@ -550,13 +578,15 @@ private struct MangaSettingField: View {
                 .padding(.horizontal, 12)
         }
         #else
-        LabeledContent(title) {
+        LabeledContent {
             TextField(title, text: Binding(get: { draft ?? value }, set: { draft = $0 }))
                 .multilineTextAlignment(.trailing)
                 #if os(iOS)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 #endif
                 .onSubmit { if let draft, draft != value { save(draft) } }
+        } label: {
+            FormLabel(symbol: "text.cursor", tint: .gray, title: title)
         }
         #endif
     }
@@ -568,3 +598,15 @@ extension MangaSources {
         url == veneraRepository ? L10n.text("Venera Source List") : (url.host() ?? url.absoluteString)
     }
 }
+
+/// Text on the pasteboard: the menus that use it are not compiled for tvOS, which has no pasteboard.
+#if !os(tvOS)
+private func copyToPasteboard(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
+}
+#endif

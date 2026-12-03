@@ -12,16 +12,20 @@ struct MusicPlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// Lyrics show by themselves when the song has them; the transport bar turns them off.
     @State private var showsLyrics = true
+    /// The song's music video, once found: the transport bar offers it, for singing along (#3715).
+    @State private var video: MusicVideo?
 
     var body: some View {
         let music = store.music
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
-                        music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics)]
+                        music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
+                        video?.url.absoluteString ?? ""]
             .joined(separator: "|")
-        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, revision: revision)
+        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
+            .musicVideoLookup(music.track, into: $video)
     }
 }
 
@@ -41,6 +45,7 @@ private final class MusicPlayerController: AVPlayerViewController {
 private struct MusicNativePlayer: UIViewControllerRepresentable {
     let store: Store
     @Binding var showsLyrics: Bool
+    let video: MusicVideo?
     let revision: String
     final class Coordinator { var host: UIHostingController<AnyView>? }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -71,14 +76,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         context.coordinator.host?.rootView = overlay
         var items: [UIMenuElement] = []
         if let queue = music.queue, queue.tracks.count > 1 {
-            let previous = queue.hasPrevious ? queue.tracks[queue.index - 1].title : nil
-            // With the whole queue repeating, the last song is followed by the first.
-            let next = queue.hasNext ? queue.tracks[queue.index + 1].title : music.canAdvance ? queue.tracks.first?.title : nil
+            // With the whole queue repeating, the last song is followed by the first, and the first goes back to the last.
+            let previous = queue.previousIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
+            let next = queue.nextIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
             items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: UIImage(systemName: "backward.end.fill")) { _ in music.previous() })
             items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: UIImage(systemName: "forward.end.fill"),
                                   attributes: next == nil ? [.disabled] : []) { _ in music.next() })
         }
-        if let queue = music.queue, !queue.tracks.isEmpty {
+        // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
+        if let queue = music.queue, !queue.tracks.isEmpty, music.offersRepeat {
             let repeats = MusicRepeatMode.allCases.map { mode in
                 UIAction(title: mode.label, state: music.repeatMode == mode ? .on : .off) { _ in music.setRepeat(mode) } as UIMenuElement
             }
@@ -86,6 +92,12 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             if queue.tracks.count > 1 {
                 items.append(UIAction(title: L10n.text("Shuffle"), image: UIImage(systemName: "shuffle"), state: music.shuffled ? .on : .off) { _ in music.toggleShuffle() })
             }
+        }
+        if let video, let track = music.track {
+            let store = store
+            items.append(UIAction(title: L10n.text("Play Music Video"), subtitle: video.quality, image: UIImage(systemName: "music.note.tv")) { _ in
+                store.playMusicVideo(video, for: track)
+            })
         }
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
             let binding = $showsLyrics
@@ -174,9 +186,7 @@ private struct MusicTVSong: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
-            PosterImage(url: music.track?.artwork, symbol: "music.note")
-                .frame(width: art, height: art)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art, cornerRadius: 16)
                 .shadow(color: .black.opacity(0.35), radius: 36, y: 20)
                 .scaleEffect(music.phase == .paused ? 0.92 : 1)
                 .animation(.spring(duration: 0.5), value: music.phase == .paused)

@@ -55,6 +55,26 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// Puts `new` at the end.
     public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
 
+    /// Puts a fuller copy of a queued song, found after it was queued (its cover, other catalogs' IDs), in the place
+    /// of every copy of it (#3865). False when nothing changed.
+    @discardableResult public mutating func widen(_ track: MusicTrack) -> Bool {
+        var changed = false
+        for index in tracks.indices where tracks[index].id == track.id && tracks[index] != track {
+            tracks[index] = track
+            changed = true
+        }
+        return changed
+    }
+
+    /// Removes a song that still plays after the current one (#3329). Everything after it moves up a place; the
+    /// current song and the ones before it keep theirs. False for the current song or any before it — those are
+    /// the player's to move through — or a position outside the queue.
+    @discardableResult public mutating func removeUpcoming(at position: Int) -> Bool {
+        guard tracks.indices.contains(position), position > index else { return false }
+        tracks.remove(at: position)
+        return true
+    }
+
     /// `list` already ends with the songs of `new`, a list of two or more: the album or playlist playing, or one just
     /// added. Adding it to Up Next again adds nothing, since a second tap on a list's add button queued it twice (#1896).
     /// One song may still go in again, to hear it once more.
@@ -92,6 +112,26 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
     public static let restartThreshold: Double = 3
+
+    /// Whether "Previous" at `seconds` into the current item starts it again rather than going back one. A song restarts
+    /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
+    /// restarting it from the top lost the listener's place instead of turning back a chapter. On the first song with the
+    /// whole queue repeating there is still one to go back to, the last (#3907).
+    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off) -> Bool {
+        guard previousIndex(repeat: mode) != nil else { return true }
+        if current?.source != nil { return false }
+        return seconds > Self.restartThreshold
+    }
+
+    /// AVPlayer can stop a moment before a stream's end and wait there for data that never comes, as with a FLAC whose
+    /// last frame is cut short: the song then neither ends nor goes on, and the spinner turns for good (#3677, #3678).
+    /// Waiting `endStallWait` seconds within `endStallMargin` seconds of the end counts as the end.
+    public static let endStallWait: Double = 3
+    public static let endStallMargin: Double = 3
+    public static func isAtEnd(position: Double, duration: Double?) -> Bool {
+        guard let duration, duration > endStallMargin, position.isFinite else { return false }
+        return position >= duration - endStallMargin
+    }
 }
 
 /// Whether the queue plays once, again from the top, or the same song again; stored by the player.
@@ -111,6 +151,39 @@ public enum MusicRepeatMode: String, CaseIterable, Sendable {
         case .all: L10n.text("Repeat All")
         case .one: L10n.text("Repeat One")
         }
+    }
+}
+
+/// What the player does when a song plays to its end (#3907).
+public enum MusicSongEnd: Equatable, Sendable {
+    /// The same song again from its start.
+    case replay
+    /// The song at this place in the queue.
+    case play(Int)
+    /// Nothing: the queue is over.
+    case stop
+}
+
+extension MusicQueue {
+    /// Where Next goes: the song after this one, or after the last the first again when the whole queue repeats.
+    /// Repeat One doesn't hold Next back, as in Music: Next moves on, and the song it moves to is the one that repeats.
+    public func nextIndex(repeat mode: MusicRepeatMode) -> Int? {
+        if hasNext { return index + 1 }
+        return mode == .all && tracks.count > 1 ? 0 : nil
+    }
+
+    /// Where Previous goes when it goes back a song: the one before, or from the first the last when the whole queue repeats.
+    public func previousIndex(repeat mode: MusicRepeatMode) -> Int? {
+        if hasPrevious { return index - 1 }
+        return mode == .all && tracks.count > 1 ? tracks.count - 1 : nil
+    }
+
+    /// After the current song ends: Repeat One plays it again, as Repeat All does when it is the only song; otherwise the
+    /// next song plays, the first after the last with Repeat All, and with Repeat Off the queue stops after its last song.
+    public func afterSongEnds(repeat mode: MusicRepeatMode) -> MusicSongEnd {
+        if current == nil { return .stop }
+        if mode == .one || mode == .all && tracks.count == 1 { return .replay }
+        return nextIndex(repeat: mode).map(MusicSongEnd.play) ?? .stop
     }
 }
 
@@ -166,6 +239,8 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     public private(set) var resumePoint: MusicResumePoint?
     private let file: URL?
     private var saveTask: Task<Void, Never>?
+    /// While it is on, nothing joins Recently Played and Continue Playing keeps its place (#3021).
+    @ObservationIgnored public var incognito = Incognito.shared
 
     private struct Saved: Codable {
         var history: [MusicHistoryEntry]
@@ -190,6 +265,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
+        guard incognito.remembers else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -209,7 +285,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
-        guard point != resumePoint else { return }
+        guard incognito.remembers, point != resumePoint else { return }
         resumePoint = point
         scheduleSave()
     }

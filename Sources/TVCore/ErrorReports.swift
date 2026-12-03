@@ -32,6 +32,11 @@ public final class ErrorReports: @unchecked Sendable {
     }
 
     private let defaults: UserDefaults
+    /// Where this launch's context is saved as it goes. Not the app's own defaults: SwiftUI re-evaluates every view with
+    /// an @AppStorage on each write there, and a sample every 30 seconds rebuilt an open player menu, throwing its list
+    /// back to the top mid-swipe (#3699).
+    private let contextStore: UserDefaults
+    static let contextSuite = "tvbox.error-reports.context"
     private let file: URL
     private let interval: TimeInterval
     private let lock = NSLock()
@@ -44,7 +49,7 @@ public final class ErrorReports: @unchecked Sendable {
     /// The launch that was on screen when this one began, read before this launch marks itself.
     private let previousLaunch: String?
     /// What that launch, or a later one that left the screen normally, last saved about itself.
-    private let previousContext: QuitContext?
+    let previousContext: QuitContext?
     // Guarded by `lock`: this launch's context, saved while it is on screen.
     private var context: QuitContext
     private var sampler: DispatchSourceTimer?
@@ -53,12 +58,18 @@ public final class ErrorReports: @unchecked Sendable {
     /// SwiftUI, and the main thread waits on `lock` in `onScreen` during a scene update (8BADF00D).
     private let contextWriter = DispatchQueue(label: "tvbox.error-reports.context", qos: .utility)
 
-    init(defaults: UserDefaults = .standard, directory: URL = Diagnostics.shared.directory, interval: TimeInterval = 6 * 3600) {
+    init(defaults: UserDefaults = .standard, contextStore: UserDefaults? = nil, directory: URL = Diagnostics.shared.directory,
+         interval: TimeInterval = 6 * 3600) {
         self.defaults = defaults
+        let store = contextStore ?? (defaults === UserDefaults.standard ? UserDefaults(suiteName: Self.contextSuite) : nil) ?? defaults
+        self.contextStore = store
         self.file = directory.appendingPathComponent("error-reports.json")
         self.interval = interval
         self.previousLaunch = defaults.string(forKey: Self.onScreenKey)
-        self.previousContext = defaults.data(forKey: Self.contextKey).flatMap { try? JSONDecoder().decode(QuitContext.self, from: $0) }
+        // Earlier builds kept it with the app's settings: read once, then gone from there.
+        let legacy = store === defaults ? nil : defaults.data(forKey: Self.contextKey)
+        if legacy != nil { defaults.removeObject(forKey: Self.contextKey) }
+        self.previousContext = (store.data(forKey: Self.contextKey) ?? legacy).flatMap { try? JSONDecoder().decode(QuitContext.self, from: $0) }
         let now = Int(Date().timeIntervalSince1970)
         self.context = QuitContext(launch: Self.launch, started: now, saved: now)
     }
@@ -90,7 +101,7 @@ public final class ErrorReports: @unchecked Sendable {
     }
 
     private static let onScreenKey = "errorReportsOnScreen"
-    private static let contextKey = "errorReportsOnScreenContext"
+    static let contextKey = "errorReportsOnScreenContext"
     private static let launch = UUID().uuidString
 
     /// The app's scene phase: whether this launch is on screen and active right now.
@@ -129,7 +140,7 @@ public final class ErrorReports: @unchecked Sendable {
         lock.withLock {
             sampler?.cancel(); sampler = nil
             pressure?.cancel(); pressure = nil
-            contextWriter.async { self.defaults.removeObject(forKey: Self.contextKey) }
+            contextWriter.async { self.contextStore.removeObject(forKey: Self.contextKey) }
         }
     }
 
@@ -141,7 +152,7 @@ public final class ErrorReports: @unchecked Sendable {
             guard sampler != nil else { return }
             context.footprint = memory.footprint; context.available = memory.available
             context.saved = Int(Date().timeIntervalSince1970)
-            if let data = try? JSONEncoder().encode(context) { contextWriter.async { self.defaults.set(data, forKey: Self.contextKey) } }
+            if let data = try? JSONEncoder().encode(context) { contextWriter.async { self.contextStore.set(data, forKey: Self.contextKey) } }
         }
     }
 
