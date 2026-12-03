@@ -16,9 +16,10 @@ import time
 from abc import ABCMeta
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from http.cookiejar import DefaultCookiePolicy
+from http.cookiejar import Cookie, DefaultCookiePolicy
 from importlib.machinery import SourceFileLoader
 from urllib.parse import urlencode, urlsplit
+from urllib.request import Request
 
 import requests
 
@@ -30,6 +31,7 @@ except ImportError:
 
 class _Runtime:
     proxy_url = 'http://127.0.0.1:-1/proxy?do=py'
+    site_key = ''  # the source's key, which FongMi's proxyUrl adds to the query
     cache_file = None
     load_module = None
 
@@ -71,6 +73,49 @@ _METHODS = {'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'}
 _local_lock = threading.Lock()
 _store_lock = threading.Lock()
 _CHUNK = 64 * 1024
+
+
+_COOKIE_FIELDS = ('version', 'name', 'value', 'port', 'port_specified', 'domain', 'domain_specified', 'domain_initial_dot',
+                  'path', 'path_specified', 'secure', 'expires', 'discard', 'comment', 'comment_url')
+
+
+def _load_cookies(jar, path):
+    with _store_lock:
+        records = _read_json(path).get('cookies')
+    now = time.time()
+    for record in records if isinstance(records, list) else []:
+        try:
+            values = {field: record.get(field) for field in _COOKIE_FIELDS}
+            if values['expires'] is None or values['expires'] > now:
+                jar.set_cookie(Cookie(rest=dict(record.get('rest') or {}), **values))
+        except (AttributeError, TypeError, ValueError):
+            continue
+
+
+def _save_cookies(jar, path, saved=None):
+    """Writes the jar unless it is what was `saved` last; answers what it now holds."""
+    now = time.time()
+    with jar._cookies_lock:
+        cookies = list(jar)
+    records = [dict({field: getattr(cookie, field) for field in _COOKIE_FIELDS}, rest=dict(cookie._rest))
+               for cookie in cookies if cookie.expires is None or cookie.expires > now]
+    if records != saved:
+        with _store_lock:
+            _write_json(path, {'cookies': records})
+    return records
+
+
+class _SetCookie:
+    """One Set-Cookie value as a response, for CookieJar.extract_cookies."""
+
+    def __init__(self, value):
+        self._value = value
+
+    def info(self):
+        return self
+
+    def get_all(self, name, default=None):
+        return [self._value] if name.lower() == 'set-cookie' and self._value else default
 
 
 class _NoCookies(DefaultCookiePolicy):
@@ -152,6 +197,10 @@ class Net:
         self._keeps_cookies = keeps_cookies
         self._folder = folder  # the source's profile: relative download paths, persisted cache values
         self._cache = _Cache(os.path.join(folder, 'net-cache.json') if folder and persists else None)
+        # `cookie: True` requests and get/setCookie use the site's jar, kept in its profile across launches, as FongMi's
+        # WebView cookie store keeps them. A session's jar is its own and isn't saved.
+        self._cookie_file = os.path.join(folder, 'cookies.json') if folder and persists else None
+        self._cookies_saved = None
         self._clients = {}
         self._lock = threading.Lock()
 
@@ -163,7 +212,14 @@ class Net:
                 client = self._clients[keep] = requests.Session()
                 if not keep:
                     client.cookies.set_policy(_NoCookies())
+                elif self._cookie_file:
+                    _load_cookies(client.cookies, self._cookie_file)
             return client
+
+    def _save_cookies(self):
+        client = self._clients.get(True)
+        if self._cookie_file and client is not None:
+            self._cookies_saved = _save_cookies(client.cookies, self._cookie_file, self._cookies_saved)
 
     def _send(self, url, options, stream=False):
         if not isinstance(url, str) or not isinstance(options, dict):
@@ -207,9 +263,24 @@ class Net:
         timeout = options.get('timeout', 10000)
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0:
             raise ValueError('timeout requires milliseconds')
-        return self._client(options.get('cookie') is True).request(
-            method, url, headers=headers, params=params, timeout=timeout / 1000 if timeout else None,
-            allow_redirects=options.get('redirect', 1) == 1, stream=stream, **arguments)
+        # `timeout` bounds connecting and each read; `callTimeout` the whole request, body included.
+        call_timeout = options.get('callTimeout')
+        if call_timeout is not None and (isinstance(call_timeout, bool) or not isinstance(call_timeout, (int, float)) or call_timeout < 0):
+            raise ValueError('callTimeout requires milliseconds')
+        limit = timeout / 1000 if timeout else None
+        deadline = None
+        if call_timeout:
+            deadline = time.monotonic() + call_timeout / 1000
+            limit = min(limit, call_timeout / 1000) if limit else call_timeout / 1000
+        cookies = options.get('cookie') is True
+        response = self._client(cookies).request(
+            method, url, headers=headers, params=params, timeout=limit,
+            allow_redirects=options.get('redirect', 1) == 1, stream=stream or deadline is not None, **arguments)
+        if cookies or self._keeps_cookies:
+            self._save_cookies()
+        if deadline is not None and not stream:
+            _read_by(response, deadline)
+        return response
 
     @staticmethod
     def _result(response, options):
@@ -218,7 +289,7 @@ class Net:
         if buffer == 3:
             content = body
         elif buffer == 1:
-            content = list(body)
+            content = [value - 256 if value > 127 else value for value in body]  # signed, as Java bytes
         elif buffer == 2:
             content = base64.b64encode(body).decode('ascii')
         else:
@@ -247,7 +318,7 @@ class Net:
         response = self._send(url, options)
         if not 200 <= response.status_code < 300:
             raise RuntimeError(f'HTTP {response.status_code}')
-        return json.loads(self._text(response.content, response.headers.get('Content-Type') or ''))
+        return json.loads(self._text(response.content, response.headers.get('Content-Type') or ''), parse_constant=_invalid_constant)
 
     def batch(self, requests, limit=4):
         if not isinstance(requests, list) or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -274,15 +345,18 @@ class Net:
         return requests.cookies.get_cookie_header(self._client(True).cookies, requests.Request('GET', url).prepare()) or ''
 
     def setCookie(self, url, cookie):
-        host = urlsplit(url).hostname
-        if not host:
+        """One Set-Cookie value for `url` (`sid=1; Path=/; Max-Age=600`), as WebView's CookieManager.setCookie takes it."""
+        if not isinstance(url, str) or not urlsplit(url).hostname:
             return False
-        jar = self._client(True).cookies
-        for part in str(cookie or '').split(';'):
-            name, _, value = part.strip().partition('=')
-            if name and name.lower() not in ('path', 'domain', 'expires', 'max-age', 'secure', 'httponly', 'samesite'):
-                jar.set(name, value, domain=host, path='/')
+        self._client(True).cookies.extract_cookies(_SetCookie(str(cookie or '').strip()), Request(url))
+        self._save_cookies()
         return True
+
+    def ws(self, url, options=None):
+        raise RuntimeError("This app can't open the plugin's WebSockets (net.ws)")
+
+    def connect(self, url, options=None, callback=None):
+        raise RuntimeError("This app can't open the plugin's WebSockets (net.connect)")
 
     def openStream(self, url, options=None):
         """An upstream body to read in chunks, as it arrives. Close it when done (`with`)."""
@@ -385,6 +459,27 @@ class Net:
 
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
+
+
+def _invalid_constant(value):
+    raise ValueError('Invalid JSON constant: ' + value)
+
+
+def _read_by(response, deadline):
+    """Reads the body before a request's `callTimeout` deadline, or raises Timeout."""
+    chunks = []
+    try:
+        if time.monotonic() > deadline:
+            raise requests.Timeout('The request exceeded its callTimeout')
+        for chunk in response.iter_content(_CHUNK):
+            chunks.append(chunk)
+            if time.monotonic() > deadline:
+                raise requests.Timeout('The request exceeded its callTimeout')
+    except BaseException:
+        response.close()
+        raise
+    response._content = b''.join(chunks)
+    response._content_consumed = True
 
 
 class _Stream:
@@ -603,6 +698,8 @@ class Local:
 
 
 class Spider(metaclass=ABCMeta):
+    siteKey = ''  # host.py sets the source's key before init, as FongMi's runtime does
+
     def __init__(self):
         self.extend = ''
 
@@ -683,6 +780,9 @@ class Spider(metaclass=ABCMeta):
     js = _Js()
     dialog = staticmethod(_no_dialog)
 
+    def danmakuUrl(self, id):
+        raise RuntimeError('Danmaku requires a compatible App')  # the app has no spider danmaku entry yet
+
     @staticmethod
     def link(name, target):
         if not isinstance(target, dict):
@@ -705,6 +805,11 @@ class Spider(metaclass=ABCMeta):
     def loadSpider(self, name):
         spider = self.loadModule(name).Spider()
         spider._tvbox_runtime = _runtime_of(self)
+        # As FongMi's: the child shares this site's net, local, js and dialog (unless its class has its own), and isn't
+        # initialized here.
+        for name in ('net', 'local', 'js', 'dialog', 'siteKey'):
+            if getattr(type(spider), name, None) is getattr(Spider, name):
+                setattr(spider, name, getattr(self, name))
         return spider
 
     def loadModule(self, name):
@@ -767,8 +872,10 @@ class Spider(metaclass=ABCMeta):
             raise TypeError('Proxy local flag requires a boolean')
         if 'do' in params or 'siteKey' in params:
             raise ValueError('Reserved proxy parameter')
-        url = _runtime_of(self).proxy_url
-        return url + ('&' if '?' in url else '?') + urlencode(params) if params else url
+        runtime = _runtime_of(self)
+        query = {'siteKey': runtime.site_key, **params} if runtime.site_key else params
+        url = runtime.proxy_url
+        return url + ('&' if '?' in url else '?') + urlencode(query) if query else url
 
     def log(self, message):
         print(json.dumps(message, ensure_ascii=False) if isinstance(message, (dict, list)) else message, flush=True)
