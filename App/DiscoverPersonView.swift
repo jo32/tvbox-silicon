@@ -21,13 +21,6 @@ struct DiscoverPersonView: View {
     @State private var kind = "all"
     @State private var contribution = "all"
     @State private var biographyShown = false
-    #if os(iOS)
-    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
-    /// transparent scroll-edge appearance over this page's painted canvas, so running text showed through it.
-    private var tabBarBackground: Visibility {
-        if #available(iOS 26, *) { .automatic } else { .visible }
-    }
-    #endif
     private var color: Color {
         guard let paint else { return Color(red: 0.46, green: 0.41, blue: 0.43) }
         // Keep the poster's hue in a muted surface that stays legible behind credits.
@@ -101,11 +94,10 @@ struct DiscoverPersonView: View {
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        // The page paints itself dark whatever the system setting, so the bars take the dark scheme's ink in both
-        // modes; with the bar background hidden the running credits ran under the clock and under the tab bar
-        // (the airing-schedule page's fix, and DiscoverListView's comment).
+        // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
+        // and keeps its background, so the credits don't run under the clock once scrolled (as DiscoverListView,
+        // #3972).
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarBackground(tabBarBackground, for: .tabBar)
         #endif
         .task(id: revision) {
             loading = true; failed = false
@@ -454,4 +446,3 @@ private final class DiscoverPosterWallView: UIView {
     }
     func stop() { task?.cancel(); canvas.removeAnimation(forKey: "drift") }
 }
-
