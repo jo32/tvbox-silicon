@@ -49,6 +49,10 @@ struct SitesView: View {
     @State private var healthFilter: SourceHealth.Status?
     #endif
     @State private var arranging = false
+    /// Whether `only` named a subscription when this page opened: a subscription's group id is its
+    /// address, while the pinned, built-in, Telegram and hidden groups share the page but have no
+    /// subscription entry, so only a subscription page may leave when its entry goes away (#4036).
+    @State private var onlyWasSubscription = false
     @State private var choosingHidden = false
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
@@ -238,6 +242,21 @@ struct SitesView: View {
         }
         .onChange(of: store.section) { _, new in
             if new != .sites { prepared = false }
+        }
+        .onChange(of: store.subscriptions) { _, _ in
+            // The subscription behind this page was switched off or removed (#4036): its group is
+            // gone, so the page underneath the subscription detail would come back blank, titled
+            // "Sources". Leave for the library instead. Guarded on the entry, not on the group:
+            // an enabled subscription that has not loaded yet has no group either, and must stay.
+            if let only, onlyWasSubscription, store.subscriptions.first(where: { $0.address == only })?.enabled != true {
+                dismiss()
+            }
+        }
+        .onAppear {
+            if let only { onlyWasSubscription = store.subscriptions.contains { $0.address == only } }
+            if let only, onlyWasSubscription, store.subscriptions.first(where: { $0.address == only })?.enabled != true {
+                dismiss()
+            }
         }
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
