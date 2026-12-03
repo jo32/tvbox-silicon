@@ -23,6 +23,11 @@
 # "Beta Pro" to add a build to the extra apps later. Beta and Pro are the iOS app under their own bundle ID, App Store
 # profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...); they sign in with Apple like the
 # iOS app (their App IDs and profiles have the capability since 12-01, and the accounts Worker's APPLE_AUDIENCES lists them).
+# The iPhone/iPad apps embed their widget extension (<bundle>.widgets, Docs/widgets.md): each app and its extension
+# share the App Group group.<bundle>, and the export signs the extension with "Yingxia [Beta |Pro ]iOS Widgets App Store".
+# The Apple TV app embeds its Top Shelf extension (com.jo32.yingxia.tv.shelf, #3686; com.jo32.yingxia.tv.topshelf is taken at Apple), signed with its own App Store
+# profile "Yingxia tvOS Top Shelf App Store". Both App IDs need the App Groups capability with group.com.jo32.yingxia.tv,
+# and "Yingxia tvOS App Store" must be made again after adding it, or the export fails.
 set -euo pipefail
 
 TESTFLIGHT_VERSION=${TESTFLIGHT_VERSION:-1.7.7}
@@ -32,11 +37,12 @@ UPLOAD=1
 [[ $BUILD =~ ^[0-9]+$ ]] || { echo "build must be a number: $BUILD" >&2; exit 1; }
 ICLOUD=${ICLOUD:-1}
 APPLE_SIGN_IN=${APPLE_SIGN_IN:-0}
+# Config/<file> for the Apple TV app; Config/iOS/<file> (the same plus the widgets' App Group) for iPhone and iPad.
 case $ICLOUD$APPLE_SIGN_IN in
-  10) ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iCloud.entitlements ;;
-  11) ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iCloud-AppleSignIn.entitlements ;;
-  01) ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/AppleSignIn.entitlements ;;
-  00) ICLOUD_SETTING= ;;
+  10) ICLOUD_FILE=iCloud.entitlements ;;
+  11) ICLOUD_FILE=iCloud-AppleSignIn.entitlements ;;
+  01) ICLOUD_FILE=AppleSignIn.entitlements ;;
+  00) ICLOUD_FILE= ;;
   *) echo "ICLOUD and APPLE_SIGN_IN must be 1 or 0: $ICLOUD $APPLE_SIGN_IN" >&2; exit 1 ;;
 esac
 APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || echo NO)
@@ -76,16 +82,27 @@ Scripts/build-apple-libass.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
+  if [ "$platform" = tvOS ]; then
+    ICLOUD_SETTING=${ICLOUD_FILE:+ICLOUD_ENTITLEMENTS=Config/$ICLOUD_FILE}
+  else
+    ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iOS/${ICLOUD_FILE:-App.entitlements}
+  fi
   settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+  # Extensions embedded in the app, each with its App Store profile: <key>bundle ID</key><string>profile</string>.
+  extensions=
   case $platform in
     iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios; apple_id=6825717102 ;;
-    tvOS) bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931 ;;
+    tvOS)
+      bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931
+      extensions="<key>$bundle.shelf</key><string>Yingxia tvOS Top Shelf App Store</string>"
+      ;;
     Beta|Pro)
       scheme=TVBox-iOS
       bundle=com.jo32.yingxia.ios.$(printf %s "$platform" | tr '[:upper:]' '[:lower:]')
       profile="Yingxia $platform iOS App Store"; type=ios
       case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
-      settings=(PRODUCT_BUNDLE_IDENTIFIER="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+      # YINGXIA_APP_ID, not PRODUCT_BUNDLE_IDENTIFIER: it names the widget extension (<bundle>.widgets) and the App Group too.
+      settings=(YINGXIA_APP_ID="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
       ;;
     *) echo "unknown TF_PLATFORMS entry: $platform (iOS, tvOS, Beta or Pro)" >&2; exit 1 ;;
   esac
@@ -122,6 +139,15 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   got="$(plutil -extract CFBundleIdentifier raw "$info") $(plutil -extract CFBundleShortVersionString raw "$info") $(plutil -extract CFBundleVersion raw "$info")"
   want="$bundle $TESTFLIGHT_VERSION $BUILD"
   [ "$got" = "$want" ] || { echo "archive is \"$got\", expected \"$want\"" >&2; exit 1; }
+  # The widget extension: the same version, the app's bundle ID plus .widgets, and only system frameworks.
+  profiles="<key>$bundle</key><string>$profile</string>"
+  if [ "$type" = ios ]; then
+    appex=$archive/Products/Applications/$scheme.app/PlugIns/YingxiaWidgets.appex
+    got="$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist") $(plutil -extract CFBundleShortVersionString raw "$appex/Info.plist") $(plutil -extract CFBundleVersion raw "$appex/Info.plist")"
+    [ "$got" = "$bundle.widgets $TESTFLIGHT_VERSION $BUILD" ] || { echo "widget extension is \"$got\"" >&2; exit 1; }
+    Scripts/check-weak-imports.sh "$appex/YingxiaWidgets"
+    profiles+="<key>$bundle.widgets</key><string>${profile% App Store} Widgets App Store</string>"
+  fi
   # The embedded JVM finds JIMAGE_Open and the JNI_OnLoad_* functions with dlsym, so a binary stripped of its
   # global symbols crashes the first time a Java source starts (TestFlight 1.7.7, builds 25-27). STRIP_STYLE in
   # project.yml keeps them. No grep -q: with pipefail, nm would die of SIGPIPE when grep quit early.
@@ -144,7 +170,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
 	<key>signingStyle</key><string>manual</string>
 	<key>signingCertificate</key><string>$DISTRIBUTION</string>
 	<key>teamID</key><string>$TEAM</string>
-	<key>provisioningProfiles</key><dict><key>$bundle</key><string>$profile</string></dict>
+	<key>provisioningProfiles</key><dict>$profiles$extensions</dict>
 	<key>uploadSymbols</key><true/>
 </dict>
 </plist>
@@ -157,13 +183,25 @@ EOF
   fi
   ipa=$OUT/$platform/$scheme.ipa
   echo "   $ipa ($(du -h "$ipa" | cut -f1))"
-  if [ "$scheme" != "TVBox-$platform" ]; then
-    # The renamed app must come out of the export signed again, under its own bundle ID and name.
+  # The Top Shelf rides inside the Apple TV app: an export that dropped it would ship an app without one.
+  if [ "$platform" = tvOS ]; then
+    unzip -l "$ipa" | grep "Payload/$scheme.app/PlugIns/TVBox-TopShelf.appex/TVBox-TopShelf$" >/dev/null ||
+      { echo "$ipa has no Top Shelf extension" >&2; exit 1; }
+  fi
+  if [ "$type" = ios ]; then
     check=$OUT/$platform/check
     rm -rf "$check" && mkdir -p "$check" && ditto -x -k "$ipa" "$check"
     codesign --verify --deep --strict "$check/Payload/$scheme.app"
-    got="$(plutil -extract CFBundleIdentifier raw "$check/Payload/$scheme.app/Info.plist") $(plutil -extract CFBundleDisplayName raw "$check/Payload/$scheme.app/Info.plist")"
-    [ "$got" = "$bundle Yingxia $platform" ] || { echo "exported $platform app is \"$got\"" >&2; exit 1; }
+    # The app and its widget extension must share the App Group, or the widgets stay empty.
+    for bundle_path in "$check/Payload/$scheme.app" "$check/Payload/$scheme.app/PlugIns/YingxiaWidgets.appex"; do
+      codesign -d --entitlements - --xml "$bundle_path" 2>/dev/null | grep -F "<string>group.$bundle</string>" >/dev/null ||
+        { echo "$bundle_path is not signed with the App Group group.$bundle" >&2; exit 1; }
+    done
+    if [ "$scheme" != "TVBox-$platform" ]; then
+      # The renamed app must come out of the export signed again, under its own bundle ID and name.
+      got="$(plutil -extract CFBundleIdentifier raw "$check/Payload/$scheme.app/Info.plist") $(plutil -extract CFBundleDisplayName raw "$check/Payload/$scheme.app/Info.plist")"
+      [ "$got" = "$bundle Yingxia $platform" ] || { echo "exported $platform app is \"$got\"" >&2; exit 1; }
+    fi
     rm -rf "$check"
   fi
 

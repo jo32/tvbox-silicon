@@ -460,8 +460,20 @@ private struct TVDanmakuServerPage: View {
     @State private var servers = DanmakuService.servers()
 
     var body: some View {
+        // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press went to the system and
+        // left the app instead of going back (#3341): claim focus and route the exit to dismiss, as the account pages do.
+        // Only then: `loadingFocus` makes the whole page one focusable view, and with two or more servers that view took
+        // the focus the Move and Remove rows inside it needed, so none of them could be selected (#3644, #3973).
+        if servers.count > 1 {
+            page
+        } else {
+            page.loadingFocus(takeFocus: true) { dismiss() }
+        }
+    }
+
+    private var page: some View {
         let index = servers.firstIndex(of: address) ?? 0
-        TVSettingsSubpage(symbol: "server.rack", title: DanmakuService.title(for: address)) {
+        return TVSettingsSubpage(symbol: "server.rack", title: DanmakuService.title(for: address)) {
             if servers.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
                     if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { try? DanmakuService.move(address, to: 0) } }
@@ -476,12 +488,6 @@ private struct TVDanmakuServerPage: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
-        // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press
-        // went to the system and left the app instead of going back (#3341). Claim focus and route
-        // the exit to dismiss, as the account pages do. With two or more servers the page has focusable
-        // rows (move, remove), so focus must stay with them — claiming it here left every row
-        // unreachable from the remote (#3644).
-        .loadingFocus(takeFocus: servers.count <= 1) { dismiss() }
     }
 }
 

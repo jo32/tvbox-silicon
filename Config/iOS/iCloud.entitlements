@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Config/iCloud.entitlements (iCloud key-value storage) plus the widgets' App Group, for the iPhone/iPad app. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.jo32.yingxia.ios</string>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(YINGXIA_APP_GROUP)</string>
+	</array>
+</dict>
+</plist>

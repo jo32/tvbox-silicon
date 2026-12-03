@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The iPhone/iPad app's App Group, shared with its widget extension (Docs/widgets.md): group.<bundle ID>, one per
+     app variant. The default; with iCloud or Sign in with Apple, the release scripts pick one of the files next to it. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(YINGXIA_APP_GROUP)</string>
+	</array>
+</dict>
+</plist>

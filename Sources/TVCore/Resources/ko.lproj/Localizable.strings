@@ -1339,6 +1339,7 @@
 "Discover More" = "더 둘러보기";
 "Trending Today" = "오늘의 인기";
 "Popular" = "인기";
+"Expand" = "펼치기";
 "Collapse" = "접기";
 "See All" = "모두 보기";
 "Load More" = "더 불러오기";
@@ -1437,6 +1438,8 @@
 "No works match these filters." = "이 필터와 일치하는 작품이 없습니다.";
 
 "Show Video Info" = "비디오 정보 표시";
+"Match Dynamic Range for HDR Only" = "HDR에만 다이내믹 레인지 일치";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "Apple TV 설정에서 ‘다이내믹 레인지 일치’가 켜져 있을 때: 이 옵션을 켜면 SDR 비디오에서는 TV 모드를 바꾸지 않으므로 HDR과 전환할 때 화면이 검게 변하지 않습니다. 대신 SDR 비디오는 프레임 레이트도 일치시키지 않습니다.";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "플레이어 모서리에 비디오의 포맷, 해상도, 프레임 레이트 및 비트레이트를 표시합니다.";
 
@@ -3101,6 +3104,8 @@
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
 "Media Badges" = "미디어 배지";
+"Icon Style" = "아이콘 스타일";
+"System Symbols" = "시스템 기호";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "파일 이름이나 소스의 비고에 적혀 있으면 에피소드, 파일, 동영상 페이지에 4K, Dolby Vision, Dolby Atmos 같은 배지를 표시합니다.";
 "Disc" = "디스크";
 "On This Device" = "이 기기";
@@ -3321,3 +3326,40 @@
 "This Plex account has no servers to browse." = "이 Plex 계정에는 둘러볼 수 있는 서버가 없습니다.";
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@이(가) 어느 주소에서도 응답하지 않았습니다. 켜져 있고 Plex에 로그인되어 있는지 확인하세요.";
 "plex.tv didn't return a code. Try again." = "plex.tv가 코드를 보내지 않았습니다. 다시 시도하세요.";
+"Speed" = "배속";
+"Large" = "크게";
+"Small" = "작게";
+"Poster Size" = "포스터 크기";
+"Media Servers" = "미디어 서버";
+"Turn on a subtitle to translate it." = "자막을 켜면 번역할 수 있습니다.";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "동영상이 직접 표시하는 내장 자막은 번역할 수 없습니다. 온라인에서 검색하거나 자막 파일을 추가하세요.";
+"Video Tag Style" = "동영상 태그 스타일";
+"Plain" = "기본";
+"Capsules" = "캡슐";
+"Colorful" = "컬러풀";
+"Hardware Decoding" = "하드웨어 디코딩";
+"Dynamic Range" = "다이내믹 레인지";
+"Video Format" = "동영상 형식";
+"Resolution" = "해상도";
+"Tags" = "태그";
+"No Tags" = "태그 없음";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "태그는 플레이어가 그 정보를 알 때만 표시됩니다. 예를 들어 스트림에는 파일 크기가 없습니다.";
+"Speak" = "말하기";
+"Stop Listening" = "듣기 중단";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "어시스턴트에게 말하려면 설정에서 Yingxia의 마이크 및 음성 인식 사용을 허용하세요.";
+"Speech recognition isn't available right now. Try again later." = "지금은 음성 인식을 사용할 수 없습니다. 나중에 다시 시도하세요.";
+"The microphone couldn't start. Try again." = "마이크를 시작할 수 없습니다. 다시 시도하세요.";
+"China Mobile Cloud" = "China Mobile Cloud";
+"%@ didn't answer. Try again later." = "%@에서 응답이 없습니다. 나중에 다시 시도하세요.";
+"Signing in to %@ isn't available on this device yet." = "이 기기에서는 아직 %@에 로그인할 수 없습니다.";
+"Play Last Channel" = "마지막 채널 재생";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "‘마지막 채널 재생’을 켜면 라이브 TV를 열 때 지난번에 본 채널을 같은 라이브 재생목록에서 바로 재생합니다.";
+"No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
+"This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
+"Choose Lyrics" = "가사 선택";
+"Choose Lyrics…" = "가사 선택…";
+"Song title or artist" = "곡 제목 또는 아티스트";
+"The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";
+"Pick the entry that matches the song playing. It is kept for this song." = "재생 중인 곡과 맞는 항목을 고르세요. 이 곡에는 계속 그 가사가 쓰입니다.";
+"No lyrics in this entry." = "이 항목에는 가사가 없습니다.";
+"Lyrics Timing" = "가사 타이밍";

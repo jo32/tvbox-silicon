@@ -2950,8 +2950,8 @@ struct VideoDetailView: View {
     @State private var playerSession: PlaybackSession?
     /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
     /// Full Screen at once (#1065).
-    @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
     @State private var autoPlayed = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
@@ -3529,27 +3529,10 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
-        if showsDoubanMatch {
+        if let detail, doubanApplies(detail) {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
-                .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.douban.match")
         }
-        #endif
-    }
-    /// The manual Douban matcher under the title (#3619). Every page had it, and on most it changed nothing: the
-    /// lookups had already found the work, or Douban has no score for it yet. It shows only once they are done and found
-    /// no work, and to change a match the viewer made; with TMDB's details it sits in their footer instead.
-    private var showsDoubanMatch: Bool {
-        guard let detail, doubanApplies(detail), tmdb.details == nil, ![.idle, .looking].contains(tmdb.phase) else { return false }
-        return doubanRating == nil || DoubanRating.chosenSubject(for: doubanKey) != nil
-    }
-    /// The footer's way to the Douban matcher, where the page offers it (not on Apple TV: see `tmdbStatus`).
-    private var doubanMatchAction: (() -> Void)? {
-        #if os(tvOS)
-        nil
-        #else
-        guard let detail, doubanApplies(detail) else { return nil }
-        return { editingDouban = true }
         #endif
     }
     /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
@@ -3607,7 +3590,7 @@ struct VideoDetailView: View {
                 if let related = details.recommendations, !related.isEmpty {
                     TMDBRelatedRow(titles: related)
                 }
-                TMDBFooter(lookup: tmdb, title: currentVideo().name, matchDouban: doubanMatchAction)
+                TMDBFooter(lookup: tmdb, title: currentVideo().name)
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
@@ -4186,12 +4169,12 @@ struct VideoDetailView: View {
     @ViewBuilder private func ownDriveSignInView(_ drive: CloudProvider) -> some View {
         #if os(iOS)
         if let service = WebSignIn(rawValue: drive.rawValue) {
-            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() }) }
+            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() }) }
         } else {
-            CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+            CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         }
         #else
-        CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+        CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         #endif
     }
     /// A drive whose own sign-in has expired, from a plugin's error, or nil. Only messages that name a drive and say
@@ -4324,6 +4307,7 @@ struct VideoDetailView: View {
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
             if !unfolded, watchChannel != nil { store.playing = nil }
             store.watchPageScopes.subtract(watchScopes)
+            store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
             if fullScreen {
                 fullScreen = false
                 if unfolded { PlayerOrientation.release(forcePortrait: false) } else { PlayerOrientation.set(landscape: false) }
@@ -4562,7 +4546,11 @@ extension VideoDetailView {
         #if os(iOS)
         guard !store.fullScreenPlayerPresented else { return nil }
         #endif
-        return store.playing.flatMap { watchScopes.contains($0.historyContext?.id ?? "") ? $0 : nil }
+        // Its own episodes, or the same title switched to another source in its player (#3981).
+        return store.playing.flatMap { channel in
+            let scope = channel.historyContext?.id ?? ""
+            return watchScopes.contains(scope) || watchScopes.contains(store.switchedSourceScopes[scope] ?? "") ? channel : nil
+        }
     }
     /// The episode playing, else the one watched last: marked in the list, which scrolls to it.
     private var currentEpisodeID: Episode.ID? {

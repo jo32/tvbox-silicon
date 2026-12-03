@@ -14,8 +14,8 @@ struct DownloadsView: View {
     /// Videos or songs, once there are songs; videos first unless only songs are saved.
     @State private var kind = Kind.videos
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
-    @AppStorage("downloads.sort") private var sort = DownloadSort.date
-    @AppStorage("downloads.reversed") private var reversed = false
+    @StoredSetting("downloads.sort") private var sort = DownloadSort.date
+    @StoredSetting("downloads.reversed") private var reversed = false
     private var library: DownloadLibrary { .shared }
     enum Kind: Hashable { case videos, music, comics }
 
@@ -979,7 +979,7 @@ struct DownloadShowPage: View {
     let id: String
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("downloads.episodesReversed") private var reversed = false
+    @StoredSetting("downloads.episodesReversed") private var reversed = false
     @State private var action: CachedShowAction?
     @State private var coverAspect: CGFloat?
     private var library: DownloadLibrary { .shared }

@@ -77,6 +77,29 @@ targetTemplates:
         YingxiaAccountsServer: $(ACCOUNTS_SERVER)
         # Trakt sign-in (Sources/TVCore/Trakt.swift): the TRAKT_CLIENT_ID build setting.
         YingxiaTraktClientID: $(TRAKT_CLIENT_ID)
+  WidgetExtension:
+    type: app-extension
+    sources:
+      - path: Widgets/Extension
+      - path: Widgets/Shared
+      - path: Widgets/Resources
+    dependencies:
+      - package: TVCore
+        product: WidgetData
+    info:
+      path: Config/Info-${target_name}.plist
+      properties:
+        CFBundleDisplayName: Yingxia
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant, ja, ko]
+        YingxiaAppGroup: $(YINGXIA_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: $(YINGXIA_APP_ID).widgets
+      PRODUCT_NAME: YingxiaWidgets
+      SKIP_INSTALL: YES
+      APPLICATION_EXTENSION_API_ONLY: YES
 targets:
   TVBox-macOS:
     templates: [SharedApp]
@@ -84,6 +107,9 @@ targets:
     sources:
       - path: App
       - path: Config/macOS/Assets.xcassets
+      # The widgets' views and buttons (Docs/widgets.md): the app runs their music intents and draws them for QA.
+      - path: Widgets/Shared
+      - path: Widgets/Resources
       # Artwork of the icons in Settings › App Icon, drawn as the Dock icon (Design/make-app-icons.swift).
       - path: Config/AppIcons.xcassets
       - path: build/ScriptHost
@@ -111,6 +137,9 @@ targets:
     dependencies:
       - package: Sparkle
       - package: ColorfulX
+      - package: TVCore
+        product: WidgetData
+      - target: YingxiaWidgets-macOS
     info:
       properties:
         # yingxia://import, the link a web page uses to hand over a subscription (#167). The same scheme
@@ -152,9 +181,14 @@ targets:
         SUScheduledCheckInterval: 21600
         SUVerifyUpdateBeforeExtraction: true
         SURequireSignedFeed: true
+        # The App Group shared with the widgets (Sources/WidgetData/WidgetStorage.swift).
+        YingxiaAppGroup: $(YINGXIA_APP_GROUP)
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.macos
-      CODE_SIGN_ENTITLEMENTS: $(ICLOUD_ENTITLEMENTS)
+      # The app's bundle ID; its widget extension's is this plus .widgets (Docs/widgets.md).
+      YINGXIA_APP_ID: com.jo32.yingxia.macos
+      YINGXIA_APP_GROUP: WWNM49L69R.$(YINGXIA_APP_ID)
+      PRODUCT_BUNDLE_IDENTIFIER: $(YINGXIA_APP_ID)
+      CODE_SIGN_ENTITLEMENTS: Config/macOS/App.entitlements
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   TVBox-iOS:
     templates: [SharedApp]
@@ -174,6 +208,13 @@ targets:
       - path: Config/AppIcons.xcassets
       - path: Config/iOS/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # The widgets' views and buttons (Docs/widgets.md): the app runs their music intents and draws them for QA.
+      - path: Widgets/Shared
+      - path: Widgets/Resources
+    dependencies:
+      - package: TVCore
+        product: WidgetData
+      - target: YingxiaWidgets-iOS
     postBuildScripts:
       - name: Embed on-device Java runtime
         script: |
@@ -200,7 +241,13 @@ targets:
       # and JNI entry points with dlsym; keep the global ones that -export_dynamic exports.
       STRIP_STYLE: non-global
       ARCHS: arm64
-      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.ios
+      # The app's bundle ID; its widget extension's is this plus .widgets. Yingxia Beta and Pro set YINGXIA_APP_ID, never
+      # PRODUCT_BUNDLE_IDENTIFIER, which would give the extension the app's ID too (Scripts/testflight-upload.sh).
+      YINGXIA_APP_ID: com.jo32.yingxia.ios
+      YINGXIA_APP_GROUP: group.$(YINGXIA_APP_ID)
+      PRODUCT_BUNDLE_IDENTIFIER: $(YINGXIA_APP_ID)
+      # The App Group alone; release scripts pass Config/iOS/iCloud.entitlements and the like (each with the group).
+      ICLOUD_ENTITLEMENTS: Config/iOS/App.entitlements
       CODE_SIGN_ENTITLEMENTS: $(ICLOUD_ENTITLEMENTS)
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       # Keep in step with AppIconChoice (App/AppIcons.swift).
@@ -217,6 +264,9 @@ targets:
         NSPhotoLibraryAddUsageDescription: Adds frames you save from videos, and sign-in codes, to Photos.
         # App Lock and Profile Lock (App/AppLock.swift) open with Face ID.
         NSFaceIDUsageDescription: Unlocks Yingxia and its locked profiles.
+        # Speaking to the assistant (#3932, App/Agent/AssistantDictation.swift).
+        NSMicrophoneUsageDescription: Lets you speak to the assistant instead of typing.
+        NSSpeechRecognitionUsageDescription: Turns what you say to the assistant into text.
         # Downloads keep going in the background as continued-processing tasks (iOS 26, App/DownloadsView.swift).
         # The follow-update check's refresh task (App/FollowNotifications.swift) is the fixed identifier.
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*, $(PRODUCT_BUNDLE_IDENTIFIER).followrefresh]
@@ -269,6 +319,8 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [m2ts, mts]
         LSSupportsOpeningDocumentsInPlace: true
+        # The App Group shared with the widgets (Sources/WidgetData/WidgetStorage.swift).
+        YingxiaAppGroup: $(YINGXIA_APP_GROUP)
         # The app's Documents folder shows in Files as On My iPhone › Yingxia, and in Finder's file sharing: videos put
         # there play from Cloud Files › Local Files (Sources/TVCore/LocalFolders.swift).
         UIFileSharingEnabled: true
@@ -316,14 +368,64 @@ targets:
       STRIP_STYLE: non-global
       ARCHS: arm64
       PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv
-      CODE_SIGN_ENTITLEMENTS: $(ICLOUD_ENTITLEMENTS)
+      # The App Group shared with the Top Shelf extension, plus whatever ICLOUD_ENTITLEMENTS adds: the file of the same
+      # name in Config/tvOS (App.entitlements when it is empty).
+      CODE_SIGN_ENTITLEMENTS: Config/tvOS/$(ICLOUD_ENTITLEMENTS:file:default=App.entitlements)
       ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+    # Top Shelf (#3686): Continue Watching and Favorites, from what the app writes into the App Group.
+    dependencies:
+      - target: TVBox-TopShelf
     info:
       properties:
         ITSAppUsesNonExemptEncryption: false
+        # The App Group the Top Shelf extension reads (Sources/TVCore/TopShelfSnapshot.swift), as the widgets name theirs.
+        YingxiaAppGroup: group.com.jo32.yingxia.tv
+        # yingxia://widget/... links, which the Top Shelf's posters open (App/TopShelfPublisher.swift).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.tvbox.yingxia.handoff
+            CFBundleURLSchemes: [yingxia]
         # The alternate icons (Settings › App Icon), image stacks in Config/tvOS/Assets.xcassets. tvOS takes them as an
         # array of names. ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES would make actool write iOS's dictionary form,
         # which App Store Connect refuses for tvOS (ITMS-90471, "missing the Alternate Icon asset").
         # Keep in step with AppIconChoice (App/AppIcons.swift) and the iOS list above.
         CFBundleIcons:
           CFBundleAlternateIcons: [AppIcon-MediaPocketGray, AppIcon-MediaLayers, AppIcon-PlayTriangle, AppIcon-SealMusic, AppIcon-ShibaManga, AppIcon-CatCinema, AppIcon-AnimalTrio, AppIcon-Panda, AppIcon-Arc, AppIcon-Classic, AppIcon-Aurora, AppIcon-Porcelain, AppIcon-Obsidian, AppIcon-Azure, AppIcon-Daybreak, AppIcon-Iris, AppIcon-Lagoon, AppIcon-RoseQuartz, AppIcon-Citrus, AppIcon-Cosmic]
+  # Home Screen, desktop, Lock Screen and Control Center widgets (Docs/widgets.md). Links WidgetData only: none of
+  # TVCore's runtimes. The two platforms' extensions share every source.
+  YingxiaWidgets-iOS:
+    templates: [WidgetExtension]
+    platform: iOS
+    settings:
+      YINGXIA_APP_ID: com.jo32.yingxia.ios
+      YINGXIA_APP_GROUP: group.$(YINGXIA_APP_ID)
+      CODE_SIGN_ENTITLEMENTS: Config/iOS/Widgets.entitlements
+      TARGETED_DEVICE_FAMILY: '1,2'
+  YingxiaWidgets-macOS:
+    templates: [WidgetExtension]
+    platform: macOS
+    settings:
+      YINGXIA_APP_ID: com.jo32.yingxia.macos
+      YINGXIA_APP_GROUP: WWNM49L69R.$(YINGXIA_APP_ID)
+      CODE_SIGN_ENTITLEMENTS: Config/macOS/Widgets.entitlements
+      ENABLE_HARDENED_RUNTIME: YES
+  # Apple TV's Top Shelf (#3686), embedded in TVBox-tvOS. It only reads what the app writes into the App Group, so it
+  # links nothing but TVServices and the one shared model file: none of the app's runtimes.
+  TVBox-TopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: TopShelf
+      - path: Sources/TVCore/TopShelfSnapshot.swift
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv.shelf
+      CODE_SIGN_ENTITLEMENTS: Config/tvOS/TopShelf.entitlements
+      ARCHS: arm64
+      SKIP_INSTALL: YES
+    info:
+      path: Config/Info-TVBox-TopShelf.plist
+      properties:
+        CFBundleDisplayName: Yingxia
+        YingxiaAppGroup: group.com.jo32.yingxia.tv
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider

@@ -98,8 +98,12 @@
 	<string>Unlocks Yingxia and its locked profiles.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lets you speak to the assistant instead of typing.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Adds frames you save from videos, and sign-in codes, to Photos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns what you say to the assistant into text.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -204,6 +208,8 @@
 	</array>
 	<key>YingxiaAccountsServer</key>
 	<string>$(ACCOUNTS_SERVER)</string>
+	<key>YingxiaAppGroup</key>
+	<string>$(YINGXIA_APP_GROUP)</string>
 	<key>YingxiaAppleSignIn</key>
 	<string>$(APPLE_SIGN_IN)</string>
 	<key>YingxiaTraktClientID</key>

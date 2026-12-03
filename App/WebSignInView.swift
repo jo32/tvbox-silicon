@@ -130,6 +130,7 @@ extension WebSignIn {
         case .uc: "UC"
         case .baidu: L10n.text("Baidu Netdisk")
         case .aliyun: L10n.text("Aliyun Drive")
+        case .yun139: L10n.text("China Mobile Cloud")
         }
     }
     var title: String {
@@ -137,7 +138,7 @@ extension WebSignIn {
         case .bilibili: L10n.text("Sign In to Bilibili")
         case .quark: L10n.text("Sign In to Quark")
         case .uc: L10n.text("Sign In to UC")
-        case .baidu, .aliyun: L10n.text("Sign In to %@", name)
+        case .baidu, .aliyun, .yun139: L10n.text("Sign In to %@", name)
         }
     }
 }

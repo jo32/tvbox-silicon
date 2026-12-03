@@ -96,6 +96,60 @@ import Testing
         await #expect(await precache.served(second) != nil)
         await #expect(await precache.served(first) == nil)
     }
+
+    /// The next episode is resolved again every few minutes while this one plays on; a source that gives the same
+    /// address again finds the copy it already has, so the prefix is neither fetched twice nor missing at the advance.
+    @Test func warmingTheSameLinkAgainKeepsItsCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(1 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let link = source.url.appending(path: "E01.mp4")
+        await precache.warm(link, headers: [:], megabytes: 1)
+        let before = source.requests
+        await precache.warm(link, headers: [:], megabytes: 1)
+        #expect(source.requests == before)
+        let local = try #require(await precache.served(link))
+        #expect(try await Self.status(of: local) == 206)
+    }
+
+    /// After an auto-advance the episode plays from its warmed copy for its whole length: warming the next link, a
+    /// failed warm, or the next copy queued behind it must not close it under the player (#3942).
+    @Test func aCopyThePlayerTookOutlivesTheNextWarms() async throws {
+        var routes: [String: PrecacheOrigin.Route] = [:]
+        for number in 1...4 { routes["/E0\(number).mp4"] = .bytes(1 << 20) }
+        let source = try await PrecacheOrigin.start(routes: routes)
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let episode = (1...4).map { source.url.appending(path: "E0\($0).mp4") }
+
+        await precache.warm(episode[0], headers: [:], megabytes: 1)
+        let playing = try #require(await precache.served(episode[0]))
+        // The next link is warmed while it plays; then a warm that fails at the source.
+        await precache.warm(episode[1], headers: [:], megabytes: 1)
+        #expect(try await Self.status(of: playing) == 206)
+        await precache.warm(source.url.appending(path: "gone.mp4"), headers: [:], megabytes: 1)
+        #expect(try await Self.status(of: playing) == 206)
+
+        // The gapless queue takes the next copy while this one still plays its last seconds.
+        await precache.warm(episode[2], headers: [:], megabytes: 1)
+        let queued = try #require(await precache.served(episode[2]))
+        #expect(try await Self.status(of: playing) == 206)
+        // Two copies later, the first one's episode has long ended: it closes.
+        await precache.warm(episode[3], headers: [:], megabytes: 1)
+        let after = try #require(await precache.served(episode[3]))
+        #expect(try await Self.status(of: playing) == 404)
+        #expect(try await Self.status(of: queued) == 206)
+        #expect(try await Self.status(of: after) == 206)
+    }
+
+    private static func status(of local: URL) async throws -> Int? {
+        var request = URLRequest(url: local)
+        request.setValue("bytes=0-99", forHTTPHeaderField: "Range")
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let (_, response) = try await session.data(for: request)
+        return (response as? HTTPURLResponse)?.statusCode
+    }
 }
 
 /// A source that answers byte ranges, the way a cloud drive's direct link does, with named files for the
@@ -121,6 +175,8 @@ private final class PrecacheOrigin: @unchecked Sendable {
     }
 
     func body(_ path: String) -> Data { routes[path]?.body ?? Data() }
+    /// Connections the source has taken: one per request, each closed after its answer.
+    var requests: Int { lock.withLock { connections.count } }
 
     static func start(routes: [String: Route]) async throws -> PrecacheOrigin {
         let listener = try NWListener(using: .tcp, on: .any)

@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 struct SourcesLibraryView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @AppStorage(Store.autoUpdateKey) private var updatesOnLaunch = false
+    /// Update on Launch. @StoredSetting, not @AppStorage: the row is drawn in the ScrollViewReader's closure, which iOS 17
+    /// didn't redraw for this dotted key, so the switch looked stuck (#3926).
+    @StoredSetting(Store.autoUpdateKey) private var updatesOnLaunch = false
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
@@ -1577,23 +1579,122 @@ private struct StatusBadge: View {
 struct LineIcon: View {
     let name: String
     var size: CGFloat = 16
+    @AppStorage(IconStyle.key) private var style = IconStyle.kubai
     var body: some View {
-        Image(name).renderingMode(.template).resizable().scaledToFit()
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        if style == .symbols, let symbol = IconStyle.symbol(for: name) {
+            Image(systemName: symbol).resizable().scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else {
+            Image(name).renderingMode(.template).resizable().scaledToFit()
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
     }
+}
+
+/// Settings › Appearance › Icon Style (#3698): the Kubai artwork (glossy, coloured, moving while pressed) or the plain SF
+/// Symbols the app drew before it. Some people found the artwork hard to get used to. One switch for every place that
+/// draws Kubai art: Settings rows and tiles, the More tiles, the Sources page and its chips, the account card.
+enum IconStyle: String, CaseIterable, Identifiable {
+    case kubai, symbols
+    static let key = "iconStyle"
+    var id: String { rawValue }
+    var title: String { self == .kubai ? "Kubai" : L10n.text("System Symbols") }
+
+    /// What the app draws now, for code outside a view (views read the key with `@AppStorage`).
+    static var current: IconStyle {
+        UserDefaults.standard.string(forKey: key).flatMap(IconStyle.init(rawValue:)) ?? .kubai
+    }
+
+    /// The SF Symbol standing in for a Kubai artwork (`k-<icon>-<colour>`) or line glyph (`l-<icon>`); nil for a name
+    /// that is neither, or an icon missing here, which keeps its artwork.
+    static func symbol(for name: String) -> String? {
+        guard let icon = icon(of: name) else { return nil }
+        return plainSymbols[icon]
+    }
+
+    /// The artwork's own colour, for a symbol drawn where the artwork brought its colour with it (a `.primary` tint).
+    static func color(of name: String) -> Color? {
+        guard name.hasPrefix("k-"), let last = name.split(separator: "-").last else { return nil }
+        return colors[String(last)]
+    }
+
+    /// `k-radio-tower-pink` → `radio-tower`; `l-book-open` → `book-open`.
+    private static func icon(of name: String) -> String? {
+        if name.hasPrefix("l-") { return String(name.dropFirst(2)) }
+        guard name.hasPrefix("k-") else { return nil }
+        var parts = name.dropFirst(2).split(separator: "-").map(String.init)
+        if let last = parts.last, colors[last] != nil, parts.count > 1 { parts.removeLast() }
+        return parts.joined(separator: "-")
+    }
+
+    private static let colors: [String: Color] = [
+        "amber": Brand.amber, "blue": .blue, "brown": .brown, "coral": Color(red: 1, green: 0.45, blue: 0.38), "cyan": Brand.cyan,
+        "gray": .gray, "green": .green, "indigo": Brand.indigo, "mint": .mint, "orange": .orange, "pink": .pink,
+        "purple": .purple, "red": .red, "rose": Brand.rose, "slate": Color(red: 0.4, green: 0.45, blue: 0.53), "teal": .teal,
+        "violet": Color(red: 0.55, green: 0.36, blue: 0.96), "yellow": .yellow,
+    ]
+
+    /// Kubai icon → SF Symbol, mostly the symbol the artwork replaced (`KubaiSymbols` the other way round).
+    private static let plainSymbols: [String: String] = [
+        "app-window": "macwindow", "apple": "apple.logo", "archive": "archivebox.fill", "arrow-down": "arrow.down.to.line",
+        "arrow-left": "arrow.left", "arrow-right": "arrow.right.to.line", "arrow-up": "arrow.up.to.line",
+        "arrow-up-down": "arrow.up.arrow.down", "audio-lines": "waveform", "badge-verified": "checkmark.seal.fill", "ban": "nosign",
+        "bell": "bell.fill", "bold": "bold", "book": "text.book.closed.fill", "book-open": "book.fill", "bug": "ladybug.fill",
+        "calendar": "calendar", "calendar-clock": "calendar.badge.clock", "circle": "circle.fill", "circle-check": "checkmark.circle.fill",
+        "circle-minus": "minus.circle.fill", "circle-plus": "plus.circle.fill", "circle-x": "xmark.circle.fill",
+        "clapperboard": "film.stack.fill", "cloud": "cloud.fill", "cloud-sun": "cloud.sun.fill", "cloud-upload": "icloud.and.arrow.up.fill",
+        "compass": "safari.fill", "copy": "doc.on.doc", "copy-plus": "plus.square.on.square", "cpu": "cpu",
+        "database": "cylinder.split.1x2.fill", "download": "arrow.down.circle.fill", "expand": "arrow.up.left.and.arrow.down.right",
+        "eye": "eye.fill", "eye-off": "eye.slash.fill", "fast-forward": "forward.fill", "file-archive": "doc.zipper",
+        "file-plus": "doc.badge.plus", "file-search": "doc.text.magnifyingglass", "file-text": "doc.text.fill", "film": "film",
+        "filter": "line.3.horizontal.decrease.circle", "folder": "folder.fill", "gauge": "speedometer", "gift": "gift.fill",
+        "globe": "globe", "grid": "square.grid.2x2.fill", "hand": "hand.raised.fill", "hard-drive": "externaldrive.fill",
+        "hash": "number", "heart": "heart.fill", "history": "clock.arrow.circlepath", "home": "house.fill", "image": "photo.fill",
+        "inbox": "tray.fill", "info": "info.circle.fill", "italic": "italic", "key": "key.fill", "key-round": "key.fill",
+        "languages": "character.bubble", "layers": "square.3.layers.3d", "library": "books.vertical.fill", "lightbulb": "lightbulb.fill",
+        "link": "link", "list": "list.bullet", "lock": "lock.fill", "lock-open": "lock.open.fill",
+        "log-out": "rectangle.portrait.and.arrow.right", "mail": "envelope.fill", "maximize": "arrow.up.left.and.arrow.down.right",
+        "megaphone": "megaphone.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
+        "message-square": "text.bubble.fill", "messages-square": "bubble.left.and.text.bubble.right.fill",
+        "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled",
+        "move": "arrow.up.and.down", "music": "music.note", "package": "shippingbox.fill", "paintbrush": "paintbrush.fill",
+        "palette": "paintpalette.fill", "panel-bottom": "dock.rectangle", "paperclip": "paperclip", "pause": "pause.fill",
+        "pencil": "pencil", "picture-in-picture": "pip.fill", "pin": "pin.fill", "plane": "airplane", "play": "play.fill",
+        "playlist": "music.note.list", "playlist-plus": "text.badge.plus", "plus-square": "plus.square.fill",
+        "pointer": "cursorarrow", "puzzle": "puzzlepiece.extension.fill", "rabbit": "hare.fill",
+        "radio-tower": "dot.radiowaves.left.and.right", "repeat": "repeat", "rotate-ccw": "arrow.counterclockwise",
+        "rotate-cw": "arrow.clockwise", "rss": "list.bullet.rectangle", "scan-qr": "qrcode.viewfinder", "scan-text": "text.viewfinder",
+        "scroll": "scroll.fill", "search": "magnifyingglass", "send": "paperplane.fill", "server": "server.rack",
+        "settings": "gearshape.fill", "share": "square.and.arrow.up", "sidebar": "sidebar.left", "skip-forward": "forward.end.fill",
+        "sliders": "slider.horizontal.3", "smartphone": "iphone", "sort": "arrow.up.arrow.down", "sparkles": "sparkles",
+        "square": "square", "star": "star.fill", "subtitles": "captions.bubble.fill", "sun": "sun.max.fill", "tablet": "ipad",
+        "tag": "tag.fill", "text-cursor": "character.cursor.ibeam", "timer": "timer", "toggle": "switch.2", "trash": "trash.fill",
+        "triangle-alert": "exclamationmark.triangle.fill", "turtle": "tortoise.fill", "tv": "tv.fill", "type": "textformat",
+        "undo": "arrow.uturn.backward", "user": "person.fill", "user-check": "person.crop.circle.badge.checkmark",
+        "user-plus": "person.crop.circle.badge.plus", "user-round": "person.crop.circle.fill",
+        "user-search": "person.crop.circle.badge.questionmark", "user-x": "person.crop.circle.badge.xmark", "users": "person.2.fill",
+        "wand": "wand.and.stars", "wifi": "wifi", "zap": "bolt.fill",
+    ]
 }
 
 struct GlyphTile: View {
     @Environment(\.isFocused) private var isFocused
     @Environment(\.iconActive) private var active
+    @AppStorage(IconStyle.key) private var style = IconStyle.kubai
     let symbol: String
     var tint: Color = .secondary
     var size: CGFloat
     /// Solid and larger, for the one symbol that leads a card; the default is the softer, smaller tile symbol.
     var bold = false
     var body: some View {
-        if symbol.hasPrefix("k-") {
+        if style == .symbols, let plain = IconStyle.symbol(for: symbol) {
+            // Icon Style › System Symbols: the symbol the artwork stands for, in the row's colour, or the artwork's own
+            // where the row left the colour to it (`.primary`).
+            symbolImage(plain, tint: tint == .primary ? IconStyle.color(of: symbol) ?? tint : tint)
+        } else if symbol.hasPrefix("k-") {
             // A Kubai Icons artwork (Assets.xcassets/Kubai, rendered from kubai-icons-static): glossy and in its own colour.
             // Its file keeps a margin for the drop shadow, so it fills the tile. A row that's off (a .secondary tint) greys it.
             KubaiGlyph(name: symbol, side: size * (bold ? 1.12 : 1), active: moving && tint != .secondary)
@@ -1601,13 +1702,16 @@ struct GlyphTile: View {
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: symbol)
-                .font(.system(size: size * (bold ? 0.62 : 0.52), weight: bold ? .regular : .medium))
-                .symbolRenderingMode(bold ? .monochrome : .hierarchical)
-                .foregroundStyle(ink)
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
+            symbolImage(symbol, tint: tint)
         }
+    }
+    private func symbolImage(_ name: String, tint: Color) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size * (bold ? 0.62 : 0.52), weight: bold ? .regular : .medium))
+            .symbolRenderingMode(bold ? .monochrome : .hierarchical)
+            .foregroundStyle(ink(tint))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
     private var moving: Bool {
         #if DEBUG
@@ -1616,7 +1720,7 @@ struct GlyphTile: View {
         #endif
         return active
     }
-    private var ink: Color {
+    private func ink(_ tint: Color) -> Color {
         #if os(tvOS)
         isFocused ? .black : .white
         #else
@@ -1690,6 +1794,7 @@ extension CloudProvider {
         case .tianyi: "k-cloud-sun-red"
         case .pan123: "k-database-green"
         case .guangya: "k-sun-yellow"
+        case .yun139: "k-cloud-teal"
         case .baidu: "k-cloud-indigo"
         case .aliyun: "k-package-purple"
         case .xunlei: "k-zap-cyan"
@@ -1704,6 +1809,7 @@ extension CloudProvider {
         case .tianyi: .tianyi
         case .pan123: .pan123
         case .guangya: .guangya
+        case .yun139: .yun139
         case .baidu: .baidu
         case .aliyun, .xunlei: nil
         }

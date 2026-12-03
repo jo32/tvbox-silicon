@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Apple TV app without iCloud or Sign in with Apple (ICLOUD_ENTITLEMENTS empty): the App Group it shares
+     with its Top Shelf extension (#3686, App/TopShelfPublisher.swift). project.yml picks the file in this folder named
+     like ICLOUD_ENTITLEMENTS's, so every one of them has the group too. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.jo32.yingxia.tv</string>
+	</array>
+</dict>
+</plist>

@@ -107,6 +107,20 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
 /// Lyrics in the Chinese script the app is read in (#3838): QQ and NetEase list most Chinese lyrics in Simplified
 /// characters and some (Cantonese and Taiwanese releases) in Traditional, whatever the listener reads.
 extension MusicLyrics {
+    /// The viewer's choice of script for Chinese lyrics (#3987), a `NovelScript` raw value. `.original` (Automatic)
+    /// follows the app's language (`script(forAppLanguage:)`).
+    public static let scriptPreferenceKey = "musicLyricsScript"
+
+    /// The script lyrics show in: the viewer's choice, or the app language's while they leave it on Automatic.
+    public static func script(preference: NovelScript, appLanguage: String) -> NovelScript {
+        preference == .original ? script(forAppLanguage: appLanguage) : preference
+    }
+
+    /// Whether the words or their translation are Chinese, so a choice of script changes anything.
+    public var hasChinese: Bool {
+        Self.isChinese(lines.map(\.text)) || Self.isChinese(lines.compactMap(\.translation))
+    }
+
     /// The script Chinese lyrics show in for an app language: Traditional for zh-Hant, Simplified for zh-Hans, and
     /// as the catalog lists them for any other language.
     public static func script(forAppLanguage language: String) -> NovelScript {
