@@ -329,12 +329,17 @@ struct GlobalSearchView: View {
             #endif
             // The system search field, as on Sources and Live TV: under the title on iPhone and iPad, in the toolbar on
             // the Mac. Only Return or the keyboard's Search key searches; clearing the field goes back to the recent searches.
+            // On iOS the field lives on the tab's stack (`RouteStack`), so it stays past the first result (#4133).
+            #if !os(iOS)
             .catalogSearchable(text: $model.draft, prompt: L10n.text("Search videos"))
+            #endif
             #if os(macOS)
             .searchBackButton(!model.keyword.isEmpty) { model.draft = ""; model.reset() }
             #endif
             .searchFieldFocused($inputFocused)
+            #if !os(iOS)
             .onSearchSubmit { if let config = store.subscription { submit(config) } }
+            #endif
             .onChange(of: model.draft) { _, draft in if draft.isEmpty && !model.keyword.isEmpty { model.reset() } }
             .task(id: model.draft) { if model.keyword.isEmpty { await suggest(model.draft) } }
             #if os(iOS)

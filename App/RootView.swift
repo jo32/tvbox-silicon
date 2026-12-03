@@ -773,13 +773,45 @@ private struct RouteStack<Root: View>: View {
     init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
     var body: some View {
         @Bindable var stack = stack
+        @Bindable var searchModel = store.searchModel
         NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
             // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
             .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
+            #if os(iOS)
+            .modifier(SearchStackField(section: section, draft: $searchModel.draft) {
+                let keyword = searchModel.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !keyword.isEmpty else { return }
+                stack.path = NavigationPath()
+                store.searchVideos(keyword)
+            })
+            #endif
     }
 }
+
+#if os(iOS)
+/// The Global Search field on the tab's stack, not only its root page: past the first result it was gone,
+/// so searching again meant going back (#4133). Attached here it stays in the bar on every pushed page;
+/// submitting pops to the root and runs the search (`Store.searchVideos` bumps `videoSearches`, which
+/// already pops this stack — the explicit pop first is belt and braces). What submitting from a pushed
+/// page should do is a UX call for jo32: this pops to the root and searches, rather than searching
+/// in place and leaving the detail page on screen.
+private struct SearchStackField: ViewModifier {
+    let section: AppSection
+    var draft: Binding<String>
+    var submit: () -> Void
+    func body(content: Content) -> some View {
+        if section == .search {
+            content
+                .catalogSearchable(text: draft, prompt: L10n.text("Search videos"))
+                .onSearchSubmit { submit() }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// A stack's path, and the one `openRoute` that pushes onto it for the stack's whole life.
 @MainActor @Observable private final class RoutePath {
