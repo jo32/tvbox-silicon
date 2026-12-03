@@ -86,6 +86,12 @@ import TVCore
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
+    #if os(iOS)
+    /// iPhone only: search floats in the page (#2596); iPad keeps it in the toolbar beside Edit Layout.
+    static var searchInPage: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    #else
+    static let searchInPage = false
+    #endif
     @Environment(Store.self) private var store
     @State private var model = DiscoverModel()
     @State private var heroState = DiscoverHeroState()
@@ -243,20 +249,6 @@ struct DiscoverView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing).focusSection()
                 .padding(.top, 50)
         }
-        #elseif os(iOS)
-        // Search sits inside the page, about a third of the way down the screen, rather than tucked in the
-        // toolbar's top-right corner: reachable one-handed and plainly visible (#2596).
-        .overlay(alignment: .topTrailing) {
-            GeometryReader { space in
-                Button { searchShown = true } label: {
-                    Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .semibold))
-                        .frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
-                }
-                .accessibilityLabel(L10n.text("Search Catalog"))
-                .accessibilityIdentifier("discover.home.search")
-                .position(x: space.size.width - 44, y: space.size.height / 3)
-            }
-        }
         #else
         .toolbar {
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
@@ -265,10 +257,32 @@ struct DiscoverView: View {
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+            // On iPhone search sits in the page instead (below).
+            if !Self.searchInPage {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                        .accessibilityLabel(L10n.text("Search Catalog"))
+                        .accessibilityIdentifier("discover.home.search")
+                }
+            }
+        }
+        #endif
+        #if os(iOS)
+        // On iPhone search sits inside the page, about a third of the way down the screen, rather than in the toolbar's
+        // top-right corner: reachable one-handed and plainly visible (#2596). Edit Layout stays in the toolbar.
+        .overlay(alignment: .topTrailing) {
+            if Self.searchInPage {
+                GeometryReader { space in
+                    Button { searchShown = true } label: {
+                        Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .semibold))
+                            .frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.home.search")
+                    .position(x: space.size.width - 44, y: space.size.height / 3)
+                }
             }
         }
         #endif
