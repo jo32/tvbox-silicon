@@ -851,6 +851,12 @@ struct NovelReaderView: View {
     private func tap(_ location: CGPoint, size: CGSize) {
         if panel != nil { withAnimation(.smooth) { panel = nil }; return }
         if chrome { withAnimation(.smooth) { chrome = false }; return }
+        // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
+        // a tap near the top or bottom only shows the chrome, so it never jumps a page by mistake.
+        if !store.tapToTurn {
+            withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            return
+        }
         if store.pageTurn == .pages {
             if location.x < size.width * 0.3 { turn(forward: false) }
             else if location.x > size.width * 0.7 { turn(forward: true) }
@@ -1275,6 +1281,13 @@ struct NovelReaderView: View {
                 }
             }
             #endif
+            // #3175: taps in the outer zones turn a page; off, a tap only shows the chrome, so a
+            // tap near the top or bottom never jumps a page by mistake.
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Tap to Turn Pages"))
+                Toggle(L10n.text("Tap to Turn Pages"), isOn: $store.tapToTurn).labelsHidden()
+                Spacer(minLength: 0)
+            }
             HStack(spacing: 8) {
                 ForEach(NovelFontChoice.allCases) { choice in
                     Button { store.font = choice } label: {
