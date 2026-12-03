@@ -107,7 +107,13 @@ public enum CloudFilesSource {
             if let year = name.year { fields["vod_year"] = .string(String(year)) }
         }
         guard entry.isFolder else {
-            fields["vod_play_from"] = .string(lineName(drive.name)); fields["vod_play_url"] = .string(episode(entry.file))
+            fields["vod_play_from"] = .string(lineName(drive.name))
+            // A film an Emby or Jellyfin server keeps in several versions lists each, named by its picture (#3930).
+            if case .alist(let server) = drive, server.isEmby, let versions = try? await Emby.shared.versions(server, id: entry.id) {
+                fields["vod_play_url"] = .string(versions.map(versionEpisode).joined(separator: "#"))
+            } else {
+                fields["vod_play_url"] = .string(episode(entry.file))
+            }
             return fields
         }
         let files = try await CloudFiles.list(drive, folder: entry.id)
@@ -165,6 +171,11 @@ public enum CloudFilesSource {
     }
 
     static func episode(_ file: CloudFile) -> String { lineName(title(file)) + "$" + Entry(file).token }
+    /// A version of a film, by what tells it apart: "4K" rather than the film's whole name again.
+    static func versionEpisode(_ file: CloudFile) -> String {
+        let label = title(file).components(separatedBy: " · ").last ?? title(file)
+        return lineName(label) + "$" + Entry(file).token
+    }
     /// A file's name without its extension.
     static func title(_ file: CloudFile) -> String { file.isFolder ? file.name : (file.name as NSString).deletingPathExtension }
     /// TVBox's play lists separate episodes with `#` and names from addresses with `$`.

@@ -1894,6 +1894,16 @@ import TVCore
                                      episode: episode, client: client, resumePosition: entry.resumePosition)
         } catch {
             guard !(error is CancellationError), !Task.isCancelled else { return }
+            // A source whose titles last only as long as its plugin runs (#3938) answers nothing for the saved one after
+            // a restart: found again by its own search, the saved episode plays from there.
+            if missing == nil, site.type == 3, let found = try? await client.refind(entry.context) {
+                guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
+                Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) found again by search")
+                playing = catalogChannel(found.channel, video: found.video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
+                                         episode: found.episode, client: client, resumePosition: entry.resumePosition)
+                return
+            }
+            guard !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "resume source=\(entry.context.sourceKey)" + (missing.map { " missing=\($0)" } ?? ""), error)
             self.error = L10n.text("Unable to resume playback: %@", error.localizedDescription)
         }

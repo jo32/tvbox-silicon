@@ -3322,3 +3322,4 @@
 "This Plex account has no servers to browse." = "This Plex account has no servers to browse.";
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex.";
 "plex.tv didn't return a code. Try again." = "plex.tv didn't return a code. Try again.";
+"Speed" = "Speed";
