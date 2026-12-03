@@ -32,6 +32,7 @@
 		0C95000B36C5B15AF33D6C8C /* Capstone.txt in Resources */ = {isa = PBXBuildFile; fileRef = E84A48E8E87E4B3CC3DCDA8C /* Capstone.txt */; };
 		0E4E794F3153B6206D1B3F57 /* WatchNowSourceRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92042D86041AAF9DD6F58E71 /* WatchNowSourceRows.swift */; };
 		0E693E19B206FE223C3A8710 /* SearchWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353B70203CD2C927921F44D0 /* SearchWorkViews.swift */; };
+		0ECC3532788B594033FF7C14 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
 		0EFEC3C08549FDBDEB248112 /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24C3A21F10F41307AF2937E /* MusicIntents.swift */; };
 		0F48C2356BF6DD88C9999695 /* SourceFolderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C2D01E8E74277AFB47F802 /* SourceFolderViews.swift */; };
 		0F4EBFBF5C0C210639242A86 /* NovelChapterList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0D362A48D8B9F9A3B8A537 /* NovelChapterList.swift */; };
@@ -103,6 +104,7 @@
 		2A79FAEF85C485687C54E766 /* OpenJDK-assembly-exception.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4EF42E1957EFE569C0D2CF7D /* OpenJDK-assembly-exception.txt */; };
 		2A9680486C1F040EA193F12E /* MusicTVScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DF697EACE4307031398E5A /* MusicTVScreen.swift */; };
 		2B263C305CDC1687A050CCBC /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B45CB8261D922949ADBDBE15 /* DownloadsView.swift */; };
+		2B424C131A96501F07A6B8C8 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
 		2B6724563AE33600CA5A6BE6 /* AIUpscaling.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */; };
 		2C6D239842DA86D6B4908569 /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF91FA9A33437C335253F10 /* MangaView.swift */; };
 		2D5B8A96BCE9BA50EC670157 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
@@ -198,6 +200,7 @@
 		501867C63AC93AC4D6FAB0FD /* PlaybackHistoryLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */; };
 		515742AFC2C7655B651B744A /* TMDBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F714C204B589F33E2806EDF8 /* TMDBViews.swift */; };
 		5180CF14DEC00EA95F9D45E2 /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
+		5194B0901577183350202A52 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
 		51E4D236D0D94E65A7881D6C /* EpisodeSkipSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B451E5612B33CF005EEAAE08 /* EpisodeSkipSettingsView.swift */; };
 		522603702A50B36D66B9470E /* Keystone-GPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = 084C8344E2997DB3ED8FE974 /* Keystone-GPL2.txt */; };
 		525911655642125513C947A1 /* DiscoverCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6941C03B313E9FC30883FFE /* DiscoverCalendarView.swift */; };
@@ -628,6 +631,7 @@
 		0894F8B5758D4C02A76BCD8E /* MangaQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaQA.swift; sourceTree = "<group>"; };
 		08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Capstone-LLVM.txt"; sourceTree = "<group>"; };
 		08D7BF6713A8519BEED17EE3 /* MobilePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePlayer.swift; sourceTree = "<group>"; };
+		0A376551EBD61EA05236FA12 /* AssistantDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantDictation.swift; sourceTree = "<group>"; };
 		0C0D362A48D8B9F9A3B8A537 /* NovelChapterList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelChapterList.swift; sourceTree = "<group>"; };
 		0EB30B979996EA2BCFC6791F /* SettingsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTools.swift; sourceTree = "<group>"; };
 		0F68C0AEB59EAE147CCA0EBC /* DLNACast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DLNACast.swift; sourceTree = "<group>"; };
@@ -1077,6 +1081,7 @@
 			children = (
 				54E33D8D04D2A133EF74B3C4 /* AssistantActivity.swift */,
 				303316BEE41B7F28094EFB6A /* AssistantController.swift */,
+				0A376551EBD61EA05236FA12 /* AssistantDictation.swift */,
 				BB0EB074352F279B1E04A784 /* AssistantEntry.swift */,
 				9D1178301B3BA34F765CA1E4 /* AssistantPanel.swift */,
 				9C78BA758182BF07BF28B75D /* AssistantSettingsView.swift */,
@@ -1640,6 +1645,7 @@
 				36506AEA4D6F2E1541C1BCD1 /* AppleRuntime.m in Sources */,
 				26420BA4E7D0CA3BF0883AA7 /* AssistantActivity.swift in Sources */,
 				0FF9CA9226DB9E6EAB491874 /* AssistantController.swift in Sources */,
+				0ECC3532788B594033FF7C14 /* AssistantDictation.swift in Sources */,
 				02F1FEC42DBA59F7E2E9411E /* AssistantEntry.swift in Sources */,
 				3CF08A06BB60B52BADFFEFCF /* AssistantPanel.swift in Sources */,
 				8516FE4543C256E157A50CAB /* AssistantSettingsView.swift in Sources */,
@@ -1817,6 +1823,7 @@
 				33341489662B564CD5B6572B /* AppTools.swift in Sources */,
 				8086C0B4A304F8C22F048A3E /* AssistantActivity.swift in Sources */,
 				C6667CE80EACB5DE42DD5743 /* AssistantController.swift in Sources */,
+				2B424C131A96501F07A6B8C8 /* AssistantDictation.swift in Sources */,
 				79933C37871103D9EDD0916B /* AssistantEntry.swift in Sources */,
 				C90EAA5F54B74CA794D0B8D0 /* AssistantPanel.swift in Sources */,
 				BE97006FA161D1B63131A4F3 /* AssistantSettingsView.swift in Sources */,
@@ -1996,6 +2003,7 @@
 				FD9721B84A06B25F362AF291 /* AppleRuntime.m in Sources */,
 				9F5B26754927594BD8621BB7 /* AssistantActivity.swift in Sources */,
 				EC98CB9B46F6A9E8D0CF37F4 /* AssistantController.swift in Sources */,
+				5194B0901577183350202A52 /* AssistantDictation.swift in Sources */,
 				916B6C32C50CF7DE80DC9211 /* AssistantEntry.swift in Sources */,
 				BDDC41CD2DBD67970902C1C1 /* AssistantPanel.swift in Sources */,
 				3695DD18401A9DE576C11067 /* AssistantSettingsView.swift in Sources */,
