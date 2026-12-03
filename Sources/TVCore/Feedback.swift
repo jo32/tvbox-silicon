@@ -92,7 +92,7 @@ public enum Feedback {
     public static var details: Details {
         let system = switch ErrorReports.platform { case "tvos": "tvOS"; case "ios": "iOS"; default: "macOS" }
         return Details(app: "\(ErrorReports.bundleValue("CFBundleShortVersionString")) (\(ErrorReports.bundleValue("CFBundleVersion")))",
-                       system: "\(system) \(ErrorReports.osVersion)", model: ErrorReports.model, language: L10n.resolvedLanguage())
+                       system: "\(system) \(ErrorReports.osVersion)", model: ErrorReports.device, language: L10n.resolvedLanguage())
     }
 
     /// UserDefaults key for whether Included Details is sent with feedback.
@@ -214,7 +214,7 @@ public enum Feedback {
     }
 
     static func payload(_ message: String, kind: Kind, install: String, attachments: [String] = []) -> Payload {
-        Payload(install: install, platform: ErrorReports.platform, os: ErrorReports.osVersion, model: ErrorReports.model,
+        Payload(install: install, platform: ErrorReports.platform, os: ErrorReports.osVersion, model: ErrorReports.device,
                 lang: L10n.resolvedLanguage(), app: ErrorReports.bundleValue("CFBundleShortVersionString"),
                 build: ErrorReports.bundleValue("CFBundleVersion"), kind: kind.rawValue,
                 message: String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit)),

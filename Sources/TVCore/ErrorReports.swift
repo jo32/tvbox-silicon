@@ -344,6 +344,12 @@ public final class ErrorReports: @unchecked Sendable {
         return String(decoding: value.prefix { $0 != 0 }, as: UTF8.self)
     }
 
+    /// The device as it is sold: "iPhone 17 Pro Max (iPhone18,2)". The identifier on its own reads
+    /// like a model that does not exist — the numbers run ahead of the names, so an iPhone 17 Pro
+    /// Max is "iPhone18,2" and an iPhone 18 Pro is "iPhone19,2" (#4222). The identifier stays in
+    /// it: it is what a report is matched by.
+    static var device: String { DeviceModel.displayName(for: model) }
+
     private static func combine(_ old: Group, _ new: Group) -> Group {
         Group(category: new.category, message: new.message, count: old.count + new.count, first: min(old.first, new.first), last: max(old.last, new.last))
     }

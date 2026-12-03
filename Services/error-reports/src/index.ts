@@ -137,7 +137,9 @@ export function issue(body: any, attached: Attached[] = []) {
     "| | |",
     "|---|---|",
     `| App | Yingxia ${cell(body?.app, 16)} (${cell(body?.build, 16)}) |`,
-    `| System | ${SYSTEMS[body?.platform] ?? "-"} ${cell(body?.os, 24)} · ${cell(body?.model, 32)} |`,
+    // The model now reads "iPhone 17 Pro Max (iPhone18,2)" (the app sends the sold name beside the
+    // identifier, #4222); a long iPad name can run past 32 characters, so leave room for the full one.
+    `| System | ${SYSTEMS[body?.platform] ?? "-"} ${cell(body?.os, 24)} · ${cell(body?.model, 64)} |`,
     `| Language | ${cell(body?.lang, 16)} |`,
   ];
   if (attached.some((file) => file.kind === "log")) details.push("| Log | Diagnostic log sent to the developer (not public) |");
