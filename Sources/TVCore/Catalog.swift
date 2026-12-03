@@ -784,11 +784,12 @@ public struct CatalogClient: Sendable {
         return Channel(name: choice.name, group: plan.group, url: try WebAddress.resolve(address), headers: plan.headers, subtitles: plan.subtitles, skips: plan.skips)
     }
 
-    /// `aid_cid[_ep]` from a Bili spider's proxy address (`…/proxy?do=bili&aid=…&cid=…&ep=…`).
+    /// `aid_cid[_ep]` from a Bili spider's proxy address (`…/proxy?do=bili&aid=…&cid=…&ep=…`). Its film and TV
+    /// sibling asks for the same video with `do=biliys` (and a `bvid` the id doesn't need) (#4101).
     static func bilibiliProxyID(_ address: String) -> String? {
         let items = pluginProxyQuery(address)
         func parameter(_ name: String) -> String? { items.first(where: { $0.name == name })?.value.flatMap { UInt64($0) != nil ? $0 : nil } }
-        guard items.first(where: { $0.name == "do" })?.value == "bili", let aid = parameter("aid"), let cid = parameter("cid") else { return nil }
+        guard let mode = items.first(where: { $0.name == "do" })?.value, mode == "bili" || mode == "biliys", let aid = parameter("aid"), let cid = parameter("cid") else { return nil }
         return [aid, cid, parameter("ep")].compactMap { $0 }.joined(separator: "_")
     }
 
