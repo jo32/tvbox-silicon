@@ -3348,3 +3348,7 @@
 "China Mobile Cloud" = "China Mobile Cloud";
 "%@ didn't answer. Try again later." = "%@ didn't answer. Try again later.";
 "Signing in to %@ isn't available on this device yet." = "Signing in to %@ isn't available on this device yet.";
+"Play Last Channel" = "Play Last Channel";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.";
+"No other source has this title." = "No other source has this title.";
+"This source doesn't have this episode yet." = "This source doesn't have this episode yet.";

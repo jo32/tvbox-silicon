@@ -4302,6 +4302,7 @@ struct VideoDetailView: View {
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
             if !unfolded, watchChannel != nil { store.playing = nil }
             store.watchPageScopes.subtract(watchScopes)
+            store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
             if fullScreen {
                 fullScreen = false
                 if unfolded { PlayerOrientation.release(forcePortrait: false) } else { PlayerOrientation.set(landscape: false) }
@@ -4540,7 +4541,11 @@ extension VideoDetailView {
         #if os(iOS)
         guard !store.fullScreenPlayerPresented else { return nil }
         #endif
-        return store.playing.flatMap { watchScopes.contains($0.historyContext?.id ?? "") ? $0 : nil }
+        // Its own episodes, or the same title switched to another source in its player (#3981).
+        return store.playing.flatMap { channel in
+            let scope = channel.historyContext?.id ?? ""
+            return watchScopes.contains(scope) || watchScopes.contains(store.switchedSourceScopes[scope] ?? "") ? channel : nil
+        }
     }
     /// The episode playing, else the one watched last: marked in the list, which scrolls to it.
     private var currentEpisodeID: Episode.ID? {
