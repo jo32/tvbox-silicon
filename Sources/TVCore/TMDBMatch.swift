@@ -381,8 +381,8 @@ public extension TMDBMatch.Details {
 }
 
 extension TMDBMatch {
-    /// The episode number in a source's episode name: after S01E, EP, E or 第, else the first number that isn't a year
-    /// or a resolution (1080P, 4K). nil when there is none.
+    /// The episode number in a source's episode name: after S01E, EP, E or 第, else the first number that isn't a year,
+    /// a resolution (1080P, 4K), part of a word (mp4, H264, HDR10) or a frame rate (60FPS). nil when there is none.
     public static func episodeNumber(_ name: String) -> Int? {
         let text = withoutSizeTag(name)
         if let stated = stated(in: text) { return stated.value }
@@ -391,6 +391,10 @@ extension TMDBMatch {
             guard !digits.contains("."), let value = wholeNumber(digits) else { continue }
             let after = text[match.range.upperBound...].first.map { String($0).lowercased() } ?? ""
             if after == "p" || after == "k" { continue }
+            // An extension, codec or frame rate is no episode: an episode tile showed "4K.mp4" as 04 and
+            // "4KHQHDR60FPS" as 60 (#4096).
+            if let before = text[..<match.range.lowerBound].last, before.isASCII, before.isLetter { continue }
+            if text[match.range.upperBound...].prefix(3).lowercased() == "fps" { continue }
             if digits.count == 4, (1900...2100).contains(value) { continue }
             return value
         }
