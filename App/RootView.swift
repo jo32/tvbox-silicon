@@ -64,6 +64,9 @@ struct RootView: View {
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    /// iPad: launch the adaptable tab view as the top bar rather than the sidebar (#4117). iPadOS has no public
+    /// API to read which one the viewer last used, so this is a preference they set in Edit Tab Bar.
+    @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
     /// The size classes the tab set is built for, a moment behind the window's: see `followsSizeClasses`.
     @State private var tabSizeClasses: TabSizeClasses?
     /// Now Playing zooms out of the mini player on an iPhone (`musicNowPlaying`).
@@ -370,6 +373,9 @@ struct RootView: View {
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
             .modifier(TabBarTint())
+            // iPadOS switches the sidebar and top bar itself and keeps no public record of the choice, so apply
+            // the viewer's launch preference here; the system ignores this on phones (#4117).
+            .defaultAdaptableTabBarPlacement(startsInTopBar ? .tabBar : .automatic)
             #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
