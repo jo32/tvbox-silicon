@@ -184,6 +184,18 @@ enum QALaunch {
                 }
             }
         }
+        // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
+        // Continue Watching's covers.
+        if UserDefaults.standard.bool(forKey: "qaFakeHistory") {
+            let origin = URL(string: "https://qa.invalid/sub.json")!
+            for (index, fraction) in [1.0, 0.64, 0.27].enumerated() {
+                let context = PlaybackHistoryContext(origin: origin, sourceKey: "qa", sourceName: "QA", videoID: "qa\(index)",
+                                                     videoName: ["Northern Lights", "Harbor Days", "The Long Road"][index],
+                                                     poster: URL(string: "https://picsum.photos/seed/yingxia\(index)/800/450"),
+                                                     episodeID: "e1", episodeName: "Episode 1", episodeFlag: "qa")
+                store.playbackHistory.record(context, position: 1200 * fraction, duration: 1200, now: Date().addingTimeInterval(Double(-index * 60)))
+            }
+        }
         // `-qaWatchNowSources <key>,<key>` adds those sources' home rows to Watch Now, after the sections (#3808).
         if let keys = UserDefaults.standard.string(forKey: "qaWatchNowSources"), let config = store.subscription {
             for key in keys.split(separator: ",") {
