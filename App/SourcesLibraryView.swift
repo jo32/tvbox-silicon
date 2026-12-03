@@ -745,6 +745,17 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .accessibilityIdentifier("sources.removeSubscriptions")
                 }
+                #if !os(tvOS)
+                // Apple TV turns a subscription off on its own page (#1184); a batch switch is iPhone and iPad and Mac.
+                if store.subscriptions.count > 1 {
+                    RouteLink { TurnSubscriptionsView() } label: {
+                        LibraryRow(symbol: "l-power", tint: .green, title: L10n.text("Turn Subscriptions On or Off"),
+                                   value: L10n.text("Several at once"))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.turnSubscriptions")
+                }
+                #endif
             }
         }
     }
