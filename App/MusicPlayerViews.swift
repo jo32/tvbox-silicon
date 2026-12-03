@@ -68,6 +68,7 @@ struct MusicNowPlaying: View {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(MusicLyricsStyle.fontSizeKey) private var lyricsFontSize = MusicLyricsStyle.standardScale
+    @AppStorage(MusicLyrics.scriptPreferenceKey) private var lyricsScript = NovelScript.original
     @State private var showsChannels = false
     @State private var showsLyrics = false
     @State private var showsSkip = false
@@ -257,6 +258,11 @@ struct MusicNowPlaying: View {
                     Text(MusicLyricsStyle.title(scale)).tag(scale)
                 }
             }
+            Picker(L10n.text("Chinese Script"), selection: $lyricsScript) {
+                Text(L10n.text("System")).tag(NovelScript.original)
+                Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+                Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+            }
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
             } else {
@@ -383,26 +389,28 @@ struct MusicLyricLines: View {
     let current: Int?
     let size: CGFloat
     let translationSize: CGFloat
+    @AppStorage(MusicLyrics.scriptPreferenceKey) private var script = NovelScript.original
     @State private var scrolled: Int?
 
     var body: some View {
+        let shown = script == .original ? lyrics : lyrics.written(in: script)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: size * 0.8) {
-                ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                    let active = lyrics.synced && index == current
+                ForEach(Array(shown.lines.enumerated()), id: \.offset) { index, line in
+                    let active = shown.synced && index == current
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
                         Text(line.text.isEmpty ? "♪" : line.text)
                             .font(.system(size: size, weight: .bold))
-                            .foregroundStyle(.white.opacity(active || !lyrics.synced ? 1 : 0.32))
+                            .foregroundStyle(.white.opacity(active || !shown.synced ? 1 : 0.32))
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize, weight: .semibold)).foregroundStyle(.white.opacity(active ? 0.7 : 0.25))
                         }
                         #else
                         Text(line.text.isEmpty ? "♪" : line.text)
                             .font(.system(size: size, weight: active ? .bold : .semibold))
-                            .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                            .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(shown.synced ? 0.6 : 1)))
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize)).foregroundStyle(active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         }
@@ -413,11 +421,11 @@ struct MusicLyricLines: View {
                     .animation(.easeOut(duration: 0.25), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
-                    .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
+                    .onTapGesture { if shown.synced { store.music.seek(toLyric: line) } }
                     #endif
                     .id(index)
                 }
-                Text(L10n.text("Lyrics from %@", lyrics.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
+                Text(L10n.text("Lyrics from %@", shown.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
             }
             .scrollTargetLayout()
             .padding(.horizontal, Layout.gutter * 1.5).padding(.vertical, 40)
