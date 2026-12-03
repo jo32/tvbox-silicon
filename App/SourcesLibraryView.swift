@@ -39,6 +39,9 @@ struct SourcesLibraryView: View {
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
+    /// Signed-out drives take room on the page without ever holding anything (#4010).
+    @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
+    static let hideSignedOutKey = "cloud.hideSignedOut"
     @State private var removing: SubscriptionEntry?
     /// A group of the viewer's own being renamed from its card (#3670).
     @State private var namingFolder: SourceFolderNaming?
@@ -410,11 +413,14 @@ struct SourcesLibraryView: View {
     private var driveSection: some View {
         let providers = CloudProvider.shown(store)
         let connected = providers.filter { $0.isSignedIn(accounts) }.count
+        // With the switch on, only the signed-in drives stay; when none is, all of them do, so there is
+        // still a drive to sign in to (#4010).
+        let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
-                ForEach(providers) { provider in
+                ForEach(shownDrives) { provider in
                     let signedIn = provider.isSignedIn(accounts)
                     Group {
                         // A signed-in drive opens its files; Aliyun Drive and Xunlei only lend their sign-ins to plugins.
@@ -463,6 +469,17 @@ struct SourcesLibraryView: View {
                 .tileButton()
                 .accessibilityIdentifier("sources.addServer")
             }
+            #if !os(tvOS)
+            // The switch is offered when there is something to hide and something to keep (#4010).
+            if connected > 0, connected < providers.count {
+                Toggle(isOn: $hidesSignedOut) {
+                    Text(L10n.text("Hide Signed-Out Drives")).font(LibraryFont.footnote)
+                }
+                .toggleStyle(.switch).settingsSwitch()
+                .padding(.top, 2)
+                .accessibilityIdentifier("sources.hideSignedOut")
+            }
+            #endif
         }
     }
 
