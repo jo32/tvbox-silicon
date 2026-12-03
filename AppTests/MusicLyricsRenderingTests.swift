@@ -21,6 +21,9 @@ final class MusicLyricsRenderingTests: XCTestCase {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: drawing.width, height: drawing.height))
+        // Match Canvas's top-left origin before calling the production renderer.
+        context.translateBy(x: 0, y: CGFloat(context.height))
+        context.scaleBy(x: 1, y: -1)
         drawing.draw(in: context, time: time, active: true, color: CGColor(gray: 1, alpha: 1), reduceMotion: true)
         let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         return (try XCTUnwrap(context.makeImage()), Array(UnsafeBufferPointer(start: bytes, count: context.bytesPerRow * context.height)))
