@@ -3377,3 +3377,7 @@
 "Lyrics Timing" = "가사 타이밍";
 "Fine Playback Speed" = "세부 재생 속도";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
+"Export" = "내보내기";
+"Preparing to export…" = "내보낼 준비 중…";
+"Exporting…" = "내보내는 중…";
+"Choose a folder to export the cached items into." = "캐시를 내보낼 폴더를 선택하세요.";
