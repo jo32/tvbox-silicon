@@ -2158,7 +2158,8 @@ struct PlayerStatusBadge: View {
 
 /// The status bar's battery: an outline filled to the level, green while charging and red when low.
 /// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359). The outline keeps
-/// the battery's shape either way: a 44-point one holding "62%" looked stretched (#3902).
+/// the battery's shape either way: a 44-point one holding "62%" looked stretched (#3902). Charging also shows the
+/// status bar's bolt beside it (#3982), so it doesn't rest on the fill's colour alone.
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
@@ -2179,6 +2180,10 @@ private struct BatteryGauge: View {
                 }
                 .frame(width: 25, height: 12)
             RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
+            if charging {
+                Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .padding(.leading, 1.5)
+            }
         }
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
@@ -2228,7 +2233,8 @@ private struct BatteryGauge: View {
         #if DEBUG
         // `-qaBattery 0.62`: that level, for screenshots on a simulator, which has no battery.
         if UserDefaults.standard.object(forKey: "qaBattery") != nil {
-            level = UserDefaults.standard.double(forKey: "qaBattery"); charging = false
+            // `-qaBatteryCharging 1`: charging, too.
+            level = UserDefaults.standard.double(forKey: "qaBattery"); charging = UserDefaults.standard.bool(forKey: "qaBatteryCharging")
             return
         }
         #endif
