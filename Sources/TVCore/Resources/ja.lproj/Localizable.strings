@@ -3380,6 +3380,7 @@
 "Layout" = "レイアウト";
 "Tiles" = "タイル";
 "List" = "リスト";
+"Jump to" = "移動先";
 "Hide Duplicate Sources (%lld)" = "重複したソースを非表示（%lld件）";
 "Turn Subscriptions On or Off" = "サブスクリプションを一括でオン/オフ";
 "Select Turned-On Subscriptions" = "オンになっているサブスクリプションを選択";

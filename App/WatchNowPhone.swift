@@ -33,13 +33,14 @@ struct WatchNowPhonePage: View {
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             ZStack(alignment: .top) {
                 WatchNowPhoneBackdrop(state: hero, width: proxy.size.width, height: heroHeight)
+                ScrollViewReader { scroller in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         if !entries.isEmpty {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
                                 .modifier(WatchNowPhoneTheme(state: hero))
                         }
-                        rows
+                        rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                     }
                     .padding(.top, entries.isEmpty ? 8 : 0)
                     .padding(.bottom, 28)
@@ -48,6 +49,7 @@ struct WatchNowPhonePage: View {
                             Color.clear.preference(key: DiscoverScrollKey.self, value: -geometry.frame(in: .named("watchNowScroll")).minY)
                         }
                     }
+                }
                 }
                 .coordinateSpace(name: "watchNowScroll")
                 .modifier(DiscoverScrollObserver(offset: Binding(get: { hero.scrollY }, set: { value in
@@ -103,18 +105,33 @@ struct WatchNowPhonePage: View {
         store.playbackHistory.remove(Set(store.visibleHistory.map(\.id)))
     }
 
-    @ViewBuilder private var rows: some View {
+    @ViewBuilder private func rows(jump: @escaping (String) -> Void) -> some View {
         // In the viewer's order, with the sources they added (#3808).
         ForEach(store.watchNowRows(config, shown: sections)) { row in
             switch row {
-            case .section(let section): sectionRow(section)
+            case .section(let section): sectionRow(section, jump: jump)
             case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
             }
         }
         WatchNowEditButton()
     }
 
-    @ViewBuilder private func sectionRow(_ section: HomeSection) -> some View {
+    /// A row's long press: the other lists of the page, in their order (#2967).
+    @ViewBuilder private func jumpMenu(in section: HomeSection, jump: @escaping (String) -> Void) -> some View {
+        let others = store.watchNowRows(config, shown: sections).compactMap { row -> HomeSection? in
+            if case .section(let s) = row, s != section, s != .upNext { return s }
+            return nil
+        }
+        if !others.isEmpty {
+            Divider()
+            Text(L10n.text("Jump to"))
+            ForEach(others) { target in
+                Button(target.title) { jump(target.id) }
+            }
+        }
+    }
+
+    @ViewBuilder private func sectionRow(_ section: HomeSection, jump: @escaping (String) -> Void) -> some View {
         switch section {
         case .upNext: EmptyView()
         case .continueWatching:
@@ -131,6 +148,7 @@ struct WatchNowPhonePage: View {
                     }
                 }
                 .accessibilityIdentifier("home.continueWatching")
+                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .pinnedSources:
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
@@ -147,13 +165,16 @@ struct WatchNowPhonePage: View {
                     .padding(.horizontal, DiscoverLayout.gutter)
                 }
                 .accessibilityIdentifier("home.pinnedSources")
+                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .recommendations: RecommendationsView(config: config, rails: true)
+            .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
             if !store.visibleFavorites.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
                     ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .liveTV:
             if !store.liveSources.isEmpty {
@@ -165,6 +186,7 @@ struct WatchNowPhonePage: View {
                         .padding(.horizontal, DiscoverLayout.gutter)
                 }
                 .id("live")
+                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         }
     }

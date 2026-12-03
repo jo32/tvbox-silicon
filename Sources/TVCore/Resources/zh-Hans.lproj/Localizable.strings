@@ -3380,6 +3380,7 @@
 "Layout" = "布局";
 "Tiles" = "磁贴";
 "List" = "列表";
+"Jump to" = "跳转到";
 "Hide Duplicate Sources (%lld)" = "隐藏重复来源（%lld）";
 "Turn Subscriptions On or Off" = "批量开关订阅";
 "Select Turned-On Subscriptions" = "选择已开启的订阅";

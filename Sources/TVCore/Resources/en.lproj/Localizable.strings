@@ -3380,6 +3380,7 @@
 "Layout" = "Layout";
 "Tiles" = "Tiles";
 "List" = "List";
+"Jump to" = "Jump to";
 "Hide Duplicate Sources (%lld)" = "Hide Duplicate Sources (%lld)";
 "Turn Subscriptions On or Off" = "Turn Subscriptions On or Off";
 "Select Turned-On Subscriptions" = "Select Turned-On Subscriptions";
