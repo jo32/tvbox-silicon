@@ -308,7 +308,7 @@ struct MangaPageImage: View {
     var alignment: Alignment = .center
     @State private var image: CGImage?
     /// Upscale Pages: a change shows the page again with the new choice.
-    @AppStorage(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
+    @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -1013,9 +1013,14 @@ private struct MangaReaderChrome: View {
                         Label(L10n.text("Upscale Pages"), systemImage: "wand.and.sparkles")
                     }
                 }
-            } label: { Image(systemName: model.mode.symbol).font(.headline).frame(width: 36, height: 36) }
+            // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
+            // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and
+            // book.pages are two of them, so it wears the settings sliders. The current mode is the menu's checkmark;
+            // VoiceOver reads it as the button's value.
+            } label: { Image(systemName: "slider.horizontal.3").font(.headline).frame(width: 36, height: 36) }
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
+            .accessibilityValue(Text(model.mode.title))
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
@@ -1143,6 +1148,8 @@ private struct MangaChapterPicker: View {
                             else if read { Image(systemName: "checkmark").font(.caption2).foregroundStyle(.secondary) }
                         }
                     }
+                    // The same long-press menu as on the comic's page (#3917).
+                    .contextMenu { menu(chapter, at: index, read: read) }
                     .id(index)
                 }
                 .onAppear { reader.scrollTo(model.position.chapter, anchor: .center) }
@@ -1157,6 +1164,23 @@ private struct MangaChapterPicker: View {
         .frame(minWidth: 360, minHeight: 480)
         #endif
         .presentationDetents([.medium, .large])
+    }
+
+    /// Mark as Read or Unread, Mark as Read Up to Here and Bookmark Chapter, as the comic page's chapter menu has them.
+    @ViewBuilder private func menu(_ chapter: MangaChapter, at index: Int, read: Bool) -> some View {
+        Button(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
+               systemImage: read ? "xmark.circle" : "checkmark.circle") {
+            store.toggleChapterRead(chapter, of: model.comic)
+        }
+        if index > 0 {
+            Button(L10n.text("Mark as Read Up to Here"), systemImage: "text.badge.checkmark") {
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+            }
+        }
+        let bookmarked = store.isBookmarked(chapter.id, of: model.comic)
+        Button(bookmarked ? L10n.text("Remove Bookmark") : L10n.text("Bookmark Chapter"), systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
+            store.toggleBookmark(chapter, at: index, of: model.comic)
+        }
     }
 }
 

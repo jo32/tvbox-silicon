@@ -49,11 +49,11 @@ struct MobilePlayerView: View {
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     /// Fit, Fill or Stretch; kept for the next video, as other players do.
-    @AppStorage(VideoFill.key) private var videoFill = VideoFill.fit
+    @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
     /// The time and battery in the full-screen controls (#996).
-    @AppStorage(PlayerStatusBadge.key) private var showsStatus = true
-    @AppStorage(BatteryPercentage.key) private var batteryPercentage = false
-    @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
+    @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
@@ -62,6 +62,8 @@ struct MobilePlayerView: View {
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     @State private var showsEpisodes = false
+    /// Change Source's list of the other sources (#3981).
+    @State private var showsSources = false
     @State private var showsChannels = false
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
@@ -121,7 +123,7 @@ struct MobilePlayerView: View {
     /// The seek bar's handle is held: the row above it, the middle buttons and the lock make way for the frame from
     /// that point (#1600), which reaches them on an iPhone held sideways.
     @State private var scrubbingBar = false
-    @AppStorage(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
+    @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
@@ -138,9 +140,9 @@ struct MobilePlayerView: View {
     /// How far the seek swipe had moved at its last step: each step adds its own distance at the speed it moved (#2580).
     @State private var swipeMoved: CGFloat = 0
     /// Sliding up or down: the brightness on the left, the volume on the right, from where the slide began.
-    @AppStorage(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureLevel.key) private var slidesLevels = true
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
-    @AppStorage(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
+    @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// The double tap's action here: Full Screen only where there is a page to go back to, Seek only with a timeline
     /// (not live TV); otherwise none, so a double tap never pauses unless Play/Pause is chosen (#3880).
@@ -151,18 +153,18 @@ struct MobilePlayerView: View {
     /// and not under VoiceOver, which can't reach the tap zones).
     private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
-    @AppStorage(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
-    @AppStorage(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
-    @AppStorage(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
-    @AppStorage(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
-    @AppStorage(PlayerButtons.rotateKey) private var showsRotateButton = true
-    @AppStorage(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
+    @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
+    @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
-    @AppStorage(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
-    @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
-    @AppStorage(PlaybackTags.key) private var showsTags = true
-    @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
     @State private var levelTask: Task<Void, Never>?
@@ -341,6 +343,7 @@ struct MobilePlayerView: View {
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
+        .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsPanel(isPresented: $showsChannels, channel: channel, session: session)
         // The panel leaves the picture in view (#3817): the controls go, rather than staying over it as for a sheet.
         .onChange(of: showsChannels) { _, open in if open { hideChrome() } }
@@ -1081,7 +1084,10 @@ struct MobilePlayerView: View {
         Menu {
             Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel, close: close) } }
+            // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
+            // Change Source (Search's results) did not.
+            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
+            else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
                 Menu {
@@ -1332,12 +1338,13 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The speed, by the seek bar: a tap lists them all, from a quarter to four times.
+    /// The speed, by the seek bar: a tap lists them all, from a quarter to four times. At normal speed it says "Speed"
+    /// (倍速), as video apps label it: a bare "1×" didn't read as a button, so 1.25× seemed missing (#3939).
     private var speedButton: some View {
         let playing = PlaybackSpeed.playable(speed, limit: session.speedLimit)
         return Menu { speedPicker } label: {
             HStack(spacing: 4) {
-                Text(Self.speedLabel(playing))
+                Text(playing == 1 && speed == 1 ? L10n.text("Speed") : Self.speedLabel(playing))
                 // Slower than chosen: the video can't play that fast (`PlaybackSession.speedLimit`).
                 if playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
             }
@@ -2127,7 +2134,7 @@ struct PlayerStatusBadge: View {
     /// In the buttons' glass capsule, or bare on the title's row.
     var grouped = true
     @State private var battery = PlayerBattery()
-    @AppStorage(BatteryPercentage.key) private var showsPercentage = false
+    @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -2256,7 +2263,10 @@ private struct BatteryGauge: View {
     @ObservationIgnored private let avKit = AVKitParts()
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
-        didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving }
+        didSet {
+            controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving
+            applyPreference()
+        }
     }
 
     override init() {
@@ -2281,13 +2291,32 @@ private struct BatteryGauge: View {
     }
 
     @objc nonisolated private func preferencesChanged() {
-        Task { @MainActor [weak self] in self?.startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() }
+        Task { @MainActor [weak self] in
+            self?.startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving()
+            self?.applyPreference()
+        }
+    }
+
+    /// With Picture in Picture off in Settings the player holds no controller at all (#3948), so nothing can float the
+    /// window: the start flag was the only guard (#3368, #3554), and on build 78 leaving the app still started it for
+    /// a viewer who had turned it off. Turned on again, the layer on screen gets one; a window already floating is
+    /// left to finish.
+    private func applyPreference() {
+        if PictureInPicturePreference.isOn() {
+            if controller == nil, let layerView { attach(layerView) }
+        } else if let controller, !controller.isPictureInPictureActive {
+            controller.delegate = nil
+            observation = nil
+            self.controller = nil
+            possible = false
+        }
     }
 
     func attach(_ view: PlayerLayerUIView) {
         guard supported else { return }
         let layer = view.playerLayer
         if controller?.isPictureInPictureActive != true { layerView = view }
+        guard PictureInPicturePreference.isOn() || controller?.isPictureInPictureActive == true else { return applyPreference() }
         if let controller {
             // A new layer for the same player: Picture in Picture follows the one on screen.
             if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {
