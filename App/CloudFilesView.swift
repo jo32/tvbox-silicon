@@ -256,7 +256,9 @@ struct CloudFolderView: View {
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
-            FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) { label }
+            FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) {
+                HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
+            }
                 .contextMenu {
                     pinButton(file)
                     Button(L10n.text("Read as Comic"), systemImage: "book") {
@@ -279,6 +281,7 @@ struct CloudFolderView: View {
             Button { play(file, in: files) } label: {
                 HStack(spacing: 8) {
                     label
+                    if file.watched == true { WatchedMark() }
                     if store.favorites.contains(item) {
                         Image(systemName: "heart.fill").foregroundStyle(Brand.rose).fixedSize().accessibilityHidden(true)
                     }
@@ -534,12 +537,15 @@ struct AListServerForm: View {
     @State private var error: String?
     @State private var showsPassword = false
     @State private var showsToken = false
+    /// Signing in with a Plex link code, shown in place of the fields.
+    @State private var linking: Bool
     private let isNew: Bool
     private let saved: () -> Void
 
-    init(server: AListServer, saved: @escaping () -> Void) {
+    init(server: AListServer, saved: @escaping () -> Void, linking: Bool = false) {
         _server = State(initialValue: server)
         _address = State(initialValue: server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root))
+        _linking = State(initialValue: linking)
         isNew = server.address.isEmpty
         self.saved = saved
     }
@@ -548,12 +554,18 @@ struct AListServerForm: View {
         #if os(tvOS)
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(title).font(.system(size: 46, weight: .bold))
-                fields
-                if let error { StatusNotice(text: error) }
-                HStack(spacing: 20) {
-                    Button(checking ? L10n.text("Checking…") : L10n.text("Save")) { save() }.controlButton(prominent: true).disabled(!canSave)
-                    Button(L10n.text("Cancel")) { dismiss() }.controlButton()
+                Text(linking ? L10n.text("Sign In with Plex") : title).font(.system(size: 46, weight: .bold))
+                if linking {
+                    PlexLinkView(editing: isNew ? nil : server.id, finished: linked)
+                    Button(L10n.text("Cancel")) { linking = false }.controlButton()
+                } else {
+                    if offersPlexLink { plexLinkButton.controlButton() }
+                    fields
+                    if let error { StatusNotice(text: error) }
+                    HStack(spacing: 20) {
+                        Button(checking ? L10n.text("Checking…") : L10n.text("Save")) { save() }.controlButton(prominent: true).disabled(!canSave)
+                        Button(L10n.text("Cancel")) { dismiss() }.controlButton()
+                    }
                 }
             }
             .frame(maxWidth: 1100, alignment: .leading)
@@ -563,31 +575,76 @@ struct AListServerForm: View {
         .background { Backdrop() }
         #else
         NavigationStack {
-            Form {
-                Section {
-                    fields
-                } footer: {
-                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
-                }
-                if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if checking { ProgressView() } else { Button(L10n.text("Save")) { save() }.disabled(!canSave) }
-                }
-            }
+            if linking { linkPage } else { form }
         }
         #if os(macOS)
         .frame(width: 520, height: 420)
         #endif
         #endif
     }
+
+    private var offersPlexLink: Bool { isNew || server.isPlex }
+
+    private var plexLinkButton: some View {
+        Button { linking = true } label: { Label(L10n.text("Sign In with Plex"), systemImage: "link") }
+            .accessibilityIdentifier("plex.link")
+    }
+
+    /// The server a Plex link code found, saved like any other.
+    private func linked(_ found: AListServer) {
+        do {
+            if isNew { try AListServers.add([found]) } else { try AListServers.update(found) }
+            saved()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+            linking = false
+        }
+    }
+
+    #if !os(tvOS)
+    private var linkPage: some View {
+        ScrollView {
+            PlexLinkView(editing: isNew ? nil : server.id, finished: linked).padding(20)
+        }
+        .navigationTitle(L10n.text("Sign In with Plex"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { linking = false } }
+        }
+    }
+
+    private var form: some View {
+        Form {
+            if offersPlexLink {
+                Section {
+                    plexLinkButton
+                } footer: {
+                    Text(L10n.text("Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below."))
+                }
+            }
+            Section {
+                fields
+            } footer: {
+                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
+            }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if checking { ProgressView() } else { Button(L10n.text("Save")) { save() }.disabled(!canSave) }
+            }
+        }
+    }
+    #endif
 
     private var title: String { isNew ? L10n.text("Add Server") : L10n.text("Edit Server") }
     private var canSave: Bool { !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -730,6 +787,16 @@ struct AListServerForm: View {
 }
 
 // MARK: Rows and lists
+
+/// A media server's word that a film, episode or whole series was watched (#3658).
+private struct WatchedMark: View {
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .accessibilityLabel(L10n.text("Watched"))
+    }
+}
 
 /// A drive's folder, pushed onto the stack.
 private struct FolderLink<Label: View>: View {
