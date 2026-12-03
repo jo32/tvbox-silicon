@@ -59,7 +59,9 @@ public struct SearchSourceActivity: Identifiable, Sendable {
 }
 
 public enum GlobalSearch {
-    /// Limit simultaneous plugin processes and publish each source independently.
+    /// Limit simultaneous plugin processes, across all lanes, and publish each source independently.
+    /// `concurrency` is the total in flight, not per lane (#2866): without the shared gate below,
+    /// the four lanes each ran their own width at once — native 4 + scripts 4 + Node 8 + JAR 5 = 21.
     public static func search(sites: [Site], origin: URL, jarURL: URL?, query: String,
                               http: HTTPClient = HTTPClient(), concurrency: Int = 4,
                               onStart: @escaping @Sendable (Site) async -> Void = { _ in },
@@ -78,7 +80,11 @@ public enum GlobalSearch {
         // Each runtime has its own lane, so slow JVM searches never hold up the cheaper sources.
         // The plugin JVM runs at most `searchWidth` plugin searches and turns away callers
         // beyond a short queue, so JAR sources never exceed that width.
-        async let plugins: Void = run(eligible.filter { $0.preferredRuntime == .jar }, concurrency: EmbeddedJarHost.searchWidth, origin: origin, jarURL: jarURL,
+        // The lanes share one gate (#2866): the widths above are per-lane ceilings, and the
+        // documented `concurrency` is the total in flight. That trades away the Node lane's
+        // wider berth (#3788) — a slow lane can now hold every permit — for the promised cap.
+        let gate = SearchGate(limit: concurrency)
+        async let plugins: Void = run(eligible.filter { $0.preferredRuntime == .jar }, concurrency: EmbeddedJarHost.searchWidth, gate: gate, origin: origin, jarURL: jarURL,
                                       keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         // CatPawOpen sources answer from Node, whose calls wait on the sites, not the CPU: four at a time left a
         // subscription of 100-200 of them searching for a minute or more (#3788). They get a wider lane of their own.
@@ -88,11 +94,11 @@ public enum GlobalSearch {
         let node: [Site] = []
         #endif
         let onNode = Set(node.map(\.id))
-        async let catPaw: Void = run(node, concurrency: max(concurrency, nodeSearchWidth), origin: origin, jarURL: jarURL,
+        async let catPaw: Void = run(node, concurrency: max(concurrency, nodeSearchWidth), gate: gate, origin: origin, jarURL: jarURL,
                                      keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         async let scripts: Void = run(eligible.filter { ($0.preferredRuntime == .javascript || $0.preferredRuntime == .python) && !onNode.contains($0.id) }, concurrency: concurrency,
-                                      origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
-        await run(eligible.filter(\.native), concurrency: concurrency, origin: origin, jarURL: jarURL,
+                                      gate: gate, origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
+        await run(eligible.filter(\.native), concurrency: concurrency, gate: gate, origin: origin, jarURL: jarURL,
                   keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         await scripts
         await catPaw
@@ -113,7 +119,7 @@ public enum GlobalSearch {
         return ProcessInfo.processInfo.physicalMemory >= 3 << 30 ? 8 : 4
     }()
 
-    private static func run(_ eligible: [Site], concurrency: Int, origin: URL, jarURL: URL?, keyword: String, http: HTTPClient,
+    private static func run(_ eligible: [Site], concurrency: Int, gate: SearchGate? = nil, origin: URL, jarURL: URL?, keyword: String, http: HTTPClient,
                             onStart: @escaping @Sendable (Site) async -> Void,
                             onResult: @escaping @Sendable (SearchSourceResult) async -> Void) async {
         guard !eligible.isEmpty else { return }
@@ -125,8 +131,7 @@ public enum GlobalSearch {
                     do {
                         try Task.checkCancellation()
                         await onStart(site)
-                        let page = try await CatalogClient(site: site, origin: origin, http: http, jarURL: jarURL)
-                            .list(category: nil, query: keyword, page: 1)
+                        let page = try await list(site: site, origin: origin, jarURL: jarURL, keyword: keyword, http: http, gate: gate)
                         Diagnostics.shared.record(.debug, "search", "source=\(site.key) ok videos=\(page.videos.count) elapsed=\(started.duration(to: .now))")
                         return SearchSourceResult(site: site, page: page, error: nil)
                     } catch {
@@ -145,5 +150,60 @@ public enum GlobalSearch {
                 if let site = iterator.next() { enqueue(site) }
             }
         }
+    }
+
+    /// One source's search, holding a permit from the shared gate while it runs (#2866).
+    private static func list(site: Site, origin: URL, jarURL: URL?, keyword: String, http: HTTPClient, gate: SearchGate?) async throws -> CatalogPage {
+        guard let gate else {
+            return try await CatalogClient(site: site, origin: origin, http: http, jarURL: jarURL).list(category: nil, query: keyword, page: 1)
+        }
+        try await gate.acquire()
+        do {
+            let page = try await CatalogClient(site: site, origin: origin, http: http, jarURL: jarURL).list(category: nil, query: keyword, page: 1)
+            await gate.release()
+            return page
+        } catch {
+            await gate.release()
+            throw error
+        }
+    }
+}
+
+/// The permits behind GlobalSearch's documented concurrency cap (#2866): one FIFO gate shared by
+/// all four lanes, so the total in flight never passes `concurrency` however wide each lane is.
+/// A cancelled waiter leaves the queue instead of waiting for a permit nobody will give it.
+private actor SearchGate {
+    private var permits: Int
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    init(limit: Int) { permits = max(1, limit) }
+
+    func acquire() async throws {
+        if permits > 0 { permits -= 1; return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                waiters.append((id: id, continuation: continuation))
+                // Cancelled before the queue took us: the handler above already ran and found
+                // nothing, so leave at once instead of waiting for a permit.
+                if Task.isCancelled {
+                    waiters.removeAll { $0.id == id }
+                    continuation.resume(throwing: CancellationError())
+                }
+            }
+        } onCancel: {
+            Task { await self.remove(id: id) }
+        }
+    }
+
+    private func remove(id: UUID) {
+        if let index = waiters.firstIndex(where: { $0.id == id }) {
+            waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    func release() {
+        if !waiters.isEmpty { waiters.removeFirst().continuation.resume() }
+        else { permits += 1 }
     }
 }
