@@ -790,7 +790,12 @@ actor RemuxServer {
                         try await write(Data(header.utf8), to: connection)
                     }
                     offset += bytes.count
-                    try await write(Data(String(bytes.count, radix: 16).utf8) + Data("\r\n".utf8) + bytes + Data("\r\n".utf8), to: connection)
+                    // The chunk's size line, its bytes and its end go out as three sends, in order: joining them copied each
+                    // read (up to `RemuxSegment.readSize`) into a new buffer, and on a phone short of memory that
+                    // allocation trapped (d8ea366ee165, a015dc6bae28, 85ccf66417f4). The last send paces the loop.
+                    connection.send(content: Data("\(String(bytes.count, radix: 16))\r\n".utf8), completion: .idempotent)
+                    connection.send(content: bytes, completion: .idempotent)
+                    try await write(Data("\r\n".utf8), to: connection)
                 }
                 if !started {
                     // An empty segment (a subtitle one without cues has its header at least).
