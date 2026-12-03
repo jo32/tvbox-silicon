@@ -66,6 +66,7 @@ struct MusicLyricDrawing {
         var width: CGFloat
         var preceding: CGFloat
         var rightToLeft: Bool
+        var stringIndex: Int
     }
     let width: CGFloat
     let height: CGFloat
@@ -102,18 +103,53 @@ struct MusicLyricDrawing {
             _ = CTLineGetTypographicBounds(shaped, &ascent, &descent, &leading)
             let row = rows.count
             rows.append(Row(line: shaped, top: top, ascent: ascent, descent: descent))
-            for (word, wordRange) in ranges.enumerated() {
-                let overlap = NSIntersectionRange(wordRange, NSRange(location: range.location, length: range.length))
-                guard overlap.length > 0 else { continue }
-                let left = CTLineGetOffsetForStringIndex(shaped, overlap.location, nil)
-                let right = CTLineGetOffsetForStringIndex(shaped, NSMaxRange(overlap), nil)
-                let advance = abs(right - left)
-                fragments.append(Fragment(row: row, word: word, x: min(left, right), width: advance,
-                                          preceding: widths[word], rightToLeft: right < left))
-                widths[word] += advance
+            // Caret offsets at a bidi boundary have two positions. Use the shaped glyph runs to
+            // keep an RTL word's sweep inside its own glyphs, even in an otherwise LTR sentence.
+            for run in CTLineGetGlyphRuns(shaped) as! [CTRun] {
+                let count = CTRunGetGlyphCount(run)
+                var indices = Array(repeating: CFIndex.zero, count: count)
+                var positions = Array(repeating: CGPoint.zero, count: count)
+                var advances = Array(repeating: CGSize.zero, count: count)
+                CTRunGetStringIndices(run, CFRange(location: 0, length: 0), &indices)
+                CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
+                CTRunGetAdvances(run, CFRange(location: 0, length: 0), &advances)
+                let rtl = CTRunGetStatus(run).contains(.rightToLeft)
+                var clusters: [CFIndex: (left: CGFloat, right: CGFloat)] = [:]
+                for glyph in indices.indices {
+                    let left = positions[glyph].x, right = left + advances[glyph].width
+                    if let bounds = clusters[indices[glyph]] {
+                        clusters[indices[glyph]] = (min(left, bounds.left), max(right, bounds.right))
+                    } else { clusters[indices[glyph]] = (left, right) }
+                }
+                let starts = clusters.keys.sorted()
+                let runRange = CTRunGetStringRange(run)
+                for (word, wordRange) in ranges.enumerated() {
+                    var slices: [(left: CGFloat, right: CGFloat, index: Int)] = []
+                    for (index, start) in starts.enumerated() {
+                        let end = index + 1 < starts.count ? starts[index + 1] : runRange.location + runRange.length
+                        let overlap = NSIntersectionRange(wordRange, NSRange(location: start, length: end - start))
+                        guard overlap.length > 0, let bounds = clusters[start] else { continue }
+                        // A ligature can cross a timed syllable boundary. Divide its advance rather
+                        // than assigning the entire shaped glyph to the first syllable.
+                        let advance = bounds.right - bounds.left
+                        let a = CGFloat(overlap.location - start) / CGFloat(end - start)
+                        let b = CGFloat(NSMaxRange(overlap) - start) / CGFloat(end - start)
+                        slices.append((rtl ? bounds.right - advance * b : bounds.left + advance * a,
+                                       rtl ? bounds.right - advance * a : bounds.left + advance * b, overlap.location))
+                    }
+                    guard let left = slices.map(\.left).min(), let right = slices.map(\.right).max(), right > left else { continue }
+                    fragments.append(Fragment(row: row, word: word, x: left, width: right - left, preceding: 0,
+                                              rightToLeft: rtl, stringIndex: slices.map(\.index).min() ?? wordRange.location))
+                }
             }
             top += max(fontSize, ascent + descent + leading) + fontSize * 0.12
             start += range.length
+        }
+        fragments.sort { $0.row == $1.row ? $0.stringIndex < $1.stringIndex : $0.row < $1.row }
+        for index in fragments.indices {
+            let word = fragments[index].word
+            fragments[index].preceding = widths[word]
+            widths[word] += fragments[index].width
         }
         self.rows = rows
         self.fragments = fragments

@@ -76,6 +76,10 @@ struct MusicLyricsPicker: View {
         }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml]) { result in
+            if case .failure(let error) = result {
+                if (error as? CocoaError)?.code != .userCancelled { importFailed = true }
+                return
+            }
             guard case .success(let url) = result, let songID = importSongID else { return }
             loading = "import"
             Task {

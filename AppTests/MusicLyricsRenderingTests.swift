@@ -1,4 +1,5 @@
 import CoreGraphics
+import AVFoundation
 import TVCore
 import XCTest
 @testable import PlaybackHistoryQA
@@ -66,5 +67,63 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertGreaterThan(narrow.height, wide.height)
         XCTAssertGreaterThan(brightness(try render(narrow, at: 5).1), 0)
         XCTAssertLessThan(brightness(try render(narrow, at: 0).1), brightness(try render(narrow, at: 5).1))
+    }
+
+    func testRightToLeftWordInAnEnglishLineSweepsFromItsRightEdge() throws {
+        let line = try lyric("<p begin=\"1s\" end=\"6s\"><span begin=\"1s\" end=\"3s\">Hello </span><span begin=\"3s\" end=\"5s\">שלום</span><span begin=\"5s\" end=\"6s\"> world</span></p>")
+        let drawing = MusicLyricDrawing(line: line, fontSize: 38, width: 600)
+        let before = try render(drawing, at: 3)
+        let partial = try render(drawing, at: 3.5)
+        let complete = try render(drawing, at: 5)
+        func centerOfAddedLight(_ image: (CGImage, [UInt8])) -> Double {
+            var total = 0.0, weighted = 0.0
+            for y in 0..<image.0.height {
+                for x in 0..<image.0.width {
+                    let offset = y * image.0.bytesPerRow + x * 4
+                    let difference = max(0, Int(image.1[offset]) - Int(before.1[offset]))
+                    total += Double(difference)
+                    weighted += Double(difference * x)
+                }
+            }
+            return total > 0 ? weighted / total : 0
+        }
+        XCTAssertGreaterThan(brightness(partial.1), brightness(before.1))
+        XCTAssertGreaterThan(centerOfAddedLight(partial), centerOfAddedLight(complete))
+    }
+
+    func testTimedSyllablesInsideALigatureEachReceiveAHighlight() throws {
+        let line = try lyric("<p begin=\"1s\" end=\"3s\"><span begin=\"1s\" end=\"2s\">f</span><span begin=\"2s\" end=\"3s\">i</span></p>")
+        let drawing = MusicLyricDrawing(line: line, fontSize: 60, width: 200)
+        let first = try render(drawing, at: 2)
+        let second = try render(drawing, at: 3)
+        XCTAssertLessThan(brightness(first.1), brightness(second.1))
+        XCTAssertGreaterThan(brightness(first.1), brightness(try render(drawing, at: 1).1))
+    }
+
+    @MainActor func testLyricClockUsesThePlayerThroughPausesSeeksAndOffsets() async throws {
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "clip", withExtension: "mp4"))
+        let session = MusicPlaybackSession()
+        defer { session.stop() }
+        session.player.isMuted = true
+        session.player.replaceCurrentItem(with: AVPlayerItem(url: clip))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while session.player.currentItem?.status != .readyToPlay {
+            guard ContinuousClock.now < deadline else { XCTFail("Local media did not become ready"); return }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        // No queue/timer updates position here: this proves the lyric clock comes from AVPlayer.
+        let forward = await session.player.seek(to: CMTime(seconds: 6, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        XCTAssertTrue(forward)
+        session.adjustLyrics(by: 0.5)
+        XCTAssertEqual(session.lyricsTime, 6.5, accuracy: 0.03)
+        session.player.pause()
+        let paused = session.lyricsTime
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(session.lyricsTime, paused, accuracy: 0.01)
+        let rewind = await session.player.seek(to: CMTime(seconds: 1, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        XCTAssertTrue(rewind)
+        XCTAssertEqual(session.lyricsTime, 1.5, accuracy: 0.03)
+        session.adjustLyrics(by: -1)
+        XCTAssertEqual(session.lyricsTime, 0.5, accuracy: 0.03)
     }
 }
