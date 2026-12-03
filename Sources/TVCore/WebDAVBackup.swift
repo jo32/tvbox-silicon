@@ -147,12 +147,27 @@ public actor WebDAVBackupClient {
     private func makeFolder(_ folder: URL) async throws {
         let (status, _) = try await propfind(folder, depth: 0)
         if status == 207 { return }
-        guard status == 404 else { throw failure(status) }
-        let request = request(folder, method: "MKCOL")
-        let (_, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
-        let made = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 404 || status == 409 else { throw failure(status) }
+        // 409 means a parent collection is missing (RFC 4918): 坚果云 answers this when the
+        // address carries a sub-path whose parent was never made, and MKCOL creates one level
+        // only. Make the missing ancestors first, then this folder.
+        let parent = folder.deletingLastPathComponent()
+        guard parent != folder else { throw failure(status) }
+        if status == 409 { try await makeFolder(parent) }
+        var made = try await mkcol(folder)
+        if made == 409 {
+            // The parent went away between the PROPFIND and the MKCOL: make it and try once more.
+            try await makeFolder(parent)
+            made = try await mkcol(folder)
+        }
         // 405: another device made it in between.
         guard made == 201 || made == 405 || (200..<300).contains(made) else { throw failure(made) }
+    }
+
+    private func mkcol(_ folder: URL) async throws -> Int {
+        let request = request(folder, method: "MKCOL")
+        let (_, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
     }
 
     private func propfind(_ url: URL, depth: Int) async throws -> (status: Int, data: Data) {
