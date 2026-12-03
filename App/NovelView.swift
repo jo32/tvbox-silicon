@@ -30,6 +30,13 @@ struct NovelView: View {
                             NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(store.shelf.prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
                                 NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry))
+                                    // The same removal the full Bookshelf offers: long press on iOS/tvOS, right click
+                                    // on the Mac. Without it this shelf could only open a book, never remove one.
+                                    .contextMenu {
+                                        Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) {
+                                            store.remove(entry)
+                                        }
+                                    }
                             }
                         }
                         if let source = store.currentExplore {
