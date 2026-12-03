@@ -109,6 +109,7 @@ public struct MusicLyricsSearch: Sendable {
 public struct MusicLyricsPreferences: @unchecked Sendable {
     public static let offsetsKey = "musicLyricsOffsets"
     public static let choicesKey = "musicLyricsChoices"
+    public static let importsKey = "musicLyricsImports"
     /// Seconds either way an offset can go.
     public static let offsetLimit = 10.0
     let defaults: UserDefaults
@@ -140,8 +141,25 @@ public struct MusicLyricsPreferences: @unchecked Sendable {
 
     /// Nil goes back to the lyrics found by themselves.
     public func setChoice(_ candidate: MusicLyricsCandidate?, for songID: String) {
+        setImportedLyrics(nil, for: songID)
         var choices = defaults.dictionary(forKey: Self.choicesKey) as? [String: Data] ?? [:]
         choices[songID] = candidate.flatMap { try? JSONEncoder().encode($0) }
         defaults.set(choices, forKey: Self.choicesKey)
+    }
+
+    public func importedLyrics(for songID: String) -> MusicLyrics? {
+        guard let data = (defaults.dictionary(forKey: Self.importsKey) as? [String: Data])?[songID] else { return nil }
+        return try? JSONDecoder().decode(MusicLyrics.self, from: data)
+    }
+
+    public func setImportedLyrics(_ lyrics: MusicLyrics?, for songID: String) {
+        var imports = defaults.dictionary(forKey: Self.importsKey) as? [String: Data] ?? [:]
+        imports[songID] = lyrics.flatMap { try? JSONEncoder().encode($0) }
+        defaults.set(imports, forKey: Self.importsKey)
+        if lyrics != nil {
+            var choices = defaults.dictionary(forKey: Self.choicesKey) as? [String: Data] ?? [:]
+            choices.removeValue(forKey: songID)
+            defaults.set(choices, forKey: Self.choicesKey)
+        }
     }
 }

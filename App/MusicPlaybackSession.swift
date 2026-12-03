@@ -255,6 +255,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// lines earlier. Covers lyrics timed a little off and slow outputs such as Bluetooth.
     private(set) var lyricsOffset: Double = 0
     var currentLyric: Int? { lyrics?.index(at: (seekingTo ?? position) + lyricsOffset) }
+    /// Read by the active lyric's display frames, independently of the quarter-second progress observer.
+    var lyricsTime: Double { (seekingTo ?? currentSeconds) + lyricsOffset }
     /// The lyrics the listener picked for this song instead of the ones found by themselves (#3995).
     private(set) var lyricsChoice: MusicLyricsCandidate?
     @ObservationIgnored private let lyricsPreferences = MusicLyricsPreferences()
@@ -300,8 +302,26 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// The picked lyrics, when the listener picked some for this song and they still load.
     private func chosenLyrics(for songID: String) async -> MusicLyrics? {
+        if let imported = lyricsPreferences.importedLyrics(for: songID) { return imported }
         guard let choice = lyricsPreferences.choice(for: songID) else { return nil }
         return await MusicLyricsSearch().lyrics(for: choice)
+    }
+
+    /// Associates an imported file with the song that was playing when the file picker opened.
+    func importLyrics(_ text: String, name: String, for songID: String) async -> Bool {
+        guard track?.id == songID else { return false }
+        guard var found = await Task.detached(priority: .userInitiated, operation: {
+            MusicLyrics.parseTTML(text, platform: .ext)
+        }).value else { return false }
+        found.sourceName = name
+        let shown = await inAppScript(found, songID: songID)
+        guard track?.id == songID else { return false }
+        lyricsPreferences.setImportedLyrics(found, for: songID)
+        lyricsChoice = nil
+        lyricsTask?.cancel()
+        lyricsFor = songID
+        applyLyrics(shown, songID: songID)
+        return true
     }
 
     /// The channels the viewer can switch to: those that played or were not tried.
