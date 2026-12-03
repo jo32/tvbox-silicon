@@ -1282,12 +1282,14 @@ struct NovelReaderView: View {
             }
             #endif
             // #3175: taps in the outer zones turn a page; off, a tap only shows the chrome, so a
-            // tap near the top or bottom never jumps a page by mistake.
+            // tap near the top or bottom never jumps a page by mistake. Apple TV has no tap zones: the remote turns pages.
+            #if !os(tvOS)
             HStack(spacing: 12) {
                 settingLabel(L10n.text("Tap to Turn Pages"))
                 Toggle(L10n.text("Tap to Turn Pages"), isOn: $store.tapToTurn).labelsHidden()
                 Spacer(minLength: 0)
             }
+            #endif
             HStack(spacing: 8) {
                 ForEach(NovelFontChoice.allCases) { choice in
                     Button { store.font = choice } label: {
