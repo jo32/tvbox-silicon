@@ -160,9 +160,9 @@ public actor EmbeddedNodeHost {
         return Control(error: L10n.text("The CatPawOpen runtime stopped. Quit and reopen the app to use these sources."))
     }
 
-    /// The HTTP proxy set in Settings > Wi-Fi, which Node's own sockets would bypass. A proxy set by a PAC file
-    /// isn't followed; a VPN-style proxy app needs nothing, since iOS routes Node's sockets through it.
-    private static func systemProxy() -> JSONValue {
+    /// The HTTP proxy set in Settings > Wi-Fi, which Node's and Python's own sockets would bypass. A proxy set by a PAC
+    /// file isn't followed; a VPN-style proxy app needs nothing, since iOS routes their sockets through it.
+    static func systemProxy() -> JSONValue {
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] else { return .null }
         for scheme in ["HTTPS", "HTTP"] {
             guard settings[scheme + "Enable"] as? Int == 1, let host = settings[scheme + "Proxy"] as? String, !host.isEmpty,
