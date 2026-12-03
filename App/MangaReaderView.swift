@@ -467,7 +467,7 @@ struct MangaVerticalReader: View {
             MangaPinchZoom(controller: zoomer) {
                 column(proxy.size, top: top)
                     .onTapGesture(count: 2, coordinateSpace: .local) { zoomer.toggle(at: $0) }
-                    .onTapGesture { toggleChrome?() }
+                    .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
                     .environment(\.colorScheme, .dark)
             }
             #else
@@ -477,11 +477,35 @@ struct MangaVerticalReader: View {
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
                 .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
-                .onTapGesture { toggleChrome?() }
+                .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
                 #endif
             #endif
         }
         .ignoresSafeArea()
+        }
+    }
+
+    /// A tap in the vertical reader's top third goes up a page, the bottom third down a page, and the middle
+    /// shows the controls (#4097). The paged reader already turns on side taps; the vertical one only scrolled.
+    private func tapped(_ point: CGPoint, in size: CGSize) {
+        let down = point.y / max(size.height, 1)
+        if down < 1 / 3 { turn(-1) }
+        else if down > 2 / 3 { turn(1) }
+        else { toggleChrome?() }
+    }
+
+    /// Scrolls one page up (`-1`) or down (`1`), using the same target the slider and chapter jumps use so the
+    /// position is saved and prefetching follows. At a chapter's edge, opens the chapter beside it.
+    private func turn(_ direction: Int) {
+        let pages = model.currentPages
+        guard !pages.isEmpty else { return }
+        let next = model.position.page + direction
+        if next < 0 {
+            if model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
+        } else if next >= pages.count {
+            if model.hasNext { Task { await model.open(model.position.chapter + 1) } }
+        } else {
+            model.target = .init(chapter: model.position.chapter, page: next)
         }
     }
 
