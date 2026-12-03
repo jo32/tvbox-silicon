@@ -528,6 +528,10 @@
 "Delete all cached episodes of %@?" = "Delete all cached episodes of %@?";
 "Delete Cached Items" = "Delete Cached Items";
 "Delete from Cache" = "Delete from Cache";
+"Export" = "Export";
+"Preparing to export…" = "Preparing to export…";
+"Exporting…" = "Exporting…";
+"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
 "Delete All" = "Delete All";
 "Delete all cached videos?" = "Delete all cached videos?";
 "Press Again to Delete All" = "Press Again to Delete All";

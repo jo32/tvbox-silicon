@@ -527,6 +527,10 @@
 "Delete all cached episodes of %@?" = "刪除《%@》的所有已快取劇集？";
 "Delete Cached Items" = "刪除快取";
 "Delete from Cache" = "刪除快取";
+"Export" = "匯出";
+"Preparing to export…" = "正在準備匯出…";
+"Exporting…" = "正在匯出…";
+"Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";
 "Delete All" = "全部刪除";
 "Delete all cached videos?" = "要刪除全部快取的影片嗎？";
 "Press Again to Delete All" = "再按一次以全部刪除";

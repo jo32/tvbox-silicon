@@ -527,6 +527,10 @@
 "Delete all cached episodes of %@?" = "「%@」のキャッシュ済みエピソードをすべて削除しますか？";
 "Delete Cached Items" = "キャッシュを削除";
 "Delete from Cache" = "キャッシュを削除";
+"Export" = "書き出す";
+"Preparing to export…" = "書き出す準備中…";
+"Exporting…" = "書き出し中…";
+"Choose a folder to export the cached items into." = "キャッシュを書き出すフォルダを選択してください。";
 "Delete All" = "すべて削除";
 "Delete all cached videos?" = "キャッシュ済みの動画をすべて削除しますか？";
 "Press Again to Delete All" = "もう一度押すとすべて削除";
