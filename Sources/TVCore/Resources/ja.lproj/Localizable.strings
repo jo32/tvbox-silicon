@@ -1546,7 +1546,15 @@
 "Ranking" = "ランキング";
 "Read" = "読む";
 "Read Comics" = "漫画を読む";
+"Auto Scroll" = "自動スクロール";
+"Auto Turn Pages" = "自動ページ送り";
 "Reading Mode" = "読み方";
+"Reading Speed" = "読む速度";
+"%lld pages per minute" = "毎分 %lld ページ";
+"Decrease Reading Speed" = "読む速度を下げる";
+"Increase Reading Speed" = "読む速度を上げる";
+"Start Automatic Reading" = "自動読みを開始";
+"Pause Automatic Reading" = "自動読みを一時停止";
 "Related" = "関連作品";
 "Remove Source" = "ソースを削除";
 "Remove from Favorites" = "お気に入りから削除";
