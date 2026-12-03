@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
-      - run: node --test Tools/yingxia-cli/test/
+      - run: node --test Tools/yingxia-cli/test/*.test.mjs
       - name: QuickJS helper builds from the app's sources
         run: sh Tools/yingxia-cli/native/build.sh build/yingxia-cli/yx-tvscript
       - name: Bridge test on the real helper

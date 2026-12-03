@@ -89,7 +89,7 @@ there. `--sandbox off|on` overrides this.
 The CLI lives in the app's repository so it always runs the app's current hosts. In a checkout,
 `Tools/yingxia-cli/bin/yingxia.mjs` uses `Runtime/` directly and the interpreters from `build/` (made by
 `Scripts/build-*-host.sh`). `native/build.sh build/yingxia-cli/yx-tvscript` builds the QuickJS helper.
-`node --test Tools/yingxia-cli/test/` runs the tests. Releases: see [RELEASING.md](RELEASING.md).
+`node --test Tools/yingxia-cli/test/*.test.mjs` runs the tests. Releases: see [RELEASING.md](RELEASING.md).
 
 License: GPL-3.0, like Yingxia. The bundles include Node.js (MIT), CPython (PSF), OpenJDK (GPL-2.0 with the
 Classpath Exception), unidbg/Unicorn and the libraries listed in `LICENSES/`.
