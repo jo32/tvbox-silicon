@@ -191,8 +191,8 @@ struct MusicPlaylistView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if !os(tvOS)
-                // The playlist's own cover leads the page, as its row in the list shows it (#3552).
-                if let playlist {
+                // A photo the listener gave the playlist leads the page (#3552); without one the page stays as it was.
+                if let playlist, artworkRevision >= 0, MusicPlaylistArtwork.exists(id: playlist.id) {
                     PlaylistArtwork(playlist: playlist, size: 72, revision: artworkRevision)
                 }
                 #endif
