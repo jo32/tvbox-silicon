@@ -23,6 +23,9 @@ import TVCore
     var readerMode: MangaReaderMode {
         didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
     }
+    var autoAdvancePagesPerMinute = MangaStore.initialAutoAdvancePagesPerMinute {
+        didSet { UserDefaults.standard.set(autoAdvancePagesPerMinute, forKey: "manga.autoAdvancePagesPerMinute") }
+    }
     /// Paged reading on a portrait screen shows a double-page spread as its two halves, one after the other.
     var splitsSpreads = UserDefaults.standard.object(forKey: "manga.splitSpreads") as? Bool ?? true {
         didSet { UserDefaults.standard.set(splitsSpreads, forKey: "manga.splitSpreads") }
@@ -42,6 +45,18 @@ import TVCore
     }
     /// Comics whose reading direction differs from the default, by comic.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
+
+    private static var initialAutoAdvancePagesPerMinute: Double {
+        if let stored = UserDefaults.standard.object(forKey: "manga.autoAdvancePagesPerMinute") as? Double {
+            return min(20, max(2, stored))
+        }
+        switch UserDefaults.standard.string(forKey: "manga.autoAdvanceSpeed") {
+        case "slow": return 2.5
+        case "fast": return 10
+        case "medium": return 5
+        default: return 8
+        }
+    }
 
     private init() {
         selectedSource = UserDefaults.standard.string(forKey: "manga.source")
