@@ -106,14 +106,15 @@ struct Transfer: Sendable {
     /// Downloads everything and returns the playable file's path inside the folder.
     func run() async throws -> String {
         try FileManager.default.createDirectory(at: folder.appending(path: "parts"), withIntermediateDirectories: true)
+        // What the player reads while this runs (`DownloadStream`): there before the plan is saved, so a player that
+        // opens the download at once hands what it fetches to this transfer.
+        let live = LiveTransfer()
+        DownloadStream.began(live, in: folder)
+        defer { DownloadStream.ended(live, in: folder) }
         var plan: TransferPlan
         if let data = try? Data(contentsOf: planFile), let saved = try? JSONDecoder().decode(TransferPlan.self, from: data) { plan = saved }
         else { plan = try await prepare(try await resolve()); try save(plan) }
         var renewals = 0
-        // What the player reads while this runs (`DownloadStream`).
-        let live = LiveTransfer()
-        DownloadStream.began(live, in: folder)
-        defer { DownloadStream.ended(live, in: folder) }
         while finishedFile(plan) == nil {
             try Task.checkCancellation()
             try begin(plan)

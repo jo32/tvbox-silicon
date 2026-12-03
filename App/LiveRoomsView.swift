@@ -8,6 +8,8 @@ struct LivePlatformView: View {
     var initialQuery = ""
     @Environment(\.dismiss) private var dismiss
     @State private var areas: [LiveArea] = []
+    @State private var areaGroups: [LiveAreaGroup] = []
+    @State private var selectedGroup: LiveAreaGroup?
     @State private var area: LiveArea?
     @State private var rooms: [LiveRoom] = []
     @State private var page = 0
@@ -85,17 +87,32 @@ struct LivePlatformView: View {
 
     @ViewBuilder private var browse: some View {
         if platform.account == "douyin" && !searchable { DouyinSignInBanner() }
-        if areas.count > 1 {
+        if areaGroups.count > 1 {
+            ChipRow {
+                // Lazy: a platform can list hundreds of categories, and hundreds of glass chips made at once in one
+                // glass container stuttered as the row scrolled (#3587). Only the chips in view are made.
+                GlassGroup(spacing: 8) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(areaGroups) { group in
+                            Chip(title: group.name, selected: selectedGroup?.id == group.id) { select(group) }
+                        }
+                    }
+                }.padding(.vertical, 4)
+            }
+        } else if areaGroups.isEmpty && loader != nil {
+            ChipSkeletonRow()
+        }
+        if let selectedGroup, selectedGroup.isHierarchical, selectedGroup.areas.count > 1 {
             ChipRow {
                 GlassGroup(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(areas) { value in
+                    LazyHStack(spacing: 8) {
+                        ForEach(selectedGroup.areas) { value in
                             Chip(title: value.name, selected: area == value) { select(value) }
                         }
                     }
                 }.padding(.vertical, 4)
             }
-        } else if areas.isEmpty && loader != nil { ChipSkeletonRow() }
+        }
         if let error {
             #if !os(tvOS)
             if needsSignIn, signInFlow != nil || qrPlan != nil || deviceCode {
@@ -158,17 +175,23 @@ struct LivePlatformView: View {
 
     private func reload() {
         loader?.cancel()
-        areas = []; rooms = []; page = 0; exhausted = false; error = nil; needsSignIn = false; feed = nil
+        areas = []; areaGroups = []; selectedGroup = nil; rooms = []; page = 0; exhausted = false; error = nil; needsSignIn = false; feed = nil
         loader = Task {
             do {
-                let found = try await LiveCatalog.areas(platform)
+                let found = try await LiveCatalog.areaGroups(platform)
                 guard !Task.isCancelled else { return }
-                areas = found
-                var chosen = found.first
+                areaGroups = found
+                areas = found.flatMap(\.areas)
+                var group = found.first
+                var chosen = group?.areas.first
                 #if DEBUG
                 // `-qaLiveArea <name>` opens that area, for screenshots.
-                if let name = UserDefaults.standard.string(forKey: "qaLiveArea"), let match = found.first(where: { $0.name == name }) { chosen = match }
+                if let name = UserDefaults.standard.string(forKey: "qaLiveArea"), let match = areas.first(where: { $0.name == name }) {
+                    chosen = match
+                    group = found.first(where: { $0.areas.contains(match) })
+                }
                 #endif
+                selectedGroup = group
                 area = chosen
                 loader = nil
                 more()
@@ -180,11 +203,26 @@ struct LivePlatformView: View {
         }
     }
 
+    private func select(_ group: LiveAreaGroup) {
+        guard group.id != selectedGroup?.id, let first = defaultArea(in: group) else { return }
+        selectedGroup = group
+        selectArea(first)
+    }
+
     private func select(_ value: LiveArea) {
         guard value != area else { return }
+        if let group = areaGroups.first(where: { $0.areas.contains(value) }) { selectedGroup = group }
+        selectArea(value)
+    }
+
+    private func selectArea(_ value: LiveArea) {
         loader?.cancel(); loader = nil
         area = value; rooms = []; page = 0; exhausted = false; error = nil; feed = nil
         more()
+    }
+
+    private func defaultArea(in group: LiveAreaGroup) -> LiveArea? {
+        group.areas.first { ["全部", "all", "全部直播"].contains($0.name.lowercased()) } ?? group.areas.first
     }
 
     /// The next page of the selected area.
@@ -329,7 +367,9 @@ private struct LiveRoomSearch: View {
             }
         }
         .task(id: query) {
-            searching = true; error = nil
+            // The view is reused as query changes; drop the last keyword's rooms so they don't show as this
+            // keyword's while the new search is debounced and in flight (as LiveSearchResults does below).
+            searching = true; error = nil; rooms = []
             // Wait for the typing to pause.
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }

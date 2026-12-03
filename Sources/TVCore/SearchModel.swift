@@ -39,6 +39,8 @@ import Observation
     /// Changes only with a new search, unlike `generation`, which pausing also changes.
     private var runID = UUID()
     private static let sourceKey = "searchSource"
+    /// With this on, a chosen source is the whole search: the others are never asked (#3307).
+    public static let restrictsKey = "searchRestrictsToSource"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     private var generation = UUID()
@@ -93,6 +95,15 @@ import Observation
         return candidates.contains { result in (nextPage[result.id] ?? 2) <= (result.page?.pageCount ?? 1) }
     }
 
+    /// The keyword a source is asked for (#1364): simplified, the script the sources match against, so a Traditional
+    /// name finds what their catalogues hold. `keyword` itself keeps what the viewer typed — it also fills the search
+    /// field and the history, and decides whether a repeated search is the same one. `GlobalSearch` converts the
+    /// keyword it is handed, so the first page and every later page reach a source through this. Pure, so the
+    /// off-main `GlobalSearch` can use it too.
+    nonisolated static func sourceKeyword(_ keyword: String) -> String {
+        NovelScript.simplified.convert(keyword.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// Fetches the next page of a source (nil: of every matching source that has one) and appends
     /// what is new; a source that answers nothing new is done.
     public func loadMore(_ source: String?, config: Subscription) {
@@ -101,7 +112,7 @@ import Observation
             .filter { (nextPage[$0.id] ?? 2) <= ($0.page?.pageCount ?? 1) }
         guard !targets.isEmpty else { return }
         loadingMore = true
-        let run = runID, pageToken = pageGeneration, keyword = keyword, http = http
+        let run = runID, pageToken = pageGeneration, keyword = Self.sourceKeyword(keyword), http = http
         moreTask = Task {
             // Pagination is one queue, not a second burst of six plugin requests.
             for result in targets.prefix(6) {
@@ -187,6 +198,13 @@ import Observation
         excluded = { _ in false }
     }
 
+    /// The sites a search asks: all that eligibility allows, or — with the chosen-source restriction on
+    /// (`restrictsKey`, #3307) — only the one the viewer chose, so the others are never asked at all.
+    private static func restricted(_ sites: [Site], to chosen: String?) -> [Site] {
+        guard UserDefaults.standard.bool(forKey: restrictsKey), let chosen else { return sites }
+        return sites.filter { $0.id == chosen }
+    }
+
     public static func eligible(_ sites: [Site], jarURL: URL?, excluding hidden: (Site) -> Bool) -> [Site] {
         var seen = Set<String>()
         return sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && !hidden($0) && seen.insert($0.id).inserted }
@@ -210,10 +228,14 @@ import Observation
         let now = Date()
         paused = eligible.filter { SourceHealth.shared.paused($0, origin: config.origin, now: now) }
         let held = Set(paused.map(\.id))
-        let sites = eligible.filter { !held.contains($0.id) }
-        asking = Set(sites.map(\.key))
+        var sites = eligible.filter { !held.contains($0.id) }
         let preferred = UserDefaults.standard.string(forKey: Self.sourceKey)
         selectedSource = sites.contains { $0.id == preferred } ? preferred : nil; scrollID = nil
+        // #3307: with the chosen-source restriction on, the chosen source is the whole search and the others are
+        // never asked, so a long list of them answers in the time of one. A chosen source that isn't in this
+        // subscription leaves every source in.
+        sites = Self.restricted(sites, to: selectedSource)
+        asking = Set(sites.map(\.key))
         rank = Dictionary(arrange(eligible, config: config, failing: failing(config)).enumerated().map { ($1.id, $0) }) { first, _ in first }
         total = sites.count
         if let hit = cache[value], Date().timeIntervalSince(hit.created) < 300,
@@ -228,14 +250,19 @@ import Observation
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
-        guard !busy, !keyword.isEmpty, retryFailures || completed < total else { return }
+        guard !keyword.isEmpty, retryFailures || (!busy && completed < total) else { return }
+        // #3522: a search of many sources runs for minutes, and Retry was disabled all that time, so it looked broken.
+        // Retrying while sources are still answering stops this run; the next asks the failed sources and the rest.
+        let interrupted = busy
+        if interrupted { stop() }
         let finished = Set(results.map(\.id)).union(omittedSources)
         let failed = Set(failures.map(\.id))
         // A retry also asks the sources paused for failing: the viewer asked for them.
         let held = Set(paused.map(\.id))
-        let sites = Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
-            retryFailures ? failed.contains($0.id) || held.contains($0.id) : !finished.contains($0.id) && !held.contains($0.id)
-        }
+        let sites = Self.restricted(Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
+            retryFailures ? failed.contains($0.id) || held.contains($0.id) || (interrupted && !finished.contains($0.id))
+                : !finished.contains($0.id) && !held.contains($0.id)
+        }, to: selectedSource)
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
             rebuildPayloadBudget()

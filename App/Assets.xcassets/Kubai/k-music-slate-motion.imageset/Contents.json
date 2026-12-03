@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-music-slate-motion.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

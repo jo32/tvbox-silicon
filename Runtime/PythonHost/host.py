@@ -4,7 +4,7 @@ macOS runs one sandboxed process per source: `host.py --serve request.json` load
 `ready.json`, then reads one JSON command per stdin line and writes `responses/<id>.json`. Without
 `--serve` it answers `params` once on stdout. iOS and tvOS embed the interpreter and import this module
 instead: `handle(json)` answers one request for any of the app's Python sources (ApplePython.c).
-Spider `localProxy` responses are served from a loopback HTTP server for playback.
+Spider `localProxy` (or FongMi's newer `proxy`) responses are served from a loopback HTTP server for playback.
 """
 import inspect
 import json
@@ -238,7 +238,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def send_spider_headers(self, headers):
         for key, value in headers.items():
             if key.lower() not in ('content-length', 'transfer-encoding', 'connection', 'content-type', 'content-range', 'accept-ranges'):
-                self.send_header(key, str(value))
+                for item in value if isinstance(value, list) else [value]:  # net.stream's headers list repeated ones
+                    self.send_header(key, str(item))
 
     def stream(self, status, mime, headers, body, include_body):
         """Sends a body that isn't bytes as it arrives: with the upstream's length when that is the length of what
@@ -435,6 +436,9 @@ class Session:
             self.spider.destroy()
         except Exception as error:
             log('PY_DESTROY_FAILED', error)
+        net = self.spider.__dict__.get('_net')
+        if net is not None:
+            net.close()
         if self.server:
             self.server.shutdown()
             self.server.server_close()

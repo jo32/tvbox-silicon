@@ -221,19 +221,26 @@ private actor DanmakuTestTransport {
     #expect(first.state == "unavailable")
     #expect(await transport.count(host: "dmku.test") == 1)
     #expect(await transport.count(host: "backup.test") == 1)
-    // The next episode asks neither server again, nor searches iQIYI again: the page list was kept.
+    // The next episode asks both servers again at once: the pause covers only the page that failed (#3473).
+    // It doesn't search iQIYI again: the page list was kept.
     let next = try await resolver.resolve(automaticContext(episode: "第2集"))
     #expect(next.state == "unavailable")
-    #expect(await transport.count(host: "dmku.test") == 1)
-    #expect(await transport.count(host: "backup.test") == 1)
+    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "backup.test") == 2)
     #expect(await transport.count("mesh.if.iqiyi.com/portal/lw/search/homePageV3") == 1)
+    // The same episode asked again skips them: they just failed for its page.
+    resolver.forget(automaticContext(episode: "第2集"))
+    let again = try await resolver.resolve(automaticContext(episode: "第2集"))
+    #expect(again.state == "unavailable")
+    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "backup.test") == 2)
     // A retry asks them again, and they are back.
     resolver.forgetUnreachableServers()
     await transport.setMode("dmku")
     resolver.forget(automaticContext(episode: "第2集"))
     let recovered = try await resolver.resolve(automaticContext(episode: "第2集"))
     #expect(recovered.state == "loaded")
-    #expect(await transport.count(host: "dmku.test") == 2)
+    #expect(await transport.count(host: "dmku.test") == 3)
 }
 
 @Test func onlyServerFailuresPauseACommentServer() {
@@ -303,4 +310,56 @@ private actor DanmakuTestTransport {
     #expect(try await resolver.resolve(automaticContext(episode: "第2集"), savedOnly: true).source == "Dandanplay")
     #expect(await transport.count("api.dandanplay.net/api/v2/search/anime") == 0)
     #expect(await transport.count("dmku.test") == 0)
+}
+
+/// #3839, #3841: danmu.zxz.ee marks scrolling comments mode 0 now (it was 1); read as an unknown mode, every comment
+/// was dropped and only its count banner was left, which isn't a comment either.
+@Test func backupServerScrollingCommentsInModeZeroAreKept() throws {
+    let data = Data(##"{"code":200,"count":3,"danmuku":[[1,5,"#4994c4","有3条弹幕正在赶来，请遵守弹幕礼仪，祝您观影愉快~","1"],[1003,0,"#ff0000","滚动","1764751380"],[1009,0,"#9900ff","也是滚动","1764751380"],[1012,5,"#ffffff","顶部","1764751380"]]}"##.utf8)
+    let comments = try CatalogDanmakuParser.parse(data)
+    #expect(comments.map(\.text) == ["滚动", "也是滚动", "顶部"])
+    #expect(comments.map(\.mode) == [.scroll, .scroll, .top])
+    #expect(comments[0].color == 0xff0000)
+}
+
+private actor DanmakuRequestLog {
+    var requests: [URLRequest] = []
+    func add(_ request: URLRequest) { requests.append(request) }
+}
+
+/// #3839, #3841: Tencent Video's search answers `{"ret":20607}` to a POST without the page's Origin, so no Tencent
+/// show was found for automatic danmaku.
+@Test func tencentSearchSendsThePageOrigin() async throws {
+    let log = DanmakuRequestLog()
+    let catalog = OfficialDanmakuCatalog(http: DanmakuHTTP { request in
+        await log.add(request)
+        return Data(#"{"ret":0,"data":{"areaBoxList":[]}}"#.utf8)
+    })
+    #expect(try await catalog.tencent(automaticContext()) == nil)
+    let search = try #require(await log.requests.first)
+    #expect(search.httpMethod == "POST")
+    #expect(search.value(forHTTPHeaderField: "Origin") == "https://v.qq.com")
+    #expect(search.value(forHTTPHeaderField: "Referer") == "https://v.qq.com/")
+}
+
+/// #3839, #3841: iQIYI lists short clips titled exactly like the show ("狂飙", 片花); they have no episodes and no longer
+/// make the show ambiguous. Two series with episodes (a remake) still are.
+@Test func iqiyiShortClipWithTheShowsTitleDoesNotHideTheShow() throws {
+    let context = automaticContext(episode: "第2集")
+    let series: [String: Any] = ["title": "测试剧", "qipuId": "1", "channel": "电视剧,2", "year": ["value": "2025"], "videos": [
+        ["number": "1", "title": "第1集", "pageUrl": "https://www.iqiyi.com/v_a.html"],
+        ["number": "2", "title": "第2集", "pageUrl": "https://www.iqiyi.com/v_b.html"]]]
+    let clip: [String: Any] = ["title": "测试剧", "qipuId": "2", "channel": "片花,10", "superscript": "2025",
+        "pageUrl": "https://www.iqiyi.com/v_c.html?playertype=immersiveShort"]
+    let root: [String: Any] = ["data": ["templates": [["albumInfo": series], ["albumInfo": clip]]]]
+    let mapping = try #require(OfficialDanmakuCatalog.parseIQiyi(root, context: context))
+    #expect(mapping.track(for: context)?.page?.absoluteString == "https://www.iqiyi.com/v_b.html")
+    var remake = series; remake["qipuId"] = "3"
+    #expect(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": series], ["albumInfo": remake]]]], context: context) == nil)
+    // A show iQIYI lists from Tencent Video links each episode through its redirect page: the Tencent page is used.
+    var elsewhere = series
+    elsewhere["videos"] = [["number": "2", "title": "第2集",
+        "pageUrl": "https://www.iqiyi.com/common/redirect.html?url=https%3A%2F%2Fv.qq.com%2Fx%2Fcover%2Fmzc002003rpvd4j%2Fz0046hupybb.html%3Fptag%3Diqiyi"]]
+    let redirected = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": elsewhere]]]], context: context))
+    #expect(redirected.track(for: context)?.page?.absoluteString == "https://v.qq.com/x/cover/mzc002003rpvd4j/z0046hupybb.html")
 }

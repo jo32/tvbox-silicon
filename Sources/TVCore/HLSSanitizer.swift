@@ -44,7 +44,7 @@ public enum HLSSanitizer {
             fixed("header")
         }
 
-        let master = lines.contains { $0.hasPrefix("#EXT-X-STREAM-INF") }
+        let master = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-STREAM-INF") }
         var longest = 0.0, target: (index: Int, value: Int)?, segments = 0
         var renditions: [String: Set<String>] = [:]
         for index in lines.indices {
@@ -102,8 +102,10 @@ public enum HLSSanitizer {
         return Result(text: text, fixes: fixes)
     }
 
-    /// RFC 3986's characters; anything else in an address is percent-encoded, as ExoPlayer and FFmpeg send it.
-    private static let addressCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%")
+    /// RFC 3986's characters, except `#`: in a URL a `#` starts the fragment, which is never sent to the
+    /// server. A segment address (or a signed URL) containing a literal `#` would be cut short there, so
+    /// it is percent-encoded to `%23`. Anything else outside this set is encoded too (#3457).
+    private static let addressCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?[]@!$&'()*+,;=%")
     static func encodeAddress(_ address: String) -> String {
         let value = address.trimmingCharacters(in: .whitespaces)
         guard value.unicodeScalars.contains(where: { !addressCharacters.contains($0) || $0 == "%" }) else { return value }

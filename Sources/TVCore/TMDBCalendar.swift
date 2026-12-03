@@ -15,6 +15,7 @@ public enum TMDBCalendar {
             case "zh-Hans": .cn
             case "zh-Hant": .hktw
             case "ja": .jp
+            case "ko": .kr
             default: .us
             }
         }
@@ -49,6 +50,8 @@ public enum TMDBCalendar {
         /// The TMDB work, which the Discover detail page opens.
         public let tmdb: Work?
         public let links: [Link]
+        /// Other sites' scores for the TMDB work, when the Worker has them.
+        public var ratings: ExternalRatings? = nil
 
         public var airDate: Date? {
             airsAt.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }

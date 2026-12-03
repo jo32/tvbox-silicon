@@ -3,6 +3,9 @@ import TVCore
 import UniformTypeIdentifiers
 #if os(iOS)
 import PhotosUI
+import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Where people talk with the developer and each other, besides Send Feedback's public issues.
@@ -27,6 +30,8 @@ struct FeedbackView: View {
     @AppStorage(Feedback.includeDetailsKey) private var includeDetails = true
     @State private var sending = false
     @State private var sent: Feedback.Issue?
+    /// The shown issue is one an identical message already opened, not a new one (#2322).
+    @State private var alreadySent = false
     @State private var error: String?
     @State private var history: [Feedback.Sent] = []
     @State private var statuses: [Int: Feedback.Status] = [:]
@@ -57,7 +62,7 @@ struct FeedbackView: View {
         Feedback.context(subscriptions: store.subscriptions, errors: store.subscriptionErrors, history: store.playbackHistory.entries)
     }
     private var empty: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var thanks: String? { sent.map { L10n.text("Thanks! Your feedback is issue #%lld.", $0.number) } }
+    private var thanks: String? { sent.map { alreadySent ? L10n.text("Already sent as issue #%lld.", $0.number) : L10n.text("Thanks! Your feedback is issue #%lld.", $0.number) } }
     private var sendingTitle: String {
         progress.map { L10n.text("Uploading… %@", $0.formatted(.percent.precision(.fractionLength(0)))) } ?? L10n.text("Sending…")
     }
@@ -135,7 +140,7 @@ struct FeedbackView: View {
         }
         #else
         FeedbackPage(kind: $kind, message: $message, context: $context, includeDetails: $includeDetails, freshContext: freshContext,
-                     sending: sending, sent: $sent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
+                     sending: sending, sent: $sent, duplicate: alreadySent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
                      progress: progress, history: history, statuses: statuses, checking: checking, checkFailed: checkFailed, read: read)
         #endif
     }
@@ -175,7 +180,16 @@ struct FeedbackView: View {
 
     private func send() {
         guard !sending, !empty else { return }
-        sending = true; error = nil; sent = nil; progress = nil
+        sending = true; error = nil; sent = nil; progress = nil; alreadySent = false
+        let combined = Feedback.combined(message, context: includeDetails ? context : "")
+        // An identical message sent again within minutes: show the issue it already opened, not a second one (#2322).
+        if let existing = Feedback.duplicate(of: combined) {
+            sent = Feedback.Issue(number: existing.number, url: existing.url)
+            alreadySent = true
+            message = ""; context = freshContext
+            sending = false
+            return
+        }
         let show: @MainActor (Double) -> Void = { progress = $0 }
         Task {
             defer { sending = false; progress = nil }
@@ -183,7 +197,7 @@ struct FeedbackView: View {
             let log = attachLog ? await Feedback.diagnosticLog() : nil
             let files = attachments + (log.map { [$0] } ?? [])
             do {
-                sent = try await Feedback.send(Feedback.combined(message, context: includeDetails ? context : ""), kind: kind, attachments: files) { value in
+                sent = try await Feedback.send(combined, kind: kind, attachments: files) { value in
                     Task { @MainActor in show(value) }
                 }
                 Feedback.discard(files)
@@ -228,6 +242,8 @@ private struct FeedbackPage: View {
     let freshContext: String
     let sending: Bool
     @Binding var sent: Feedback.Issue?
+    /// The shown issue is one an identical message already opened, not a new one (#2322).
+    let duplicate: Bool
     let error: String?
     let send: () -> Void
     @Binding var attachments: [Feedback.Attachment]
@@ -386,7 +402,10 @@ private struct FeedbackPage: View {
             }
             Divider()
             HStack(spacing: 10) {
-                attachButton
+                HStack(spacing: 6) {
+                    attachButton
+                    pasteImageButton
+                }
                 // What is sent: the message and the included details. Not while sending: on a phone the
                 // row has no room for it next to the progress and the button (#363).
                 if !sending {
@@ -452,6 +471,10 @@ private struct FeedbackPage: View {
         Label(L10n.text("Add Photos or Videos"), systemImage: "paperclip").labelStyle(.iconOnly).font(.body.weight(.medium))
     }
 
+    private var pasteImageLabel: some View {
+        Label(L10n.text("Paste Image"), systemImage: "doc.on.clipboard").labelStyle(.iconOnly).font(.body.weight(.medium))
+    }
+
     /// Adds pictures and videos: from Photos on iPhone and iPad, from files on the Mac.
     @ViewBuilder private var attachButton: some View {
         let room = Feedback.attachmentLimit - attachments.count - adding
@@ -477,6 +500,33 @@ private struct FeedbackPage: View {
         #endif
     }
 
+    private var pasteImageButton: some View {
+        let room = Feedback.attachmentLimit - attachments.count - adding
+        return Button(action: pasteImage) { pasteImageLabel }
+            .buttonStyle(.borderless)
+            .help(L10n.text("Paste Image"))
+            .accessibilityLabel(L10n.text("Paste Image"))
+            .disabled(room <= 0 || sending)
+    }
+
+    private func pasteImage() {
+        let room = Feedback.attachmentLimit - attachments.count - adding
+        guard room > 0 else {
+            attachError = L10n.text("You can add up to %lld pictures or videos.", Feedback.attachmentLimit)
+            return
+        }
+        guard let data = ClipboardImage.data() else {
+            attachError = L10n.text("The clipboard doesn't contain an image.")
+            return
+        }
+        do {
+            let url = try ClipboardImage.write(data)
+            add([{ url }])
+        } catch {
+            attachError = error.localizedDescription
+        }
+    }
+
     /// Prepares the chosen files one after another (Feedback.attachment), as many as there is room for.
     private func add(_ sources: [@Sendable () async throws -> URL?]) {
         let room = Feedback.attachmentLimit - attachments.count - adding
@@ -490,6 +540,7 @@ private struct FeedbackPage: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer {
                         if scoped { url.stopAccessingSecurityScopedResource() }
+                        ClipboardImage.remove(url)
                         #if os(iOS)
                         PickedFile.remove(url)
                         #endif
@@ -601,7 +652,7 @@ private struct FeedbackPage: View {
                 .shadow(color: .green.opacity(0.45), radius: 18, y: 6)
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
-            Text(L10n.text("Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
+            Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { another; open }
                 VStack(spacing: 10) { open; another }
@@ -708,6 +759,39 @@ private func feedbackImage(from data: Data) -> Image? {
     UIImage(data: data).map { Image(uiImage: $0) }
     #endif
 }
+
+#if !os(tvOS)
+/// An image on the pasteboard, copied out to a PNG for the attachment pipeline.
+private enum ClipboardImage {
+    static var folder: URL { FileManager.default.temporaryDirectory.appending(path: "FeedbackClipboard", directoryHint: .isDirectory) }
+
+    static func data() -> Data? {
+        #if os(iOS)
+        UIPasteboard.general.image?.pngData()
+        #else
+        let pasteboard = NSPasteboard.general
+        if let data = pasteboard.data(forType: .png) { return data }
+        if let data = pasteboard.data(forType: .tiff),
+           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) { return png }
+        guard let tiff = NSImage(pasteboard: pasteboard)?.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        #endif
+    }
+
+    static func write(_ data: Data) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: UUID().uuidString + ".png")
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    /// The copy, once Feedback.attachment has made its own.
+    static func remove(_ url: URL) {
+        guard url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+#endif
 
 #if os(iOS)
 /// A picture or video from Photos, copied out before the picker deletes its own copy.

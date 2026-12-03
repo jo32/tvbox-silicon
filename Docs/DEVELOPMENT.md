@@ -349,7 +349,13 @@ Music searches four catalogs (QQ Music, NetEase Cloud Music, Migu and Kuwo) and 
 - **Player.** Albums and playlists, a queue with shuffle, repeat, Play Next and Add to Up Next, synced lyrics with translation, Recently Played and Continue Playing. Unplayable songs are skipped while a queue plays. iPhone and iPad publish Now Playing for the Lock Screen and Control Center (`MusicRemoteControl`). The Mac has a floating bar on every page and a full-window Now Playing; Apple TV has a full-screen player and a now-playing card atop the sidebar (tvOS 27; a sidebar item before that).
 - **QQ keyword search** uses the mobile method (`DoSearchForQQMusicMobile`), which still returns code 2001 at times; the other catalogs then carry the results.
 
-Tests: `MusicTests`, `MusicLibraryTests` and `MusicMiguKuwoTests` run offline. `TVBOX_MUSIC_LIVE=1 swift test --filter MusicLiveTests` resolves real sample songs and prints what each one got; run it by hand, not in CI. Debug launch arguments: `-qaSection music -qaQuery <text>`, plus `-qaMusicKind albums`, `-qaMusicOpen 1`, `-qaMusicPlay 1`, `-qaMusicLyrics 1`, `-qaNowPlaying artwork|lyrics|queue`, and `-musicVolume 0` to keep test runs silent.
+Tests: `MusicTests`, `MusicLibraryTests` and `MusicMiguKuwoTests` run offline. `TVBOX_MUSIC_LIVE=1 swift test --filter MusicLiveTests` resolves real sample songs and prints what each one got; run it by hand, not in CI. Debug launch arguments: `-qaSection music -qaQuery <text>`, plus `-qaMusicKind albums`, `-qaMusicOpen 1`, `-qaMusicPlay 1`, `-qaMusicLyrics 1`, `-qaNowPlaying artwork|lyrics|queue`, `-qaMusicNearEnd <s>` (jumps to s seconds before each song's end, to reach Repeat and the next song quickly), and `-musicVolume 0` to keep test runs silent.
+
+### Trakt
+
+Settings › Trakt (`App/TraktAccountView.swift`, `Sources/TVCore/Trakt*.swift`) signs in with Trakt's device code and, while signed in, sends `/scrobble/start`, `/pause` and `/stop` for videos that matched TMDB, never while Incognito is on. Register the app at <https://developer.trakt.tv/apps> and request Production access for device-code sign-in. Build with its `TRAKT_CLIENT_ID` (empty by default, which hides the row). `Scripts/testflight-upload.sh` and `Scripts/package-mac-release.sh` read it from the environment or from a `TRAKT_CLIENT_ID=...` line in `~/.config/yingxia/trakt.env`.
+
+QA (Debug builds, with any non-empty Client ID): `-qaTrakt http://127.0.0.1:<port>` points at a local server (`Scripts/qa-trakt-server.py`; `POST /qa/approve` approves the code), `-qaSection settings -qaPage trakt` opens the page, `-qaTraktSignIn 1` opens the sign-in sheet, `-qaTraktSignOut <seconds>` signs out, and `-qaTraktItem movie:<tmdb id>` (or `episode:<show>:<season>:<number>`) stands in for a TMDB match, so `-qaPlayURL` can scrobble. Unsigned simulator builds have no Keychain, so build them with `CODE_SIGN_IDENTITY=-`.
 
 ### Software update and What's New
 

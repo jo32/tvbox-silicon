@@ -50,15 +50,16 @@ struct NovelSourcesView: View {
                 ForEach(store.lists) { list in
                     RouteLink { NovelListView(url: list.address) } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(NovelSources.title(of: list)).lineLimit(1)
-                                Text(L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened))).font(.caption).foregroundStyle(.secondary)
-                            }
+                            FormLabel(symbol: "text.book.closed.fill", tint: .green, title: NovelSources.title(of: list),
+                                      subtitle: L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened)))
+                                .lineLimit(1)
                             Spacer()
                             Text(count(list)).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                     .contextMenu {
+                        // The list's address to share or paste elsewhere (#3501).
+                        Button(L10n.text("Copy")) { copyToPasteboard(list.address.absoluteString) }
                         Button(L10n.text("Remove Source List"), role: .destructive) { store.removeList(list.address) }
                     }
                 }
@@ -99,6 +100,7 @@ struct NovelSourcesView: View {
     private func offerRow(_ offer: NovelSourceOffer) -> some View {
         let error = offerErrors[offer.address]
         return HStack {
+            SettingsIcon(symbol: "text.book.closed.fill", tint: .green)
             VStack(alignment: .leading, spacing: 2) {
                 Text(offer.name).lineLimit(1)
                 Text(error ?? offer.address.lastPathComponent).font(.caption).foregroundStyle(error == nil ? Color.secondary : Brand.amber).lineLimit(2)
@@ -214,19 +216,21 @@ struct NovelListView: View {
         List {
             // Like a subscription's: a name of the viewer's own instead of the address's (#1099). Empty shows that one.
             Section {
-                LabeledContent(L10n.text("Name")) {
+                LabeledContent {
                     TextField(L10n.text("Name"), text: $name, prompt: Text(NovelSources.title(of: url)))
                         .labelsHidden().multilineTextAlignment(.trailing)
                         .onSubmit { store.renameList(url, to: name) }
+                } label: {
+                    FormLabel(symbol: "pencil", tint: .gray, title: L10n.text("Name"))
                 }
             }
             Section {
-                HStack {
-                    Button(L10n.text("Turn All On")) { store.setEnabled(true, sources.map(\.key)) }
-                    Spacer()
-                    Button(L10n.text("Turn All Off")) { store.setEnabled(false, sources.map(\.key)) }
+                SettingsActionRow(symbol: "checkmark.circle", tint: .green, title: L10n.text("Turn All On")) {
+                    store.setEnabled(true, sources.map(\.key))
                 }
-                .buttonStyle(.borderless)
+                SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Turn All Off")) {
+                    store.setEnabled(false, sources.map(\.key))
+                }
             } footer: {
                 Text(L10n.text("Search asks every source that is on. Turn off the ones that never answer to make it faster.") + " "
                      + L10n.text("Turn All On and Turn All Off change only the sources the filter shows, such as one group."))
@@ -234,7 +238,9 @@ struct NovelListView: View {
             if !signing.isEmpty {
                 Section {
                     ForEach(signing) { source in
-                        RouteLink { NovelSignInView(source: source) } label: { Label(source.name, systemImage: "person.crop.circle") }
+                        RouteLink { NovelSignInView(source: source) } label: {
+                            FormLabel(symbol: "person.crop.circle", tint: .blue, title: source.name)
+                        }
                     }
                 } header: { Text(L10n.text("Sign In")) } footer: {
                     Text(L10n.text("These sources can sign in to an account on their website."))
@@ -243,25 +249,23 @@ struct NovelListView: View {
             Section {
                 ForEach(sources) { source in
                     Toggle(isOn: Binding(get: { store.enabledKeys.contains(source.key) }, set: { store.setEnabled($0, [source.key]) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(source.name).lineLimit(1)
-                            Text(detail(source)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
+                        FormLabel(symbol: "text.book.closed", tint: .green, title: source.name, subtitle: detail(source))
+                            .lineLimit(1)
                     }
                     .settingsSwitch()
                 }
             } header: { Text(L10n.text("%lld sources", sources.count)) }
             Section {
-                Button { refresh() } label: {
-                    HStack { Text(L10n.text("Refresh List")); if working { Spacer(); ProgressView() } }
+                SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh List"), busy: working) { refresh() }
+                    .disabled(working)
+                SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source List"), destructive: true) {
+                    store.removeList(url); dismiss()
                 }
-                .disabled(working)
-                Button(L10n.text("Remove Source List"), role: .destructive) { store.removeList(url); dismiss() }
             } footer: {
                 if let message { Text(message) } else { Text(url.absoluteString).textSelection(.enabled) }
             }
         }
-        .searchable(text: $filter, prompt: Text(L10n.text("Filter book sources")))
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter book sources"))
         .screenTitle(store.title(of: url))
         .onDisappear { store.renameList(url, to: name) }
         #endif
@@ -307,7 +311,9 @@ struct NovelSignInView: View {
         List {
             if let form { formSections(form) }
             else if let loadError {
-                Section { Button(L10n.text("Retry")) { Task { await load() } } } footer: { Text(loadError) }
+                Section {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Retry")) { Task { await load() } }
+                } footer: { Text(loadError) }
             } else { HStack { Spacer(); ProgressView(); Spacer() } }
         }
         .screenTitle(source.name)
@@ -337,14 +343,14 @@ struct NovelSignInView: View {
                 }
             }
             Section {
-                Button { signIn() } label: { HStack { Text(L10n.text("Sign In")); if working { Spacer(); ProgressView() } } }
+                SettingsActionRow(symbol: "person.crop.circle", title: L10n.text("Sign In"), busy: working) { signIn() }
                     .disabled(working)
-                if form.signedIn { Button(L10n.text("Sign Out"), role: .destructive) { signOut() }.disabled(working) }
+                if form.signedIn { signOutRow }
             }
         } else if let page = form.web.flatMap(URL.init(string:)) {
             Section {
-                Button { website = NovelSignInPage(url: page) } label: { Label(L10n.text("Sign In on the Website"), systemImage: "safari") }
-                if form.signedIn { Button(L10n.text("Sign Out"), role: .destructive) { signOut() }.disabled(working) }
+                SettingsActionRow(symbol: "safari", title: L10n.text("Sign In on the Website")) { website = NovelSignInPage(url: page) }
+                if form.signedIn { signOutRow }
             } header: { Text(status) } footer: {
                 Text([message, L10n.text("Sign in on the page, then tap Done. This source then reads the website as you.")].compactMap { $0 }.joined(separator: "\n"))
             }
@@ -353,20 +359,28 @@ struct NovelSignInView: View {
         }
     }
 
+    private var signOutRow: some View {
+        SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out"), destructive: true) { signOut() }
+            .disabled(working)
+    }
+
     @ViewBuilder private func field(_ row: NovelSignInForm.Field) -> some View {
         switch row.type {
         case "password":
             SecureField(row.name, text: binding(row.name))
         case "select", "toggle":
-            Picker(row.name, selection: binding(row.name)) {
+            Picker(selection: binding(row.name)) {
                 ForEach(row.chars, id: \.self) { Text($0).tag($0) }
+            } label: {
+                FormLabel(symbol: "list.bullet", tint: .blue, title: row.name)
             }
             .onChange(of: values[row.name]) { old, new in
                 // A toggle's script runs when it changes, as a tap on it does in Legado.
                 if row.type == "toggle", old != nil, old != new, let action = row.action { press(action) }
             }
         case "button":
-            Button(row.name) { if let action = row.action { press(action) } }.disabled(working || row.action == nil)
+            SettingsActionRow(symbol: "hand.tap", title: row.name) { if let action = row.action { press(action) } }
+                .disabled(working || row.action == nil)
         case "label":
             Text(row.name).font(.footnote).foregroundStyle(.secondary)
         default:
@@ -534,5 +548,17 @@ private struct NovelSignInBrowser: NovelBrowserRepresentable {
         webView.load(URLRequest(url: page))
         return webView
     }
+}
+#endif
+
+/// Text on the pasteboard: the menus that use it are not compiled for tvOS, which has no pasteboard.
+#if !os(tvOS)
+private func copyToPasteboard(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
 }
 #endif

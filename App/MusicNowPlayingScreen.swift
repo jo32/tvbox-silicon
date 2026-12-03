@@ -15,7 +15,10 @@ struct MusicNowPlayingScreen: View {
     @State private var panel: Panel?
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
+    @State private var showsSongInfo = false
     @State private var showsSkip = false
+    /// The song's music video, once found (#3715).
+    @State private var video: MusicVideo?
     @Namespace private var cover
 
     var body: some View {
@@ -39,7 +42,7 @@ struct MusicNowPlayingScreen: View {
                 header(music, compact: false)
             }
             MusicScrubber().padding(.top, 16)
-            quality(music)
+            playbackStatus(music)
             transport(music)
             MusicVolumeSlider().padding(.top, 4)
             bottomBar
@@ -49,7 +52,8 @@ struct MusicNowPlayingScreen: View {
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) { if Self.coversScreen { grabber } }
-        .background { backdrop.ignoresSafeArea() }
+        // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
+        .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         // Full screen, the status bar is over this backdrop, so it is drawn light.
         .preferredColorScheme(Self.coversScreen ? .dark : nil)
@@ -67,6 +71,7 @@ struct MusicNowPlayingScreen: View {
         // every update, so this page was read again without end, frozen with its memory climbing until the system
         // stopped the app (#1813, #1215).
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .musicVideoLookup(music.track, into: $video)
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
@@ -77,6 +82,7 @@ struct MusicNowPlayingScreen: View {
         }
         #endif
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -92,6 +98,12 @@ struct MusicNowPlayingScreen: View {
     }()
     static let zoomSource = "music.nowPlaying"
 
+    /// The speeds an audiobook offers, as the video player's (#2540).
+    private static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    private static func speedLabel(_ speed: Double) -> String {
+        speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+
     /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it.
     private var grabber: some View {
         Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 5).padding(.top, 8).accessibilityHidden(true)
@@ -101,8 +113,8 @@ struct MusicNowPlayingScreen: View {
     /// while a panel is open. It stays opaque and keeps its image while it moves between them.
     private func artwork(_ music: MusicPlaybackSession) -> some View {
         let large = panel == nil
-        return MusicArtwork(url: music.track?.artwork, cornerRadius: large ? 12 : 8, fades: true)
-            .shadow(color: .black.opacity(large ? 0.35 : 0.3), radius: large ? 24 : 10, y: large ? 14 : 5)
+        return MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), cornerRadius: large ? 12 : 8, fades: true)
+            .shadow(color: .black.opacity(large ? 0.35 : 0.3), radius: large ? 16 : 8, y: large ? 14 : 5)
             // As in Music, the large cover steps back while paused.
             .scaleEffect(!large || music.isPlaying || music.busy ? 1 : 0.84)
             .animation(.spring(response: 0.5, dampingFraction: 0.72), value: music.isPlaying)
@@ -122,10 +134,19 @@ struct MusicNowPlayingScreen: View {
                 Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let track = music.track {
+                FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
+            }
             Menu {
                 if let track = music.track {
                     FavoriteMenuButton(item: .music(track), name: track.title)
-                MusicPlaylistMenu(tracks: [track])
+                    Button { showsSongInfo = true } label: {
+                        Label(L10n.text("Song Info"), systemImage: "info.circle")
+                    }
+                    MusicPlaylistMenu(tracks: [track])
+                    MusicArtistMenu(track: track)
+                    MusicAlbumMenu(track: track)
+                    if let video { MusicVideoButton(video: video, track: track) }
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -135,49 +156,53 @@ struct MusicNowPlayingScreen: View {
                 }
                 // A book's intro and outro, for all its chapters (#1486); never a song's.
                 if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
+                // An audiobook's chapters play faster or slower (#2540); songs have no speed.
+                if music.isAudiobook {
+                    Menu(L10n.text("Playback Speed")) {
+                        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                            ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                }
                 if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+                // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+                if music.offersRepeat { MusicRepeatPicker(music: music) }
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
             } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.bold))
-                    .frame(width: 32, height: 32).background(.white.opacity(0.16), in: Circle())
+                Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
+                    .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
             .accessibilityLabel(L10n.text("More"))
+            .environment(\.openRoute, .underNowPlaying(store))
         }
         .padding(.bottom, compact ? 14 : 0)
     }
 
-    /// What is actually playing, one line, the same height in every state; tapping lists channels.
-    private func quality(_ music: MusicPlaybackSession) -> some View {
+    /// The current playback status and sleep timer take up the same row without exposing format metadata.
+    private func playbackStatus(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 8) {
-            qualityButton(music)
-            SleepTimerBadge(item: music.sleepItem)
-        }
-        .animation(.smooth, value: SleepTimer.shared.isOn)
-        .frame(height: 26)
-        .padding(.top, 2)
-    }
-
-    private func qualityButton(_ music: MusicPlaybackSession) -> some View {
-        Button { showsChannels = true } label: {
             Group {
                 if let failure = music.failure {
                     Text(failure).foregroundStyle(Brand.amber)
                 } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let selection = music.selection {
-                    let format = selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label
-                    Text(selection.degraded ? format + " · " + L10n.text("Lossy quality") : format)
+                    Text(L10n.text("Finding the best channel…")).foregroundStyle(.secondary)
                 } else {
-                    Text(" ")
+                    Color.clear.frame(width: 20)
                 }
             }
-            .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(.white.opacity(music.selection == nil ? 0 : 0.1), in: Capsule())
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            SleepTimerBadge(item: music.sleepItem)
+            Spacer(minLength: 0)
+            if music.activeRepeat != .off { MusicRepeatBadge(music: music) }
         }
-        .buttonStyle(.plain)
+        .animation(.smooth, value: SleepTimer.shared.isOn)
+        .animation(.smooth, value: music.activeRepeat)
+        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
+        .padding(.top, 2)
     }
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
@@ -236,6 +261,45 @@ struct MusicNowPlayingScreen: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Repeat Off, All or One: a submenu in Now Playing's menu, or the options themselves (`inline`) in the badge's (#3907).
+struct MusicRepeatPicker: View {
+    let music: MusicPlaybackSession
+    var inline = false
+
+    var body: some View {
+        let picker = Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
+            ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        } label: {
+            Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
+        }
+        if inline { picker.pickerStyle(.inline) } else { picker.pickerStyle(.menu) }
+    }
+}
+
+/// Repeat All or One, shown under the scrubber while it is on, so a song set to repeat says so on the page (#3907).
+/// Tapping it offers the three modes.
+struct MusicRepeatBadge: View {
+    let music: MusicPlaybackSession
+
+    var body: some View {
+        Menu {
+            MusicRepeatPicker(music: music, inline: true)
+        } label: {
+            Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
+                .font(.caption.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.white.opacity(0.1), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.
+        .menuOrder(.fixed)
+        .accessibilityLabel(L10n.text("Repeat"))
+        .accessibilityValue(music.activeRepeat.label)
+        .accessibilityIdentifier("music.repeatBadge")
+        .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 }
 
@@ -334,8 +398,13 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingScreen() }
+            sheet(isPresented: isPresented) { MusicNowPlayingScreen().nowPlayingSheetSize() }
         }
+    }
+
+    /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
+    @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
     }
 }
 

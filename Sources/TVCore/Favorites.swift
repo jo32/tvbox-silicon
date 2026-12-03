@@ -159,6 +159,12 @@ struct FavoriteDocument: Codable {
     /// case would make an older build, or another device on one, fail to read the whole list.
     public private(set) var musicCollections: [MusicCollection] = []
     private static let collectionsKey = "favoriteMusicCollections"
+    /// Fuller copies of liked songs, by song ID: the cover and other catalogs' IDs found when one played (#3865). A song
+    /// liked from a list that gave it no cover kept none, and only its one catalog's channels, for good. Kept on this
+    /// device beside the list and not synced: a changed item takes a new sync stamp, and other devices then move it to
+    /// the top of Liked Songs.
+    private var widened: [String: MusicTrack] = [:]
+    private static let widenedKey = "favoriteMusicWidened"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
@@ -166,6 +172,9 @@ struct FavoriteDocument: Codable {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
+        }
+        if let data = defaults.data(forKey: Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
+            widened = saved
         }
         var migrated = false
         if let data = defaults.data(forKey: Self.storageKey) {
@@ -244,6 +253,16 @@ struct FavoriteDocument: Codable {
         onChange?()
     }
 
+    /// The lists a backup restored, in their order (#3049).
+    public func restore(_ items: [FavoriteItem], collections: [MusicCollection]) {
+        var seen = Set<String>(), seenCollections = Set<String>()
+        self.items = items.filter { seen.insert($0.key).inserted }
+        musicCollections = collections.filter { seenCollections.insert($0.id).inserted }
+        persist()
+        if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+        onChange?()
+    }
+
     public func items(_ kind: FavoriteKind) -> [FavoriteItem] { items.filter { $0.kind == kind } }
 
     /// The kinds that have favorites, in the Favorites page's section order: what its filter offers.
@@ -258,7 +277,38 @@ struct FavoriteDocument: Codable {
 
     /// The songs saved with Like, newest first, which Liked Songs plays as one list.
     public var musicTracks: [MusicTrack] {
-        items.compactMap { if case .music(let track) = $0 { track } else { nil } }
+        items.compactMap { if case .music(let track) = $0 { liked(track) } else { nil } }
+    }
+
+    /// A liked song with the cover and IDs found for it since it was liked (#3865); any other song as it is.
+    public func liked(_ track: MusicTrack) -> MusicTrack { widened[track.id] ?? track }
+
+    /// Keeps a fuller copy of a liked song: one that adds a cover or a catalog. True when it was kept.
+    @discardableResult public func widen(_ track: MusicTrack) -> Bool {
+        guard track.source == nil,
+              case .music(let saved)? = items.first(where: { $0.matches(.music(track)) }) else { return false }
+        let known = liked(saved)
+        guard known.artwork == nil && track.artwork != nil || !Set(track.ids.keys).isSubset(of: known.ids.keys) else { return false }
+        var fuller = known
+        fuller.artwork = known.artwork ?? track.artwork
+        fuller.ids.merge(track.ids) { old, _ in old }
+        fuller.duration = known.duration ?? track.duration
+        fuller.album = known.album ?? track.album
+        widened[track.id] = fuller
+        persistWidened()
+        return true
+    }
+
+    /// Forgets fuller copies of songs no longer liked.
+    private func pruneWidened() {
+        guard !widened.isEmpty else { return }
+        let liked = Set(items.compactMap { if case .music(let track) = $0 { track.id } else { nil } })
+        let kept = widened.filter { liked.contains($0.key) }
+        if kept.count != widened.count { widened = kept; persistWidened() }
+    }
+
+    private func persistWidened() {
+        if let data = try? JSONEncoder().encode(widened) { defaults.set(data, forKey: Self.widenedKey) }
     }
 
     public func contains(_ collection: MusicCollection) -> Bool { musicCollections.contains { $0.id == collection.id } }
@@ -271,6 +321,7 @@ struct FavoriteDocument: Codable {
     }
 
     private func persist() {
+        pruneWidened()
         do {
             defaults.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items)), forKey: Self.storageKey)
             persistenceError = nil

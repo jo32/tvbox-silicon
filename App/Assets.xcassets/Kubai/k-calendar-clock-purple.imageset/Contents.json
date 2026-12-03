@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-calendar-clock-purple.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

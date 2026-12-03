@@ -90,6 +90,29 @@ import Testing
     #expect(episodes.contains("https://bit.ly/example"))
 }
 
+/// A post of share links (#18495 in the group): a Quark share whose videos were read is a line group of its own, one
+/// episode per video, ahead of the other lines; an Aliyun share is still a line, which says to open it in the drive's app.
+@Test func telegramQuarkSharesListTheirVideosAsEpisodes() throws {
+    let html = #"""
+    <div class="tgme_widget_message" data-post="Aliyun_4K_Movies/9"><div class="tgme_widget_message_text">名称：某剧<br/>阿里：<a href="https://www.alipan.com/s/abcDEF">https://www.alipan.com/s/abcDEF</a><br/>夸克：<a href="https://pan.quark.cn/s/520498521b86">https://pan.quark.cn/s/520498521b86</a></div></div>
+    """#
+    let post = try #require(TelegramSource.posts(in: html, channel: "Aliyun_4K_Movies").first)
+    let videos = [QuarkFiles.SharedVideo(fid: "v1", token: "t1", name: "S01E01.mkv"), QuarkFiles.SharedVideo(fid: "v2", token: "t2", name: "S01E02 $#.mkv")]
+    let fields = try TelegramSource.details(post, channel: "Aliyun_4K_Movies", shares: ["https://pan.quark.cn/s/520498521b86": videos])
+    #expect(fields["vod_play_from"]?.string == "\(L10n.text("Quark"))$$$Telegram")
+    #expect(fields["vod_play_url"]?.string == "S01E01$https://pan.quark.cn/s/520498521b86?fid=v1#S01E02 ＄＃$https://pan.quark.cn/s/520498521b86?fid=v2"
+            + "$$$https://www.alipan.com/s/abcDEF$https://www.alipan.com/s/abcDEF")
+    // Unread, the share stays one line, which plays its first video.
+    #expect(try TelegramSource.details(post, channel: "Aliyun_4K_Movies")["vod_play_from"]?.string == "Telegram")
+    // Only Quark's own share addresses, with values shaped like Quark's, are opened.
+    let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/abc123?pwd=x9Y&fid=f1")!))
+    #expect(link.id == "abc123" && link.passcode == "x9Y" && link.file == "f1")
+    #expect(link.address(file: "f2") == "https://pan.quark.cn/s/abc123?pwd=x9Y&fid=f2")
+    #expect(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/abc?pwd=a%26b")!) == nil)
+    #expect(QuarkShareLink(url: URL(string: "https://pan.quark.cn.evil.test/s/abc")!) == nil)
+    #expect(QuarkShareLink(url: URL(string: "https://pan.quark.cn/list")!) == nil)
+}
+
 @Test func telegramEmbedPagesGiveTheirDirectVideo() {
     let embed = #"<div class="tgme_widget_message" data-post="RMDJ33/1175"><video src="https://cdn.example.com/ep1.mp4" controls></video></div>"#
     #expect(TelegramSource.video(in: embed) == "https://cdn.example.com/ep1.mp4")
@@ -116,3 +139,26 @@ private let telegramPreview = """
 <time datetime="2026-11-21T08:30:00+00:00" class="time">08:30</time>
 </div></div>
 """
+
+/// A post whose video the public preview withholds ("Media is too big") has no address to play; opening it says why
+/// instead of "no playable video" (#3669).
+@Test func telegramWithheldVideoSaysItIsTooBig() throws {
+    let page = """
+    <div class="tgme_widget_message" data-post="aishowcn/95"><i class="tgme_widget_message_user_photo"><img src="https://cdn1.telesco.pe/file/avatar.jpg"></i>
+    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/95">
+    <div class="message_media_not_supported_label">Media is too big</div></a>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 56</div>
+    <time datetime="2026-11-24T05:25:26+00:00" class="time">05:25</time></div>
+    <div class="tgme_widget_message" data-post="aishowcn/96"><video src="https://cdn4.telesco.pe/file/v.mp4"></video>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 57</div></div>
+    """
+    let posts = TelegramSource.posts(in: page, channel: "aishowcn")
+    #expect(posts.map(\.videoWithheld) == [true, false])
+    #expect(try TelegramSource.details(posts[1], channel: "aishowcn")["vod_play_url"]?.string?.contains("v.mp4") == true)
+    do {
+        _ = try TelegramSource.details(posts[0], channel: "aishowcn")
+        Issue.record("a withheld video should explain itself")
+    } catch {
+        #expect(error.localizedDescription.contains("too large"))
+    }
+}

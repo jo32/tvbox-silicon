@@ -15,6 +15,11 @@ public final class LazyDexArchive {
     private final BaseDexFileReader reader;
     private final List<Header> headers = new ArrayList<>();
     private final Map<String,Integer> indexes = new HashMap<>();
+    /**
+     * dex2jar writes a '-' in a class name as '_' (LambadaNameSafeClassAdapter), in the class and in every
+     * reference to it, so the JVM asks for the '_' name. These map it back to the DEX's own descriptor.
+     */
+    private final Map<String,String> renamed = new HashMap<>();
     private final Path folder;
     /**
      * dex2jar's output for each class, before `BytecodeCompatibility.rewrite`. It is keyed by
@@ -37,7 +42,10 @@ public final class LazyDexArchive {
         forgetOtherVersions(converted, hash);
         reader = mapped(Path.of(path), folder);
         List<String> names = reader.getClassNames();
-        for (int i=0;i<names.size();i++) indexes.put(names.get(i),i);
+        for (int i=0;i<names.size();i++) {
+            indexes.put(names.get(i),i);
+            if (names.get(i).indexOf('-')>=0) renamed.putIfAbsent(names.get(i).replace('-','_'),names.get(i));
+        }
         reader.accept(new DexFileVisitor() {
             @Override public DexClassVisitor visit(int access, String name, String parent, String[] interfaces) {
                 headers.add(new Header(access,name,parent,interfaces));
@@ -141,15 +149,16 @@ public final class LazyDexArchive {
     private final Map<String, ConstructorRepair.Declared> declared = new java.util.concurrent.ConcurrentHashMap<>();
     /** Superclass and constructors of a plugin class, read from the DEX without converting it. */
     private ConstructorRepair.Declared declared(String name) {
-        Integer index = indexes.get("L" + name + ";");
-        if (index == null) return null;
+        String descriptor = descriptor(name);
+        if (descriptor == null) return null;
+        Integer index = indexes.get(descriptor);
         return declared.computeIfAbsent(name, key -> {
             String[] parent = { null };
             Set<String> constructors = new LinkedHashSet<>();
             reader.accept(new DexFileVisitor() {
                 @Override public DexClassVisitor visit(int access, String className, String superName, String[] interfaces) {
-                    if (!className.equals("L" + key + ";")) return null;
-                    if (superName != null) parent[0] = superName.substring(1, superName.length() - 1);
+                    if (!className.equals(descriptor)) return null;
+                    if (superName != null) parent[0] = superName.substring(1, superName.length() - 1).replace('-', '_');
                     return new DexClassVisitor() {
                         @Override public DexMethodVisitor visitMethod(int accessFlags, com.googlecode.d2j.Method method) {
                             if (method.getName().equals("<init>") && (accessFlags & 0x2) == 0) constructors.add(method.getDesc());
@@ -161,12 +170,17 @@ public final class LazyDexArchive {
             return new ConstructorRepair.Declared(parent[0], constructors);
         });
     }
-    public boolean contains(String name) { return indexes.containsKey("L"+name.replace('.','/')+";"); }
+    public boolean contains(String name) { return descriptor(name.replace('.','/')) != null; }
+    /** The DEX descriptor of a class, by its DEX name or the name dex2jar gives it. */
+    private String descriptor(String internalName) {
+        String descriptor = "L"+internalName+";";
+        return indexes.containsKey(descriptor) ? descriptor : renamed.get(descriptor);
+    }
     public int size() { return indexes.size(); }
 
     /** Whether a request would load `name` from this archive without converting it. */
     public boolean converted(String name) {
-        try { return verified(folder.resolve(classKey(name)+".jar")); }
+        try { return verified(folder.resolve(classKey(name.replace('-','_'))+".jar")); }
         catch (Exception unavailable) { return false; }
     }
 
@@ -176,15 +190,16 @@ public final class LazyDexArchive {
      * class from the DEX and converts nothing.
      */
     public List<String> references(String name) {
-        Integer index = indexes.get("L"+name.replace('.','/')+";");
-        if (index == null) return List.of();
+        String descriptor = descriptor(name.replace('.','/'));
+        if (descriptor == null) return List.of();
+        Integer index = indexes.get(descriptor);
         Set<String> found = new LinkedHashSet<>();
         java.util.function.Consumer<String> add = type -> {
             if (type == null) return;
             int start = 0;
             while (start < type.length() && type.charAt(start) == '[') start++;
             String element = type.substring(start);
-            if (indexes.containsKey(element)) found.add(element.substring(1, element.length() - 1).replace('/', '.'));
+            if (indexes.containsKey(element)) found.add(element.substring(1, element.length() - 1).replace('/', '.').replace('-', '_'));
         };
         reader.accept(new DexFileVisitor() {
             @Override public DexClassVisitor visit(int access, String className, String parent, String[] interfaces) {
@@ -208,7 +223,7 @@ public final class LazyDexArchive {
                 };
             }
         }, index, DexFileReader.SKIP_DEBUG | DexFileReader.SKIP_ANNOTATION);
-        found.remove(name);
+        found.remove(name.replace('-', '_'));
         return new ArrayList<>(found);
     }
 
@@ -234,10 +249,12 @@ public final class LazyDexArchive {
         } finally { if (interrupted) Thread.currentThread().interrupt(); }
     }
 
-    private Path prepareOnce(String name) throws Exception {
-        String descriptor = "L"+name.replace('.','/')+";";
+    private Path prepareOnce(String requested) throws Exception {
+        String descriptor = descriptor(requested.replace('.','/'));
+        if(descriptor==null) throw new ClassNotFoundException(requested);
         Integer index = indexes.get(descriptor);
-        if(index==null) throw new ClassNotFoundException(name);
+        String internal = descriptor.substring(1, descriptor.length()-1);
+        String name = internal.replace('-','_').replace('/','.'); // as dex2jar names it
         String key = classKey(name);
         Path result = folder.resolve(key+".jar");
         // Committed artifacts are immutable. Reusing one must not wait behind another
@@ -287,7 +304,7 @@ public final class LazyDexArchive {
                 try {
                     if (!valid(raw,name)) {
                         Files.deleteIfExists(raw);
-                        Dex2jar.from(selected).onlyClass(name.replace('.','/')).skipDebug(true).computeFrames(true).to(pending);
+                        Dex2jar.from(selected).onlyClass(internal).skipDebug(true).computeFrames(true).to(pending);
                         if(!valid(pending,name))throw new java.io.IOException("Conversion produced no class: "+name);
                         commit(pending,raw);
                     } else {

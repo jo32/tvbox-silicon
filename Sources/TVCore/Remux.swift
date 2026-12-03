@@ -26,6 +26,12 @@ public enum Remux {
             .contains((name as NSString).pathExtension.lowercased())
     }
 
+    /// Whether a file starting with these bytes is an MP4 (ISO base media) file: one that begins with its `ftyp` box.
+    public static func isMP4(_ head: Data) -> Bool {
+        let bytes = [UInt8](head.prefix(8))
+        return bytes.count == 8 && bytes[4..<8].elementsEqual(Array("ftyp".utf8))
+    }
+
     /// Whether repackaging shows a picture AVPlayer can't decode in the file itself, from its sample entries:
     /// HEVC that an MP4 tags `hev1` (`dvhe`) plays inside HLS as it is, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
     /// are converted. AV1 isn't, as FFmpeg here has no decoder for it.
@@ -36,19 +42,21 @@ public enum Remux {
     /// Opens the file and returns the address of its HLS master playlist on a loopback server. `subtitles`, the
     /// files beside it, are fetched (with `headers`) while the file opens and join its own subtitles. The picture
     /// waits for them at most `subtitleGrace` after the file is open; any later the player shows them itself
-    /// (`subtitleSources`, #576).
-    public static func open(_ source: RemuxSource, subtitles: [ExternalSubtitle] = [], headers: [String: String] = [:]) async throws -> URL {
-        try await open(source, subtitles: subtitles, headers: headers, session: .shared)
+    /// (`subtitleSources`, #576). With `copyingPicture` it fails rather than convert the picture.
+    public static func open(_ source: RemuxSource, subtitles: [ExternalSubtitle] = [], headers: [String: String] = [:],
+                            copyingPicture: Bool = false) async throws -> URL {
+        try await open(source, subtitles: subtitles, headers: headers, session: .shared, copyingPicture: copyingPicture)
     }
 
     static func open(_ original: RemuxSource, subtitles: [ExternalSubtitle], headers: [String: String], session subtitleSession: URLSession,
-                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator) async throws -> URL {
+                     translator: (any SubtitleTranslating)? = SubtitleTranslation.translator, device: RemuxPlan.Device? = nil,
+                     copyingPicture: Bool = false) async throws -> URL {
         // A Blu-ray or DVD image plays its main title.
         let source: RemuxSource
         do { source = try await DiscImage.title(original) ?? original }
         catch { await original.close(); throw error }
         let loading = Task { await SubtitleFile.load(subtitles, headers: headers, session: subtitleSession) }
-        let session = RemuxSession(source: source)
+        let session = RemuxSession(source: source, device: device, copyingPicture: copyingPicture)
         do { try await session.open() } catch { loading.cancel(); throw error }
         session.add(await waiting(for: loading, atMost: subtitleGrace))
         if let translator { await session.addTranslations(translator) }
@@ -85,8 +93,15 @@ public enum Remux {
     /// AVPlayer and shows the rest itself.
     public static func subtitleSources(_ url: URL) -> Set<URL> { session(url)?.subtitleSources ?? [] }
 
+    /// Text renditions the player can draw independently, using cues already read for the stream. Names and
+    /// positions match its subtitle menu; bitmap tracks and translated twins are left to their own renderers.
+    public static func textSubtitles(_ url: URL) -> [RemuxTextSubtitleTrack] { session(url)?.textSubtitles ?? [] }
+
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
+
+    /// Whether the repackaged file has sound: a file AVPlayer hears none in is repackaged only when it does (#1774).
+    public static func hasSound(_ url: URL) -> Bool { session(url)?.plan.tracks.contains { $0.kind == .audio } ?? false }
 
     /// Whether `url` is an HLS stream the repackager serves (`HLSRemux`).
     public static func isSegmented(_ url: URL) -> Bool { identifier(url).flatMap(RemuxStore.shared.stream) != nil }
@@ -123,9 +138,10 @@ public enum Remux {
                           transfer: plan.videoRange == "HLG" ? 18 : 16, dolbyVision: plan.isDolbyVision)
     }
 
-    /// The source's Dolby Vision profile when the picture behind `url` is served without it (profile 7, say).
+    /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile
+    /// (profile 7 as 8.1).
     public static func droppedDolbyVision(_ url: URL) -> Int? {
-        guard let track = session(url)?.plan.tracks.first, track.kind == .video, track.dolbyVision == .drop,
+        guard let track = session(url)?.plan.tracks.first, track.kind == .video, [.drop, .profile81].contains(track.dolbyVision),
               track.stream.doviProfile > 0 else { return nil }
         return track.stream.doviProfile
     }
@@ -137,6 +153,21 @@ public enum Remux {
         set { hdrLock.withLock { hdrRefused = newValue } }
     }
 
+    /// Set once AVPlayer refused a Dolby Vision 5 stream although the device reported HDR playback (a TV with HDR10
+    /// but no Dolby Vision, say): files opened after that convert Dolby Vision 5 to SDR. HDR10 still plays as HDR.
+    public static var refusesDolbyVision: Bool {
+        get { hdrLock.withLock { dolbyVisionRefused } }
+        set { hdrLock.withLock { dolbyVisionRefused = newValue } }
+    }
+
+    /// Whether the picture behind `url` is Dolby Vision 5 converted to SDR (`tvm_compose`) and that failed: a picture
+    /// couldn't be reshaped (decoded in software, say), or AVPlayer refused the result.
+    public static func dolbyVisionConversionFailed(_ url: URL, refused: Bool) -> Bool {
+        guard let session = session(url), let track = session.plan.tracks.first, track.kind == .video,
+              track.toneMap, track.stream.doviProfile == 5 else { return false }
+        return refused || session.dolbyVisionFailed
+    }
+
     /// Whether the screen is mirrored or recorded (AirPlay mirroring, a screen recording, a Mac showing the
     /// iPhone). iOS then refuses every HDR variant of an HLS stream (-17223), though it plays them again once
     /// that stops, so files opened meanwhile convert HDR pictures to SDR. The app sets it before each file opens.
@@ -146,6 +177,7 @@ public enum Remux {
     }
     private static let hdrLock = NSLock()
     nonisolated(unsafe) private static var hdrRefused = false
+    nonisolated(unsafe) private static var dolbyVisionRefused = false
     nonisolated(unsafe) private static var captured = false
 
     /// The address of the file behind `url` once the loopback server listens again, on a new port: iOS and tvOS
@@ -198,18 +230,19 @@ public enum Remux {
     }
 
     /// The file behind a link when its first bytes are a container the repackager opens and AVPlayer doesn't
-    /// (`handles`); nil for anything else, and for a link that answers no byte ranges.
-    public static func sniffedSource(_ url: URL, headers: [String: String], renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
-        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, renewal: renewal)
+    /// (`handles`, or what `accepting` takes); nil for anything else, and for a link that answers no byte ranges.
+    public static func sniffedSource(_ url: URL, headers: [String: String], accepting: (Data) -> Bool = handles(_:),
+                                     renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
     }
 
     static func sniffedSource(_ url: URL, headers: [String: String], chunks: URLSession, configuration: URLSessionConfiguration,
-                              renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
         let counter = CloudCounter()
         guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
         while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
-        guard handles(head) else { probe.close(); return nil }
+        guard accepting(head) else { probe.close(); return nil }
         if probe.last > 15 {
             Diagnostics.shared.record(.info, "remux", "link sends the rest of the file host=\(url.host() ?? "-") length=\(probe.length)")
             return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: probe, renewal: renewal)
@@ -241,6 +274,26 @@ struct CloudRemuxSource: RemuxSource {
     var transfer: (received: Int64, host: String?)? { (stream.counter.value, stream.host) }
     func learned(duration seconds: Double) async { await stream.setDuration(seconds) }
     func close() async { await stream.clear() }
+}
+
+/// A file the repackager reads while AVPlayer still plays it, from the same stream (`CloudStreams`): closing it leaves
+/// that stream to the player until the repackaged file takes over (`adopt`). A look that finds nothing worth
+/// repackaging then doesn't stop the stream under the playing video.
+public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
+    private let base: any RemuxSource
+    private let lock = NSLock()
+    private var adopted = false
+    public init(_ base: any RemuxSource) { self.base = base }
+    public var length: Int64 { base.length }
+    public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
+    public var transfer: (received: Int64, host: String?)? { base.transfer }
+    public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }
+    /// The repackaged file plays now: closing it closes the stream.
+    public func adopt() { lock.withLock { adopted = true } }
+    public func close() async {
+        guard lock.withLock({ adopted }) else { return }
+        await base.close()
+    }
 }
 
 /// A link that answers every range with the rest of the file, as a plugin's drive proxy does: it downloads
@@ -663,7 +716,9 @@ actor RemuxServer {
         let file = parts[2], name = (file as NSString).deletingPathExtension
         switch (file as NSString).pathExtension {
         case "m3u8":
-            let text = name == "master" ? session.master : Int(name).flatMap { session.playlists[$0] }
+            let text = name == "master" ? session.master
+                : name == RemuxPlan.iFramesBase ? session.iFrames
+                : Int(name).flatMap { session.playlists[$0] }
             guard let text else { return send(connection, status: 404) }
             send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")
         case "mp4":

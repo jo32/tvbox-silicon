@@ -173,6 +173,62 @@ import TVCore
         }
     }
 
+    /// An ifdian order number: the Pro it paid for comes into this account. The order's other codes, if any.
+    func attachOrder(_ order: String) async throws -> [String] {
+        guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await AccountService.attachOrder(order, token: token)
+            keep(result.account)
+            return result.gifts
+        } catch AccountService.Failure.signedOut {
+            signedOutLocally()
+            throw AccountService.Failure.signedOut
+        }
+    }
+
+    /// Settings › Account's switch for the Supporters list.
+    func setSupporterShown(_ shown: Bool) async throws {
+        guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }
+        busy = true
+        defer { busy = false }
+        do {
+            keep(try await AccountService.setSupporterShown(shown, token: token))
+        } catch AccountService.Failure.signedOut {
+            signedOutLocally()
+            throw AccountService.Failure.signedOut
+        }
+        SupporterList.shared.forget()
+    }
+
+    // MARK: Yingxia Pro on TestFlight (Settings › Account › Join Yingxia Pro on TestFlight)
+
+    /// Runs a call with the session; a session the server no longer knows signs out here too.
+    private func withSession<T>(busy showsBusy: Bool = true, _ work: (String) async throws -> T) async throws -> T {
+        guard let token = AccountKeychain.token() else { throw AccountService.Failure.signedOut }
+        if showsBusy { busy = true }
+        defer { if showsBusy { busy = false } }
+        do {
+            return try await work(token)
+        } catch AccountService.Failure.signedOut {
+            signedOutLocally()
+            throw AccountService.Failure.signedOut
+        }
+    }
+
+    func proTestFlight() async throws -> ProTestFlight {
+        try await withSession(busy: false) { try await AccountService.proTestFlight(token: $0) }
+    }
+
+    func sendTestFlightCode(_ email: String) async throws -> ProTestFlight {
+        try await withSession { try await AccountService.sendTestFlightCode(email: email, token: $0) }
+    }
+
+    func confirmTestFlight(_ code: String) async throws -> (invited: String, previous: String?, status: ProTestFlight) {
+        try await withSession { try await AccountService.confirmTestFlight(code: code, token: $0) }
+    }
+
     func signOut() async {
         if let token = AccountKeychain.token() { await AccountService.signOut(token: token) }
         signedOutLocally()

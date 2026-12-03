@@ -130,6 +130,19 @@ private func client() -> HTTPClient {
     } catch { #expect(error.localizedDescription == "未扫码登录无法观看") }
 }
 
+/// #3521: a line that won't play (a drive account full or signed out) doesn't pause its source in Global Search; the
+/// source's own failures still do.
+@Test @MainActor func failingLinesDoNotPauseTheSourceInSearch() async throws {
+    // `SourceHealth.shared` keeps its records on disk: a fresh origin each run.
+    let base = URL(string: "https://lines-\(UUID().uuidString).example/config.json")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"lines","type":4,"api":"https://example.com/failure"}]}"#.utf8), origin: base)
+    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
+    for _ in 0..<3 { _ = try? await api.playback(Episode(id: "a", name: "Episode", address: "id", flag: "")) }
+    #expect(!SourceHealth.shared.paused(sub.sites[0], origin: base))
+    for _ in 0..<2 { _ = try? await api.list(category: nil, query: "movie", page: 1) }
+    #expect(SourceHealth.shared.paused(sub.sites[0], origin: base))
+}
+
 @Test func qualitySelectionResolvesTheChosenEntry() async throws {
     let base = URL(string: "https://example.com/config.json")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/qualities"}]}"#.utf8), origin: base)
@@ -138,6 +151,9 @@ private func client() -> HTTPClient {
     #expect(plan.choices.map(\.name) == ["480P", "360P"])
     let channel = try await api.resolvePlayback(plan, choice: plan.choices[1])
     #expect(channel.url.absoluteString == "https://example.com/360.mp4")
+    // The other qualities travel with it, for the player's Quality menu (#2371).
+    #expect(channel.qualities == ["480P", "360P"])
+    #expect(channel.quality == "360P")
 }
 
 @Test func playResultSubtitleFilesReachThePlayer() async throws {
@@ -274,6 +290,26 @@ private actor SearchCollector {
     model.search("first", config: changed)
     #expect(model.busy)
     await model.task?.value
+    #expect(model.videoCount == 1)
+}
+
+/// #3522: Retry failed sources works while the search is still running; it asks the failed sources and the ones still
+/// to answer.
+@Test @MainActor func failedSourcesRetryWhileTheSearchRuns() async throws {
+    let base = URL(string: "https://retry-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"bad","type":4,"api":"https://example.com/failure"},{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    let model = SearchModel(http: client())
+    model.search("movie", config: sub)
+    await model.task?.value
+    #expect(model.failures.map(\.id) == ["bad"])
+    // As if the failure had come in while the other source was still searching.
+    model.results.removeAll { $0.id == "a" }; model.completed = 1; model.busy = true
+    model.resume(config: sub, retryFailures: true)
+    #expect(model.busy)
+    await model.task?.value
+    #expect(!model.busy)
+    #expect(model.completed == model.total)
+    #expect(model.results.map(\.id).sorted() == ["a", "bad"])
     #expect(model.videoCount == 1)
 }
 

@@ -41,7 +41,7 @@ struct ErrorPresentationTests {
         ]
         for (error, english) in cases {
             #expect(ErrorPresentation.reason(for: error, language: "en") == english)
-            for language in ["zh-Hans", "zh-Hant", "ja"] {
+            for language in ["zh-Hans", "zh-Hant", "ja", "ko"] {
                 let localized = ErrorPresentation.reason(for: error, language: language)
                 #expect(!localized.isEmpty)
                 #expect(localized != english)

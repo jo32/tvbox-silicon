@@ -13,6 +13,8 @@ struct PlaybackWait: Equatable {
     var caption: String?
     /// Points to the other lines, under the ⋯ button, drawn with that button's own symbol.
     var suggestsLines = false
+    /// The other lines are a live channel's, in the Channel List rather than under Episodes.
+    var linesInChannelList = false
     /// The small print, once the wait has run `detailsAfter`: the download's speed and size, and the player's last steps.
     var detail: String?
     var steps: [String] = []
@@ -67,7 +69,7 @@ struct PlaybackWaitView: View {
     var body: some View {
         GeometryReader { proxy in
             let picture = Self.picture(in: proxy.size)
-            let layout = Self.layout(size: proxy.size, picture: picture, starting: starting)
+            let layout = Self.layout(size: proxy.size, picture: picture)
             ZStack {
                 if starting {
                     // Behind an error only the colours stay, so the message has the stage to itself.
@@ -140,14 +142,12 @@ struct PlaybackWaitView: View {
         var wordsBottom: CGFloat = 0
         /// One line: the hint joins the message, so nothing changes height when it appears.
         var inlineCaption = false
-        /// The words in the middle of the player, with nothing to hang from.
-        var centred = false
     }
 
-    @MainActor private static func layout(size: CGSize, picture: CGRect, starting: Bool) -> WaitLayout {
+    @MainActor private static func layout(size: CGSize, picture: CGRect) -> WaitLayout {
         #if os(iOS)
-        // AVKit puts its play button over the middle of the picture: the card is centred on it, in both orientations.
-        let axis = controlsAxis(width: size.width), centre = picture.midY
+        // The player draws its own play/pause button dead centre of the picture; centre the words on that axis.
+        let axis = size.width / 2, centre = picture.midY
         if size.height > size.width * 1.2 {
             // Upright: clear of the title bar above, with the words hanging under the card, clear of the scrubber.
             let half = max(40, min(size.height * 0.19, centre - 176, size.height - 230 - centre))
@@ -161,34 +161,15 @@ struct PlaybackWaitView: View {
         let card = CGRect(x: axis - picture.width * 0.3, y: centre - half, width: picture.width * 0.6, height: half * 2)
         return WaitLayout(card: card, axis: axis, wordsBottom: wordsBottom, inlineCaption: true)
         #elseif os(macOS)
-        // While the video first loads the controls are hidden and the words take the middle. A stall mid-video keeps
-        // play/pause and ±10 there (68 pt high), so the words hang under them.
-        guard !starting else { return WaitLayout(card: picture, axis: size.width / 2, centred: true) }
+        // Play/pause and ±10 (68 pt high) sit in the middle whenever the controls are up, and they come up with any
+        // mouse move, while the video first loads too: the words always hang under them, so they never overlap and
+        // don't jump when the controls come and go.
         return WaitLayout(card: picture, axis: size.width / 2, wordsTop: size.height / 2 + 34 + 22)
         #else
         // AVKit spins its own wheel in the middle: the words stay low, above the transport bar.
         return WaitLayout(card: picture, axis: size.width / 2, wordsBottom: bottomGap)
         #endif
     }
-
-    #if os(iOS)
-    /// Where AVKit centres its play button. On an iPhone held sideways it lays its controls out from the camera side's
-    /// safe inset to 8 pt from the other edge (measured on iOS 26.5), so the button sits off the screen's middle.
-    /// The player's overlay gets no safe area of its own, so this reads the window's.
-    @MainActor private static func controlsAxis(width: CGFloat) -> CGFloat {
-        guard UIDevice.current.userInterfaceIdiom == .phone,
-              let scene = UIApplication.shared.appWindowScene, scene.activationState == .foregroundActive,
-              let window = scene.keyWindow ?? scene.windows.first,
-              // A phone held sideways. iPhone Duo's inner display is regular both ways and keeps the camera elsewhere.
-              window.traitCollection.verticalSizeClass == .compact else { return width / 2 }
-        let insets = window.safeAreaInsets
-        switch scene.interfaceOrientation {
-        case .landscapeRight: return (insets.left + width - 8) / 2 // camera on the left
-        case .landscapeLeft: return (8 + width - insets.right) / 2 // camera on the right
-        default: return width / 2
-        }
-    }
-    #endif
 
     private func words(in size: CGSize, layout: WaitLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
@@ -225,8 +206,7 @@ struct PlaybackWaitView: View {
             VStack(spacing: 0) {
                 if let top = layout.wordsTop { Color.clear.frame(height: top) } else { Spacer(minLength: 0) }
                 stack
-                if layout.centred { Spacer(minLength: 0) }
-                else if layout.wordsTop == nil { Color.clear.frame(height: layout.wordsBottom) } else { Spacer(minLength: 0) }
+                if layout.wordsTop == nil { Color.clear.frame(height: layout.wordsBottom) } else { Spacer(minLength: 0) }
             }
             .frame(width: size.width, height: size.height)
             .offset(x: layout.axis - size.width / 2)
@@ -245,8 +225,9 @@ struct PlaybackWaitView: View {
         #if os(tvOS)
         return Text(L10n.text("Another line may be faster:")) + Text(" ") + Text(Image(systemName: "ellipsis.circle")) + Text(" › " + L10n.text("Episodes"))
         #else
-        // The player's Episodes button (#524).
-        return Text(L10n.text("Another line may be faster:")) + Text(" ") + Text(Image(systemName: PlayerEpisodesSheet.symbol)) + Text(" " + L10n.text("Episodes"))
+        // The player's Episodes button (#524), or for a live channel's lines its Channel List button.
+        let (symbol, button) = wait.linesInChannelList ? (PlayerChannelsSheet.symbol, L10n.text("Channel List")) : (PlayerEpisodesSheet.symbol, L10n.text("Episodes"))
+        return Text(L10n.text("Another line may be faster:")) + Text(" ") + Text(Image(systemName: symbol)) + Text(" " + button)
         #endif
     }
 

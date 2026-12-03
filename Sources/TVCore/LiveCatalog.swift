@@ -103,6 +103,19 @@ public struct LiveArea: Identifiable, Hashable, Sendable {
     static var recommended: LiveArea { LiveArea(id: "", name: L10n.text("Recommended")) }
 }
 
+/// A first-level live category and the areas it contains.
+public struct LiveAreaGroup: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let areas: [LiveArea]
+    /// Whether the plugin supplied child categories for this group.
+    public let isHierarchical: Bool
+
+    public init(id: String, name: String, areas: [LiveArea], isHierarchical: Bool) {
+        self.id = id; self.name = name; self.areas = areas; self.isHierarchical = isHierarchical
+    }
+}
+
 /// A live room as the room lists show it.
 public struct LiveRoom: Identifiable, Hashable, Sendable {
     public let platform: LivePlatform
@@ -147,6 +160,15 @@ public enum LiveCatalog {
         return (reply["areas"]?.array ?? []).compactMap(\.object).compactMap { area in
             guard let id = area["id"]?.string, let name = area["name"]?.string, !name.isEmpty else { return nil }
             return LiveArea(id: id, name: name)
+        }
+    }
+
+    /// The platform's first-level categories and their child areas. Flat platforms expose one area per group.
+    public static func areaGroups(_ platform: LivePlatform) async throws -> [LiveAreaGroup] {
+        if let plugin = platform.plugin { return try await LivePluginCatalog.areaGroups(plugin) }
+        let found = try await areas(platform)
+        return found.map { area in
+            LiveAreaGroup(id: "area:" + area.id, name: area.name, areas: [area], isHierarchical: false)
         }
     }
 

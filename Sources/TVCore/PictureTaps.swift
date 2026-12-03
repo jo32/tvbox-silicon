@@ -97,11 +97,55 @@ public enum VideoFill: String, CaseIterable, Sendable {
     public static let key = "player.videoFill"
 }
 
-/// Whether two taps on a side skip or, with this off, play or pause as two taps in the middle do. Off unless turned
-/// on: skipping by accident was the commoner complaint (#1745).
-public enum PictureDoubleTap {
-    public static let key = "player.doubleTapSkips"
-    public static let standard = false
+/// What two taps on the picture do (#3360). Play or pause unless chosen otherwise: skipping by accident was the
+/// commoner complaint (#1745). Seek skips on the sides and plays or pauses in the middle, as in YouTube (#3679);
+/// Full Screen switches a video page's player between the page and the whole screen; Off leaves a tap to the
+/// controls alone, with no wait for a second one.
+public enum PictureDoubleTap: String, CaseIterable, Sendable {
+    case playPause, seek, fullScreen, off
+    public static let key = "player.doubleTap"
+    /// The switch this replaced, Double-Tap to Skip: on, it was Seek.
+    public static let legacyKey = "player.doubleTapSkips"
+
+    /// Unchosen, what the old switch said.
+    public static func standard(_ defaults: UserDefaults = .standard) -> PictureDoubleTap {
+        defaults.bool(forKey: legacyKey) ? .seek : .playPause
+    }
+
+    public static func action(_ stored: String?, _ defaults: UserDefaults = .standard) -> PictureDoubleTap {
+        stored.flatMap(PictureDoubleTap.init(rawValue:)) ?? standard(defaults)
+    }
+
+    /// What two taps do here. A choice that can't apply does nothing rather than pause (#3880): Full Screen on a
+    /// player that is only ever full screen, and Seek on live TV, which has no timeline to skip on. Those used to play
+    /// or pause, so on a live channel every choice but Off paused, and changing it seemed to do nothing.
+    public func effective(canToggleFullScreen: Bool, canSeek: Bool = true) -> PictureDoubleTap {
+        switch self {
+        case .fullScreen where !canToggleFullScreen, .seek where !canSeek: .off
+        default: self
+        }
+    }
+}
+
+/// The full-screen player's buttons that can be hidden (#3358), and a Save Frame button across from the lock
+/// (#2182), which is hidden until turned on: it puts the frame to Photos in one tap, as the options menu's Save
+/// Frame does.
+public enum PlayerButtons {
+    public static let airPlayKey = "player.button.airPlay"
+    public static let pictureSizeKey = "player.button.pictureSize"
+    public static let danmakuKey = "player.button.danmaku"
+    /// Subtitles beside Danmaku instead of in the options menu (#3650).
+    public static let subtitlesKey = "player.button.subtitles"
+    public static let rotateKey = "player.button.rotate"
+    public static let saveFrameKey = "player.button.saveFrame"
+}
+
+/// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a
+/// music app would; the picture is back on return. Off unless turned on.
+public enum BackgroundSound {
+    public static let key = "player.backgroundSound"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
 }
 
 /// The edge the full-screen lock button sits on: the left, as in Bilibili, or the right, for the thumb of a hand that
@@ -121,6 +165,33 @@ public enum PictureInPicturePreference {
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
+    }
+
+    /// Whether leaving the app floats the video: not when Background Sound keeps only its sound playing instead.
+    /// The button still starts it.
+    public static func startsWhenLeaving(_ defaults: UserDefaults = .standard) -> Bool {
+        isOn(defaults) && !BackgroundSound.isOn(defaults)
+    }
+}
+
+/// Whether the player's controls stay up instead of hiding a few seconds in (#2486).
+public enum PlayerControlsVisibility {
+    public static let key = "player.keepControlsVisible"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: key)
+    }
+}
+
+/// How long the player's controls stay up after the last interaction, before hiding on their own (#3108).
+/// Unset (0) keeps each place's current delay: 3 s on iPhone, 3.5 s elsewhere in the player, 2.5 s on desktop.
+public enum PlayerControlsHideDelay {
+    public static let key = "player.controlsHideDelay"
+    public static let choices: [Double] = [1, 2, 2.5, 3, 3.5, 5]
+
+    public static func value(fallback: Double, _ defaults: UserDefaults = .standard) -> Double {
+        let saved = defaults.double(forKey: key)
+        return saved > 0 ? saved : fallback
     }
 }
 
@@ -146,13 +217,23 @@ public enum BatteryPercentage {
 public enum PictureSeek {
     public static let span = 180.0
 
-    public static func target(from start: Double, moved x: Double, width: Double, duration: Double) -> Double {
+    /// How fast the finger moves, in points per second, before the span starts stretching.
+    public static let spanVelocity = 600.0
+
+    /// A slow slide keeps the three-minute span for fine control; a fast flick stretches it, so one swipe can
+    /// cross more of a long video (#2580).
+    public static func span(for velocity: Double) -> Double {
+        guard velocity.isFinite else { return span }
+        return span * max(1, abs(velocity) / spanVelocity)
+    }
+
+    public static func target(from start: Double, moved x: Double, width: Double, duration: Double, span: Double = span) -> Double {
         guard width > 0, duration > 0, duration.isFinite, start.isFinite, x.isFinite else { return start }
         return min(max(0, start + x / width * min(duration, span)), duration)
     }
 
     /// How much time one point of the slide moves.
-    public static func secondsPerPoint(width: Double, duration: Double) -> Double {
+    public static func secondsPerPoint(width: Double, duration: Double, span: Double = span) -> Double {
         guard width > 0, duration > 0, duration.isFinite else { return 0 }
         return min(duration, span) / width
     }

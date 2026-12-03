@@ -100,6 +100,34 @@ import Testing
         await proxy.stop()
     }
 
+    /// A live stream's names don't pile up for as long as it plays (#3783): segments that left the window are forgotten
+    /// once `retiredLimit` more have, while the names in the window stay the same from one reload to the next.
+    @Test func liveNamesAreForgottenBehindTheWindow() async throws {
+        let id = HLSUpstream.add([:])
+        let signature = String(repeating: "s", count: 300)
+        func live(_ first: Int) -> HLSUpstream.Reply {
+            var text = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(first)\n"
+            for number in first..<(first + 5) { text += "#EXTINF:2,\nhttp://hlsproxy.test/\(id)/seg\(number).ts?sign=\(signature)\(number)\n" }
+            return .body(Data(text.utf8), "application/vnd.apple.mpegurl")
+        }
+        HLSUpstream.set(id, ["/live.m3u8": live(0)])
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/live.m3u8")!)
+        let first = try segmentAddress(in: try await get(address).0)
+        var latest = first
+        for number in 1...(HLSProxy.retiredLimit + 600) {
+            HLSUpstream.set(id, ["/live.m3u8": live(number)])
+            let listed = try segmentAddress(in: try await get(address).0)
+            latest = listed
+        }
+        // The playlist, its window and the retired names, not one name per segment ever listed.
+        #expect(await proxy.routeCount <= 1 + 5 + HLSProxy.retiredLimit)
+        #expect(try await get(first).1.statusCode == 404)
+        HLSUpstream.set(id, ["/live.m3u8": live(HLSProxy.retiredLimit + 600)])
+        #expect(try segmentAddress(in: try await get(address).0) == latest)
+        await proxy.stop()
+    }
+
     @Test func streamsAreToldFromText() {
         #expect(HLSProxy.binary(Self.ts) == "mpeg-ts")
         #expect(HLSProxy.binary(Data("FLV".utf8) + Data([1, 5, 0, 0, 0, 9])) == "flv")

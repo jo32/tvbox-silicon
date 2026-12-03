@@ -53,8 +53,9 @@ public actor MangaRuntime {
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
         let task = Task { () throws -> Session in
-            let code = try MangaSources.shared.code(key)
-            return try await Self.start(key: key, code: code, revision: installed.revision)
+            let code = try await MangaSources.shared.fetchedCode(key)
+            // Fetching a synced source's script records its revision.
+            return try await Self.start(key: key, code: code, revision: MangaSources.shared.installed(key)?.revision ?? installed.revision)
         }
         starting[key] = task
         defer { starting[key] = nil }
@@ -208,6 +209,18 @@ extension MangaRuntime {
     }
 
     public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
+        do {
+            return try await onlineDetails(key, id: id, fresh: fresh)
+        } catch {
+            // A comic with cached chapters (#3700) opens offline from what was kept with them.
+            if !(error is CancellationError), let kept = ComicDownloadIndex.shared.details(comic: MangaComic.identity(source: key, id: id)) { return kept }
+            throw error
+        }
+    }
+
+    private func onlineDetails(_ key: String, id: String, fresh: Bool) async throws -> MangaDetails {
+        // A comic read from Cloud Files: its volumes are its chapters.
+        if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"
         if !fresh, let entry = detailsKept[kept], Date().timeIntervalSince(entry.date) < 30 * 60 { return entry.details }
         let details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
@@ -218,6 +231,9 @@ extension MangaRuntime {
 
     /// Page image addresses of a chapter (`nil` for a one-shot comic).
     public func pages(_ key: String, comic: String, chapter: String?) async throws -> [String] {
+        // A chapter cached for reading offline (#3700) reads the pages it was cached with.
+        if let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter) { return saved }
+        if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
         if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
         // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".

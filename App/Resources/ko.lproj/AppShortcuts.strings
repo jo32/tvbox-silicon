@@ -1,0 +1,6 @@
+/* What to say to Siri (App/MusicIntents.swift); every phrase names the app. */
+"Play music in ${applicationName}" = "${applicationName}에서 음악 재생";
+"Play music with ${applicationName}" = "${applicationName}으로 음악 틀어 줘";
+"Resume music in ${applicationName}" = "${applicationName}에서 음악 이어서 재생";
+"Shuffle my liked songs in ${applicationName}" = "${applicationName}에서 좋아하는 노래 셔플";
+"Play my liked songs in ${applicationName}" = "${applicationName}에서 좋아하는 노래 재생";

@@ -7,6 +7,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case messages = "Messages"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
+    /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
+    /// it turns `Incognito` on or off where the viewer is.
+    case incognito = "Incognito"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
     static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
@@ -32,9 +35,21 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .messages: "megaphone.fill"
         case .more: "ellipsis"
         case .nowPlaying: "waveform"
+        case .incognito: "eye.slash.fill"
         }
     }
 }
+
+#if os(tvOS)
+enum TVBack {
+    /// Settings › Back Stays in the App: Back on the sidebar never leaves the app.
+    static let staysInAppKey = "tv.backStaysInApp"
+    /// Settings › Press Back Twice to Stop: in the player, the first Back only says a second one stops (#1907, #2456).
+    static let twiceToStopKey = "tv.backTwiceToStop"
+    /// How long the first Back waits for the second.
+    static let twiceWindow = 2.5
+}
+#endif
 
 struct RootView: View {
     @Environment(Store.self) private var store
@@ -44,8 +59,8 @@ struct RootView: View {
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
-    // Untyped so it can hold both More-tab sections and Route pages.
-    @State private var morePath = NavigationPath()
+    // Untyped so it can hold both More-tab sections and Route pages, with one stable `openRoute` for its life (#272).
+    @State private var moreStack = RoutePath()
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
@@ -79,12 +94,14 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .settings]
+        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
-        // Before tvOS 27 the sidebar has no header for the Now Playing card.
-        if store.music.track != nil, !MusicSidebarNowPlaying.inSidebarHeader { return [.nowPlaying] + sections }
+        // Only in the sidebar (tvOS 26; tvOS 27 uses the sidebar header): on tvOS 17 and 18's classic top tab
+        // bar, prepending a tab when a song starts shifts every tab right by one slot and leaves the Music tab
+        // blank and blurred with nothing focusable inside it (#2583). Music's own pages keep a Now Playing button.
+        if #available(tvOS 26, *), store.music.track != nil, !MusicSidebarNowPlaying.inSidebarHeader { return [.nowPlaying] + sections }
         #endif
         return sections
         #endif
@@ -111,7 +128,8 @@ struct RootView: View {
         Group {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
-                MacSidebar()
+                // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
+                MacSidebar(reselect: { detailPath = NavigationPath() })
                     .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
@@ -119,9 +137,19 @@ struct RootView: View {
                 // section change collapsed the sidebar while the new page was still a placeholder.
                 NavigationStack(path: $detailPath) { content(store.section).musicBar().routeDestinations() }
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
+                    // A page the assistant opened, for the section on screen.
+                    .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
                     .overlay { ThemedTitleBand() }
             }
-            .onChange(of: store.section) { detailPath = NavigationPath() }
+            // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
+            // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
+            .assistantHost()
+            .onChange(of: store.section) {
+                // Editing ends first. Send Feedback puts the cursor in its message, and on macOS 15 its page stayed over the
+                // section picked in the sidebar, which showed only after Back (#3692; macOS 26 pops it either way).
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                detailPath = NavigationPath()
+            }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
@@ -147,7 +175,7 @@ struct RootView: View {
             #else
             // The system tab bar on every size class: iOS 26 floats it over content and
             // collapses extra sections into More, which a hand-built bar imitated poorly.
-            platformTabs
+            platformTabs.assistantHost()
             #endif
         }
         .onChange(of: store.section) { _, section in
@@ -207,6 +235,13 @@ struct RootView: View {
     #endif
     private var platformTabs: some View {
         rootTabs
+            // Incognito is a switch, not a page: choosing it in the tab bar or the sidebar turns it on or off, and the
+            // viewer stays where they were, as with Now Playing on Apple TV.
+            .onChange(of: store.section) { previous, section in
+                guard section == .incognito else { return }
+                store.section = previous == .incognito ? .home : previous
+                Incognito.shared.toggle()
+            }
             #if os(tvOS)
             .musicSidebarHeader()
             // Now Playing is not a page: choosing it opens the full-screen player over the section
@@ -216,46 +251,57 @@ struct RootView: View {
                 store.section = previous == .nowPlaying ? .music : previous
                 store.music.presentsPlayer = true
             }
-            // tvOS 17 and 18: a section in More opens there, whether a button or the Now Playing tab moved it in.
+            // tvOS 17 and 18: a section in More opens there, whether a button or a newly shown section moved it in.
             .onChange(of: store.section) { _, section in openInMore(section) }
             .onChange(of: tvMore) { _, more in
-                if more.isEmpty && store.section == .more { store.section = morePath.isEmpty ? .home : moreSection }
+                if more.isEmpty && store.section == .more { store.section = moreStack.path.isEmpty ? .home : moreSection }
                 else { openInMore(store.section) }
             }
             #endif
             #if os(iOS)
             .minimizesTabBarOnScroll(collapsesTabBar)
-            .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { _, now in
+            .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
                 followsSizeClasses(now)
+                // Unfolding iPhone Duo moves the app to the inner display; UIKit can keep the outer screen's
+                // orientation there until a relaunch, with or without a player open. Ask it to re-evaluate (#3094).
+                if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
-            .onChange(of: store.section, initial: true) { _, section in
-                if phoneTabs && inMore.contains(section) {
-                    moreSection = section; morePath = NavigationPath([section])
+            .onChange(of: store.section, initial: true) { previous, section in
+                if phoneTabs && section != .incognito && inMore.contains(section) {
+                    moreSection = section
+                    if previous == .more {
+                        // From a page of More's own (Search Sources on a Discover detail, say), the section
+                        // joins the stack it came from, so Back returns to that page, not the More list.
+                        moreStack.path.append(section)
+                    } else {
+                        moreStack.path = NavigationPath([section])
+                    }
                     store.section = .more
                 }
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
                 if phoneTabs && inMore.contains(store.section) {
-                    moreSection = store.section; morePath = NavigationPath([store.section]); store.section = .more
+                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             .onChange(of: phoneTabs) { _, phone in
-                if !phone && store.section == .more { store.section = morePath.isEmpty ? .settings : moreSection }
+                if !phone && store.section == .more { store.section = moreStack.path.isEmpty ? .settings : moreSection }
                 else if phone && inMore.contains(store.section) {
-                    moreSection = store.section; morePath = NavigationPath([store.section]); store.section = .more
+                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             #endif
     }
 
     /// On Apple TV, Back on the sidebar leaves the app, which is easy to do by mistake (#499). From any other section it
-    /// goes to Watch Now first, and only Back on Watch Now's sidebar leaves.
+    /// goes to Watch Now first, and only Back on Watch Now's sidebar leaves. With Back Stays in the App on, Back on the
+    /// sidebar goes to the launch page and never leaves; the TV button still does.
     /// `onExitCommand` on the tab view hears Back only while the sidebar has focus: pages, pushed pages, sheets and the
     /// player handle their own, and Back from a page still moves to the sidebar (#404). An empty handler would keep the
     /// press too, so on Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
@@ -263,33 +309,57 @@ struct RootView: View {
     /// Watch Now. The tab bar with More on tvOS 17 and 18 is left as it was.
     @ViewBuilder private var rootTabs: some View {
         #if os(tvOS)
-        tabView.onExitCommand(perform: store.section == .home || !tvMore.isEmpty ? nil : { store.section = .home })
+        tabView.onExitCommand(perform: sidebarBack)
         #else
         tabView
         #endif
     }
+    #if os(tvOS)
+    @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
+    /// What Back on the sidebar does; nil lets it leave the app.
+    private var sidebarBack: (() -> Void)? {
+        guard tvMore.isEmpty else { return nil }
+        if backStaysInApp {
+            let launch = store.openingSection
+            return { if store.section != launch { store.section = launch } }
+        }
+        return store.section == .home ? nil : { store.section = .home }
+    }
+    #endif
+
+    /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
+    /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
+    /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
+    /// ("No Observable object of type Store found", #2793, #3845).
+    private var tabSelection: Binding<AppSection> {
+        Binding(get: { [tabs, store] in
+            tabs.contains(store.section) || !tabs.contains(.more) ? store.section : .more
+        }, set: { [store] in store.section = $0 })
+    }
 
     @ViewBuilder private var tabView: some View {
-        @Bindable var store = store
         if #available(iOS 18, tvOS 26, *) {
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
                     // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
                     // nothing (#1012, #1115). iOS 26 and 27 didn't.
-                    Tab(value: item) { tabPage(item).id(item) } label: { tabLabel(item) }
+                    Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
                         #if os(iOS)
                         .badge(tabBadge(item))
                         #endif
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+            .modifier(TabBarTint())
+            #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
             // bottom on iPad too. tvOS 18 gets it as well: its sidebar, which our sections are too many to fit in a bar
             // along the top, can't be reached from a page: once focus left it, neither Back nor Left brought it back, so
             // the viewer was stuck in that section (#1315). tvOS 26 fixed that.
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     tabPage(item).tabItem { tabLabel(item) }.tag(item)
                         #if os(iOS)
@@ -309,25 +379,41 @@ struct RootView: View {
 
     @ViewBuilder private func tabPage(_ item: AppSection) -> some View {
         if item == .more {
-            NavigationStack(path: $morePath) {
-                content(.more).routeDestinations()
+            @Bindable var moreStack = moreStack
+            NavigationStack(path: $moreStack.path) {
+                content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
-                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls() }
+                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
             }
-            .environment(\.openRoute, RouteOpener { morePath.append($0) })
-        } else { RouteStack { content(item).tvDefaultControls() } }
+            .environment(\.openRoute, moreStack.opener)
+            .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
+        } else { RouteStack(section: item) { content(item).tvDefaultControls() } }
+    }
+
+    /// The sections the More tab shows, whose pages the assistant opens on its stack.
+    private var inMoreTab: [AppSection] {
+        #if os(iOS)
+        phoneTabs ? inMore : []
+        #elseif os(tvOS)
+        tvMore
+        #else
+        []
+        #endif
     }
 
     #if os(tvOS)
     private func openInMore(_ section: AppSection) {
-        guard tvMore.contains(section) else { return }
-        moreSection = section; morePath = NavigationPath([section]); store.section = .more
+        guard section != .incognito, tvMore.contains(section) else { return }
+        moreSection = section; moreStack.path = NavigationPath([section]); store.section = .more
     }
     #endif
 
     @ViewBuilder private func tabLabel(_ item: AppSection) -> some View {
         #if os(tvOS)
-        if item == .nowPlaying { MusicTabLabel() } else { Label(item.title, systemImage: item.icon) }
+        // tvOS tab labels have no badges: Incognito says whether it is on in its name.
+        if item == .nowPlaying { MusicTabLabel() }
+        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
+        else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name.
         Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: { Image(systemName: item.icon) }
@@ -338,7 +424,8 @@ struct RootView: View {
     #if os(iOS)
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
     private func tabBadge(_ item: AppSection) -> Text? {
-        showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
+        if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
+        return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
@@ -377,6 +464,18 @@ struct RootView: View {
 struct SectionPage: View {
     let section: AppSection
     var body: some View {
+        #if os(macOS)
+        // The Mac's panel opens beside any page, so every page has the toolbar's sparkles. No page draws a toolbar band:
+        // its buttons float over the page, as on Discover. Watch Now and Discover set their own, for their heroes.
+        if section == .home || section == .discover { marked.assistantEntry(section) }
+        else { marked.assistantEntry(section).bandlessToolbar() }
+        #else
+        if section == .home || section == .discover { marked.assistantEntry(section) } else { marked }
+        #endif
+    }
+    /// Every section's page carries the reminder while incognito is on (#3021).
+    private var marked: some View { page.incognitoIndicator() }
+    @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
         case .discover: DiscoverView()
@@ -385,14 +484,15 @@ struct SectionPage: View {
         case .music: MusicView()
         case .manga: MangaView()
         case .novels: NovelView()
-        case .sites: SitesView()
+        case .sites: SourcesLibraryView()
         case .files: CloudFilesView()
         case .favorites: FavoritesView()
         case .downloads: DownloadsView()
         case .history: PlaybackHistoryView()
         case .settings: SettingsView()
         case .messages: MessagesView()
-        case .nowPlaying, .more: EmptyView()
+        // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
+        case .nowPlaying, .more, .incognito: EmptyView()
         }
     }
 }
@@ -424,7 +524,8 @@ private struct TVMoreView: View {
     let sections: [AppSection]
     var body: some View {
         List(sections) { section in
-            NavigationLink(value: section) { Label(section.title, systemImage: section.icon) }
+            if section == .incognito { IncognitoTVRow() }
+            else { NavigationLink(value: section) { Label(section.title, systemImage: section.icon) } }
         }
         // The rows at Settings' width on the app's navy canvas, instead of the system's grey across the screen.
         .frame(maxWidth: Layout.settingsWidth)
@@ -462,6 +563,10 @@ private struct PlayerPresentation: ViewModifier {
             // Handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment
             // objects, and every video stopped the app there ("No Observable object of type Store found").
             PlaybackView(channel: $0.channel).environment(store)
+            #if os(iOS)
+            // The standalone cover sits outside the main tab controller on iOS 17/18 (#3070).
+                .background { HoldTabBarHidden(usesPresentingTabBar: true) }
+            #endif
         }
         #endif
     }
@@ -472,9 +577,11 @@ private struct PlayerPresentation: ViewModifier {
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
+    /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
+    let reselect: () -> Void
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
-                                                             (L10n.text("Library"), [.history, .favorites, .downloads, .settings])]
+                                                             (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
         return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
     }
 
@@ -491,11 +598,16 @@ private struct MacSidebar: View {
                             .padding(.horizontal, 10).padding(.bottom, 4)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(group.items) { item in
-                            SidebarRow(section: item, selected: store.section == item,
+                            // Incognito is a switch in the list, never the page on screen (#3021).
+                            let toggles = item == .incognito
+                            SidebarRow(section: item, selected: !toggles && store.section == item,
+                                       switchedOn: toggles ? Incognito.shared.isOn : nil,
                                        decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
                                        badge: item.showsUpdateBadge && !updates.available.isEmpty,
                                        shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
-                                store.section = item
+                                if toggles { Incognito.shared.toggle() }
+                                else if store.section == item { reselect() }
+                                else { store.section = item }
                             }
                         }
                     }
@@ -512,6 +624,8 @@ private struct MacSidebar: View {
 private struct SidebarRow: View {
     let section: AppSection
     let selected: Bool
+    /// A row that is a switch (Incognito): whether it is on, shown as a small switch at its end.
+    var switchedOn: Bool? = nil
     /// A mixed theme's icon colour for this row.
     var decor: Color? = nil
     var badge = false
@@ -536,6 +650,11 @@ private struct SidebarRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if badge { NewBadge() }
+                if let switchedOn {
+                    // The row is the button; the switch only shows the state.
+                    Toggle("", isOn: .constant(switchedOn)).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
@@ -551,6 +670,7 @@ private struct SidebarRow: View {
         .animation(.smooth(duration: 0.15), value: hovering)
         .keyboardShortcut(shortcut.map { KeyboardShortcut(KeyEquivalent($0), modifiers: .command) })
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityValue(switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
     }
 }
 #endif
@@ -591,6 +711,8 @@ struct Route: Hashable, @unchecked Sendable {
 }
 
 /// Drop-in for `NavigationLink(destination:label:)` that pushes through the stack's path.
+/// The destination must not wrap itself in a NavigationStack: a stack inside a pushed page drew only a yellow warning
+/// sign, and from then on the tab's stack pushed blank pages that bounced back until the app was quit (#3689).
 struct RouteLink<Label: View>: View {
     private let route: Route
     private let label: Label
@@ -624,13 +746,19 @@ extension EnvironmentValues {
 
 /// A tab's stack, with its own path so pages can be pushed from code (`openRoute`).
 private struct RouteStack<Root: View>: View {
+    @Environment(Store.self) private var store
     @State private var stack = RoutePath()
+    /// The tab's section, whose pages the assistant opens here (`agentPages`).
+    private let section: AppSection
     private let root: Root
-    init(@ViewBuilder root: () -> Root) { self.root = root() }
+    init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
     var body: some View {
         @Bindable var stack = stack
-        NavigationStack(path: $stack.path) { root.routeDestinations() }
+        NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
+            .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
+            // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
+            .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
     }
 }
 
@@ -655,7 +783,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build() }
+        navigationDestination(for: Route.self) { $0.build().assistantPushedPage().blendingTabBar() }
         #endif
     }
 }
@@ -667,10 +795,23 @@ private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute) }
+        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute).assistantPushedPage() }
         #else
         content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
         #endif
+    }
+}
+#endif
+
+#if os(iOS)
+/// The tab bar's accent, fixed for the app's appearance; the pages keep the accent that follows theirs. The glass bar
+/// resolved a light-and-dark accent by what was under it, so over Discover's light covers the selected tab took the
+/// light appearance's accent, black in Classic, on a dark bar (#3850).
+private struct TabBarTint: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
     }
 }
 #endif

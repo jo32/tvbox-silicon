@@ -9,7 +9,8 @@ public struct PosterResource: Hashable, Sendable {
         url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key.lowercased()):\($0.value)" }.joined()
     }
     public init(url: URL, headers: [String: String] = [:]) {
-        self.url = url
+        // A media server's token never names a cover, in the cache or anywhere: it is sent as a header when fetched.
+        self.url = MediaServerArtwork.stripped(url)
         var headers = headers
         // Douban's image hosts refuse covers without a Douban Referer (HTTP 418, or 403 with another site's);
         // many sources and the Douban lists on Discover show them.
@@ -61,7 +62,8 @@ public struct Recommendation: Identifiable, Hashable, Sendable {
         name = title
         poster = json["vod_pic"]?.string.flatMap { PosterResource(address: $0, origin: origin) }
         remarks = json["vod_remarks"]?.string ?? ""
-        if !isIndex, let video {
+        // An index source's titles are searched for across sources; its lists (folders) still open (#3739).
+        if let video, !isIndex || video.isFolder {
             id = "video:" + video.id; destination = .detail(video)
         } else {
             id = "search:" + title; destination = .search(title)

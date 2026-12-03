@@ -62,8 +62,13 @@ struct WatchNowPhonePage: View {
             #endif
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        #if os(macOS)
+        // As Discover: no title, and no toolbar band without a hero either.
+        .navigationTitle("")
+        #else
         // Over the hero the page has no title, as Discover; without one it keeps its name.
         .navigationTitle(entries.isEmpty ? L10n.text("Watch Now") : "")
+        #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -78,16 +83,33 @@ struct WatchNowPhonePage: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if sections.contains(.continueWatching) {
-            let history = store.visibleHistory
+        // In the viewer's order, with the sources they added (#3808).
+        ForEach(store.watchNowRows(config, shown: sections)) { row in
+            switch row {
+            case .section(let section): sectionRow(section)
+            case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
+            }
+        }
+        WatchNowEditButton()
+    }
+
+    @ViewBuilder private func sectionRow(_ section: HomeSection) -> some View {
+        switch section {
+        case .upNext: EmptyView()
+        case .continueWatching:
+            // No hero exclusion here (#3439, #3417, #3401, #3332, #3300): the compromise from #3186
+            // excluded only the hero's first entry, so hero pages 2-5 repeated in the shelf while page 1
+            // was hidden — users kept reporting the shelf as missing one entry / unordered. This reverses
+            // part of the #2618 dedup intent (merged #2926); the dedup hides exactly one entry and users
+            // keep reporting it as a bug, so let jo32 decide whether the trade-off is worth it.
+            let history = store.continueWatching
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
                     ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
                 }
                 .accessibilityIdentifier("home.continueWatching")
             }
-        }
-        if sections.contains(.pinnedSources) {
+        case .pinnedSources:
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -103,21 +125,24 @@ struct WatchNowPhonePage: View {
                 }
                 .accessibilityIdentifier("home.pinnedSources")
             }
-        }
-        if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true) }
-        if sections.contains(.favorites), !store.favorites.items.isEmpty {
-            WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
-                ForEach(Array(store.favorites.items.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+        case .recommendations: RecommendationsView(config: config, rails: true)
+        case .favorites:
+            if !store.visibleFavorites.isEmpty {
+                WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
+                    ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                }
             }
-        }
-        if sections.contains(.liveTV), !store.liveSources.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                WatchNowPhoneHeading(title: L10n.text("Live TV"), action: { openSection(.live) })
-                // Every platform, then one row of playlists.
-                LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false)
-                    .padding(.horizontal, DiscoverLayout.gutter)
+        case .liveTV:
+            if !store.liveSources.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    WatchNowPhoneHeading(title: L10n.text("Live TV"), action: { openSection(.live) })
+                    // Every platform, then one row of playlists. Grouped (#3089): a playlist-only subscription's card
+                    // shows the subscription's own name, as the Live tab does, instead of the playlist's generic one.
+                    LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false, grouped: true)
+                        .padding(.horizontal, DiscoverLayout.gutter)
+                }
+                .id("live")
             }
-            .id("live")
         }
     }
 }
@@ -163,26 +188,30 @@ private struct WatchNowPhoneBackdrop: View {
     private func layer(_ paint: DiscoverPaint) -> some View {
         let total = height + Self.fade
         let pull = max(0, -state.scrollY)
-        return ZStack(alignment: .top) {
-            paint.color
-            Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
-                .frame(width: width, height: height)
-                .scaleEffect(1 + pull / max(height, 1), anchor: .top)
-                .frame(width: width, height: height, alignment: .top).clipped()
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-        }
-        .frame(width: width, height: total + pull, alignment: .top)
-        .mask {
-            // An eased fade, so the colour leaves gradually rather than at a line.
-            let start = (height * 0.7 + pull) / (total + pull)
-            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: start),
-                                   .init(color: .black.opacity(0.75), location: start + (1 - start) * 0.3),
-                                   .init(color: .black.opacity(0.35), location: start + (1 - start) * 0.62),
-                                   .init(color: .black.opacity(0.1), location: start + (1 - start) * 0.85),
-                                   .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        // Laid out at its resting height and only drawn taller while pulled: a frame that grew with the pull outgrew the
+        // page once the pull passed the space under the hero, and the page jumped back and forth while held (#3487).
+        return Color.clear.frame(width: width, height: total).overlay(alignment: .top) {
+            ZStack(alignment: .top) {
+                paint.color
+                Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
+                    .frame(width: width, height: height)
+                    .scaleEffect(1 + pull / max(height, 1), anchor: .top)
+                    .frame(width: width, height: height, alignment: .top).clipped()
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
+                                               .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    }
+            }
+            .frame(width: width, height: total + pull, alignment: .top)
+            .mask {
+                // An eased fade, so the colour leaves gradually rather than at a line.
+                let start = (height * 0.7 + pull) / (total + pull)
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: start),
+                                       .init(color: .black.opacity(0.75), location: start + (1 - start) * 0.3),
+                                       .init(color: .black.opacity(0.35), location: start + (1 - start) * 0.62),
+                                       .init(color: .black.opacity(0.1), location: start + (1 - start) * 0.85),
+                                       .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
         }
         .offset(y: -max(0, state.scrollY))
     }
@@ -301,7 +330,8 @@ private struct WatchNowPhoneHero: View {
         #if os(macOS)
         store.resume(entry)
         #else
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry) {
+        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
+           !store.resumesInMusicPlayer(entry, client: client) {
             let video = entry.listVideo
             openRoute(Route { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
         } else {
@@ -396,15 +426,17 @@ struct WatchNowPhoneCover: View {
     let detail: String
     let poster: URL?
     var headers: [String: String] = [:]
+    /// A source whose covers are wider than tall (`Site.landscapeCovers`): Discover's 16:9 card.
+    var landscape = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
+            Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay { PosterImage(url: poster, headers: headers) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             WatchNowPhoneCaption(title: title, detail: detail)
         }
-        .frame(width: Self.width)
+        .frame(width: landscape ? DiscoverLayout.landscapeWidth : Self.width)
         .accessibilityElement(children: .combine)
     }
 }
@@ -440,8 +472,8 @@ struct WatchNowPhoneSkeletonRow: View {
     }
 }
 
-/// A favorite in the Favorites row: videos and episodes by their cover; channels, songs and drive files on a plate the
-/// same size, with their logo, artwork or symbol. Press and hold removes it.
+/// A favorite in the Favorites row: videos, episodes, and songs fill the cover plate; channels and drive files use a
+/// plate the same size, with their logo or symbol. Press and hold removes it.
 private struct WatchNowPhoneFavorite: View {
     @Environment(Store.self) private var store
     let item: FavoriteItem
@@ -466,9 +498,10 @@ private struct WatchNowPhoneFavorite: View {
             plate(title: channel.name, detail: channel.displayGroup, action: { store.watchFavorite(channel) }) {
                 ChannelLogo(channel: channel, size: 64)
             }
-        case .music(let track):
+        case .music(let saved):
+            let track = store.favorites.liked(saved)
             plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
-                MusicArtwork(url: track.artwork, size: 88)
+                PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
             let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
@@ -494,6 +527,7 @@ private struct WatchNowPhoneFavorite: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
                     .aspectRatio(2.0 / 3, contentMode: .fit)
                     .overlay { art() }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 WatchNowPhoneCaption(title: title, detail: detail)
             }
             .frame(width: WatchNowPhoneCover.width)
@@ -526,8 +560,9 @@ struct WatchNowPhoneCategoryRail: View {
                     if let row {
                         WatchNowPhoneRow {
                             ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
-                                if isIndex {
+                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                                              landscape: client.site.landscapeCovers)
+                                if isIndex && !video.isFolder {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
                                 } else {
                                     RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()

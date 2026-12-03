@@ -26,7 +26,11 @@ xcrun libtool -static -o "$OUT/lib/libTVAppleRuntime.a" "${ARCHIVES[@]}"
 # exploded module folders: sideload signers (SideStore, Xcode's export) read every file starting with
 # CAFEBABE, which every .class file does, as a fat Mach-O and fail. jlink must match the target's
 # JDK version, so it comes from a host build of the same source tree.
-HOST="$WORK/openjdk-mobile/build/macosx-host/images/jdk"
+HOST="${APPLE_RUNTIME_HOST_JDK:-$WORK/openjdk-mobile/build/macosx-host/images/jdk}"
+if [ -n "${APPLE_RUNTIME_HOST_JDK:-}" ] && { [ ! -x "$HOST/bin/jlink" ] || [ ! -x "$HOST/bin/jmod" ]; }; then
+  echo "APPLE_RUNTIME_HOST_JDK must contain executable jlink and jmod" >&2
+  exit 1
+fi
 if [ ! -x "$HOST/bin/jlink" ]; then
  (cd "$WORK/openjdk-mobile" && sh configure --with-conf-name=macosx-host --disable-warnings-as-errors --with-boot-jdk="$BOOT" && make CONF=macosx-host JOBS="${JOBS:-4}" jdk-image)
 fi

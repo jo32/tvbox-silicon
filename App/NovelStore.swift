@@ -13,9 +13,27 @@ import TVCore
     private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.distinct(NovelLibrary.load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
     /// What the last search found, kept while the app runs so Back to the search shows it again.
     var lastSearch: (keyword: String, hits: [NovelSearchHit]) = ("", [])
+    /// What a change-source search found for each book title, kept while the app runs so reopening the picker after
+    /// picking an unusable source reuses it instead of searching again (#2971).
+    var sourceAlternatives: [String: [NovelBook]] = [:]
     /// The group search is limited to (nil: every source that is on). Big lists hold thousands of sources.
     var searchGroup: String? {
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
+    }
+    /// What a novel search matches: the title, or the author (#2974).
+    var searchDimension: NovelSearchDimension = NovelSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
+        didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "novel.searchDimension") }
+    }
+    /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
+    /// (big lists hold thousands), but the one being browsed is the one the viewer wants to search in.
+    var searchSourceKey: String? {
+        didSet { UserDefaults.standard.set(searchSourceKey, forKey: "novel.searchSourceKey"); recomputeScope() }
+    }
+    /// The source a "current source" search asks: the one being explored, when it is searchable.
+    var searchSource: NovelSource? { searchSourceKey.flatMap { key in searchable.first { $0.key == key } } }
+    /// The source the "current source" scope offers: the one being explored, when it is searchable.
+    var currentSearchSource: NovelSource? {
+        currentExplore.flatMap { explore in searchable.first { $0.key == explore.key } }
     }
     /// The source whose explore page the section shows.
     var exploreSource: String? {
@@ -98,6 +116,7 @@ import TVCore
         let defaults = UserDefaults.standard
         exploreSource = defaults.string(forKey: "novel.exploreSource")
         searchGroup = defaults.string(forKey: "novel.searchGroup")
+        searchSourceKey = defaults.string(forKey: "novel.searchSourceKey")
         let size = defaults.double(forKey: "novel.fontSize")
         fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
         let height = defaults.double(forKey: "novel.lineHeight")
@@ -129,6 +148,7 @@ import TVCore
         recompute()
         if let key = exploreSource, !explorable.contains(where: { $0.key == key }) { exploreSource = nil }
         if let group = searchGroup, !searchGroups.contains(where: { $0.name == group }) { searchGroup = nil }
+        if let key = searchSourceKey, !searchable.contains(where: { $0.key == key }) { searchSourceKey = nil }
     }
 
     /// Lists hold thousands of sources, and views read these while scrolling, so they are worked out once per change
@@ -145,7 +165,11 @@ import TVCore
         recomputeExplore()
     }
     private func recomputeScope() {
-        searchScope = searchGroup.map { group in searchable.filter { $0.groups.contains(group) } } ?? searchable
+        if let source = searchSource {
+            searchScope = [source]
+        } else {
+            searchScope = searchGroup.map { group in searchable.filter { $0.groups.contains(group) } } ?? searchable
+        }
     }
     private func recomputeExplore() {
         currentExplore = explorable.first { $0.key == exploreSource } ?? explorable.first
@@ -227,6 +251,8 @@ import TVCore
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
     func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil) {
+        // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
+        guard Incognito.remembers else { return }
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
@@ -236,6 +262,14 @@ import TVCore
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
+        saveShelf()
+    }
+
+    /// A fresh table of contents says how many chapters there are: keep the shelf's "x of y" current (#2742),
+    /// without moving the book or touching where reading stopped.
+    func syncChapterCount(_ count: Int, for book: NovelBook) {
+        guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
+        shelf[index].chapterCount = count
         saveShelf()
     }
 
@@ -259,7 +293,33 @@ import TVCore
         saveShelf()
     }
 
-    private func saveShelf() { NovelLibrary.save(shelf, as: "shelf.json") }
+    private func saveShelf() {
+        NovelLibrary.save(shelf, as: "shelf.json")
+        NotificationCenter.default.post(name: Self.shelfChanged, object: nil)
+    }
+
+    // MARK: iCloud sync (#2165)
+
+    /// Posted when the shelf, a reading place or a bookmark changes, so iCloud sync uploads it.
+    static let shelfChanged = Notification.Name("NovelShelfChanged")
+
+    /// The shelf as other devices left it: books they added or took off, and where they stopped reading.
+    func adoptShelf(_ items: [CloudSyncItem<NovelLibrary.ShelfBook>]) {
+        let (next, removed) = NovelLibrary.adopt(items, into: shelf)
+        guard next != shelf else { return }
+        shelf = next
+        NovelLibrary.save(shelf, as: "shelf.json")
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
+
+    /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
+    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], mode: BackupMode) {
+        let (next, removed) = BackupShelves.books(shelf, backup, mode: mode)
+        guard next != shelf else { return }
+        shelf = next
+        saveShelf()
+        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+    }
 }
 
 enum NovelChapterTitle {

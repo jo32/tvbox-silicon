@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-heart-rose.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

@@ -292,8 +292,11 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         let began = Date()
         var source = url
         var (text, address) = try await playlist(url, headers: headers, network: network)
+        var variants = 1
         if text.contains("#EXT-X-STREAM-INF") {
-            guard let variant = HLS.variants(text, base: address).max(by: { $0.bandwidth < $1.bandwidth }) else {
+            let listed = HLS.variants(text, base: address)
+            variants = listed.count
+            guard let variant = listed.max(by: { $0.bandwidth < $1.bandwidth }) else {
                 throw TVError.unsupported("no variant")
             }
             source = variant.url
@@ -319,7 +322,8 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         // AVPlayer first sees the playlist made so far: read again now, it would list segments that came out while
         // these were fetched, and start with one of them, not yet made (57 s to the picture from a slow server).
         session.lock.withLock { session.refreshed = Date() }
-        Diagnostics.shared.record(.info, "remux", "hls open host=\(address.host() ?? "-") segments=\(segments.count) live=\(live) audio=\(first.audio ?? "-") size=\(first.width)x\(first.height) transfer=\(first.transfer) hdr=\(device.hdr) sdr=\(first.toneMapped) deinterlaced=\(first.deinterlaced) discontinuities=\(segments.filter(\.discontinuity).count) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
+        // The codecs name the picture's profile and level, which tells a picture a device can't decode (#2737).
+        Diagnostics.shared.record(.info, "remux", "hls open host=\(address.host() ?? "-") segments=\(segments.count) live=\(live) audio=\(first.audio ?? "-") size=\(first.width)x\(first.height) transfer=\(first.transfer) hdr=\(device.hdr) sdr=\(first.toneMapped) deinterlaced=\(first.deinterlaced) discontinuities=\(segments.filter(\.discontinuity).count) codecs=\(session.codecs(first) ?? "-") variants=\(variants) bytes=\(first.bytes)/\(String(format: "%.1f", segments[probe].duration))s ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         return session
     }
 
@@ -347,7 +351,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         if audio {
             lines.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"1.m3u8\"")
         }
-        var attributes = ["BANDWIDTH=\(seconds > 0 ? Int(Double(first.bytes) * 8 / seconds * 1.5) : 8_000_000)"]
+        var attributes = ["BANDWIDTH=\(Self.bandwidth(bytes: first.bytes, seconds: seconds, width: first.width, height: first.height))"]
         // Codecs are named only when one picture runs throughout: an inserted advert can bring another.
         if !discontinuous, let codecs = codecs(first) { attributes.append("CODECS=\"\(codecs)\"") }
         if first.width > 0 { attributes.append("RESOLUTION=\(first.width)x\(first.height)") }
@@ -356,6 +360,16 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
         master = lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The bits a second the variant declares. One segment says little: a 4K episode's first ten seconds (titles over a
+    /// still picture) came to 1.2 Mbps and its later segments to 17 (#3509). AVPlayer rejects segments that far over the
+    /// declared rate ("Segment exceeds specified bandwidth for variant"), stalls and fetches them again, and the picture
+    /// stopped and started over and over. So the picture's size sets a floor: 3 bits per pixel a second, 25 Mbps at 4K,
+    /// 6 at 1080p.
+    static func bandwidth(bytes: Int, seconds: Double, width: Int, height: Int) -> Int {
+        guard seconds > 0 else { return max(8_000_000, width * height * 3) }
+        return max(Int(Double(bytes) * 8 / seconds * 1.5), width * height * 3)
     }
 
     private func codecs(_ first: HLSRemux.Output) -> String? {

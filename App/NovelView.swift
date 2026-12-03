@@ -278,10 +278,21 @@ struct NovelSearchView: View {
                 #if os(tvOS)
                 scopeChips
                 #endif
+                // What the search matches: the title, or the author (#2974).
+                Picker(L10n.text("Search By"), selection: $store.searchDimension) {
+                    Text(L10n.text("Title")).tag(NovelSearchDimension.title)
+                    Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+                .padding(.horizontal, Layout.gutter)
+                .accessibilityIdentifier("novel.search.dimension")
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
-                                 message: store.searchGroup == nil ? L10n.text("Searches all %lld switched-on book sources.", store.searchScope.count)
-                                    : L10n.text("Searches the %lld switched-on sources in %@.", store.searchScope.count, store.searchGroup ?? ""))
+                                 message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
+                                    ?? (store.searchGroup == nil ? L10n.text("Searches all %lld switched-on book sources.", store.searchScope.count)
+                                    : L10n.text("Searches the %lld switched-on sources in %@.", store.searchScope.count, store.searchGroup ?? "")))
                 } else {
                     progress.padding(.horizontal, Layout.gutter)
                     LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
@@ -301,7 +312,7 @@ struct NovelSearchView: View {
         }
         .background { Backdrop() }
         .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
-        .onSubmit(of: .search) { submit(query) }
+        .onSearchSubmit { submit(query) }
         // Emptied, the field ends the search, and the page and the next visit start empty: the words used to come back
         // whenever the page opened again (#1841).
         .onChange(of: query) { _, text in
@@ -321,6 +332,8 @@ struct NovelSearchView: View {
         .toolbar { ToolbarItem { scopeMenu } }
         #endif
         .onChange(of: store.searchGroup) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchSourceKey) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchDimension) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .task(id: "\(submitted)#\(round)#\(stopping)") { await search() }
         .onAppear {
             if submitted.isEmpty, !store.lastSearch.keyword.isEmpty {
@@ -379,17 +392,28 @@ struct NovelSearchView: View {
         }
     }
 
-    private var scopeTitle: String { store.searchGroup ?? L10n.text("All Sources") }
+    private var scopeTitle: String {
+        store.searchSource?.name ?? store.searchGroup ?? L10n.text("All Sources")
+    }
 
     #if !os(tvOS)
-    /// Where to search: every source that is on, or one group of them (big lists file thousands under groups).
+    /// Where to search: every source that is on, one group of them (big lists file thousands under groups),
+    /// or the source being explored (#2873).
     private var scopeMenu: some View {
         Menu {
-            Picker(L10n.text("Search In"), selection: Binding(get: { store.searchGroup ?? "" }, set: { store.searchGroup = $0.isEmpty ? nil : $0 })) {
+            Picker(L10n.text("Search In"), selection: Binding(get: { store.searchSourceKey != nil ? "__current__" : (store.searchGroup ?? "") }, set: { store.searchSourceKey = nil; store.searchGroup = $0.isEmpty ? nil : $0 })) {
                 Text(L10n.text("All Sources (%lld)", store.searchable.count)).tag("")
                 ForEach(store.searchGroups, id: \.name) { group in Text("\(group.name) (\(group.count))").tag(group.name) }
             }
             .pickerStyle(.inline)
+            if let current = store.currentSearchSource {
+                Button {
+                    store.searchSourceKey = current.key; store.searchGroup = nil
+                } label: {
+                    Label(current.name, systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
+                }
+                .accessibilityLabel(L10n.text("Current Source"))
+            }
         } label: {
             Label(scopeTitle, systemImage: "line.3.horizontal.decrease.circle")
         }
@@ -400,9 +424,14 @@ struct NovelSearchView: View {
     private var scopeChips: some View {
         ChipRow {
             HStack(spacing: 10) {
-                Chip(title: L10n.text("All Sources (%lld)", store.searchable.count), selected: store.searchGroup == nil) { store.searchGroup = nil }
+                Chip(title: L10n.text("All Sources (%lld)", store.searchable.count), selected: store.searchGroup == nil && store.searchSourceKey == nil) { store.searchSourceKey = nil; store.searchGroup = nil }
                 ForEach(store.searchGroups.prefix(30), id: \.name) { group in
-                    Chip(title: "\(group.name) (\(group.count))", selected: store.searchGroup == group.name) { store.searchGroup = group.name }
+                    Chip(title: "\(group.name) (\(group.count))", selected: store.searchGroup == group.name) { store.searchSourceKey = nil; store.searchGroup = group.name }
+                }
+                if let current = store.currentSearchSource {
+                    Chip(title: current.name, selected: store.searchSourceKey == current.key) {
+                        store.searchSourceKey = current.key; store.searchGroup = nil
+                    }
                 }
             }
         }
@@ -428,7 +457,7 @@ struct NovelSearchView: View {
             searched += 1
             searchedKey = key
             switch answer.result {
-            case .success(let books): NovelBooks.merge(books, into: &hits, keyword: keyword)
+            case .success(let books): NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension)
             case .failure: failed += 1
             }
             store.lastSearch = (keyword, hits)

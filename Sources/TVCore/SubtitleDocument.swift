@@ -71,6 +71,23 @@ public struct SubtitleDocument: Sendable, Identifiable, Equatable {
         return showing.reversed()
     }
 
+    /// The cues showing at some point between `from` and `to` (the file's clock), in start order: what the assistant
+    /// translates next (`LiveSubtitleTranslator`).
+    public func cues(from: Int64, to: Int64) -> [Cue] {
+        // The first cue that could still reach `from`: `reach` never falls.
+        var low = 0, high = cues.count
+        while low < high {
+            let middle = (low + high) / 2
+            if reach[middle] <= from { low = middle + 1 } else { high = middle }
+        }
+        var found: [Cue] = []
+        for cue in cues[low...] {
+            if cue.start >= to { break }
+            if cue.end > from { found.append(cue) }
+        }
+        return found
+    }
+
     /// WebVTT cue text (what `RemuxPlan.cueText` makes) as plain text.
     static func plain(_ text: String) -> String {
         text.replacing(/<[^>]*>/, with: "")

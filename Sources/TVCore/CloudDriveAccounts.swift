@@ -61,48 +61,53 @@ public struct CloudDriveAccounts: Codable, Sendable {
         }
         return changed
     }
-    /// The plugin runtime reads accounts from this file.
-    public static var fileURL: URL {
+    /// The folder Cloud Files keeps its lists in (AList servers, local folders), and where the accounts were once saved.
+    public static var folder: URL {
         #if os(tvOS)
-        // tvOS only permits Caches; `load` restores a purged copy from user defaults.
+        // tvOS only permits Caches.
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         #else
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #endif
-        return base.appendingPathComponent("com.tvbox.yingxia/CloudDrive/accounts.json")
+        return base.appendingPathComponent("com.tvbox.yingxia/CloudDrive", isDirectory: true)
     }
+    /// The plugin hosts read the accounts from a file, so they get a copy: in Caches (no backup takes it), readable only
+    /// by the app, written from the Keychain on each launch. With nothing saved there is no file.
+    public static var pluginFileURL: URL { vault.copyURL() ?? copyFile }
     public static func load() throws -> Self {
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            return try JSONDecoder().decode(Self.self, from: Data(contentsOf: fileURL))
-        }
-        #if os(tvOS)
-        if let data = UserDefaults.standard.data(forKey: defaultsKey), let accounts = try? JSONDecoder().decode(Self.self, from: data) {
-            try accounts.save()
-            return accounts
-        }
-        #endif
-        return Self()
+        guard let data = try vault.read() else { return Self() }
+        return try JSONDecoder().decode(Self.self, from: data)
     }
     public func save() throws {
-        let folder = Self.fileURL.deletingLastPathComponent()
-        let data = try JSONEncoder().encode(self)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: Self.fileURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
-        #if os(tvOS)
-        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
-        #endif
+        try Self.vault.write(JSONEncoder().encode(self))
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
     }
     /// Changes whenever the saved accounts do; empty when nothing is saved.
     public static var revision: String {
-        _ = try? load()
-        guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else { return "" }
+        guard let data = try? vault.read(), !data.isEmpty else { return "" }
         return String(PluginChecksum.sha256(data).prefix(12))
     }
-    #if os(tvOS)
-    private static let defaultsKey = "cloudDriveAccounts"
-    #endif
+
+    /// Drive tokens and cookies are kept in the Keychain (#3782); before, they were a plain JSON file in Application
+    /// Support (Caches and user defaults on tvOS), which device backups copied. The first launch moves that file in.
+    /// Outside the app (tests, TVBoxProbe) they are kept in memory and the person's own files are left alone.
+    static let vault = SecretVault(store: SecretStores.app, account: "cloud-drive-accounts",
+                                   legacyFile: SecretStores.isApp ? folder.appendingPathComponent("accounts.json") : nil,
+                                   legacyDefaults: legacyDefaults, copyFile: copyFile)
+    private static var copyFile: URL {
+        // Outside the app, a folder of this process's own: the app's copy is the app's.
+        let folder = SecretStores.isApp
+            ? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/PluginAccounts")
+            : FileManager.default.temporaryDirectory.appendingPathComponent("yingxia-plugin-accounts-\(ProcessInfo.processInfo.processIdentifier)")
+        return folder.appendingPathComponent("accounts.json")
+    }
+    private static var legacyDefaults: (defaults: UserDefaults, key: String)? {
+        #if os(tvOS)
+        SecretStores.isApp ? (.standard, "cloudDriveAccounts") : nil
+        #else
+        nil
+        #endif
+    }
 }
 
 /// The plugin tried to open an Android-only QR login flow whose code couldn't be read. Plugins sign in

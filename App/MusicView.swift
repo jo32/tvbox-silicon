@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Music: search songs, albums or playlists by name (and artist), and play from the best channel
 /// found. With no search, the page offers to continue where listening stopped, then shelves of
@@ -22,43 +25,23 @@ struct MusicView: View {
     @State private var qaDownloads = UserDefaults.standard.bool(forKey: "qaMusicDownloads")
     #endif
 
-    private var history: [String] { (try? JSONDecoder().decode([String].self, from: historyData)) ?? [] }
+    private var history: [String] { SearchHistory.decode(historyData) }
 
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
-        let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else { return }
-        historyData = (try? JSONEncoder().encode(Array(([keyword] + history.filter { $0 != keyword }).prefix(20)))) ?? Data()
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
     /// typing it (#1362). Shown while the field is empty, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
-        let past = Array(history.prefix(8))
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty, !past.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L10n.text("Recent Searches")).font(.headline)
-                    Spacer()
-                    Button(L10n.text("Clear")) { historyData = Data() }
-                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                ChipRow {
-                    GlassGroup(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(past, id: \.self) { item in
-                                Chip(title: item) {
-                                    query = item
-                                    remember(item)
-                                    store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
-                                }
-                            }
-                        }
-                    }.padding(.vertical, 4)
-                }
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
+            RecentSearches(history: history, clear: { historyData = Data() }) { item in
+                query = item
+                remember(item)
+                store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
             }
-            .tvFocusSection()
-            .padding(.bottom, 8)
         }
     }
 
@@ -87,6 +70,9 @@ struct MusicView: View {
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
+        #if os(macOS)
+        .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
+        #endif
         .onChange(of: query) { _, text in
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != autoPlayQuery { autoPlayQuery = nil }
             #if os(tvOS)
@@ -97,7 +83,7 @@ struct MusicView: View {
             search.search(text, kind: Self.searchKind)
             #endif
         }
-        .onSubmit(of: .search) {
+        .onSearchSubmit {
             autoPlayQuery = search.kind == .songs || search.kind == .top ? query.trimmingCharacters(in: .whitespacesAndNewlines) : nil
             remember(query)
             search.search(query, kind: Self.searchKind, immediately: true); playDirectHitIfReady()
@@ -266,6 +252,12 @@ struct MusicView: View {
 
     /// A song from the results plays with the results after it queued, so the next one follows.
     private func playResults(from track: MusicTrack) {
+        #if os(iOS)
+        // Starting a song from the search results left the software keyboard over the list (#3411).
+        // Resigning the first responder drops just the keyboard: the search field keeps its query
+        // and the results stay, so the next song is still one tap away.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
         let results = store.musicSearch.results
         guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
         store.music.play(MusicQueue(tracks: results, start: index))
@@ -524,6 +516,8 @@ struct MusicTrackRow: View {
             Button { store.music.addToUpNext([track]) } label: { Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward") }
             MusicPlaylistMenu(tracks: [track])
             MusicArtistMenu(track: track)
+            MusicAlbumMenu(track: track)
+            MusicVideoMenuItem(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
             if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
@@ -567,6 +561,78 @@ struct MusicArtistMenu: View {
 
     private func button(_ artist: String, label: String, _ openRoute: RouteOpener) -> some View {
         Button { openRoute(Route { AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, systemImage: "music.mic") }
+    }
+}
+
+/// "Go to Album" in a song's menu (#3862), beside Go to Artist: the album's page, as an album found in search opens.
+/// Left out for a song naming no album, and where no stack can take the page.
+struct MusicAlbumMenu: View {
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.musicAlbumOnScreen) private var albumOnScreen
+    let track: MusicTrack
+
+    var body: some View {
+        if let openRoute, MusicAlbumLookup.canLook(track), albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+            Button {
+                let track = track
+                openRoute(Route { AnyView(MusicTrackAlbumView(track: track)) })
+            } label: { Label(L10n.text("Go to Album"), systemImage: "square.stack") }
+        }
+    }
+}
+
+extension RouteOpener {
+    /// Go to Artist and Go to Album in Now Playing's menu (#3862). Now Playing is over every stack, with none of its
+    /// own: it closes, and the page is pushed onto the stack of the section underneath, as the assistant's pages are.
+    static func underNowPlaying(_ store: Store) -> RouteOpener {
+        RouteOpener { [weak store] route in
+            guard let store else { return }
+            store.music.presentsPlayer = false
+            Task { try? await AgentNavigator.push(route, in: AgentNavigator.currentStack(store), store: store) }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The album whose page is on screen: its songs' menus leave out Go to Album, which would open it again.
+    @Entry var musicAlbumOnScreen: String? = nil
+}
+
+/// A song's album page. A song that carries its album's ID opens it at once; an older saved one, or one only Migu or
+/// Kuwo listed, finds it by an album search first.
+struct MusicTrackAlbumView: View {
+    let track: MusicTrack
+    @Environment(Store.self) private var store
+    @State private var album: MusicCollection?
+    @State private var searched = false
+
+    init(track: MusicTrack) {
+        self.track = track
+        _album = State(initialValue: MusicAlbumLookup.known(track))
+    }
+
+    var body: some View {
+        if let album {
+            MusicCollectionView(collection: album)
+        } else {
+            Group {
+                if searched {
+                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.album, fills: true)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackdrop()
+            .screenTitle(track.album ?? "")
+            .musicPlayerInset()
+            .task {
+                guard !searched else { return }
+                let sources = MusicAlbumLookup.platforms.compactMap { store.musicSearch.source(for: $0) }
+                album = await MusicAlbumLookup.find(track, in: sources)
+                searched = true
+            }
+        }
     }
 }
 
@@ -789,7 +855,7 @@ struct MusicCollectionView: View {
                 MusicNowPlayingButton()
                 #endif
                 #if os(macOS)
-                MusicCollectionHeader(collection: collection, tracks: tracks).padding(.bottom, 28)
+                MusicCollectionHeader(collection: collection, tracks: tracks, apple: apple?.artwork).padding(.bottom, 28)
                 #else
                 header.padding(.bottom, 24)
                 #endif
@@ -816,6 +882,7 @@ struct MusicCollectionView: View {
             .glassRowInsets()
             .pageContainer()
         }
+        .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
         .screenBackdrop()
         .screenTitle(collection.title)
         #if os(macOS)
@@ -846,7 +913,8 @@ struct MusicCollectionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) {
-                MusicArtwork(url: collection.artwork, size: MusicLayout.header, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+                MusicLargeArtwork(url: collection.artwork, lookup: .album(apple?.artwork), size: MusicLayout.header,
+                                  symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
@@ -910,6 +978,24 @@ struct MusicLikedLink: View {
     }
 }
 
+/// Liked songs saved without a cover (#3865) look for one in the other catalogs when Liked Songs opens: a few at a time,
+/// each once a launch, so the list shows covers before every song has been played.
+@MainActor enum MusicLikedCovers {
+    private static var looked: Set<String> = []
+    static let perVisit = 12
+
+    static func fill(_ favorites: Favorites) async {
+        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && $0.ids[.ext] == nil && !looked.contains($0.id) }
+        guard !bare.isEmpty else { return }
+        let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
+        for track in bare.prefix(perVisit) {
+            guard !Task.isCancelled else { return }
+            looked.insert(track.id)
+            if let wider = await finder.find(track) { favorites.widen(wider) }
+        }
+    }
+}
+
 /// The songs saved with Like, newest first. Play, Shuffle and Add to Up Next treat them as one list,
 /// so liking songs is all it takes to build a playlist.
 struct MusicLikedView: View {
@@ -949,7 +1035,12 @@ struct MusicLikedView: View {
             .pageContainer()
         }
         // Not on Apple TV: the system search there takes the top of the page for its keyboard row.
-        #if !os(tvOS)
+        // On iOS 26+, pushing from MusicView's .searchable drawer to a second .searchable drawer makes
+        // UIKit hide both search bars' Liquid Glass capsules until the navigation transition finishes
+        // (#2443). A pinned glass search field here keeps both pages' capsules visible throughout.
+        #if os(iOS)
+        .musicLikedSearch(text: $filter)
+        #elseif !os(tvOS)
         .catalogSearchable(text: $filter, prompt: L10n.text("Search Liked Songs"), endsWhenIdle: true)
         #endif
         .screenBackdrop()
@@ -962,6 +1053,7 @@ struct MusicLikedView: View {
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         #endif
+        .task { await MusicLikedCovers.fill(store.favorites) }
     }
 
     private func header(_ tracks: [MusicTrack]) -> some View {
@@ -993,6 +1085,82 @@ struct MusicLikedView: View {
         }
     }
 }
+
+#if os(iOS)
+private extension View {
+    /// On iOS 26+, pins a Liquid Glass search bar under the navigation bar instead of a second
+    /// `.searchable` drawer, so pushing from or popping back to `MusicView` keeps both search bars'
+    /// Liquid Glass capsules visible without UIKit's transition-end delay (#2443).
+    @ViewBuilder func musicLikedSearch(text: Binding<String>) -> some View {
+        if #available(iOS 26, *) {
+            scrollDismissesKeyboard(.interactively)
+                .topBar { MusicLikedSearchBar(text: text) }
+        } else {
+            catalogSearchable(text: text, prompt: L10n.text("Search Liked Songs"), endsWhenIdle: true)
+        }
+    }
+}
+
+/// Pinned Liquid Glass search field for `MusicLikedView` on iOS 26+, matching the geometry of
+/// `MusicView`'s navigation bar drawer without attaching a competing `UISearchController`.
+@available(iOS 26, *)
+private struct MusicLikedSearchBar: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        GlassGroup(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .accessibilityHidden(true)
+                    TextField(L10n.text("Search Liked Songs"), text: $text)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .focused($focused)
+                        .onSubmit { focused = false }
+                    if !text.isEmpty {
+                        Button { text = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Clear"))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .glassSurface(.regular.interactive(), in: Capsule())
+                .contentShape(Capsule())
+                .onTapGesture { if !focused { focused = true } }
+                if focused {
+                    Button { focused = false } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .glassSurface(.regular.interactive(), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Close"))
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: focused)
+        .padding(.horizontal, Layout.gutter)
+        .padding(.bottom, 10)
+        .frame(maxWidth: Layout.maxWidth)
+        .frame(maxWidth: .infinity)
+    }
+}
+#endif
 
 /// Everything played recently, on its own page: the Music home keeps only the first twenty entries,
 /// so a long history stops pushing the rest of the page down (#2004). The rows are the home's, each

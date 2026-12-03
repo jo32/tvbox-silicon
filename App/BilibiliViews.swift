@@ -394,7 +394,12 @@ struct BilibiliActionBar: View {
         #if os(tvOS)
         .fullScreenCover(isPresented: $showsComments) { comments }
         #else
-        .sheet(isPresented: $showsComments) { comments }
+        // Half height over the video with the room to read on, as the page's comments sheet shows
+        // them (#3149): undetented, a sheet starts where the system puts it, which varied.
+        .sheet(isPresented: $showsComments) { comments
+            .presentationDetents([.medium, .large])
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
         #endif
     }
 
@@ -982,9 +987,13 @@ struct BilibiliShelves: View {
     let client: CatalogClient
     /// The recommendations are in: the rows may ask the source now.
     let ready: Bool
+    /// The Bilibili login the page loaded with: signing in or out reloads the rows with the account's or without (#3858).
+    var login = ""
     let open: (String) -> Void
     private struct Shelf: Identifiable { let id: String; let title: String; var videos: [Video] }
     @State private var shelves: [Shelf] = []
+    /// The login `shelves` were loaded with.
+    @State private var loadedLogin: String?
     @State private var live: [BilibiliAPI.LiveNow] = []
 
     var body: some View {
@@ -1021,7 +1030,7 @@ struct BilibiliShelves: View {
             }
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: ready) { if ready { await load() } }
+        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
         #endif
     }
 
@@ -1059,12 +1068,13 @@ struct BilibiliShelves: View {
             }
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: ready) { if ready { await load() } }
+        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
     }
     #endif
 
     private func load() async {
-        guard shelves.isEmpty else { return }
+        guard shelves.isEmpty || loadedLogin != login else { return }
+        loadedLogin = login; live = []
         let signedIn = BilibiliAPI.signedIn
         var wanted: [(String, String)] = []
         if signedIn { wanted += [("my_dynamic", L10n.text("Following")), ("my_later", L10n.text("Watch Later"))] }
@@ -1375,7 +1385,18 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
         .sheet(isPresented: $showsSignIn, onDismiss: {
             Task { await actions.load(bvid); if let mid = creator?.mid { await maker.load(mid) } }
         }) {
-            NavigationStack { BilibiliAccountView() }.discoverSheetSize(width: 520, height: 640)
+            // A Mac sheet has no swipe-to-dismiss and no close control, and the window's close button is disabled
+            // while a sheet is attached: without this, the sign-in sheet traps the app (#3628).
+            NavigationStack {
+                BilibiliAccountView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.text("Cancel")) { showsSignIn = false }
+                                .keyboardShortcut(.cancelAction)
+                        }
+                    }
+            }
+            .discoverSheetSize(width: 520, height: 640)
         }
     }
 

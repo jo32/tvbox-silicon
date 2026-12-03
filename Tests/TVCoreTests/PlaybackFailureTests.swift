@@ -74,7 +74,7 @@ struct PlaybackFailureTests {
         ]
         for (err, status, loopback) in samples {
             let english = PlaybackFailure.describe(err, httpStatus: status, isLoopback: loopback, language: "en").message
-            for language in ["zh-Hans", "zh-Hant", "ja"] {
+            for language in ["zh-Hans", "zh-Hant", "ja", "ko"] {
                 let localized = PlaybackFailure.describe(err, httpStatus: status, isLoopback: loopback, language: language).message
                 #expect(!localized.isEmpty)
                 #expect(localized != english)

@@ -17,6 +17,8 @@ import Observation
     public private(set) var filters: [String: String] = [:]
     public private(set) var query = ""
     public private(set) var page = 1
+    /// The shape the shown list's answer gives its covers (TVBox `style`), width over height; nil when it gave none.
+    public private(set) var coverRatio: Double?
     public private(set) var pageCount = 1
     /// Whether the shown list has another page to append. A home page is never appended.
     public var hasMore: Bool {
@@ -50,7 +52,7 @@ import Observation
     }
 
     public func load(_ request: Request, client: CatalogClient) async {
-        await load(request, context: client.reportContext) { request in
+        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram) { request in
             switch request {
             case .home: return try await client.home()
             case let .list(category, query, page, filters): return try await client.list(category: category, query: query, page: page, filters: filters)
@@ -105,7 +107,8 @@ import Observation
         hasRecommendations = !home.videos.isEmpty
     }
 
-    public func load(_ request: Request, context: String = "-", fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
+    public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false,
+                     fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
         guard !Task.isCancelled else { return }
         pending?.cancel()
         pendingCategories?.cancel(); pendingCategories = nil
@@ -122,7 +125,7 @@ import Observation
         case let .list(category, query, page, filters):
             self.category = category ?? ""; self.query = query; self.page = page; self.filters = filters
         }
-        if !refreshing { videos = []; pageCount = 1 }
+        if !refreshing { videos = []; pageCount = 1; coverRatio = nil }
         defer { if generation == current { pending = nil; busy = false; if !Task.isCancelled { loaded = true } } }
         func perform(_ request: Request) async throws -> CatalogPage {
             let task = Task { try await fetch(request) }
@@ -140,6 +143,8 @@ import Observation
                     filters = CategoryFilter.initialChoices(first.filters)
                     self.request = .list(category: first.id, query: "", page: 1, filters: filters)
                     result = try await perform(self.request)
+                } else if paginatesHome, result.pageCount > 1 {
+                    self.request = .list(category: nil, query: "", page: 1)
                 }
             }
             guard generation == current, !Task.isCancelled else { return }
@@ -148,6 +153,7 @@ import Observation
             // A refresh that answers the same leaves the shown covers untouched.
             if !refreshing || fresh != videos { videos = fresh }
             pageCount = result.pageCount
+            coverRatio = result.coverRatio
         } catch {
             guard generation == current, !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "\(request == .home ? "home" : "list") \(context)", error)

@@ -17,8 +17,9 @@ issue #576. The other subtitle issues stay open until each is checked: #496, #31
   the viewer adds while watching. The app reads them into a `SubtitleDocument`. The player's clock (a 50 ms periodic
   observer, running only while a file shows) picks the lines through `SubtitleTiming`:
   `display = source × scale + delay`. Before this, those files were dropped on every path except the repackager.
-- **The two never show at once.** Choosing a file turns the item's own subtitles off. Choosing one of the item's
-  own (in our menu or in AVKit's) puts the file away.
+- **The primary slot has one source.** Choosing a primary file turns the item's own subtitles off. Choosing one
+  of the item's own (in our menu or in AVKit's) puts the primary file away. The independent secondary slot below
+  can stay on while either kind of primary subtitle shows.
 - **Why not wrap every stream in a local HLS master with a WebVTT group?**
   - AirPlay receivers can't reach the device's loopback.
   - A direct MP4 can't be a variant of an HLS master, so it would have to be repackaged just for its subtitles.
@@ -26,6 +27,34 @@ issue #576. The other subtitle issues stay open until each is checked: #496, #31
   - Changing a file during playback would mean rebuilding the item.
 
   The overlay avoids all of that. It costs Picture in Picture, so the trade-off is in the matrix below.
+
+## Secondary subtitles (#3038)
+
+The playback subtitle menu on Mac, iPhone, iPad and Apple TV has a **Secondary Subtitles** submenu. It starts Off
+for each episode. Choose a source file already listed, add a file/address, or search online from this submenu to
+put the result in the secondary slot. The two slots share downloaded files, but keep independent selections,
+encodings, frame-rate corrections and delays. Choosing the same file in the other slot moves it there. Primary
+timing remains remembered per show; secondary timing lasts for the current episode.
+
+For repackaged files the submenu also lists embedded text, ASS/SSA and bitmap renditions. These read the same
+cached cues that feed the existing HLS renditions: there is no second player, download or decoder. Selecting a
+secondary track leaves AVPlayer's primary selection alone. Native MP4/HLS tracks that AVPlayer alone can read
+are not offered as secondary tracks; a separate subtitle file can still accompany their primary subtitles.
+A source's subtitle file that the repackager made a track of is listed only as that track, in both menus (not
+also under Subtitle Files), and is not downloaded a second time.
+
+`PlaybackSession` gives the primary `SubtitleCues` an independent secondary renderer. Both advance from the
+same periodic player clock, so pauses and seeks apply together, while each slot applies its own `SubtitleTiming`.
+Plain text uses the existing subtitle style. The secondary reading band is at the opposite edge from the
+primary style (top by default); styled/bitmap frames are anchored there too so their authored bottom positions
+do not cover the primary lines. Switching an item clears an embedded secondary; ending or changing an episode
+clears both secondary files and tracks, including pending downloads.
+
+The secondary is an app overlay and follows the existing overlay limits: it does not appear in Picture in
+Picture or on an AirPlay receiver. AVPlayer's selected primary track keeps its existing system behavior.
+
+Regression coverage is in `AppTests/SubtitlePlaybackTests.swift` (independent files/timing and clock, simultaneous
+reading bands, embedded secondary with a native primary, Off and episode reset), plus the core cached-track tests.
 
 ## Support matrix
 

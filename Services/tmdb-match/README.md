@@ -57,10 +57,22 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
   `mode=discover` supports bounded genre, year, rating, vote-count, runtime, language, region, network/studio,
   and keyword filters. `mode=keywords&q=…` resolves keyword IDs; `mode=person&id=…` returns a deduplicated
   filmography. The handler validates all parameters before accessing TMDB, has its own 120/minute limiter,
-  and never accesses source-video search, AI models or D1. Search history stays on the device.
+  and never accesses source-video search or AI models (D1 only for the ratings below). Search history stays on the device.
 - Reverse lookup: matched answers and viewers' picks (`POST /v1/link`) are kept in `links`, one row per source video.
   `GET /v1/search?q=…` searches TMDB and says how many source videos each result has; `GET /v1/sources?type=&id=`
   lists them. An agent's answer never replaces a viewer's pick.
+- Other sites' ratings (`src/ratings.ts`): catalog lists, the featured carousel, catalog search, the calendar and
+  details (`/v1/details` and a match's `details`) carry `ratings` per TMDB title when Trakt has some:
+  `{trakt: {rating, votes}, imdb: {rating, votes}, letterboxd: {rating /5, votes}, metascore, rottenTomatoes:
+  {critics, criticsState, audience, audienceState}}`, each part only when present. One Trakt call answers them all
+  (`/movies|shows/<id>/ratings?extended=all`, after `/search/tmdb/<id>` maps the ID). Scores with fewer than 10 votes
+  and unrated Rotten Tomatoes scores are left out. Answers (and "none") are kept a day in D1 `trakt_ratings` and in the
+  isolate's memory; a request asks Trakt for at most 6 titles not kept yet and waits for them at most 2.5 s, so a
+  list fills in over its first few requests. The kept featured list and calendar don't store ratings: they are added
+  per request. Trakt's calls go out through the North American `GeminiRelay` objects: Trakt's edge answered the
+  Worker's own calls with 429 "error code: 1015" in testing. Without `TRAKT_CLIENT_ID`, without the table, or when
+  Trakt fails, answers simply come without `ratings`.
+  Catalog items also carry TMDB's `votes` (vote_count) beside `rating`; the app shows TMDB's score from 10 votes.
 - TMDB answers are cached per data center for a day (Cache API). 429s wait for Retry-After and try again. Model 429s
   wait when the wait is short (per-minute limits); exhausted quota and long waits fail at once.
 - Limits: 200 runs a minute per IP (only cache misses). `DAILY_RUNS` (0 = none, the default) caps agent runs a day in all; the `usage` table counts them either way.
@@ -72,6 +84,7 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
 ../../website/node_modules/.bin/wrangler secret put OPENAI_API_KEY
 ../../website/node_modules/.bin/wrangler secret put GEMINI_API_KEY # retained; only needed for Gemini
 ../../website/node_modules/.bin/wrangler secret put TMDB_TOKEN   # TMDB's v4 read access token
+../../website/node_modules/.bin/wrangler secret put TRAKT_CLIENT_ID # Trakt app's client ID, for ratings
 ../../website/node_modules/.bin/wrangler deploy
 ```
 

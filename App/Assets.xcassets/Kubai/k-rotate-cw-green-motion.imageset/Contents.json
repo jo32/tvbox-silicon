@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-rotate-cw-green-motion.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

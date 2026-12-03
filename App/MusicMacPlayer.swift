@@ -11,6 +11,7 @@ struct MusicMacBar: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showsVolume = false
     @State private var showsChannels = false
+    @State private var showsSongInfo = false
     @State private var showsSkip = false
     #if DEBUG
     private static var qaOpened = false
@@ -24,11 +25,12 @@ struct MusicMacBar: View {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
                 MusicMacPlayButton(size: 19, frame: 34)
                 MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
-                MusicMacButton(symbol: music.repeatMode.symbol, label: music.repeatMode.label, size: 11, on: music.repeatMode != .off) { music.cycleRepeat() }
+                MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 11, on: music.activeRepeat != .off) { music.cycleRepeat() }
+                    .disabled(!music.offersRepeat)
             }
             song(music)
             HStack(spacing: 0) {
-                MusicMacMenu(showsChannels: $showsChannels, showsSkip: $showsSkip)
+                MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip)
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
@@ -44,6 +46,7 @@ struct MusicMacBar: View {
         .frame(maxWidth: 720)
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
         #if DEBUG
         // `-qaNowPlaying lyrics|queue` opens Now Playing on that panel once, for screenshots. Once:
@@ -72,7 +75,9 @@ struct MusicMacBar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(music.track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Group {
-                        if let failure = music.failure {
+                        if let notice = music.notice {
+                            Text(notice).foregroundStyle(Brand.amber)
+                        } else if let failure = music.failure {
                             Text(failure).foregroundStyle(Brand.amber)
                         } else if music.phase == .resolving {
                             Text(L10n.text("Finding the best channel…"))
@@ -91,7 +96,7 @@ struct MusicMacBar: View {
         }
         .buttonStyle(.plain)
         .frame(minWidth: 160, maxWidth: 360)
-        .help(MusicMacNowPlaying.credit(music) ?? L10n.text("Now Playing"))
+        .help(L10n.text("Now Playing"))
         .accessibilityLabel(L10n.text("Now Playing"))
     }
 }
@@ -265,15 +270,18 @@ struct MusicMacPlayButton: View {
 private struct MusicMacMenu: View {
     @Environment(Store.self) private var store
     @Binding var showsChannels: Bool
+    @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
     var body: some View {
         let music = store.music
         Menu {
-            if let quality = MusicMacNowPlaying.quality(music) { Text(quality) }
-            if let credit = MusicMacNowPlaying.credit(music) { Text(credit) }
             if let track = music.track {
+                Button { showsSongInfo = true } label: { Label(L10n.text("Song Info"), systemImage: "info.circle") }
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 MusicPlaylistMenu(tracks: [track])
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
+                MusicVideoMenuItem(track: track)
                 Divider()
             }
             if music.sourceStream != nil {
@@ -301,6 +309,8 @@ private struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
+        .environment(\.openRoute, .underNowPlaying(store))
     }
 }
 
@@ -333,7 +343,10 @@ struct MusicMacRoutePicker: NSViewRepresentable {
         view.setRoutePickerButtonColor(color, for: .normal)
         return view
     }
-    func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+    func updateNSView(_ view: AVRoutePickerView, context: Context) {
+        // The session makes a new player after the system's media services restart.
+        if view.player !== player { view.player = player }
+    }
 }
 
 /// Now Playing over the whole window: the cover, the song and its controls on the left on a
@@ -343,6 +356,7 @@ struct MusicMacNowPlaying: View {
     @Environment(Store.self) private var store
     @State private var tint = Color(white: 0.22)
     @State private var showsChannels = false
+    @State private var showsSongInfo = false
     @State private var showsSkip = false
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
 
@@ -352,7 +366,7 @@ struct MusicMacNowPlaying: View {
             let art = max(180, min(proxy.size.width * 0.28, proxy.size.height - 340, 400))
             HStack(spacing: max(48, proxy.size.width * 0.07)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    MusicArtwork(url: music.track?.artwork, size: art)
+                    MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art)
                         .shadow(color: .black.opacity(0.4), radius: 26, y: 14)
                         // As in Music, the cover steps back while paused.
                         .scaleEffect(music.isPlaying || music.busy ? 1 : 0.9)
@@ -389,6 +403,7 @@ struct MusicMacNowPlaying: View {
         }
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
     }
 
@@ -426,7 +441,7 @@ struct MusicMacNowPlaying: View {
                 Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            MusicMacMenu(showsChannels: $showsChannels, showsSkip: $showsSkip)
+            MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip)
                 .background(.white.opacity(0.14), in: Circle())
         }
     }
@@ -442,20 +457,20 @@ struct MusicMacNowPlaying: View {
             Spacer(minLength: 0)
             MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: music.repeatMode.symbol, label: music.repeatMode.label, size: 14, on: music.repeatMode != .off, frame: 36) { music.cycleRepeat() }
+            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 14, on: music.activeRepeat != .off, frame: 36) { music.cycleRepeat() }
+                .disabled(!music.offersRepeat)
         }
     }
 
-    /// The format actually read, and the channel's credit where it asks for one.
+    /// What needs attention (a failure, the search for a channel) and the channel's credit where it asks for one; the format is in Song Info.
     private func status(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             if let failure = music.failure {
                 Text(failure).foregroundStyle(Brand.amber)
             } else if music.phase == .resolving {
                 Text(L10n.text("Finding the best channel…"))
-            } else if let quality = Self.quality(music) {
-                Button { showsChannels = true } label: { Text(quality) }.buttonStyle(.plain)
             }
+            // Some services ask to be named while their audio plays, so the credit stays on screen, not only in Song Info.
             if let credit = Self.credit(music) { Text(credit).foregroundStyle(.tertiary) }
         }
         .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
@@ -484,12 +499,6 @@ struct MusicMacNowPlaying: View {
 
     static func byline(_ track: MusicTrack?) -> String {
         [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
-    }
-
-    static func quality(_ music: MusicPlaybackSession) -> String? {
-        guard music.failure == nil, let selection = music.selection else { return nil }
-        let format = selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label
-        return selection.degraded ? format + " · " + L10n.text("Lossy quality") : format
     }
 
     /// Some services ask to be named while their audio plays.

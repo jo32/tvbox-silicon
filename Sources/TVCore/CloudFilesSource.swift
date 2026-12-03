@@ -49,6 +49,13 @@ public enum CloudFilesSource {
             let files = CloudFile.arranged(found.files).filter { $0.isFolder || drive.plays($0) }
             return ["class": .array([]), "list": .array(files.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(Double(found.pages))]
         }
+        // A Plex film or series library lists a page at a time, like an Emby one.
+        if case .alist(let server) = drive, server.isPlex {
+            let folder = params["t"].flatMap(Entry.init)?.id ?? drive.root
+            let found = try await Plex.shared.page(server, id: folder, page: page, size: pageSize)
+            let files = CloudFile.arranged(found.files).filter { $0.isFolder || drive.plays($0) }
+            return ["class": .array([]), "list": .array(files.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(Double(found.pages))]
+        }
         // The home page is the drive's first folder; a folder lists in one page.
         guard page == 1 else { return ["list": .array([]), "pagecount": .number(1)] }
         let folder = params["t"].flatMap(Entry.init)?.id ?? drive.root
@@ -68,10 +75,12 @@ public enum CloudFilesSource {
         case .pan123: found = try await Pan123Files.shared.search(query, page: page, size: pageSize)
         // Guangya's web page has no search to ask.
         case .guangya: return ([], 1)
-        case .alist(let server) where server.isWebDAV: return ([], 1)
+        case .alist(let server) where server.isWebDAV || server.isSMB: return ([], 1)
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
+        case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server): found = try await AList.shared.search(server, query, page: page, size: pageSize)
+        case .local: return ([], 1)
         }
         return (found.files.filter { $0.isFolder || drive.plays($0) }, max(1, (found.total + pageSize - 1) / pageSize))
     }
@@ -187,9 +196,10 @@ extension Site {
 }
 
 extension CloudFilesDrive {
-    /// Whether its files can be searched: all but WebDAV shares.
+    /// Whether its files can be searched: all but WebDAV and SMB shares and folders on this device, which have no index.
     public var searches: Bool {
-        if case .alist(let server) = self { return !server.isWebDAV }
+        if case .alist(let server) = self { return !server.isWebDAV && !server.isSMB }
+        if case .local = self { return false }
         return true
     }
 }

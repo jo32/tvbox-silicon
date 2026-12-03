@@ -1,0 +1,384 @@
+import Foundation
+
+/// One profile's library as backups read and write it: the store's own objects for the open profile (so what is restored
+/// shows at once and iCloud sync hears of it), or ones opened on another profile's defaults and folder.
+@MainActor public struct BackupLibrary {
+    /// Where the subscription list and the profile's preferences are saved.
+    public let defaults: UserDefaults
+    public let favorites: Favorites
+    public let playlists: MusicPlaylists
+    public let followedShows: FollowedShows
+    public let followedTitles: FollowedTitles
+    public let history: PlaybackHistory
+    public let pinned: PinnedSources
+    public let hidden: HiddenSources
+    public let search: SearchSources
+    public let hiddenLive: HiddenLiveSources
+    public let order: SourceOrder
+    public let watchNow: WatchNowLayout
+    /// The viewer's own source groups (#3670).
+    public let folders: SourceFolders
+
+    public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
+                followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
+                search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout,
+                folders: SourceFolders) {
+        self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
+        self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
+        self.search = search
+        self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow; self.folders = folders
+    }
+
+    /// A library that isn't open: read from, and written to, its saved state. `legacy` holds the switches that were
+    /// global before they were each profile's (`WatchNowLayout`).
+    public init(defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, legacy: UserDefaults? = nil) {
+        self.init(defaults: defaults, favorites: Favorites(defaults: defaults), playlists: MusicPlaylists(defaults: defaults),
+                  followedShows: FollowedShows(defaults: defaults), followedTitles: FollowedTitles(defaults: defaults), history: history,
+                  pinned: PinnedSources(defaults: playback), hidden: HiddenSources(defaults: playback),
+                  search: SearchSources(defaults: playback),
+                  hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback),
+                  watchNow: WatchNowLayout(defaults: playback, legacy: legacy),
+                  folders: SourceFolders(defaults: playback))
+    }
+
+    /// The subscription list saved in `defaults`.
+    public static func savedSubscriptions(_ defaults: UserDefaults) -> [SubscriptionEntry] {
+        defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) } ?? []
+    }
+
+    public static func saveSubscriptions(_ entries: [SubscriptionEntry], to defaults: UserDefaults) {
+        defaults.set(try? JSONEncoder().encode(entries), forKey: "subscriptions")
+    }
+
+    public func snapshot(_ profile: Profile, subscriptions: [SubscriptionEntry]) -> ProfileBackup {
+        var backup = ProfileBackup(id: profile.id, name: profile.name)
+        backup.subscriptions = subscriptions
+        backup.importedFiles = Self.importedTexts(subscriptions.map(\.address))
+        backup.favorites = favorites.items
+        backup.musicCollections = favorites.musicCollections
+        backup.playlists = playlists.playlists
+        backup.history = history.entries
+        backup.followedShows = followedShows.shows
+        backup.followedTitles = followedTitles.titles
+        backup.pinnedSources = pinned.savedKeys
+        backup.hiddenSources = hidden.savedKeys
+        backup.searchSourcesMode = search.mode.rawValue
+        backup.searchSources = search.savedKeys
+        backup.hiddenLiveSources = hiddenLive.savedKeys
+        backup.sourceOrder = order.savedKeys
+        backup.sourceOrderOn = order.enabled
+        backup.watchNowRows = watchNow.savedKeys
+        backup.watchNowHidden = watchNow.hiddenSections
+        backup.sourceGroups = folders.folders
+        backup.settings = BackupSettings.read(defaults, keys: BackupSettings.profileKeys)
+        return backup
+    }
+
+    /// Restores the profile's lists; returns the subscription list to keep, which the caller saves (the store, for the open
+    /// profile, also loads the new ones).
+    public func restore(_ backup: ProfileBackup, subscriptions local: [SubscriptionEntry], mode: BackupMode) -> [SubscriptionEntry] {
+        // A file the list names arrives before the list does, so loading it finds the file.
+        ImportedFiles.adopt(backup.importedFiles)
+        favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: backup.favorites, key: \.key),
+                          collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id))
+        playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
+        followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
+        followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
+        // Continue Watching keeps the newer place of a title watched on both devices.
+        history.adopt(BackupMerge.apply(mode, local: history.entries, backup: backup.history, key: \.id, changed: \.updatedAt))
+        history.onChange?()
+        pinned.adopt(mode == .replace ? backup.pinnedSources : BackupMerge.keys(pinned.savedKeys, backup.pinnedSources))
+        pinned.onChange?()
+        hidden.adopt(mode == .replace ? backup.hiddenSources : BackupMerge.keys(hidden.savedKeys, backup.hiddenSources))
+        hidden.onChange?()
+        // A merge keeps this device's rule once it has one: two lists of different rules don't add up.
+        let backupMode = SearchSources.Mode(rawValue: backup.searchSourcesMode) ?? .except
+        if mode == .replace || !search.isLimited { search.adopt(mode: backupMode, keys: backup.searchSources) }
+        else if backupMode == search.mode { search.adopt(mode: backupMode, keys: BackupMerge.keys(search.savedKeys, backup.searchSources)) }
+        search.onChange?()
+        hiddenLive.adopt(mode == .replace ? backup.hiddenLiveSources : BackupMerge.keys(hiddenLive.savedKeys, backup.hiddenLiveSources))
+        hiddenLive.onChange?()
+        order.adopt(mode == .replace ? backup.sourceOrder : BackupMerge.keys(order.savedKeys, backup.sourceOrder))
+        // Merge turns the custom order on when either device used it.
+        let orderOn = mode == .replace ? backup.sourceOrderOn : backup.sourceOrderOn || order.enabled
+        if order.enabled != orderOn { order.enabled = orderOn } else { order.onChange?() }
+        // Watch Now's layout is one arrangement, not a set: a merge keeps this device's once it has one.
+        if mode == .replace || watchNow.savedKeys.isEmpty { watchNow.adopt(backup.watchNowRows); watchNow.onChange?() }
+        // The switches likewise: Replace takes the backup's, Merge keeps this device's. An older backup has none.
+        if mode == .replace, let hidden = backup.watchNowHidden { watchNow.adoptHidden(hidden) }
+        // Groups add up by id, or by name for groups made apart on two devices; Replace takes the backup's.
+        if let backupGroups = backup.sourceGroups {
+            let groups = mode == .replace ? backupGroups : SourceFolders.merged(folders.folders, backupGroups)
+            if groups != folders.folders { folders.adopt(groups); folders.onChange?() }
+        }
+        BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode)
+        // A subscription in both keeps this device's name and switch: neither says which changed last.
+        return BackupMerge.apply(mode, local: local, backup: backup.subscriptions, key: \.address)
+    }
+
+    /// The text of each imported file the addresses name, by its name in the app. Unlike iCloud's, a backup has no size
+    /// budget; a file that isn't text (a spider archive) stays behind.
+    static func importedTexts(_ addresses: [String]) -> [String: String] {
+        var texts: [String: String] = [:]
+        for address in addresses where ImportedFiles.isImported(address) {
+            guard let url = URL(string: address), let file = ImportedFiles.file(for: url), texts[file.lastPathComponent] == nil,
+                  let data = try? Data(contentsOf: file), data.count <= 8 << 20, let text = String(data: data, encoding: .utf8) else { continue }
+            texts[file.lastPathComponent] = text
+        }
+        return texts
+    }
+}
+
+/// What a restore did, for the page to say.
+public struct BackupReport: Sendable, Equatable {
+    public var subscriptions = 0
+    public var favorites = 0
+    public var history = 0
+    public var sources = 0
+    public var servers = 0
+    public var books = 0
+    public var comics = 0
+    /// Sources that didn't restore, by name: their address no longer answers, or their script no longer runs.
+    public var failed: [String] = []
+    public init() {}
+}
+
+/// The sources added for the whole app (music, books, comics, live plugins) and the Cloud Files servers.
+public enum BackupSources {
+    /// Reads them into `document`. Off the main thread: it reads every script file.
+    public static func snapshot(into document: inout BackupDocument) {
+        document.servers = AListServers.load().map(BackupServer.init)
+        let lx = LXSourceLibrary.shared
+        document.musicSources = lx.sources.map { source in
+            BackupScript(name: source.info.name, origin: source.origin, enabled: source.enabled, script: text(lx.file(source.id)))
+        }
+        let extensions = MusicExtensionLibrary.shared
+        document.musicExtensions = extensions.extensions.map { item in
+            BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)))
+        }
+        let books = NovelSources.shared
+        document.bookLists = books.lists.map { BackupBookList(address: $0.address, name: $0.name) }
+        var switches: [String: Bool] = [:]
+        for source in books.all {
+            let on = books.isEnabled(source)
+            if on == source.disabledByList { switches[source.key] = on }
+        }
+        document.bookSwitches = switches
+        let comics = MangaSources.shared
+        document.comicRepositories = comics.repositories
+        document.comicSources = comics.installed.map { source in
+            BackupScript(name: source.name, key: source.key, origin: source.origin, script: try? comics.code(source.key))
+        }
+        document.livePluginSources = LivePlugins.shared.sources.map { BackupLiveSource(url: $0.url, name: $0.name) }
+        document.livePlugins = LivePlugins.shared.installed.map(BackupLivePlugin.init)
+        // A self-hosted server's private token sits in its path; like every other secret it stays out of the file.
+        document.danmakuServers = DanmakuService.servers().filter { !DanmakuService.carriesToken($0) }
+    }
+
+    private static func text(_ file: URL) -> String? {
+        guard let data = try? Data(contentsOf: file), data.count <= 8 << 20 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Adds what the backup lists and this device lacks; Replace also removes what it doesn't list. Sources are added as
+    /// their pages add them, so each runs its script once to be checked; one that fails is named in the report.
+    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+        restoreServers(document.servers, mode: mode, report: &report)
+        await restoreMusic(document, mode: mode, report: &report)
+        await restoreBooks(document, mode: mode, report: &report)
+        await restoreComics(document, mode: mode, report: &report)
+        await restoreLivePlugins(document, mode: mode, report: &report)
+        restoreDanmakuServers(document, mode: mode, report: &report)
+    }
+
+    static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
+        let saved = AListServers.load()
+        func same(_ a: AListServer, _ b: AListServer) -> Bool { a.address == b.address && a.root == b.root }
+        let wanted = servers.map(\.server)
+        // A server already here keeps its passwords: the backup has none.
+        let added = wanted.filter { server in !saved.contains { same($0, server) } }
+        var next = mode == .replace ? saved.filter { server in wanted.contains { same($0, server) } } : saved
+        next += added
+        guard next != saved else { return }
+        do {
+            try AListServers.save(next)
+            NotificationCenter.default.post(name: AListServers.changed, object: nil)
+            report.servers += added.count
+        } catch {
+            Diagnostics.shared.failure("backup", "restore servers", error)
+        }
+    }
+
+    static func restoreMusic(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+        let lx = LXSourceLibrary.shared
+        var kept = Set<String>()
+        for item in document.musicSources {
+            guard let script = await script(item) else { report.failed.append(item.name); continue }
+            if let existing = lx.existing(script: script, origin: item.origin) {
+                kept.insert(existing.id)
+                continue
+            }
+            do {
+                let source = try await lx.add(script: script, origin: item.origin)
+                if !item.enabled { lx.setEnabled(source.id, false) }
+                kept.insert(source.id)
+                report.sources += 1
+            } catch {
+                report.failed.append(item.name)
+            }
+        }
+        if mode == .replace { for source in lx.sources where !kept.contains(source.id) { lx.remove(source.id) } }
+
+        let extensions = MusicExtensionLibrary.shared
+        kept = []
+        for item in document.musicExtensions {
+            guard let script = await script(item) else { report.failed.append(item.name); continue }
+            if let existing = extensions.existing(script: script, origin: item.origin) {
+                kept.insert(existing.id)
+                continue
+            }
+            do {
+                let added = try await extensions.add(script: script, origin: item.origin)
+                if !item.enabled { extensions.setEnabled(added.id, false) }
+                kept.insert(added.id)
+                report.sources += 1
+            } catch {
+                report.failed.append(item.name)
+            }
+        }
+        if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
+    }
+
+    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+        let books = NovelSources.shared
+        let listed = Set(books.lists.map(\.address))
+        for list in document.bookLists where !listed.contains(list.address) {
+            do {
+                _ = try await books.refresh(list.address, name: list.name)
+                report.sources += 1
+            } catch {
+                report.failed.append(list.name ?? NovelSources.title(of: list.address))
+            }
+        }
+        if mode == .replace {
+            let wanted = Set(document.bookLists.map(\.address))
+            for list in books.lists where !wanted.contains(list.address) { books.remove(list.address) }
+        }
+        // The viewer's switches, once the lists that hold the sources are back.
+        for (on, keys) in Dictionary(grouping: document.bookSwitches, by: \.value) { books.setEnabled(on, for: keys.map(\.key)) }
+    }
+
+    static func restoreComics(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+        let comics = MangaSources.shared
+        for repository in document.comicRepositories where !comics.repositories.contains(repository) { comics.addRepository(repository) }
+        let installed = Set(comics.installed.map(\.key))
+        for item in document.comicSources where !installed.contains(item.key ?? "") {
+            guard let code = await script(item) else { report.failed.append(item.name); continue }
+            do {
+                _ = try await comics.install(code: code, origin: item.origin)
+                report.sources += 1
+            } catch {
+                report.failed.append(item.name)
+            }
+        }
+        if mode == .replace {
+            let repositories = Set(document.comicRepositories), keys = Set(document.comicSources.compactMap(\.key))
+            for repository in comics.repositories where !repositories.contains(repository) { comics.removeRepository(repository) }
+            for source in comics.installed where !keys.contains(source.key) { await comics.remove(source.key) }
+        }
+    }
+
+    static func restoreLivePlugins(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+        let plugins = LivePlugins.shared
+        let sources = Set(plugins.sources.map(\.url))
+        for source in document.livePluginSources where !sources.contains(source.url) { plugins.addSource(source.url, name: source.name) }
+        for item in document.livePlugins where plugins.installed(item.pluginId) == nil {
+            guard let entry = item.entry else { report.failed.append(item.name); continue }
+            do {
+                try await plugins.install(entry, from: item.source)
+                report.sources += 1
+            } catch {
+                report.failed.append(item.name)
+            }
+        }
+        if mode == .replace {
+            let wantedSources = Set(document.livePluginSources.map(\.url)), wanted = Set(document.livePlugins.map(\.pluginId))
+            for plugin in plugins.installed where !wanted.contains(plugin.pluginId) { plugins.uninstall(plugin.pluginId) }
+            for source in plugins.sources where !wantedSources.contains(source.url) { plugins.removeSource(source.url) }
+        }
+    }
+
+    /// Danmaku servers, in order. One whose path holds a private token never reaches the file, so it is entered
+    /// again on the new device.
+    static func restoreDanmakuServers(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) {
+        let backup = document.danmakuServers.compactMap(DanmakuService.canonical)
+        let local = DanmakuService.servers()
+        let merged = BackupMerge.apply(mode, local: local, backup: backup, key: { $0 })
+        guard merged != local else { return }
+        do {
+            try DanmakuService.save(servers: merged)
+            report.sources += merged.filter { !local.contains($0) }.count
+        } catch {
+            Diagnostics.shared.failure("backup", "restore danmaku servers", error)
+        }
+    }
+
+    /// A script source's text: the backup's copy, else a fresh one from its address.
+    private static func script(_ item: BackupScript) async -> String? {
+        if let script = item.script, !script.isEmpty { return script }
+        guard let origin = item.origin, ["http", "https"].contains(origin.scheme?.lowercased() ?? ""),
+              let data = try? await HTTPClient().get(origin).0 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+/// The bookshelf and the comic shelf after a restore (#2165, #2983). They are the app's, not a profile's, and their stores
+/// live in the app, which saves what these return.
+public enum BackupShelves {
+    /// What a backup carries of the bookshelf: as iCloud sync carries it.
+    public static func books(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] { shelf.map(NovelLibrary.synced) }
+    public static func comics(_ favorites: [MangaLibrary.Favorite]) -> [MangaLibrary.Favorite] {
+        favorites.map { MangaLibrary.Favorite(comic: MangaLibrary.synced($0.comic), added: $0.added) }
+    }
+    public static func comics(_ history: [MangaLibrary.Progress]) -> [MangaLibrary.Progress] {
+        history.map { entry in
+            var entry = entry
+            entry.comic = MangaLibrary.synced(entry.comic)
+            return entry
+        }
+    }
+
+    /// The bookshelf, most recently read first, and the books it no longer holds. Merge keeps every book; for one on both,
+    /// the place read last wins. A book this device reads from the same source keeps its blurb and source variables.
+    public static func books(_ local: [NovelLibrary.ShelfBook], _ backup: [NovelLibrary.ShelfBook], mode: BackupMode)
+        -> (shelf: [NovelLibrary.ShelfBook], removed: [NovelLibrary.ShelfBook]) {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var next: [String: NovelLibrary.ShelfBook] = mode == .merge ? mine : [:]
+        for var entry in backup {
+            if let kept = mine[entry.id] {
+                if mode == .merge, kept.updated >= entry.updated { continue }
+                if kept.book.id == entry.book.id { entry.book.intro = kept.book.intro; entry.book.variables = kept.book.variables }
+            }
+            next[entry.id] = entry
+        }
+        return (next.values.sorted { ($0.updated, $1.id) > ($1.updated, $0.id) }, local.filter { next[$0.id] == nil })
+    }
+
+    /// Comic favorites, newest first. Merge adds the backup's; a comic on both stays as it is here.
+    public static func comics(_ local: [MangaLibrary.Favorite], _ backup: [MangaLibrary.Favorite], mode: BackupMode) -> [MangaLibrary.Favorite] {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var next: [String: MangaLibrary.Favorite] = mode == .merge ? mine : [:]
+        // Replace makes the backup authoritative: a comic on both devices keeps the backup's
+        // added time and metadata, not this device's.
+        for entry in backup where next[entry.id] == nil { next[entry.id] = entry }
+        return next.values.sorted { ($0.added, $1.id) > ($1.added, $0.id) }
+    }
+
+    /// Continue Reading for comics, most recent first and no longer than it may be. For a comic on both, the place read
+    /// last wins.
+    public static func comics(_ local: [MangaLibrary.Progress], _ backup: [MangaLibrary.Progress], mode: BackupMode) -> [MangaLibrary.Progress] {
+        var next = Dictionary((mode == .merge ? local : []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for entry in backup where next[entry.id].map({ $0.updated < entry.updated }) ?? true { next[entry.id] = entry }
+        return Array(next.values.sorted { ($0.updated, $1.id) > ($1.updated, $0.id) }.prefix(MangaLibrary.historyLimit))
+    }
+}

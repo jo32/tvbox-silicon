@@ -277,6 +277,8 @@ private struct MusicSongCell: View {
             Button { store.music.addToUpNext([track]) } label: { Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward") }
             MusicPlaylistMenu(tracks: [track])
             MusicArtistMenu(track: track)
+            MusicAlbumMenu(track: track)
+            MusicVideoMenuItem(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
         }
@@ -336,7 +338,11 @@ struct MusicTrackMenu: View {
             Button { store.music.playNext(tracks) } label: { Label(L10n.text("Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward") }
             Button { store.music.addToUpNext(tracks) } label: { Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward") }
             MusicPlaylistMenu(tracks: tracks)
-            if tracks.count == 1, let track = tracks.first { MusicArtistMenu(track: track) }
+            if tracks.count == 1, let track = tracks.first {
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
+                MusicVideoMenuItem(track: track)
+            }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)
         } label: {
@@ -457,10 +463,13 @@ struct MusicCollectionHeader: View {
     @Environment(Store.self) private var store
     let collection: MusicCollection
     let tracks: [MusicTrack]
+    /// Apple Music's cover of the album, when its catalog has it (`MusicLargeArtwork`).
+    var apple: String?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 28) {
-            MusicArtwork(url: collection.artwork, size: 236, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+            MusicLargeArtwork(url: collection.artwork, lookup: .album(apple), size: 236,
+                              symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
             VStack(alignment: .leading, spacing: 4) {
                 Text(collection.title).font(.system(size: 26, weight: .bold)).lineLimit(2)
@@ -483,6 +492,7 @@ struct MusicCollectionHeader: View {
                         Image(systemName: "plus").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Add to Up Next")).accessibilityLabel(L10n.text("Add to Up Next"))
+                    .disabled(store.music.isUpNextTail(tracks))
                     MusicDownloadButton(tracks: tracks, collection: collection, side: 34).buttonStyle(MusicHeaderButtonStyle())
                     MusicCollectionLikeButton(collection: collection, iconOnly: true, side: 34).buttonStyle(MusicHeaderButtonStyle())
                         .help(L10n.text(store.favorites.contains(collection) ? "Unlike" : "Like"))
