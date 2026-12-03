@@ -312,7 +312,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(entries.prefix(12)) {
-                        HistoryCard(entry: $0, posterAspectRatio: 16.0 / 9.0, cardWidth: HistoryMetrics.landscapeCard)
+                        HistoryCard(entry: $0, posterAspectRatio: HistoryMetrics.landscapeShape, cardWidth: HistoryMetrics.landscapeCard)
                     }
                 }.padding(.vertical, 6)
             }
