@@ -330,6 +330,7 @@ struct MusicNowPlaying: View {
 /// with its translation under it. Tapping a line plays from there.
 struct MusicLyricsView: View {
     @Environment(Store.self) private var store
+    @State private var showsPicker = false
     @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
     #if os(tvOS)
     private var size: CGFloat { CGFloat(38 * fontScale) }
@@ -357,7 +358,17 @@ struct MusicLyricsView: View {
                     Divider()
                     MusicLyricsTiming().padding(.vertical, 10)
                 }
+                #if !os(tvOS)
+                // Other lyrics, when these are wrong or out of time (#3995).
+                Button { showsPicker = true } label: { Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass") }
+                    .controlButton()
+                    .padding(.bottom, 10)
+                    .accessibilityIdentifier("music.lyrics.choose")
+                #endif
             }
+            #if !os(tvOS)
+            .sheet(isPresented: $showsPicker) { MusicLyricsPicker().environment(store) }
+            #endif
         }
     }
 
@@ -597,7 +608,7 @@ struct MusicSettingsView: View {
 
 /// A sheet's frame: on the Mac a header with the sheet's symbol, title and Done, since a navigation
 /// bar in a Mac sheet is an empty strip; elsewhere a titled navigation stack.
-private struct MusicSheet<Content: View>: View {
+struct MusicSheet<Content: View>: View {
     let title: String
     let symbol: String
     @ViewBuilder var content: Content

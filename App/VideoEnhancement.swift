@@ -425,10 +425,14 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     private var manager: AVDisplayManager?
     /// Gone with its player view: the enhancer's and the item's late news change nothing.
     private var closed = false
+    private weak var player: AVPlayer?
+    /// Watches a mode switch asked for while the item may already play (`resync`).
+    private var switchWatch: Task<Void, Never>?
 
     init(controller: AVPlayerViewController, player: AVPlayer, enhancer: VideoEnhancer) {
         self.controller = controller
         self.enhancer = enhancer
+        self.player = player
         controller.appliesPreferredDisplayCriteriaAutomatically = false
         observation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.apply() }
@@ -443,6 +447,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
             Diagnostics.shared.record(.info, "player", "qa display keeper closed inWindow=\(controller?.view.window != nil) asked=\(manager != nil)")
         }
         applying?.cancel()
+        switchWatch?.cancel(); switchWatch = nil
         observation = nil
         // Its own mode, on the manager it asked: one that a newer player view asked for since stays.
         if let asked = manager ?? controller?.view.window?.avDisplayManager { DisplayCriteria.withdraw(on: asked, by: self) }
@@ -469,11 +474,46 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                     if let old = self.manager, old !== manager { DisplayCriteria.withdraw(on: old, by: self) }
                     self.manager = manager
                     DisplayCriteria.prefer(criteria, on: manager, by: self)
+                    if criteria != nil, self.switchWatch == nil { self.switchWatch = Task { [weak self] in await self?.resync(after: manager) } }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
+    }
+
+    /// AVKit refuses a display mode switch once playback has begun; this player asks for it as the item opens, while the
+    /// item may already play (a drive that keeps up plays at once). With Match Frame Rate on, the TV then changes to the
+    /// video's 24, 25 or 50 Hz under a running sound clock, and on an Apple TV the sound stayed out of step with the
+    /// picture for the rest of the episode (#3951). Once such a switch is over, the player goes back to the very spot
+    /// it is at, which starts sound and picture together again. A switch over before playback began needs nothing.
+    private func resync(after manager: AVDisplayManager) async {
+        defer { switchWatch = nil }
+        let start = ContinuousClock.now
+        var began = false, whilePlaying = false
+        while start.duration(to: .now) < .seconds(10) {
+            guard !Task.isCancelled, !closed else { return }
+            if manager.isDisplayModeSwitchInProgress {
+                began = true
+                if player?.timeControlStatus == .playing { whilePlaying = true }
+            } else if began || start.duration(to: .now) > .milliseconds(1500) { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard began else { return }
+        let took = Int(start.duration(to: .now) / .milliseconds(1))
+        // Still opening or seeking (a resume): it starts after the switch, in step. Waits a moment for it to play on.
+        for _ in 0..<20 where player?.timeControlStatus != .playing {
+            guard !Task.isCancelled, !closed else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard whilePlaying, !Task.isCancelled, !closed, let player = self.player, let item = player.currentItem, item.status == .readyToPlay,
+              player.timeControlStatus == .playing else {
+            Diagnostics.shared.record(.info, "player", "display mode switched ms=\(took) whilePlaying=\(whilePlaying)")
+            return
+        }
+        let at = player.currentTime()
+        let done = await player.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero)
+        Diagnostics.shared.record(.info, "player", "display mode switched ms=\(took) whilePlaying=true resynced=\(done) at=\(Int(at.seconds))s")
     }
 }
 #endif

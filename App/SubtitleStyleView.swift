@@ -257,8 +257,50 @@ private struct FormSubtitleStylePage: View {
     @Binding var slot: SubtitleStyle.Slot
     @Binding var adjusting: Bool
     @Binding var delay: Double
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
+    /// The picture sits over the choices; on a phone held sideways it sits beside them instead (#3916): above, its
+    /// 16:9 frame took nearly the whole height of the screen and left the choices no room to show or scroll.
     var body: some View {
+        #if os(iOS)
+        if verticalSizeClass == .compact {
+            form
+                .safeAreaInset(edge: .leading, spacing: 0) {
+                    preview
+                        .padding(.leading, Layout.gutter).padding(.trailing, 12)
+                        .containerRelativeFrame(.horizontal) { width, _ in width * 0.42 }
+                        .frame(maxHeight: .infinity)
+                        .background(.bar)
+                }
+                .settingsForm(L10n.text("Subtitle Settings"))
+        } else {
+            stacked
+        }
+        #else
+        stacked
+        #endif
+    }
+
+    private var stacked: some View {
+        form
+            .safeAreaInset(edge: .top, spacing: 0) {
+                preview
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal, Layout.gutter).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
+            }
+            .settingsForm(L10n.text("Subtitle Settings"))
+    }
+
+    private var preview: some View {
+        SubtitlePreview(style: $style, draggable: true, adjusting: $adjusting)
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+    }
+
+    private var form: some View {
         Form {
             Group {
                 Section {
@@ -294,15 +336,6 @@ private struct FormSubtitleStylePage: View {
             }
             .settingsRows()
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            SubtitlePreview(style: $style, draggable: true, adjusting: $adjusting)
-                .frame(maxWidth: 560)
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-                .padding(.horizontal, Layout.gutter).padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-                .background(.bar)
-        }
-        .settingsForm(L10n.text("Subtitle Settings"))
     }
 
     private var playbackSection: some View {

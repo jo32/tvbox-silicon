@@ -129,3 +129,24 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     var sized = PlaybackInfo(); sized.fileSize = 2_000_000_000
     #expect(!sized.isEmpty)
 }
+
+/// #3935: each tag knows what it tells, so a style can hide some, and the style round-trips through user defaults.
+@Test func tagStyleHidesKindsAndIsSaved() throws {
+    var info = PlaybackInfo()
+    info.videoCodec = code("hvc1"); info.width = 3840; info.height = 2160; info.frameRate = 24; info.hardwareDecoding = true
+    info.transferFunction = "SMPTE_ST_2084_PQ"; info.bitrate = 25_000_000; info.fileSize = 12_300_000_000
+    #expect(info.tags.map(\.kind) == [.decoding, .range, .codec, .resolution, .frameRate, .bitrate, .fileSize])
+    #expect(info.badges == info.tags.map(\.text))
+    let style = PlaybackTagStyle(look: .colors, size: .large, hidden: [.bitrate, .fileSize])
+    #expect(style.shown(info.tags).map(\.text) == ["HW", "HDR10", "H265", "4K", "24FPS"])
+    #expect(PlaybackTagStyle.text(style.hidden) == "bitrate,fileSize")
+    #expect(PlaybackTagStyle.hidden("fileSize, nonsense,decoding") == [.fileSize, .decoding])
+
+    let defaults = try #require(UserDefaults(suiteName: "tag-style-\(UUID().uuidString)"))
+    #expect(PlaybackTagStyle.load(defaults) == PlaybackTagStyle())
+    defaults.set("colors", forKey: PlaybackTagStyle.lookKey); defaults.set("large", forKey: PlaybackTagStyle.sizeKey)
+    defaults.set("bitrate,fileSize", forKey: PlaybackTagStyle.hiddenKey)
+    #expect(PlaybackTagStyle.load(defaults) == style)
+    defaults.set("sparkly", forKey: PlaybackTagStyle.lookKey)
+    #expect(PlaybackTagStyle.load(defaults).look == .plain)
+}

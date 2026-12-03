@@ -28,6 +28,8 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     /// A Plex server: its folders are libraries and items, named by their rating keys. Its password
     /// field holds the access token Plex asks for instead of a password.
     public var isPlex: Bool { kind == .plex }
+    /// A media library (Emby or Jellyfin, Plex, fnOS) rather than a file server (AList, WebDAV, SMB).
+    public var isMediaLibrary: Bool { isEmby || isFnOS || isPlex }
 
     public init(id: String = UUID().uuidString, name: String, address: String, root: String = "/",
                 username: String = "", password: String = "", folderPassword: String = "", kind: Kind? = nil) {
