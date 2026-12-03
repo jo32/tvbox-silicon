@@ -13,6 +13,8 @@ struct MangaReading: Identifiable {
 /// A comic's page: cover, details, tags, chapters, and the Read / Continue button.
 struct MangaDetailView: View {
     let comic: MangaComic
+    /// Opens the reader where the viewer stopped as soon as the chapters load: a Continue Reading widget's tap.
+    var continuesReading = false
     @State private var store = MangaStore.shared
     @State private var details: MangaDetails?
     @State private var failure: String?
@@ -92,6 +94,7 @@ struct MangaDetailView: View {
             details = loaded
             store.saw(loaded.chapters.count, of: comic)
             if let index = store.progress(comic).flatMap({ progress in loaded.groups.firstIndex { $0.chapters.contains { $0.id == progress.chapterID } } }) { group = index }
+            if continuesReading, reading == nil, !fresh { readOn() }
             #if DEBUG
             // `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>`: what the chapters' long-press menu does, for screenshots.
             if let upTo = UserDefaults.standard.object(forKey: "qaMangaReadUpTo") as? String, let at = Int(upTo), loaded.chapters.indices.contains(at) {
