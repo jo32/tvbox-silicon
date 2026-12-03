@@ -3345,3 +3345,6 @@
 "Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "アシスタントに話しかけるには、「設定」で映匣にマイクと音声認識の使用を許可してください。";
 "Speech recognition isn't available right now. Try again later." = "現在音声認識を使用できません。しばらくしてからもう一度お試しください。";
 "The microphone couldn't start. Try again." = "マイクを開始できませんでした。もう一度お試しください。";
+"China Mobile Cloud" = "China Mobile Cloud";
+"%@ didn't answer. Try again later." = "%@から応答がありませんでした。しばらくしてからもう一度お試しください。";
+"Signing in to %@ isn't available on this device yet." = "このデバイスではまだ%@にサインインできません。";
