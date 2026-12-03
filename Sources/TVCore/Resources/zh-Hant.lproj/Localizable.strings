@@ -3329,3 +3329,16 @@
 "Media Servers" = "媒體伺服器";
 "Turn on a subtitle to translate it." = "開啟一個字幕後即可翻譯。";
 "Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "影片自己顯示的內嵌字幕無法翻譯。可以線上搜尋或加入字幕檔案。";
+"Video Tag Style" = "影片標籤樣式";
+"Plain" = "簡潔";
+"Capsules" = "膠囊";
+"Colorful" = "多彩";
+"Small" = "小";
+"Large" = "大";
+"Hardware Decoding" = "硬體解碼";
+"Dynamic Range" = "動態範圍";
+"Video Format" = "影片格式";
+"Resolution" = "解析度";
+"Tags" = "標籤";
+"No Tags" = "沒有標籤";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "標籤只在播放器知道相應資訊時顯示，例如串流沒有檔案大小。";

@@ -3329,3 +3329,16 @@
 "Media Servers" = "メディアサーバ";
 "Turn on a subtitle to translate it." = "字幕をオンにすると翻訳できます。";
 "Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "動画自体が表示する内蔵字幕は翻訳できません。オンラインで検索するか、字幕ファイルを追加してください。";
+"Video Tag Style" = "ビデオタグのスタイル";
+"Plain" = "シンプル";
+"Capsules" = "カプセル";
+"Colorful" = "カラフル";
+"Small" = "小";
+"Large" = "大";
+"Hardware Decoding" = "ハードウェアデコード";
+"Dynamic Range" = "ダイナミックレンジ";
+"Video Format" = "ビデオ形式";
+"Resolution" = "解像度";
+"Tags" = "タグ";
+"No Tags" = "タグなし";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "タグはプレーヤーがその情報を知っている場合にのみ表示されます。たとえばストリームにはファイルサイズがありません。";
