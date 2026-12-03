@@ -8,6 +8,7 @@ struct MusicDownloadsView: View {
     /// Inside the Downloads page, which has its own title.
     var embedded = false
     @State private var confirmsDeleteAll = false
+    @State private var exportRequest: CachedExportRequest?
     private var library: MusicDownloadLibrary { .shared }
 
     /// Most recently saved first.
@@ -29,6 +30,7 @@ struct MusicDownloadsView: View {
             .confirmationDialog(L10n.text("Delete all cached songs?"), isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
                 Button(L10n.text("Delete Cached Items"), role: .destructive) { library.remove(library.items.map(\.id)) }
             }
+            .cachedExport($exportRequest)
             #if DEBUG
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.
             .task(id: tracks.first?.id) {
@@ -84,7 +86,9 @@ struct MusicDownloadsView: View {
                         SectionHeader(title: L10n.text(library.collections.isEmpty ? "Cached" : "Songs")).padding(.top, 24).padding(.bottom, 8)
                     }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        MusicTrackRow(track: track) { store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title)) }
+                        MusicTrackRow(track: track, export: exportAction(track)) {
+                            store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
+                        }
                     }
                 }
             }
@@ -156,6 +160,21 @@ struct MusicDownloadsView: View {
             .tvFocusSection()
         }
     }
+
+    /// A saved song's menu exports its file; one still on its way, or gone from disk, has nothing to export. Apple TV
+    /// has no share sheet or Files app, so its menu leaves the item out.
+    private func exportAction(_ track: MusicTrack) -> (() -> Void)? {
+        #if os(tvOS)
+        return nil
+        #else
+        guard let item = library.item(for: track), item.status == .completed else { return nil }
+        return {
+            let items = CachedExport.songs([item], in: library)
+            guard !items.isEmpty else { return }
+            exportRequest = CachedExportRequest(items: items)
+        }
+        #endif
+    }
 }
 
 /// An album or playlist downloaded from its page: its saved songs in its order with Play and Shuffle,
@@ -165,6 +184,7 @@ struct MusicDownloadedCollectionView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsRemove = false
+    @State private var exportRequest: CachedExportRequest?
     private var library: MusicDownloadLibrary { .shared }
 
     var body: some View {
@@ -187,12 +207,15 @@ struct MusicDownloadedCollectionView: View {
                         .padding(.bottom, 12)
                     }
                     #if os(macOS)
-                    MusicSongTable(tracks: tracks, numbered: collection.kind == .album) {
+                    MusicSongTable(tracks: tracks, numbered: collection.kind == .album, export: { track in
+                        exportAction(track)?()
+                    }) {
                         store.music.play(MusicQueue(tracks: tracks, start: $0, collection: collection))
                     }
                     #else
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        MusicTrackRow(track: track, number: collection.kind == .album ? index + 1 : nil) {
+                        MusicTrackRow(track: track, number: collection.kind == .album ? index + 1 : nil,
+                                      export: exportAction(track)) {
                             store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
                         }
                     }
@@ -207,6 +230,7 @@ struct MusicDownloadedCollectionView: View {
             .toolbar(removing: .title)
             #endif
             .musicPlayerInset()
+            .cachedExport($exportRequest)
             #if os(tvOS)
             .onPlayPauseCommand { store.music.toggle() }
             #else
@@ -257,6 +281,21 @@ struct MusicDownloadedCollectionView: View {
             .fixedSize()
             .tvFocusSection()
         }
+    }
+
+    /// A saved song's menu exports its file; one still on its way, or gone from disk, has nothing to export. Apple TV
+    /// has no share sheet or Files app, so its menu leaves the item out.
+    private func exportAction(_ track: MusicTrack) -> (() -> Void)? {
+        #if os(tvOS)
+        return nil
+        #else
+        guard let item = library.item(for: track), item.status == .completed else { return nil }
+        return {
+            let items = CachedExport.songs([item], in: library)
+            guard !items.isEmpty else { return }
+            exportRequest = CachedExportRequest(items: items)
+        }
+        #endif
     }
 }
 

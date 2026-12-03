@@ -499,10 +499,13 @@ struct NovelReaderView: View {
     }
 
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
+    /// The theme the page follows now: in Automatic, the dark theme once the system turns dark (#3230).
+    private var activeTheme: NovelTheme { dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme }
     private var colors: (background: Color, text: Color) {
-        // Automatic may follow a second theme once the system turns dark (#3230).
-        let theme = dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme
-        return theme.colors(dark: dark)
+        // The theme's pair, with either half set apart from it (#3204, #3231); in Automatic the dark half may
+        // follow a second theme (#3230).
+        let theme = activeTheme.colors(dark: dark)
+        return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
     }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
@@ -1401,6 +1404,32 @@ struct NovelReaderView: View {
         }
     }
 
+    /// A row of colour chips (#3204, #3231): an "Aa" in the colour it would set, on the page colour it would
+    /// leave, so the pair can be read before it is tapped.
+    private func colorRow(_ title: String, _ chips: [(title: String, foreground: Color, background: Color, selected: Bool, pick: () -> Void)]) -> some View {
+        HStack(spacing: 12) {
+            settingLabel(title)
+            HStack(spacing: 10) {
+                ForEach(chips.indices, id: \.self) { index in
+                    let chip = chips[index]
+                    Button(action: chip.pick) {
+                        Text("Aa").font(.system(size: 12, weight: .semibold, design: .serif))
+                            .foregroundStyle(chip.foreground)
+                            .frame(width: 34, height: 34)
+                            .background(chip.background, in: Circle())
+                            .overlay {
+                                Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(chip.title)
+                    .accessibilityAddTraits(chip.selected ? .isSelected : [])
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     #if !os(tvOS)
     /// A picture behind the page (#1265): picked from Photos on iPhone and iPad, from a file on the Mac.
     private var backgroundSettings: some View {
@@ -1476,6 +1505,15 @@ struct NovelReaderView: View {
                     themeGrid(dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
                 }
             }
+            // Either half of the theme's pair can be set apart from it (#3204, #3231): the chips show the
+            // colour against the page as it now reads.
+            let pair = activeTheme.colors(dark: dark)
+            colorRow(L10n.text("Text Color"), NovelTextColor.allCases.map { choice in
+                (choice.title, choice.color ?? pair.text, colors.background, store.textColor == choice, { store.textColor = choice })
+            })
+            colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
+                (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
+            })
             #if !os(tvOS)
             backgroundSettings
             #endif

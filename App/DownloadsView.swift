@@ -1,5 +1,6 @@
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 #if !os(macOS)
 import UIKit
 #endif
@@ -7,10 +8,146 @@ import UIKit
 import BackgroundTasks
 #endif
 
+/// Cached media a page asked to take out of the app.
+struct CachedExportRequest: Identifiable {
+    let id = UUID()
+    let items: [CachedExport]
+}
+
+extension View {
+    /// Exports cached videos or songs: a save panel on the Mac, the share sheet on iPhone and iPad. Apple TV has no
+    /// Files app or share sheet, so its cache stays where it is.
+    func cachedExport(_ request: Binding<CachedExportRequest?>) -> some View {
+        modifier(CachedExportPresenter(request: request))
+    }
+}
+
+/// Shows the system's save panel or share sheet for a `CachedExportRequest`, and a small progress card while the
+/// files are copied. HLS and DASH are zipped first, which takes as long as the folder is big.
+private struct CachedExportPresenter: ViewModifier {
+    @Binding var request: CachedExportRequest?
+    @Environment(Store.self) private var store
+    @State private var busy: String?
+    #if os(iOS)
+    @State private var prepared: PreparedCachedExport?
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(macOS) || os(iOS)
+        content
+            .overlay {
+                if let busy { working(busy) }
+            }
+            .onChange(of: request?.id) { _, _ in
+                guard let request, !request.items.isEmpty else { return }
+                self.request = nil
+                start(request)
+            }
+            #if os(iOS)
+            .sheet(item: $prepared) { export in
+                CachedExportActivityView(items: export.urls) { prepared = nil }
+                    .onDisappear { export.cleanup() }
+            }
+            #endif
+        #else
+        content
+        #endif
+    }
+
+    private func start(_ request: CachedExportRequest) {
+        #if os(macOS)
+        saveOnMac(request)
+        #elseif os(iOS)
+        busy = L10n.text("Preparing to export…")
+        Task { @MainActor in
+            do {
+                let export = try await CachedExportWriter.prepare(request.items)
+                busy = nil
+                prepared = export
+            } catch {
+                busy = nil
+                store.error = error.localizedDescription
+            }
+        }
+        #endif
+    }
+
+    #if os(macOS)
+    /// One item gets a save panel with its own name; several get a folder to be written into.
+    private func saveOnMac(_ request: CachedExportRequest) {
+        if request.items.count == 1, let item = request.items.first {
+            let panel = NSSavePanel()
+            panel.canCreateDirectories = true
+            panel.nameFieldStringValue = item.filename
+            if let type = UTType(filenameExtension: URL(fileURLWithPath: item.filename).pathExtension) {
+                panel.allowedContentTypes = [type]
+            }
+            panel.begin { response in
+                guard response == .OK, let target = panel.url else { return }
+                busy = L10n.text("Exporting…")
+                Task { @MainActor in
+                    do { try await CachedExportWriter.export(item, to: target) }
+                    catch { store.error = error.localizedDescription }
+                    busy = nil
+                }
+            }
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = true
+            panel.prompt = L10n.text("Export")
+            panel.message = L10n.text("Choose a folder to export the cached items into.")
+            panel.begin { response in
+                guard response == .OK, let folder = panel.url else { return }
+                busy = L10n.text("Exporting…")
+                Task { @MainActor in
+                    do { try await CachedExportWriter.export(request.items, into: folder) }
+                    catch { store.error = error.localizedDescription }
+                    busy = nil
+                }
+            }
+        }
+    }
+    #endif
+
+    private func working(_ title: String) -> some View {
+        ZStack {
+            Color.black.opacity(0.18).ignoresSafeArea()
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(title).font(.callout)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(radius: 12)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#if os(iOS)
+/// The system share sheet, which carries Save to Files, AirDrop and the rest.
+private struct CachedExportActivityView: UIViewControllerRepresentable {
+    let items: [URL]
+    let finished: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in finished() }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
+
 /// Downloaded episodes, the download queue, and how much space they take.
 struct DownloadsView: View {
     @Environment(Store.self) private var store
     @State private var action: CachedShowAction?
+    @State private var exportRequest: CachedExportRequest?
     /// Videos or songs, once there are songs; videos first unless only songs are saved.
     @State private var kind = Kind.videos
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
@@ -50,6 +187,7 @@ struct DownloadsView: View {
         }
         #endif
         .cachedShowAction($action)
+        .cachedExport($exportRequest)
     }
 
     /// Songs are saved apart, in Music; this page leads there too.
@@ -78,7 +216,7 @@ struct DownloadsView: View {
                 DownloadStorageSection()
                 #endif
                 DownloadQueueSection()
-                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action)
+                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, export: $exportRequest)
             }.pageContainer()
         }
     }
@@ -209,6 +347,7 @@ private struct DownloadedShowsSection: View {
     @Binding var sort: DownloadSort
     @Binding var reversed: Bool
     @Binding var action: CachedShowAction?
+    @Binding var export: CachedExportRequest?
     @State private var confirmsDeleteAll = false
     #if os(tvOS)
     /// Apple TV asks for a second press instead of a dialog; moving off the button takes the question back.
@@ -260,6 +399,11 @@ private struct DownloadedShowsSection: View {
             if let first = show.items.first {
                 Button(L10n.text("Cache More"), systemImage: "arrow.down.circle") { action = .more(first) }
             }
+            #if !os(tvOS)
+            Button(L10n.text("Export"), systemImage: "square.and.arrow.up") {
+                export = CachedExportRequest(items: CachedExport.videos(show.items, in: library))
+            }
+            #endif
             Button(L10n.text("Delete Cached Items"), systemImage: "trash", role: .destructive) { action = .remove(show) }
         }
     }
@@ -981,6 +1125,7 @@ struct DownloadShowPage: View {
     @Environment(\.dismiss) private var dismiss
     @StoredSetting("downloads.episodesReversed") private var reversed = false
     @State private var action: CachedShowAction?
+    @State private var exportRequest: CachedExportRequest?
     @State private var coverAspect: CGFloat?
     private var library: DownloadLibrary { .shared }
     private var artwork: DownloadArtwork { .shared }
@@ -996,6 +1141,7 @@ struct DownloadShowPage: View {
         .onChange(of: show == nil) { _, gone in if gone { dismiss() } }
         .task { if let show { await artwork.load([show]) } }
         .cachedShowAction($action)
+        .cachedExport($exportRequest)
     }
 
     private func content(_ show: DownloadShow) -> some View {
@@ -1104,6 +1250,11 @@ struct DownloadShowPage: View {
         .accessibilityValue(progress ?? "")
         .accessibilityIdentifier("downloads.play." + item.source.episodeID)
         .contextMenu {
+            #if !os(tvOS)
+            Button(L10n.text("Export"), systemImage: "square.and.arrow.up") {
+                exportRequest = CachedExportRequest(items: CachedExport.videos([item], in: library))
+            }
+            #endif
             Button(L10n.text("Delete from Cache"), systemImage: "trash", role: .destructive) { library.remove([item.id]) }
         }
     }
