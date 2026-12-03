@@ -3190,7 +3190,8 @@ struct TurnSubscriptionsView: View {
 }
 #endif
 
-struct RemoveSubscriptionsView: View {    @Environment(Store.self) private var store
+struct RemoveSubscriptionsView: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
     @State private var confirmsRemoval = false
