@@ -22,8 +22,12 @@ public actor StreamPrecache {
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
-    /// A link resolved longer ago than this is no longer trusted, as `Store.nextAheadLifetime` is.
-    static let lifetime: TimeInterval = 5 * 60
+    /// A copy must live from its fetch at the precache progress to its episode's end: at 70%, the default, that is
+    /// the last third of the episode, and 13½ minutes of a 45-minute one — more than the five it lived before, which
+    /// threw the copy away at the advance for anything longer than about seventeen minutes, and every switch then
+    /// waited on the source with the prefix sitting unused. A link that does expire in the window fails into the
+    /// player's renewal, as one played directly would.
+    static let lifetime: TimeInterval = 15 * 60
 
     private struct Entry {
         let url: URL
@@ -125,3 +129,4 @@ public actor StreamPrecache {
         return (text, response.url ?? url)
     }
 }
+
