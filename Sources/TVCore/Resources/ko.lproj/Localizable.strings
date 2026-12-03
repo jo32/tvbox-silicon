@@ -3303,3 +3303,21 @@
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
 "Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
+
+/* Plex sign-in with a link code (#3658) */
+"Sign In with Plex" = "Plex로 로그인";
+"Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below." = "코드로 plex.tv에 로그인한 다음 내 서버 중 하나를 고릅니다. 또는 아래에 Plex 서버 주소를 입력하고 액세스 토큰을 붙여 넣으세요.";
+"Getting a code…" = "코드를 받는 중…";
+"Finding your servers…" = "내 서버를 찾는 중…";
+"Connecting to %@…" = "%@에 연결하는 중…";
+"Get a New Code" = "새 코드 받기";
+"Scan to open plex.tv/link." = "스캔하여 plex.tv/link를 여세요.";
+"Go to plex.tv/link on a phone or computer and enter this code." = "휴대폰이나 컴퓨터에서 plex.tv/link에 접속해 이 코드를 입력하세요.";
+"Open plex.tv/link" = "plex.tv/link 열기";
+"Waiting for the code to be entered…" = "코드 입력을 기다리는 중…";
+"Choose a Server" = "서버 선택";
+"Shared with you" = "나와 공유됨";
+"The code expired. Get a new code to try again." = "코드가 만료되었습니다. 새 코드를 받아 다시 시도하세요.";
+"This Plex account has no servers to browse." = "이 Plex 계정에는 둘러볼 수 있는 서버가 없습니다.";
+"%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@이(가) 어느 주소에서도 응답하지 않았습니다. 켜져 있고 Plex에 로그인되어 있는지 확인하세요.";
+"plex.tv didn't return a code. Try again." = "plex.tv가 코드를 보내지 않았습니다. 다시 시도하세요.";

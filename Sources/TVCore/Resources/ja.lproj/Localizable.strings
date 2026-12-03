@@ -3303,3 +3303,21 @@
 "Not checked yet" = "まだチェックしていません";
 "No answer in %lld seconds" = "%lld 秒以内に応答なし";
 "Close Yingxia and open it again to use the new language." = "新しい言語は映匣を閉じて開き直すと反映されます。";
+
+/* Plex sign-in with a link code (#3658) */
+"Sign In with Plex" = "Plex でサインイン";
+"Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below." = "コードを使って plex.tv でサインインし、自分のサーバを選びます。または、下に Plex サーバのアドレスを入力してアクセストークンをペーストします。";
+"Getting a code…" = "コードを取得中…";
+"Finding your servers…" = "サーバを探しています…";
+"Connecting to %@…" = "%@ に接続中…";
+"Get a New Code" = "新しいコードを取得";
+"Scan to open plex.tv/link." = "スキャンして plex.tv/link を開きます。";
+"Go to plex.tv/link on a phone or computer and enter this code." = "スマートフォンかコンピュータで plex.tv/link を開き、このコードを入力してください。";
+"Open plex.tv/link" = "plex.tv/link を開く";
+"Waiting for the code to be entered…" = "コードの入力を待っています…";
+"Choose a Server" = "サーバを選択";
+"Shared with you" = "共有されたサーバ";
+"The code expired. Get a new code to try again." = "コードの有効期限が切れました。新しいコードを取得してもう一度お試しください。";
+"This Plex account has no servers to browse." = "この Plex アカウントには閲覧できるサーバがありません。";
+"%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ はどのアドレスでも応答しませんでした。起動して Plex にサインインしているか確かめてください。";
+"plex.tv didn't return a code. Try again." = "plex.tv からコードが返ってきませんでした。もう一度お試しください。";
