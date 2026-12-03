@@ -360,8 +360,12 @@ public struct CatalogClient: Sendable {
         do {
             let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
+            DeveloperServer.shared.call(site: site, origin: origin, params: params, seconds: started.duration(to: .now).seconds, answer: json, error: nil)
             return json
         } catch {
+            if !(error is CancellationError) {
+                DeveloperServer.shared.call(site: site, origin: origin, params: params, seconds: started.duration(to: .now).seconds, answer: nil, error: error)
+            }
             // #3521: a line that won't play is that line's, or the viewer's drive account's (Quark full or signed out,
             // a UC transfer timing out), not the source's. Two such lines in a row paused a cloud-drive source in
             // Global Search for hours, while its search answered every time it was asked on its own page.
