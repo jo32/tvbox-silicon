@@ -1283,11 +1283,14 @@ import TVCore
     /// Adds each address of a pasted or opened list that isn't here yet, as Add Subscription would. Returns how many were
     /// added and the addresses that failed.
     func importSubscriptionList(_ items: [SubscriptionList.Item], progress: (Int) -> Void) async -> (added: Int, failed: [String]) {
-        let known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
+        var known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
         var added = 0, failed: [String] = []
         for (index, item) in items.enumerated() {
             progress(index)
             guard !known.contains(item.address) else { continue }
+            // A directory can list the same address twice. Remember it before the next item, or the
+            // second copy is imported again and counted as another added subscription.
+            known.insert(item.address)
             await importSubscription(address: item.address, name: item.name)
             if importError == nil { added += 1 } else { failed.append(item.name.isEmpty ? item.address : item.name) }
         }
