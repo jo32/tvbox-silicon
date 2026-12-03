@@ -78,6 +78,13 @@ enum MangaHTTP {
     /// Image callers supply a bound; source API calls keep their existing transport policy. A bounded read stays on
     /// this session, so redirects still update the source cookie jar.
     private static func read(_ request: URLRequest, maximumBytes: Int?) async throws -> (Data, URLResponse) {
+        #if DEBUG
+        // `-qaMangaOffline 1`: no comic site or page answers, as in airplane mode, to check cached chapters read offline.
+        if UserDefaults.standard.bool(forKey: "qaMangaOffline") {
+            NSLog("[mangaoffline] blocked %@", request.url?.absoluteString ?? "")
+            throw URLError(.notConnectedToInternet)
+        }
+        #endif
         guard let maximumBytes else { return try await session.data(for: request) }
         try Task.checkCancellation()
         return try await BoundedRead(limit: max(0, maximumBytes)).run(request, in: session)
@@ -252,31 +259,56 @@ enum MangaHTTP {
 
 /// Cookies of every comic source, kept across launches (Network.setCookies/getCookies/deleteCookies too).
 public final class MangaCookieJar: @unchecked Sendable {
-    public static let shared = MangaCookieJar()
+    public static let shared = MangaCookieJar(vault: SecretVault(store: SecretStores.app, account: "comic-cookies",
+                                                                 legacyFile: SecretStores.isApp ? legacyFile : nil))
+    /// The jar is in the Keychain (#3782); it used to be this plain file, which the first read moves in and deletes.
+    static var legacyFile: URL { MangaLibrary.root.appendingPathComponent("cookies.json") }
     private let lock = NSLock()
     private var cookies: [HTTPCookie] = []
     private var loaded = false
-    private var file: URL { MangaLibrary.root.appendingPathComponent("cookies.json") }
+    /// What was last read or saved, so a reply that changes no cookie doesn't write the Keychain again.
+    private var saved: Data?
+    let vault: SecretVault
+
+    init(vault: SecretVault) { self.vault = vault }
 
     private func ensureLoaded() {
         guard !loaded else { return }
+        let data: Data?
+        do { data = try vault.read() } catch {
+            // A locked Keychain: cookies stay in memory, unsaved, and the next use tries again.
+            return
+        }
         loaded = true
-        guard let list = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [[String: Any]] else { return }
-        cookies = list.compactMap { item in
+        saved = data
+        guard let data, let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return }
+        let stored = list.compactMap { item in
             var properties: [HTTPCookiePropertyKey: Any] = [.name: item["name"] ?? "", .value: item["value"] ?? "", .domain: item["domain"] ?? "", .path: item["path"] ?? "/"]
             if let expires = item["expires"] as? Double { properties[.expires] = Date(timeIntervalSince1970: expires) }
             if item["secure"] as? Bool == true { properties[.secure] = "TRUE" }
             return HTTPCookie(properties: properties)
         }.filter { $0.expiresDate.map { $0 > Date() } ?? true }
+        // Cookies received while the Keychain couldn't be read are newer than the saved ones.
+        cookies = stored.filter { old in !cookies.contains { Self.same($0, old) } } + cookies
+    }
+    private static func same(_ a: HTTPCookie, _ b: HTTPCookie) -> Bool {
+        a.name == b.name && a.domain.lowercased() == b.domain.lowercased() && a.path == b.path
     }
     private func save() {
-        let list: [[String: Any]] = cookies.filter { !$0.isSessionOnly || true }.map { cookie in
+        guard loaded else { return }
+        let list: [[String: Any]] = cookies.map { cookie in
             var item: [String: Any] = ["name": cookie.name, "value": cookie.value, "domain": cookie.domain, "path": cookie.path, "secure": cookie.isSecure]
             if let expires = cookie.expiresDate { item["expires"] = expires.timeIntervalSince1970 }
             return item
         }
-        try? FileManager.default.createDirectory(at: MangaLibrary.root, withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: file, options: .atomic) }
+        let data = list.isEmpty ? nil : try? JSONSerialization.data(withJSONObject: list, options: .sortedKeys)
+        guard data != saved else { return }
+        do {
+            try vault.write(data)
+            saved = data
+        } catch {
+            Diagnostics.shared.record(.warning, "secrets", "comic cookies not saved: \(error)")
+        }
     }
 
     private static func matches(_ cookie: HTTPCookie, _ url: URL) -> Bool {

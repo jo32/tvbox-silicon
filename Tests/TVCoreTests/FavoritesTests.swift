@@ -218,3 +218,37 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(Favorites(defaults: defaults).musicCollections.map(\.id) == [playlist.id])
     #expect(!Favorites(defaults: defaults).contains(album))
 }
+
+/// A song liked without a cover gets the one found when it plays (#3865): Liked Songs and later launches show it, the
+/// list keeps its order and its synced values, and the copy goes when the song is unliked.
+@Test @MainActor func likedSongsKeepTheCoverFoundForThemOnThisDevice() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let favorites = Favorites(defaults: defaults)
+    let bare = MusicTrack(platform: .qq, songID: "00471z", title: "传奇", artists: ["李健"], album: "似水流年", duration: 294)
+    let other = MusicTrack(platform: .qq, songID: "1", title: "Other", artists: ["A"])
+    favorites.toggle(.music(bare))
+    favorites.toggle(.music(other))
+    let synced = favorites.syncValues
+
+    var wider = bare
+    wider.ids[.netease] = "167850"
+    wider.artwork = URL(string: "https://p1.music.126.net/a.jpg?param=300y300")
+    #expect(favorites.widen(wider))
+    #expect(!favorites.widen(wider), "nothing new the second time")
+    #expect(favorites.musicTracks.map(\.id) == [other.id, bare.id])
+    #expect(favorites.musicTracks.last?.artwork == wider.artwork)
+    #expect(favorites.liked(bare).ids[.netease] == "167850")
+    #expect(favorites.syncValues == synced, "not a change for iCloud, which would move it to the top elsewhere")
+    #expect(Favorites(defaults: defaults).liked(bare).artwork == wider.artwork)
+
+    // A song that isn't liked keeps nothing.
+    var stranger = MusicTrack(platform: .qq, songID: "x", title: "X", artists: ["B"])
+    stranger.artwork = wider.artwork
+    #expect(!favorites.widen(stranger))
+
+    favorites.toggle(.music(bare))
+    favorites.toggle(.music(bare))
+    #expect(favorites.liked(bare).artwork == nil, "liked again, it starts from the saved copy")
+}

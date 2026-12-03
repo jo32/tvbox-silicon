@@ -10,9 +10,8 @@ public struct HostRedirect: Hashable, Sendable {
 }
 
 /// One entry of a subscription's top-level `doh` list: a DNS-over-HTTPS provider the configuration
-/// names. Parsed and kept with the subscription, but not yet in effect: iOS gives an app no DNS
-/// hook, so a provider could only answer behind a custom `URLProtocol`, which is a change of its
-/// own. `ips` are the provider's own addresses, for reaching it before its name resolves.
+/// names. The viewer picks one in Sources › Manage › DNS over HTTPS, and `EncryptedDNS` puts it in
+/// force. `ips` are the provider's own addresses, for reaching it before its name resolves.
 public struct DohProvider: Hashable, Sendable {
     public let name: String
     public let url: String

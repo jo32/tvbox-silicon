@@ -124,6 +124,11 @@ public enum SubtitleAITranslation {
     /// Whether the lines are already in `target`'s language (Traditional and Simplified Chinese count as one: the
     /// style's script setting converts between them). Nil while there are too few words to tell.
     static func isAlready(_ cues: [SubtitleDocument.Cue], in target: String) -> Bool? {
+        language(of: cues).map { $0.languageCode == Locale.Language(identifier: target).languageCode }
+    }
+
+    /// The language most of the lines are in, when that is clear. Nil while there are too few words to tell.
+    static func language(of cues: [SubtitleDocument.Cue]) -> Locale.Language? {
         #if canImport(NaturalLanguage)
         let sample = cues.prefix(80).map(\.text).joined(separator: "\n")
         guard sample.count >= 40 else { return nil }
@@ -131,16 +136,45 @@ public enum SubtitleAITranslation {
         recognizer.processString(sample)
         guard let (language, probability) = recognizer.languageHypotheses(withMaximum: 1).first, probability >= 0.6,
               language != .undetermined else { return nil }
-        return Locale.Language(identifier: language.rawValue).languageCode == Locale.Language(identifier: target).languageCode
+        return Locale.Language(identifier: language.rawValue)
         #else
         return nil
         #endif
+    }
+
+    /// The cache's name for an engine's lines: the model's under the language, the device's beside them
+    /// (`zh-Hans.device`), so choosing the other engine translates again rather than showing the first one's lines.
+    static func memoryKey(target: String, onDevice: Bool) -> String { onDevice ? target + ".device" : target }
+
+    /// What the menu says when the device has no translation between the two languages.
+    static func unsupportedMessage(from source: Locale.Language, to target: String) -> String {
+        let locale = Locale(identifier: L10n.resolvedLanguage())
+        let sourceName = source.languageCode.flatMap { locale.localizedString(forLanguageCode: $0.identifier) } ?? source.minimalIdentifier
+        let targetName = locale.localizedString(forIdentifier: target) ?? target
+        return L10n.text("This device can't translate %@ into %@.", sourceName, targetName)
     }
 
     /// The provider's cache key for a video's requests: the same for each of them, nothing readable in it.
     static func cacheKey(target: String, title: String?) -> String {
         let digest = SHA256.hash(data: Data("\(target)\n\(title ?? "")".utf8))
         return "yingxia-subtitles-" + digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Who translates subtitles (#3616): the device, with Apple's Translation (iPhone and iPad from iOS 18, Mac from
+/// macOS 15; free, private, each language downloaded once when first needed), or the assistant's model.
+public enum SubtitleTranslationEngine: String, CaseIterable, Sendable {
+    case onDevice, assistant
+
+    /// The engine that translates, given the viewer's choice (nil until they make one) and what runs here. Until
+    /// someone chooses, the assistant translates where it is set up and the device everywhere else; a choice that
+    /// can't run here falls back to the other.
+    public static func resolve(chosen: Self?, onDevice: Bool, assistant: Bool) -> Self? {
+        switch chosen {
+        case .onDevice? where onDevice: .onDevice
+        case .assistant? where assistant: .assistant
+        default: assistant ? .assistant : onDevice ? .onDevice : nil
+        }
     }
 }
 
@@ -217,6 +251,11 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
 
 /// Translates one subtitle while it plays (`SubtitleAITranslation`). The player tells it where it is (`advance`), in
 /// the subtitle's own clock, and draws `lines(_:)` instead of the lines it found.
+///
+/// Two engines do the translating, through the same batches at the playhead and the same memory: the assistant's
+/// model (`connect`), or the device itself (`device`: Apple's Translation, #3616), which needs no account and sends
+/// nothing anywhere. The device is told the language the lines are in, as NaturalLanguage reads it, and has no
+/// conversation or prompt cache to keep; its lines are kept apart from the model's (`memoryKey`).
 @MainActor public final class LiveSubtitleTranslator {
     public enum State: Equatable, Sendable {
         /// Nothing left to translate near the playhead.
@@ -238,9 +277,17 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     /// The cues showing or starting between two times, in start order, their text plain as `lines(_:)` gets it.
     private let cues: (Int64, Int64) -> [SubtitleDocument.Cue]
     private let connect: () async throws -> Connection
+    /// The device's translator, when it translates instead of the model.
+    private let device: (any SubtitleTranslating)?
     private let memory: SubtitleTranslationMemory
+    /// The memory's name for this engine's lines in `target`.
+    private let memoryKey: String
     private let instructions: String
     private let cacheKey: String
+    /// The language the lines are in, once NaturalLanguage has enough of them to tell; the device needs it.
+    private var source: Locale.Language?
+    /// Whether the device said it translates `source` into `target`.
+    private var deviceSupports = false
 
     private var connection: Connection?
     /// Lines the model was asked for and left out, with how many times.
@@ -260,17 +307,35 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     private var pausedUntil: Date?
     private var checkedLanguage = false
 
-    public init(target: String, title: String?, memory: SubtitleTranslationMemory = .shared,
-                cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue], connect: @escaping () async throws -> Connection) {
-        self.target = target; self.title = title; self.memory = memory; self.cues = cues; self.connect = connect
+    /// Translates with the assistant's model.
+    public convenience init(target: String, title: String?, memory: SubtitleTranslationMemory = .shared,
+                            cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue], connect: @escaping () async throws -> Connection) {
+        self.init(target: target, title: title, memory: memory, cues: cues, connect: connect, device: nil)
+    }
+
+    /// Translates on the device, with its translator; `target` names the language it translates into.
+    public convenience init(target: String, title: String?, memory: SubtitleTranslationMemory = .shared,
+                            cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue], device: any SubtitleTranslating) {
+        self.init(target: target, title: title, memory: memory, cues: cues,
+                  connect: { throw AgentFailure(.unsupported, "no model") }, device: device)
+    }
+
+    private init(target: String, title: String?, memory: SubtitleTranslationMemory, cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue],
+                 connect: @escaping () async throws -> Connection, device: (any SubtitleTranslating)?) {
+        self.target = target; self.title = title; self.memory = memory; self.cues = cues; self.connect = connect; self.device = device
+        let memoryKey = SubtitleAITranslation.memoryKey(target: target, onDevice: device != nil)
+        self.memoryKey = memoryKey
         instructions = SubtitleAITranslation.instructions(target: target, title: title)
         cacheKey = SubtitleAITranslation.cacheKey(target: target, title: title)
-        Task.detached(priority: .utility) { memory.load(target) }
+        Task.detached(priority: .utility) { memory.load(memoryKey) }
     }
+
+    /// Whether the device translates, rather than the assistant's model.
+    public var isOnDevice: Bool { device != nil }
 
     /// The lines to draw: each translated when it has been, else as it was.
     public func lines(_ originals: [String]) -> [String] {
-        originals.map { memory.translation($0, into: target) ?? $0 }
+        originals.map { memory.translation($0, into: memoryKey) ?? $0 }
     }
 
     /// Where playback is now, in microseconds of the subtitle's clock. Starts the next batch when none is running.
@@ -285,14 +350,18 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
               Date().timeIntervalSince(lastLook) >= lookInterval else { return }
         lastLook = Date()
         let window = cues(time, time + SubtitleAITranslation.lookahead)
-        if !checkedLanguage, let already = SubtitleAITranslation.isAlready(window, in: target) {
+        if !checkedLanguage, let language = SubtitleAITranslation.language(of: window) {
             checkedLanguage = true
-            if already { state = .sameLanguage; return }
+            source = language
+            if language.languageCode == Locale.Language(identifier: target).languageCode { state = .sameLanguage; return }
         }
-        let batch = SubtitleAITranslation.batch(window, at: time) { [memory, target, missed] text in
-            memory.translation(text, into: target) != nil || missed[text, default: 0] >= SubtitleAITranslation.attempts
+        // The device translates from a language it is told, so it waits until there are words enough to tell.
+        if isOnDevice, source == nil { return }
+        let batch = SubtitleAITranslation.batch(window, at: time) { [memory, memoryKey, missed] text in
+            memory.translation(text, into: memoryKey) != nil || missed[text, default: 0] >= SubtitleAITranslation.attempts
         }
-        guard SubtitleAITranslation.isWorthSending(batch, at: time) else {
+        // The device costs nothing per request: whatever is new goes at once.
+        guard isOnDevice ? !batch.isEmpty : SubtitleAITranslation.isWorthSending(batch, at: time) else {
             if state == .translating { state = .ready }
             return
         }
@@ -320,6 +389,14 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
 
     private func start(_ batch: [SubtitleDocument.Cue]) {
         let first = batch[0].start
+        if let device, let source {
+            running = (first, batch.map(\.end).max() ?? first)
+            state = .translating
+            generation += 1
+            let generation = generation
+            task = Task { [weak self] in await self?.run(batch, on: device, from: source, generation: generation) }
+            return
+        }
         // Another stretch of playback (a seek): a new conversation, whose only cached part is the instructions.
         if let threadEnd, first >= threadEnd - 2_000_000, first <= threadEnd + SubtitleAITranslation.threadGap {} else { thread = [] }
         if thread.count >= SubtitleAITranslation.threadBatches * 2 { thread = Array(thread.suffix(SubtitleAITranslation.keptBatches * 2)) }
@@ -349,7 +426,7 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             thread = messages + [AgentMessage(role: .assistant, text: reply)]
             threadEnd = batch.map(\.start).max()
             failures = 0
-            for cue in batch where memory.translation(cue.text, into: target) == nil { missed[cue.text, default: 0] += 1 }
+            for cue in batch where memory.translation(cue.text, into: memoryKey) == nil { missed[cue.text, default: 0] += 1 }
             Diagnostics.shared.record(.info, "subtitles", "ai translate batch lines=\(batch.count) translated=\(translated) turns=\(messages.count) \(String(format: "%.1fs", Date().timeIntervalSince(started)))")
         } catch {
             guard generation == self.generation, !(error is CancellationError), !Task.isCancelled else { return }
@@ -362,6 +439,52 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             Diagnostics.shared.record(.warning, "subtitles", "ai translate failed kind=\(failure.kind.rawValue) code=\(failure.code ?? "-") failures=\(failures)")
             state = .failed(failure.message)
         }
+        finish(generation)
+    }
+
+    /// A batch on the device: its lines in one request, in the language NaturalLanguage found. The first asks whether
+    /// the device translates that language at all; Translation itself asks to download a language it lacks.
+    private func run(_ batch: [SubtitleDocument.Cue], on device: any SubtitleTranslating, from source: Locale.Language, generation: Int) async {
+        let started = Date()
+        do {
+            if !deviceSupports {
+                guard await device.supports(source) else {
+                    guard generation == self.generation else { return }
+                    pausedUntil = .distantFuture
+                    Diagnostics.shared.record(.warning, "subtitles", "device translate unsupported from=\(source.minimalIdentifier) to=\(target)")
+                    state = .failed(SubtitleAITranslation.unsupportedMessage(from: source, to: target))
+                    return finish(generation)
+                }
+                deviceSupports = true
+            }
+            let words = try await device.translate(batch.map(\.text), from: source)
+            // Lines that arrive after a seek are still right: they are kept, as the model's are.
+            var translated = 0
+            for (cue, line) in zip(batch, words) {
+                let text = SubtitleAITranslation.unescape(line)
+                guard !text.isEmpty else { continue }
+                memory.remember(text, for: cue.text, into: memoryKey)
+                translated += 1
+            }
+            if translated > 0 { linesChanged() }
+            guard generation == self.generation else { return }
+            failures = 0
+            for cue in batch where memory.translation(cue.text, into: memoryKey) == nil { missed[cue.text, default: 0] += 1 }
+            Diagnostics.shared.record(.info, "subtitles", "device translate batch lines=\(batch.count) translated=\(translated) from=\(source.minimalIdentifier) \(String(format: "%.1fs", Date().timeIntervalSince(started)))")
+        } catch {
+            guard generation == self.generation, !(error is CancellationError), !Task.isCancelled else { return }
+            // A language download declined, or one the device can't get: asking again for every batch would only
+            // bring the same prompt back. Turning the translation off and on tries again.
+            failures += 1
+            pausedUntil = .distantFuture
+            Diagnostics.shared.record(.warning, "subtitles", "device translate failed from=\(source.minimalIdentifier) error=\(String(describing: type(of: error)))")
+            state = .failed(L10n.text("Couldn't translate on this device: %@", error.localizedDescription))
+        }
+        finish(generation)
+    }
+
+    /// After a batch: keeps what it learned and looks for the next one.
+    private func finish(_ generation: Int) {
         guard generation == self.generation else { return }
         saveMemory()
         task = nil
@@ -381,7 +504,7 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     private func apply(_ answers: [(number: Int, text: String)], to batch: [SubtitleDocument.Cue]) -> Int {
         var count = 0
         for answer in answers where batch.indices.contains(answer.number - 1) {
-            memory.remember(answer.text, for: batch[answer.number - 1].text, into: target)
+            memory.remember(answer.text, for: batch[answer.number - 1].text, into: memoryKey)
             count += 1
         }
         if count > 0 { linesChanged() }

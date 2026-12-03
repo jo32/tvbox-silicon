@@ -23,6 +23,15 @@ enum VideoUpscaler: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Its tag over the seek bar while it upscales (#3646), as players write them: "SR" for Apple's super resolution.
+    var tag: String {
+        switch self {
+        case .apple: "SR"
+        case .anime4k: AIUpscaler.anime4k.title
+        case .waifu2x: AIUpscaler.waifu2x.title
+        }
+    }
+
     var note: String {
         switch self {
         case .apple: L10n.text("Apple's super resolution, good for any video.")

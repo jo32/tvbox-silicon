@@ -31,10 +31,18 @@ public struct PlaybackInfo: Equatable, Sendable {
     public var hardwareDecoding: Bool?
     /// The rate frames reach the screen when Smooth Motion adds in-between frames (60), else nil.
     public var smoothedFrameRate: Double?
+    /// The upscaler drawing the frames on screen (#3646): "SR" (Apple's super resolution), "Anime4K", "Waifu2x".
+    /// Nil unless it really upscales now: switched on, it steps aside for a picture as big as the screen, HDR or heat.
+    public var upscaler: String?
+    /// SDR to HDR turns the frames on screen into HDR ones.
+    public var convertedToHDR = false
+    /// The size in bytes of the file the video plays from (#3636), where the app knows it: a file here, a drive's
+    /// file, a web server's single file. A stream (HLS) has none.
+    public var fileSize: Int64?
 
     public init() {}
 
-    public var isEmpty: Bool { video == nil && audio == nil && network() == nil }
+    public var isEmpty: Bool { video == nil && audio == nil && network() == nil && file() == nil }
 
     /// "HEVC · 3840×2160 · 23.98 fps · HDR10"
     public var video: String? {
@@ -73,9 +81,16 @@ public struct PlaybackInfo: Equatable, Sendable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// "File Size 12.3 GB"
+    public func file(language: String? = nil) -> String? {
+        guard let fileSize, fileSize > 0 else { return nil }
+        return L10n.text("File Size %@", Self.fileBytes(fileSize, spaced: true), language: language)
+    }
+
     /// The tags over the seek bar, in MiraPlay's order: how the video is decoded, its range, its format, its size,
-    /// its frame rate and its bitrate. ["HW", "DV P8", "H265", "4K", "24FPS", "25Mbps"]; with Smooth Motion
-    /// "24→60FPS" (#519); profile 7 played as 8.1 "DV P7→P8.1", as its HDR10 base "DV P7→HDR10".
+    /// its frame rate, its bitrate and its file's size. ["HW", "DV P8", "H265", "4K", "24FPS", "25Mbps", "12.3GB"];
+    /// with Smooth Motion "24→60FPS" (#519); profile 7 played as 8.1 "DV P7→P8.1", as its HDR10 base "DV P7→HDR10".
+    /// Upscaled, the upscaler follows the size ("720P", "Anime4K"), and SDR made HDR is "SDR→HDR" (#3646).
     public var badges: [String] {
         var tags: [String] = []
         if let hardwareDecoding, videoCodec != nil { tags.append(hardwareDecoding ? "HW" : "SW") }
@@ -86,9 +101,10 @@ public struct PlaybackInfo: Equatable, Sendable {
         else if let code, Self.dolbyVision.contains(code) { tags.append("DV") }
         else if let range = transferFunction.flatMap(Self.dynamicRange) {
             tags.append(droppedDolbyVisionProfile.map { "DV P\($0)→" + range } ?? range)
-        }
+        } else if convertedToHDR { tags.append("SDR→HDR") }
         if let code, let short = Self.shortVideoName(code) { tags.append(short) }
         if let size = Self.sizeName(width: width, height: height) { tags.append(size) }
+        if let upscaler, !upscaler.isEmpty { tags.append(upscaler) }
         if let frameRate, frameRate.isFinite, frameRate > 0 {
             let source = Self.roundedRate(frameRate)
             if let smoothedFrameRate, smoothedFrameRate.isFinite, Self.roundedRate(smoothedFrameRate) > source {
@@ -98,7 +114,16 @@ public struct PlaybackInfo: Equatable, Sendable {
             }
         }
         if let bitrate, bitrate.isFinite, bitrate > 0 { tags.append(Self.shortBits(bitrate)) }
+        // How big the file is (#3636): of two copies of a 4K film, the bigger one is usually the sharper.
+        if let fileSize, fileSize > 0 { tags.append(Self.fileBytes(fileSize, spaced: false)) }
         return tags
+    }
+
+    /// 850 MB, 12.3 GB, 105 GB (decimal units, as the Files app counts); "850MB" in a tag.
+    static func fileBytes(_ bytes: Int64, spaced: Bool) -> String {
+        let value = Double(bytes)
+        let (amount, unit) = value >= 1e9 ? (value / 1e9, "GB") : value >= 1e6 ? (value / 1e6, "MB") : (value / 1e3, "KB")
+        return number(amount, digits: unit == "GB" && amount < 100 ? 1 : 0) + (spaced ? " " : "") + unit
     }
 
     /// 850Kbps, 2.5Mbps, 25Mbps.

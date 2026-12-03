@@ -7,7 +7,14 @@ struct LiveView: View {
     #if !os(tvOS)
     @State private var editing = false
     #endif
+    /// The open profile's live searches, as Music keeps its own (#3864).
+    @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// A search the viewer asked for (Return, or a past one picked): newest first in Recent Searches.
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: SearchHistory.decode(historyData)))
+    }
     var body: some View {
         Group {
             if case let sources = store.liveSources, !sources.isEmpty {
@@ -15,6 +22,9 @@ struct LiveView: View {
                     Group {
                         if trimmed.isEmpty {
                             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                                RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }) { item in
+                                    query = item; remember(item)
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
@@ -30,6 +40,10 @@ struct LiveView: View {
                     }.pageContainer()
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
+                .onSearchSubmit { remember(query) }
+                #if os(macOS)
+                .searchBackButton(!trimmed.isEmpty) { query = "" }
+                #endif
                 #if DEBUG
                 // `-qaSection live -qaQuery <text>` shows the Live tab's search.
                 .task { if QALaunch.page == nil, let text = UserDefaults.standard.string(forKey: "qaQuery") { query = text } }
@@ -229,10 +243,12 @@ struct ChannelListView: View {
     private var filtered: [Channel] {
         channels.filter { (group == nil || $0.group == group) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
+    /// Why the program guide shows nothing, once it's known (#3810).
+    private var guideNote: String? { LiveGuide.unusableAddress(for: source, in: store) ?? guide?.problem }
     var body: some View {
         #if os(tvOS)
         TVChannelGuide(source: source, channels: channels, query: $query, group: $group,
-                       loading: waiting, refreshing: loading, error: error,
+                       loading: waiting, refreshing: loading, error: error, guideNote: guideNote,
                        reload: { Task { await load() } }, editGuide: { editingGuide = true })
             .environment(guide)
             .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))
@@ -282,6 +298,7 @@ struct ChannelListView: View {
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Search channels")).screenTitle(source.name)
         .toolbar {
+            ChannelResponseTimesButton()
             Button { editingGuide = true } label: { Image(systemName: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
             Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
         }
@@ -303,6 +320,7 @@ struct ChannelListView: View {
                 }.padding(.vertical, 4)
             }
             Text(L10n.text("Channels: %lld", filtered.count)).font(.caption).foregroundStyle(.secondary)
+            if let guideNote { Text(guideNote).font(.caption).foregroundStyle(Brand.amber) }
         }
     }
     /// Plays a channel with the whole playlist to switch through in the player (#1010), and its guide (#802).
@@ -310,9 +328,9 @@ struct ChannelListView: View {
 
     /// Uses the guide the viewer typed in, the subscription names or the playlist names, and loads it if it's XMLTV.
     private func applyGuide() {
-        let address = LiveGuide.address(for: source, playlist: playlistGuide, in: store)
+        let addresses = LiveGuide.addresses(for: source, playlist: playlistGuide, in: store)
         let context = GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers)
-        if address != guide?.address || context != guide?.context { guide = address.map { LiveGuide(address: $0, context: context) } }
+        if addresses != guide?.addresses ?? [] || context != guide?.context { guide = LiveGuide(addresses: addresses, context: context) }
         if let guide, !channels.isEmpty, case .xmltv = guide.address {
             let channels = channels
             Task { await guide.load(channels) }
@@ -350,6 +368,7 @@ private struct TVChannelGuide: View {
     let loading: Bool
     let refreshing: Bool
     let error: String?
+    let guideNote: String?
     let reload: () -> Void
     let editGuide: () -> Void
     @Environment(Store.self) private var store
@@ -378,6 +397,7 @@ private struct TVChannelGuide: View {
                     Button { query = "" } label: { Image(systemName: "xmark") }
                         .controlButton().accessibilityLabel(L10n.text("Clear search"))
                 }
+                ChannelResponseTimesButton().controlButton()
                 Button(action: editGuide) { Image(systemName: "calendar") }
                     .controlButton().accessibilityLabel(L10n.text("Program Guide"))
                 Button(action: reload) { Image(systemName: "arrow.clockwise") }
@@ -398,11 +418,19 @@ private struct TVChannelGuide: View {
                             if store.isFavorite(channel) { Image(systemName: "heart.fill") }
                         }.font(.system(size: 24)).foregroundStyle(.secondary)
                         NowAndNext(channel: channel).font(.system(size: 24))
+                        if let guideNote { Text(guideNote).font(.system(size: 21)).foregroundStyle(Brand.amber).lineLimit(2) }
                         ProgrammeCatchupButton(channel: channel, play: watch).controlButton()
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     TVGuideLogo(channel: channel, size: 112)
                         .frame(width: 350, height: 198)
                         .background(TVStyle.surface, in: RoundedRectangle(cornerRadius: 10))
+                        // The channel's live picture once focus rests on it for a second (#3843), as in APTV.
+                        .overlay {
+                            if focusedChannel != nil, LiveChannelPreview.previews(channel.url) {
+                                LiveChannelPreview(channel: channel, delay: .seconds(1)).id(channel.id)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .frame(minHeight: 218)
                 // The full width is one section, so Down from anywhere in the top bar reaches Replay Programs (at the
@@ -461,6 +489,15 @@ private struct TVChannelGuide: View {
         .screenBackdrop()
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: focusedChannel) { _, channel in if let channel { lastFocusedChannel = channel } }
+        #if DEBUG
+        // `-qaGuideFocus <index>` puts focus on that channel once the list shows, for the preview (#3843).
+        .task(id: filtered.count) {
+            let index = UserDefaults.standard.integer(forKey: "qaGuideFocus")
+            guard index > 0, filtered.indices.contains(index - 1) else { return }
+            try? await Task.sleep(for: .seconds(1))
+            focusedChannel = filtered[index - 1].id
+        }
+        #endif
         .fullScreenCover(isPresented: $showingSearch) {
             NavigationStack {
                 ScrollView {
@@ -504,6 +541,7 @@ private struct TVChannelGuide: View {
                 Text(channel.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 20)
                 NowOnText(channel: channel, otherwise: channel.displayGroup).font(.system(size: 22)).opacity(0.65).lineLimit(1)
+                ChannelResponseBadge(channel: channel).font(.system(size: 20)).opacity(0.75)
                 if store.isFavorite(channel) { Image(systemName: "heart.fill").font(.system(size: 20)) }
                 Image(systemName: "play.fill").font(.system(size: 20)).frame(width: 44)
             }.padding(.horizontal, 22).frame(height: 90)
@@ -679,7 +717,8 @@ struct FavoritesView: View {
             SectionHeader(title: L10n.text("Liked Songs"))
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 ForEach(store.favorites.items(.music)) { item in
-                    if case .music(let track) = item {
+                    if case .music(let saved) = item {
+                        let track = store.favorites.liked(saved)
                         HStack(spacing: 10) {
                             MusicTrackRow(track: track, showsFavoriteMark: false) { store.music.play(track) }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -871,6 +910,12 @@ struct ChannelLogo: View {
     private var colors: [Color] {
         Self.palette[channel.name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
     }
+    @State private var loaded: ChannelLogoArt?
+    /// The loaded logo or, until it arrives, the one already decoded for this address, so a row made again draws it at once.
+    private var art: ChannelLogoArt? {
+        if let loaded, loaded.url == channel.logo { return loaded }
+        return channel.logo.flatMap(ChannelLogoArt.cached)
+    }
     var body: some View {
         #if os(tvOS)
         let size: CGFloat = 72
@@ -879,17 +924,42 @@ struct ChannelLogo: View {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(channel.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                 .font(.system(size: size * 0.4, weight: .bold, design: .rounded)).foregroundStyle(.white)
-            if let logo = channel.logo {
-                AsyncImage(url: logo) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFit().padding(size * 0.12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.85))
-                    }
-                }
+            if let art {
+                Image(decorative: art.image, scale: 1).resizable().scaledToFit().padding(size * 0.12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(art.plate)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+        .task(id: channel.logo) {
+            guard let url = channel.logo, art == nil else { return }
+            loaded = await ChannelLogoArt.load(url)
+        }
+    }
+}
+
+/// A channel's logo and the plate it sits on: light grey, or dark grey for a light logo with a transparent background,
+/// whose white lettering vanished on the light plate (#3643).
+struct ChannelLogoArt {
+    let url: URL
+    let image: CGImage
+    let light: Bool
+    var plate: Color { light ? Color(white: 0.24) : Color(white: 0.85) }
+
+    /// NSCache is safe from any thread; the tone is worked out once per logo.
+    private nonisolated(unsafe) static let tones = NSCache<NSURL, NSNumber>()
+
+    static func cached(_ url: URL) -> ChannelLogoArt? {
+        guard let image = PosterPalette.cachedImage(url), let light = tones.object(forKey: url as NSURL) else { return nil }
+        return ChannelLogoArt(url: url, image: image, light: light.boolValue)
+    }
+
+    /// Through the poster loader, which keeps logos on disk too: a long channel list no longer fetches them every visit.
+    static func load(_ url: URL) async -> ChannelLogoArt? {
+        guard let image = await PosterPalette.image(url) else { return nil }
+        let light = tones.object(forKey: url as NSURL)?.boolValue ?? LogoTone.isLight(image)
+        tones.setObject(NSNumber(value: light), forKey: url as NSURL)
+        return ChannelLogoArt(url: url, image: image, light: light)
     }
 }
 
@@ -909,7 +979,11 @@ struct ChannelCard: View {
                 HStack(spacing: 14) {
                     ChannelLogo(channel: channel)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            // How quickly it answers, with Response Times on (#3843).
+                            ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
+                        }
                         // What's on now, when the playlist has a guide (#802).
                         NowOnText(channel: channel, otherwise: channel.displayGroup).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -930,6 +1004,12 @@ struct ChannelCard: View {
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .contentPanel()
+        #if os(iOS)
+        // Not in a strip that reorders by dragging: there a long press starts a drag.
+        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
+            if let play { play(channel) } else { store.playing = channel }
+        })
+        #endif
     }
 }
 
@@ -1048,7 +1128,7 @@ struct LiveSourcesEditor: View {
             }
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task { await store.importSubscriptionFiles(result) }
         }
         #if os(iOS)

@@ -372,3 +372,61 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     history.remove(moved.id)
     #expect(history.entries.map(\.context.videoID) == ["w"])
 }
+
+@Test @MainActor func markingAnEpisodeWatchedFinishesItWhereTheTitleIs() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    history.record(historyContext(episode: "3"), position: 600, duration: 1800)
+    // The episode being watched keeps its length; it is finished, not the whole title (#3833).
+    history.markWatched(historyContext(episode: "3"))
+    let entry = try #require(history.entries.first)
+    #expect(entry.context.episodeID == "3" && entry.position == 1800 && entry.duration == 1800)
+    #expect(entry.completed && !entry.isWatched)
+    // Another episode, never played: it becomes the one the title is at, finished.
+    history.markWatched(historyContext(episode: "5"))
+    #expect(history.entries.count == 1)
+    #expect(history.entries.first?.context.episodeID == "5")
+    #expect(history.entries.first?.completed == true)
+    let episodes = (1...6).map { Episode(id: "\($0)", name: "Episode \($0)", address: "a\($0)", flag: "line") }
+    #expect(history.entries.first?.continuation(in: episodes)?.id == "6")
+    #expect(await history.flushPersistence())
+}
+
+@Test @MainActor func aTitleMarkedWatchedSaysSoUntilPlayedAgainAndSurvivesARestart() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    history.record(historyContext(), position: 120, duration: 1800)
+    history.markWatched(historyContext(), title: true)
+    #expect(history.entries.first?.isWatched == true)
+    #expect(await history.flushPersistence())
+    #expect(PlaybackHistory(file: file).entries.first?.isWatched == true)
+    // Playing it again brings it back to Continue Watching.
+    history.record(historyContext(), position: 30, duration: 1800)
+    #expect(history.entries.first?.isWatched == false)
+    // An entry that was never marked writes no flag, as before.
+    let plain = try JSONEncoder().encode(history.entries[0])
+    #expect(!String(decoding: plain, as: UTF8.self).contains("watched"))
+    #expect(await history.flushPersistence())
+}
+
+@Test @MainActor func markingUnwatchedForgetsTheTitleUnderEveryAddress() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    let moved = historyContext().moved(to: URL(string: "https://mirror.example/sub.json")!)
+    history.record(historyContext(), position: 120, duration: 1800)
+    history.record(moved, position: 300, duration: 1800)
+    history.record(historyContext(video: "film"), position: 60, duration: 5400)
+    #expect(history.entries.count == 3)
+    var changes = 0
+    history.onChange = { changes += 1 }
+    history.markUnwatched(moved.id)
+    #expect(history.entries.map(\.context.videoID) == ["film"])
+    #expect(changes == 1)
+    history.markUnwatched("missing")
+    #expect(changes == 1)
+    #expect(await history.flushPersistence())
+    #expect(PlaybackHistory(file: file).entries.count == 1)
+}
