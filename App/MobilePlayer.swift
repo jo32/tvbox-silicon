@@ -1332,12 +1332,13 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The speed, by the seek bar: a tap lists them all, from a quarter to four times.
+    /// The speed, by the seek bar: a tap lists them all, from a quarter to four times. At normal speed it says "Speed"
+    /// (倍速), as video apps label it: a bare "1×" didn't read as a button, so 1.25× seemed missing (#3939).
     private var speedButton: some View {
         let playing = PlaybackSpeed.playable(speed, limit: session.speedLimit)
         return Menu { speedPicker } label: {
             HStack(spacing: 4) {
-                Text(Self.speedLabel(playing))
+                Text(playing == 1 && speed == 1 ? L10n.text("Speed") : Self.speedLabel(playing))
                 // Slower than chosen: the video can't play that fast (`PlaybackSession.speedLimit`).
                 if playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
             }
@@ -2256,7 +2257,10 @@ private struct BatteryGauge: View {
     @ObservationIgnored private let avKit = AVKitParts()
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
-        didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving }
+        didSet {
+            controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving
+            applyPreference()
+        }
     }
 
     override init() {
@@ -2281,13 +2285,32 @@ private struct BatteryGauge: View {
     }
 
     @objc nonisolated private func preferencesChanged() {
-        Task { @MainActor [weak self] in self?.startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() }
+        Task { @MainActor [weak self] in
+            self?.startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving()
+            self?.applyPreference()
+        }
+    }
+
+    /// With Picture in Picture off in Settings the player holds no controller at all (#3948), so nothing can float the
+    /// window: the start flag was the only guard (#3368, #3554), and on build 78 leaving the app still started it for
+    /// a viewer who had turned it off. Turned on again, the layer on screen gets one; a window already floating is
+    /// left to finish.
+    private func applyPreference() {
+        if PictureInPicturePreference.isOn() {
+            if controller == nil, let layerView { attach(layerView) }
+        } else if let controller, !controller.isPictureInPictureActive {
+            controller.delegate = nil
+            observation = nil
+            self.controller = nil
+            possible = false
+        }
     }
 
     func attach(_ view: PlayerLayerUIView) {
         guard supported else { return }
         let layer = view.playerLayer
         if controller?.isPictureInPictureActive != true { layerView = view }
+        guard PictureInPicturePreference.isOn() || controller?.isPictureInPictureActive == true else { return applyPreference() }
         if let controller {
             // A new layer for the same player: Picture in Picture follows the one on screen.
             if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {

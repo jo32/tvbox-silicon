@@ -3322,3 +3322,4 @@
 "This Plex account has no servers to browse." = "이 Plex 계정에는 둘러볼 수 있는 서버가 없습니다.";
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@이(가) 어느 주소에서도 응답하지 않았습니다. 켜져 있고 Plex에 로그인되어 있는지 확인하세요.";
 "plex.tv didn't return a code. Try again." = "plex.tv가 코드를 보내지 않았습니다. 다시 시도하세요.";
+"Speed" = "배속";
