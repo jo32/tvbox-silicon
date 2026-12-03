@@ -2,45 +2,91 @@ import Foundation
 import Testing
 @testable import TVCore
 
-/// Counts probes running at once.
+/// Counts probes running at once, and holds each probe until the test lets it answer. The tests wait for probes to
+/// start rather than sleep: under load a probe can start late, and probes that run at once start in any order.
 private actor Gauge {
     var now = 0, most = 0, started: [Int] = []
-    func enter(_ item: Int) { now += 1; most = max(most, now); started.append(item) }
+    private var released: Set<Int> = []
+    private var holding: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+
+    func enter(_ item: Int) {
+        now += 1; most = max(most, now); started.append(item)
+        let ready = startWaiters.filter { started.count >= $0.0 }
+        startWaiters.removeAll { started.count >= $0.0 }
+        for (_, waiter) in ready { waiter.resume() }
+    }
     func leave() { now -= 1 }
+
+    /// Waits until the test calls `release(item)`.
+    func hold(_ item: Int) async {
+        if released.contains(item) { return }
+        await withCheckedContinuation { holding[item] = $0 }
+    }
+    func release(_ item: Int) {
+        released.insert(item)
+        holding.removeValue(forKey: item)?.resume()
+    }
+
+    /// Returns once `count` probes have started.
+    func waitForStarts(_ count: Int) async {
+        if started.count >= count { return }
+        await withCheckedContinuation { startWaiters.append((count, $0)) }
+    }
 }
 
-@Test @MainActor func sourceCheckAsksAFewAtATimeInOrder() async {
+@Test(.timeLimit(.minutes(1))) @MainActor func sourceCheckAsksAFewAtATimeInOrder() async {
     let gauge = Gauge()
     let reported = Reported()
-    await SourceCheck.run(Array(0..<10), width: 3, probe: { item in
-        await gauge.enter(item)
-        try? await Task.sleep(for: .milliseconds(20 + (item % 3) * 10))
-        await gauge.leave()
-        return item * 2
-    }, report: { item, answer in reported.items.append((item, answer)) })
+    let run = Task { @MainActor in
+        await SourceCheck.run(Array(0..<10), width: 3, probe: { item in
+            await gauge.enter(item)
+            await gauge.hold(item)
+            await gauge.leave()
+            return item * 2
+        }, report: { item, answer in reported.items.append((item, answer)) })
+    }
+    // The first three are asked at once, so they may start in any order.
+    await gauge.waitForStarts(3)
+    #expect(Set(await gauge.started) == [0, 1, 2])
+    // Each answer frees one place, and the next source in the list takes it.
+    for item in 0..<10 {
+        await gauge.release(item)
+        guard item + 3 < 10 else { continue }
+        await gauge.waitForStarts(item + 4)
+        #expect(await gauge.started.count == item + 4)
+        #expect(await gauge.started.last == item + 3)
+    }
+    await run.value
     #expect(await gauge.most == 3)
-    #expect(await gauge.started == Array(0..<10))
+    #expect(Array(await gauge.started.dropFirst(3)) == Array(3..<10))
     let answers = reported.items
+    // The last three were let go together, so their answers may come in any order.
     #expect(answers.count == 10)
+    #expect(Set(answers.map(\.0)) == Set(0..<10))
     #expect(answers.allSatisfy { $0.1 == $0.0 * 2 })
 }
 
 @MainActor private final class Reported { var items: [(Int, Int)] = [] }
 
-@Test func sourceCheckStopsAskingOnceCancelled() async {
+@Test(.timeLimit(.minutes(1))) func sourceCheckStopsAskingOnceCancelled() async {
     let gauge = Gauge()
     let task = Task {
         await SourceCheck.run(Array(0..<20), width: 2, probe: { item in
             await gauge.enter(item)
-            try? await Task.sleep(for: .seconds(10))
+            // Answers only when cancelled.
+            try? await Task.sleep(for: .seconds(600))
             await gauge.leave()
             return item
         }, report: { _, _ in })
     }
-    try? await Task.sleep(for: .milliseconds(100))
+    await gauge.waitForStarts(2)
     task.cancel()
     await task.value
-    #expect(await gauge.started == [0, 1])
+    // The two under way when the check was cancelled, in either order, and nothing after them.
+    let started = await gauge.started
+    #expect(started.count == 2)
+    #expect(Set(started) == [0, 1])
 }
 
 @Test func sourceCheckProbeTimesOutWithoutWaitingForTheOperation() async {
@@ -49,20 +95,21 @@ private actor Gauge {
     // An operation that ignores cancellation for a long time.
     let outcome = await SourceCheck.probe(timeout: .milliseconds(100)) {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { done.resume() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { done.resume() }
         }
     }
     #expect(outcome == .timedOut)
-    #expect(started.duration(to: clock.now) < .seconds(2))
+    // Well under the operation's 30 s, with room for a busy machine.
+    #expect(started.duration(to: clock.now) < .seconds(15))
 
-    let working = await SourceCheck.probe(timeout: .seconds(5)) {}
+    let working = await SourceCheck.probe(timeout: .seconds(30)) {}
     if case .working = working {} else { Issue.record("expected working, got \(working)") }
-    let failed = await SourceCheck.probe(timeout: .seconds(5)) { throw URLError(.cannotConnectToHost) }
+    let failed = await SourceCheck.probe(timeout: .seconds(30)) { throw URLError(.cannotConnectToHost) }
     #expect(failed.isFailure)
     // Offline and cancelled say nothing about the source.
-    let offline = await SourceCheck.probe(timeout: .seconds(5)) { throw URLError(.notConnectedToInternet) }
+    let offline = await SourceCheck.probe(timeout: .seconds(30)) { throw URLError(.notConnectedToInternet) }
     #expect(offline == .skipped)
-    let cancelled = await SourceCheck.probe(timeout: .seconds(5)) { throw CancellationError() }
+    let cancelled = await SourceCheck.probe(timeout: .seconds(30)) { throw CancellationError() }
     #expect(cancelled == .skipped)
 }
 
@@ -73,7 +120,9 @@ private actor Gauge {
         site.key == "s1" ? .failed("refused") : site.key == "s4" ? .timedOut : .working(seconds: 0.1)
     }
     #expect(check.running)
-    for _ in 0..<100 where check.running { try await Task.sleep(for: .milliseconds(20)) }
+    // A generous limit: on a busy machine the six answers can take a while to arrive.
+    let deadline = ContinuousClock.now + .seconds(30)
+    while check.running, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
     #expect(!check.running)
     #expect(check.done == 6)
     #expect(check.failing.map(\.key) == ["s1", "s4"])
