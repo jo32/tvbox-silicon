@@ -1291,7 +1291,6 @@ private func uniqueVideos(_ videos: [Video]) -> [Video] {
 struct RecommendationsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let config: Subscription
     var fixedSite: Site? = nil
     /// Apple TV's Watch Now: the picks as a row of covers, then a row for each of the source's first categories.
@@ -1299,8 +1298,6 @@ struct RecommendationsView: View {
     @AppStorage("recommendationSource") private var sourceKey = ""
     @State private var revision = 0
     @State private var forceRefresh = false
-    @State private var expandedRails: Set<String> = []
-    @State private var recommendationRailWidth: CGFloat = 0
     @State private var choosingSource = false
     /// A source's page opened from its long-press menu, outside a stack that takes `openRoute`.
     @State private var openedSource: Route?
@@ -1328,31 +1325,6 @@ struct RecommendationsView: View {
     }
     /// `model.resets`: the store resets the model when it rebuilds the subscription, which drops a load in flight.
     private var requestID: String { "\(config.origin)|\(config.importedAt)|\(site?.key ?? "")|\(revision)|\(model.resets)" }
-    // Expand on the picks row (iPhone, iPad's Watch Now and the Mac). Apple TV keeps See All at the start of its rows.
-    #if !os(tvOS)
-    private var picksExpansionKey: String { "\(config.origin)|\(model.site?.key ?? "")|recommendations" }
-    private var picksExpanded: Bool { expandedRails.contains(picksExpansionKey) }
-    private var picksOverflowing: Bool {
-        let width = model.site?.landscapeCovers == true ? DiscoverLayout.landscapeWidth : WatchNowPhoneCover.width
-        return DiscoverLayout.horizontalRailOverflows(count: model.items.count, cardWidth: width, containerWidth: recommendationRailWidth)
-    }
-
-    private var recommendationRailWidthReader: some View {
-        GeometryReader { geometry in
-            Color.clear
-                .onAppear { recommendationRailWidth = geometry.size.width }
-                .onChange(of: geometry.size.width) { _, width in recommendationRailWidth = width }
-        }
-    }
-
-    private func expansionBinding(for key: String) -> Binding<Bool> {
-        Binding(get: { expandedRails.contains(key) }, set: { expanded in
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
-                if expanded { expandedRails.insert(key) } else { expandedRails.remove(key) }
-            }
-        })
-    }
-    #endif
 
     private var recommendationControls: some View {
         HStack(spacing: 12) {
@@ -1410,14 +1382,6 @@ struct RecommendationsView: View {
                 }
                 #endif
                 }
-                #if !os(tvOS)
-                if rails, !model.items.isEmpty, picksOverflowing {
-                    let binding = expansionBinding(for: picksExpansionKey)
-                    WatchNowExpandButton(expanded: picksExpanded, identifier: "recommendations.expand", height: SourceStrip.controlSize) {
-                        binding.wrappedValue.toggle()
-                    }
-                }
-                #endif
                 Spacer(minLength: 0)
                 #if os(tvOS)
                 Button { forceRefresh = true; revision += 1 } label: {
@@ -1703,21 +1667,6 @@ struct RecommendationsView: View {
     #endif
 
     #if !os(tvOS)
-    private func phoneRecommendationCards(client: CatalogClient, site: Site) -> some View {
-        ForEach(model.items) { item in
-            let cover = WatchNowPhoneCover(
-                title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                landscape: site.landscapeCovers
-            )
-            switch item.destination {
-            case .search(let keyword):
-                Button { store.searchVideos(keyword) } label: { cover }.tmdbCardButton()
-            case .detail(let video):
-                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
-            }
-        }
-    }
-
     /// Watch Now on iPhone and the Mac: the picks as a row of covers under the source, then a row for each of its first four
     /// categories, as on Apple TV. A category's heading opens that category on the source's page.
     private var phoneRails: some View {
@@ -1748,26 +1697,17 @@ struct RecommendationsView: View {
             }
             if let loadedSite = model.site, !model.busy || !model.items.isEmpty {
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
+                let page = sitePage(loadedSite)
                 if !model.items.isEmpty {
-                    Group {
-                        if picksExpanded {
-                            let width = loadedSite.landscapeCovers
-                                ? DiscoverLayout.landscapeWidth
-                                : WatchNowPhoneCover.width
-                            LazyVGrid(
-                                columns: [GridItem(
-                                    .adaptive(minimum: width, maximum: width),
-                                    spacing: Layout.gridSpacing,
-                                    alignment: .top
-                                )],
-                                alignment: .leading, spacing: Layout.gridRowSpacing
-                            ) {
-                                phoneRecommendationCards(client: client, site: loadedSite)
-                            }
-                            .padding(.horizontal, DiscoverLayout.gutter)
-                        } else {
-                            WatchNowPhoneRow {
-                                phoneRecommendationCards(client: client, site: loadedSite)
+                    WatchNowPhoneRow {
+                        ForEach(model.items) { item in
+                            let cover = WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
+                                                          landscape: loadedSite.landscapeCovers)
+                            switch item.destination {
+                            case .search(let keyword):
+                                Button { store.searchVideos(keyword) } label: { cover }.tmdbCardButton()
+                            case .detail(let video):
+                                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
                             }
                         }
                     }
@@ -1777,19 +1717,12 @@ struct RecommendationsView: View {
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
                 ForEach(model.categories.prefix(4)) { item in
-                    WatchNowPhoneCategoryRail(
-                        title: item.name, category: item.id, client: client,
-                        seeAll: sitePage(loadedSite, category: item),
-                        expansion: expansionBinding(
-                            for: WatchNowRows.key(category: item.id, client: client)
-                        )
-                    )
+                    WatchNowPhoneCategoryRail(title: item.name, category: item.id, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
             } else if model.busy {
                 WatchNowPhoneSkeletonRow().padding(.top, -16)
             }
         }
-        .background { recommendationRailWidthReader }
     }
     #endif
 
