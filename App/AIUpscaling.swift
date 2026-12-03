@@ -72,7 +72,7 @@ enum VideoUpscaler: String, CaseIterable, Identifiable, Sendable {
     /// Downloads the choice's models in the background, once per run unless `again` (a Try Again button).
     @MainActor static func download(_ upscaler: VideoUpscaler, again: Bool = false) {
         guard upscaler != .apple, again || requested.insert(upscaler).inserted else { return }
-        Task { try? await AIUpscaleModels.shared.prepare(upscaler.modelIDs) }
+        Task { try? await AIUpscaleModels.shared.prepare(upscaler.modelIDs, retry: true) }
     }
 }
 
@@ -262,7 +262,7 @@ struct AIModelStatus: View {
         case .ready:
             EmptyView()
         case .missing:
-            Button(L10n.text("Download Model")) { Task { try? await AIUpscaleModels.shared.prepare(ids) } }
+            Button(L10n.text("Download Model")) { Task { try? await AIUpscaleModels.shared.prepare(ids, retry: true) } }
         case .downloading(let done):
             HStack {
                 Text(L10n.text("Downloading Model…")).foregroundStyle(.secondary)
@@ -273,13 +273,96 @@ struct AIModelStatus: View {
             HStack {
                 Text(message).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
-                Button(L10n.text("Try Again")) { Task { try? await AIUpscaleModels.shared.prepare(ids) } }
+                Button(L10n.text("Try Again")) { Task { try? await AIUpscaleModels.shared.prepare(ids, retry: true) } }
             }
         }
     }
 }
 
 #if !os(tvOS)
+/// Over the comic reader while Upscale Pages waits for its model: how far the download has got, why it failed with Try
+/// Again, and for a moment once the model is here, that the pages are being upscaled with it. Before, a model that didn't
+/// download only left pages as they were, and nothing said so.
+struct MangaUpscaleModelBanner: View {
+    @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+    @State private var arrived = false
+
+    var body: some View {
+        if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
+            let ids = upscaler.models(for: .pages)
+            let state = AIUpscaleModels.shared.state(of: ids)
+            Group {
+                switch state {
+                case .downloading(let done):
+                    banner {
+                        ZStack {
+                            Circle().stroke(.white.opacity(0.25), lineWidth: 2.5)
+                            Circle().trim(from: 0, to: max(done, 0.03)).stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 16, height: 16)
+                        .animation(.linear(duration: 0.2), value: done)
+                        Text(L10n.text("Downloading the %@ model… %@", upscaler.title, done.formatted(.percent.precision(.fractionLength(0)))))
+                            .monospacedDigit()
+                    }
+                case .failed(let message):
+                    banner {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(L10n.text("Couldn't download the %@ model", upscaler.title))
+                            Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                        }
+                        Button { retry(ids) } label: {
+                            Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").fixedSize()
+                        }
+                        .controlButton(prominent: true).appControlSize(.small)
+                    }
+                default:
+                    if arrived {
+                        banner {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text(L10n.text("Upscaling pages with %@", upscaler.title))
+                        }
+                    }
+                }
+            }
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            .animation(.smooth(duration: 0.3), value: state)
+            .animation(.smooth(duration: 0.3), value: arrived)
+            #if DEBUG
+            // `-qaAIModelRetryAfter <seconds>` taps Try Again by itself, for the retry's screenshots.
+            .task(id: state) {
+                let after = UserDefaults.standard.double(forKey: "qaAIModelRetryAfter")
+                guard after > 0, case .failed = state else { return }
+                try? await Task.sleep(for: .seconds(after))
+                if !Task.isCancelled { retry(ids) }
+            }
+            #endif
+            .onChange(of: state) { old, new in
+                // A download that finishes says so for a moment; a model already here says nothing.
+                guard new == .ready, old != .ready else { return }
+                arrived = true
+                Task { try? await Task.sleep(for: .seconds(3)); arrived = false }
+            }
+        }
+    }
+
+    private func retry(_ ids: [String]) {
+        Task { try? await AIUpscaleModels.shared.prepare(ids, retry: true) }
+    }
+
+    private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 10) { content() }
+            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 40)
+            // Dark glass: white words stay readable over a white page.
+            .glassOrFill(.regular.tint(.black.opacity(0.45)), Color.black.opacity(0.75), in: Capsule())
+            .environment(\.colorScheme, .dark)
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 16)
+    }
+}
+
 /// Settings › Picture, under Sharper Picture: which upscaler (iPhone, iPad, Mac).
 struct VideoUpscalerPicker: View {
     @AppStorage(VideoUpscaler.key) private var stored = ""
@@ -312,7 +395,7 @@ struct MangaPageUpscalingPicker: View {
 
     private func prepare(_ choice: MangaPageUpscaling) {
         guard let upscaler = choice.upscaler else { return }
-        Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages)) }
+        Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages), retry: true) }
     }
 }
 
@@ -352,7 +435,7 @@ struct TVMangaUpscalingRow: View {
                 let all = MangaPageUpscaling.allCases
                 let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
                 pages = next.rawValue
-                if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages)) } }
+                if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages), retry: true) } }
             }
         }
     }

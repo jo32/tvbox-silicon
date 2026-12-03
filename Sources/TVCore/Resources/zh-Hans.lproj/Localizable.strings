@@ -3396,3 +3396,6 @@
 "Preparing to export…" = "正在准备导出…";
 "Exporting…" = "正在导出…";
 "Choose a folder to export the cached items into." = "选择用于存放导出缓存的文件夹。";
+"Downloading the %@ model… %@" = "正在下载 %@ 模型… %@";
+"Couldn't download the %@ model" = "%@ 模型下载失败";
+"Upscaling pages with %@" = "正在用 %@ 超分页面";

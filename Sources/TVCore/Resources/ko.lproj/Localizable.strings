@@ -3396,3 +3396,6 @@
 "Preparing to export…" = "내보낼 준비 중…";
 "Exporting…" = "내보내는 중…";
 "Choose a folder to export the cached items into." = "캐시를 내보낼 폴더를 선택하세요.";
+"Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
+"Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
+"Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
