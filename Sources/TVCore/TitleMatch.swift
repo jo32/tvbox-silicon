@@ -21,14 +21,30 @@ public enum TitleMatch {
     }
 
     /// The items whose title matches and the rest, each in the order they came. An empty keyword matches them all.
-    public static func split<T>(_ items: [T], keyword: String, title: (T) -> String) -> (matching: [T], other: [T]) {
+    /// `memo` keeps each title's answer for the keyword between calls (`Memo`).
+    public static func split<T>(_ items: [T], keyword: String, title: (T) -> String, memo: Memo? = nil) -> (matching: [T], other: [T]) {
         // The keyword is the same for every title: normalized once, not once per result of the search.
         guard let wanted = Wanted(keyword) else { return (items, []) }
+        if let memo, memo.keyword != keyword || memo.answers.count > 20_000 { memo.keyword = keyword; memo.answers = [:] }
         var matching: [T] = [], other: [T] = []
         for item in items {
-            if wanted.matches(title(item)) { matching.append(item) } else { other.append(item) }
+            let name = title(item)
+            let matches: Bool
+            if let known = memo?.answers[name] { matches = known } else {
+                matches = wanted.matches(name)
+                memo?.answers[name] = matches
+            }
+            if matches { matching.append(item) } else { other.append(item) }
         }
         return (matching, other)
+    }
+
+    /// Which titles matched a keyword, kept between `split`s of one search's growing results: each answer that comes
+    /// in splits them all again (#3993). For one caller at a time; a new keyword starts it over.
+    public final class Memo {
+        fileprivate var keyword = ""
+        fileprivate var answers: [String: Bool] = [:]
+        public init() {}
     }
 
     /// The keyword, normalized, and without a season at its end; nil for an empty keyword.
