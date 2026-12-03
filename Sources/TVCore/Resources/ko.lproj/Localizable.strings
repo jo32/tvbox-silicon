@@ -3370,3 +3370,5 @@
 "Select Turned-On Subscriptions" = "켜진 구독 선택";
 "Turn Off %lld Subscriptions" = "구독 %lld개 끄기";
 "Turn On %lld Subscriptions" = "구독 %lld개 켜기";
+"Fine Playback Speed" = "세밀한 재생 속도";
+"Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기서 0.5×~2× 구간의 0.1× 단계를 제공합니다."
