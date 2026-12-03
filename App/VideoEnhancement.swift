@@ -378,17 +378,13 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         onDisplayChange?()
     }
 
-    /// Not while AirPlay shows the video elsewhere, the device is hot, or it is saving power. A phone or iPad is held in
-    /// the hand: there the machine-learning frames stop as soon as it gets warm (`fair`), rather than once the system
-    /// already slows it down (`serious`), which a hand feels as a hot phone (#1428, #1384).
+    /// Not while AirPlay shows the video elsewhere or the device is saving power. Until 12-04 also not once the device
+    /// got warm (#1428, #1384); see below.
     private func allowed(_ player: AVPlayer) -> Bool {
         if suspended || player.isExternalPlaybackActive { return false }
-        #if os(iOS)
-        let warm = ProcessInfo.ThermalState.fair
-        #else
-        let warm = ProcessInfo.ThermalState.serious
-        #endif
-        if ProcessInfo.processInfo.thermalState.rawValue >= warm.rawValue { return false }
+        // Not stopped for heat: these are only on when chosen, and a choice made in the player was undone without a word
+        // the moment an iPhone read "fair" (charging was enough), so Anime4K never started. The system slows a hot device
+        // down itself. Low Power Mode is a choice too, and it wins.
         #if !os(tvOS)
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return false }
         #endif
