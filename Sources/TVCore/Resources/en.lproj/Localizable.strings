@@ -1549,7 +1549,15 @@
 "Ranking" = "Ranking";
 "Read" = "Read";
 "Read Comics" = "Read Comics";
+"Auto Scroll" = "Auto Scroll";
+"Auto Turn Pages" = "Auto Turn Pages";
 "Reading Mode" = "Reading Mode";
+"Reading Speed" = "Reading Speed";
+"%lld pages per minute" = "%lld pages per minute";
+"Decrease Reading Speed" = "Decrease Reading Speed";
+"Increase Reading Speed" = "Increase Reading Speed";
+"Start Automatic Reading" = "Start Automatic Reading";
+"Pause Automatic Reading" = "Pause Automatic Reading";
 "Related" = "Related";
 "Remove Source" = "Remove Source";
 "Remove from Favorites" = "Remove from Favorites";
