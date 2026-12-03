@@ -36,6 +36,20 @@ import Testing
     #expect(!MusicLyrics.isChinese(["ありがとう 世界"]) && !MusicLyrics.isChinese(["Hello"]) && !MusicLyrics.isChinese([]))
 }
 
+/// The listener's choice of script (#3987) holds whatever the app is read in; Automatic keeps #3838's default.
+@Test func aChosenLyricsScriptOverridesTheAppsLanguage() {
+    for language in ["zh-Hant", "zh-Hans", "en", "ja"] {
+        #expect(MusicLyrics.script(preference: .original, appLanguage: language) == MusicLyrics.script(forAppLanguage: language))
+        #expect(MusicLyrics.script(preference: .traditional, appLanguage: language) == .traditional)
+        #expect(MusicLyrics.script(preference: .simplified, appLanguage: language) == .simplified)
+    }
+    // The choice is offered only where it changes something: Chinese words, or a Chinese translation.
+    #expect(MusicLyrics(lines: [MusicLyricLine(time: 0, text: "头发很长 干杯")], synced: true, platform: .qq).hasChinese)
+    #expect(MusicLyrics(lines: [MusicLyricLine(time: 0, text: "Hello", translation: "你好")], synced: true, platform: .qq).hasChinese)
+    #expect(!MusicLyrics(lines: [MusicLyricLine(time: 0, text: "ありがとう 世界")], synced: true, platform: .qq).hasChinese)
+    #expect(!MusicLyrics(lines: [MusicLyricLine(time: 0, text: "Hello")], synced: false, platform: .qq).hasChinese)
+}
+
 // MARK: - Go to Album (#3862)
 
 @Test func catalogSongsCarryTheirAlbumsID() throws {

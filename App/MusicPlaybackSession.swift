@@ -48,8 +48,21 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Where a seek in flight is going: until it lands, the clock still reports the old time, and
     /// showing that made the slider jump back and forth.
     private(set) var seekingTo: Double?
-    private(set) var lyrics: MusicLyrics?
+    private(set) var lyrics: MusicLyrics? {
+        didSet { lyricsHaveChinese = lyrics?.hasChinese ?? false }
+    }
     private(set) var lyricsLoading = false
+    /// The lyrics on show have Chinese in them, so the Chinese Script choice applies (#3987).
+    private(set) var lyricsHaveChinese = false
+    /// The script Chinese lyrics show in, chosen by the viewer (#3987); Automatic (`.original`) follows the app's
+    /// language (#3838). The lyrics on show are converted again at once, off the main thread.
+    var lyricsScript = NovelScript(rawValue: UserDefaults.standard.string(forKey: MusicLyrics.scriptPreferenceKey) ?? "") ?? .original {
+        didSet {
+            guard lyricsScript != oldValue else { return }
+            UserDefaults.standard.set(lyricsScript.rawValue, forKey: MusicLyrics.scriptPreferenceKey)
+            rescriptLyrics()
+        }
+    }
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
     var presentsPlayer = false
@@ -104,6 +117,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private var task: Task<Void, Never>?
     private var startWatch: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
+    private var lyricsScriptTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var cache = MusicStreamCache()
     private var recovery = MusicRecovery()
@@ -270,7 +284,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsChoice = candidate
         lyricsTask?.cancel()
         lyricsFor = songID
-        lyrics = shown; lyricsLoading = false
+        applyLyrics(shown, songID: songID)
         return true
     }
 
@@ -512,7 +526,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func stop() {
         saveResumePoint(force: true)
         generation = UUID()
-        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel()
+        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
         tearDownItem()
         queue = nil; selection = nil; attempts = []; phase = .idle; failureDetail = nil; notice = nil; presentsPlayer = false; cued = false
         sourceStream = nil; givenStream = nil
@@ -573,7 +587,7 @@ typealias MusicTrack = TVCore.MusicTrack
         player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
         let run = UUID(); generation = run
         cued = false
-        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel()
+        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
         // The channel found for this song while the last one ended, if it still holds (#834).
         let ready = prepared.flatMap { $0.usable(for: track.id) ? $0 : nil }
         dropPrepared()
@@ -812,23 +826,47 @@ typealias MusicTrack = TVCore.MusicTrack
             if found == nil { found = await loader.lyrics(for: track, playing: platform) }
             let shown = await self.inAppScript(found, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
-            self.lyrics = shown; self.lyricsLoading = false
+            self.applyLyrics(shown, songID: songID)
         }
     }
 
-    /// Lyrics as last shown in the app's script, by song: replaying a song converts nothing again.
-    @ObservationIgnored private var scriptedLyrics: [String: (original: MusicLyrics, shown: MusicLyrics)] = [:]
+    /// Lyrics as last shown, by song, with the script they were shown in: replaying a song converts nothing again,
+    /// and a new choice of script starts from the lyrics as the catalog sent them.
+    @ObservationIgnored private var scriptedLyrics: [String: (original: MusicLyrics, script: NovelScript, shown: MusicLyrics)] = [:]
 
-    /// `found` with its Chinese in the app's script (#3838): Traditional in a zh-Hant app, Simplified in a zh-Hans one,
-    /// untouched otherwise. Converted off the main thread, once per song.
+    /// The script lyrics show in now: the viewer's choice, or the app's language's.
+    private var shownScript: NovelScript {
+        MusicLyrics.script(preference: lyricsScript, appLanguage: L10n.resolvedLanguage())
+    }
+
+    /// `found` with its Chinese in the chosen script, by default the app's (#3838): Traditional in a zh-Hant app,
+    /// Simplified in a zh-Hans one, untouched otherwise. Converted off the main thread, once per song and script.
     private func inAppScript(_ found: MusicLyrics?, songID: String) async -> MusicLyrics? {
-        let script = MusicLyrics.script(forAppLanguage: L10n.resolvedLanguage())
-        guard let found, script != .original else { return found }
-        if let cached = scriptedLyrics[songID], cached.original == found { return cached.shown }
-        let shown = await Task.detached(priority: .userInitiated) { found.written(in: script) }.value
+        guard let found else { return nil }
+        let script = shownScript
+        if let cached = scriptedLyrics[songID], cached.original == found, cached.script == script { return cached.shown }
+        let shown = script == .original ? found : await Task.detached(priority: .userInitiated) { found.written(in: script) }.value
         if scriptedLyrics.count >= 64 { scriptedLyrics.removeAll() }
-        scriptedLyrics[songID] = (found, shown)
+        scriptedLyrics[songID] = (found, script, shown)
         return shown
+    }
+
+    /// The lyrics on show in the script just chosen, converted from the catalog's own. Lyrics still loading take it
+    /// up when they land (`applyLyrics`).
+    private func rescriptLyrics() {
+        guard let songID = lyricsFor, lyrics != nil, let original = scriptedLyrics[songID]?.original else { return }
+        lyricsScriptTask?.cancel()
+        lyricsScriptTask = Task {
+            let shown = await self.inAppScript(original, songID: songID)
+            guard !Task.isCancelled, self.lyricsFor == songID, self.lyrics != nil else { return }
+            self.lyrics = shown
+        }
+    }
+
+    /// Shows lyrics a load found; when the script was changed while they were converted, converts them again.
+    private func applyLyrics(_ shown: MusicLyrics?, songID: String) {
+        lyrics = shown; lyricsLoading = false
+        if shown != nil, scriptedLyrics[songID]?.script != shownScript { rescriptLyrics() }
     }
 
     /// A source's song has no catalog entry: its lyrics are found from its name and length once the stream says how
@@ -844,7 +882,7 @@ typealias MusicTrack = TVCore.MusicTrack
             if lyrics == nil { lyrics = await MusicSourceSong.lyrics(for: track, duration: duration) }
             let found = await self.inAppScript(lyrics, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID else { return }
-            self.lyrics = found; self.lyricsLoading = false
+            self.applyLyrics(found, songID: songID)
         }
     }
 
@@ -882,7 +920,7 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         if let next = queue.nextIndex(repeat: activeRepeat) { _ = queue.jump(to: next) }
         generation = UUID()
-        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel()
+        task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
         tearDownItem()
         self.queue = queue
         selection = nil; attempts = []; failureDetail = nil; sourceStream = nil

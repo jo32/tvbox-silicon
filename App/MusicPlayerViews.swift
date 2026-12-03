@@ -257,6 +257,7 @@ struct MusicNowPlaying: View {
                     Text(MusicLyricsStyle.title(scale)).tag(scale)
                 }
             }
+            if music.lyricsHaveChinese { MusicLyricsScriptPicker() }
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
             } else {
@@ -384,6 +385,28 @@ enum MusicLyricsStyle {
     static let standardScale = 1.0
     static let scales = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]
     static func title(_ scale: Double) -> String { "\(Int((scale * 100).rounded()))%" }
+}
+
+/// The script Chinese lyrics show in (#3987). Automatic follows the app's language (#3838); Traditional and Simplified
+/// hold whatever the app is read in. Japanese lyrics keep their kanji either way (`MusicLyrics.written(in:)`).
+struct MusicLyricsScriptPicker: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Picker(L10n.text("Chinese Script"), selection: Binding(get: { store.music.lyricsScript }, set: { store.music.lyricsScript = $0 })) {
+            ForEach(NovelScript.allCases, id: \.self) { script in
+                Text(Self.title(script)).tag(script)
+            }
+        }
+    }
+
+    static func title(_ script: NovelScript) -> String {
+        switch script {
+        case .original: L10n.text("Automatic")
+        case .traditional: L10n.text("Traditional")
+        case .simplified: L10n.text("Simplified")
+        }
+    }
 }
 
 /// The lines themselves. The line being sung is kept in the middle through the scroll view's

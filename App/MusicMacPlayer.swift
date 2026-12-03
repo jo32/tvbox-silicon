@@ -250,6 +250,34 @@ struct MusicMacButton: View {
     }
 }
 
+/// The script Chinese lyrics show in (`MusicLyricsScriptPicker`), beside Show Translation: lit while it holds one
+/// script instead of following the app's language.
+private struct MusicLyricsScriptMenu: View {
+    @Environment(Store.self) private var store
+    @State private var hovering = false
+
+    var body: some View {
+        let chosen = store.music.lyricsScript != .original
+        Menu {
+            MusicLyricsScriptPicker().pickerStyle(.inline)
+        } label: {
+            Image(systemName: "character")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(chosen ? 0.14 : hovering ? 0.07 : 0), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .help(L10n.text("Chinese Script"))
+        .accessibilityLabel(L10n.text("Chinese Script"))
+        .accessibilityValue(MusicLyricsScriptPicker.title(store.music.lyricsScript))
+    }
+}
+
 /// Play or pause; a spinner while a channel is found, Retry after a failure.
 struct MusicMacPlayButton: View {
     @Environment(Store.self) private var store
@@ -489,6 +517,9 @@ struct MusicMacNowPlaying: View {
 
     private func panelSwitch(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
+            if music.nowPlayingPanel == .lyrics, music.lyricsHaveChinese {
+                MusicLyricsScriptMenu().glassSurface(.regular, in: Circle())
+            }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
                                size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }
