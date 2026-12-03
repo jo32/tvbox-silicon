@@ -3352,3 +3352,10 @@
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "‘마지막 채널 재생’을 켜면 라이브 TV를 열 때 지난번에 본 채널을 같은 라이브 재생목록에서 바로 재생합니다.";
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
+"Choose Lyrics" = "가사 선택";
+"Choose Lyrics…" = "가사 선택…";
+"Song title or artist" = "곡 제목 또는 아티스트";
+"The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";
+"Pick the entry that matches the song playing. It is kept for this song." = "재생 중인 곡과 맞는 항목을 고르세요. 이 곡에는 계속 그 가사가 쓰입니다.";
+"No lyrics in this entry." = "이 항목에는 가사가 없습니다.";
+"Lyrics Timing" = "가사 타이밍";
