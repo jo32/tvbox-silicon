@@ -166,6 +166,8 @@ struct MusicNowPlayingScreen: View {
                     }
                 }
                 if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+                // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+                if music.offersRepeat { MusicRepeatPicker(music: music) }
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
             } label: {
@@ -194,8 +196,11 @@ struct MusicNowPlayingScreen: View {
             .monospacedDigit()
             .lineLimit(1)
             SleepTimerBadge(item: music.sleepItem)
+            Spacer(minLength: 0)
+            if music.activeRepeat != .off { MusicRepeatBadge(music: music) }
         }
         .animation(.smooth, value: SleepTimer.shared.isOn)
+        .animation(.smooth, value: music.activeRepeat)
         .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
         .padding(.top, 2)
     }
@@ -256,6 +261,45 @@ struct MusicNowPlayingScreen: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Repeat Off, All or One: a submenu in Now Playing's menu, or the options themselves (`inline`) in the badge's (#3907).
+struct MusicRepeatPicker: View {
+    let music: MusicPlaybackSession
+    var inline = false
+
+    var body: some View {
+        let picker = Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
+            ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        } label: {
+            Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
+        }
+        if inline { picker.pickerStyle(.inline) } else { picker.pickerStyle(.menu) }
+    }
+}
+
+/// Repeat All or One, shown under the scrubber while it is on, so a song set to repeat says so on the page (#3907).
+/// Tapping it offers the three modes.
+struct MusicRepeatBadge: View {
+    let music: MusicPlaybackSession
+
+    var body: some View {
+        Menu {
+            MusicRepeatPicker(music: music, inline: true)
+        } label: {
+            Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
+                .font(.caption.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.white.opacity(0.1), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.
+        .menuOrder(.fixed)
+        .accessibilityLabel(L10n.text("Repeat"))
+        .accessibilityValue(music.activeRepeat.label)
+        .accessibilityIdentifier("music.repeatBadge")
+        .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 }
 

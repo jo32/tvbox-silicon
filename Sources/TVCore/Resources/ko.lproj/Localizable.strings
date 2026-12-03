@@ -915,6 +915,7 @@
 "Playback Position" = "재생 위치";
 "Volume" = "음량";
 // Music on the Mac
+"Repeat" = "반복";
 "Repeat Off" = "반복 끔";
 "Repeat All" = "전체 반복";
 "Repeat One" = "한 곡 반복";

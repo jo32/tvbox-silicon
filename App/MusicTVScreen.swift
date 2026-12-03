@@ -76,14 +76,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         context.coordinator.host?.rootView = overlay
         var items: [UIMenuElement] = []
         if let queue = music.queue, queue.tracks.count > 1 {
-            let previous = queue.hasPrevious ? queue.tracks[queue.index - 1].title : nil
-            // With the whole queue repeating, the last song is followed by the first.
-            let next = queue.hasNext ? queue.tracks[queue.index + 1].title : music.canAdvance ? queue.tracks.first?.title : nil
+            // With the whole queue repeating, the last song is followed by the first, and the first goes back to the last.
+            let previous = queue.previousIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
+            let next = queue.nextIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
             items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: UIImage(systemName: "backward.end.fill")) { _ in music.previous() })
             items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: UIImage(systemName: "forward.end.fill"),
                                   attributes: next == nil ? [.disabled] : []) { _ in music.next() })
         }
-        if let queue = music.queue, !queue.tracks.isEmpty {
+        // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
+        if let queue = music.queue, !queue.tracks.isEmpty, music.offersRepeat {
             let repeats = MusicRepeatMode.allCases.map { mode in
                 UIAction(title: mode.label, state: music.repeatMode == mode ? .on : .off) { _ in music.setRepeat(mode) } as UIMenuElement
             }
