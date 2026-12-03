@@ -425,6 +425,21 @@ struct MusicMacNowPlaying: View {
             .padding(.horizontal, max(56, proxy.size.width * 0.08)).padding(.top, 64).padding(.bottom, 72)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        .overlay(alignment: .topTrailing) {
+            Button { music.presentsPlayer = false } label: {
+                Label(L10n.text("Close"), systemImage: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(.white.opacity(0.16), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .help(L10n.text("Close"))
+            .accessibilityLabel(L10n.text("Close"))
+            .padding(.top, 64)
+            .padding(.trailing, 22)
+        }
         .background {
             // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
             Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
