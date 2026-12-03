@@ -2164,20 +2164,25 @@ private struct BatteryGauge: View {
     var showsPercentage = false
     var body: some View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
+        // Without a number inside, the outline was wider than the status bar's battery next to it (#4089).
+        // Keep the roomy outline only when it has to hold a percentage.
+        let width: CGFloat = showsPercentage ? 25 : 21
+        let height: CGFloat = showsPercentage ? 12 : 10
+        let inset: CGFloat = showsPercentage ? 2 : 1.5
         HStack(spacing: 1.5) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
+            RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
                 .overlay {
                     GeometryReader { box in
-                        let filled = max(2, (box.size.width - 4) * min(max(level, 0), 1))
+                        let filled = max(1.5, (box.size.width - inset * 2) * min(max(level, 0), 1))
                         RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
                             .frame(width: filled)
-                            .padding(2)
-                        if showsPercentage { percentage(through: filled + 2) }
+                            .padding(inset)
+                        if showsPercentage { percentage(through: filled + inset) }
                     }
                 }
-                .frame(width: 25, height: 12)
-            RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
+                .frame(width: width, height: height)
+            RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: height * 0.36)
             if charging {
                 Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                     .padding(.leading, 1.5)
