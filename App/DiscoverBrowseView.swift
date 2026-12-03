@@ -17,13 +17,6 @@ struct DiscoverBrowseView: View {
     @State private var sort = "popularity.desc"
     @State private var layout = "grid"
     @State private var generation = UUID()
-    #if os(iOS)
-    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
-    /// transparent scroll-edge appearance over this page's painted canvas, so running text showed through it.
-    private var tabBarBackground: Visibility {
-        if #available(iOS 26, *) { .automatic } else { .visible }
-    }
-    #endif
     init(title: String, filter: TMDBCatalog.Filter, logo: URL? = nil) {
         self.title = title; self.logo = logo; openingGenres = filter.genres; _filter = State(initialValue: filter)
     }
@@ -102,11 +95,10 @@ struct DiscoverBrowseView: View {
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        // The page paints itself dark whatever the system setting, so the bars take the dark scheme's ink in both
-        // modes; with the bar background hidden the running results ran under the clock and under the tab bar
-        // (the airing-schedule page's fix, and DiscoverListView's comment).
+        // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
+        // and keeps its background, so the results don't run under the clock once scrolled (as DiscoverListView,
+        // #3972).
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarBackground(tabBarBackground, for: .tabBar)
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -202,4 +194,3 @@ extension TMDBCatalog.Filter {
         var value = Self(); value.kind = type == .tv ? .tv : .movie; value.company = String(id); return value
     }
 }
-

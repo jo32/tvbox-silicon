@@ -929,13 +929,6 @@ struct DiscoverFollowingView: View {
     @State private var placed = false
     /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
     @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
-    #if os(iOS)
-    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
-    /// transparent scroll-edge appearance over this page's painted canvas, so running text showed through it.
-    private var tabBarBackground: Visibility {
-        if #available(iOS 26, *) { .automatic } else { .visible }
-    }
-    #endif
 
     init(initial: [Int: AirSchedule] = [:]) { _schedules = State(initialValue: initial) }
 
@@ -1000,10 +993,9 @@ struct DiscoverFollowingView: View {
         .navigationTitle(L10n.text("Following Calendar"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        // With the bar background hidden the running agenda ran under the clock and under the tab bar (the
-        // airing-schedule page's fix, and DiscoverListView's comment); the dark scheme's ink was already right.
+        // The bar keeps its background, so the agenda doesn't run under the clock once scrolled (as DiscoverListView,
+        // #3972).
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarBackground(tabBarBackground, for: .tabBar)
         #endif
         #if !os(tvOS)
         .toolbar {
@@ -1169,4 +1161,3 @@ struct DiscoverEpisodeBar: View {
     }
 }
 #endif
-
