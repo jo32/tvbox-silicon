@@ -78,6 +78,27 @@ struct SitesView: View {
     }
     private static let foldKey = "sources.foldedGroups"
     private static var savedFold: Set<String> { Set(UserDefaults.standard.stringArray(forKey: foldKey) ?? []) }
+    /// The sources two subscriptions carry under the same api, the later copies to hide (#4026): the first
+    /// keeps its page, pins and order, so nothing the viewer relies on disappears.
+    private var duplicateSources: [Site] {
+        guard let config = store.subscription else { return [] }
+        var seen = Set<String>()
+        var later: [Site] = []
+        for group in store.sourceGroups(includeHidden: false) {
+            for site in group.sites {
+                let api = site.api.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !api.isEmpty else { continue }
+                if seen.contains(api) { later.append(site) } else { seen.insert(api) }
+            }
+        }
+        return later
+    }
+
+    private func hideDuplicates() {
+        guard let config = store.subscription else { return }
+        store.hiddenSources.setHidden(duplicateSources, origin: config.origin, hidden: true)
+    }
+
     var body: some View {
         Group {
             if let config = store.subscription {
@@ -237,6 +258,15 @@ struct SitesView: View {
                             .accessibilityIdentifier("sources.edit.searched")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
+                        // Many subscriptions carry the same source under different names; the duplicates are offered
+                        // for hiding at once (#4026).
+                        if !duplicateSources.isEmpty {
+                            Divider()
+                            Button { hideDuplicates() } label: {
+                                Label(L10n.text("Hide Duplicate Sources (%lld)", duplicateSources.count), systemImage: "square.on.square.slash")
+                            }
+                            .accessibilityIdentifier("sources.edit.duplicates")
+                        }
                     } label: { Text(L10n.text("Edit")) }
                     .accessibilityIdentifier("sources.edit")
                 }

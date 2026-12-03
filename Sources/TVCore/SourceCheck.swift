@@ -37,9 +37,24 @@ import Observation
 
     public init() {}
 
+    /// One answered source and how long it took, for the response-times list (#4105).
+    public struct Response: Identifiable, Sendable {
+        public let site: Site
+        public let seconds: Double
+        public var id: String { site.id }
+        public init(site: Site, seconds: Double) { self.site = site; self.seconds = seconds }
+    }
+
     public var total: Int { sites.count }
     public var done: Int { outcomes.count }
     public var failing: [Site] { sites.filter { outcomes[$0.id]?.isFailure == true } }
+    /// Sources that answered, fastest first: the times the check already measured, shown beside them (#4105).
+    public var responding: [Response] {
+        sites.compactMap { site in
+            guard case .working(let seconds) = outcomes[site.id] else { return nil }
+            return Response(site: site, seconds: seconds)
+        }.sorted { $0.seconds < $1.seconds }
+    }
     public func outcome(_ site: Site) -> Outcome? { outcomes[site.id] }
 
     /// Checks `sites` with `probe`, `width` at a time; a check already running stops first.

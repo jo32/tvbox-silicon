@@ -901,6 +901,7 @@ struct FormSettingsView: View {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
@@ -1319,6 +1320,10 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.tmdbLookup)
+                Toggle(isOn: $keepsSourceIntro) {
+                    FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
+                }
+                .settingsSwitch()
                 #endif
             } header: {
                 Text(L10n.text("Advanced"))
@@ -2769,6 +2774,7 @@ struct AppearanceSettingsView: View {
 struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     var body: some View {
         SettingsPage(title: L10n.text("Privacy"), symbol: "hand.raised.fill") {
             AppLockSettingsSection()
@@ -2782,6 +2788,10 @@ struct PrivacySettingsView: View {
             SettingsGroup(footer: SettingsNote.tmdb) {
                 Toggle(isOn: $looksUpTMDB) {
                     FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"))
+                }
+                .settingsSwitch()
+                Toggle(isOn: $keepsSourceIntro) {
+                    FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
                 }
                 .settingsSwitch()
             }
@@ -3119,6 +3129,76 @@ struct ArrangeSubscriptionsView: View {
         .accessibilityIdentifier("settings.arrangeSubscriptions")
     }
 }
+
+#if !os(tvOS)
+/// Turning several subscriptions off or on at once (#2645), selected as they are removed.
+struct TurnSubscriptionsView: View {
+    @Environment(Store.self) private var store
+    @State private var selection: Set<String> = []
+
+    var body: some View {
+        let entries = store.subscriptions
+        let keys = entries.map(\.address)
+        let count = keys.filter(selection.contains).count
+        let all = !keys.isEmpty && count == keys.count
+        let on = entries.filter(\.enabled).map(\.address)
+        let off = entries.filter { !$0.enabled }.map(\.address)
+        Form { Group {
+            Section {
+                SettingsActionRow(symbol: all ? "circle" : "checkmark.circle", title: L10n.text(all ? "Deselect All" : "Select All")) {
+                    selection = all ? [] : Set(keys)
+                }
+                if !off.isEmpty {
+                    SettingsActionRow(symbol: "pause.circle", tint: .gray, title: L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) }
+                }
+                if !on.isEmpty {
+                    SettingsActionRow(symbol: "play.circle", tint: .green, title: L10n.text("Select Turned-On Subscriptions")) { selection = Set(on) }
+                }
+            }
+            Section {
+                ForEach(entries) { entry in row(entry) }
+            }
+            Section {
+                SettingsActionRow(symbol: "pause.circle", title: L10n.text("Turn Off %lld Subscriptions", count)) { turn(false) }
+                    .disabled(count == 0 || store.importing)
+                SettingsActionRow(symbol: "play.circle", title: L10n.text("Turn On %lld Subscriptions", count)) { turn(true) }
+                    .disabled(count == 0 || store.importing)
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Turn Subscriptions On or Off"))
+    }
+
+    private func row(_ entry: SubscriptionEntry) -> some View {
+        let selected = selection.contains(entry.address)
+        return Button {
+            if selected { selection.remove(entry.address) } else { selection.insert(entry.address) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? AnyShapeStyle(.blue) : AnyShapeStyle(.secondary))
+                Text(entry.title).lineLimit(1).foregroundStyle(.primary)
+                Spacer(minLength: 6)
+                Text(L10n.text(entry.enabled ? "On" : "Off")).lineLimit(1).foregroundStyle(.secondary)
+            }
+        }
+        .formRowButton()
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("settings.subscription." + entry.address)
+    }
+
+    /// The switch each row shows, done one after another: turning many on asks each to load when it had to wait.
+    private func turn(_ enabled: Bool) {
+        let chosen = selection
+        Task {
+            for address in chosen {
+                if let entry = store.subscriptions.first(where: { $0.address == address }) {
+                    await store.setSubscription(entry, enabled: enabled)
+                }
+            }
+        }
+    }
+}
+#endif
 
 struct RemoveSubscriptionsView: View {
     @Environment(Store.self) private var store
@@ -3594,6 +3674,7 @@ struct TVSettingsView: View {
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
