@@ -125,6 +125,7 @@ public enum MusicMatching {
                     merged[index].year = merged[index].year ?? track.year
                     merged[index].genre = merged[index].genre ?? track.genre
                     merged[index].language = merged[index].language ?? track.language
+                    if let albums = track.albumIDs { merged[index].albumIDs = (merged[index].albumIDs ?? [:]).merging(albums) { old, _ in old } }
                     merged[index].evidence = evidence
                 } else {
                     merged.append(track)

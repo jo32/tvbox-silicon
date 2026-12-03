@@ -22,12 +22,18 @@ import TVCore
     private(set) var playbackHistory: PlaybackHistory
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
+    /// Watch Now's row order and the sources whose home rows it shows (#3808).
+    private(set) var watchNowLayout: WatchNowLayout
     private(set) var hiddenSources: HiddenSources
     /// Which sources searches ask, apart from hiding (#1552).
     private(set) var searchSources: SearchSources
     /// Live platforms and playlists the viewer turned off (#601, #837).
     private(set) var hiddenLiveSources: HiddenLiveSources
     private(set) var sourceOrder: SourceOrder
+    /// The viewer's own source groups (#3670).
+    private(set) var sourceFolders: SourceFolders
+    /// Check Sources (#3626): kept here so a check goes on while its page is closed.
+    let sourceCheck = SourceCheck()
     /// Keeps the viewer's library the same on their other devices; nil for tests and QA's isolated data. Only the main
     /// profile's library syncs: it is suspended while another profile is open.
     let cloudSync: CloudSync?
@@ -174,6 +180,9 @@ import TVCore
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
     var sectionBeforeSearch: AppSection?
+    /// Counts video searches started from code (`searchVideos`). Search's stack goes back to its results on each: a
+    /// player's Change Source, closed over a title's page on that stack, left the page on screen (#3728).
+    private(set) var videoSearches = 0
     /// A page the assistant opened, waiting for its section's stack to push it (App/Agent/Tools/AgentNavigation.swift).
     var agentPage: AgentPageRequest?
     /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
@@ -252,6 +261,8 @@ import TVCore
             return config.sites.contains { $0.sourceKey == context.sourceKey && $0.origin(or: config.origin) == context.origin }
         }
     }
+    /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
+    var continueWatching: [PlaybackHistoryEntry] { visibleHistory.filter { !$0.isWatched } }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
@@ -293,7 +304,7 @@ import TVCore
     private func currentSiteListStamp() -> String {
         let imported = subscription?.importedAt.timeIntervalSince1970 ?? 0
         let entries = subscriptions.map { "\($0.address)=\($0.enabled)=\($0.name)" }.joined(separator: "\n")
-        return "\(subscription?.origin.absoluteString ?? "")|\(imported)|\(subscription?.sites.count ?? 0)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)"
+        return "\(subscription?.origin.absoluteString ?? "")|\(imported)|\(subscription?.sites.count ?? 0)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
     /// QA's `-qaIsolatedData` runs, which save nothing of the library.
@@ -334,6 +345,7 @@ import TVCore
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -341,6 +353,7 @@ import TVCore
         WebSniff.install(WKWebSniffer())
         #endif
         sourceOrder = SourceOrder(defaults: library.playback)
+        sourceFolders = SourceFolders(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         favorites = Favorites(defaults: library.defaults)
         playlists = MusicPlaylists(defaults: library.defaults)
@@ -376,7 +389,20 @@ import TVCore
         }
         // Songs that were downloading when the app quit carry on.
         MusicDownloadLibrary.shared.wake()
+        #if !os(tvOS)
+        // And comic chapters (#3700), their failures worded as the comic pages word them.
+        ComicDownloadLibrary.shared.describe = { error in
+            // Komiic's daily page quota (402), or a site asking to slow down.
+            if case .http(let status)? = error as? TVError, status == 402 || status == 429 {
+                return L10n.text("The site limits how many pages can be fetched. Try again later.")
+            }
+            return error.mangaMessage
+        }
+        ComicDownloadLibrary.shared.wake()
+        #endif
         setUpListening()
+        // A liked song keeps the cover and catalogs found for it while it played (#3865).
+        music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection
@@ -439,10 +465,12 @@ import TVCore
         playbackHistory = library.history
         profileFolder = library.folder
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
+        sourceFolders = SourceFolders(defaults: library.playback)
         favorites = Favorites(defaults: library.defaults)
         playlists = MusicPlaylists(defaults: library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
@@ -865,13 +893,16 @@ import TVCore
     }
     private func moveSavedState(from old: URL, to new: URL) {
         pinnedSources.moveOrigin(from: old, to: new)
+        watchNowLayout.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
+        sourceFolders.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
         EpisodeSkipSettings.moveOrigin(from: old, to: new, defaults: playbackDefaults)
+        TitleSpeed.moveOrigin(from: old, to: new, defaults: playbackDefaults)
     }
     func removeSubscription(_ entry: SubscriptionEntry) { removeSubscriptions([entry.address]) }
     /// Removes several subscriptions and their saved copies, then merges what is left once.
@@ -981,8 +1012,8 @@ import TVCore
     /// devices. Continue Watching changes every few seconds while a video plays, so it waits longer between writes.
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
-        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, hidden = hiddenSources, order = sourceOrder
-        let hiddenLive = hiddenLiveSources, searched = searchSources
+        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
+        let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
         let titles = followedTitles
         sync.register("favorites", current: { favorites.syncValues }, apply: { favorites.adopt($0) })
@@ -999,6 +1030,7 @@ import TVCore
                           Task { await self?.restoreSubscription() }
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
+        sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -1008,6 +1040,7 @@ import TVCore
         sync.register("sourceOrder", current: { CloudSync.ranks(order.savedKeys) }, apply: { order.adopt(CloudSync.ordered($0)) })
         // Only "on" is an item: a new device's default (off) is no change, so it can't switch the order off everywhere.
         sync.register("sourceOrderOn", current: { order.enabled ? ["on": true] : [:] }, apply: { if order.enabled == $0.isEmpty { order.enabled = !$0.isEmpty } })
+        sync.register("sourceFolders", current: { folders.syncValues }, apply: { folders.adopt($0.map(\.value)) })
         // AList, WebDAV and Emby servers, by address only: passwords stay in the local file (#2884).
         sync.register("alistServers", current: { AListServers.syncValues }, apply: { AListServers.adopt($0) })
         favorites.onChange = { sync.changed("favorites") }
@@ -1015,10 +1048,12 @@ import TVCore
         titles.onChange = { sync.changed("followedTitles") }
         history.onChange = { sync.changed("history") }
         pinned.onChange = { sync.changed("pinnedSources") }
+        watchNow.onChange = { sync.changed("watchNowLayout") }
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         searched.onChange = { sync.changed("searchSources") }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
+        folders.onChange = { sync.changed("sourceFolders") }
         if alistServersObserver == nil {
             alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }
@@ -1095,13 +1130,14 @@ import TVCore
     private var openLibrary: BackupLibrary {
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
-                      search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder)
+                      search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
+                      watchNow: watchNowLayout, folders: sourceFolders)
     }
 
     /// Another profile's library, from what it saved.
     private func storedLibrary(_ profile: Profile) -> BackupLibrary {
         let library = Self.library(for: profile, base: baseDefaults)
-        return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history)
+        return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history, legacy: baseDefaults)
     }
 
     /// A backup of every profile and of the sources and servers added for the whole app. The libraries are read here, on
@@ -1227,6 +1263,7 @@ import TVCore
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
         HostRedirects.shared.update(subscription?.hostRedirects ?? [])
+        EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
         if let subscription {
             // Older downloads only had the last episode in Continue Watching. Keep that position before the
@@ -1245,6 +1282,8 @@ import TVCore
             let visible = subscription.sites.filter { !hiddenSources.contains($0, origin: subscription.origin) }
             let origin = subscription.origin, spider = subscription.spiderURL
             Task { await PluginConversionAhead.shared.schedule(sites: visible, origin: origin, spider: spider) }
+            // Opens the source watched last before the viewer goes back to it (#3796).
+            if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
         }
     }
@@ -1256,17 +1295,21 @@ import TVCore
         guard let config = subscription else { return }
         let keyword = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
-        // Incognito (#3021): searched, but not added to Recent Searches.
-        if Incognito.remembers {
-            let old = defaults.data(forKey: "videoSearchHistory").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
-            defaults.set(try? JSONEncoder().encode(Array(([keyword] + old.filter { $0 != keyword }).prefix(20))), forKey: "videoSearchHistory")
-        }
+        rememberVideoSearch(keyword)
         searchModel.search(keyword, config: config) { [weak self] site in
             self?.leftOutOfSearch(site, origin: config.origin) ?? false
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
         if section != .search { sectionBeforeSearch = section }
+        videoSearches += 1
         section = .search
+    }
+    /// Adds a video search to Recent Searches: Global Search's, which a source's own search shares (#3854).
+    /// Incognito (#3021): searched, but not added.
+    func rememberVideoSearch(_ text: String) {
+        guard Incognito.remembers else { return }
+        let old = SearchHistory.decode(defaults.data(forKey: "videoSearchHistory") ?? Data())
+        defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: "videoSearchHistory")
     }
     func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
@@ -1370,7 +1413,8 @@ import TVCore
         if stamp == siteListStamp, let cached = groupsCache[includeHidden] { return cached }
         guard let config = subscription else { return [] }
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
-        var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL)
+        var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
+                                        folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
         // The viewer's own order, while it is on, orders the sources inside each group too.
         if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
         rememberSiteLists(stamp)

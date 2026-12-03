@@ -81,8 +81,9 @@ public actor Emby {
         var query = ["ParentId": id, "Fields": "Path,Container", "SortBy": "SortName"]
         if let types = libraries[server.id]?[id] {
             query["Recursive"] = "true"; query["IncludeItemTypes"] = types
-            // Only the poster is shown: the rest would make a library of thousands much larger.
-            query["EnableImageTypes"] = "Primary"; query["ImageTypeLimit"] = "1"; query["EnableUserData"] = "false"
+            // Only the poster is shown: the rest would make a library of thousands much larger. The user's data stays:
+            // a few fields an item, it marks what was watched.
+            query["EnableImageTypes"] = "Primary"; query["ImageTypeLimit"] = "1"
         }
         if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
@@ -154,8 +155,82 @@ public actor Emby {
         } else {
             title = nil
         }
+        let played = (item["UserData"] as? [String: Any])?["Played"] as? Bool ?? false
         return CloudFile(id: id, name: name, isFolder: isFolder, size: Self.stored(source) ? (source?["Size"] as? NSNumber)?.int64Value ?? 0 : 0,
-                         artwork: artwork, title: title)
+                         artwork: artwork, title: title, watched: played ? true : nil)
+    }
+
+    // MARK: Watch progress
+
+    /// Where the user is in an item, as the server keeps it (`UserData`): the position in ticks of 100 ns, whether
+    /// it was played, and when.
+    func state(_ server: AListServer, id: String) async throws -> MediaServerState {
+        let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
+        return Self.state(item)
+    }
+
+    static func state(_ item: [String: Any]) -> MediaServerState {
+        let data = item["UserData"] as? [String: Any] ?? [:]
+        let ticks = (data["PlaybackPositionTicks"] as? NSNumber)?.doubleValue ?? 0
+        let length = (item["RunTimeTicks"] as? NSNumber)?.doubleValue
+        return MediaServerState(position: ticks / ticksPerSecond, duration: length.map { $0 / ticksPerSecond },
+                                watched: data["Played"] as? Bool ?? false, updatedAt: (data["LastPlayedDate"] as? String).flatMap(date))
+    }
+
+    static let ticksPerSecond: Double = 10_000_000
+
+    /// "2026-12-01T10:00:00.1234567Z": the servers write seven decimals, which the ISO 8601 parser doesn't read.
+    static func date(_ text: String) -> Date? {
+        var text = text
+        if let dot = text.firstIndex(of: ".") {
+            let zone = text[dot...].firstIndex { $0 == "Z" || $0 == "+" || $0 == "-" } ?? text.endIndex
+            text.removeSubrange(dot..<zone)
+        }
+        return ISO8601DateFormatter().date(from: text)
+    }
+
+    /// Tells the server where playback is: it started (`/Sessions/Playing`), goes on or paused
+    /// (`/Sessions/Playing/Progress`), or stopped (`/Sessions/Playing/Stopped`, which marks the item played past
+    /// the server's own threshold, 90% by default).
+    func report(_ server: AListServer, id: String, _ report: MediaServerReport) async throws {
+        let (path, body) = Self.request(id: id, report)
+        try await post(server, path, body: body)
+    }
+
+    /// The request a report makes: its path and JSON body.
+    static func request(id: String, _ report: MediaServerReport) -> (String, Data) {
+        var body: [String: Any] = ["ItemId": id, "PositionTicks": Int64((report.position * ticksPerSecond).rounded())]
+        let path: String
+        switch report.event {
+        case .stop: path = "/Sessions/Playing/Stopped"
+        case .start:
+            path = "/Sessions/Playing"
+            body["IsPaused"] = false; body["CanSeek"] = true; body["PlayMethod"] = "DirectPlay"
+        case .progress, .pause, .resume:
+            path = "/Sessions/Playing/Progress"
+            body["IsPaused"] = report.event == .pause; body["CanSeek"] = true; body["PlayMethod"] = "DirectPlay"
+            body["EventName"] = switch report.event { case .pause: "Pause"; case .resume: "Unpause"; default: "TimeUpdate" }
+        }
+        return (path, (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data())
+    }
+
+    /// POSTs JSON as the signed-in user, signing in again, once, when the server no longer takes the token.
+    private func post(_ server: AListServer, _ path: String, body: Data, retry: Bool = true) async throws {
+        let signIn = try await signedIn(server)
+        guard let url = URL(string: server.address + path) else { throw TVError.invalidURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        Self.headers(server, token: signIn.token).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        let (_, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401, retry {
+            signIns[server.id] = nil
+            return try await post(server, path, body: body, retry: false)
+        }
+        Diagnostics.shared.record(.debug, "files", "emby POST \(path) status=\(status)")
+        guard (200..<300).contains(status) else { throw TVError.http(status) }
     }
 
     /// The extension of the file the server keeps, else one for the container it names (Jellyfin

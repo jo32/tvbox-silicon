@@ -71,6 +71,11 @@ typealias MusicTrack = TVCore.MusicTrack
     }()
     /// Whether the track playing is an audiobook's chapter, the only thing with a speed (#2540).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
+    /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
+    /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
+    var offersRepeat: Bool { !isAudiobook }
+    /// The repeat that applies to what plays now.
+    var activeRepeat: MusicRepeatMode { offersRepeat ? repeatMode : .off }
     /// The speed the track playing goes at: the audiobook speed for a chapter, 1x for a song.
     var playbackRate: Double { isAudiobook ? audiobookSpeed : 1 }
 
@@ -134,6 +139,11 @@ typealias MusicTrack = TVCore.MusicTrack
     /// An audiobook's chapter that didn't play, at a second: true when the store asks its source for the chapters again
     /// and plays on from them (#1840).
     @ObservationIgnored var renewAudiobook: ((MusicSourceEpisode, Double) -> Bool)?
+    /// Told of a song made fuller while it played (#3865): the cover and other catalogs' IDs it lacked. The store keeps
+    /// them for a liked song.
+    @ObservationIgnored var trackWidened: ((MusicTrack) -> Void)?
+    /// Songs without a cover already looked up in the other catalogs, so a replay doesn't search again.
+    @ObservationIgnored private var coverLookups: Set<String> = []
     /// Saves where a TVBox episode is under its book, as the video player saves a series.
     @ObservationIgnored var recordSource: ((MusicSourceEpisode, Double, Double) -> Void)?
     /// The stream of the TVBox episode playing.
@@ -302,16 +312,13 @@ typealias MusicTrack = TVCore.MusicTrack
     func next() { advance(resettingFailures: true) }
 
     private func advance(resettingFailures: Bool) {
-        guard var queue else { return }
-        if queue.advance() == nil {
-            guard repeatMode == .all, queue.tracks.count > 1, queue.jump(to: 0) != nil else { return }
-        }
+        guard var queue, let next = queue.nextIndex(repeat: activeRepeat), queue.jump(to: next) != nil else { return }
         self.queue = queue
         if resettingFailures { consecutiveFailures = 0 }
         loadCurrent(at: nil)
     }
 
-    var canAdvance: Bool { queue?.hasNext == true || repeatMode == .all && (queue?.tracks.count ?? 0) > 1 }
+    var canAdvance: Bool { queue?.nextIndex(repeat: activeRepeat) != nil }
 
     func cycleRepeat() { setRepeat(repeatMode.next) }
 
@@ -377,19 +384,11 @@ typealias MusicTrack = TVCore.MusicTrack
         return MusicQueue.ends(unshuffled ?? queue.tracks, with: tracks)
     }
 
-    /// Back to the start of the song once a few seconds played, otherwise to the song before.
+    /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
+    /// the chapter before (`MusicQueue.restartsOnPrevious`).
     func previous() {
-        // A book's chapters are episodes, not songs: Previous goes to the chapter before, however far into this
-        // one listening is (#3848). With the restart tap, a chapter resumed mid-way could never be left backwards.
-        if isAudiobook, queue?.hasPrevious == true {
-            guard var queue, queue.back() != nil else { return }
-            self.queue = queue
-            consecutiveFailures = 0
-            loadCurrent(at: nil)
-            return
-        }
-        if currentSeconds > MusicQueue.restartThreshold || queue?.hasPrevious != true { seek(to: 0); return }
-        guard var queue, queue.back() != nil else { return }
+        if queue?.restartsOnPrevious(at: currentSeconds, repeat: activeRepeat) != false { seek(to: 0); return }
+        guard var queue, let back = queue.previousIndex(repeat: activeRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
         loadCurrent(at: nil)
@@ -502,7 +501,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// of the channels took seconds of silence between songs. Once for each next song; not when this song repeats, and
     /// not for a downloaded song (its file), a TVBox episode (its source) or when the Sleep Timer stops at this song's end.
     private func prepareNextIfDue() {
-        guard phase == .playing, selection != nil, repeatMode != .one,
+        guard phase == .playing, selection != nil, activeRepeat != .one,
               MusicPreparedSelection.isDue(position: position, duration: duration),
               let next = upcoming, preparedFor != next.id else { return }
         prepareTask?.cancel(); prepareTask = nil; prepared = nil
@@ -523,9 +522,8 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// The song `next()` plays after this one.
     private var upcoming: MusicTrack? {
-        guard let queue else { return nil }
-        if queue.hasNext { return queue.tracks[queue.index + 1] }
-        return repeatMode == .all && queue.tracks.count > 1 ? queue.tracks.first : nil
+        guard let queue, let next = queue.nextIndex(repeat: activeRepeat) else { return nil }
+        return queue.tracks[next]
     }
 
     private func dropPrepared() {
@@ -607,7 +605,40 @@ typealias MusicTrack = TVCore.MusicTrack
         setItem(url: stream.url, headers: stream.headers, precise: selection.probe.format.codec.needsPreciseTiming,
                 metadata: track ?? selection.track, at: seconds, run: run)
         loadLyrics(for: selection)
+        widen(after: selection)
         Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "")")
+    }
+
+    /// A song saved without a cover (#3865: a liked one, opened from Favorites) kept none, nor any catalog but its own,
+    /// while the same song found by search had both. The resolver's own lookup in the other catalogs may already have
+    /// joined it to them; otherwise, once it plays, they are searched for it here, and what they add goes to the queue,
+    /// the Channels list and, through `trackWidened`, the liked copy.
+    private func widen(after selection: MusicPlaybackSelection) {
+        guard let current = track, current.id == selection.track.id, current.source == nil else { return }
+        if selection.track.ids.count > current.ids.count { adopt(selection.track) }
+        guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
+        let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
+        Task { [weak self] in
+            // Into the queue even when another song plays by then: the copy queued gets the cover too.
+            guard let wider = await finder.find(bare), let self else { return }
+            Diagnostics.shared.record(.info, "music", "song widened: cover=\(wider.artwork != nil) catalogs=\(wider.ids.count)")
+            self.adopt(wider)
+        }
+    }
+
+    /// Takes a fuller copy of a song into the queue, and its new catalogs' channels into the Channels list while it plays.
+    private func adopt(_ wider: MusicTrack) {
+        if var queue, queue.widen(wider) {
+            self.queue = queue
+            unshuffled = unshuffled?.map { $0.id == wider.id ? wider : $0 }
+        }
+        if var selection, selection.track.id == wider.id {
+            let known = Set([selection.candidate.id] + selection.attempts.map(\.candidate.id) + selection.untried.map(\.id))
+            selection.untried += MusicResolver(preferences: preferences).candidates(for: wider).filter { !known.contains($0.id) }
+            selection.track = wider
+            self.selection = selection
+        }
+        trackWidened?(wider)
     }
 
     /// Plays a stream, watching for its failure and its end, and for no sound within the start window.
@@ -745,17 +776,31 @@ typealias MusicTrack = TVCore.MusicTrack
         guard lyricsFor != songID else { return }
         lyricsFor = songID
         lyricsTask?.cancel()
-        if let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track) {
-            lyrics = saved; lyricsLoading = false
-            return
-        }
         lyricsLoading = true
+        let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(), track = selection.track, platform = selection.candidate.platform
         lyricsTask = Task {
-            let found = await loader.lyrics(for: track, playing: platform)
+            var found = saved
+            if found == nil { found = await loader.lyrics(for: track, playing: platform) }
+            let shown = await self.inAppScript(found, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
-            self.lyrics = found; self.lyricsLoading = false
+            self.lyrics = shown; self.lyricsLoading = false
         }
+    }
+
+    /// Lyrics as last shown in the app's script, by song: replaying a song converts nothing again.
+    @ObservationIgnored private var scriptedLyrics: [String: (original: MusicLyrics, shown: MusicLyrics)] = [:]
+
+    /// `found` with its Chinese in the app's script (#3838): Traditional in a zh-Hant app, Simplified in a zh-Hans one,
+    /// untouched otherwise. Converted off the main thread, once per song.
+    private func inAppScript(_ found: MusicLyrics?, songID: String) async -> MusicLyrics? {
+        let script = MusicLyrics.script(forAppLanguage: L10n.resolvedLanguage())
+        guard let found, script != .original else { return found }
+        if let cached = scriptedLyrics[songID], cached.original == found { return cached.shown }
+        let shown = await Task.detached(priority: .userInitiated) { found.written(in: script) }.value
+        if scriptedLyrics.count >= 64 { scriptedLyrics.removeAll() }
+        scriptedLyrics[songID] = (found, shown)
+        return shown
     }
 
     /// A source's song has no catalog entry: its lyrics are found from its name and length once the stream says how
@@ -767,7 +812,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsLoading = true
         let songID = track.id
         lyricsTask = Task {
-            let found = await MusicSourceSong.lyrics(for: track, duration: duration)
+            let found = await self.inAppScript(await MusicSourceSong.lyrics(for: track, duration: duration), songID: songID)
             guard !Task.isCancelled, self.track?.id == songID else { return }
             self.lyrics = found; self.lyricsLoading = false
         }
@@ -786,12 +831,14 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         if sleepFadeRevision != nil { cueNext(); return }
-        if repeatMode == .one || repeatMode == .all && queue?.tracks.count == 1 {
+        switch queue?.afterSongEnds(repeat: activeRepeat) ?? .stop {
+        case .replay:
             skipPass = EpisodeSkipPass()
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
+        case .play: next(); return
+        case .stop: break
         }
-        if canAdvance { next(); return }
         phase = .paused
         seek(to: 0)
         saveResumePoint(force: true)
@@ -803,7 +850,7 @@ typealias MusicTrack = TVCore.MusicTrack
             phase = .paused; seek(to: 0); saveResumePoint(force: true)
             return
         }
-        if queue.advance() == nil { _ = queue.jump(to: 0) }
+        if let next = queue.nextIndex(repeat: activeRepeat) { _ = queue.jump(to: next) }
         generation = UUID()
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel()
         tearDownItem()
@@ -854,7 +901,7 @@ typealias MusicTrack = TVCore.MusicTrack
         consecutiveFailures += 1
         // With no channel at all, the next song fails the same way: stop and say so. LX Music sources that had nothing
         // for this song may have the next one (#1206).
-        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: repeatMode == .all), let title = track?.title {
+        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: activeRepeat == .all), let title = track?.title {
             let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? error.localizedDescription
             notice = L10n.text("Skipped “%@”: %@", title, reason)
             Diagnostics.shared.record(.warning, "music", "skipped after: \(error.detail)")
