@@ -3207,61 +3207,118 @@ struct PlaybackInfoPanel: View {
 }
 
 /// The video's tags over the seek bar, as MiraPlay shows them: "HW  H265  HDR10  4K  24FPS" (#520, #519). Plain
-/// white type on the controls' scrim, read once a second while the controls show. On iPhone a tap shows the full info
-/// panel (the bitrate, the sound and the download speed) or hides it; on Apple TV they only show (#758).
+/// white type on the controls' scrim by default, or capsules in the style chosen in Settings (#3935); read once a
+/// second while the controls show. On iPhone a tap shows the full info panel (the bitrate, the sound and the download
+/// speed) or hides it; on Apple TV they only show (#758).
 struct PlaybackBadges: View {
     let session: PlaybackSession
     /// The controls show: only then is the playing item read.
     let active: Bool
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
-    @State private var badges: [String] = []
+    @State private var tags: [PlaybackInfo.Tag] = []
+    @AppStorage(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @AppStorage(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
+    @AppStorage(PlaybackTagStyle.hiddenKey) private var hidden = ""
+
+    private var style: PlaybackTagStyle {
+        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+    }
 
     var body: some View {
-        content
-            .opacity(badges.isEmpty && !Incognito.shared.isOn ? 0 : 1)
-            .animation(.smooth(duration: 0.25), value: badges)
+        let shown = style.shown(tags)
+        content(shown)
+            .opacity(shown.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+            .animation(.smooth(duration: 0.25), value: shown)
             .task(id: active) {
                 while active && !Task.isCancelled {
-                    if let info = await sampler.sample(session), info.badges != badges { badges = info.badges }
+                    if let info = await sampler.sample(session), info.tags != tags { tags = info.tags }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag]) -> some View {
+        let row = PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
         if let action {
             Button(action: action) {
-                tags.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
+                row.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Show Video Info"))
-            .accessibilityValue(badges.joined(separator: " "))
+            .accessibilityValue(shown.map(\.text).joined(separator: " "))
             .accessibilityIdentifier("player.badges")
         } else {
-            tags.allowsHitTesting(false)
+            row.allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player.badges")
         }
     }
+}
 
-    private var tags: some View {
-        HStack(spacing: Metrics.spacing) {
+/// The tags in a row, drawn in `style`: also the preview in Settings.
+struct PlaybackTagRow: View {
+    let tags: [PlaybackInfo.Tag]
+    let style: PlaybackTagStyle
+    var incognito = false
+
+    var body: some View {
+        let scale = style.size.scale
+        let boxed = style.look != .plain
+        HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
-            if Incognito.shared.isOn {
+            if incognito {
                 Label(AppSection.incognito.title, systemImage: "eye.slash").accessibilityIdentifier("player.incognito")
+                    .modifier(TagBox(look: style.look, tint: .gray, scale: scale))
             }
-            ForEach(badges, id: \.self) { Text($0) }
+            ForEach(tags, id: \.self) { tag in
+                Text(tag.text).modifier(TagBox(look: style.look, tint: Self.tint(tag.kind), scale: scale))
+            }
         }
-        .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-        .shadow(color: .black.opacity(0.6), radius: 3)
+        .font(.system(size: Metrics.font * scale, weight: .semibold)).monospacedDigit()
+        .lineLimit(1)
+    }
+
+    /// A kind's capsule in the colorful style.
+    static func tint(_ kind: PlaybackTagStyle.Kind) -> Color {
+        switch kind {
+        case .decoding: .green
+        case .range: .orange
+        case .codec: .blue
+        case .resolution: .purple
+        case .frameRate: .teal
+        case .bitrate: .pink
+        case .fileSize: .indigo
+        }
+    }
+
+    private struct TagBox: ViewModifier {
+        let look: PlaybackTagStyle.Look
+        let tint: Color
+        let scale: Double
+        func body(content: Content) -> some View {
+            switch look {
+            case .plain:
+                content.shadow(color: .black.opacity(0.6), radius: 3)
+            case .capsules:
+                content
+                    .padding(.horizontal, Metrics.padding * scale).padding(.vertical, Metrics.padding * 0.4 * scale)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+            case .colors:
+                content
+                    .padding(.horizontal, Metrics.padding * scale).padding(.vertical, Metrics.padding * 0.4 * scale)
+                    .background(tint.opacity(0.85).gradient, in: Capsule())
+                    .shadow(color: .black.opacity(0.3), radius: 2)
+            }
+        }
     }
 
     private enum Metrics {
         #if os(tvOS)
-        static let font: CGFloat = 24, spacing: CGFloat = 22
+        static let font: CGFloat = 24, spacing: CGFloat = 22, boxedSpacing: CGFloat = 10, padding: CGFloat = 14
         #else
-        static let font: CGFloat = 13, spacing: CGFloat = 12
+        static let font: CGFloat = 13, spacing: CGFloat = 12, boxedSpacing: CGFloat = 6, padding: CGFloat = 7
         #endif
     }
 }

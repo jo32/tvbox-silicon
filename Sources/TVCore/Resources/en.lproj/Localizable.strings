@@ -3329,3 +3329,16 @@
 "Media Servers" = "Media Servers";
 "Turn on a subtitle to translate it." = "Turn on a subtitle to translate it.";
 "Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "Subtitles the video draws itself can't be translated. Search online or add a subtitle file.";
+"Video Tag Style" = "Video Tag Style";
+"Plain" = "Plain";
+"Capsules" = "Capsules";
+"Colorful" = "Colorful";
+"Small" = "Small";
+"Large" = "Large";
+"Hardware Decoding" = "Hardware Decoding";
+"Dynamic Range" = "Dynamic Range";
+"Video Format" = "Video Format";
+"Resolution" = "Resolution";
+"Tags" = "Tags";
+"No Tags" = "No Tags";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "Each tag shows only when the player knows it: a stream, for example, has no file size.";
