@@ -11,7 +11,9 @@
 // apart when the icon is focused. So:
 // - Back: the picture's background colours, measured at its side edges, carried across the width, so the square
 //   continues to the left and right.
-// - Front: the square itself, as tall as the icon, its left and right edges faded into the back layer.
+// - Front: the square itself, as tall as the icon, its left and right edges faded into the back layer. A picture whose
+//   subject runs off one side of the square (Panda's head, on the right) puts the square against that side of the icon
+//   instead, unfaded there, so the subject ends at the icon's edge, as on iPhone, and not in the middle of it (#3166).
 import AppKit
 import CoreGraphics
 
@@ -22,17 +24,21 @@ let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
 /// One square icon picture and the colours of its back layer.
 struct Icon {
+    /// Where the square sits across the wider icon.
+    enum Placement { case centre, trailing }
     let source: CGImage
+    let placement: Placement
     let side: Int
     /// The colour of each row of the back layer (top row first).
     let edgeRows: [(Double, Double, Double)]
 
     /// `oneTone`: the background is one colour, the top one. For pictures whose subject reaches the lower edges (the
     /// animals), where a second colour measured there would be the subject's, carried across as a band.
-    init(_ url: URL, oneTone: Bool = false) {
+    init(_ url: URL, oneTone: Bool = false, placement: Placement = .centre) {
         guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
               let source = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else { fatalError("Can't read \(url.path)") }
         self.source = source
+        self.placement = placement
         side = source.width
         edgeRows = Icon.edgeRows(source, oneTone: oneTone)
     }
@@ -78,12 +84,13 @@ struct Icon {
 
 enum Layer { case back, front, flat }
 
-/// A `width` × `height` layer of `icon` with the square centred, its side `glyph` × the height.
+/// A `width` × `height` layer of `icon` with the square centred (or against the trailing edge), its side `glyph` × the height.
 func render(_ icon: Icon, width: Int, height: Int, layer: Layer, glyph: CGFloat) -> CGImage {
     let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     let squareSide = CGFloat(height) * glyph
-    let square = CGRect(x: (CGFloat(width) - squareSide) / 2, y: (CGFloat(height) - squareSide) / 2, width: squareSide, height: squareSide)
+    let x = icon.placement == .trailing ? CGFloat(width) - squareSide : (CGFloat(width) - squareSide) / 2
+    let square = CGRect(x: x, y: (CGFloat(height) - squareSide) / 2, width: squareSide, height: squareSide)
     if layer != .front {
         // Row by row; CG's origin is at the foot, the rows' at the top. Above and below a square shorter than the
         // layer, the first and last rows carry on.
@@ -95,11 +102,12 @@ func render(_ icon: Icon, width: Int, height: Int, layer: Layer, glyph: CGFloat)
         }
     }
     if layer != .back {
-        // The square, its outer eighth on each side fading out.
+        // The square, its outer eighth on each side fading out; against the icon's edge, only the inner side.
         let mask = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
                              bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         let fade = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(),
-                              colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 1), CGColor(gray: 0, alpha: 1)] as CFArray,
+                              colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 1),
+                                       CGColor(gray: icon.placement == .trailing ? 1 : 0, alpha: 1)] as CFArray,
                               locations: [0, 0.125, 0.875, 1])!
         mask.clip(to: square)
         mask.drawLinearGradient(fade, start: CGPoint(x: square.minX, y: 0), end: CGPoint(x: square.maxX, y: 0), options: [])
@@ -170,7 +178,8 @@ let alternates = try! FileManager.default.contentsOfDirectory(atPath: iosIcons.p
 for set in alternates {
     let name = (set as NSString).deletingPathExtension
     let icon = Icon(iosIcons.appendingPathComponent("\(set)/AppIcon.png"),
-                    oneTone: ["AppIcon-SealMusic", "AppIcon-ShibaManga", "AppIcon-CatCinema", "AppIcon-AnimalTrio", "AppIcon-Panda"].contains(name))
+                    oneTone: ["AppIcon-SealMusic", "AppIcon-ShibaManga", "AppIcon-CatCinema", "AppIcon-AnimalTrio", "AppIcon-Panda"].contains(name),
+                    placement: name == "AppIcon-Panda" ? .trailing : .centre)
     writeStack(icon, root.appendingPathComponent("\(name).imagestack"), width: 400, height: 240, scales: [1, 2])
     print("Wrote \(name)")
 }
