@@ -14,6 +14,12 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("第20251220期") == nil)
         #expect(TMDBMatch.episodeNumber("2024 第3集") == 3)
         #expect(TMDBMatch.episodeNumber("4K 第2集") == 2)
+        // An extension, codec or frame rate is no episode number (#4096).
+        #expect(TMDBMatch.episodeNumber("4K.mp4【H-欢迎-来-I-餐馆】") == nil)
+        #expect(TMDBMatch.episodeNumber("[26.9G]4KHQHDR60FPS_DTS & Atmos.mkv") == nil)
+        #expect(TMDBMatch.episodeNumber("2160p 60fps") == nil)
+        #expect(TMDBMatch.episodeNumber("H264 03.mp4") == 3)
+        #expect(TMDBMatch.episodeNumber("05.mp4") == 5)
     }
 
     private func details(season: Int, episodes: Int, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
