@@ -896,6 +896,8 @@
 "Not Playing" = "再生していません";
 "Live Platforms" = "ライブ配信サービス";
 "Tab Bar" = "タブバー";
+"Start in Top Bar" = "トップバーで起動";
+"The iPad opens with the top bar instead of the sidebar until you switch it back." = "切り替えるまで、iPad はサイドバーではなくトップバーで開きます。";
 "Edit" = "編集";
 "Edit Tab Bar" = "タブバーを編集";
 "In More" = "「その他」内";
