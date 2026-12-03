@@ -230,6 +230,12 @@ struct RemuxPlan: Sendable, Equatable {
         return bounds + [end]
     }
 
+    /// The widest gap between two keyframes an index can have and still list them all: TVMedia's `MAXGOP`. A wider one
+    /// is the few keyframes FFmpeg read while opening a file without an index, such as a Blu-ray disc image's MPEG
+    /// transport stream (four or six for a 45-minute title: some at the start, one near the end). Taken for a full
+    /// index, they made the whole title one segment, and a resume at 14 minutes read the 1.7 GB before it first.
+    static let widestIndexGap: Int64 = 60_000_000
+
     /// Whether the file's index lists keyframes up to its end. `segmentBounds` then cuts at them, so every segment
     /// begins with one; otherwise it cuts even segments, which begin wherever the stride falls.
     static func startsAtKeyframes(keyframes: [Int64], start: Int64, duration: Int64) -> Bool {
@@ -237,7 +243,7 @@ struct RemuxPlan: Sendable, Equatable {
         let keys = keyframes.filter { $0 < end }
         let widest = zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0
         let slack = max(3 * widest, min(30_000_000, duration / 4))
-        guard keys.count > 1, let last = keys.last, last >= end - slack else { return false }
+        guard keys.count > 1, let last = keys.last, last >= end - slack, widest <= widestIndexGap else { return false }
         return true
     }
 
