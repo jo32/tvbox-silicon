@@ -255,10 +255,12 @@ typealias MusicTrack = TVCore.MusicTrack
     /// lines earlier. Covers lyrics timed a little off and slow outputs such as Bluetooth.
     private(set) var lyricsOffset: Double = 0
     var currentLyric: Int? { lyrics?.index(at: (seekingTo ?? position) + lyricsOffset) }
-    private static let offsetsKey = "musicLyricsOffsets"
+    /// The lyrics the listener picked for this song instead of the ones found by themselves (#3995).
+    private(set) var lyricsChoice: MusicLyricsCandidate?
+    @ObservationIgnored private let lyricsPreferences = MusicLyricsPreferences()
 
     func adjustLyrics(by seconds: Double) {
-        setLyricsOffset(((lyricsOffset + seconds) * 10).rounded() / 10)
+        setLyricsOffset(lyricsOffset + seconds)
     }
 
     func resetLyricsOffset() { setLyricsOffset(0) }
@@ -267,15 +269,39 @@ typealias MusicTrack = TVCore.MusicTrack
     func seek(toLyric line: MusicLyricLine) { seek(to: max(0, line.time - lyricsOffset)) }
 
     private func setLyricsOffset(_ value: Double) {
-        lyricsOffset = max(-10, min(10, value))
-        guard let id = track?.id else { return }
-        var offsets = UserDefaults.standard.dictionary(forKey: Self.offsetsKey) as? [String: Double] ?? [:]
-        offsets[id] = lyricsOffset == 0 ? nil : lyricsOffset
-        UserDefaults.standard.set(offsets, forKey: Self.offsetsKey)
+        guard let id = track?.id else { lyricsOffset = MusicLyricsPreferences.clamped(value); return }
+        lyricsOffset = lyricsPreferences.setOffset(value, for: id)
     }
 
-    private func savedLyricsOffset(for id: String) -> Double {
-        (UserDefaults.standard.dictionary(forKey: Self.offsetsKey) as? [String: Double])?[id] ?? 0
+    /// Shows `candidate`'s lyrics for this song from now on (#3995). False, and nothing changes, when that entry has no
+    /// lyrics or its catalog doesn't answer.
+    func useLyrics(_ candidate: MusicLyricsCandidate) async -> Bool {
+        guard let songID = track?.id else { return false }
+        guard let found = await MusicLyricsSearch().lyrics(for: candidate) else { return false }
+        let shown = await inAppScript(found, songID: songID)
+        guard track?.id == songID else { return false }
+        lyricsPreferences.setChoice(candidate, for: songID)
+        lyricsChoice = candidate
+        lyricsTask?.cancel()
+        lyricsFor = songID
+        lyrics = shown; lyricsLoading = false
+        return true
+    }
+
+    /// Back to the lyrics found by themselves.
+    func useFoundLyrics() {
+        guard let track else { return }
+        lyricsPreferences.setChoice(nil, for: track.id)
+        lyricsChoice = nil
+        lyricsFor = nil
+        if let selection { loadLyrics(for: selection) }
+        else if sourceStream != nil, let duration { loadSourceLyrics(for: track, duration: duration) }
+    }
+
+    /// The picked lyrics, when the listener picked some for this song and they still load.
+    private func chosenLyrics(for songID: String) async -> MusicLyrics? {
+        guard let choice = lyricsPreferences.choice(for: songID) else { return nil }
+        return await MusicLyricsSearch().lyrics(for: choice)
     }
 
     /// The channels the viewer can switch to: those that played or were not tried.
@@ -571,7 +597,8 @@ typealias MusicTrack = TVCore.MusicTrack
         // A newly loaded song must save its own place from the first tick, not the previous one's.
         lastSavedPosition = -10
         lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false
-        lyricsOffset = savedLyricsOffset(for: track.id)
+        lyricsOffset = lyricsPreferences.offset(for: track.id)
+        lyricsChoice = lyricsPreferences.choice(for: track.id)
         cache = MusicStreamCache(); recovery = MusicRecovery()
         requestedAt = Date()
         phase = .resolving
@@ -794,7 +821,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(), track = selection.track, platform = selection.candidate.platform
         lyricsTask = Task {
-            var found = saved
+            // Lyrics the listener picked come first, even before a saved song's own (#3995).
+            var found = await self.chosenLyrics(for: songID) ?? saved
             if found == nil { found = await loader.lyrics(for: track, playing: platform) }
             let shown = await self.inAppScript(found, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
@@ -850,7 +878,9 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsLoading = true
         let songID = track.id
         lyricsTask = Task {
-            let found = await self.inAppScript(await MusicSourceSong.lyrics(for: track, duration: duration), songID: songID)
+            var lyrics = await self.chosenLyrics(for: songID)
+            if lyrics == nil { lyrics = await MusicSourceSong.lyrics(for: track, duration: duration) }
+            let found = await self.inAppScript(lyrics, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID else { return }
             self.applyLyrics(found, songID: songID)
         }
