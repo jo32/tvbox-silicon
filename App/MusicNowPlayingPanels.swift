@@ -8,7 +8,6 @@ import TVCore
 struct MusicNowPlayingLyrics: View {
     @Environment(Store.self) private var store
     @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
-    @AppStorage(MusicLyrics.scriptPreferenceKey) private var script = NovelScript.original
     @State private var scrolled: Int?
     var showsTranslation = true
     #if os(macOS)
@@ -25,11 +24,10 @@ struct MusicNowPlayingLyrics: View {
     var body: some View {
         let music = store.music
         if let lyrics = music.lyrics {
-            let shown = script == .original ? lyrics : lyrics.written(in: script)
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: spacing) {
-                    ForEach(Array(shown.lines.enumerated()), id: \.offset) { index, line in
-                        let faded = shown.synced && index != music.currentLyric
+                    ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
+                        let faded = lyrics.synced && index != music.currentLyric
                         VStack(alignment: .leading, spacing: 4) {
                             Text(line.text.isEmpty ? "♪" : line.text).font(.system(size: size, weight: .bold))
                             if showsTranslation, let translation = line.translation {
@@ -40,10 +38,10 @@ struct MusicNowPlayingLyrics: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .animation(.easeOut(duration: 0.3), value: faded)
                         .contentShape(.rect)
-                        .onTapGesture { if shown.synced { music.seek(toLyric: line) } }
+                        .onTapGesture { if lyrics.synced { music.seek(toLyric: line) } }
                         .id(index)
                     }
-                    Text(L10n.text("Lyrics from %@", shown.platform.name)).font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                    Text(L10n.text("Lyrics from %@", lyrics.platform.name)).font(.caption).foregroundStyle(.secondary).padding(.top, 8)
                 }
                 .scrollTargetLayout()
                 .padding(.vertical, 28)
