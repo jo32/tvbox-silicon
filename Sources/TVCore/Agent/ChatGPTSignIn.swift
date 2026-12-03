@@ -53,6 +53,8 @@ import Security
     @ObservationIgnored private var discovery: Discovery?
     @ObservationIgnored private var listener: LoopbackListener?
     @ObservationIgnored private var attempt = 0
+    /// The attempt `cancelSignIn()` last stopped.
+    @ObservationIgnored private var cancelled = 0
 
     public init(endpoints: Endpoints = .openAI, secrets: any AgentSecretStore = AgentKeychain(), defaults: UserDefaults = .standard,
                 session: URLSession = .shared, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -111,7 +113,7 @@ import Security
                 opened?.stop()
                 let listener = try await LoopbackListener.start(ports: endpoints.callbackPorts, path: "/auth/callback", state: state)
                 opened = listener
-                guard mine == attempt else { throw CancellationError() }
+                guard mine == attempt, cancelled != mine else { throw CancellationError() }
                 self.listener = listener
                 let redirect = "http://127.0.0.1:\(listener.port)/auth/callback"
                 let saved = clientID
@@ -182,7 +184,10 @@ import Security
     }
 
     /// Stops a sign-in waiting for the browser (the viewer closed the sheet).
+    /// An attempt still loading OpenAI's configuration or starting its listener has no listener to stop yet: it ends at
+    /// its next step, rather than open the browser afterwards and wait for an answer nobody gives.
     public func cancelSignIn() {
+        cancelled = attempt
         listener?.cancel()
         listener = nil
     }

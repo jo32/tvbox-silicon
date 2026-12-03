@@ -71,6 +71,11 @@ typealias MusicTrack = TVCore.MusicTrack
     }()
     /// Whether the track playing is an audiobook's chapter, the only thing with a speed (#2540).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
+    /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
+    /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
+    var offersRepeat: Bool { !isAudiobook }
+    /// The repeat that applies to what plays now.
+    var activeRepeat: MusicRepeatMode { offersRepeat ? repeatMode : .off }
     /// The speed the track playing goes at: the audiobook speed for a chapter, 1x for a song.
     var playbackRate: Double { isAudiobook ? audiobookSpeed : 1 }
 
@@ -307,16 +312,13 @@ typealias MusicTrack = TVCore.MusicTrack
     func next() { advance(resettingFailures: true) }
 
     private func advance(resettingFailures: Bool) {
-        guard var queue else { return }
-        if queue.advance() == nil {
-            guard repeatMode == .all, queue.tracks.count > 1, queue.jump(to: 0) != nil else { return }
-        }
+        guard var queue, let next = queue.nextIndex(repeat: activeRepeat), queue.jump(to: next) != nil else { return }
         self.queue = queue
         if resettingFailures { consecutiveFailures = 0 }
         loadCurrent(at: nil)
     }
 
-    var canAdvance: Bool { queue?.hasNext == true || repeatMode == .all && (queue?.tracks.count ?? 0) > 1 }
+    var canAdvance: Bool { queue?.nextIndex(repeat: activeRepeat) != nil }
 
     func cycleRepeat() { setRepeat(repeatMode.next) }
 
@@ -385,8 +387,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
     /// the chapter before (`MusicQueue.restartsOnPrevious`).
     func previous() {
-        if queue?.restartsOnPrevious(at: currentSeconds) != false { seek(to: 0); return }
-        guard var queue, queue.back() != nil else { return }
+        if queue?.restartsOnPrevious(at: currentSeconds, repeat: activeRepeat) != false { seek(to: 0); return }
+        guard var queue, let back = queue.previousIndex(repeat: activeRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
         loadCurrent(at: nil)
@@ -499,7 +501,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// of the channels took seconds of silence between songs. Once for each next song; not when this song repeats, and
     /// not for a downloaded song (its file), a TVBox episode (its source) or when the Sleep Timer stops at this song's end.
     private func prepareNextIfDue() {
-        guard phase == .playing, selection != nil, repeatMode != .one,
+        guard phase == .playing, selection != nil, activeRepeat != .one,
               MusicPreparedSelection.isDue(position: position, duration: duration),
               let next = upcoming, preparedFor != next.id else { return }
         prepareTask?.cancel(); prepareTask = nil; prepared = nil
@@ -520,9 +522,8 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// The song `next()` plays after this one.
     private var upcoming: MusicTrack? {
-        guard let queue else { return nil }
-        if queue.hasNext { return queue.tracks[queue.index + 1] }
-        return repeatMode == .all && queue.tracks.count > 1 ? queue.tracks.first : nil
+        guard let queue, let next = queue.nextIndex(repeat: activeRepeat) else { return nil }
+        return queue.tracks[next]
     }
 
     private func dropPrepared() {
@@ -830,12 +831,14 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         if sleepFadeRevision != nil { cueNext(); return }
-        if repeatMode == .one || repeatMode == .all && queue?.tracks.count == 1 {
+        switch queue?.afterSongEnds(repeat: activeRepeat) ?? .stop {
+        case .replay:
             skipPass = EpisodeSkipPass()
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
+        case .play: next(); return
+        case .stop: break
         }
-        if canAdvance { next(); return }
         phase = .paused
         seek(to: 0)
         saveResumePoint(force: true)
@@ -847,7 +850,7 @@ typealias MusicTrack = TVCore.MusicTrack
             phase = .paused; seek(to: 0); saveResumePoint(force: true)
             return
         }
-        if queue.advance() == nil { _ = queue.jump(to: 0) }
+        if let next = queue.nextIndex(repeat: activeRepeat) { _ = queue.jump(to: next) }
         generation = UUID()
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel()
         tearDownItem()
@@ -898,7 +901,7 @@ typealias MusicTrack = TVCore.MusicTrack
         consecutiveFailures += 1
         // With no channel at all, the next song fails the same way: stop and say so. LX Music sources that had nothing
         // for this song may have the next one (#1206).
-        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: repeatMode == .all), let title = track?.title {
+        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: activeRepeat == .all), let title = track?.title {
             let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? error.localizedDescription
             notice = L10n.text("Skipped “%@”: %@", title, reason)
             Diagnostics.shared.record(.warning, "music", "skipped after: \(error.detail)")

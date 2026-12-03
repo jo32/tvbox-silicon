@@ -32,6 +32,10 @@ struct MangaView: View {
                                           captions: Dictionary(latest.map { ($0.comic.identity, $0.chapterTitle) }, uniquingKeysWith: { a, _ in a }),
                                           route: Route { AnyView(MangaLibraryView(kind: .bookmarks)) })
                         }
+                        #if !os(tvOS)
+                        // Comics with chapters cached to read offline (#3700).
+                        MangaCachedShelf()
+                        #endif
                         if store.sources.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))

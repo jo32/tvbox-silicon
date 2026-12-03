@@ -83,7 +83,20 @@ struct WatchNowPhonePage: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if sections.contains(.continueWatching) {
+        // In the viewer's order, with the sources they added (#3808).
+        ForEach(store.watchNowRows(config, shown: sections)) { row in
+            switch row {
+            case .section(let section): sectionRow(section)
+            case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
+            }
+        }
+        WatchNowEditButton()
+    }
+
+    @ViewBuilder private func sectionRow(_ section: HomeSection) -> some View {
+        switch section {
+        case .upNext: EmptyView()
+        case .continueWatching:
             // No hero exclusion here (#3439, #3417, #3401, #3332, #3300): the compromise from #3186
             // excluded only the hero's first entry, so hero pages 2-5 repeated in the shelf while page 1
             // was hidden — users kept reporting the shelf as missing one entry / unordered. This reverses
@@ -96,8 +109,7 @@ struct WatchNowPhonePage: View {
                 }
                 .accessibilityIdentifier("home.continueWatching")
             }
-        }
-        if sections.contains(.pinnedSources) {
+        case .pinnedSources:
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -113,22 +125,24 @@ struct WatchNowPhonePage: View {
                 }
                 .accessibilityIdentifier("home.pinnedSources")
             }
-        }
-        if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true) }
-        if sections.contains(.favorites), !store.visibleFavorites.isEmpty {
-            WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
-                ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+        case .recommendations: RecommendationsView(config: config, rails: true)
+        case .favorites:
+            if !store.visibleFavorites.isEmpty {
+                WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
+                    ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                }
             }
-        }
-        if sections.contains(.liveTV), !store.liveSources.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                WatchNowPhoneHeading(title: L10n.text("Live TV"), action: { openSection(.live) })
-                // Every platform, then one row of playlists. Grouped (#3089): a playlist-only subscription's card
-                // shows the subscription's own name, as the Live tab does, instead of the playlist's generic one.
-                LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false, grouped: true)
-                    .padding(.horizontal, DiscoverLayout.gutter)
+        case .liveTV:
+            if !store.liveSources.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    WatchNowPhoneHeading(title: L10n.text("Live TV"), action: { openSection(.live) })
+                    // Every platform, then one row of playlists. Grouped (#3089): a playlist-only subscription's card
+                    // shows the subscription's own name, as the Live tab does, instead of the playlist's generic one.
+                    LiveSourceGrid(sources: store.liveSources.filter(\.isBuiltIn) + store.liveSources.filter { !$0.isBuiltIn }.prefix(3), titled: false, grouped: true)
+                        .padding(.horizontal, DiscoverLayout.gutter)
+                }
+                .id("live")
             }
-            .id("live")
         }
     }
 }
@@ -548,7 +562,7 @@ struct WatchNowPhoneCategoryRail: View {
                             ForEach(row.videos.prefix(20)) { video in
                                 let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
                                                               landscape: client.site.landscapeCovers)
-                                if isIndex {
+                                if isIndex && !video.isFolder {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
                                 } else {
                                     RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()

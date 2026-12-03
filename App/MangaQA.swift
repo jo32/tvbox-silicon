@@ -15,6 +15,9 @@ import TVCore
 ///   `-qaMangaTwoPages 0|1`, `-qaMangaFirstPageAlone 0|1` set the two-page switches;
 ///   `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>` do what a chapter's long-press menu does, on its comic's page.
 ///   `-qaMangaTurn <n>` turns n screens on in the paged reader, `-qaMangaTurn back<n>` back.
+/// - Cached chapters (#3700): `-qaMangaDownload all|unread|<n,n>` caches chapters of the comic `-qaMangaOpen` opens,
+///   `-qaMangaSelect <n,n>` chooses chapters on its page; `-qaMangaDownloads 1` opens Cached Comics, `comic` the first
+///   cached comic's chapters. `-qaMangaOffline 1` makes every comic site and page request fail, as in airplane mode.
 @MainActor enum MangaQA {
     private static var started = false
     static let localSource = "qa-local"
@@ -66,6 +69,14 @@ import TVCore
             openRoute(Route { AnyView(MangaDetailView(comic: comic)) })
         }
         if defaults.string(forKey: "qaMangaLocal") != nil { openRoute(Route { AnyView(MangaQALocalReader()) }) }
+        #if !os(tvOS)
+        switch defaults.string(forKey: "qaMangaDownloads") {
+        case "1": openRoute(Route { AnyView(ComicDownloadsView()) })
+        case "comic":
+            if let first = ComicDownloadLibrary.shared.comics.first?.id { openRoute(Route { AnyView(ComicDownloadedComicView(id: first)) }) }
+        default: break
+        }
+        #endif
     }
 }
 

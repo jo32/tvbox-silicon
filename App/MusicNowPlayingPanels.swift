@@ -85,7 +85,8 @@ struct MusicUpNext: View {
         }
     }
 
-    /// "Up Next" with its count and Shuffle and Repeat beside it, as in Music (#1281). Repeat One applies even to a single song.
+    /// "Up Next" with its count and Shuffle and Repeat beside it, as in Music (#1281). Repeat One applies even to a single song;
+    /// an audiobook's chapters don't repeat (#3907).
     private func header(_ music: MusicPlaybackSession, upcoming: Int) -> some View {
     HStack(spacing: 10) {
         Text(L10n.text("Up Next")).font(.headline)
@@ -94,7 +95,8 @@ struct MusicUpNext: View {
         Spacer()
         mode("shuffle", label: L10n.text("Shuffle"), on: music.shuffled) { music.toggleShuffle() }
             .disabled((music.queue?.tracks.count ?? 0) < 2)
-        mode(music.repeatMode.symbol, label: music.repeatMode.label, on: music.repeatMode != .off) { music.cycleRepeat() }
+        mode(music.activeRepeat.symbol, label: music.activeRepeat.label, on: music.activeRepeat != .off) { music.cycleRepeat() }
+            .disabled(!music.offersRepeat)
     }
     .padding(.top, 12).padding(.bottom, 6)
 }
