@@ -11,7 +11,8 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let url = request.url!
-        let path = url.path
+        // `url.path` drops the trailing slash the folders are asked with; this keeps it.
+        let path = url.path(percentEncoded: false)
         let status: Int
         switch request.httpMethod ?? "GET" {
         case "PROPFIND":
