@@ -417,7 +417,7 @@ targets:
       - path: TopShelf
       - path: Sources/TVCore/TopShelfSnapshot.swift
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv.topshelf
+      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv.shelf
       CODE_SIGN_ENTITLEMENTS: Config/tvOS/TopShelf.entitlements
       ARCHS: arm64
       SKIP_INSTALL: YES

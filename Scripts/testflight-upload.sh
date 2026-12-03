@@ -25,7 +25,7 @@
 # iOS app (their App IDs and profiles have the capability since 12-01, and the accounts Worker's APPLE_AUDIENCES lists them).
 # The iPhone/iPad apps embed their widget extension (<bundle>.widgets, Docs/widgets.md): each app and its extension
 # share the App Group group.<bundle>, and the export signs the extension with "Yingxia [Beta |Pro ]iOS Widgets App Store".
-# The Apple TV app embeds its Top Shelf extension (com.jo32.yingxia.tv.topshelf, #3686), signed with its own App Store
+# The Apple TV app embeds its Top Shelf extension (com.jo32.yingxia.tv.shelf, #3686; com.jo32.yingxia.tv.topshelf is taken at Apple), signed with its own App Store
 # profile "Yingxia tvOS Top Shelf App Store". Both App IDs need the App Groups capability with group.com.jo32.yingxia.tv,
 # and "Yingxia tvOS App Store" must be made again after adding it, or the export fails.
 set -euo pipefail
@@ -94,7 +94,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios; apple_id=6825717102 ;;
     tvOS)
       bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931
-      extensions="<key>$bundle.topshelf</key><string>Yingxia tvOS Top Shelf App Store</string>"
+      extensions="<key>$bundle.shelf</key><string>Yingxia tvOS Top Shelf App Store</string>"
       ;;
     Beta|Pro)
       scheme=TVBox-iOS
