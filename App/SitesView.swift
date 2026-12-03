@@ -981,19 +981,26 @@ struct SourceHealthSummary: View {
     /// not-responding link with Check All across from it, as the wide layout pairs them at the end of its row.
     private func stacked(_ counts: [(SourceHealth.Status, Int)], checked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            total
             if checked {
+                total
                 bar(counts)
                 // Each count's capsule reaches past its text; the row moves out by as much, so the text lines up above.
                 FlowLayout(spacing: 2) {
                     ForEach(counts, id: \.0) { kind, count in countButton(kind, count) }
                 }
                 .padding(.horizontal, -8)
-            }
-            HStack(alignment: .center, spacing: 8) {
-                notResponding
-                Spacer(minLength: 8)
-                checkButton
+                HStack(alignment: .center, spacing: 8) {
+                    notResponding
+                    Spacer(minLength: 8)
+                    checkButton
+                }
+            } else {
+                // Nothing checked yet: Check All beside the total, centred on it, instead of alone on a row of its own.
+                HStack(alignment: .center, spacing: 8) {
+                    total
+                    Spacer(minLength: 8)
+                    checkButton
+                }
             }
         }
     }
