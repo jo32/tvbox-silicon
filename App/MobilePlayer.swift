@@ -1204,14 +1204,13 @@ struct MobilePlayerView: View {
         .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
     }
 
-    private static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4]
     private static func speedLabel(_ speed: Float) -> String {
         Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
     /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
     @ViewBuilder private var speedPicker: some View {
         let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
-            ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+            ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(Self.speedLabel($0)).tag($0) }
         }
         .pickerStyle(.inline)
         // A line of its own: iOS leaves out the titles of a menu's sections.
