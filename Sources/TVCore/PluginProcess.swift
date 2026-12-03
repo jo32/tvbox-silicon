@@ -106,10 +106,12 @@ final class PluginProcess: @unchecked Sendable {
             if data.isEmpty { handle.readabilityHandler = nil }
         }
         process.terminationHandler = { process in
+            PluginChildren.ended(process.processIdentifier)
             Diagnostics.shared.record(process.terminationStatus == 0 ? .info : .warning, "jar.process",
                                       "\(context) exited status=\(process.terminationStatus) reason=\(process.terminationReason.rawValue)")
         }
         try process.run()
+        PluginChildren.started(process)
         Diagnostics.shared.record(.info, "jar.process", "\(context) started pid=\(process.processIdentifier)")
         // The JVM itself starts in about a second; plugin start-up happens per request.
         let ready = root.appendingPathComponent("ready.json")
