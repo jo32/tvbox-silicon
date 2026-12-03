@@ -21,6 +21,12 @@ import TVCore
     var target: Position?
     private(set) var failure: String?
     private(set) var loadingNext = false
+    /// Chapters `open` is fetching now. While one is on screen, a slow or failed open used to show nothing at all:
+    /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
+    private var openings = 0
+    var opening: Bool { openings > 0 }
+    /// The chapter and page the last failed `open` was for, which Try Again opens.
+    private var failedOpen: (chapter: Int, page: Int)?
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
     /// Page shapes (width / height) as shown once known, margins trimmed, so the column doesn't jump as pages load.
     var aspects: [String: CGFloat] = [:]
@@ -56,6 +62,9 @@ import TVCore
     /// Opens `chapter` alone, at `page` (negative counts from the end).
     func open(_ chapter: Int, page: Int = 0) async {
         failure = nil
+        failedOpen = nil
+        openings += 1
+        defer { openings -= 1 }
         do {
             let pages = try await fetch(chapter)
             loaded = [Chapter(index: chapter, pages: pages)]
@@ -65,7 +74,22 @@ import TVCore
             target = position
             save(force: true)
             prefetch()
-        } catch { failure = error.mangaMessage }
+        } catch {
+            failure = error.mangaMessage
+            failedOpen = (chapter, page)
+        }
+    }
+
+    /// Opens again the chapter that failed to open.
+    func retryOpen() async {
+        let at = failedOpen ?? (position.chapter, position.page)
+        await open(at.chapter, page: at.page)
+    }
+
+    /// Back to the chapter on screen after a chapter failed to open.
+    func dismissFailure() {
+        failure = nil
+        failedOpen = nil
     }
 
     /// Appends the next chapter, for reading on without a break.
@@ -101,7 +125,13 @@ import TVCore
 
     private func fetch(_ chapter: Int) async throws -> [String] {
         #if DEBUG
-        if comic.sourceKey == MangaQA.localSource { return MangaQA.localPages() }
+        if comic.sourceKey == MangaQA.localSource {
+            if MangaQA.failingChapter == chapter {
+                try await Task.sleep(for: .seconds(3))
+                throw URLError(.timedOut)
+            }
+            return MangaQA.localPages()
+        }
         #endif
         return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
     }
@@ -211,6 +241,8 @@ struct MangaReaderView: View {
     @State private var model: MangaReaderModel
     @State private var chrome = true
     @State private var showsChapters = false
+    /// A chapter has been opening for over a second while another is on screen.
+    @State private var slowOpen = false
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
@@ -226,7 +258,23 @@ struct MangaReaderView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if !model.loaded.isEmpty {
-                pages
+                // Covered while a chapter that didn't open says so; on Apple TV the remote reaches its buttons.
+                pages.disabled(model.failure != nil)
+                // Opening another chapter while one is on screen: a slow open shows it's on its way (with the wait a site
+                // asked for), and a failed one says why, rather than the reader doing nothing (#1726).
+                if let failure = model.failure {
+                    Color.black.ignoresSafeArea()
+                    ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
+                               retry: { Task { await model.retryOpen() } },
+                               goBack: { model.dismissFailure() }, backTitle: L10n.text("Cancel"))
+                        .padding().environment(\.colorScheme, .dark)
+                } else if slowOpen, model.opening {
+                    Color.black.ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView().tint(.white).appControlSize(.large)
+                        MangaWaitNote().padding(.horizontal, 32)
+                    }
+                }
             } else if let failure = model.failure {
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
                            retry: { Task { await model.open(model.position.chapter, page: model.position.page) } },
@@ -269,6 +317,11 @@ struct MangaReaderView: View {
             if UserDefaults.standard.bool(forKey: "qaMangaChrome") { return }
             #endif
             withAnimation(.smooth) { chrome = false }
+        }
+        .task(id: model.opening) {
+            guard model.opening else { slowOpen = false; return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { slowOpen = model.opening }
         }
         .onDisappear { model.save(force: true) }
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
@@ -697,7 +750,7 @@ private struct MangaPagedEnd: View {
             if model.hasNext {
                 Text(L10n.text("End of %@", model.title(model.position.chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(model.position.chapter + 1))).font(.title3.weight(.semibold))
-                ProgressView().tint(.white)
+                if model.opening { ProgressView().tint(.white) }
             } else {
                 Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.white.opacity(0.6))
                 Text(model.single ? L10n.text("The End") : L10n.text("You're all caught up")).font(.title3.weight(.semibold))
