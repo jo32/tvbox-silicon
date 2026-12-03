@@ -33,14 +33,21 @@ public actor StreamPrecache {
     }
 
     private var entry: Entry?
+    /// The copy held before this one. After an auto-advance the episode playing IS the warmed copy, so closing
+    /// it when the next link is warmed would stall the player mid-episode: it retires instead, and the warm
+    /// after that -- an episode later, well past the retired one's episode -- is when it closes.
+    private var retiring: Entry?
 
     /// Fetches the beginning of `url` into copies the relay serves, unless it already holds one. Fails
     /// quietly: precaching is an optimization, and the player plays as before without it.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes) async {
+        if let retiring { MediaRelay.shared.remove(retiring.session.id) }
+        retiring = nil
         if let entry {
             if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
-            MediaRelay.shared.remove(entry.session.id)
-            self.entry = nil
+            // Not closed here: the player may be reading this very session (the episode that auto-advanced
+            // plays from the warmed copy), and closing it leaves the playback buffering on dead addresses.
+            retiring = entry
         }
         let session = RelaySession(origin: url, headers: headers, trusting: false)
         do {
