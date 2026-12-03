@@ -2383,7 +2383,7 @@ private struct DesktopPlaybackView: View {
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
-        .playerChannelsPanel(isPresented: $showsChannels, channel: channel, session: session)
+        .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
