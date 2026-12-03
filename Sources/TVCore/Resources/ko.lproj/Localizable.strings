@@ -1548,7 +1548,15 @@
 "Ranking" = "랭킹";
 "Read" = "읽기";
 "Read Comics" = "만화 읽기";
+"Auto Scroll" = "자동 스크롤";
+"Auto Turn Pages" = "페이지 자동 넘기기";
 "Reading Mode" = "읽기 방식";
+"Reading Speed" = "읽기 속도";
+"%lld pages per minute" = "분당 %lld페이지";
+"Decrease Reading Speed" = "읽기 속도 낮추기";
+"Increase Reading Speed" = "읽기 속도 높이기";
+"Start Automatic Reading" = "자동 읽기 시작";
+"Pause Automatic Reading" = "자동 읽기 일시 정지";
 "Related" = "관련 작품";
 "Remove Source" = "소스 제거";
 "Remove from Favorites" = "즐겨찾기에서 제거";

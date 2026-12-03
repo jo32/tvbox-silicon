@@ -1551,7 +1551,15 @@
 "Ranking" = "排行";
 "Read" = "阅读";
 "Read Comics" = "看漫画";
+"Auto Scroll" = "自动滚动";
+"Auto Turn Pages" = "自动翻页";
 "Reading Mode" = "阅读模式";
+"Reading Speed" = "阅读速度";
+"%lld pages per minute" = "每分钟 %lld 页";
+"Decrease Reading Speed" = "降低阅读速度";
+"Increase Reading Speed" = "提高阅读速度";
+"Start Automatic Reading" = "开始自动阅读";
+"Pause Automatic Reading" = "暂停自动阅读";
 "Related" = "相关推荐";
 "Remove Source" = "移除此源";
 "Remove from Favorites" = "取消收藏";
