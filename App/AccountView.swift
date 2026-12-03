@@ -672,6 +672,7 @@ private struct SignInButton: View {
 /// it says what an account is for.
 struct AccountHeaderRow: View {
     @State private var accounts = AccountStore.shared
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     var body: some View {
         RouteLink { AccountView() } label: {
             HStack(spacing: 14) {
@@ -706,6 +707,11 @@ struct AccountHeaderRow: View {
                           background: LinearGradient(colors: [Color(red: 0.45, green: 0.47, blue: 1),
                                                               Color(red: 0.32, green: 0.3, blue: 0.86)],
                                                      startPoint: .top, endPoint: .bottom))
+        } else if iconStyle == .symbols {
+            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
+                .symbolRenderingMode(.hierarchical).foregroundStyle(Brand.indigo)
+                .frame(width: 58, height: 58)
+                .accessibilityHidden(true)
         } else {
             Image("k-user-round-indigo").resizable().interpolation(.high).scaledToFit()
                 .frame(width: 64, height: 64).frame(width: 58, height: 58)

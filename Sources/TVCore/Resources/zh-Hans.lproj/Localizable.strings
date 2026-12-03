@@ -1441,6 +1441,8 @@
 "No works match these filters." = "没有符合筛选条件的作品。";
 
 "Show Video Info" = "显示视频信息";
+"Match Dynamic Range for HDR Only" = "仅为 HDR 匹配动态范围";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "在 Apple TV 设置中打开“匹配动态范围”时：打开此项后，SDR 视频不会切换电视的模式，从 HDR 切换过去再切回来时就不会黑屏。但 SDR 视频也不会再匹配帧率。";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "在播放器一角显示视频的格式、分辨率、帧率和码率。";
 
@@ -3105,6 +3107,8 @@
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
 "Media Badges" = "媒体徽章";
+"Icon Style" = "图标样式";
+"System Symbols" = "系统图标";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "当文件名或片源备注中写有相关信息时，在剧集、文件和视频页上显示 4K、杜比视界、杜比全景声等徽章。";
 "Disc" = "原盘";
 "On This Device" = "本机";

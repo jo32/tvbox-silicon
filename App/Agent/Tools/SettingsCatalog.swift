@@ -201,6 +201,9 @@ import TVCore
         list.append(texts("appearance", "app.appearance", "Appearance", page: general, standard: "system",
                           choices: { [("system", L10n.text("System")), ("light", L10n.text("Light")), ("dark", L10n.text("Dark"))] },
                           anchor: "appearance", keywords: ["dark mode", "light mode", "深色", "浅色", "外观"], available: notTV))
+        list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
+                          choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
+                          anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))
         list.append(AgentSetting(
             id: "color_theme", key: "colorTheme", title: { L10n.text("Color Theme") }, titleKey: "Color Theme", page: general, kind: .choice,
             choices: { ColorTheme.choices.filter { $0 != .custom }.map { .init(value: .string($0.rawValue), label: $0.title) } },
@@ -343,6 +346,10 @@ import TVCore
         list.append(flag("play_from_other_devices", PlayOnController.key, "Play from Other Devices", page: playback, standard: true,
                          anchor: "playOn", keywords: ["play on", "airplay", "receive", "接收"], available: macOrTV,
                          changed: { store, on in if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() } }))
+        #endif
+        #if os(tvOS)
+        list.append(flag("match_dynamic_range_hdr_only", DisplayModeRule.hdrOnlyKey, "Match Dynamic Range for HDR Only", page: playback,
+                         standard: false, keywords: ["hdr", "sdr", "black screen", "frame rate", "黑屏", "动态范围"]))
         #endif
 
         // Picture

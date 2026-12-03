@@ -111,7 +111,7 @@ import TVCore
         }
         // A row of the Appearance & Tab Bar page: that page, where the row is. The Color Theme link's row
         // lives there now too, so the link's anchor counts.
-        if ["appIcon", "colorTheme", "appearance", "launchPage", "editTabBar", "tabBarLabels", "collapseTabBar"]
+        if ["appIcon", "colorTheme", "appearance", "iconStyle", "launchPage", "editTabBar", "tabBarLabels", "collapseTabBar"]
             .contains(setting?.anchor ?? link?.anchor) {
             try await AgentNavigator.push(Route { AnyView(AppearanceSettingsView()) }, in: .settings, store: store)
             return .obj(["opened": .str(id), "title": .str(title)])

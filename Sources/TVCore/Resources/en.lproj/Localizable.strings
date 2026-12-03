@@ -1441,6 +1441,8 @@
 "No works match these filters." = "No works match these filters.";
 
 "Show Video Info" = "Show Video Info";
+"Match Dynamic Range for HDR Only" = "Match Dynamic Range for HDR Only";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "Shows the video's format, resolution, frame rate and bitrate in a corner of the player.";
 
@@ -3105,6 +3107,8 @@
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
 "Media Badges" = "Media Badges";
+"Icon Style" = "Icon Style";
+"System Symbols" = "System Symbols";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";
 "Disc" = "Disc";
 "On This Device" = "On This Device";
