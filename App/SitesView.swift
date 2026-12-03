@@ -50,6 +50,9 @@ struct SitesView: View {
     #endif
     @State private var arranging = false
     @State private var choosingHidden = false
+    /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
+    /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
+    @State private var hiddenWhenOpened: Set<String>?
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
     @State private var addingSubscription = false
@@ -76,7 +79,10 @@ struct SitesView: View {
             if let config = store.subscription {
                 let all = store.sourceGroups(includeHidden: false)
                 let hiddenCount = all.first { $0.kind == .hidden }?.sites.count ?? 0
-                let groups = all.filtered(by: query).limited(to: pick == nil ? nil : Set(pickable.map(\.key)))
+                let groups = all.filtered(by: query)
+                    .limited(to: pick == nil ? nil : Set(pickable.map(\.key)).union(hiddenWhenOpened ?? []))
+                    // Sources still hidden stay out of a picker, as before.
+                    .filter { pick == nil || $0.kind != .hidden }
                     .filter { only == nil || $0.id == only }
                 let sites = store.orderedSites(config)
                 ScrollViewReader { proxy in
@@ -151,7 +157,10 @@ struct SitesView: View {
                 #endif
                 // Picking opens on the current choice rather than the top of a long page.
                 .defaultFocus($focusedSite, picked)
-                .onAppear { if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) } }
+                .onAppear {
+                    if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(all.first { $0.kind == .hidden }?.sites.map(\.key) ?? []) }
+                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
+                }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
                 #endif
@@ -4761,7 +4770,9 @@ extension VideoDetailView {
         .id(episode.id)
         .accessibilityAddTraits(current ? .isSelected : [])
         .contextMenu {
-            if episodeLabels[episode.id] != nil { Text(episode.name) }
+            // The full name: the card shows a short label, or cuts a long name to one line, and in the All sheet too,
+            // so a long drive filename had no place it could be read whole (#1721, #2907).
+            if episodeLabels[episode.id] != nil || !compact { Text(episode.name) }
             WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
@@ -6252,8 +6263,9 @@ struct SeasonsButton: View {
     }
 }
 
-/// The seasons found on the source, this one checked. One search when it opens, and one more for the next season by
-/// its own name when the first didn't bring it: some sources answer with only a few titles.
+/// The seasons found on the source, this one checked. One search when it opens, one more for the next season by its
+/// own name when the first didn't bring it, and one for each season below this one the answers skipped: some sources
+/// answer with only a few titles (#1627).
 private struct SeasonsSheet: View {
     let video: Video
     let client: CatalogClient
@@ -6351,6 +6363,25 @@ private struct SeasonsSheet: View {
                let query = own.season == nil ? own.core + "第二季" : SeasonTitles.renamed(video.name, season: next),
                let more = try? await client.list(category: nil, query: query, page: 1).videos {
                 results += more
+                seasons = SeasonTitles.seasons(of: video, among: results)
+            }
+            // A source answering with only its first few seasons skips those between them and this one (#1627):
+            // each missing season is looked up by its own name, three at a time.
+            let queries = SeasonTitles.gaps(in: seasons).compactMap { SeasonTitles.renamed(video.name, season: $0) }
+            if !queries.isEmpty, !Task.isCancelled {
+                let client = client
+                results += await withTaskGroup(of: [Video].self) { group in
+                    var pending = queries.makeIterator()
+                    var found: [Video] = []
+                    for _ in 0..<3 {
+                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
+                    }
+                    while let videos = await group.next() {
+                        found += videos
+                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
+                    }
+                    return found
+                }
                 seasons = SeasonTitles.seasons(of: video, among: results)
             }
             guard !Task.isCancelled else { return }
