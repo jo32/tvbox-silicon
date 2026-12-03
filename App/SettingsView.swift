@@ -2038,7 +2038,7 @@ private extension FormSettingsView {
         add(.followAlerts, title: L10n.text("New Episode Alerts"), section: L10n.text("Watch Now"),
             keywords: ["new episode", "alert", "notification", "follow", "calendar", "新集", "提醒", "通知", "追剧", "关注", "更新", "新集提醒"])
         add(.subtitleTranslation, title: L10n.text("Translate with Assistant"), section: L10n.text("Assistant"),
-            keywords: ["translate", "translation", "subtitle", "subtitles", "caption", "翻译", "字幕", "边看边翻译", "翻译字幕", "翻訳", "字幕翻訳", "번역", "자막"])
+            keywords: ["translate", "translation", "subtitle", "subtitles", "caption", "翻译", "字幕", "边看边翻译", "边看边译", "翻译字幕", "翻訳", "字幕翻訳", "번역", "자막"])
         #endif
         if AppIcons.isAvailable {
             add(.appIcon, title: L10n.text("App Icon"), section: secGeneral, subtitle: AppIcons.shared.title,
@@ -2091,7 +2091,7 @@ private extension FormSettingsView {
             keywords: ["subtitle", "source", "search", "字幕", "来源"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.playbackRow("translationEngine"), title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
-                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕"])
+                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
         }
         add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
@@ -2169,7 +2169,7 @@ private extension FormSettingsView {
             keywords: ["subtitle", "search", "shooter", "opensubtitles", "字幕", "刮削", "搜索"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.translationEngine, title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
-                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕"])
+                keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
         }
         add(.playURL, title: L10n.text("Play a URL"), section: secPlayback,
             keywords: ["url", "stream", "link", "播放链接", "串流"])

@@ -1645,6 +1645,9 @@ private struct DiscoverRankingCard: View {
 private struct DiscoverListView: View {
     let feed: TMDBCatalog.Feed
     let initial: TMDBCatalog.Page?
+    #if !os(tvOS)
+    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    #endif
     @State private var items: [TMDBCatalog.Item] = []
     @State private var page = 0
     @State private var totalPages = 1
@@ -1671,7 +1674,7 @@ private struct DiscoverListView: View {
         }
         #else
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing)], alignment: .leading, spacing: 22) {
+            LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 ForEach(items, id: \.key) { item in
                     RouteLink { DiscoverDetailView(item: item) } label: { DiscoverTile(item: item) }.tmdbCardButton()
                         .accessibilityIdentifier("discover.list.title.\(item.key)")
@@ -1692,6 +1695,7 @@ private struct DiscoverListView: View {
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .navigationTitle(feed.title)
+        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         .task {
             if items.isEmpty { await loadMore() }
         }
@@ -1841,6 +1845,58 @@ private struct DiscoverTVShelf: View {
 }
 #endif
 
+#if !os(tvOS)
+/// How big a See All page draws its posters (#3915): Large is the grid as it was, two to a row on most iPhones;
+/// Medium fits three and Small four. Every See All page of Discover shares the choice.
+enum DiscoverGridSize: String, CaseIterable, Identifiable {
+    case large, medium, small
+    static let key = "discover.gridSize"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .large: L10n.text("Large")
+        case .medium: L10n.text("Medium")
+        case .small: L10n.text("Small")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .large: "square.grid.2x2"
+        case .medium: "square.grid.3x3"
+        case .small: "square.grid.4x3.fill"
+        }
+    }
+    /// The narrowest a poster may be: the grid fits as many as this allows.
+    private var posterWidth: CGFloat {
+        switch self {
+        case .large: DiscoverLayout.posterWidth
+        case .medium: 96
+        case .small: 72
+        }
+    }
+    var columns: [GridItem] { [GridItem(.adaptive(minimum: posterWidth), spacing: self == .small ? 10 : DiscoverLayout.spacing, alignment: .top)] }
+    var rowSpacing: CGFloat { self == .large ? 22 : 16 }
+}
+
+/// The See All pages' poster size menu, in the navigation bar.
+struct DiscoverGridSizeMenu: View {
+    @Binding var size: DiscoverGridSize
+    var body: some View {
+        let title = L10n.text("Poster Size")
+        Menu {
+            Picker(title, selection: $size) {
+                ForEach(DiscoverGridSize.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(title, systemImage: size.symbol)
+        }
+        .accessibilityIdentifier("discover.gridSize")
+        .help(title)
+    }
+}
+#endif
+
 // MARK: Douban
 
 extension DoubanCatalog.Feed {
@@ -1915,6 +1971,9 @@ private struct DoubanTile: View {
 private struct DoubanListView: View {
     let feed: DoubanCatalog.Feed
     @State private var items: [DoubanCatalog.Item]
+    #if !os(tvOS)
+    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    #endif
     @State private var loading = false
     @State private var failed = false
     @State private var ended = false
@@ -1931,7 +1990,7 @@ private struct DoubanListView: View {
                 cells
             }.padding(.top, 54)
             #else
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing)], alignment: .leading, spacing: 22) {
+            LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 cells
             }.padding(DiscoverLayout.gutter)
             #endif
@@ -1947,6 +2006,7 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
+        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         #if os(iOS)
         // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
         // back button use the system's light-mode ink, invisible against the dark scroll-edge background until

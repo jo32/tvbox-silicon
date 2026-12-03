@@ -544,8 +544,20 @@ struct ExternalSubtitleMenu: View {
                 }
             }
         }
-        if AssistantSubtitles.isAvailable, let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
-            AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer)
+        if AssistantSubtitles.isAvailable {
+            if let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
+                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer)
+            } else {
+                // Shown, off, with what it needs, so it can be found before a subtitle is on (#3945).
+                Section {
+                    let engine = SubtitleTranslationEngine.current ?? .assistant
+                    Toggle(isOn: .constant(false)) { Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles") }
+                        .disabled(true)
+                    Text(L10n.text(hasEmbeddedSelection
+                                   ? "Subtitles the video draws itself can't be translated. Search online or add a subtitle file."
+                                   : "Turn on a subtitle to translate it."))
+                }
+            }
         }
         Section {
             Button(L10n.text("Search Online…"), action: searchOnline)
