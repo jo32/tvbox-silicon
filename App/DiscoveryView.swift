@@ -274,11 +274,16 @@ struct GlobalSearchView: View {
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        return [all] + ordered.map { site in
+        let items = [all] + ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
                              dot: store.health(of: site).warning, site: site)
         }
+        // A source that answered with nothing showed a "0" chip whose tap opened an empty page, even though the
+        // search found results elsewhere (#4165). Hide answered-empty sources; unanswered ones keep their chip
+        // (count nil) while the search still runs. Failed sources hide the same way — their failures stay
+        // reachable via "Show Details".
+        return items.filter { $0.id.isEmpty || $0.count != 0 }
     }
 
     var body: some View {
@@ -306,6 +311,11 @@ struct GlobalSearchView: View {
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
             .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
+            // A hidden chip can still be the selection: if the selected source answered empty and its chip
+            // disappeared, fall back to All, or the grid keeps showing "no videos" for a hidden source (#4165).
+            .onChange(of: sourceItems.map(\.id)) { _, ids in
+                if let selected = model.selectedSource, !ids.contains(selected) { model.select(nil) }
+            }
             // A hard edge: the summary, the activity and the source chips are a tall bar, and results showed through it.
             .topBar(hardEdge: true) { if let config = store.subscription, showsHeader { searchHeader(config) } }
             .screenBackdrop()
