@@ -27,7 +27,6 @@ extension Store {
         self.store = store
         update()
         observe()
-        observeLyricArtwork()
     }
 
     /// What the Now Playing info depends on. The position is read when it is written, not
@@ -105,8 +104,10 @@ extension Store {
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.tracks.count
         }
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
-        _ = refreshLyricArtwork()
-        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        // The cover used to be redrawn with the current lyric line on every line change (#3743), and each
+        // new artwork made the Dynamic Island animate — the cover spun for the whole song (#4099). Keep
+        // the plain cover here; the lyrics themselves still travel via MPMediaItemPropertyLyrics above.
+        if let baseArtwork { info[MPMediaItemPropertyArtwork] = Self.artwork(baseArtwork) }
         center.nowPlayingInfo = info
         center.playbackState = switch music.phase {
         case .playing: .playing
@@ -129,7 +130,6 @@ extension Store {
             guard let bitmap = image, !Task.isCancelled, let self, self.artworkURL == url else { return }
             self.baseArtwork = UIImage(cgImage: bitmap)
             self.renderedLyricArtwork = nil
-            _ = self.refreshLyricArtwork()
             self.update()
         }
     }
