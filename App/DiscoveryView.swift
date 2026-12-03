@@ -1998,8 +1998,23 @@ struct ScrollStrip<Content: View>: View {
 
     private func update(_ metrics: Metrics) {
         tracking.metrics = metrics
-        let next = Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
+        #if os(macOS)
+        // The geometry arrives while AppKit lays the window out, and a state change then asks for another constraints
+        // pass. In the assistant's inspector that fed the split view's column size until AppKit gave up with an exception
+        // (#3960). The arrows follow on the next turn instead, from the latest geometry; dragging keeps the live metrics.
+        guard Self.edges(metrics) != edges else { return }
+        Task { @MainActor in
+            let next = Self.edges(tracking.metrics)
+            if next != edges { edges = next }
+        }
+        #else
+        let next = Self.edges(metrics)
         if next != edges { edges = next }
+        #endif
+    }
+
+    private static func edges(_ metrics: Metrics) -> Edges {
+        Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
     }
 
     @ViewBuilder private func measured(_ scrollView: some View) -> some View {

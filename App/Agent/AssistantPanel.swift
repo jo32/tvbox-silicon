@@ -473,6 +473,8 @@ private struct AssistantCardRow: View {
             covers.padding(.horizontal, AssistantMetrics.gutter)
         }
         .padding(.horizontal, -AssistantMetrics.gutter)
+        // The strip's content is as wide as all the cards; it must not set a minimum or maximum width for the panel.
+        .frame(minWidth: 0, maxWidth: .infinity)
         #endif
     }
 
