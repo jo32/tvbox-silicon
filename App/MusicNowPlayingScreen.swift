@@ -12,6 +12,7 @@ import TVCore
 struct MusicNowPlayingScreen: View {
     enum Panel: Hashable { case lyrics, queue }
     @Environment(Store.self) private var store
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var panel: Panel?
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
@@ -24,35 +25,37 @@ struct MusicNowPlayingScreen: View {
 
     var body: some View {
         let music = store.music
-        VStack(spacing: 0) {
-            if let panel {
-                header(music, compact: true)
-                Group {
-                    switch panel {
-                    case .lyrics:
-                        // Timing and other lyrics right under the lines, where a wrong or late line is seen (#3995).
-                        MusicNowPlayingLyrics()
-                            .overlay(alignment: .bottomTrailing) {
-                                MusicLyricsTools(music: music) { showsLyricsPicker = true }
-                                    .padding(.bottom, 2)
-                            }
-                    case .queue: MusicUpNext()
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        Group {
+            if verticalSizeClass == .compact {
+                landscape(music)
             } else {
-                Spacer(minLength: 12)
-                Color.clear.aspectRatio(1, contentMode: .fit)
-                    .matchedGeometryEffect(id: "cover", in: cover)
-                Spacer(minLength: 12)
-                header(music, compact: false)
+                VStack(spacing: 0) {
+                    if let panel {
+                        header(music, compact: true)
+                        Group {
+                            switch panel {
+                            case .lyrics:
+                                // Timing and other lyrics right under the lines, where a wrong or late line is seen (#3995).
+                                MusicNowPlayingLyrics()
+                                    .overlay(alignment: .bottomTrailing) {
+                                        MusicLyricsTools(music: music) { showsLyricsPicker = true }
+                                            .padding(.bottom, 2)
+                                    }
+                            case .queue: MusicUpNext()
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    } else {
+                        Spacer(minLength: 12)
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .matchedGeometryEffect(id: "cover", in: cover)
+                        Spacer(minLength: 12)
+                        header(music, compact: false)
+                    }
+                    controls(music)
+                }
             }
-            MusicScrubber().padding(.top, 16)
-            playbackStatus(music)
-            transport(music)
-            MusicVolumeSlider().padding(.top, 4)
-            bottomBar
         }
         .overlay { artwork(music) }
         .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 6)
@@ -115,6 +118,52 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
+    }
+
+    /// Landscape (compact height): the portrait stack's fixed chrome alone is ~370 pt, so the square cover
+    /// collapses to near-zero in ~390 pt of height (#4228). Two columns instead: the cover on the left at
+    /// the available height, the header and controls on the right.
+    private func landscape(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 24) {
+            if panel == nil {
+                Color.clear.aspectRatio(1, contentMode: .fit)
+                    .matchedGeometryEffect(id: "cover", in: cover)
+            }
+            VStack(spacing: 0) {
+                if let panel {
+                    header(music, compact: true)
+                    Group {
+                        switch panel {
+                        case .lyrics:
+                            MusicNowPlayingLyrics()
+                                .overlay(alignment: .bottomTrailing) {
+                                    MusicLyricsTools(music: music) { showsLyricsPicker = true }
+                                        .padding(.bottom, 2)
+                                }
+                        case .queue: MusicUpNext()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                } else {
+                    header(music, compact: false)
+                }
+                controls(music)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The scrubber, status, transport, volume and bottom bar — the same stack under the cover in portrait
+    /// and beside it in landscape.
+    private func controls(_ music: MusicPlaybackSession) -> some View {
+        Group {
+            MusicScrubber().padding(.top, 16)
+            playbackStatus(music)
+            transport(music)
+            MusicVolumeSlider().padding(.top, 4)
+            bottomBar
+        }
     }
 
     private var backdrop: some View {
