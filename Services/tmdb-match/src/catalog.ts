@@ -11,7 +11,9 @@ export const catalogFeeds = {
   topMovies: { path: "/movie/top_rated", type: "movie" },
   topTelevision: { path: "/tv/top_rated", type: "tv" },
   animation: { path: "/discover/tv", type: "tv", params: { with_genres: 16, sort_by: "popularity.desc" } },
-  chinese: { path: "/discover/tv", type: "tv", params: { with_original_language: "zh", sort_by: "popularity.desc" } },
+  // Chinese dramas: Chinese-language series without the reality and talk shows that make up `variety`, which
+  // otherwise lead this list too, so Discover's two rows showed the same shows (#1547).
+  chinese: { path: "/discover/tv", type: "tv", params: { with_original_language: "zh", without_genres: "10764,10767", sort_by: "popularity.desc" } },
   korean: { path: "/discover/tv", type: "tv", params: { with_original_language: "ko", sort_by: "popularity.desc" } },
   variety: { path: "/discover/tv", type: "tv", params: { with_genres: "10764|10767", with_original_language: "zh", sort_by: "popularity.desc" } },
   family: { path: "/discover/movie", type: "movie", params: { with_genres: 10751, sort_by: "popularity.desc" } },
