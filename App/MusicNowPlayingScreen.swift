@@ -162,6 +162,14 @@ struct MusicNowPlayingScreen: View {
                     Button { showsLyricsPicker = true } label: {
                         Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
                     }
+                    // Traditional or Simplified, whatever the app is read in (#3987).
+                    if music.lyricsHaveChinese {
+                        Menu {
+                            MusicLyricsScriptPicker().pickerStyle(.inline)
+                        } label: {
+                            Label(L10n.text("Chinese Script"), systemImage: "character")
+                        }
+                    }
                     Divider()
                 }
                 if music.sourceStream != nil {
