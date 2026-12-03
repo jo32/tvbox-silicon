@@ -266,8 +266,13 @@ private struct MoreTile: View {
                 }
                 Spacer(minLength: 0)
                 if let switchedOn {
-                    // Shows the state; the tile is the button.
+                    // Shows the state; the tile is the button. A tinted switch in its own capsule stays legible on the
+                    // tile's dark gradient in Dark Mode, like the switches in iOS Settings (#4109).
                     Toggle("", isOn: .constant(switchedOn)).labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(switchedOn ? Color.green : Color.gray.opacity(0.65))
+                        .padding(.horizontal, 4).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.primary.opacity(switchedOn ? 0.14 : 0.08)))
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
                     NewBadge()
