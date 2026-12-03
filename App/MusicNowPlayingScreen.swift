@@ -271,7 +271,10 @@ struct MusicNowPlayingScreen: View {
 
     private func control(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 72, height: 72).contentShape(.rect)
+            // Keep the 72-point frame for even spacing, but let taps land only near the glyph:
+            // a full-frame hit area fired when viewers tapped well away from the button (#4064).
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 72, height: 72)
+                .contentShape(Rectangle().inset(by: 14))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
