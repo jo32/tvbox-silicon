@@ -307,14 +307,21 @@ struct ChannelListView: View {
         .task(id: source.id) { if !loaded { await load() } }
         #endif
     }
+    private var groupPinScope: String { PinnedTabs.scope(kind: "live", owner: source.id) }
     private var filterBar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ChipRow {
+            ChipRow(scrollTo: group) {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         Chip(title: L10n.text("All"), selected: group == nil) { group = nil }
-                        ForEach(groups, id: \.self) { value in
-                            Chip(title: value.isEmpty ? L10n.text("Ungrouped") : value, selected: group == value) { group = value }
+                        ForEach(store.pinnedTabs.arrange(groups, scope: groupPinScope, id: \.self), id: \.self) { value in
+                            let pinned = store.pinnedTabs.contains(scope: groupPinScope, id: value)
+                            Chip(title: value.isEmpty ? L10n.text("Ungrouped") : value, selected: group == value, symbol: pinned ? "pin.fill" : nil) { group = value }
+                                .id(value)
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: groupPinScope, id: value)
+                                    if !pinned { group = value }
+                                }
                         }
                     }
                 }.padding(.vertical, 4)
@@ -345,6 +352,8 @@ struct ChannelListView: View {
             let playlist = try await HTTPClient().playlist(source)
             channels = playlist.channels; playlistGuide = playlist.guide
             if let group, !groups.contains(group) { self.group = nil }
+            // With groups pinned the page opens the first pin, not All.
+            if group == nil { group = store.pinnedTabs.firstPinned(groups, scope: groupPinScope, id: \.self) }
             applyGuide()
         }
         catch is CancellationError { }
@@ -442,7 +451,7 @@ private struct TVChannelGuide: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         category(L10n.text("All"), value: nil)
-                        ForEach(groups, id: \.self) { value in
+                        ForEach(store.pinnedTabs.arrange(groups, scope: groupPinScope, id: \.self), id: \.self) { value in
                             category(value.isEmpty ? L10n.text("Ungrouped") : value, value: value)
                         }
                     }.padding(4)
@@ -524,10 +533,26 @@ private struct TVChannelGuide: View {
         }
     }
 
-    private func category(_ title: String, value: String?) -> some View {
-        Button { group = value; focusedChannel = nil; lastFocusedChannel = nil } label: { Text(title) }
-            .buttonStyle(TVGuideCategoryStyle(selected: group == value))
-            .accessibilityAddTraits(group == value ? [.isSelected] : [])
+    private var groupPinScope: String { PinnedTabs.scope(kind: "live", owner: source.id) }
+    @ViewBuilder private func category(_ title: String, value: String?) -> some View {
+        let pinned = value.map { store.pinnedTabs.contains(scope: groupPinScope, id: $0) } ?? false
+        let button = Button { group = value; focusedChannel = nil; lastFocusedChannel = nil } label: {
+            HStack(spacing: 8) {
+                if pinned { Image(systemName: "pin.fill").font(.system(size: 16)) }
+                Text(title)
+            }
+        }
+        .buttonStyle(TVGuideCategoryStyle(selected: group == value))
+        .accessibilityAddTraits(group == value ? [.isSelected] : [])
+        // "All" (nil) is the row's fixed head: only the source's own groups pin.
+        if let value {
+            button.pinTabMenu(pinned: pinned) {
+                store.pinnedTabs.toggle(scope: groupPinScope, id: value)
+                if !pinned { group = value; focusedChannel = nil; lastFocusedChannel = nil }
+            }
+        } else {
+            button
+        }
     }
 
     /// Plays a channel with the whole playlist to switch through in the player (#1010).

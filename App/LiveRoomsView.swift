@@ -6,6 +6,7 @@ import TVCore
 struct LivePlatformView: View {
     let platform: LivePlatform
     var initialQuery = ""
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var areas: [LiveArea] = []
     @State private var areaGroups: [LiveAreaGroup] = []
@@ -85,16 +86,23 @@ struct LivePlatformView: View {
         }
     }
 
+    private var areaPinScope: String { PinnedTabs.scope(kind: "livePlatform", owner: platform.id) }
     @ViewBuilder private var browse: some View {
         if platform.account == "douyin" && !searchable { DouyinSignInBanner() }
         if areaGroups.count > 1 {
-            ChipRow {
+            ChipRow(scrollTo: selectedGroup?.id) {
                 // Lazy: a platform can list hundreds of categories, and hundreds of glass chips made at once in one
                 // glass container stuttered as the row scrolled (#3587). Only the chips in view are made.
                 GlassGroup(spacing: 8) {
                     LazyHStack(spacing: 8) {
-                        ForEach(areaGroups) { group in
-                            Chip(title: group.name, selected: selectedGroup?.id == group.id) { select(group) }
+                        ForEach(store.pinnedTabs.arrange(areaGroups, scope: areaPinScope, id: \.id)) { group in
+                            let pinned = store.pinnedTabs.contains(scope: areaPinScope, id: group.id)
+                            Chip(title: group.name, selected: selectedGroup?.id == group.id, symbol: pinned ? "pin.fill" : nil) { select(group) }
+                                .id(group.id)
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: areaPinScope, id: group.id)
+                                    if !pinned { select(group) }
+                                }
                         }
                     }
                 }.padding(.vertical, 4)
@@ -103,11 +111,19 @@ struct LivePlatformView: View {
             ChipSkeletonRow()
         }
         if let selectedGroup, selectedGroup.isHierarchical, selectedGroup.areas.count > 1 {
-            ChipRow {
+            // Second-level areas pin within their own group, never across the platform's other groups.
+            let subPinScope = areaPinScope + "|" + selectedGroup.id
+            ChipRow(scrollTo: area?.id) {
                 GlassGroup(spacing: 8) {
                     LazyHStack(spacing: 8) {
-                        ForEach(selectedGroup.areas) { value in
-                            Chip(title: value.name, selected: area == value) { select(value) }
+                        ForEach(store.pinnedTabs.arrange(selectedGroup.areas, scope: subPinScope, id: \.id)) { value in
+                            let pinned = store.pinnedTabs.contains(scope: subPinScope, id: value.id)
+                            Chip(title: value.name, selected: area == value, symbol: pinned ? "pin.fill" : nil) { select(value) }
+                                .id(value.id)
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: subPinScope, id: value.id)
+                                    if !pinned { select(value) }
+                                }
                         }
                     }
                 }.padding(.vertical, 4)
@@ -182,8 +198,9 @@ struct LivePlatformView: View {
                 guard !Task.isCancelled else { return }
                 areaGroups = found
                 areas = found.flatMap(\.areas)
-                var group = found.first
-                var chosen = group?.areas.first
+                // Pinned groups come first; so do a group's pinned areas.
+                var group = store.pinnedTabs.firstPinned(found, scope: areaPinScope, id: \.id) ?? found.first
+                var chosen = group.flatMap { store.pinnedTabs.firstPinned($0.areas, scope: areaPinScope + "|" + $0.id, id: \.id) ?? $0.areas.first }
                 #if DEBUG
                 // `-qaLiveArea <name>` opens that area, for screenshots.
                 if let name = UserDefaults.standard.string(forKey: "qaLiveArea"), let match = areas.first(where: { $0.name == name }) {
@@ -440,7 +457,10 @@ struct LiveSearchResults: View {
             guard !Task.isCancelled else { return }
             await withTaskGroup(of: (LivePlatform, Result<[LiveRoom], Error>).self) { group in
                 for platform in platforms {
-                    group.addTask { await (platform, Result { try await LiveCatalog.search(platform, keyword: query) }) }
+                    group.addTask {
+                        do { return (platform, .success(try await LiveCatalog.search(platform, keyword: query))) }
+                        catch { return (platform, .failure(error)) }
+                    }
                 }
                 for await (platform, result) in group where !Task.isCancelled {
                     switch result {
