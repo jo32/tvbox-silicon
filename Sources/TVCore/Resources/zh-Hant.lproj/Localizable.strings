@@ -3380,6 +3380,7 @@
 "Layout" = "版面配置";
 "Tiles" = "磁貼";
 "List" = "清單";
+"Jump to" = "跳至";
 "Hide Duplicate Sources (%lld)" = "隱藏重複來源（%lld）";
 "Turn Subscriptions On or Off" = "批量開關訂閱";
 "Select Turned-On Subscriptions" = "選擇已開啟的訂閱";
