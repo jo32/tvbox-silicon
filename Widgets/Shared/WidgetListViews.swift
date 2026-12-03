@@ -117,6 +117,8 @@ struct WidgetListView: View {
             }
             if items.isEmpty {
                 placeholder(compact: family == .systemMedium)
+            } else if spec.list == .watching {
+                WidgetWatchingCards(items: items, images: entry.images, family: family, symbol: spec.thumbSymbol, fallback: spec.fallback.url)
             } else if family == .systemExtraLarge {
                 // Two columns of four.
                 rows(count: 4, full: items.count >= 8) { line in
