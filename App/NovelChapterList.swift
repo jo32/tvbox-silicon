@@ -216,8 +216,13 @@ struct NovelChapterList: View {
                 longestNumber = NovelChapterNumbers.longestNumber(sections)
                 guard !scrolled, let current else { return }
                 scrolled = true
-                await Task.yield()
-                proxy.scrollTo(current, anchor: .center)
+                // As the reader's list: a jump to a row the lazy stack hasn't built is dropped, so ask
+                // again as layout catches up.
+                for _ in 0..<6 {
+                    await Task.yield()
+                    proxy.scrollTo(current, anchor: .center)
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
                 focusedRow = current
             }
         }
@@ -306,8 +311,14 @@ struct NovelChapterList: View {
             longestNumber = NovelChapterNumbers.longestNumber(sections)
             guard !scrolled, let current else { return }
             scrolled = true
-            await Task.yield()
-            proxy.scrollTo(current, anchor: .center)
+            // The jump runs while the sheet is still settling, and a lazy stack drops a jump to a row
+            // it hasn't built: the first chapter stayed on show, and finding one's own place took a
+            // scroll. Ask again as layout catches up; past the first landing the recentring is a no-op.
+            for _ in 0..<6 {
+                await Task.yield()
+                proxy.scrollTo(current, anchor: .center)
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
     }
 
@@ -996,3 +1007,4 @@ struct NovelDownloadSheet: View {
         }
     }
 }
+
