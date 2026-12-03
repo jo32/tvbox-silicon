@@ -250,7 +250,7 @@ struct PlaybackView: View {
                 startCatalogPlayback(session, channel: channel, store: store)
             }
             showOnStart()
-            ExternalDisplay.shared.attach(session.player)
+            ExternalDisplay.shared.attach(session.player, subtitles: session.subtitles)
             #else
             startCatalogPlayback(session, channel: channel, store: store); showOnStart()
             #endif
