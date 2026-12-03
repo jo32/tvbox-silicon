@@ -171,11 +171,20 @@ struct TabBarPreview: View {
 
 /// The phone's More tab: the sections that are not in the tab bar, as tiles. The tab bar editor is in Settings
 /// (`EditTabBarRow`): a miniature tab bar here sat right above the real one and was easy to tap by mistake (#326).
+enum MoreLayout: String, CaseIterable, Identifiable {
+    case tiles, list
+    var id: String { rawValue }
+    var title: String { self == .tiles ? L10n.text("Tiles") : L10n.text("List") }
+}
+
 struct MoreView: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
     @Environment(Announcements.self) private var announcements
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    /// Tiles or one list of rows (#2849); remembered.
+    @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
@@ -184,16 +193,26 @@ struct MoreView: View {
         let tabs = PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections)
         ScrollView {
             VStack(spacing: 12) {
-                // Pairs; an odd last tile spans the row instead of leaving a hole.
-                ForEach(Array(stride(from: 0, to: tabs.more.count, by: 2)), id: \.self) { start in
-                    HStack(spacing: 12) {
-                        let row = tabs.more[start..<min(start + 2, tabs.more.count)]
-                        ForEach(row) { section in
-                            MoreTile(section: section, count: count(section),
-                                     badge: badge(section), wide: row.count == 1)
+                if layout == .list {
+                    // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
+                    LazyVStack(spacing: 2) {
+                        ForEach(tabs.more) { section in
+                            MoreRow(section: section, count: count(section), badge: badge(section))
                         }
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+                } else {
+                    // Pairs; an odd last tile spans the row instead of leaving a hole.
+                    ForEach(Array(stride(from: 0, to: tabs.more.count, by: 2)), id: \.self) { start in
+                        HStack(spacing: 12) {
+                            let row = tabs.more[start..<min(start + 2, tabs.more.count)]
+                            ForEach(row) { section in
+                                MoreTile(section: section, count: count(section),
+                                         badge: badge(section), wide: row.count == 1)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .pageContainer()
@@ -206,6 +225,70 @@ struct MoreView: View {
         // not the modifier), so this may not help a reporter on 26.1+.
         .musicPlayerInset()
         .screenTitle(L10n.text("More"))
+        #if !os(macOS)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker(L10n.text("Layout"), selection: $layout) {
+                        ForEach(MoreLayout.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(L10n.text("Layout"), systemImage: layout == .tiles ? "list.bullet" : "square.grid.2x2")
+                }
+                .accessibilityIdentifier("more.layout")
+            }
+        }
+        #endif
+    }
+
+    /// The same section as a row: icon, name, state, chevron (#2849).
+    private struct MoreRow: View {
+        let section: AppSection
+        let count: Int?
+        let badge: Bool
+        var body: some View {
+            if section == .incognito {
+                // A switch, not a page (#3021): a tap anywhere on the row turns incognito on or off.
+                let on = Incognito.shared.isOn
+                Button { withAnimation(.smooth) { Incognito.shared.toggle() } } label: { row(on: on) }
+                    .buttonStyle(LiftButtonStyle())
+                    .accessibilityAddTraits(.isToggle)
+                    .accessibilityValue(L10n.text(on ? "On" : "Off"))
+                    .accessibilityIdentifier("more.incognito")
+            } else {
+                NavigationLink(value: section) { row(on: nil) }
+                    .buttonStyle(LiftButtonStyle())
+            }
+        }
+
+        private func row(on: Bool?) -> some View {
+            HStack(spacing: 12) {
+                if iconStyle == .kubai {
+                    GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 30)
+                } else {
+                    SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
+                }
+                Text(section.title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if let on {
+                    Toggle("", isOn: .constant(on)).labelsHidden().settingsSwitch()
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                } else if badge {
+                    NewBadge()
+                } else if let count {
+                    Text(count, format: .number).font(.subheadline).monospacedDigit()
+                        .foregroundStyle(.secondary).lineLimit(1)
+                }
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).frame(height: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            .contentShape(.rect(cornerRadius: 14))
+        }
+
+        @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     }
 
     private func badge(_ section: AppSection) -> Bool {
@@ -229,8 +312,7 @@ struct MoreView: View {
 }
 
 /// Reminders-style tile: icon and count on top, name below, washed in the section's colour.
-private struct MoreTile: View {
-    let section: AppSection
+private struct MoreTile: View {    let section: AppSection
     let count: Int?
     let badge: Bool
     /// Alone on its row; only then is there room for Settings' version.
