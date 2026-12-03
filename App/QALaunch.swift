@@ -46,6 +46,13 @@ enum QALaunch {
     #endif
 
     @MainActor static func start(_ store: Store) async {
+        #if !os(macOS)
+        QAFramePacing.startIfAsked()
+        #endif
+        // `-qaMainStall <seconds>`: holds the main thread that long every 5 seconds, to see what keeps moving through a
+        // stall (danmaku, #3612).
+        let stall = UserDefaults.standard.double(forKey: "qaMainStall")
+        if stall > 0 { Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Thread.sleep(forTimeInterval: stall) } }
         #if os(iOS)
         // Temporary screenshot sessions only; a regular launch restores normal auto-lock.
         UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.bool(forKey: "qaKeepAwake")
@@ -66,6 +73,14 @@ enum QALaunch {
             server.username = UserDefaults.standard.string(forKey: "qaServerUser") ?? ""
             server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
             if (try? await FnOS.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
+        }
+        // `-qaEmbyServer <address> -qaServerUser <name> -qaServerPassword <password>` adds an Emby or Jellyfin server, as the
+        // Add form would.
+        if let address = UserDefaults.standard.string(forKey: "qaEmbyServer"), let url = try? WebAddress.resolve(address),
+           var server = await Emby.probe(url) {
+            server.username = UserDefaults.standard.string(forKey: "qaServerUser") ?? ""
+            server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
+            if (try? await Emby.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
         }
         #if !os(tvOS)
         // `-qaLocalFolder <path>` adds that folder to Cloud Files, as picking it would; `-qaOpenFile <path>` plays that
@@ -136,10 +151,15 @@ enum QALaunch {
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
             // With isolated data the QA subscription is the only one, as before several subscriptions:
             // one left from an earlier run would come first and win the duplicate source keys.
+            // `-qaMoreSubscriptions <url>,<url>` adds those after it, as sources added one at a time (#3670).
+            let more = UserDefaults.standard.string(forKey: "qaMoreSubscriptions")?.split(separator: ",").map(String.init) ?? []
             if UserDefaults.standard.bool(forKey: "qaIsolatedData") {
-                for entry in store.subscriptions where entry.address != subscription { store.removeSubscription(entry) }
+                for entry in store.subscriptions where entry.address != subscription && !more.contains(entry.address) { store.removeSubscription(entry) }
             }
             await store.importSubscription(address: subscription)
+            for address in more where !store.subscriptions.contains(where: { $0.address == address }) {
+                await store.importSubscription(address: address)
+            }
         }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
@@ -162,6 +182,13 @@ enum QALaunch {
                     store.playbackHistory.record(PlaybackHistoryContext(origin: config.origin, site: site, video: video, episode: episode),
                                                  position: 30 + Double(index * 11 % 80), duration: 120)
                 }
+            }
+        }
+        // `-qaWatchNowSources <key>,<key>` adds those sources' home rows to Watch Now, after the sections (#3808).
+        if let keys = UserDefaults.standard.string(forKey: "qaWatchNowSources"), let config = store.subscription {
+            for key in keys.split(separator: ",") {
+                guard let site = config.sites.first(where: { $0.key == key }), !store.watchNowLayout.contains(site, origin: config.origin) else { continue }
+                store.watchNowLayout.toggle(site, origin: config.origin, sections: HomeSection.rowIDs)
             }
         }
         if let section { store.section = section }
@@ -229,9 +256,8 @@ enum QALaunch {
             do {
                 let playlist = try await HTTPClient().playlist(source)
                 let channels = playlist.channels
-                let guide = LiveGuide.address(for: source, playlist: playlist.guide, in: store).map {
-                    LiveGuide(address: $0, context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers))
-                }
+                let guide = LiveGuide(addresses: LiveGuide.addresses(for: source, playlist: playlist.guide, in: store),
+                                      context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers))
                 if let guide { Task { await guide.load(channels) } }
                 if channels.indices.contains(index) {
                     store.watch(channels[index], in: LiveLineup(title: source.name, channels: channels), guide: guide)
@@ -285,6 +311,9 @@ enum QALaunch {
             store.playing = store.savedChannel(item)
         }
         if let page, page.hasPrefix("play-source:"), let config = store.subscription {
+            // `-qaPlaySourceAfter <seconds>` waits first, as a viewer picking something would (`PluginWarmUp`).
+            let after = UserDefaults.standard.double(forKey: "qaPlaySourceAfter")
+            if after > 0 { try? await Task.sleep(for: .seconds(after)) }
             let key = String(page.dropFirst("play-source:".count))
             do {
                 guard let site = config.sites.first(where: { $0.key == key }) else { throw QASweep.Failure(message: "Source not found") }
@@ -348,9 +377,13 @@ enum QALaunch {
         }
     }
 
-    /// "quark", "uc", "alist" (the first AList server) or a drive's key.
+    /// `alist` is the first server in Cloud Files, `plex` and `emby` the first of that kind; anything else (`quark`, `uc`, ...), a drive's key.
     static func filesDrive(_ spec: String) -> CloudFilesDrive? {
-        spec == "alist" ? CloudFiles.drives().first { if case .alist = $0 { true } else { false } } : CloudFiles.drive(key: spec)
+        guard ["alist", "plex", "emby"].contains(spec) else { return CloudFiles.drive(key: spec) }
+        return CloudFiles.drives().first { drive in
+            guard case .alist(let server) = drive else { return false }
+            return spec == "plex" ? server.isPlex : spec == "emby" ? server.isEmby : true
+        }
     }
 
     static func folderName(_ folder: String, _ drive: CloudFilesDrive) -> String {
@@ -383,6 +416,9 @@ enum QALaunch {
                   let drive = filesDrive(parts[1]) {
             // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
             CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
+        } else if section == self.section, page == "plex-link" {
+            // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
+            QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
         } else if section == self.section, page == "danmaku-style" {
@@ -395,6 +431,9 @@ enum QALaunch {
             ColorThemeSettingsView()
         } else if section == self.section, page == "appearance" {
             appearancePage
+        } else if section == self.section, page == "cache" {
+            // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
+            CacheSettingsView()
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
             SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
@@ -423,6 +462,15 @@ enum QALaunch {
             PointsGuideView()
         } else if section == self.section, page == "config-center" {
             QAConfigCenter()
+        } else if section == self.section, page == "lan-add" {
+            // `-qaPage lan-add [-qaLANCode 123456] [-qaLANAnswer add|decline]`: Add from Another Device (#3719), with a
+            // known code to post to and the received address answered without a remote.
+            LANAddView()
+        } else if section == self.section, page == "add-source" {
+            // `-qaPage add-source` (Apple TV): Add a Source, with Add from Another Device on it.
+            #if os(tvOS)
+            TVAddSourcePage()
+            #endif
         } else if section == self.section, page == "feedback" {
             // `-qaPage feedback`: Send Feedback, with or without a subscription.
             FeedbackView()
@@ -491,6 +539,7 @@ enum QALaunch {
                 }
             case "alist-add": QASheet { AListServerForm(server: AListServer(name: "", address: "")) {} }
             case "runtime": RuntimeView()
+            case "watchnow-edit": WatchNowEditor()
             #if !os(tvOS)
             // `-qaPage arrange-subscriptions`: Settings › Arrange Subscriptions.
             case "arrange-subscriptions": ArrangeSubscriptionsView()
@@ -511,13 +560,12 @@ enum QALaunch {
             #if os(tvOS)
             case "telegram": TelegramGroupView()
             #endif
-            case "cache": CacheSettingsView()
             #if os(iOS)
             case "playback": PlaybackSettingsView()
             case "privacy": PrivacySettingsView()
             #endif
             case "licenses": LicensesView()
-            case "bilibili-account": BilibiliAccountView()
+            case "bilibili-account": BilibiliAccountView(opensSource: true)
             case "douyin-account": DouyinAccountView()
             #if !os(tvOS)
             case "douyin-login": DouyinLoginView { _ in }
@@ -596,7 +644,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 
@@ -923,7 +971,26 @@ private struct QALivePluginQR: View {
         last = now
         guard now - start >= 5 else { return }
         print(String(format: "qaFrameLog frames=%d hitches=%d lost=%.0fms worst=%.0fms", frames, hitches, lost * 1000, worst * 1000))
+        // Launched with its output in a file (`simctl launch --stdout`), stdout is block-buffered: show each line now.
+        fflush(stdout)
         frames = 0; hitches = 0; lost = 0; worst = 0; start = now
+    }
+}
+#endif
+
+#if DEBUG
+/// `-qaDanmakuRate <n>`: n made-up comments a second over the first hour of any video, mixed lengths, colours and a few
+/// top and bottom ones, to load and time the danmaku layer without a danmaku server (#3612).
+enum QADanmaku {
+    static var rate: Double { UserDefaults.standard.double(forKey: "qaDanmakuRate") }
+    static func comments(rate: Double, length: Double = 3600) -> [Danmaku] {
+        let words = ["哈哈哈哈", "前方高能", "这段太好看了吧", "666", "awsl", "弹幕护体", "名场面来了！！！", "第一次看，好紧张", "泪目", "这配乐绝了，单曲循环中"]
+        let colors: [UInt32] = [0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFE0302, 0x00CD00, 0xFFFF00, 0x00A1D6]
+        let count = Int(length * rate)
+        return (0..<count).map { index in
+            let position: Danmaku.Position = index % 23 == 0 ? .top : index % 29 == 0 ? .bottom : .scroll
+            return Danmaku(time: Double(index) / rate, position: position, color: colors[index % colors.count], text: words[(index * 7) % words.count])
+        }
     }
 }
 #endif

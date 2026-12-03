@@ -4,11 +4,12 @@ import Foundation
 /// a chapter's first page (the cover or title page) stands alone, then pages go in pairs. A page already as wide as a
 /// spread stands alone too, and pairing starts again after it, so the pages that belong together stay together.
 public enum MangaSpreads {
-    /// Each spread's pages in reading order: one page or two.
-    public static func spreads(count: Int, isWide: (Int) -> Bool) -> [[Int]] {
+    /// Each spread's pages in reading order: one page or two. Without `coverAlone` the first page pairs too (#3844): for
+    /// chapters with no cover page, whose spreads came out a page off.
+    public static func spreads(count: Int, coverAlone: Bool = true, isWide: (Int) -> Bool) -> [[Int]] {
         var spreads: [[Int]] = [], page = 0
         while page < count {
-            if page == 0 || page + 1 >= count || isWide(page) || isWide(page + 1) {
+            if (page == 0 && coverAlone) || page + 1 >= count || isWide(page) || isWide(page + 1) {
                 spreads.append([page]); page += 1
             } else {
                 spreads.append([page, page + 1]); page += 2

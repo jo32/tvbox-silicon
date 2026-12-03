@@ -203,11 +203,16 @@ import TVCore
         if let time { advance(to: time) }
     }
 
-    /// Turns Translate with Assistant on or off for this slot.
+    /// Turns Translate on or off for this slot.
     func setTranslates(_ on: Bool) {
         guard on != translates else { return }
         translates = on
         AssistantSubtitles.set(on, for: slot)
+        restartTranslation()
+    }
+
+    /// Starts the translation again, by the engine now chosen (`SubtitleTranslationEngine`), or stops it.
+    func restartTranslation() {
         updateTranslator()
         // A styled file or track goes back to libass, or shows as plain lines while it is translated.
         if let document {
@@ -220,7 +225,7 @@ import TVCore
         if let lastAdvanced { advance(to: lastAdvanced) }
     }
 
-    /// A translator for what is drawn now, when Translate with Assistant is on and the assistant is set up.
+    /// A translator for what is drawn now, when Translate is on and the device or the assistant translates here.
     private func updateTranslator() {
         translator?.stop()
         translator = nil
@@ -228,14 +233,12 @@ import TVCore
         guard translates, AssistantSubtitles.isAvailable else { return }
         let cues: ((Int64, Int64) -> [SubtitleDocument.Cue])?
         if let document { cues = { document.cues(from: $0, to: $1) } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
-        guard let cues else { return }
-        let translator = LiveSubtitleTranslator(target: AssistantSubtitles.target, title: videoTitle(), cues: cues,
-                                                connect: AssistantSubtitles.connect)
+        guard let cues, let translator = AssistantSubtitles.translator(title: videoTitle(), cues: cues) else { return }
         translator.stateChanged = { [weak self, weak translator] in self?.translationState = translator?.state }
         // A line translated while the picture is paused shows at once.
         translator.linesChanged = { [weak self] in if let self, let time = self.lastAdvanced { self.advance(to: time) } }
         self.translator = translator
-        Diagnostics.shared.record(.info, "subtitles", "ai translate on slot=\(slot == .secondary ? "secondary" : "primary") target=\(translator.target)")
+        Diagnostics.shared.record(.info, "subtitles", "ai translate on slot=\(slot == .secondary ? "secondary" : "primary") engine=\(translator.isOnDevice ? "device" : "assistant") target=\(translator.target)")
     }
 
     /// The lines through the assistant's translation when it is on, which also learns where playback is.

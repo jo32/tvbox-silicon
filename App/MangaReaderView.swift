@@ -241,6 +241,9 @@ struct MangaReaderView: View {
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .environment(\.colorScheme, .dark)
+        #if DEBUG && os(iOS)
+        .modifier(MangaQASideways())
+        #endif
         #if os(iOS)
         .statusBarHidden(!chrome)
         .persistentSystemOverlays(chrome ? .automatic : .hidden)
@@ -527,12 +530,15 @@ struct MangaPagedReader: View {
     private var count: Int { model.currentPages.count }
     private var end: MangaPiece { MangaPiece(count) }
     private var splits: Bool { MangaStore.shared.splitsSpreads }
+    private var coverAlone: Bool { MangaStore.shared.coverAlone }
 
     /// What shows at a time, in reading order: facing pages in a landscape view, else each page alone, a spread as its
     /// two halves when splitting.
-    private func screens(twoUp: Bool) -> [[MangaPiece]] {
+    private func screens(twoUp: Bool, split: Bool) -> [[MangaPiece]] {
         let pages = model.currentPages
-        return MangaSpreads.screens(count: pages.count, twoUp: twoUp, split: splits, rightToLeft: rtl) { model.shapes[pages[$0]].map(Double.init) }
+        return MangaSpreads.screens(count: pages.count, twoUp: twoUp, split: split, rightToLeft: rtl, coverAlone: coverAlone) {
+            model.shapes[pages[$0]].map(Double.init)
+        }
     }
 
     /// The first piece of the screen showing `piece`; the end stays the end.
@@ -548,8 +554,11 @@ struct MangaPagedReader: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let twoUp = MangaSpreads.fitsTwo(width: proxy.size.width, height: proxy.size.height)
-            let screens = screens(twoUp: twoUp)
+            // Two pages in a landscape view unless the viewer turned them off (#3844); one at a time there, a spread fits
+            // whole, so only a portrait view splits it.
+            let landscape = MangaSpreads.fitsTwo(width: proxy.size.width, height: proxy.size.height)
+            let twoUp = MangaStore.shared.pagesSideBySide && landscape, split = splits && !landscape
+            let screens = screens(twoUp: twoUp, split: split)
             // Decoded for zooming in: as wide as the screen's longer side, or half of it for each of two pages.
             let pixelWidth = min(max(proxy.size.width / (twoUp ? 2 : 1), proxy.size.height) * scale, 3000)
             let at = index(piece, screens)
@@ -611,7 +620,7 @@ struct MangaPagedReader: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .onChange(of: pixelWidth, initial: true) { _, width in model.pagedWidth = width }
-            .onChange(of: splits && !twoUp, initial: true) { _, split in model.pagedSplit = split }
+            .onChange(of: split, initial: true) { _, split in model.pagedSplit = split }
             #if DEBUG
             // `-qaMangaTurn <n>`: turns n screens on once the pages are in, `back<n>` back, for screenshots.
             .task {
@@ -620,7 +629,7 @@ struct MangaPagedReader: View {
                 guard turns > 0 else { return }
                 try? await Task.sleep(for: .seconds(4))
                 for _ in 0..<turns {
-                    turn(back ? -1 : 1, self.screens(twoUp: twoUp))
+                    turn(back ? -1 : 1, self.screens(twoUp: twoUp, split: split))
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
@@ -997,26 +1006,21 @@ private struct MangaReaderChrome: View {
                 })) {
                     ForEach(MangaReaderMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
-                Section {
-                    // Paged reading only: the vertical column keeps a spread whole across its width.
-                    Toggle(L10n.text("Split Wide Pages"), systemImage: "rectangle.split.2x1", isOn: Binding(
-                        get: { MangaStore.shared.splitsSpreads }, set: { MangaStore.shared.splitsSpreads = $0 }))
-                        .disabled(!model.mode.paged)
-                    Toggle(L10n.text("Trim Margins"), systemImage: "crop", isOn: Binding(get: { MangaStore.shared.trimsMargins }, set: { trim in
-                        // Trimmed pages are shorter in the vertical column: stay on the same page.
-                        let position = model.position
-                        MangaStore.shared.trimsMargins = trim
-                        if !model.mode.paged { model.target = position }
-                    }))
-                }
+                Section { MangaPageOptions(model: model) }
+                if !model.single { Section { MangaBookmarkToggle(model: model) } }
                 if MangaPageUpscaling.available {
                     Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
                         Label(L10n.text("Upscale Pages"), systemImage: "wand.and.sparkles")
                     }
                 }
-            } label: { Image(systemName: model.mode.symbol).font(.headline).frame(width: 36, height: 36) }
+            // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
+            // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and
+            // book.pages are two of them, so it wears the settings sliders. The current mode is the menu's checkmark;
+            // VoiceOver reads it as the button's value.
+            } label: { Image(systemName: "slider.horizontal.3").font(.headline).frame(width: 36, height: 36) }
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
+            .accessibilityValue(Text(model.mode.title))
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
@@ -1088,6 +1092,40 @@ private struct MangaReaderChrome: View {
         .padding(.horizontal, 16).padding(.bottom, 12)
     }
     #endif
+}
+
+/// How the reader lays pages out: the reading mode menu's switches.
+private struct MangaPageOptions: View {
+    let model: MangaReaderModel
+    @State private var store = MangaStore.shared
+    var body: some View {
+        // Paged reading only: the vertical column keeps a spread whole across its width.
+        Toggle(L10n.text("Split Wide Pages"), systemImage: "rectangle.split.2x1", isOn: $store.splitsSpreads)
+            .disabled(!model.mode.paged)
+        // Facing pages in a landscape view (#3844), and whether the first page stands alone so the printed spreads pair.
+        Toggle(L10n.text("Two Pages in Landscape"), systemImage: "book.pages", isOn: $store.pagesSideBySide)
+            .disabled(!model.mode.paged)
+        Toggle(L10n.text("First Page Alone"), systemImage: "rectangle.portrait", isOn: $store.coverAlone)
+            .disabled(!model.mode.paged || !store.pagesSideBySide)
+        Toggle(L10n.text("Trim Margins"), systemImage: "crop", isOn: Binding(get: { store.trimsMargins }, set: { trim in
+            // Trimmed pages are shorter in the vertical column: stay on the same page.
+            let position = model.position
+            store.trimsMargins = trim
+            if !model.mode.paged { model.target = position }
+        }))
+    }
+}
+
+/// Bookmark Chapter (#3721): keeps the chapter being read on the comic's page, to come back to.
+private struct MangaBookmarkToggle: View {
+    let model: MangaReaderModel
+    @State private var store = MangaStore.shared
+    var body: some View {
+        let chapter = model.position.chapter
+        Toggle(L10n.text("Bookmark Chapter"), systemImage: "bookmark", isOn: Binding(
+            get: { store.isBookmarked(model.chapterID(chapter), of: model.comic) },
+            set: { _ in if model.chapters.indices.contains(chapter) { store.toggleBookmark(model.chapters[chapter], at: chapter, of: model.comic) } }))
+    }
 }
 
 /// The comic's chapters, the one being read marked and finished ones dimmed with a checkmark; picking one opens it.

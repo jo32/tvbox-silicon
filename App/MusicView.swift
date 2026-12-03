@@ -517,6 +517,7 @@ struct MusicTrackRow: View {
             MusicPlaylistMenu(tracks: [track])
             MusicArtistMenu(track: track)
             MusicAlbumMenu(track: track)
+            MusicVideoMenuItem(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
             if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }

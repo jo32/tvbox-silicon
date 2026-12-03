@@ -151,6 +151,13 @@ struct GlobalSearchView: View {
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
     /// grouping every result once per redraw is plenty (#910).
     @State private var cardCache = SearchCardCache()
+    /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
+    @State private var covers = CoverShapes()
+    private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
+    private var resultShape: Double {
+        let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
+        return chosen ?? covers.sampled ?? CoverShape.poster
+    }
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -398,10 +405,11 @@ struct GlobalSearchView: View {
                                 emptyResults(config)
                             }
                         } else {
-                            LazyVGrid(columns: listed ? Self.rowColumns : Layout.posterColumns,
+                            LazyVGrid(columns: listed ? Self.rowColumns : Layout.coverColumns(resultShape),
                                       spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
                                 resultLinks(display.cards, config)
                             }.scrollTargetLayout()
+                            .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                             // A single row of results leaves nothing under the right of the rows above; as a section the
                             // remote still moves Down onto it (#481).
                             .tvFocusSection()
@@ -844,7 +852,9 @@ struct GlobalSearchView: View {
 
     private func searchPoster(_ card: SearchCard) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks)
+            let key = coverKey, listed = displayed.cards.count, covers = covers
+            PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
+                       shape: resultShape) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
         }
     }
@@ -1264,6 +1274,7 @@ struct RecommendationsView: View {
     /// The source `category` belongs to. A source change clears it inside the load task, which is the last writer.
     @State private var categorySite: String?
     @State private var browser = CatalogBrowser()
+    @State private var covers = CoverShapes()
     private var model: RecommendationModel { store.recommendationModel }
     private var sites: [Site] { fixedSite.map { [$0] } ?? store.recommendationSites(config) }
     /// Until the user picks a source, default to the first in strategy order, so opening the app
@@ -1574,18 +1585,21 @@ struct RecommendationsView: View {
                 if (loadedSite.raw["indexs"]?.int ?? 0) == 1 {
                     Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                let shape = loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
+                LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                     ForEach(model.items) { item in
+                        let cover = PosterCard(recommendation: item, shape: shape, measured: measure(item.id, listed: model.items.count))
                         switch item.destination {
                         case .search(let keyword):
-                            Button { store.searchVideos(keyword) } label: { PosterCard(recommendation: item) }.cardButton()
+                            Button { store.searchVideos(keyword) } label: { cover }.cardButton()
                         case .detail(let video):
                             RouteLink {
                                 CatalogDestination(video: video, client: CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL))
-                            } label: { PosterCard(recommendation: item) }.cardButton()
+                            } label: { cover }.cardButton()
                         }
                     }
                 }
+                .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tvFocusSection()
             }
@@ -1820,6 +1834,7 @@ struct RecommendationsView: View {
     /// the tvOS picker passes one that closes its sheet first.
     @ViewBuilder private func sourceActions(_ candidate: Site, leave: @escaping (@escaping () -> Void) -> Void = { $0() }) -> some View {
         HideSourceButton(site: candidate, origin: config.origin)
+        WatchNowRowButton(site: candidate, origin: config.origin)
         Button {
             leave {
                 let route = Route { AnyView(SiteView(site: candidate, origin: config.origin, jarURL: config.spiderURL)) }
@@ -1848,6 +1863,18 @@ struct RecommendationsView: View {
         }
     }
 
+    /// The shown list, for `covers` (#3622): the source's picks or one of its categories.
+    private var coverKey: String { [config.origin.absoluteString, site?.key ?? "", category ?? ""].joined(separator: "\u{1}") }
+    /// A category's cover shape: what the source gives it, its answer or itself, else what its first covers showed.
+    private func categoryShape(_ loadedSite: Site) -> Double {
+        let given = model.categories.first { $0.id == category }?.coverRatio
+        return given ?? browser.coverRatio ?? loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
+    }
+    private func measure(_ id: String, listed: Int) -> (Double) -> Void {
+        let key = coverKey, covers = covers
+        return { aspect in covers.add(aspect, id: id, listed: listed, key: key) }
+    }
+
     @ViewBuilder private func categoryContent(_ loadedSite: Site) -> some View {
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
         let isIndex = (loadedSite.raw["indexs"]?.int ?? 0) == 1
@@ -1857,16 +1884,19 @@ struct RecommendationsView: View {
             Button(L10n.text("Retry")) { Task { await browser.load(browser.request, client: client) } }
         }
         if !browser.videos.isEmpty {
-            if isIndex {
+            if isIndex && browser.videos.contains(where: { !$0.isFolder }) {
                 Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+            let shape = categoryShape(loadedSite)
+            LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                 ForEach(browser.videos) { video in
+                    let cover = PosterCard(video: video, shape: shape, measured: measure(video.id, listed: browser.videos.count))
                     Group {
-                        if isIndex {
-                            Button { store.searchVideos(video.name) } label: { PosterCard(video: video) }.cardButton()
+                        // An index source's lists (a chart, a playlist) open as lists of their titles (#3739).
+                        if isIndex && !video.isFolder {
+                            Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                         } else {
-                            RouteLink { CatalogDestination(video: video, client: client) } label: { PosterCard(video: video) }.cardButton()
+                            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
                         }
                     }
                     .onAppear {

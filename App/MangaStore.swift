@@ -27,6 +27,15 @@ import TVCore
     var splitsSpreads = UserDefaults.standard.object(forKey: "manga.splitSpreads") as? Bool ?? true {
         didSet { UserDefaults.standard.set(splitsSpreads, forKey: "manga.splitSpreads") }
     }
+    /// Paged reading in a landscape view (an iPad turned, a wide Mac window) shows two facing pages at a time (#3844).
+    var pagesSideBySide = UserDefaults.standard.object(forKey: "manga.twoPages") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(pagesSideBySide, forKey: "manga.twoPages") }
+    }
+    /// Two pages at a time: the first page (the cover) stands alone, so the printed spreads after it pair. Off for a
+    /// chapter with no cover page, whose pairs come out a page off.
+    var coverAlone = UserDefaults.standard.object(forKey: "manga.coverAlone") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(coverAlone, forKey: "manga.coverAlone") }
+    }
     /// Pages lose their blank paper margins, so the picture fills the screen.
     var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
         didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
@@ -180,6 +189,39 @@ import TVCore
     }
     func toggleChapterRead(_ chapter: MangaChapter, of comic: MangaComic) {
         if isChapterRead(chapter, of: comic) { unmarkChapterRead(chapter, of: comic) } else { markChapterRead(chapter, of: comic) }
+    }
+
+    /// Mark as Read Up to Here (#3720): `chapter` and those before it in `list` (its group, in reading order). Continue
+    /// then goes on after it, unless reading had already got further: and a comic read elsewhere joins Continue Reading,
+    /// which also keeps the marks from going with comics that are neither there nor favorites.
+    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], of comic: MangaComic) {
+        if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { MangaLibrary.save(readChapters, as: "read.json") }
+        guard let marked = chapters.firstIndex(of: chapter) else { return }
+        let current = progress(comic).flatMap { progress in chapters.firstIndex { $0.id == progress.chapterID } }
+        let next = marked + 1
+        guard next < chapters.count, current.map({ $0 <= marked }) ?? true else { return }
+        record(MangaLibrary.Progress(comic: comic, chapterID: chapters[next].id, chapterTitle: chapters[next].title, chapterIndex: next,
+                                     chapterCount: chapters.count, page: 0, pageCount: 0))
+    }
+
+    // MARK: Bookmarked chapters (#3721)
+
+    /// Chapters kept to come back to, the latest first. Kept on this device only for now.
+    private(set) var bookmarks: [MangaLibrary.Bookmark] = MangaLibrary.load("bookmarks.json", as: [MangaLibrary.Bookmark].self) ?? []
+
+    func bookmarks(of comic: MangaComic) -> [MangaLibrary.Bookmark] { bookmarks.filter { $0.comic.identity == comic.identity } }
+    func isBookmarked(_ chapterID: String?, of comic: MangaComic) -> Bool {
+        guard let chapterID else { return false }
+        return bookmarks.contains { $0.chapterID == chapterID && $0.comic.identity == comic.identity }
+    }
+    func toggleBookmark(_ chapter: MangaChapter, at index: Int, of comic: MangaComic) {
+        guard !chapter.id.isEmpty else { return }
+        MangaLibrary.toggle(MangaLibrary.Bookmark(comic: comic, chapterID: chapter.id, chapterTitle: chapter.title, chapterIndex: index), in: &bookmarks)
+        MangaLibrary.save(bookmarks, as: "bookmarks.json")
+    }
+    func removeBookmark(_ bookmark: MangaLibrary.Bookmark) {
+        bookmarks.removeAll { $0.id == bookmark.id }
+        MangaLibrary.save(bookmarks, as: "bookmarks.json")
     }
 
     func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }

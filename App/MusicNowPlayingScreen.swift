@@ -17,6 +17,8 @@ struct MusicNowPlayingScreen: View {
     @State private var showsChannels = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    /// The song's music video, once found (#3715).
+    @State private var video: MusicVideo?
     @Namespace private var cover
 
     var body: some View {
@@ -50,7 +52,8 @@ struct MusicNowPlayingScreen: View {
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) { if Self.coversScreen { grabber } }
-        .background { backdrop.ignoresSafeArea() }
+        // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
+        .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         // Full screen, the status bar is over this backdrop, so it is drawn light.
         .preferredColorScheme(Self.coversScreen ? .dark : nil)
@@ -68,6 +71,7 @@ struct MusicNowPlayingScreen: View {
         // every update, so this page was read again without end, frozen with its memory climbing until the system
         // stopped the app (#1813, #1215).
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .musicVideoLookup(music.track, into: $video)
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
@@ -142,6 +146,7 @@ struct MusicNowPlayingScreen: View {
                     MusicPlaylistMenu(tracks: [track])
                     MusicArtistMenu(track: track)
                     MusicAlbumMenu(track: track)
+                    if let video { MusicVideoButton(video: video, track: track) }
                     Divider()
                 }
                 if music.sourceStream != nil {
@@ -161,6 +166,8 @@ struct MusicNowPlayingScreen: View {
                     }
                 }
                 if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+                // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+                if music.offersRepeat { MusicRepeatPicker(music: music) }
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
             } label: {
@@ -189,8 +196,11 @@ struct MusicNowPlayingScreen: View {
             .monospacedDigit()
             .lineLimit(1)
             SleepTimerBadge(item: music.sleepItem)
+            Spacer(minLength: 0)
+            if music.activeRepeat != .off { MusicRepeatBadge(music: music) }
         }
         .animation(.smooth, value: SleepTimer.shared.isOn)
+        .animation(.smooth, value: music.activeRepeat)
         .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
         .padding(.top, 2)
     }
@@ -251,6 +261,45 @@ struct MusicNowPlayingScreen: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Repeat Off, All or One: a submenu in Now Playing's menu, or the options themselves (`inline`) in the badge's (#3907).
+struct MusicRepeatPicker: View {
+    let music: MusicPlaybackSession
+    var inline = false
+
+    var body: some View {
+        let picker = Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
+            ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        } label: {
+            Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
+        }
+        if inline { picker.pickerStyle(.inline) } else { picker.pickerStyle(.menu) }
+    }
+}
+
+/// Repeat All or One, shown under the scrubber while it is on, so a song set to repeat says so on the page (#3907).
+/// Tapping it offers the three modes.
+struct MusicRepeatBadge: View {
+    let music: MusicPlaybackSession
+
+    var body: some View {
+        Menu {
+            MusicRepeatPicker(music: music, inline: true)
+        } label: {
+            Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
+                .font(.caption.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.white.opacity(0.1), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.
+        .menuOrder(.fixed)
+        .accessibilityLabel(L10n.text("Repeat"))
+        .accessibilityValue(music.activeRepeat.label)
+        .accessibilityIdentifier("music.repeatBadge")
+        .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 }
 
@@ -349,8 +398,13 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingScreen() }
+            sheet(isPresented: isPresented) { MusicNowPlayingScreen().nowPlayingSheetSize() }
         }
+    }
+
+    /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
+    @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
     }
 }
 
