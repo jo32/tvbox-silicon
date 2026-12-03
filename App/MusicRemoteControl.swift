@@ -51,7 +51,7 @@ extension Store {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seeking: music.seekingTo != nil, video: store.playing != nil,
-                     repeatMode: music.repeatMode, shuffled: music.shuffled, advances: music.canAdvance,
+                     repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText)
     }
 
@@ -76,7 +76,9 @@ extension Store {
         if !active { active = true; addTargets() }
         let commands = MPRemoteCommandCenter.shared()
         commands.nextTrackCommand.isEnabled = music.canAdvance
-        commands.changeRepeatModeCommand.currentRepeatType = switch music.repeatMode {
+        // Repeat One and All show on the Lock Screen, in Control Center and in the car; not for an audiobook (#3907).
+        commands.changeRepeatModeCommand.isEnabled = music.offersRepeat
+        commands.changeRepeatModeCommand.currentRepeatType = switch music.activeRepeat {
         case .off: .off
         case .all: .all
         case .one: .one
