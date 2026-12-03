@@ -668,8 +668,10 @@ private struct SidebarRow: View {
                 Spacer(minLength: 0)
                 if badge { NewBadge() }
                 if let switchedOn {
-                    // The row is the button; the switch only shows the state.
+                    // The row is the button; the switch only shows the state. Its tint keeps the on/off difference
+                    // readable on a dark sidebar, as in iOS Settings (#4109).
                     Toggle("", isOn: .constant(switchedOn)).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        .tint(switchedOn ? Color.green : Color.gray.opacity(0.65))
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
