@@ -378,6 +378,20 @@ struct BilibiliActionBar: View {
                     .accessibilityIdentifier("bilibili.later")
                 action("text.bubble", on: false, count: state?.replies, title: L10n.text("Comments")) { showsComments = true }
                     .accessibilityIdentifier("bilibili.comments")
+                #if !os(tvOS)
+                if let url = BilibiliAPI.pageURL(bvid: bvid) {
+                    ShareLink(item: url) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "square.and.arrow.up").font(.title3)
+                            Text(L10n.text("Share")).font(.caption).lineLimit(1)
+                        }
+                        .frame(minWidth: 56).padding(.vertical, 6).padding(.horizontal, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("bilibili.share")
+                }
+                #endif
             }
             .disabled(state == nil)
             .tvFocusSection()
@@ -1115,6 +1129,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
     @State private var showsComments = false
     @State private var showsSignIn = false
     @State private var showsMore = false
+    @State private var sharing = false
     @State private var expanded = false
 
     var body: some View {
@@ -1169,6 +1184,13 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         }
         .sheet(isPresented: $showsSignIn, onDismiss: { Task { await actions.load(bvid) } }) {
             NavigationStack { BilibiliAccountView() }
+        }
+        .sheet(isPresented: $sharing) {
+            if let url = BilibiliAPI.pageURL(bvid: bvid) {
+                ActivityShareSheet(items: [title, url]) { sharing = false }
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
+            }
         }
     }
 
@@ -1234,6 +1256,8 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         .buttonStyle(.plain)
         .disabled(state == nil)
         .confirmationDialog(title, isPresented: $showsMore, titleVisibility: .hidden) {
+            // The video's bilibili.com page through the system's share sheet (#3944): a ShareLink can't be a dialog's button.
+            if BilibiliAPI.pageURL(bvid: bvid) != nil { Button(L10n.text("Share")) { sharing = true } }
             Button(L10n.text("Watch Later")) { Task { await actions.watchLater() } }
             Button(L10n.text("Like, Coin and Favorite")) { Task { await actions.triple() } }
             Button(saved ? L10n.text("Remove from Yingxia Favorites") : L10n.text("Add to Yingxia Favorites"), action: toggleSaved)
@@ -1292,6 +1316,18 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("bilibili.comments")
     }
+}
+
+/// The system's share sheet for `items`, for a Share chosen in a dialog. `done` runs when the viewer shared or cancelled.
+struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    let done: () -> Void
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in done() }
+        return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 #endif
 
@@ -1448,6 +1484,12 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
                 MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", action: download)
                 MacPlateMenu(symbol: saved ? "heart" : "ellipsis", caption: saved ? L10n.text("Saved") : L10n.text("More"), on: saved,
                              title: L10n.text("More"), id: "bilibili.more") {
+                    if let url = BilibiliAPI.pageURL(bvid: bvid) {
+                        ShareLink(item: url, subject: Text(title), preview: SharePreview(title)) {
+                            Label(L10n.text("Share"), systemImage: "square.and.arrow.up")
+                        }
+                        Divider()
+                    }
                     Button { Task { await actions.watchLater() } } label: { Label(L10n.text("Watch Later"), systemImage: "clock") }
                     Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
                     Divider()

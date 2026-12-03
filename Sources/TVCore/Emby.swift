@@ -77,9 +77,12 @@ public actor Emby {
     /// A folder's items, from `start` and at most `limit` of them when given, and how many it has in all.
     private func items(_ server: AListServer, id: String, start: Int? = nil, limit: Int? = nil) async throws -> (files: [CloudFile], total: Int) {
         if libraries[server.id] == nil { _ = try? await views(server) }
-        // Emby names an item's container only when asked; Jellyfin ignores the field and always does.
-        var query = ["ParentId": id, "Fields": "Path,Container", "SortBy": "SortName"]
+        // Emby names an item's container only when asked; Jellyfin ignores the field and always does. A folder's
+        // media sources too, so an episode kept in several versions lists each (#3930); not a whole library's, where
+        // they would make a page of fifty titles many times larger (a film's versions list on its page, `versions`).
+        var query = ["ParentId": id, "Fields": "Path,Container,MediaSources", "SortBy": "SortName"]
         if let types = libraries[server.id]?[id] {
+            query["Fields"] = "Path,Container"
             query["Recursive"] = "true"; query["IncludeItemTypes"] = types
             // Only the poster is shown: the rest would make a library of thousands much larger. The user's data stays:
             // a few fields an item, it marks what was watched.
@@ -87,7 +90,7 @@ public actor Emby {
         }
         if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).flatMap { Self.files($0, server: server) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
     }
 
@@ -110,8 +113,63 @@ public actor Emby {
                                                     "Fields": "Path,MediaSources", "StartIndex": String((page - 1) * size), "Limit": String(size)]) {
             "/Users/\($0)/Items"
         } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, server: server) }
+        let files = (answer?["Items"] as? [[String: Any]] ?? []).flatMap { Self.files($0, server: server) }
         return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
+    }
+
+    /// The versions of a film or episode the server keeps as one item (#3930): a 4K file and a 1080p one, say. Each is a
+    /// file of its own, named with what tells it apart ("Heat (1995) · 4K.mkv"), that plays its own media source. An
+    /// item with one version is that one file.
+    static func files(_ item: [String: Any], server: AListServer) -> [CloudFile] {
+        guard let file = file(item, server: server) else { return [] }
+        let sources = (item["MediaSources"] as? [[String: Any]] ?? []).filter { $0["Id"] is String }
+        guard !file.isFolder, sources.count > 1 else { return [file] }
+        let name = file.name as NSString
+        let base = name.pathExtension.isEmpty ? file.name : name.deletingPathExtension
+        let labels = versionLabels(sources)
+        return zip(sources, labels).map { source, label in
+            let type = Self.type(path: source["Path"] as? String, container: source["Container"] as? String)
+                ?? (name.pathExtension.isEmpty ? nil : name.pathExtension)
+            return CloudFile(id: versionID(file.id, source: source["Id"] as? String ?? ""), name: base + " · " + label + (type.map { "." + $0 } ?? ""),
+                             isFolder: false, size: Self.stored(source) ? (source["Size"] as? NSNumber)?.int64Value ?? 0 : 0,
+                             artwork: file.artwork, title: file.title, watched: file.watched)
+        }
+    }
+
+    /// What tells each version apart: its picture's size (4K, 1080P), with HDR when it is; else the name the server
+    /// gives it. Two that would read the same add the server's name, then their place in the list.
+    static func versionLabels(_ sources: [[String: Any]]) -> [String] {
+        let named = sources.map { ($0["Name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        let labels = sources.enumerated().map { index, source -> String in
+            let video = (source["MediaStreams"] as? [[String: Any]])?.first { $0["Type"] as? String == "Video" }
+            let size = PlaybackInfo.sizeName(width: (video?["Width"] as? NSNumber)?.intValue ?? 0, height: (video?["Height"] as? NSNumber)?.intValue ?? 0)
+            let range = (video?["VideoRange"] as? String)?.uppercased()
+            let hdr = range.map { $0 != "SDR" && !$0.isEmpty } ?? false
+            if let size { return hdr ? size + " HDR" : size }
+            return named[index].isEmpty ? String(index + 1) : named[index]
+        }
+        return labels.enumerated().map { index, label in
+            guard labels.filter({ $0 == label }).count > 1 else { return label }
+            let name = named[index]
+            return !name.isEmpty && name != label ? label + " " + name : label + " (\(index + 1))"
+        }
+    }
+
+    /// A version's file id: the item's, then its media source's.
+    static func versionID(_ item: String, source: String) -> String { item + versionMark + source }
+    static let versionMark = "@"
+    /// The item and, for one version of it, the media source a file id names.
+    static func split(_ id: String) -> (item: String, source: String?) {
+        guard let mark = id.range(of: versionMark) else { return (id, nil) }
+        return (String(id[..<mark.lowerBound]), String(id[mark.upperBound...]))
+    }
+
+    /// A film's versions, for its page, when the server keeps more than one; nil when it keeps one.
+    func versions(_ server: AListServer, id: String) async throws -> [CloudFile]? {
+        guard Self.split(id).source == nil else { return nil }
+        let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
+        let files = Self.files(item, server: server)
+        return files.count > 1 ? files : nil
     }
 
     /// An item as a file: folders by their name, and media by a name ending in the extension of
@@ -165,7 +223,7 @@ public actor Emby {
     /// Where the user is in an item, as the server keeps it (`UserData`): the position in ticks of 100 ns, whether
     /// it was played, and when.
     func state(_ server: AListServer, id: String) async throws -> MediaServerState {
-        let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
+        let item = try await call(server) { "/Users/\($0)/Items/\(Self.split(id).item)" } as? [String: Any] ?? [:]
         return Self.state(item)
     }
 
@@ -199,7 +257,8 @@ public actor Emby {
 
     /// The request a report makes: its path and JSON body.
     static func request(id: String, _ report: MediaServerReport) -> (String, Data) {
-        var body: [String: Any] = ["ItemId": id, "PositionTicks": Int64((report.position * ticksPerSecond).rounded())]
+        let (item, source) = split(id)
+        var body: [String: Any] = ["ItemId": item, "PositionTicks": Int64((report.position * ticksPerSecond).rounded())]
         let path: String
         switch report.event {
         case .stop: path = "/Sessions/Playing/Stopped"
@@ -211,6 +270,7 @@ public actor Emby {
             body["IsPaused"] = report.event == .pause; body["CanSeek"] = true; body["PlayMethod"] = "DirectPlay"
             body["EventName"] = switch report.event { case .pause: "Pause"; case .resume: "Unpause"; default: "TimeUpdate" }
         }
+        if let source { body["MediaSourceId"] = source }
         return (path, (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data())
     }
 
@@ -273,8 +333,11 @@ public actor Emby {
 
     /// The file as the server stores it, read by ranges with the sign-in's token.
     func source(_ server: AListServer, id: String, name: String) async throws -> CloudStreams.Source {
+        // One version of the item (#3930): its own media source, else the first.
+        let (id, version) = Self.split(id)
         let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
-        let media = (item["MediaSources"] as? [[String: Any]])?.first
+        let sources = item["MediaSources"] as? [[String: Any]] ?? []
+        let media = version.flatMap { version in sources.first { $0["Id"] as? String == version } } ?? sources.first
         let audio = item["MediaType"] as? String == "Audio" || CloudFile.kind(of: name) == .audio
         guard var address = URLComponents(string: server.address + (audio ? "/Audio/" : "/Videos/") + id + "/stream") else { throw TVError.invalidURL }
         address.queryItems = [URLQueryItem(name: "static", value: "true")]
