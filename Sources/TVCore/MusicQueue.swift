@@ -115,9 +115,10 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// Whether "Previous" at `seconds` into the current item starts it again rather than going back one. A song restarts
     /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
-    /// restarting it from the top lost the listener's place instead of turning back a chapter.
-    public func restartsOnPrevious(at seconds: Double) -> Bool {
-        guard hasPrevious else { return true }
+    /// restarting it from the top lost the listener's place instead of turning back a chapter. On the first song with the
+    /// whole queue repeating there is still one to go back to, the last (#3907).
+    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off) -> Bool {
+        guard previousIndex(repeat: mode) != nil else { return true }
         if current?.source != nil { return false }
         return seconds > Self.restartThreshold
     }
@@ -150,6 +151,39 @@ public enum MusicRepeatMode: String, CaseIterable, Sendable {
         case .all: L10n.text("Repeat All")
         case .one: L10n.text("Repeat One")
         }
+    }
+}
+
+/// What the player does when a song plays to its end (#3907).
+public enum MusicSongEnd: Equatable, Sendable {
+    /// The same song again from its start.
+    case replay
+    /// The song at this place in the queue.
+    case play(Int)
+    /// Nothing: the queue is over.
+    case stop
+}
+
+extension MusicQueue {
+    /// Where Next goes: the song after this one, or after the last the first again when the whole queue repeats.
+    /// Repeat One doesn't hold Next back, as in Music: Next moves on, and the song it moves to is the one that repeats.
+    public func nextIndex(repeat mode: MusicRepeatMode) -> Int? {
+        if hasNext { return index + 1 }
+        return mode == .all && tracks.count > 1 ? 0 : nil
+    }
+
+    /// Where Previous goes when it goes back a song: the one before, or from the first the last when the whole queue repeats.
+    public func previousIndex(repeat mode: MusicRepeatMode) -> Int? {
+        if hasPrevious { return index - 1 }
+        return mode == .all && tracks.count > 1 ? tracks.count - 1 : nil
+    }
+
+    /// After the current song ends: Repeat One plays it again, as Repeat All does when it is the only song; otherwise the
+    /// next song plays, the first after the last with Repeat All, and with Repeat Off the queue stops after its last song.
+    public func afterSongEnds(repeat mode: MusicRepeatMode) -> MusicSongEnd {
+        if current == nil { return .stop }
+        if mode == .one || mode == .all && tracks.count == 1 { return .replay }
+        return nextIndex(repeat: mode).map(MusicSongEnd.play) ?? .stop
     }
 }
 
