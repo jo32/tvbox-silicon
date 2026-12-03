@@ -3348,3 +3348,5 @@
 "China Mobile Cloud" = "China Mobile Cloud";
 "%@ didn't answer. Try again later." = "%@에서 응답이 없습니다. 나중에 다시 시도하세요.";
 "Signing in to %@ isn't available on this device yet." = "이 기기에서는 아직 %@에 로그인할 수 없습니다.";
+"Play Last Channel" = "마지막 채널 재생";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "‘마지막 채널 재생’을 켜면 라이브 TV를 열 때 지난번에 본 채널을 같은 라이브 재생목록에서 바로 재생합니다.";

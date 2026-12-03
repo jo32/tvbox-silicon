@@ -3348,3 +3348,5 @@
 "China Mobile Cloud" = "移动云盘";
 "%@ didn't answer. Try again later." = "%@没有响应，请稍后再试。";
 "Signing in to %@ isn't available on this device yet." = "此设备暂不支持登录%@。";
+"Play Last Channel" = "播放上次的频道";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "开启“播放上次的频道”后，打开直播时会直接播放你上次看的频道（来自同一个直播列表）。";

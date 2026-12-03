@@ -74,6 +74,7 @@ import TVCore
             } else {
                 lineFallback.reset()
             }
+            if let playing { rememberLiveChannel(playing) }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -86,10 +87,20 @@ import TVCore
     /// The program guide of the playlist `liveLineup` is (#802).
     private(set) var liveGuide: LiveGuide?
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
-    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil) {
+    /// `source`: the playlist the list is, whose channel Play Last Channel opens next time (#3985).
+    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil) {
         liveLineup = lineup
         liveGuide = guide
+        liveLineupSource = source?.id
         playing = channel
+    }
+    /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
+    @ObservationIgnored private var liveLineupSource: String?
+    /// Keeps a playlist's channel as it starts, and each one switched to in the player, for Play Last Channel (#3985).
+    private func rememberLiveChannel(_ channel: Channel) {
+        guard let source = liveLineupSource, channel.replay == nil, liveLineup?.position(of: channel) != nil, Incognito.remembers
+        else { return }
+        LastLiveChannel(source: source, channel: channel).save(to: Profiles.shared.currentDefaults)
     }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
