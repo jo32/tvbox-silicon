@@ -1283,7 +1283,7 @@ import TVCore
     /// Adds each address of a pasted or opened list that isn't here yet, as Add Subscription would. Returns how many were
     /// added and the addresses that failed.
     func importSubscriptionList(_ items: [SubscriptionList.Item], progress: (Int) -> Void) async -> (added: Int, failed: [String]) {
-        let known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
+        var known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
         var added = 0, failed: [String] = []
         for (index, item) in items.enumerated() {
             progress(index)
