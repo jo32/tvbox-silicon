@@ -49,7 +49,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// showing that made the slider jump back and forth.
     private(set) var seekingTo: Double?
     private(set) var lyrics: MusicLyrics? {
-        didSet { lyricsHaveChinese = lyrics?.hasChinese ?? false }
+        didSet { lyricsHaveChinese = lyrics?.hasChinese ?? false; refreshLyricBoundaries() }
     }
     private(set) var lyricsLoading = false
     /// The lyrics on show have Chinese in them, so the Chinese Script choice applies (#3987).
@@ -244,6 +244,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 self.statusChanged(status)
             }
         }
+        refreshLyricBoundaries()
     }
 
     var busy: Bool { phase == .resolving || phase == .loading }
@@ -253,13 +254,40 @@ typealias MusicTrack = TVCore.MusicTrack
     var failure: String? { if case .failed(let message) = phase { message } else { nil } }
     /// Seconds the lyrics run ahead of the audio for this song, set by the viewer: positive shows
     /// lines earlier. Covers lyrics timed a little off and slow outputs such as Bluetooth.
-    private(set) var lyricsOffset: Double = 0
-    var currentLyric: Int? { lyrics?.index(at: (seekingTo ?? position) + lyricsOffset) }
+    private(set) var lyricsOffset: Double = 0 {
+        didSet { refreshLyricBoundaries() }
+    }
+    private var lyricBoundaryRevision = 0
+    @ObservationIgnored private var lyricBoundaryObserver: Any?
+    @ObservationIgnored private var lyricBoundaryPlayer: AVPlayer?
+    var currentLyric: Int? {
+        // The usual progress observation handles seeks; exact line boundaries wake the lyric views
+        // between its quarter-second ticks, without redrawing every lyric row at display frequency.
+        _ = position
+        _ = lyricBoundaryRevision
+        return lyrics?.index(at: lyricsTime)
+    }
     /// Read by the active lyric's display frames, independently of the quarter-second progress observer.
-    var lyricsTime: Double { (seekingTo ?? currentSeconds) + lyricsOffset }
+    var lyricsTime: Double { (seekingTo ?? (player.currentItem == nil ? position : currentSeconds)) + lyricsOffset }
     /// The lyrics the listener picked for this song instead of the ones found by themselves (#3995).
     private(set) var lyricsChoice: MusicLyricsCandidate?
     @ObservationIgnored private let lyricsPreferences = MusicLyricsPreferences()
+    @ObservationIgnored private var lyricsChoiceRevision = 0
+
+    private func refreshLyricBoundaries() {
+        if let lyricBoundaryObserver { lyricBoundaryPlayer?.removeTimeObserver(lyricBoundaryObserver) }
+        lyricBoundaryObserver = nil; lyricBoundaryPlayer = nil
+        guard let lyrics, lyrics.synced else { return }
+        let seconds = Set(lyrics.lines.flatMap { [$0.time, $0.endTime].compactMap { $0 } }
+            .map { $0 - lyricsOffset }.filter { $0.isFinite && $0 > 0 }).sorted()
+        guard !seconds.isEmpty else { return }
+        lyricBoundaryPlayer = player
+        lyricBoundaryObserver = player.addBoundaryTimeObserver(forTimes: seconds.map {
+            NSValue(time: CMTime(seconds: $0, preferredTimescale: 60000))
+        }, queue: .main) { [weak self] in
+            MainActor.assumeIsolated { self?.lyricBoundaryRevision &+= 1 }
+        }
+    }
 
     func adjustLyrics(by seconds: Double) {
         setLyricsOffset(lyricsOffset + seconds)
@@ -279,12 +307,16 @@ typealias MusicTrack = TVCore.MusicTrack
     /// lyrics or its catalog doesn't answer.
     func useLyrics(_ candidate: MusicLyricsCandidate) async -> Bool {
         guard let songID = track?.id else { return false }
+        lyricsChoiceRevision += 1
+        let revision = lyricsChoiceRevision
         guard let found = await MusicLyricsSearch().lyrics(for: candidate) else { return false }
+        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         let shown = await inAppScript(found, songID: songID)
-        guard track?.id == songID else { return false }
+        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         lyricsPreferences.setChoice(candidate, for: songID)
         lyricsChoice = candidate
         lyricsTask?.cancel()
+        lyricsScriptTask?.cancel()
         lyricsFor = songID
         applyLyrics(shown, songID: songID)
         return true
@@ -293,6 +325,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Back to the lyrics found by themselves.
     func useFoundLyrics() {
         guard let track else { return }
+        lyricsChoiceRevision += 1
+        lyricsScriptTask?.cancel()
         lyricsPreferences.setChoice(nil, for: track.id)
         lyricsChoice = nil
         lyricsFor = nil
@@ -310,15 +344,19 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Associates an imported file with the song that was playing when the file picker opened.
     func importLyrics(_ text: String, name: String, for songID: String) async -> Bool {
         guard track?.id == songID else { return false }
+        lyricsChoiceRevision += 1
+        let revision = lyricsChoiceRevision
         guard var found = await Task.detached(priority: .userInitiated, operation: {
             MusicLyrics.parseTTML(text, platform: .ext)
         }).value else { return false }
+        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         found.sourceName = name
         let shown = await inAppScript(found, songID: songID)
-        guard track?.id == songID else { return false }
+        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         lyricsPreferences.setImportedLyrics(found, for: songID)
         lyricsChoice = nil
         lyricsTask?.cancel()
+        lyricsScriptTask?.cancel()
         lyricsFor = songID
         applyLyrics(shown, songID: songID)
         return true
@@ -602,6 +640,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func loadCurrent(at resumeAt: Double?) {
         cancelSleepFade()
         guard let track else { return }
+        lyricsChoiceRevision += 1
         // An audiobook's chapters play at the chosen speed, songs at 1× (#2540): play() takes
         // defaultRate, so set it before the new item is set.
         player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
@@ -863,9 +902,11 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Simplified in a zh-Hans one, untouched otherwise. Converted off the main thread, once per song and script.
     private func inAppScript(_ found: MusicLyrics?, songID: String) async -> MusicLyrics? {
         guard let found else { return nil }
+        let revision = lyricsChoiceRevision
         let script = shownScript
         if let cached = scriptedLyrics[songID], cached.original == found, cached.script == script { return cached.shown }
         let shown = script == .original ? found : await Task.detached(priority: .userInitiated) { found.written(in: script) }.value
+        guard !Task.isCancelled, lyricsChoiceRevision == revision else { return shown }
         if scriptedLyrics.count >= 64 { scriptedLyrics.removeAll() }
         scriptedLyrics[songID] = (found, script, shown)
         return shown
@@ -894,12 +935,13 @@ typealias MusicTrack = TVCore.MusicTrack
     private func loadSourceLyrics(for track: MusicTrack, duration: Double) {
         lyricsFor = track.id
         lyricsTask?.cancel()
-        guard !MusicSourceSong.guesses(for: track).isEmpty else { return }
         lyricsLoading = true
         let songID = track.id
         lyricsTask = Task {
             var lyrics = await self.chosenLyrics(for: songID)
-            if lyrics == nil { lyrics = await MusicSourceSong.lyrics(for: track, duration: duration) }
+            if lyrics == nil, !MusicSourceSong.guesses(for: track).isEmpty {
+                lyrics = await MusicSourceSong.lyrics(for: track, duration: duration)
+            }
             let found = await self.inAppScript(lyrics, songID: songID)
             guard !Task.isCancelled, self.track?.id == songID else { return }
             self.applyLyrics(found, songID: songID)
