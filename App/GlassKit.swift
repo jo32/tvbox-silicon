@@ -1574,11 +1574,15 @@ struct ChannelSkeletonGrid: View {
 
 struct ChipSkeletonRow: View {
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach([64, 88, 72, 100, 76, 84], id: \.self) { width in
-                SkeletonBlock(cornerRadius: 18).frame(width: CGFloat(width), height: 36)
+        // Scrolls like the real ChipRow it stands in for: the placeholder pills are fixed-width and together wider
+        // than a phone, and an HStack that could not shrink stretched the page's column past the screen, so the
+        // loading card beside it bled off both edges until the categories arrived (#3931).
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach([64, 88, 72, 100, 76, 84], id: \.self) { width in
+                    SkeletonBlock(cornerRadius: 18).frame(width: CGFloat(width), height: 36)
+                }
             }
-            Spacer(minLength: 0)
         }
         .padding(.vertical, 4).accessibilityHidden(true)
     }

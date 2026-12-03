@@ -2928,8 +2928,8 @@ struct VideoDetailView: View {
     @State private var playerSession: PlaybackSession?
     /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
     /// Full Screen at once (#1065).
-    @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
     @State private var autoPlayed = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
@@ -4164,12 +4164,12 @@ struct VideoDetailView: View {
     @ViewBuilder private func ownDriveSignInView(_ drive: CloudProvider) -> some View {
         #if os(iOS)
         if let service = WebSignIn(rawValue: drive.rawValue) {
-            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() }) }
+            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() }) }
         } else {
-            CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+            CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         }
         #else
-        CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+        CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         #endif
     }
     /// A drive whose own sign-in has expired, from a plugin's error, or nil. Only messages that name a drive and say
@@ -4302,6 +4302,7 @@ struct VideoDetailView: View {
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
             if !unfolded, watchChannel != nil { store.playing = nil }
             store.watchPageScopes.subtract(watchScopes)
+            store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
             if fullScreen {
                 fullScreen = false
                 if unfolded { PlayerOrientation.release(forcePortrait: false) } else { PlayerOrientation.set(landscape: false) }
@@ -4540,7 +4541,11 @@ extension VideoDetailView {
         #if os(iOS)
         guard !store.fullScreenPlayerPresented else { return nil }
         #endif
-        return store.playing.flatMap { watchScopes.contains($0.historyContext?.id ?? "") ? $0 : nil }
+        // Its own episodes, or the same title switched to another source in its player (#3981).
+        return store.playing.flatMap { channel in
+            let scope = channel.historyContext?.id ?? ""
+            return watchScopes.contains(scope) || watchScopes.contains(store.switchedSourceScopes[scope] ?? "") ? channel : nil
+        }
     }
     /// The episode playing, else the one watched last: marked in the list, which scrolls to it.
     private var currentEpisodeID: Episode.ID? {
