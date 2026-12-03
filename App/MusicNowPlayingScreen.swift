@@ -252,7 +252,9 @@ struct MusicNowPlayingScreen: View {
 
     private func control(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 72, height: 72).contentShape(.rect)
+            // The system's smallest comfortable tap, not the whole band between the buttons: a 72-point square
+            // answered from well outside the glyph, which read as a wrong button firing (#4064).
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
