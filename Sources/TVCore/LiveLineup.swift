@@ -25,3 +25,32 @@ public struct LiveLineup: Sendable {
         return channels[(at + (back ? channels.count - 1 : 1)) % channels.count]
     }
 }
+
+/// The live channel watched last and the playlist it was picked from (#3985): with Play Last Channel on, opening Live TV
+/// plays it again at once instead of asking for a playlist and a channel first.
+public struct LastLiveChannel: Codable, Equatable, Sendable {
+    /// The playlist's `LiveSource.id`.
+    public let source: String
+    public let channel: Channel
+    public init(source: String, channel: Channel) { self.source = source; self.channel = channel }
+
+    /// Where it is kept: with the open profile's other viewing (`Profiles.currentDefaults`).
+    public static let key = "live.lastChannel"
+    /// The switch (Settings › Playback), off unless chosen.
+    public static let resumeKey = "live.playLastChannel"
+
+    public static func load(from defaults: UserDefaults) -> LastLiveChannel? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(LastLiveChannel.self, from: $0) }
+    }
+    public func save(to defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
+    }
+
+    /// The channel in the playlist as loaded now: the same address first, else the same name in the same group, else the
+    /// same name (a playlist that renews its addresses). Nil when the playlist no longer lists it.
+    public func match(in channels: [Channel]) -> Channel? {
+        channels.first { $0.id == channel.id }
+            ?? channels.first { $0.group == channel.group && $0.name == channel.name }
+            ?? channels.first { $0.name == channel.name }
+    }
+}
