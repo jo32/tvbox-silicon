@@ -6,11 +6,7 @@ extension Site {
     public var hidden: Bool { raw["hide"]?.int == 1 }
     /// TVBox's `style`, `{"type": "rect", "ratio": 1.597}`: the shape the source asks its covers to have, width over
     /// height. Most sources send none, and their covers stay 2:3 posters.
-    public var coverRatio: Double? {
-        guard let style = raw["style"]?.object, (style["type"]?.string ?? "rect") == "rect",
-              let ratio = style["ratio"]?.string.flatMap(Double.init), ratio.isFinite, ratio > 0 else { return nil }
-        return ratio
-    }
+    public var coverRatio: Double? { CoverShape.ratio(style: raw["style"]) }
     /// The source's covers are wider than tall (#3220): rows and grids show them as landscape cards.
     public var landscapeCovers: Bool { (coverRatio ?? 0) > 1 }
     /// Answered by the embedded Node (CatPawOpen) on iPhone, iPad and Apple TV, as `CatalogClient` routes it.

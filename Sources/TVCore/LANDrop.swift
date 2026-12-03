@@ -1,0 +1,442 @@
+import Foundation
+import Network
+
+/// Add from Another Device (#3719): while that screen is open, a small web page on the local network where a phone's
+/// browser pastes a subscription address, so nobody types one letter by letter with a remote. The address carries a
+/// one-time six-digit code (the screen shows it, and its QR code holds it); without the code a visitor gets only the
+/// page that asks for it, and a few wrong codes stop the server. Nothing is added until the viewer confirms it on the
+/// screen. Plain HTML forms, no scripts: any phone browser works.
+public enum LANDrop {
+    /// What the page sends: the address to add, and optionally a name and a program guide.
+    public struct Submission: Sendable, Equatable {
+        public var address: String
+        public var name: String
+        public var guide: String
+        public init(address: String, name: String = "", guide: String = "") {
+            self.address = address; self.name = name; self.guide = guide
+        }
+    }
+
+    /// What the page says after a send, as the screen answers it.
+    public enum Status: Sendable, Equatable {
+        case idle
+        case waiting
+        case added(String)
+        case declined
+        /// The screen's own words, such as "Import failed: …".
+        case failed(String)
+    }
+
+    /// A request body larger than this is refused unread: a form with three addresses is a few kilobytes.
+    public static let bodyLimit = 64 * 1024
+    static let headerLimit = 16 * 1024
+    /// One field's text is cut here.
+    static let fieldLimit = 8 * 1024
+    /// The server stops by itself this long after it starts.
+    public static let lifetime: TimeInterval = 10 * 60
+    /// Wrong codes before the server stops, so a guesser gets this many tries out of a million.
+    public static let wrongCodeLimit = 10
+
+    public static func newCode() -> String { String(format: "%06d", Int.random(in: 0...999_999)) }
+
+    // MARK: Requests
+
+    public struct Request: Sendable, Equatable {
+        public var method: String
+        public var path: String
+        public var query: [String: String]
+        /// Names in lowercase.
+        public var headers: [String: String]
+        public var body: Data
+    }
+
+    public enum Parsed: Sendable, Equatable {
+        /// More bytes are needed.
+        case incomplete
+        case request(Request)
+        /// Answered with this status and closed.
+        case rejected(Int)
+    }
+
+    /// The request in the bytes read so far. A body is taken only with a Content-Length within `bodyLimit`; one that
+    /// says it is larger is refused before it is read.
+    public static func parse(_ data: Data) -> Parsed {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+            return data.count > headerLimit ? .rejected(431) : .incomplete
+        }
+        guard end.lowerBound - data.startIndex <= headerLimit else { return .rejected(431) }
+        var lines = String(decoding: data[data.startIndex..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let fields = lines.removeFirst().split(separator: " ")
+        guard fields.count == 3, fields[2].hasPrefix("HTTP/1."), fields[1].hasPrefix("/") else { return .rejected(400) }
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { return .rejected(400) }
+            headers[line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()] =
+                line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        // A browser's form says how long it is; a chunked body isn't taken.
+        if headers["transfer-encoding"] != nil { return .rejected(411) }
+        var length = 0
+        if let text = headers["content-length"] {
+            guard let value = Int(text), value >= 0 else { return .rejected(400) }
+            guard value <= bodyLimit else { return .rejected(413) }
+            length = value
+        }
+        let start = end.upperBound
+        guard data.endIndex - start >= length else { return .incomplete }
+        let target = fields[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        return .request(Request(method: String(fields[0]), path: String(target[0]),
+                                query: target.count > 1 ? form(Data(target[1].utf8)) : [:],
+                                headers: headers, body: Data(data[start..<start + length])))
+    }
+
+    /// An `application/x-www-form-urlencoded` body or query: the first value of each name.
+    public static func form(_ body: Data) -> [String: String] {
+        func decode(_ text: Substring) -> String { text.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? "" }
+        var result: [String: String] = [:]
+        for pair in String(decoding: body, as: UTF8.self).split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let name = decode(parts[0])
+            guard !name.isEmpty, result[name] == nil else { continue }
+            result[name] = parts.count > 1 ? decode(parts[1]) : ""
+        }
+        return result
+    }
+
+    /// The form's fields, trimmed and cut to `fieldLimit`; nil without an address.
+    public static func submission(_ form: [String: String]) -> Submission? {
+        func field(_ name: String) -> String {
+            String((form[name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(fieldLimit))
+        }
+        let address = field("address")
+        return address.isEmpty ? nil : Submission(address: address, name: field("name"), guide: field("guide"))
+    }
+
+    /// Compares every digit, so the time taken says nothing about how many were right.
+    static func matches(_ given: some StringProtocol, _ code: String) -> Bool {
+        let given = Array(given.utf8), code = Array(code.utf8)
+        guard given.count == code.count, !code.isEmpty else { return false }
+        return zip(given, code).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+
+    // MARK: Who may connect
+
+    /// Whether a connection comes from this network: a private, link-local or loopback address. Anything routed in from
+    /// elsewhere, such as a public address forwarded to this device, is turned away before a byte is read.
+    public static func isLocalPeer(_ endpoint: NWEndpoint) -> Bool {
+        guard case let .hostPort(host, _) = endpoint else { return false }
+        switch host {
+        case .ipv4(let address): return isLocal(address)
+        case .ipv6(let address):
+            if let mapped = address.asIPv4 { return isLocal(mapped) }
+            // fe80::/10, ::1 and fc00::/7 (unique local).
+            return address.isLinkLocal || address.isLoopback || (address.rawValue.first.map { $0 & 0xFE == 0xFC } ?? false)
+        default: return false
+        }
+    }
+
+    static func isLocal(_ address: IPv4Address) -> Bool {
+        let bytes = [UInt8](address.rawValue)
+        guard bytes.count == 4 else { return false }
+        return bytes[0] == 10 || bytes[0] == 127 || (bytes[0] == 172 && bytes[1] & 0xF0 == 16)
+            || (bytes[0] == 192 && bytes[1] == 168) || (bytes[0] == 169 && bytes[1] == 254)
+    }
+
+    /// This device's address on Wi-Fi or Ethernet, which the screen shows; nil off the network.
+    public static func networkAddress() -> String? { DLNA.localInterface()?.address }
+
+    // MARK: Answers
+
+    public struct Response: Sendable {
+        public var status: Int
+        public var headers: [(String, String)] = []
+        public var body = Data()
+
+        static func html(_ status: Int, _ page: String) -> Response {
+            Response(status: status, headers: [("Content-Type", "text/html; charset=utf-8")], body: Data(page.utf8))
+        }
+        static func redirect(_ location: String) -> Response { Response(status: 303, headers: [("Location", location)]) }
+        static func plain(_ status: Int) -> Response {
+            Response(status: status, headers: [("Content-Type", "text/plain; charset=utf-8")], body: Data(reason(status).utf8))
+        }
+
+        /// The whole answer, with the headers that keep the page from running scripts, being framed or cached.
+        public func data(head: Bool = false) -> Data {
+            var text = "HTTP/1.1 \(status) \(LANDrop.reason(status))\r\n"
+            for (name, value) in headers { text += "\(name): \(value)\r\n" }
+            text += "Content-Length: \(body.count)\r\n"
+            text += "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n"
+            text += "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n"
+            text += "Connection: close\r\n\r\n"
+            var data = Data(text.utf8)
+            if !head { data.append(body) }
+            return data
+        }
+    }
+
+    static func reason(_ status: Int) -> String {
+        [200: "OK", 303: "See Other", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
+         411: "Length Required", 413: "Content Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large"][status] ?? "Error"
+    }
+
+    /// What a request asks of the device.
+    public enum Event: Sendable, Equatable {
+        case submitted(Submission)
+        case wrongCode
+    }
+
+    /// The answer to a request, for a server with `code` whose last send stands at `status`.
+    public static func respond(to request: Request, code: String, status: Status) -> (Response, Event?) {
+        let language = language(request.headers["accept-language"])
+        guard ["GET", "HEAD", "POST"].contains(request.method) else { return (.plain(405), nil) }
+        let parts = request.path.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.isEmpty {
+            // The address without its code, typed by hand: ask for the code.
+            guard let given = request.query["code"] else { return (Response.html(200, Page.code(wrong: false, language: language)), nil) }
+            if matches(given.filter { !$0.isWhitespace }, code) { return (Response.redirect("/" + code), nil) }
+            return (Response.html(403, Page.code(wrong: true, language: language)), Event.wrongCode)
+        }
+        guard matches(parts[0], code) else {
+            // A browser's own requests aren't guesses; anything that could be a code is.
+            let guess = parts[0].allSatisfy(\.isNumber)
+            return (.html(404, Page.code(wrong: guess, language: language)), guess ? .wrongCode : nil)
+        }
+        switch (parts.count, request.method) {
+        case (1, "POST"):
+            let type = request.headers["content-type"]?.lowercased() ?? ""
+            guard type.hasPrefix("application/x-www-form-urlencoded") else { return (.plain(415), nil) }
+            let fields = form(request.body)
+            guard let submission = submission(fields) else {
+                return (.html(400, Page.form(code: code, error: L10n.text("Enter a subscription URL.", language: language), fields: fields, language: language)), nil)
+            }
+            return (.redirect("/\(code)/status"), .submitted(submission))
+        case (1, _): return (.html(200, Page.form(code: code, error: nil, fields: [:], language: language)), nil)
+        case (2, _) where parts[1] == "status" && request.method != "POST":
+            if status == .idle { return (.redirect("/" + code), nil) }
+            return (.html(200, Page.status(code: code, status: status, language: language)), nil)
+        default: return (.plain(404), nil)
+        }
+    }
+
+    // MARK: The page
+
+    /// The best of the app's languages for an `Accept-Language` header; English when none fits.
+    public static func language(_ header: String?) -> String {
+        let ranked = (header ?? "").split(separator: ",").enumerated().compactMap { index, item -> (tag: String, weight: Double, index: Int)? in
+            let parts = item.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let tag = parts.first, !tag.isEmpty, tag != "*" else { return nil }
+            let weight = parts.dropFirst().first { $0.hasPrefix("q=") }.flatMap { Double($0.dropFirst(2)) } ?? 1
+            return weight > 0 ? (tag, weight, index) : nil
+        }
+        .sorted { $0.weight != $1.weight ? $0.weight > $1.weight : $0.index < $1.index }
+        // Only the languages there are pages in; with none of them, the match would be whichever came first.
+        let known = ranked.map(\.tag).filter { tag in
+            Bundle.preferredLocalizations(from: L10n.supportedLanguages, forPreferences: [tag]).first.map { match in
+                match != "en" || tag.lowercased().hasPrefix("en")
+            } ?? false
+        }
+        guard !known.isEmpty else { return "en" }
+        return L10n.resolvedLanguage(Bundle.preferredLocalizations(from: L10n.supportedLanguages, forPreferences: known).first)
+    }
+
+    /// Text safe inside an element or a quoted attribute.
+    public static func escape(_ text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for character in text.unicodeScalars {
+            switch character {
+            case "&": result += "&amp;"
+            case "<": result += "&lt;"
+            case ">": result += "&gt;"
+            case "\"": result += "&quot;"
+            case "'": result += "&#39;"
+            default: result.unicodeScalars.append(character)
+            }
+        }
+        return result
+    }
+
+    enum Page {
+        static func code(wrong: Bool, language l: String) -> String {
+            let error = wrong ? "<p class=\"error\">\(escape(L10n.text("That code isn't right.", language: l)))</p>" : ""
+            return document(language: l, refresh: false, """
+            <p>\(escape(L10n.text("Enter the code shown on the screen.", language: l)))</p>\(error)
+            <form method="get" action="/"><label>\(escape(L10n.text("Code", language: l)))<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>
+            <button type="submit">\(escape(L10n.text("Continue", language: l)))</button></form>
+            """)
+        }
+
+        static func form(code: String, error: String?, fields: [String: String], language l: String) -> String {
+            let value = { (name: String) in escape(String((fields[name] ?? "").prefix(fieldLimit))) }
+            let address = "autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" inputmode=\"url\""
+            return document(language: l, refresh: false, """
+            <p>\(escape(L10n.text("Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.", language: l)))</p>
+            \(error.map { "<p class=\"error\">\(escape($0))</p>" } ?? "")
+            <form method="post" action="/\(code)" autocomplete="off">
+            <label>\(escape(L10n.text("Subscription or live playlist URL", language: l)))<textarea name="address" rows="3" required \(address)>\(value("address"))</textarea></label>
+            <label>\(escape(L10n.text("Name (optional)", language: l)))<input name="name" value="\(value("name"))"></label>
+            <label>\(escape(L10n.text("Program guide (EPG) URL (optional)", language: l)))<input name="guide" value="\(value("guide"))" \(address)></label>
+            <button type="submit">\(escape(L10n.text("Send", language: l)))</button></form>
+            """)
+        }
+
+        static func status(code: String, status: Status, language l: String) -> String {
+            let again = "<p><a class=\"button\" href=\"/\(code)\">\(escape(L10n.text("Send Another", language: l)))</a></p>"
+            switch status {
+            case .idle, .waiting:
+                return document(language: l, refresh: true,
+                                "<p class=\"waiting\">\(escape(L10n.text("Sent. Confirm it on the screen to add it.", language: l)))</p>")
+            case .added(let message):
+                return document(language: l, refresh: false,
+                                "<p class=\"done\">\(escape(L10n.text("Added.", language: l)))</p><p>\(escape(message))</p>\(again)")
+            case .declined:
+                return document(language: l, refresh: false,
+                                "<p class=\"error\">\(escape(L10n.text("Not added: it was turned down on the screen.", language: l)))</p>\(again)")
+            case .failed(let message):
+                return document(language: l, refresh: false,
+                                "<p class=\"error\">\(escape(message))</p>\(again)")
+            }
+        }
+
+        static func document(language: String, refresh: Bool, _ content: String) -> String {
+            let title = escape(L10n.text("Add to Yingxia", language: language))
+            let lang = escape(language)
+            return """
+            <!doctype html>
+            <html lang="\(lang)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">\(refresh ? "<meta http-equiv=\"refresh\" content=\"2\">" : "")
+            <title>\(title)</title><style>\(style)</style></head>
+            <body><main><h1>\(title)</h1>
+            \(content)
+            </main></body></html>
+            """
+        }
+
+        static let style = """
+        :root{--accent:#0a84ff}*{box-sizing:border-box}body{margin:0;font:17px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;\
+        background:Canvas;color:CanvasText}main{max-width:34rem;margin:0 auto;padding:28px 20px 48px}h1{font-size:1.6rem;margin:0 0 12px}\
+        p{margin:0 0 16px}label{display:block;font-weight:600;font-size:.95rem;margin:0 0 16px}\
+        input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-weight:400;font-size:16px;padding:12px;border-radius:12px;\
+        border:1px solid color-mix(in srgb,CanvasText 22%,transparent);background:color-mix(in srgb,CanvasText 4%,Canvas);color:inherit}\
+        textarea{resize:vertical;word-break:break-all}button,.button{display:block;width:100%;padding:14px;border:0;border-radius:14px;\
+        background:var(--accent);color:#fff;font:inherit;font-weight:600;text-align:center;text-decoration:none}\
+        .error{color:#ff453a;font-weight:600}.done{color:#30d158;font-weight:600}.waiting{font-weight:600}
+        """
+    }
+}
+
+/// The web page's server: listens on a random port while Add from Another Device is open, and stops when the screen
+/// closes, after `LANDrop.lifetime`, or after `LANDrop.wrongCodeLimit` wrong codes.
+public final class LANDropServer: @unchecked Sendable {
+    public enum Stop: Sendable, Equatable {
+        case closed, expired, wrongCodes
+        case failed(String)
+    }
+
+    public let code: String
+    public let lifetime: TimeInterval
+    private let queue = DispatchQueue(label: "tvbox.lan-drop")
+    private let onSubmit: @Sendable (LANDrop.Submission) -> Void
+    private let onStop: @Sendable (Stop) -> Void
+    private var listener: NWListener?
+    private var status = LANDrop.Status.idle
+    private var wrongCodes = 0
+    private var stopped = false
+
+    /// `onSubmit` and `onStop` are called on the server's own queue.
+    public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
+                onSubmit: @escaping @Sendable (LANDrop.Submission) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
+        self.code = code; self.lifetime = lifetime; self.onSubmit = onSubmit; self.onStop = onStop
+    }
+
+    /// Starts listening and returns the port.
+    public func start() async throws -> UInt16 {
+        // Every connection's address is checked instead of `acceptLocalOnly`, whose policy turned away even loopback
+        // connections on the simulator.
+        let parameters = NWParameters.tcp
+        parameters.prohibitedInterfaceTypes = [.cellular]
+        let listener = try NWListener(using: parameters)
+        let ready = OneShot<UInt16>()
+        listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+        return try await withCheckedThrowingContinuation { continuation in
+            ready.set(continuation)
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
+                switch state {
+                case .ready: ready.resume(.success(listener?.port?.rawValue ?? 0))
+                case .failed(let error):
+                    ready.resume(.failure(error))
+                    self?.finish(.failed(error.localizedDescription))
+                case .cancelled: ready.resume(.failure(CancellationError()))
+                default: break
+                }
+            }
+            queue.async {
+                guard !self.stopped else { ready.resume(.failure(CancellationError())); return }
+                self.listener = listener
+                listener.start(queue: self.queue)
+                self.queue.asyncAfter(deadline: .now() + self.lifetime) { self.finish(.expired) }
+            }
+        }
+    }
+
+    /// What the page shows after a send.
+    public func update(_ status: LANDrop.Status) { queue.async { self.status = status } }
+
+    public func stop() { queue.async { self.finish(.closed) } }
+
+    private func finish(_ reason: Stop) {
+        guard !stopped else { return }
+        stopped = true
+        listener?.cancel(); listener = nil
+        Diagnostics.shared.record(.info, "lan-drop", "stopped: \(reason)")
+        onStop(reason)
+    }
+
+    private func accept(_ connection: NWConnection) {
+        guard !stopped, LANDrop.isLocalPeer(connection.endpoint) else {
+            Diagnostics.shared.record(.warning, "lan-drop", "turned away a connection from outside the local network")
+            connection.cancel(); return
+        }
+        connection.start(queue: queue)
+        // A connection that never finishes its request is dropped.
+        queue.asyncAfter(deadline: .now() + 15) { connection.cancel() }
+        receive(connection, buffer: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, complete, error in
+            guard let self else { connection.cancel(); return }
+            var bytes = buffer
+            if let data { bytes.append(data) }
+            switch LANDrop.parse(bytes) {
+            case .incomplete:
+                if error != nil || complete { connection.cancel() } else { self.receive(connection, buffer: bytes) }
+            case .rejected(let status): self.send(LANDrop.Response.plain(status), on: connection, head: false)
+            case .request(let request): self.handle(request, on: connection)
+            }
+        }
+    }
+
+    private func handle(_ request: LANDrop.Request, on connection: NWConnection) {
+        guard !stopped else { connection.cancel(); return }
+        let (response, event) = LANDrop.respond(to: request, code: code, status: status)
+        var tooMany = false
+        switch event {
+        case .submitted(let submission):
+            status = .waiting
+            Diagnostics.shared.record(.info, "lan-drop", "received an address bytes=\(submission.address.utf8.count)")
+            onSubmit(submission)
+        case .wrongCode:
+            wrongCodes += 1
+            tooMany = wrongCodes >= LANDrop.wrongCodeLimit
+        case nil: break
+        }
+        send(response, on: connection, head: request.method == "HEAD")
+        if tooMany { finish(.wrongCodes) }
+    }
+
+    private func send(_ response: LANDrop.Response, on connection: NWConnection, head: Bool) {
+        connection.send(content: response.data(head: head), contentContext: .finalMessage, isComplete: true,
+                        completion: .contentProcessed { _ in connection.cancel() })
+    }
+}

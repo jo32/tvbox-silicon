@@ -50,7 +50,9 @@ public enum CatalogDanmakuParser {
                 } else {
                     // Its first row announces the count ("有475条弹幕正在赶来…"); it isn't a comment.
                     guard let value = row[3] as? String, let number = row[1] as? NSNumber, !value.contains("条弹幕正在赶来") else { return nil }
-                    mode = number.intValue; text = value
+                    // It sends 0 for scrolling comments now (it was 1): read as an unknown mode, every comment was
+                    // dropped and official-page danmaku vanished (#3839, #3841).
+                    mode = number.intValue == 0 ? 1 : number.intValue; text = value
                 }
                 var colorText = (row[2] as? String ?? "").replacingOccurrences(of: "#", with: "")
                 if colorText.count == 3 { colorText = colorText.map { "\($0)\($0)" }.joined() }

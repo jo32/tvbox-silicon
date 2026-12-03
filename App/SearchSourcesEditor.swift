@@ -7,8 +7,10 @@ import TVCore
 struct SearchSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    /// Groups folded away, by group id. Every group starts open.
-    @State private var collapsed = Set<String>()
+    /// Groups opened, by group id. Every group starts folded (#3870): a subscription can list dozens of sources in each,
+    /// and open lists buried the groups below the first; each header still shows how many of its sources are ticked.
+    /// A lone group starts open, as there is nothing below it to reach.
+    @State private var expanded = Set<String>()
     @State private var query = ""
 
     private var scope: SearchSources { store.searchSources }
@@ -153,6 +155,7 @@ struct SearchSourcesEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .onAppear { if groups.count == 1 { expanded = Set(groups.map(\.id)) } }
         #if os(iOS)
         .background { Backdrop().ignoresSafeArea() }
         .presentationDragIndicator(.visible)
@@ -208,34 +211,18 @@ struct SearchSourcesEditor: View {
         .accessibilityIdentifier("search.sources.mode." + mode.rawValue)
     }
 
-    private var filterField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.text("Find a source"), text: $query)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Clear"))
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Capsule().fill(Color.primary.opacity(0.06)))
-    }
+    private var filterField: some View { SourceFilterField(query: $query) }
 
     private func groupSection(_ group: SourceGroup) -> some View {
         let on = group.sites.count(where: included)
         let allOn = on == group.sites.count
         // A filter shows what it found, folded or not.
-        let folded = query.isEmpty && collapsed.contains(group.id)
+        let folded = query.isEmpty && !expanded.contains(group.id)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Button {
                     withAnimation(.smooth(duration: 0.25)) {
-                        if collapsed.contains(group.id) { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+                        if expanded.contains(group.id) { expanded.remove(group.id) } else { expanded.insert(group.id) }
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -304,3 +291,31 @@ struct SearchSourcesEditor: View {
     }
     #endif
 }
+
+#if !os(tvOS)
+/// A field that narrows a list of sources by name: Sources to Search's, and the Sources page's (#3668).
+struct SourceFilterField: View {
+    @Binding var query: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(L10n.text("Find a source"), text: $query)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                #endif
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Clear"))
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
+    }
+}
+#endif

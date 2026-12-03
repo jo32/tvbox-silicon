@@ -54,10 +54,16 @@ private actor ImageWorkProbe {
     }
 }
 
-/// Lets the work actor take what was just asked of it. Clock-free: it only hands the executor over, and gives up
-/// (failing the test) after many turns.
+/// Lets the work actor take what was just asked of it: waits for the condition itself. A fixed number of yields used
+/// to be the limit, and on a loaded Mac the `.utility` prefetch below had not even started by then; after the first
+/// turns it now sleeps a moment so lower priorities get a thread, and only a minute without the condition fails.
 private func settle(_ condition: () async -> Bool) async {
-    for _ in 0..<100_000 where !(await condition()) { await Task.yield() }
+    let deadline = ContinuousClock.now + .seconds(60)
+    var turns = 0
+    while !(await condition()), ContinuousClock.now < deadline {
+        turns += 1
+        if turns < 1_000 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+    }
     #expect(await condition())
 }
 

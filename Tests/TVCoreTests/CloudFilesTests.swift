@@ -467,7 +467,7 @@ import Testing
         // Opened before the root (a page brought back), the libraries are looked up first, once.
         let films = CloudFile.arranged(try await client.list(server, id: "films"))
         #expect(films.map(\.name) == ["Arrival (2016).mkv", "Heat (1995).mp4"] && films[0].artwork != nil)
-        let wide = "EnableImageTypes=Primary&EnableUserData=false&Fields=Path,Container&ImageTypeLimit=1"
+        let wide = "EnableImageTypes=Primary&Fields=Path,Container&ImageTypeLimit=1"
         #expect(EmbyStub.calls.suffix(2) == ["GET /emby/Users/u1/Views tok-1",
                                              "GET /emby/Users/u1/Items?\(wide)&IncludeItemTypes=Movie&ParentId=films&Recursive=true&SortBy=SortName tok-1"])
         _ = try await client.list(server, id: "shows")
@@ -488,7 +488,7 @@ import Testing
         let client = Emby(session: EmbyStub.session)
         let second = try await client.page(server, id: "films", page: 2, size: 50)
         #expect(second.pages == 3 && second.files.count == 2)
-        let wide = "EnableImageTypes=Primary&EnableUserData=false&Fields=Path,Container&ImageTypeLimit=1"
+        let wide = "EnableImageTypes=Primary&Fields=Path,Container&ImageTypeLimit=1"
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?\(wide)&IncludeItemTypes=Movie&Limit=50&ParentId=films&Recursive=true&SortBy=SortName&StartIndex=50 tok-1")
         let home = try await client.page(server, id: "home", page: 1, size: 50)
         #expect(home.pages == 1 && EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container&ParentId=home&SortBy=SortName tok-1")

@@ -128,7 +128,8 @@ struct RootView: View {
         Group {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
-                MacSidebar()
+                // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
+                MacSidebar(reselect: { detailPath = NavigationPath() })
                     .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
@@ -143,7 +144,12 @@ struct RootView: View {
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
             // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
             .assistantHost()
-            .onChange(of: store.section) { detailPath = NavigationPath() }
+            .onChange(of: store.section) {
+                // Editing ends first. Send Feedback puts the cursor in its message, and on macOS 15 its page stayed over the
+                // section picked in the sidebar, which showed only after Back (#3692; macOS 26 pops it either way).
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                detailPath = NavigationPath()
+            }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
@@ -321,27 +327,39 @@ struct RootView: View {
     }
     #endif
 
+    /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
+    /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
+    /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
+    /// ("No Observable object of type Store found", #2793, #3845).
+    private var tabSelection: Binding<AppSection> {
+        Binding(get: { [tabs, store] in
+            tabs.contains(store.section) || !tabs.contains(.more) ? store.section : .more
+        }, set: { [store] in store.section = $0 })
+    }
+
     @ViewBuilder private var tabView: some View {
-        @Bindable var store = store
         if #available(iOS 18, tvOS 26, *) {
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
                     // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
                     // nothing (#1012, #1115). iOS 26 and 27 didn't.
-                    Tab(value: item) { tabPage(item).id(item) } label: { tabLabel(item) }
+                    Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
                         #if os(iOS)
                         .badge(tabBadge(item))
                         #endif
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+            .modifier(TabBarTint())
+            #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
             // bottom on iPad too. tvOS 18 gets it as well: its sidebar, which our sections are too many to fit in a bar
             // along the top, can't be reached from a page: once focus left it, neither Back nor Left brought it back, so
             // the viewer was stuck in that section (#1315). tvOS 26 fixed that.
-            TabView(selection: $store.section) {
+            TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     tabPage(item).tabItem { tabLabel(item) }.tag(item)
                         #if os(iOS)
@@ -363,9 +381,9 @@ struct RootView: View {
         if item == .more {
             @Bindable var moreStack = moreStack
             NavigationStack(path: $moreStack.path) {
-                content(.more).routeDestinations()
+                content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
-                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls() }
+                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
@@ -559,6 +577,8 @@ private struct PlayerPresentation: ViewModifier {
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
+    /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
+    let reselect: () -> Void
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
@@ -585,7 +605,9 @@ private struct MacSidebar: View {
                                        decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
                                        badge: item.showsUpdateBadge && !updates.available.isEmpty,
                                        shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
-                                if toggles { Incognito.shared.toggle() } else { store.section = item }
+                                if toggles { Incognito.shared.toggle() }
+                                else if store.section == item { reselect() }
+                                else { store.section = item }
                             }
                         }
                     }
@@ -724,6 +746,7 @@ extension EnvironmentValues {
 
 /// A tab's stack, with its own path so pages can be pushed from code (`openRoute`).
 private struct RouteStack<Root: View>: View {
+    @Environment(Store.self) private var store
     @State private var stack = RoutePath()
     /// The tab's section, whose pages the assistant opens here (`agentPages`).
     private let section: AppSection
@@ -731,9 +754,11 @@ private struct RouteStack<Root: View>: View {
     init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
     var body: some View {
         @Bindable var stack = stack
-        NavigationStack(path: $stack.path) { root.routeDestinations() }
+        NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
+            // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
+            .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
     }
 }
 
@@ -758,7 +783,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build().assistantPushedPage() }
+        navigationDestination(for: Route.self) { $0.build().assistantPushedPage().blendingTabBar() }
         #endif
     }
 }
@@ -774,6 +799,19 @@ private struct MacRouteDestinations: ViewModifier {
         #else
         content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
         #endif
+    }
+}
+#endif
+
+#if os(iOS)
+/// The tab bar's accent, fixed for the app's appearance; the pages keep the accent that follows theirs. The glass bar
+/// resolved a light-and-dark accent by what was under it, so over Discover's light covers the selected tab took the
+/// light appearance's accent, black in Classic, on a dark bar (#3850).
+private struct TabBarTint: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
     }
 }
 #endif

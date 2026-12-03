@@ -129,13 +129,14 @@ public enum Playlist {
         }
         return lines.contains { !$0.hasSuffix(",#genre#") } ? lines.joined(separator: "\n") : nil
     }
-    /// The XMLTV guide an M3U's header names, `#EXTM3U x-tvg-url="…"` (or `url-tvg`); the first when it lists several
-    /// (#802).
+    /// The XMLTV guides an M3U's header names, `#EXTM3U x-tvg-url="…"` (or `url-tvg`) (#802): all of them, as written
+    /// (`a.xml,b.xml`), for `GuideAddress.list` to try in turn (#3810).
     public static func guideAddress(in text: String) -> String? {
         let header = text.prefix(4096).replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
             .first { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXTM3U") }
         guard let header, let value = attribute("x-tvg-url", in: header) ?? attribute("url-tvg", in: header) else { return nil }
-        return value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+        let trimmed = value.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// TVBox lists a channel's lines in one entry, `url1#url2`. A `#` that doesn't start another address is the

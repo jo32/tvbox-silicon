@@ -516,7 +516,8 @@ private struct SourcesProvider: MusicStreamAlternatives {
     await #expect(throws: MusicProviderError.timeout) {
         try await resolver([slow], budget: 1).select(track, preference: .losslessPreferred)
     }
-    #expect(Date().timeIntervalSince(start) < 3)
+    // Far short of the channel's 30 seconds: 3 allowed was too close with the whole suite running.
+    #expect(Date().timeIntervalSince(start) < 10)
 }
 
 /// #2531: slow companion catalogs run in parallel and stay inside the resolver's budget so a failing
@@ -536,14 +537,19 @@ private struct SourcesProvider: MusicStreamAlternatives {
     await #expect(throws: MusicProviderError.noResource) {
         _ = try await resolver.select(track, preference: .losslessPreferred)
     }
-    #expect(Date().timeIntervalSince(start) < 3.5)
+    // Inside the budget, short of the 6 seconds a lookup took before (#2531); 3.5 was too close with the whole suite running.
+    #expect(Date().timeIntervalSince(start) < 5.5)
 }
 
 /// #2505: a QQ Music album's song lists only its QQ id. Its own channels timing out used the whole budget, so the
 /// same recording on NetEase was never looked for and every song of the album was skipped in turn.
 @Test func anAlbumSongWhoseChannelsTimeOutPlaysFromAnotherCatalog() async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    // QQ's channel times out only once the lookup has asked NetEase and had a moment to come back: a fixed second
+    // was too short for a lookup that waits half a second first, with the whole suite running.
+    let searched = TestSignal()
     let slow = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        await searched.wait()
         try await Task.sleep(for: .seconds(1))
         throw MusicProviderError.timeout
     }
@@ -556,20 +562,23 @@ private struct SourcesProvider: MusicStreamAlternatives {
         #expect(id == "5257")
         return stream("/flac/16/44100/257.2")
     }
-    let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")] }
+    let netease = FakeCatalog(platform: .netease) { _ in
+        searched.fire()
+        return [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")]
+    }
     let resolver = MusicResolver(routes: .test, providers: [slow, stuck, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), budget: 3,
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]),
                                  lookupDelay: 0.5)
-    let start = Date()
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257" && selection.track.ids[.qq] == "qqmid")
-    // NetEase's first choice before QQ's fallback, as for a song found in both catalogs.
+    // NetEase's first choice before QQ's fallback, as for a song found in both catalogs: the stuck fallback, which
+    // spent the budget before, is never asked. (A time limit here only measured how busy the Mac was.)
     #expect(selection.attempts.map(\.candidate.provider) == [.vkeys, .gdstudio])
-    #expect(Date().timeIntervalSince(start) < 2.5)
 }
 
 /// A channel that answers before the lookup's delay is up never waits for it, and no catalog is searched: a search
-/// for every song played or prepared is more than the catalogs allow (#2662).
+/// for every song played or prepared is more than the catalogs allow (#2662). The delay is one no busy Mac outlasts:
+/// at one second, the whole suite running made the channel itself take longer, and the lookup then rightly searched.
 @Test func aFastChannelNeverSearchesTheOtherCatalogs() async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
     let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
@@ -579,14 +588,36 @@ private struct SourcesProvider: MusicStreamAlternatives {
         return [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")]
     }
     let resolver = MusicResolver(routes: .test, providers: [vkeys], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 1)
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 60)
     let start = Date()
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .vkeys && selection.track.ids.count == 1)
-    #expect(Date().timeIntervalSince(start) < 1)
-    // Past the delay: the lookup was cancelled before it asked.
-    try await Task.sleep(for: .seconds(1.5))
+    #expect(Date().timeIntervalSince(start) < 30)
     #expect(searches.count == 0)
+}
+
+/// A lookup under way when a channel answers is cancelled with the selection, so it never outlives it. (Its delay's
+/// part is above; here the lookup starts at once and the channel answers only once it is asking.)
+@Test(.timeLimit(.minutes(1))) func aChannelThatAnswersCancelsTheLookupUnderWay() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let asking = TestSignal(), stopped = TestSignal()
+    let netease = FakeCatalog(platform: .netease) { _ in
+        asking.fire()
+        do { try await Task.sleep(for: .seconds(60)) } catch { stopped.fire(); throw error }
+        return []
+    }
+    let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        await asking.wait()
+        return stream("/flac/16/44100/257")
+    }
+    let resolver = MusicResolver(routes: .test, providers: [vkeys], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 0)
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .vkeys && selection.track.ids.count == 1)
+    // Stopped by the selection, not by the search's own 6-second limit.
+    let returned = ContinuousClock.now
+    await stopped.wait()
+    #expect(ContinuousClock.now - returned < .seconds(5))
 }
 
 /// With no other channel left to ask, the lookup starts at once instead of waiting out its delay.
@@ -596,11 +627,37 @@ private struct SourcesProvider: MusicStreamAlternatives {
     let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/257.2") }
     let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")] }
     let resolver = MusicResolver(routes: .test, providers: [vkeys, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]))
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 60)
     let start = Date()
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257")
-    #expect(Date().timeIntervalSince(start) < 2)
+    // Far from the delay: with the default 2.5 seconds, a busy Mac took longer than the 2 allowed.
+    #expect(Date().timeIntervalSince(start) < 30)
+}
+
+/// Something one task waits for and another sets, so a test orders its fakes without the clock.
+private final class TestSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func fire() {
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            fired = true
+            defer { waiters = [] }
+            return waiters
+        }
+        waiting.forEach { $0.resume() }
+    }
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let now = lock.withLock { () -> Bool in
+                if fired { return true }
+                waiters.append(continuation)
+                return false
+            }
+            if now { continuation.resume() }
+        }
+    }
 }
 
 private final class SearchCount: @unchecked Sendable {
@@ -914,6 +971,11 @@ private struct FakeCatalog: MusicCatalogSource {
     // QQ serves up to 800 (1000 answered 404 in testing, 2026-11-30).
     let qq = try #require(URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M0000024bjiL2aocxT.jpg"))
     #expect(MusicCovers.upscaled(qq, side: 1020)?.path == "/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")
+    // Only some sides between: an iPhone album header (150 pt at 3x) asks 500, not 450, which 404s and left it blank.
+    #expect(MusicCovers.upscaled(qq, side: 450)?.path == "/music/photo_new/T002R500x500M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 520)?.path == "/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 500)?.path == "/music/photo_new/T002R500x500M0000024bjiL2aocxT.jpg")
+    #expect(MusicCovers.upscaled(qq, side: 200) == qq)
     // NetEase answers its size query up to the source image.
     let netease = try #require(URL(string: "https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg?param=300y300"))
     #expect(MusicCovers.upscaled(netease, side: 450)?.query == "param=450y450")
