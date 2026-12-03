@@ -1522,7 +1522,6 @@
 "Comic source error: %@" = "만화 소스 오류: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(venera-configs)입니다. 각 스크립트는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Comic title or author" = "만화 제목 또는 작가";
-"Search this source by comic title or author." = "이 소스에서 만화 제목 또는 작가로 검색합니다.";
 "Continue Reading" = "이어서 읽기";
 "Drag to reorder. Search lists sources in this order." = "드래그하여 순서를 변경하세요. 검색 결과는 이 순서대로 표시됩니다.";
 "End of %@" = "%@ 끝";
@@ -1549,15 +1548,7 @@
 "Ranking" = "랭킹";
 "Read" = "읽기";
 "Read Comics" = "만화 읽기";
-"Auto Scroll" = "자동 스크롤";
-"Auto Turn Pages" = "페이지 자동 넘기기";
 "Reading Mode" = "읽기 방식";
-"Reading Speed" = "읽기 속도";
-"%lld pages per minute" = "분당 %lld페이지";
-"Decrease Reading Speed" = "읽기 속도 낮추기";
-"Increase Reading Speed" = "읽기 속도 높이기";
-"Start Automatic Reading" = "자동 읽기 시작";
-"Pause Automatic Reading" = "자동 읽기 일시 정지";
 "Related" = "관련 작품";
 "Remove Source" = "소스 제거";
 "Remove from Favorites" = "즐겨찾기에서 제거";
@@ -3375,5 +3366,7 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "재생 중인 곡과 맞는 항목을 고르세요. 이 곡에는 계속 그 가사가 쓰입니다.";
 "No lyrics in this entry." = "이 항목에는 가사가 없습니다.";
 "Lyrics Timing" = "가사 타이밍";
-"Fine Playback Speed" = "세부 재생 속도";
-"Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
+"Layout" = "레이아웃";
+"Tiles" = "타일";
+"List" = "목록";
+"Jump to" = "이동";
