@@ -1522,6 +1522,7 @@
 "Comic source error: %@" = "コミックソースのエラー：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（venera-configs）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
 "Comic title or author" = "作品名または作者";
+"Search this source by comic title or author." = "このソースを作品名または作者で検索します。";
 "Continue Reading" = "続きを読む";
 "Drag to reorder. Search lists sources in this order." = "ドラッグで並べ替え。検索結果はこの順に並びます。";
 "End of %@" = "%@ 終わり";
@@ -1548,7 +1549,15 @@
 "Ranking" = "ランキング";
 "Read" = "読む";
 "Read Comics" = "漫画を読む";
+"Auto Scroll" = "自動スクロール";
+"Auto Turn Pages" = "自動ページ送り";
 "Reading Mode" = "読み方";
+"Reading Speed" = "読む速度";
+"%lld pages per minute" = "毎分 %lld ページ";
+"Decrease Reading Speed" = "読む速度を下げる";
+"Increase Reading Speed" = "読む速度を上げる";
+"Start Automatic Reading" = "自動読みを開始";
+"Pause Automatic Reading" = "自動読みを一時停止";
 "Related" = "関連作品";
 "Remove Source" = "ソースを削除";
 "Remove from Favorites" = "お気に入りから削除";
@@ -3366,8 +3375,8 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "再生中の曲に合うものを選んでください。この曲ではそれが使われ続けます。";
 "No lyrics in this entry." = "この項目には歌詞がありません。";
 "Lyrics Timing" = "歌詞のタイミング";
+"Fine Playback Speed" = "細かな再生速度";
+"Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで 0.5×〜2× の 0.1× 刻みを提供します。";
 "Layout" = "レイアウト";
 "Tiles" = "タイル";
 "List" = "リスト";
-"Fine Playback Speed" = "細かい再生速度";
-"Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで0.5×～2×の0.1×刻みを提案します。"
