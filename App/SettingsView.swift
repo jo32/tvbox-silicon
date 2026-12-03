@@ -3120,8 +3120,77 @@ struct ArrangeSubscriptionsView: View {
     }
 }
 
-struct RemoveSubscriptionsView: View {
+#if !os(tvOS)
+/// Turning several subscriptions off or on at once (#2645), selected as they are removed.
+struct TurnSubscriptionsView: View {
     @Environment(Store.self) private var store
+    @State private var selection: Set<String> = []
+
+    var body: some View {
+        let entries = store.subscriptions
+        let keys = entries.map(\.address)
+        let count = keys.filter(selection.contains).count
+        let all = !keys.isEmpty && count == keys.count
+        let on = entries.filter(\.enabled).map(\.address)
+        let off = entries.filter { !$0.enabled }.map(\.address)
+        Form { Group {
+            Section {
+                SettingsActionRow(symbol: all ? "circle" : "checkmark.circle", title: L10n.text(all ? "Deselect All" : "Select All")) {
+                    selection = all ? [] : Set(keys)
+                }
+                if !off.isEmpty {
+                    SettingsActionRow(symbol: "pause.circle", tint: .gray, title: L10n.text("Select Turned-Off Subscriptions")) { selection = Set(off) }
+                }
+                if !on.isEmpty {
+                    SettingsActionRow(symbol: "play.circle", tint: .green, title: L10n.text("Select Turned-On Subscriptions")) { selection = Set(on) }
+                }
+            }
+            Section {
+                ForEach(entries) { entry in row(entry) }
+            }
+            Section {
+                SettingsActionRow(symbol: "pause.circle", title: L10n.text("Turn Off %lld Subscriptions", count)) { turn(false) }
+                    .disabled(count == 0 || store.importing)
+                SettingsActionRow(symbol: "play.circle", title: L10n.text("Turn On %lld Subscriptions", count)) { turn(true) }
+                    .disabled(count == 0 || store.importing)
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Turn Subscriptions On or Off"))
+    }
+
+    private func row(_ entry: SubscriptionEntry) -> some View {
+        let selected = selection.contains(entry.address)
+        return Button {
+            if selected { selection.remove(entry.address) } else { selection.insert(entry.address) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? AnyShapeStyle(.blue) : AnyShapeStyle(.secondary))
+                Text(entry.title).lineLimit(1).foregroundStyle(.primary)
+                Spacer(minLength: 6)
+                Text(L10n.text(entry.enabled ? "On" : "Off")).lineLimit(1).foregroundStyle(.secondary)
+            }
+        }
+        .formRowButton()
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("settings.subscription." + entry.address)
+    }
+
+    /// The switch each row shows, done one after another: turning many on asks each to load when it had to wait.
+    private func turn(_ enabled: Bool) {
+        let chosen = selection
+        Task {
+            for address in chosen {
+                if let entry = store.subscriptions.first(where: { $0.address == address }) {
+                    await store.setSubscription(entry, enabled: enabled)
+                }
+            }
+        }
+    }
+}
+#endif
+
+struct RemoveSubscriptionsView: View {    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
     @State private var confirmsRemoval = false
