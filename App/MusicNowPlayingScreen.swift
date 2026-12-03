@@ -58,7 +58,26 @@ struct MusicNowPlayingScreen: View {
         .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 6)
         .foregroundStyle(.white)
         .tint(.white)
-        .overlay(alignment: .top) { if Self.coversScreen { grabber } }
+        .overlay(alignment: .top) {
+            if Self.coversScreen {
+                HStack {
+                    Button { music.presentsPlayer = false } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                            .background(.white.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Close"))
+                    Spacer(minLength: 0)
+                    grabber
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 40, height: 40)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+        }
         // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
         .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
