@@ -3381,3 +3381,14 @@
 "Tiles" = "磁貼";
 "List" = "清單";
 "Jump to" = "跳至";
+"Hide Duplicate Sources (%lld)" = "隱藏重複來源（%lld）";
+"Turn Subscriptions On or Off" = "批量開關訂閱";
+"Select Turned-On Subscriptions" = "選擇已開啟的訂閱";
+"Turn Off %lld Subscriptions" = "關閉 %lld 個訂閱";
+"Turn On %lld Subscriptions" = "開啟 %lld 個訂閱";
+"Hide Signed-Out Drives" = "隱藏未登入的網盤";
+"Keep the Source's Own Intro" = "保留來源自帶的簡介";
+"Export" = "匯出";
+"Preparing to export…" = "正在準備匯出…";
+"Exporting…" = "正在匯出…";
+"Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";

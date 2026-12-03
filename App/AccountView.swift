@@ -1,6 +1,9 @@
 import AuthenticationServices
 import SwiftUI
 import TVCore
+#if os(iOS)
+import PhotosUI
+#endif
 
 /// Settings › Account: sign in with Apple or Telegram. Signed in, a member card leads (black and gold for Pro), then the
 /// redeem code field in supported builds, how points are earned as tiles, the person's feedback and merged pull
@@ -14,11 +17,22 @@ struct AccountView: View {
     @State private var confirmsDeletion = false
     @State private var appleRequest = AppleSignInRequest()
     @Environment(\.scenePhase) private var scenePhase
+    #if !os(tvOS)
+    /// The viewer's own picture (#4038): asked for as the reader asks for its background.
+    @State private var choosingPhoto = false
+    @State private var avatar: CGImage?
+    #if os(iOS)
+    @State private var pickedPhoto: PhotosPickerItem?
+    #endif
+    #endif
 
     var body: some View {
         page {
             if let account = accounts.account {
                 cardSection(account)
+                #if !os(tvOS)
+                avatarSection
+                #endif
                 messages
                 if accounts.proAvailable, !accounts.isLifetime { redeemSection(account) }
                 #if !os(tvOS)
@@ -68,6 +82,28 @@ struct AccountView: View {
         } message: {
             Text(L10n.text("Your feedback points and Pro time are deleted with it, and can't be brought back."))
         }
+        .task {
+            let id = Profiles.shared.current.id
+            avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
+        }
+        #if os(iOS)
+        .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            Task {
+                setAvatar(try? await item.loadTransferable(type: Data.self))
+                pickedPhoto = nil
+            }
+        }
+        #elseif os(macOS)
+        .fileImporter(isPresented: $choosingPhoto, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            let data = try? Data(contentsOf: url)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            setAvatar(data)
+        }
+        #endif
         #endif
     }
 
@@ -89,6 +125,44 @@ struct AccountView: View {
         notice = nil
         error = failure.localizedDescription
     }
+
+    #if !os(tvOS)
+    /// The viewer's own picture on the Settings row (#4038), with the ways to set it and take it away.
+    private var avatarSection: some View {
+        SettingsGroup {
+            HStack(spacing: 12) {
+                if let avatar {
+                    Image(decorative: avatar, scale: 1).resizable().scaledToFill()
+                        .frame(width: 44, height: 44).clipShape(Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "person.crop.circle").resizable().scaledToFit()
+                        .foregroundStyle(.secondary).frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                Button { choosingPhoto = true } label: {
+                    Text(L10n.text(ProfileAvatar.exists(profileID: Profiles.shared.current.id) ? "Change Image…" : "Choose Image…"))
+                }.settingsButton()
+                if avatar != nil {
+                    Button(role: .destructive) {
+                        ProfileAvatar.remove(profileID: Profiles.shared.current.id)
+                        avatar = nil
+                    } label: { Image(systemName: "trash") }
+                        .accessibilityLabel(L10n.text("Remove"))
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func setAvatar(_ data: Data?) {
+        guard let data, let jpeg = ProfileAvatar.prepare(data) else { return }
+        let id = Profiles.shared.current.id
+        guard (try? ProfileAvatar.save(jpeg, profileID: id)) != nil else { return }
+        Task { avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value }
+    }
+    #endif
 
     // MARK: Signed out
 
@@ -673,6 +747,8 @@ private struct SignInButton: View {
 struct AccountHeaderRow: View {
     @State private var accounts = AccountStore.shared
     @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    /// The viewer's own picture, when they set one (#4038).
+    @State private var customAvatar: CGImage?
     var body: some View {
         RouteLink { AccountView() } label: {
             HStack(spacing: 14) {
@@ -695,13 +771,22 @@ struct AccountHeaderRow: View {
             .padding(.vertical, 8)
         }
         .accessibilityIdentifier("settings.account")
-        .task { await accounts.refresh() }
+        .task {
+            let id = Profiles.shared.current.id
+            customAvatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
+            await accounts.refresh()
+        }
         .task { await accounts.checkAppTransaction() }
     }
 
-    /// The signed-in person's Telegram picture or initial; signed out, the account artwork.
+    /// The viewer's own picture when they set one (#4038); else the signed-in person's Telegram picture or
+    /// initial; signed out, the account artwork.
     @ViewBuilder private var avatar: some View {
-        if let account = accounts.account, !account.displayName.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let customAvatar {
+            Image(decorative: customAvatar, scale: 1).resizable().scaledToFill()
+                .frame(width: 58, height: 58).clipShape(Circle())
+                .accessibilityHidden(true)
+        } else if let account = accounts.account, !account.displayName.trimmingCharacters(in: .whitespaces).isEmpty {
             AccountAvatar(name: account.displayName, url: account.telegramAvatar, size: 58,
                           initialFont: .system(size: 24, weight: .semibold, design: .rounded), foreground: .white,
                           background: LinearGradient(colors: [Color(red: 0.45, green: 0.47, blue: 1),
