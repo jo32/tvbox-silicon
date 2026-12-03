@@ -3303,3 +3303,21 @@
 "Not checked yet" = "Not checked yet";
 "No answer in %lld seconds" = "No answer in %lld seconds";
 "Close Yingxia and open it again to use the new language." = "Close Yingxia and open it again to use the new language.";
+
+/* Plex sign-in with a link code (#3658) */
+"Sign In with Plex" = "Sign In with Plex";
+"Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below." = "Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below.";
+"Getting a code…" = "Getting a code…";
+"Finding your servers…" = "Finding your servers…";
+"Connecting to %@…" = "Connecting to %@…";
+"Get a New Code" = "Get a New Code";
+"Scan to open plex.tv/link." = "Scan to open plex.tv/link.";
+"Go to plex.tv/link on a phone or computer and enter this code." = "Go to plex.tv/link on a phone or computer and enter this code.";
+"Open plex.tv/link" = "Open plex.tv/link";
+"Waiting for the code to be entered…" = "Waiting for the code to be entered…";
+"Choose a Server" = "Choose a Server";
+"Shared with you" = "Shared with you";
+"The code expired. Get a new code to try again." = "The code expired. Get a new code to try again.";
+"This Plex account has no servers to browse." = "This Plex account has no servers to browse.";
+"%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex.";
+"plex.tv didn't return a code. Try again." = "plex.tv didn't return a code. Try again.";
