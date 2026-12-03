@@ -51,6 +51,10 @@ struct DashStreamsTests {
         #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2&ep=3") == "1_2_3")
         #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2") == "1_2")
         #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=other&aid=1&cid=2") == nil)
+        // #4101: the film and TV Bili spider's play result, as it answers on the device.
+        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=biliys&type=mpd&media=1&aid=1455924625&bvid=BV15i421v7FQ&cid=1602741036&qn=32") == "1455924625_1602741036")
+        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:-1/proxy?do=biliys&aid=1&cid=2") == "1_2")
+        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=biliys&bvid=BV15i421v7FQ&cid=2") == nil)
         #expect(DanmakuSource.bilibiliCID("https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=12345") == "12345")
         #expect(DanmakuSource.bilibiliCID("https://example.com/dm?oid=12345") == nil)
     }
