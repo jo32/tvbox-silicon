@@ -58,7 +58,26 @@ struct MusicNowPlayingScreen: View {
         .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 6)
         .foregroundStyle(.white)
         .tint(.white)
-        .overlay(alignment: .top) { if Self.coversScreen { grabber } }
+        .overlay(alignment: .top) {
+            if Self.coversScreen {
+                HStack {
+                    Button { music.presentsPlayer = false } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                            .background(.white.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Close"))
+                    Spacer(minLength: 0)
+                    grabber
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 40, height: 40)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+        }
         // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
         .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
@@ -252,7 +271,10 @@ struct MusicNowPlayingScreen: View {
 
     private func control(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 72, height: 72).contentShape(.rect)
+            // Keep the 72-point frame for even spacing, but let taps land only near the glyph:
+            // a full-frame hit area fired when viewers tapped well away from the button (#4064).
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 72, height: 72)
+                .contentShape(Rectangle().inset(by: 14))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))

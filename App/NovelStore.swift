@@ -44,6 +44,7 @@ import TVCore
     var fontSize: Double { didSet { UserDefaults.standard.set(fontSize, forKey: "novel.fontSize") } }
     /// Line pitch as a multiple of the font size.
     var lineHeight: Double { didSet { UserDefaults.standard.set(lineHeight, forKey: "novel.lineHeight") } }
+    var autoAdvancePagesPerMinute: Double { didSet { UserDefaults.standard.set(autoAdvancePagesPerMinute, forKey: "novel.autoAdvancePagesPerMinute") } }
     /// Space at the sides of the page, in points.
     var margin: Double { didSet { UserDefaults.standard.set(margin, forKey: "novel.margin") } }
     var font: NovelFontChoice { didSet { UserDefaults.standard.set(font.rawValue, forKey: "novel.font") } }
@@ -69,6 +70,7 @@ import TVCore
     @ObservationIgnored private var backgroundLoaded = false
 
     static let lineHeightRange: ClosedRange<Double> = 1.3...2.4
+    static let autoAdvanceRange: ClosedRange<Double> = 2...20
     static let paragraphSpacingRange: ClosedRange<Double> = 0...1.6
     static let backgroundOpacityRange: ClosedRange<Double> = 0.1...1
     #if os(tvOS)
@@ -125,6 +127,8 @@ import TVCore
         fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
         let height = defaults.double(forKey: "novel.lineHeight")
         lineHeight = Self.lineHeightRange.contains(height) ? height : 1.75
+        let autoAdvanceSpeed = defaults.object(forKey: "novel.autoAdvancePagesPerMinute") as? Double ?? 8
+        autoAdvancePagesPerMinute = min(Self.autoAdvanceRange.upperBound, max(Self.autoAdvanceRange.lowerBound, autoAdvanceSpeed))
         let margin = defaults.double(forKey: "novel.margin")
         self.margin = Self.marginRange.contains(margin) ? margin : Self.defaultMargin
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti

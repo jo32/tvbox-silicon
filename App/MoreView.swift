@@ -266,8 +266,10 @@ private struct MoreTile: View {
                 }
                 Spacer(minLength: 0)
                 if let switchedOn {
-                    // Shows the state; the tile is the button.
-                    Toggle("", isOn: .constant(switchedOn)).labelsHidden()
+                    // Shows the state; the tile is the button. The system's green, as every other switch on
+                    // iPhone and iPad: the neutral accent is near-white in Dark Mode, so this one read the same
+                    // on and off (#4109).
+                    Toggle("", isOn: .constant(switchedOn)).labelsHidden().settingsSwitch()
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
                     NewBadge()

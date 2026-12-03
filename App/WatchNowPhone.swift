@@ -12,6 +12,8 @@ struct WatchNowPhonePage: View {
     @State private var hero = WatchNowHeroState()
     /// Scrolled past the hero: the bar is over the app's own background again.
     @State private var pastHero = false
+    /// The bar's Clear history asking, as on the history page itself (#3520).
+    @State private var confirmsDelete = false
 
     /// The newest titles not finished yet, for the hero.
     private var upNext: [PlaybackHistoryEntry] {
@@ -76,10 +78,29 @@ struct WatchNowPhonePage: View {
         .toolbarBackground(tabBarBackground, for: .tabBar)
         .toolbarColorScheme(entries.isEmpty || pastHero || hero.paint == nil ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
+        // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
+        .toolbar {
+            if !store.visibleHistory.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button(L10n.text("Clear history"), systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                    } label: {
+                        Label(L10n.text("More"), systemImage: "ellipsis")
+                    }
+                    .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
+                    .accessibilityIdentifier("home.clearHistory")
+                }
+            }
+        }
         .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
         #if os(macOS)
         .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: hero.paint.map { $0.isDark ? .dark : .light })
         #endif
+    }
+
+    /// The same removal as the history page's Clear history: every title the viewer can see, with its cached content.
+    private func clearHistory() {
+        store.playbackHistory.remove(Set(store.visibleHistory.map(\.id)))
     }
 
     @ViewBuilder private var rows: some View {
