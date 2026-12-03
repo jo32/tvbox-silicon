@@ -499,7 +499,11 @@ struct NovelReaderView: View {
     }
 
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
-    private var colors: (background: Color, text: Color) { store.theme.colors(dark: dark) }
+    private var colors: (background: Color, text: Color) {
+        // Automatic may follow a second theme once the system turns dark (#3230).
+        let theme = dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme
+        return theme.colors(dark: dark)
+    }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
                        paragraphSpacing: store.paragraphSpacing, script: store.script)
@@ -1462,35 +1466,49 @@ struct NovelReaderView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: themeColumns), spacing: 10) {
-                ForEach(NovelTheme.allCases) { theme in
-                    let swatch = theme.colors(dark: dark)
-                    let selected = store.theme == theme
-                    Button { store.theme = theme } label: {
-                        VStack(spacing: 1) {
-                            Text("Aa").font(.system(size: 18, weight: .semibold, design: .serif))
-                            Text(theme.title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .foregroundStyle(swatch.text)
-                        .frame(maxWidth: .infinity).frame(height: 58)
-                        .background(swatch.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(selected ? colors.text : colors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
-                        }
-                    }
-                    #if os(tvOS)
-                    .buttonStyle(.card)
-                    #else
-                    .buttonStyle(.plain)
-                    #endif
-                    .accessibilityLabel(theme.title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+            // In Automatic the one grid is the day's light half, and a second picks the dark one (#3230);
+            // with a fixed appearance there is only the half the page ever shows.
+            themeGrid(dark: store.appearance == .automatic ? false : dark, selection: store.theme) { store.theme = $0 }
+            if store.appearance == .automatic {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.text("Dark Theme")).font(.caption).opacity(0.75)
+                        .accessibilityAddTraits(.isHeader)
+                    themeGrid(dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
                 }
             }
             #if !os(tvOS)
             backgroundSettings
             #endif
+        }
+    }
+
+    /// The page themes as swatches, each drawn in the half of the day it would serve.
+    private func themeGrid(dark: Bool, selection: NovelTheme, set: @escaping (NovelTheme) -> Void) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: themeColumns), spacing: 10) {
+            ForEach(NovelTheme.allCases) { theme in
+                let swatch = theme.colors(dark: dark)
+                let selected = selection == theme
+                Button { set(theme) } label: {
+                    VStack(spacing: 1) {
+                        Text("Aa").font(.system(size: 18, weight: .semibold, design: .serif))
+                        Text(theme.title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(swatch.text)
+                    .frame(maxWidth: .infinity).frame(height: 58)
+                    .background(swatch.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(selected ? colors.text : colors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
+                    }
+                }
+                #if os(tvOS)
+                .buttonStyle(.card)
+                #else
+                .buttonStyle(.plain)
+                #endif
+                .accessibilityLabel(theme.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
     }
 
