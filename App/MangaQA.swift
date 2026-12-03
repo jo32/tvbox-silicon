@@ -16,12 +16,16 @@ import TVCore
 ///   `-qaMangaLocalChapters <n>` makes them n chapters;
 ///   `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>` do what a chapter's long-press menu does, on its comic's page.
 ///   `-qaMangaTurn <n>` turns n screens on in the paged reader, `-qaMangaTurn back<n>` back.
+///   `-qaMangaFailChapter <n>`: chapter n (from 0) fails to open after 3 s, as a chapter a site refuses (#1726).
 /// - Cached chapters (#3700): `-qaMangaDownload all|unread|<n,n>` caches chapters of the comic `-qaMangaOpen` opens,
 ///   `-qaMangaSelect <n,n>` chooses chapters on its page; `-qaMangaDownloads 1` opens Cached Comics, `comic` the first
 ///   cached comic's chapters. `-qaMangaOffline 1` makes every comic site and page request fail, as in airplane mode.
 @MainActor enum MangaQA {
     private static var started = false
     static let localSource = "qa-local"
+    nonisolated static var failingChapter: Int? {
+        UserDefaults.standard.object(forKey: "qaMangaFailChapter") == nil ? nil : UserDefaults.standard.integer(forKey: "qaMangaFailChapter")
+    }
 
     static func localPages() -> [String] {
         guard let folder = UserDefaults.standard.string(forKey: "qaMangaLocal"),
