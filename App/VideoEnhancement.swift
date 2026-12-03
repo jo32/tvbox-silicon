@@ -773,7 +773,16 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
     }
 
     func setOptions(_ options: VideoEnhancementOptions) {
-        queue.async { [self] in self.options = options }
+        queue.async { [self] in
+            let old = self.options
+            self.options = options
+            // Another choice of what runs: Smooth Motion dropped as too slow beside Anime4K gets a fresh try once that is
+            // off, instead of staying off for the rest of the video while its menu still showed it on.
+            if (old.upscale, old.upscaler, old.chains, old.smooth, old.hdr) != (options.upscale, options.upscaler, options.chains, options.smooth, options.hdr) {
+                refused = refused.filter { !$0.hasPrefix("smooth ") }
+                slow = 0; limitedFor = 0
+            }
+        }
     }
 
     func setTimebaseReady(_ ready: Bool) {
@@ -870,6 +879,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             if let made = interpolate(from: last, to: current, with: interpolator, cut: cut) { frames = made }
             else { failed(interpolator) }
         }
+        // The in-between frames' own share, which alone decides whether this device can smooth this size.
+        let smoothSpent = CACurrentMediaTime() - started
         let upscaling = scaler != nil || aiScaler != nil
         // The one that takes this frame's size: a scaler made for the size before a change passes frames through.
         let upscaler: VideoUpscaler? = if let aiScaler, aiScaler.accepts(frame.buffer) { aiScaler.kind }
@@ -921,7 +932,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         }
         // Report the format just queued, so HDR mode changes never use the previous SDR format.
         update(next)
-        budget(spent)
+        budget(spent, smoothing: smoothSpent)
     }
 
     /// Whether the source is slow enough to gain from in-between frames (24–30 fps, up to 47).
@@ -1293,7 +1304,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
     }
 
     /// When the work takes most of a frame's time, the device can't keep up: give up upscaling first, then smoothing.
-    private func budget(_ spent: Double) {
+    private func budget(_ spent: Double, smoothing: Double) {
         let allowance = (interval ?? 1 / 30.0) * 0.92
         slow = spent > allowance ? slow + 1 : max(0, slow - 1)
         guard slow > 45 else { return }
@@ -1310,13 +1321,20 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             note("sdr to hdr too slow (\(Int(spent * 1000)) ms a frame), dropped")
         } else if let interpolator {
             refused.insert(interpolator.key); self.interpolator = nil
-            let pixels = limitedFor, tried = workBudget
-            Self.limits.withLock { $0.tooSlow(pixels: pixels, budget: tried, now: CACurrentMediaTime()) }
-            if workBudget > 960 * 540 {
-                workBudget = 960 * 540
-                note("\(interpolator.key) too slow (\(Int(spent * 1000)) ms a frame), trying 540p")
+            let times = "\(Int(spent * 1000)) ms a frame, \(Int(smoothing * 1000)) of them smoothing"
+            // Remembered for this device (`SmoothingLimits`) only when the in-between frames alone ran over: the rest of the
+            // frame's work is what was slow otherwise, and the next video shouldn't lose Smooth Motion for it.
+            let alone = smoothing > allowance
+            let pixels = limitedFor
+            // A copy smaller than the picture helps only when the picture is bigger than 540p.
+            if alone && workBudget > SmoothingLimits.reduced && pixels > SmoothingLimits.reduced {
+                let tried = workBudget
+                Self.limits.withLock { $0.tooSlow(pixels: pixels, budget: tried, now: CACurrentMediaTime()) }
+                workBudget = SmoothingLimits.reduced
+                note("\(interpolator.key) too slow (\(times)), trying 540p")
             } else {
-                note("\(interpolator.key) too slow (\(Int(spent * 1000)) ms a frame), dropped")
+                if alone { Self.limits.withLock { $0.tooSlow(pixels: pixels, budget: SmoothingLimits.reduced, now: CACurrentMediaTime()) } }
+                note("\(interpolator.key) too slow (\(times)), dropped\(alone ? "" : " for this video")")
             }
         }
     }
