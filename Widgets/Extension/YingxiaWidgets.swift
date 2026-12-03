@@ -15,18 +15,14 @@ struct YingxiaWidgets: WidgetBundle {
         FavoritesWidget()
         LiveChannelsWidget()
         QuickActionsWidget()
-        // App Store and TestFlight builds hide Music until a subscription is added; a widget can't be added or removed
-        // at run time, so their gallery never offers the music widgets.
-        #if !APPSTORE
+        // Offered in every build. While Music is hidden (an App Store/TestFlight build before a subscription is added)
+        // they show a neutral "Open Yingxia" state and their buttons do nothing (WidgetBridge.music).
         NowPlayingWidget()
         LikedSongsWidget()
-        #endif
         if #available(iOS 18, macOS 26, *) {
             SearchControl()
             ContinueWatchingControl()
-            #if !APPSTORE
             MusicPlayPauseControl()
-            #endif
         }
     }
 }

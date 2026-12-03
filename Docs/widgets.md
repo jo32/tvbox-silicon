@@ -71,9 +71,9 @@ app keeps `Config/<file>.entitlements`. The extensions use `Config/iOS/Widgets.e
 - App Lock, or a locked profile: that profile's snapshot holds no titles or images, only `locked`; the widgets show a
   lock and "Open Yingxia to unlock". With App Lock on, comics and novels are withheld too.
 - Personal content is `.privacySensitive()`, so a locked iPhone (Lock Screen, StandBy) redacts it.
-- Music widgets are left out of App Store/TestFlight builds (`APPSTORE`), whose Music section is hidden until a
-  subscription is added (WidgetKit can't add or remove a widget at run time). In other builds, while Music is hidden,
-  they show a neutral "Open Yingxia" state.
+- Music widgets are in every build. While Music is hidden (App Store/TestFlight builds until a subscription is added,
+  or a hidden section) they show a neutral "Open Yingxia" state and their buttons and the Control Center toggle do
+  nothing.
 
 ## Deep links
 
