@@ -817,7 +817,7 @@ function AppsCard({ copy }: { copy: InstallCopy }) {
 }
 
 /** Copies on click; `flash` (a timestamp) shows the copied state when something else copied the same text. */
-function CopyButton({ text, copy, flash = 0, note }: { text: string; copy: InstallCopy; flash?: number; note?: string }) {
+export function CopyButton({ text, copy, flash = 0, note }: { text: string; copy: InstallCopy; flash?: number; note?: string }) {
   const [doneAt, setDoneAt] = useState(0);
   useEffect(() => {
     if (flash) setDoneAt(flash);
