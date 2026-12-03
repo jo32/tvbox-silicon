@@ -44,3 +44,30 @@ import Testing
     #expect(arranged.map(\.id) == ["pinned", "https://example.com/sub"])
     #expect(arranged.map { $0.sites.map(\.key) } == [["b", "a"], ["d", "c"]])
 }
+
+/// Thousands of sources (#4088): the saved ones first in the saved order, the rest after them in the order given,
+/// for the viewer's order and for pins alike.
+@Test @MainActor func sourceOrderAndPinsArrangeThousandsOfSources() throws {
+    let suite = "order." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://example.com/sub")!
+    let entries = (0..<4000).map { #"{"key":"s\#($0)","name":"S\#($0)","type":1,"api":"https://example.com/\#($0)"}"# }
+    let config = try Subscription.parse(Data((#"{"sites":["# + entries.joined(separator: ",") + "]}").utf8), origin: origin)
+    let sites = config.sites
+    #expect(sites.count == 4000)
+    let order = SourceOrder(defaults: defaults)
+    #expect(order.arrange(sites, origin: origin).map(\.key) == sites.map(\.key))
+    order.save([sites[3999], sites[10], sites[2000]], origin: origin)
+    let saved: Set = ["s3999", "s10", "s2000"]
+    let arranged = order.arrange(sites, origin: origin).map(\.key)
+    #expect(Array(arranged.prefix(3)) == ["s3999", "s10", "s2000"])
+    #expect(Array(arranged.dropFirst(3)) == sites.map(\.key).filter { !saved.contains($0) })
+    let pins = PinnedSources(defaults: defaults)
+    #expect(pins.arrange(sites, origin: origin).map(\.key) == sites.map(\.key))
+    pins.toggle(sites[1500], origin: origin)
+    pins.toggle(sites[7], origin: origin)
+    let pinned = pins.arrange(sites, origin: origin).map(\.key)
+    #expect(Array(pinned.prefix(2)) == ["s1500", "s7"])
+    #expect(Array(pinned.dropFirst(2)) == sites.map(\.key).filter { $0 != "s1500" && $0 != "s7" })
+}
