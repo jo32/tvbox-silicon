@@ -687,7 +687,6 @@
 
 "Episode %@" = "第 %@ 集";
 "New Episode Alerts" = "新集提醒";
-"Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off." = "在“发现”的关注日历里关注一部剧集，新的一集播出时就会收到通知。日历菜单里的开关控制的是同一项提醒。";
 "New Episodes" = "新集更新";
 "%@ shows have new episodes" = "%@ 部剧更新了新集";
 "Episode %1$@" = "第%1$@集";
