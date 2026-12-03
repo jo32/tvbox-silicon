@@ -1646,7 +1646,7 @@ private struct DiscoverListView: View {
     let feed: TMDBCatalog.Feed
     let initial: TMDBCatalog.Page?
     #if !os(tvOS)
-    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
     @State private var items: [TMDBCatalog.Item] = []
     @State private var page = 0
@@ -1972,7 +1972,7 @@ private struct DoubanListView: View {
     let feed: DoubanCatalog.Feed
     @State private var items: [DoubanCatalog.Item]
     #if !os(tvOS)
-    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
     @State private var loading = false
     @State private var failed = false
