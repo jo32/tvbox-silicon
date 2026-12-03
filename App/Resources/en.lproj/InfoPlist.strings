@@ -3,3 +3,5 @@
 "NSLocalNetworkUsageDescription" = "Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.";
 "NSPhotoLibraryAddUsageDescription" = "Adds frames you save from videos, and sign-in codes, to Photos.";
 "NSFaceIDUsageDescription" = "Unlocks Yingxia and its locked profiles.";
+"NSMicrophoneUsageDescription" = "Lets you speak to the assistant instead of typing.";
+"NSSpeechRecognitionUsageDescription" = "Turns what you say to the assistant into text.";
