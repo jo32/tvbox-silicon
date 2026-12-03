@@ -248,39 +248,31 @@ struct MusicMacButton: View {
     }
 }
 
-/// The script Chinese lyrics are written in, beside the lyrics/translation controls. "System" keeps
-/// the app-language default; the other two force a script in every lyric view.
+/// The script Chinese lyrics show in (`MusicLyricsScriptPicker`), beside Show Translation: lit while it holds one
+/// script instead of following the app's language.
 private struct MusicLyricsScriptMenu: View {
-    @AppStorage(MusicLyrics.scriptPreferenceKey) private var script = NovelScript.original
+    @Environment(Store.self) private var store
+    @State private var hovering = false
 
     var body: some View {
+        let chosen = store.music.lyricsScript != .original
         Menu {
-            Picker(L10n.text("Chinese Script"), selection: $script) {
-                Text(L10n.text("System")).tag(NovelScript.original)
-                Text(L10n.text("Traditional")).tag(NovelScript.traditional)
-                Text(L10n.text("Simplified")).tag(NovelScript.simplified)
-            }
-            .pickerStyle(.inline)
+            MusicLyricsScriptPicker().pickerStyle(.inline)
         } label: {
             Image(systemName: "character")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(script == .original ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .frame(width: 34, height: 34)
-                .background(Color.primary.opacity(script == .original ? 0 : 0.14), in: Circle())
+                .background(Color.primary.opacity(chosen ? 0.14 : hovering ? 0.07 : 0), in: Circle())
                 .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button).buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering = $0 }
         .help(L10n.text("Chinese Script"))
         .accessibilityLabel(L10n.text("Chinese Script"))
-        .accessibilityValue(current)
-    }
-
-    private var current: String {
-        switch script {
-        case .original: return L10n.text("System")
-        case .traditional: return L10n.text("Traditional")
-        case .simplified: return L10n.text("Simplified")
-        }
+        .accessibilityValue(MusicLyricsScriptPicker.title(store.music.lyricsScript))
     }
 }
 
@@ -515,7 +507,9 @@ struct MusicMacNowPlaying: View {
 
     private func panelSwitch(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
-            if music.nowPlayingPanel == .lyrics { MusicLyricsScriptMenu() }
+            if music.nowPlayingPanel == .lyrics, music.lyricsHaveChinese {
+                MusicLyricsScriptMenu().glassSurface(.regular, in: Circle())
+            }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
                                size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }
