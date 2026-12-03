@@ -1128,7 +1128,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     #if os(tvOS)
     /// The saved subtitle styles: a change rebuilds the Subtitle Style menu, so its ticks follow it.
     @AppStorage(SubtitleStyle.key) private var subtitleStyleData: Data?
-    @AppStorage(SubtitleStyle.Slot.secondary.key) private var secondarySubtitleStyleData: Data?
+    @StoredSetting(SubtitleStyle.Slot.secondary.key) private var secondarySubtitleStyleData = Data()
     #endif
     /// Subtitle files beside the video (#576); the item's own are in AVKit's Subtitles menu.
     var external: ExternalSubtitles? = nil
