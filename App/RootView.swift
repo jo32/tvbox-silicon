@@ -332,7 +332,7 @@ struct RootView: View {
         #endif
     }
     #if os(tvOS)
-    @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
+    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     /// What Back on the sidebar does; nil lets it leave the app.
     private var sidebarBack: (() -> Void)? {
         guard tvMore.isEmpty else { return nil }

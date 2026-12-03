@@ -57,11 +57,11 @@ struct PlaybackView: View {
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
-    @AppStorage(VideoFill.key) private var videoFill = VideoFill.fit
+    @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
-    @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @State private var backArmed = false
     @State private var backArmedTask: Task<Void, Never>?
     #endif
@@ -77,7 +77,7 @@ struct PlaybackView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     #endif
 
     private var chromeVisible: Bool {
@@ -2224,8 +2224,8 @@ private struct DesktopPlaybackView: View {
     @State private var scrubbing = false
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
-    @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
-    @AppStorage(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
@@ -2725,7 +2725,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
-    @AppStorage(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -3217,9 +3217,9 @@ struct PlaybackBadges: View {
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
     @State private var tags: [PlaybackInfo.Tag] = []
-    @AppStorage(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
-    @AppStorage(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
-    @AppStorage(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
+    @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
 
     private var style: PlaybackTagStyle {
         PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))

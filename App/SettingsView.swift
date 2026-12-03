@@ -887,14 +887,14 @@ struct FormSettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
-    @AppStorage("app.appearance") private var appearance = "system"
+    @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(tvOS)
-    @AppStorage(TVBack.staysInAppKey) private var backStaysInApp = false
-    @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
+    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     #endif
-    @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
-    @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
+    @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
+    @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
     #if os(iOS)
     @Environment(\.openRoute) private var openRoute
@@ -905,10 +905,10 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
-    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
+    @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
     @State private var skipsIntros = false
-    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The language picked here, "" for the system's.
     @State private var language = AppLanguage.launched
     #endif
@@ -2306,33 +2306,33 @@ private struct PressableStyle: ButtonStyle {
 struct PlaybackSettingsView: View {
     @Environment(Store.self) private var store
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
-    @AppStorage(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
-    @AppStorage(PictureLevel.key) private var slidesLevels = true
-    @AppStorage(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
-    @AppStorage(BackgroundSound.key) private var playsSoundInBackground = false
-    @AppStorage(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
-    @AppStorage(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
-    @AppStorage(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
-    @AppStorage(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
-    @AppStorage(PlayerButtons.rotateKey) private var showsRotateButton = true
-    @AppStorage(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
-    @AppStorage(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
-    @AppStorage(PlaybackTags.key) private var showsTags = true
-    @AppStorage(PictureInPicturePreference.key) private var allowsPictureInPicture = true
-    @AppStorage(PlayerControlsVisibility.key) private var keepsControlsVisible = false
-    @AppStorage(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
-    @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
+    @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
+    @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
+    @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
+    @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
-    @AppStorage(AdSkip.key) private var skipsAds = true
-    @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
-    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
+    @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
-    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     var body: some View {
@@ -2633,7 +2633,7 @@ struct PlaybackSettingsView: View {
 #if os(iOS)
 struct AppearanceSettingsView: View {
     @Environment(Store.self) private var store
-    @AppStorage("app.appearance") private var appearance = "system"
+    @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
@@ -3546,12 +3546,12 @@ struct TVSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
-    @AppStorage(CloudSync.enabledKey) private var syncsWithICloud = true
+    @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
-    @AppStorage(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
-    @AppStorage(AgentSettings.enabledKey) private var assistantOn = false
+    @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @AppStorage(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
+    @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
 
     var body: some View {
         TVSettingsLayout {

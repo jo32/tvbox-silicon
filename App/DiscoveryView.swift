@@ -171,7 +171,7 @@ struct GlobalSearchView: View {
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
     /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
-    @AppStorage("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
+    @StoredSetting("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
     #if os(tvOS)
     /// The keyboard's own screen, opened from the search field.
     @State private var entering = false

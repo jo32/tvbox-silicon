@@ -105,11 +105,11 @@ struct DiscoverView: View {
     #if os(tvOS)
     @FocusState private var tvFocus: DiscoverTVFocus?
     #endif
-    @AppStorage("discover.hiddenSections") private var hiddenSections = ""
+    @StoredSetting("discover.hiddenSections") private var hiddenSections = ""
     /// The shelves in the viewer's order (#3663), Featured Titles always first.
-    @AppStorage("discover.sectionOrder") private var sectionOrder = ""
+    @StoredSetting("discover.sectionOrder") private var sectionOrder = ""
     /// Douban's lists are in Chinese: shown by default only when the app is.
-    @AppStorage("discover.doubanShown") private var doubanShown = TMDBMatch.language.hasPrefix("zh")
+    @StoredSetting("discover.doubanShown") private var doubanShown = TMDBMatch.language.hasPrefix("zh")
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
     /// Not trending while they still may: the carousel would change under the viewer.
     private var featured: [TMDBCatalog.Item] {
@@ -1646,7 +1646,7 @@ private struct DiscoverListView: View {
     let feed: TMDBCatalog.Feed
     let initial: TMDBCatalog.Page?
     #if !os(tvOS)
-    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
     @State private var items: [TMDBCatalog.Item] = []
     @State private var page = 0
@@ -1972,7 +1972,7 @@ private struct DoubanListView: View {
     let feed: DoubanCatalog.Feed
     @State private var items: [DoubanCatalog.Item]
     #if !os(tvOS)
-    @AppStorage(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
     @State private var loading = false
     @State private var failed = false
