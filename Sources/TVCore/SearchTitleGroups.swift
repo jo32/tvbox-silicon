@@ -20,18 +20,40 @@ public enum SearchTitleGroups {
     /// A year in the name ("X.2026", "X（2026）…") stands in for an empty year field. `mergeable` false (a plugin's
     /// setting or button) keeps an item to itself under `id`; a folder is a copy like any other (cloud-drive sources
     /// answer with the shared folder).
+    /// `memo` keeps what each title and note came to between calls (`Memo`).
     public static func group<Item>(_ items: [Item], id: (Item) -> String, name: (Item) -> String, year: (Item) -> String?,
                                    note: (Item) -> String = { _ in "" }, mergeable: (Item) -> Bool = { _ in true },
-                                   sourceRank: (Item) -> Int = { _ in 0 }) -> [Group<Item>] {
+                                   sourceRank: (Item) -> Int = { _ in 0 }, memo: Memo? = nil) -> [Group<Item>] {
+        memo?.trim()
+        func work(_ title: String) -> String? {
+            if let known = memo?.works[title] { return known }
+            let found = workKey(title)
+            memo?.works[title] = .some(found)
+            return found
+        }
+        func setOffYear(_ title: String) -> Int? {
+            if let known = memo?.years[title] { return known }
+            let found = titleYear(title)
+            memo?.years[title] = .some(found)
+            return found
+        }
+        func score(_ name: String, _ note: String) -> (quality: Int, episodes: Int) {
+            let key = name + "\u{1}" + note
+            if let known = memo?.scores[key] { return known }
+            let found = (quality: VideoQualityHint.rank(name + " " + note), episodes: episodes(note))
+            memo?.scores[key] = found
+            return found
+        }
         var groups: [Group<Item>] = []
         var buckets: [String: [Int]] = [:]
         for item in items {
-            let key = mergeable(item) ? workKey(name(item)) : nil
+            let title = name(item)
+            let key = mergeable(item) ? work(title) : nil
             guard let key else {
                 groups.append(Group(id: "item:" + id(item), items: [item]))
                 continue
             }
-            let found = firstYear(year(item)) ?? titleYear(name(item))
+            let found = firstYear(year(item)) ?? setOffYear(title)
             if let index = buckets[key]?.first(where: { index in
                 guard let have = groups[index].year, let found else { return true }
                 return abs(have - found) <= 1
@@ -47,11 +69,27 @@ public enum SearchTitleGroups {
         for index in groups.indices where groups[index].items.count > 1 {
             // Scored once per copy, not once per comparison: the scores run regular expressions.
             let scored = groups[index].items.enumerated().map { offset, item in
-                (item: item, key: (-VideoQualityHint.rank(name(item) + " " + note(item)), sourceRank(item), -episodes(note(item)), offset))
+                let points = score(name(item), note(item))
+                return (item: item, key: (-points.quality, sourceRank(item), -points.episodes, offset))
             }
             groups[index].items = scored.sorted { $0.key < $1.key }.map(\.item)
         }
         return groups
+    }
+
+    /// What `group` worked out of each title and note, kept between calls: a search's results only grow as its
+    /// sources answer, and the page grouped every one of them again for each answer, running the same regular
+    /// expressions over the same titles (some 30 ms for 1,200 results on a Mac, #3993). With a memo only the new
+    /// titles are read. For one caller at a time (the search page keeps one).
+    public final class Memo {
+        fileprivate var works: [String: String?] = [:]
+        fileprivate var years: [String: Int?] = [:]
+        fileprivate var scores: [String: (quality: Int, episodes: Int)] = [:]
+        public init() {}
+        /// Searches come and go; what a long session of them collected is let go now and then.
+        fileprivate func trim() {
+            if works.count + years.count + scores.count > 60_000 { works = [:]; years = [:]; scores = [:] }
+        }
     }
 
     /// The work a title names: its core, normalized, with a season past the first kept apart (第二季 is another work to
