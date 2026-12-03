@@ -3350,3 +3350,5 @@
 "Signing in to %@ isn't available on this device yet." = "このデバイスではまだ%@にサインインできません。";
 "Play Last Channel" = "前回のチャンネルを再生";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "「前回のチャンネルを再生」をオンにすると、ライブ TV を開いたときに前回見ていたチャンネルを同じライブ再生リストからすぐに再生します。";
+"No other source has this title." = "この作品があるほかのソースはありません。";
+"This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
