@@ -312,7 +312,8 @@ struct MoreView: View {
 }
 
 /// Reminders-style tile: icon and count on top, name below, washed in the section's colour.
-private struct MoreTile: View {    let section: AppSection
+private struct MoreTile: View {
+    let section: AppSection
     let count: Int?
     let badge: Bool
     /// Alone on its row; only then is there room for Settings' version.
