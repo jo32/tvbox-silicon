@@ -248,6 +248,42 @@ struct MusicMacButton: View {
     }
 }
 
+/// The script Chinese lyrics are written in, beside the lyrics/translation controls. "System" keeps
+/// the app-language default; the other two force a script in every lyric view.
+private struct MusicLyricsScriptMenu: View {
+    @AppStorage(MusicLyrics.scriptPreferenceKey) private var script = NovelScript.original
+
+    var body: some View {
+        Menu {
+            Picker(L10n.text("Chinese Script"), selection: $script) {
+                Text(L10n.text("System")).tag(NovelScript.original)
+                Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+                Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "character")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(script == .original ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(script == .original ? 0 : 0.14), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .help(L10n.text("Chinese Script"))
+        .accessibilityLabel(L10n.text("Chinese Script"))
+        .accessibilityValue(current)
+    }
+
+    private var current: String {
+        switch script {
+        case .original: return L10n.text("System")
+        case .traditional: return L10n.text("Traditional")
+        case .simplified: return L10n.text("Simplified")
+        }
+    }
+}
+
 /// Play or pause; a spinner while a channel is found, Retry after a failure.
 struct MusicMacPlayButton: View {
     @Environment(Store.self) private var store
@@ -479,6 +515,7 @@ struct MusicMacNowPlaying: View {
 
     private func panelSwitch(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
+            if music.nowPlayingPanel == .lyrics { MusicLyricsScriptMenu() }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
                                size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }
