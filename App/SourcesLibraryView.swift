@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 struct SourcesLibraryView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @AppStorage(Store.autoUpdateKey) private var updatesOnLaunch = false
+    /// Update on Launch. @StoredSetting, not @AppStorage: the row is drawn in the ScrollViewReader's closure, which iOS 17
+    /// didn't redraw for this dotted key, so the switch looked stuck (#3926).
+    @StoredSetting(Store.autoUpdateKey) private var updatesOnLaunch = false
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
@@ -1690,6 +1692,7 @@ extension CloudProvider {
         case .tianyi: "k-cloud-sun-red"
         case .pan123: "k-database-green"
         case .guangya: "k-sun-yellow"
+        case .yun139: "k-cloud-teal"
         case .baidu: "k-cloud-indigo"
         case .aliyun: "k-package-purple"
         case .xunlei: "k-zap-cyan"
@@ -1704,6 +1707,7 @@ extension CloudProvider {
         case .tianyi: .tianyi
         case .pan123: .pan123
         case .guangya: .guangya
+        case .yun139: .yun139
         case .baidu: .baidu
         case .aliyun, .xunlei: nil
         }

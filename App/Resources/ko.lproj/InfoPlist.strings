@@ -3,3 +3,5 @@
 "NSLocalNetworkUsageDescription" = "설정한 로컬 네트워크의 미디어와 구독 서비스에 연결하고, 다른 기기의 Yingxia를 찾고, 휴대폰에서 보낸 링크를 받습니다.";
 "NSPhotoLibraryAddUsageDescription" = "동영상에서 저장한 프레임과 로그인용 코드를 사진에 추가합니다.";
 "NSFaceIDUsageDescription" = "Yingxia와 잠근 프로필의 잠금을 해제합니다.";
+"NSMicrophoneUsageDescription" = "입력하는 대신 어시스턴트에게 말할 수 있습니다.";
+"NSSpeechRecognitionUsageDescription" = "어시스턴트에게 말한 내용을 텍스트로 바꿉니다.";

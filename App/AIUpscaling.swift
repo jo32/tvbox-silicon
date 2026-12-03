@@ -301,7 +301,7 @@ struct VideoUpscalerPicker: View {
 
 /// The comic reader's choice of page upscaling, for its menu (iPhone, iPad, Mac) and Apple TV's Settings.
 struct MangaPageUpscalingPicker: View {
-    @AppStorage(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+    @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
 
     var body: some View {
         let current = MangaPageUpscaling(rawValue: stored) ?? .off
@@ -342,7 +342,7 @@ struct TVUpscalerRows: View {
 
 /// Settings › Comic Sources on Apple TV, whose reader has no menu: the page upscaling row.
 struct TVMangaUpscalingRow: View {
-    @AppStorage(MangaPageUpscaling.key) private var pages = MangaPageUpscaling.off.rawValue
+    @StoredSetting(MangaPageUpscaling.key) private var pages = MangaPageUpscaling.off.rawValue
 
     var body: some View {
         if MangaPageUpscaling.available {

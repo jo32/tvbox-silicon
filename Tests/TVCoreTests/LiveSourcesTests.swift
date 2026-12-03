@@ -78,3 +78,23 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     // Names that would leave the folder are not written.
     #expect(!ImportedFiles.adopt(["../x.m3u": "x", ".hidden": "x", "": "x"]))
 }
+
+/// Play Last Channel (#3985): the channel is kept with its playlist and found again in the playlist as loaded later.
+@Test func lastLiveChannelIsKeptAndFoundAgain() throws {
+    let suite = "last.live." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(LastLiveChannel.load(from: defaults) == nil)
+    let one = Channel(name: "CCTV1", group: "央视频道", url: URL(string: "https://a.example/1.m3u8")!)
+    let news = playlist("News", "https://one.example/tv.m3u")
+    LastLiveChannel(source: news.id, channel: one).save(to: defaults)
+    let kept = try #require(LastLiveChannel.load(from: defaults))
+    #expect(kept.source == news.id && kept.channel == one)
+    // The same address; else the same name in its group, as a playlist that signs its addresses anew lists it.
+    let renewed = Channel(name: "CCTV1", group: "央视频道", url: URL(string: "https://a.example/1.m3u8?t=2")!)
+    let other = Channel(name: "CCTV1", group: "体育", url: URL(string: "https://b.example/1.m3u8")!)
+    #expect(kept.match(in: [other, one]) == one)
+    #expect(kept.match(in: [other, renewed]) == renewed)
+    #expect(kept.match(in: [other]) == other)
+    #expect(kept.match(in: [Channel(name: "CCTV2", url: URL(string: "https://a.example/2.m3u8")!)]) == nil)
+}

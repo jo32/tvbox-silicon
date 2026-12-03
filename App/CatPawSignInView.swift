@@ -28,13 +28,13 @@ struct CatPawSignInView: View {
         if let ownSignIn {
             #if os(iOS)
             if let service = WebSignIn(rawValue: ownSignIn.rawValue) {
-                WebSignInView(service: service, signedIn: signedIn) { CloudQRLoginView(drive: ownSignIn.qrDrive, signedIn: signedIn) }
+                WebSignInView(service: service, signedIn: signedIn) { CloudCodeSignIn(provider: ownSignIn, signedIn: signedIn) }
             } else {
                 // 115 has no sign-in page here, only the code to scan with its app on another phone.
-                CloudQRLoginView(drive: ownSignIn.qrDrive, signedIn: signedIn)
+                CloudCodeSignIn(provider: ownSignIn, signedIn: signedIn)
             }
             #else
-            CloudQRLoginView(drive: ownSignIn.qrDrive, signedIn: signedIn)
+            CloudCodeSignIn(provider: ownSignIn, signedIn: signedIn)
             #endif
         } else {
             bundleCode

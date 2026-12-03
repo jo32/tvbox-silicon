@@ -17,7 +17,7 @@ extension View {
 private struct AssistantEntry: ViewModifier {
     let section: AppSection
     @Environment(AssistantController.self) private var assistant
-    @AppStorage(AgentSettings.enabledKey) private var enabled = false
+    @StoredSetting(AgentSettings.enabledKey) private var enabled = false
     #if os(macOS)
     private let isMac = true
     #else
@@ -81,7 +81,7 @@ extension View {
 
 private struct AssistantPushedPage: ViewModifier {
     @Environment(AssistantController.self) private var assistant
-    @AppStorage(AgentSettings.enabledKey) private var enabled = false
+    @StoredSetting(AgentSettings.enabledKey) private var enabled = false
     #if os(macOS)
     private let isMac = true
     #else
@@ -105,6 +105,9 @@ extension View {
     fileprivate func assistantInspector(enabled: Bool, assistant: AssistantController) -> some View {
         inspector(isPresented: Binding(get: { enabled && assistant.isOpen }, set: { assistant.isOpen = $0 })) {
             AssistantPanel()
+                // Result cards are a wide horizontal strip. Without this, their ideal width becomes the inspector's
+                // minimum and AppKit loops on Update Constraints in Window when a search fills the panel.
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .inspectorColumnWidth(min: 320, ideal: 380, max: 560)
         }
     }
@@ -115,7 +118,7 @@ extension View {
 /// Apple TV's round button at the top of Watch Now and Discover, as Discover's search button is.
 struct AssistantTVButton: View {
     @Environment(AssistantController.self) private var assistant
-    @AppStorage(AgentSettings.enabledKey) private var enabled = false
+    @StoredSetting(AgentSettings.enabledKey) private var enabled = false
     var body: some View {
         if enabled { button }
     }
@@ -134,7 +137,7 @@ struct AssistantTVButton: View {
 private struct AssistantHost: ViewModifier {
     @Environment(AssistantController.self) private var assistant
     @Environment(Store.self) private var store
-    @AppStorage(AgentSettings.enabledKey) private var enabled = false
+    @StoredSetting(AgentSettings.enabledKey) private var enabled = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var width: CGFloat = 0

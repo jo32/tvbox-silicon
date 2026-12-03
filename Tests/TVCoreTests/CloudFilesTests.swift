@@ -444,7 +444,7 @@ import Testing
         #expect(episodes.map(\.name) == ["2. Pilot.mp4", "10. Finale.mkv", "Film (2024).mkv"])
         #expect(episodes.allSatisfy { CloudFilesDrive.alist(server).plays($0) })
         #expect(EmbyStub.calls == ["POST /emby/Users/AuthenticateByName -", "GET /emby/Users/u1/Views tok-1",
-                                   "GET /emby/Users/u1/Items?Fields=Path,Container&ParentId=season&SortBy=SortName tok-1"])
+                                   "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&ParentId=season&SortBy=SortName tok-1"])
         // The server restarted and forgot the token: sign in again, once.
         EmbyStub.forgetTokens()
         _ = try await client.list(server, id: server.root)
@@ -474,9 +474,9 @@ import Testing
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?\(wide)&IncludeItemTypes=Series&ParentId=shows&Recursive=true&SortBy=SortName tok-1")
         // Home videos, and a series' seasons, keep their folders.
         _ = try await client.list(server, id: "home")
-        #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container&ParentId=home&SortBy=SortName tok-1")
+        #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&ParentId=home&SortBy=SortName tok-1")
         _ = try await client.list(server, id: "crime")
-        #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container&ParentId=crime&SortBy=SortName tok-1")
+        #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&ParentId=crime&SortBy=SortName tok-1")
         #expect(EmbyStub.calls.filter { $0.contains("/Views") }.count == 1)
     }
 
@@ -491,7 +491,7 @@ import Testing
         let wide = "EnableImageTypes=Primary&Fields=Path,Container&ImageTypeLimit=1"
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?\(wide)&IncludeItemTypes=Movie&Limit=50&ParentId=films&Recursive=true&SortBy=SortName&StartIndex=50 tok-1")
         let home = try await client.page(server, id: "home", page: 1, size: 50)
-        #expect(home.pages == 1 && EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container&ParentId=home&SortBy=SortName tok-1")
+        #expect(home.pages == 1 && EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&ParentId=home&SortBy=SortName tok-1")
         let after = try await client.page(server, id: "home", page: 2, size: 50)
         #expect(after.files.isEmpty && after.pages == 1)
         let roots = try await client.page(server, id: "/", page: 1, size: 50)
