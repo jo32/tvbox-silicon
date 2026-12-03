@@ -3377,3 +3377,7 @@
 "Lyrics Timing" = "Lyrics Timing";
 "Fine Playback Speed" = "Fine Playback Speed";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "Offer 0.1× steps from 0.5× to 2× in the player and here.";
+"Export" = "Export";
+"Preparing to export…" = "Preparing to export…";
+"Exporting…" = "Exporting…";
+"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
