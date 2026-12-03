@@ -120,6 +120,7 @@ struct SearchPoster: Identifiable, Sendable {
 
 struct GlobalSearchView: View {
     @Environment(Store.self) private var store
+    @Environment(\.sectionsInMore) private var sectionsInMore
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -349,9 +350,13 @@ struct GlobalSearchView: View {
                 if model.keyword.isEmpty { inputFocused = true }
                 #endif
                 #if os(iOS)
-                // Pushed in More (no Global Search tab), the stack's own back button returns: a second one beside it,
-                // back to More itself, only repeated it (#3845).
-                swipeBackTo = store.section == .more ? nil : store.sectionBeforeSearch
+                // A page pushed onto a stack has the stack's own Back already. A second chevron beside it repeats
+                // that Back, or worse sends the viewer to a different tab while leaving the page on the stack: coming
+                // back to More then showed the stale Search page again until one more Back (#3845). Search is such a
+                // pushed page whenever its section was folded into More - from More's own list, from a detail page's
+                // Search Sources, or from a section opener. `store.section` is momentarily still `.search` while the
+                // More handler moves it, so it is not a reliable test here; the tab layout is.
+                swipeBackTo = sectionsInMore.contains(.search) ? nil : store.sectionBeforeSearch
                 #endif
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
