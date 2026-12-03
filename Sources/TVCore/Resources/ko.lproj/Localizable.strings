@@ -3366,3 +3366,5 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "재생 중인 곡과 맞는 항목을 고르세요. 이 곡에는 계속 그 가사가 쓰입니다.";
 "No lyrics in this entry." = "이 항목에는 가사가 없습니다.";
 "Lyrics Timing" = "가사 타이밍";
+"Fine Playback Speed" = "세부 재생 속도";
+"Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
