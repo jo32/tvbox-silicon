@@ -3507,27 +3507,10 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
-        if showsDoubanMatch {
+        if let detail, doubanApplies(detail) {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
-                .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.douban.match")
         }
-        #endif
-    }
-    /// The manual Douban matcher under the title (#3619). Every page had it, and on most it changed nothing: the
-    /// lookups had already found the work, or Douban has no score for it yet. It shows only once they are done and found
-    /// no work, and to change a match the viewer made; with TMDB's details it sits in their footer instead.
-    private var showsDoubanMatch: Bool {
-        guard let detail, doubanApplies(detail), tmdb.details == nil, ![.idle, .looking].contains(tmdb.phase) else { return false }
-        return doubanRating == nil || DoubanRating.chosenSubject(for: doubanKey) != nil
-    }
-    /// The footer's way to the Douban matcher, where the page offers it (not on Apple TV: see `tmdbStatus`).
-    private var doubanMatchAction: (() -> Void)? {
-        #if os(tvOS)
-        nil
-        #else
-        guard let detail, doubanApplies(detail) else { return nil }
-        return { editingDouban = true }
         #endif
     }
     /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
@@ -3585,7 +3568,7 @@ struct VideoDetailView: View {
                 if let related = details.recommendations, !related.isEmpty {
                     TMDBRelatedRow(titles: related)
                 }
-                TMDBFooter(lookup: tmdb, title: currentVideo().name, matchDouban: doubanMatchAction)
+                TMDBFooter(lookup: tmdb, title: currentVideo().name)
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
