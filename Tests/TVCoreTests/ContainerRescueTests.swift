@@ -41,6 +41,10 @@ struct ContainerRescueTests {
         #expect(ContainerRescue.refusedContainer(error("AVFoundationErrorDomain", -11828, under: error(NSOSStatusErrorDomain, -12847))))
         #expect(ContainerRescue.refusedContainer(error("AVFoundationErrorDomain", -11829)))
         #expect(ContainerRescue.refusedContainer(error("AVFoundationErrorDomain", -11800, under: error(NSOSStatusErrorDomain, -12848))))
+        // -11848 "incompatible asset" with underlying CoreMedia -15517 (#3459): the same refusal for a container
+        // AVPlayer recognises but won't play, so it reaches the rescue instead of the error screen.
+        #expect(ContainerRescue.refusedContainer(error("AVFoundationErrorDomain", -11848, under: error("CoreMediaErrorDomain", -15517))))
+        #expect(ContainerRescue.refusedContainer(error("CoreMediaErrorDomain", -15517)))
         #expect(!ContainerRescue.refusedContainer(error("AVFoundationErrorDomain", -11850, under: error("CoreMediaErrorDomain", -12939))))
         #expect(!ContainerRescue.refusedContainer(error(NSURLErrorDomain, -1004)))
         #expect(!ContainerRescue.refusedContainer(nil))

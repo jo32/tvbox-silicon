@@ -116,12 +116,14 @@ public enum ContainerRescue {
     }
 
     /// AVFoundation's "Cannot Open" (-11828, Core Media -12847) and "damaged" (-11829, -12848): what it says when it
-    /// can't tell, or can't read, the container.
+    /// can't tell, or can't read, the container. -11848 "incompatible asset" (Core Media -15517) is the same refusal
+    /// for a container it recognises but won't play, such as an MKV holding Dolby Vision (#3459): the file still
+    /// reaches the rescue, which sniffs its bytes and repackages it.
     public static func refusedContainer(_ error: Error?) -> Bool {
         var current = error as NSError?
         while let error = current {
-            if error.domain == "AVFoundationErrorDomain", [-11828, -11829].contains(error.code) { return true }
-            if [NSOSStatusErrorDomain, "CoreMediaErrorDomain"].contains(error.domain), [-12847, -12848].contains(error.code) { return true }
+            if error.domain == "AVFoundationErrorDomain", [-11828, -11829, -11848].contains(error.code) { return true }
+            if [NSOSStatusErrorDomain, "CoreMediaErrorDomain"].contains(error.domain), [-12847, -12848, -15517].contains(error.code) { return true }
             current = error.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return false
