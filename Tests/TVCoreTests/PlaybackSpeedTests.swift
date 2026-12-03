@@ -26,7 +26,7 @@ import Testing
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     // A speed the menus never offer is not stored.
-    PlaybackSpeed.save(1.4, defaults: defaults)
+    PlaybackSpeed.save(1.35, defaults: defaults)
     #expect(PlaybackSpeed.load(defaults: defaults) == PlaybackSpeed.standard)
     PlaybackSpeed.save(.infinity, defaults: defaults)
     #expect(PlaybackSpeed.load(defaults: defaults) == PlaybackSpeed.standard)
@@ -42,7 +42,7 @@ import Testing
     #expect(PlaybackSpeed.chosen(defaults: defaults) == 1)
     PlaybackSpeed.save(1.5, defaults: defaults)
     #expect(PlaybackSpeed.chosen(defaults: defaults) == 1.5)
-    defaults.set(Float(1.4), forKey: PlaybackSpeed.key)
+    defaults.set(Float(1.35), forKey: PlaybackSpeed.key)
     #expect(PlaybackSpeed.chosen(defaults: defaults) == nil)
 }
 
