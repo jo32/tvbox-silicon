@@ -78,6 +78,9 @@ server and then:
 - reloads the subscription a moment after you save a file, and
 - sends each call it makes to your sources (method, time, result or error) and the spiders' logs back to your terminal.
 
+On Windows, the first `yingxia serve` makes Windows Firewall ask about Node.js: allow it on **Private networks**, or
+your phone can't reach the computer. On macOS, allow incoming connections if asked.
+
 ## Safety
 
 Spiders are code from the internet. On macOS each one runs in the app's own sandbox profile (no access to your home
