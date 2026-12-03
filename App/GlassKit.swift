@@ -1210,6 +1210,11 @@ enum PosterPalette {
         try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers)).image
     }
 
+    /// The cover at most `pixels` on its longer side, from the same cache: the widgets' thumbnails (App/WidgetPublisher.swift).
+    static func image(_ url: URL, headers: [String: String] = [:], pixels: Int) async -> CGImage? {
+        try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers), pixels: pixels).image
+    }
+
     /// Decodes a cover into memory ahead of showing it, so a `PosterImage` given it draws it in its first frame rather
     /// than going blank while it loads. False when it couldn't be loaded.
     static func preload(_ url: URL, pixels: Int = PosterLoader.standardPixels) async -> Bool {
