@@ -2578,6 +2578,8 @@
 "Douban link or ID" = "豆瓣連結或 ID";
 "Paste the link to the title's Douban page, or the number in it." = "貼上這部影片的豆瓣頁面連結，或連結裡的數字 ID。";
 "Could not find a matching Douban title." = "找不到相符的豆瓣條目。";
+"Douban: %@" = "豆瓣：%@";
+"This title has no Douban score yet." = "該條目暫無豆瓣評分。";
 "I stopped after %@ tool steps. Send a message to let me go on." = "已連續執行 %@ 步操作，先停在這裡。傳送訊息即可讓我繼續。";
 "Allow the assistant to use %@?" = "允許助理使用「%@」嗎？";
 "The server's answer couldn't be read." = "無法讀取伺服器的回覆。";

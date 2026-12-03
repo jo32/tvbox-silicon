@@ -2581,6 +2581,8 @@
 "Douban link or ID" = "Douban link or ID";
 "Paste the link to the title's Douban page, or the number in it." = "Paste the link to the title's Douban page, or the number in it.";
 "Could not find a matching Douban title." = "Could not find a matching Douban title.";
+"Douban: %@" = "Douban: %@";
+"This title has no Douban score yet." = "This title has no Douban score yet.";
 "I stopped after %@ tool steps. Send a message to let me go on." = "I stopped after %@ tool steps. Send a message to let me go on.";
 "Allow the assistant to use %@?" = "Allow the assistant to use %@?";
 "The server's answer couldn't be read." = "The server's answer couldn't be read.";
