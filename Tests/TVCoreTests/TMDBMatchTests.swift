@@ -44,6 +44,20 @@ struct TMDBMatchTests {
         #expect(value.episodes(for: ["第01集", "第05集", "第08集"], numbering: .season, offset: 5).map { $0?.number } == [6, 10, 8])
     }
 
+    /// A variety show's parts and extra cuts, newest first: no TMDB episode is the 2nd in that list (#1577).
+    @Test func partsOfEpisodesGetNoEpisodeByPosition() throws {
+        let value = try details(season: 1, episodes: 10, seasons: [(1, 10)])
+        let names = ["[7.2GB]2026-11-19 第6期下.mp4", "[7.2GB]2026-11-19 第6期上.mp4", "[3.7GB]2026-11-13 抢鲜版.mp4",
+                     "[3.2GB]2026-11-13 加更版.mp4", "[6.1GB]2026-11-12 第5期下.mp4", "[5.8GB]2026.11.12_第5期（上）_4K.mp4"]
+        #expect(value.episodes(for: names, numbering: .season).allSatisfy { $0 == nil })
+        // Names that give no episode at all still go by position, and two copies of one episode still go by number.
+        #expect(value.episodes(for: ["HD中字", "HD国语", "蓝光"], numbering: .season).map { $0?.number } == [1, 2, 3])
+        #expect(value.episodes(for: ["第01集", "第02集", "第03集", "第04集", "第05集", "第05集"], numbering: .season)
+            .map { $0?.number } == [1, 2, 3, 4, 5, 5])
+        #expect(TMDBMatch.statedEpisodeNumber("[7.2GB]2026-11-19 第6期上.mp4") == 6)
+        #expect(TMDBMatch.statedEpisodeNumber("[3.2GB]2026-11-13 加更版.mp4") == nil)
+    }
+
     @Test func storeKeepsChoicesAndExpiresAnswers() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let store = TMDBMatchStore(cacheURL: folder.appending(path: "c.json"), choicesURL: folder.appending(path: "p.json"))
