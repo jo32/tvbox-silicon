@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -102,6 +103,14 @@ class NetTests(unittest.TestCase):
                     self.answer(200, b'ok')
                 elif path == '/set':
                     self.answer(200, b'set', [('Set-Cookie', 'sid=abc; Path=/')])
+                elif path == '/slow':  # a body that trickles in: each read is quick, the whole is not
+                    self.send_response(200); self.send_header('Content-Length', '4'); self.end_headers()
+                    for byte in b'slow':
+                        self.wfile.write(bytes([byte])); self.wfile.flush(); time.sleep(.3)
+                elif path == '/bytes':
+                    self.answer(200, bytes([0, 127, 128, 255]))
+                elif path == '/nan':
+                    self.answer(200, b'{"a": NaN}', [('Content-Type', 'application/json')])
                 elif path == '/missing':
                     self.answer(404, b'gone')
                 elif path == '/gbk':
@@ -199,6 +208,64 @@ class NetTests(unittest.TestCase):
         net.setCookie(self.origin, 'token=1')
         self.assertEqual(net.getCookie(self.origin + '/'), 'token=1')
         self.assertEqual(json.loads(net.req(self.origin + '/echo', {'cookie': True})['content'])['cookie'], 'token=1')
+
+    def test_site_cookies_follow_set_cookie_and_outlive_the_process(self):
+        net = base.Net(folder=str(self.path))
+        self.assertTrue(net.setCookie(self.origin + '/a/b', 'pair=1; path=/; max-age=600'))
+        self.assertTrue(net.setCookie(self.origin + '/', 'gone=1; Max-Age=0'))
+        self.assertTrue(net.setCookie(self.origin + '/deep/', 'deep=1; Path=/deep'))
+        self.assertFalse(net.setCookie('not a url', 'x=1'))
+        net.req(self.origin + '/set', {'cookie': True})
+        self.assertEqual(sorted(net.getCookie(self.origin + '/x').split('; ')), ['pair=1', 'sid=abc'])
+        self.assertIn('deep=1', net.getCookie(self.origin + '/deep/page'))
+        net.close()
+        again = base.Net(folder=str(self.path))  # the next launch reads the profile's jar
+        sent = json.loads(again.req(self.origin + '/echo', {'cookie': True})['content'])['cookie']
+        self.assertEqual(sorted(sent.split('; ')), ['pair=1', 'sid=abc'])
+        self.assertIsNone(json.loads(again.req(self.origin + '/echo')['content'])['cookie'])  # only with cookie: True
+        with again.session() as session:
+            session.setCookie(self.origin, 'only=session')
+            self.assertEqual(json.loads(session.req(self.origin + '/echo')['content'])['cookie'], 'only=session')
+        self.assertNotIn('only', base.Net(folder=str(self.path)).getCookie(self.origin + '/'))
+        again.close()
+
+    def test_call_timeout_bounds_the_whole_request(self):
+        started = time.monotonic()
+        failed = self.spider.net.req(self.origin + '/slow', {'timeout': 5000, 'callTimeout': 500})
+        self.assertIn('Timed out', failed['error'])
+        self.assertLess(time.monotonic() - started, 1.1)
+        self.assertEqual(self.spider.net.req(self.origin + '/slow', {'timeout': 5000, 'callTimeout': 5000})['content'], 'slow')
+        self.assertIn('Invalid request options', self.spider.net.req(self.origin, {'callTimeout': -1})['error'])
+
+    def test_byte_modes_and_strict_json(self):
+        self.assertEqual(self.spider.net.req(self.origin + '/bytes', {'buffer': 1})['content'], [0, 127, -128, -1])
+        self.assertEqual(self.spider.net.req(self.origin + '/bytes', {'buffer': 3})['content'], bytes([0, 127, 128, 255]))
+        sent = json.loads(self.spider.net.req(self.origin + '/echo', {'method': 'POST', 'body': list(b'raw'), 'headers': {'Content-Type': 'text/plain'}})['content'])
+        self.assertEqual(sent['body'], 'raw')
+        with self.assertRaises(ValueError):
+            self.spider.net.json(self.origin + '/nan')
+
+    def test_site_key_runtime_and_child_spiders(self):
+        request = self.request('k1', {}, source=PROXY_SOURCE)
+        request['key'] = 'site-a'
+        session = host.Session(request)
+        try:
+            spider = session.spider
+            self.assertEqual((spider.siteKey, spider.runtime), ('site-a', session.runtime))
+            self.assertIn('/py-proxy?do=py&siteKey=site-a&u=a+b', spider.proxyUrl({'u': 'a b'}))
+            self.assertTrue(spider.proxyUrl().endswith('/py-proxy?do=py&siteKey=site-a'))
+            self.assertNotIn('siteKey', spider.getProxyUrl())  # the legacy URL stays as it was
+            session.modules['child'] = types.SimpleNamespace(Spider=base.Spider)
+            child = spider.loadSpider('child')
+            self.assertIs(child.net, spider.net)
+            self.assertIs(child.local, spider.local)
+            self.assertEqual(child.siteKey, 'site-a')
+            with self.assertRaisesRegex(RuntimeError, 'Danmaku'):
+                spider.danmakuUrl('1')
+            with self.assertRaisesRegex(RuntimeError, 'WebSockets'):
+                spider.net.ws('wss://example.invalid/')
+        finally:
+            session.close()
 
     def test_local_link_and_page(self):
         runtime = base._Runtime()
