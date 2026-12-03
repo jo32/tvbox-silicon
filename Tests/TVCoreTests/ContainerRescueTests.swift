@@ -199,7 +199,7 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
 
     private func file(_ size: Int) -> Data {
         var bytes = Data(count: size)
-        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
+        bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
         return bytes
     }
 
