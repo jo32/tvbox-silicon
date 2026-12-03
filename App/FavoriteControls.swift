@@ -15,7 +15,7 @@ struct FavoriteHeartButton: View {
         let shown = on || !onArtwork || revealed
         Button { store.favorites.toggle(item) } label: {
             Image(systemName: on ? "heart.fill" : "heart")
-                .font(onArtwork ? .system(size: 13, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
+                .font(onArtwork ? .system(size: 14, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
                 .foregroundStyle(on ? Brand.rose : (onArtwork ? Color.white : Color.secondary))
                 .contentTransition(.symbolEffect(.replace))
                 .artworkBadge(onArtwork)
@@ -33,10 +33,19 @@ extension View {
     /// and one dark plate for all of them, so a row of them reads as a set. Off, a 44-point plain hit area.
     @ViewBuilder func artworkBadge(_ on: Bool = true, fill: Color? = nil) -> some View {
         if on {
+            #if os(tvOS)
             frame(width: 28, height: 28)
                 .background(Circle().fill(fill ?? .black.opacity(0.55)))
                 .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
                 .contentShape(Circle())
+            #else
+            // Dark Liquid Glass where the system draws it, so the artwork shows through; a dark plate before it.
+            frame(width: 30, height: 30)
+                .glassOrFill(.regular.tint(fill ?? .black.opacity(0.25)), fill ?? .black.opacity(0.55), in: Circle())
+                .environment(\.colorScheme, .dark)
+                .shadow(color: .black.opacity(0.22), radius: 4, y: 1)
+                .contentShape(Circle())
+            #endif
         } else {
             frame(width: 44, height: 44)
         }
