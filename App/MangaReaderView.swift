@@ -287,6 +287,13 @@ struct MangaReaderView: View {
                     MangaWaitNote().padding(.horizontal, 32)
                 }
             }
+            #if !os(tvOS)
+            // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
+            MangaUpscaleModelBanner()
+                .padding(.bottom, chrome ? 112 : 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .animation(.smooth(duration: 0.2), value: chrome)
+            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .environment(\.colorScheme, .dark)
@@ -378,6 +385,10 @@ struct MangaPageImage: View {
     }
     @State private var failure: String?
     @State private var attempt = 0
+    private var upscaleModelsReady: Bool {
+        guard let upscaler = MangaPageUpscaling(rawValue: upscaling)?.upscaler else { return false }
+        return AIUpscaleModels.shared.state(of: upscaler.models(for: .pages)) == .ready
+    }
 
     var body: some View {
         Group {
@@ -399,7 +410,8 @@ struct MangaPageImage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)") { await load() }
+        // Once Upscale Pages' model is here (after a Try Again, say), the page goes through it.
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(upscaleModelsReady)") { await load() }
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
