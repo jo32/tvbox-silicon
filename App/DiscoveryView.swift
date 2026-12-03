@@ -112,7 +112,7 @@ private struct SourceMenuButton: UIViewRepresentable {
 }
 #endif
 
-struct SearchPoster: Identifiable {
+struct SearchPoster: Identifiable, Sendable {
     let site: Site
     let video: Video
     var id: String { "\(site.id.utf8.count):\(site.id)\(video.id)" }
@@ -182,51 +182,80 @@ struct GlobalSearchView: View {
     private var posters: [SearchPoster] { listing.posters }
     /// The results on the page, and how many loosely related ones are kept behind "Show Other Results".
     private var listing: (posters: [SearchPoster], others: Int) {
-        let shown = model.matches.filter { model.selectedSource == nil || $0.id == model.selectedSource }
+        Self.resultsList(matches: model.matches, batches: model.batches, selectedSource: model.selectedSource,
+                         keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
+    }
+
+    /// The same, as a function of the model's state alone. `memo` keeps which titles matched the keyword between
+    /// the rebuilds a streaming search makes (#3993).
+    static func resultsList(matches: [SearchSourceResult], batches: [SearchBatch], selectedSource: String?,
+                            keyword: String, showsOthers: Bool,
+                            memo: TitleMatch.Memo? = nil) -> (posters: [SearchPoster], others: Int) {
+        let shown = matches.filter { selectedSource == nil || $0.id == selectedSource }
         let sites = Dictionary(shown.map { ($0.id, $0.site) }) { first, _ in first }
         var seen = Set<String>()
         // The titles that are what was searched for lead (#374). Later pages still only add at the end, so the grid
         // doesn't move under a scrolling thumb.
         let first = TitleMatch.split(
             shown.flatMap { result in (result.page?.videos ?? []).map { SearchPoster(site: result.site, video: $0) } },
-            keyword: model.keyword, title: { $0.video.name })
-        let later = model.batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
+            keyword: keyword, title: { $0.video.name }, memo: memo)
+        let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
         // shows everything, as before.
         if !showsOthers, !first.matching.isEmpty, !first.other.isEmpty {
-            let more = TitleMatch.split(later, keyword: model.keyword, title: { $0.video.name })
+            let more = TitleMatch.split(later, keyword: keyword, title: { $0.video.name }, memo: memo)
             let posters = (first.matching + more.matching).filter { seen.insert($0.id).inserted }
             return (posters, (first.other + more.other).filter { seen.insert($0.id).inserted }.count)
         }
         return ((first.matching + first.other + later).filter { seen.insert($0.id).inserted }, 0)
     }
+    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
+    /// with the works it called unrelated folded behind "Show Other Results" too. Built on the main thread, once per
+    /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
+    /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
-        let value = display(listing)
+        let listing = listing
+        let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
     }
 
-    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
-    /// with the works it called unrelated folded behind "Show Other Results" too.
-    private func display(_ listing: (posters: [SearchPoster], others: Int)) -> (cards: [SearchCard], others: Int) {
-        var cards = SearchCard.cards(listing.posters, merged: merged) { store.health(of: $0) }
-        guard aiSorted, let ranking = aiRanking?.ranking else { return (cards, listing.others) }
+    /// The rank each answering source's copies sort by within a card (2 failing, 1 unstable, 0 the rest), read once
+    /// per source rather than once per result.
+    private var sourceRanks: [String: Int] {
+        guard let origin = store.subscription?.origin else { return [:] }
+        var ranks: [String: Int] = [:]
+        for result in model.matches {
+            ranks[result.id] = switch SourceHealth.shared.status(result.site, origin: origin) {
+            case .failing: 2
+            case .unstable: 1
+            default: 0
+            }
+        }
+        return ranks
+    }
+
+    /// ✨ AI Sort's order applied, with the works it called unrelated folded behind "Show Other Results" too.
+    static func ordered(_ cards: [SearchCard], others: Int, ranking: SearchAIRanking.Ranking?,
+                        showsOthers: Bool) -> (cards: [SearchCard], others: Int) {
+        guard let ranking else { return (cards, others) }
         let place = Dictionary(ranking.order.enumerated().map { ($1, $0) }) { first, _ in first }
         // Cards that arrived after the sort keep their order after the ones it placed.
-        cards = cards.enumerated().sorted { lhs, rhs in
+        let ordered = cards.enumerated().sorted { lhs, rhs in
             let left = (ranking.unrelated.contains(lhs.element.id) ? 1 : 0, place[lhs.element.id] ?? .max, lhs.offset)
             let right = (ranking.unrelated.contains(rhs.element.id) ? 1 : 0, place[rhs.element.id] ?? .max, rhs.offset)
             return left < right
         }.map(\.element)
-        guard !showsOthers else { return (cards, listing.others) }
-        let hidden = cards.filter { ranking.unrelated.contains($0.id) }.count
+        if showsOthers { return (ordered, others) }
+        let hidden = ordered.filter { ranking.unrelated.contains($0.id) }.count
         // Never fold everything away.
-        guard hidden < cards.count else { return (cards, listing.others) }
-        return (Array(cards.dropLast(hidden)), listing.others + hidden)
+        guard hidden < ordered.count else { return (ordered, others) }
+        return (Array(ordered.dropLast(hidden)), others + hidden)
     }
 
     /// Every source a search can ask, read from the subscription itself: the scope chips and menu are all
@@ -688,10 +717,11 @@ struct GlobalSearchView: View {
         }
     }
 
-    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them.
+    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them. The order
+    /// starts from the cards on show, exactly what the viewer asked to have sorted.
     private func startAISort() {
         let keyword = model.keyword, scope = aiScope
-        let cards = display(listing).cards
+        let cards = displayed.cards
         aiError = nil
         aiTask = Task {
             do {
