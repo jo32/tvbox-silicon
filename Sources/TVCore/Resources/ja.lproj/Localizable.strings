@@ -3323,3 +3323,9 @@
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ はどのアドレスでも応答しませんでした。起動して Plex にサインインしているか確かめてください。";
 "plex.tv didn't return a code. Try again." = "plex.tv からコードが返ってきませんでした。もう一度お試しください。";
 "Speed" = "速度";
+"Large" = "大";
+"Small" = "小";
+"Poster Size" = "ポスターのサイズ";
+"Media Servers" = "メディアサーバ";
+"Turn on a subtitle to translate it." = "字幕をオンにすると翻訳できます。";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "動画自体が表示する内蔵字幕は翻訳できません。オンラインで検索するか、字幕ファイルを追加してください。";

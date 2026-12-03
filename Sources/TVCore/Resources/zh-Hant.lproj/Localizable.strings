@@ -3323,3 +3323,9 @@
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@在它的所有位址上都沒有回應。請確認它已開啟且已登入 Plex。";
 "plex.tv didn't return a code. Try again." = "plex.tv 沒有回傳代碼。請再試一次。";
 "Speed" = "倍速";
+"Large" = "大";
+"Small" = "小";
+"Poster Size" = "海報大小";
+"Media Servers" = "媒體伺服器";
+"Turn on a subtitle to translate it." = "開啟一個字幕後即可翻譯。";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "影片自己顯示的內嵌字幕無法翻譯。可以線上搜尋或加入字幕檔案。";
