@@ -528,10 +528,6 @@
 "Delete all cached episodes of %@?" = "Delete all cached episodes of %@?";
 "Delete Cached Items" = "Delete Cached Items";
 "Delete from Cache" = "Delete from Cache";
-"Export" = "Export";
-"Preparing to export…" = "Preparing to export…";
-"Exporting…" = "Exporting…";
-"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
 "Delete All" = "Delete All";
 "Delete all cached videos?" = "Delete all cached videos?";
 "Press Again to Delete All" = "Press Again to Delete All";
@@ -3381,3 +3377,7 @@
 "Lyrics Timing" = "Lyrics Timing";
 "Fine Playback Speed" = "Fine Playback Speed";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "Offer 0.1× steps from 0.5× to 2× in the player and here.";
+"Export" = "Export";
+"Preparing to export…" = "Preparing to export…";
+"Exporting…" = "Exporting…";
+"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
