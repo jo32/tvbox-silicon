@@ -82,7 +82,13 @@ struct RootView: View {
     #endif
     private var tabs: [AppSection] {
         #if os(iOS)
-        if phoneTabs { return PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).bar + [.more] }
+        // The phone's tab bar and the iPad's top bar both show the arranged bar, then More with the rest.
+        // The iPad used to show every section in its top bar, with an overflow chevron past the seventh
+        // (#4116): the bar has seven places, and the rest already sit in More — MoreView lists exactly
+        // `arranged(slots: 7).more` on iPad. The sidebar shows the same tabs, as on the phone. Which
+        // sections are in the bar is the sidebar order's first seven, so the editor still chooses them.
+        let arranged = PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections)
+        if phoneTabs || !arranged.more.isEmpty { return arranged.bar + [.more] }
         #endif
         #if os(tvOS)
         if !tvMore.isEmpty { return Array(sections.prefix(Self.topBarSlots - 1)) + [.more] }
@@ -283,13 +289,13 @@ struct RootView: View {
                 // orientation there until a relaunch, with or without a player open. Ask it to re-evaluate (#3094).
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
-            .environment(\.sectionsInMore, phoneTabs ? inMore : [])
+            .environment(\.sectionsInMore, inMore)
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
-                if phoneTabs && section != .incognito && inMore.contains(section) {
+                if section != .incognito && inMore.contains(section) {
                     moreSection = section
                     if previous == .more {
                         // From a page of More's own (Search Sources on a Discover detail, say), the section
@@ -303,12 +309,12 @@ struct RootView: View {
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
-                if phoneTabs && inMore.contains(store.section) {
+                if inMore.contains(store.section) {
                     moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             .onChange(of: phoneTabs) { _, phone in
-                if !phone && store.section == .more { store.section = moreStack.path.isEmpty ? .settings : moreSection }
+                if !phone && store.section == .more && !tabs.contains(.more) { store.section = moreStack.path.isEmpty ? .settings : moreSection }
                 else if phone && inMore.contains(store.section) {
                     moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
@@ -410,7 +416,7 @@ struct RootView: View {
     /// The sections the More tab shows, whose pages the assistant opens on its stack.
     private var inMoreTab: [AppSection] {
         #if os(iOS)
-        phoneTabs ? inMore : []
+        inMore
         #elseif os(tvOS)
         tvMore
         #else
@@ -447,7 +453,7 @@ struct RootView: View {
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
     private func showsUpdateBadge(_ item: AppSection) -> Bool {
-        item == .more ? phoneTabs && inMore.contains(.settings) : item.showsUpdateBadge
+        item == .more ? inMore.contains(.settings) : item.showsUpdateBadge
     }
     #endif
     #endif
