@@ -136,6 +136,12 @@ import VideoToolbox
         let early = RemuxPlan.segmentBounds(keyframes: [0, 10_000_000], start: 0, duration: 180_000_000, copied: true)
         #expect(early.first == 0 && early.last == 180_000_000 && zip(early.dropFirst(), early).allSatisfy { $0 - $1 == 12_000_000 })
         #expect(RemuxPlan.segmentBounds(keyframes: [], start: 1_400_000, duration: 13_000_000, copied: false) == [1_400_000, 7_400_000, 14_400_000])
+        // A Blu-ray title's transport stream lists a few keyframes at the start and one near the end: that is no index,
+        // and the title gets even segments, not a single 45-minute one that a resume reads from the start.
+        let sparse: [Int64] = [0, 1_001_000, 2_002_000, 2_721_000_000]
+        #expect(!RemuxPlan.startsAtKeyframes(keyframes: sparse, start: 0, duration: 2_722_000_000))
+        let title = RemuxPlan.segmentBounds(keyframes: sparse, start: 0, duration: 2_722_000_000, copied: true)
+        #expect(title.count == 228 && title.last == 2_722_000_000 && zip(title.dropFirst(), title).allSatisfy { $0 - $1 <= 12_000_000 })
     }
 
     @Test func playlistsDescribeEveryTrack() throws {
