@@ -38,6 +38,8 @@ struct SourcesLibraryView: View {
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     @State private var removing: SubscriptionEntry?
+    /// A group of the viewer's own being renamed from its card (#3670).
+    @State private var namingFolder: SourceFolderNaming?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
 
@@ -53,7 +55,7 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in bringsBuiltIns(entry) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .telegram: !group.sites.isEmpty
+            case .pinned, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
             case .subscription, .hidden: false
             }
@@ -234,6 +236,7 @@ struct SourcesLibraryView: View {
             Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
+        .sourceFolderNaming($namingFolder)
         .navigationDestination(item: $pushed) { $0.build() }
         .onAppear(perform: reload)
         .onChange(of: store.section) { _, section in if section == .sites { reload() } }
@@ -246,6 +249,13 @@ struct SourcesLibraryView: View {
             // `-qaSourcesFind <text>` looks for sources by that name (#3668).
             if let text = defaults.string(forKey: "qaSourcesFind") { sourceQuery = text }
             #endif
+            // `-qaSourceGroup '<name>=<source key>,<source key>'` files those sources in a group of that name (#3670).
+            if let spec = defaults.string(forKey: "qaSourceGroup") { await qaSourceGroup(spec) }
+            // `-qaCheckSources 1` opens Check Sources, which starts a check (#3626).
+            if defaults.bool(forKey: "qaCheckSources") {
+                try? await Task.sleep(for: .seconds(1))
+                open { SourceCheckView() }
+            }
             // `-qaOpenDrive quark` opens a signed-in drive's files, as its tile does.
             if let key = defaults.string(forKey: "qaOpenDrive"), let drive = CloudFiles.drive(key: key) {
                 try? await Task.sleep(for: .seconds(1))
@@ -316,9 +326,15 @@ struct SourcesLibraryView: View {
                     ForEach(collections) { group in
                         RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
                             .tileButton()
+                            .contextMenu {
+                                if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                                    SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                }
+                            }
                             .accessibilityIdentifier("sources.collection." + group.id)
                     }
-                    ForEach(store.subscriptions) { entry in
+                    // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
+                    ForEach(store.subscriptions.filter { !store.isFiledAway($0, groups: groups) }) { entry in
                         subscriptionCard(entry, group: groups.first { $0.id == entry.address }
                                          ?? (bringsBuiltIns(entry) ? groups.first { $0.kind == .builtIn } : nil))
                     }
@@ -483,6 +499,7 @@ struct SourcesLibraryView: View {
                 }
                 .tileButton()
                 .accessibilityIdentifier("sources.playFile")
+                PhotosVideoTile(failure: $localError)
             }
         }
     }
@@ -652,6 +669,13 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .accessibilityIdentifier("sources.hiddenSources")
                 }
+                if !sites.isEmpty {
+                    RouteLink { SourceCheckView() } label: {
+                        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.check")
+                }
                 if sites.count > 1 {
                     Button { arrangingOrder = true } label: {
                         LibraryRow(symbol: "k-sort-indigo", tint: .indigo, title: L10n.text("Custom Search Order"),
@@ -735,6 +759,21 @@ struct SourcesLibraryView: View {
         CloudProvider.signOut(provider)
         reload()
     }
+
+    #if DEBUG
+    private func qaSourceGroup(_ spec: String) async {
+        let parts = spec.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let keys = Set(parts[1].split(separator: ",").map(String.init))
+        func listed() -> [Site] { store.subscription?.sites.filter { keys.contains($0.sourceKey) || keys.contains($0.key) } ?? [] }
+        // Waits for every subscription that brings them to load.
+        for _ in 0..<60 where Set(listed().map(\.sourceKey)).count < keys.count { try? await Task.sleep(for: .milliseconds(500)) }
+        guard let config = store.subscription else { return }
+        let sites = listed()
+        guard store.sourceFolders.folders.allSatisfy({ $0.name != parts[0] }) else { return }
+        store.sourceFolders.create(named: parts[0], with: sites, origin: config.origin)
+    }
+    #endif
 }
 
 /// The subscription's DNS-over-HTTPS servers (#3661): off, or the one that looks up the app's own requests
@@ -1512,6 +1551,7 @@ private struct CollectionCard: View {
         switch group.kind {
         case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
         case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
+        case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
         default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
         }
     }
@@ -1706,7 +1746,7 @@ private struct AccountTile: View {
 
 /// A compact tile for something to connect: its icon, its name, and a status line that turns green with a check once
 /// it's connected. Not connected, the icon is muted and the tile carries only a hint of its colour.
-private struct ConnectTile<Icon: View>: View {
+struct ConnectTile<Icon: View>: View {
     @Environment(\.isFocused) private var isFocused
     let title: String
     let status: String
@@ -2018,8 +2058,12 @@ struct AddSourceSheet: View {
                 .disabled(adding || store.importing)
                 .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
                 .accessibilityIdentifier("sources.add.file")
+            // A phone on the same network pastes the address into a page this device serves (#3719).
+            NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
+                .disabled(adding || store.importing)
+                .accessibilityIdentifier("sources.add.lan")
             Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
-                .help(L10n.text("AList, WebDAV, Emby or fnOS, shown in Cloud Files"))
+                .help(L10n.text("AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files"))
             if store.extrasUnlocked {
                 NavigationLink { LivePluginsView() } label: {
                     Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
@@ -2165,6 +2209,10 @@ struct TVAddSourcePage: View {
         let empty = store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         TVSettingsSubpage(symbol: "plus.square.on.square", title: L10n.text("Add a Source"),
                           subtitle: L10n.text("TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.")) {
+            // Paste the address on a phone instead of typing it with the remote (#3719).
+            TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
+                TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }
+            }
             TVSettingsSection(title: L10n.text("Address"), footer: store.importError ?? L10n.text("Type with the remote, or with your iPhone's keyboard when it offers to help.")) {
                 TVSettingsField(title: L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress)
                 TVSettingsField(title: L10n.text("Name (optional)"), text: $store.subscriptionName)

@@ -17,12 +17,16 @@ struct DownloadsView: View {
     @AppStorage("downloads.sort") private var sort = DownloadSort.date
     @AppStorage("downloads.reversed") private var reversed = false
     private var library: DownloadLibrary { .shared }
-    enum Kind: Hashable { case videos, music }
+    enum Kind: Hashable { case videos, music, comics }
 
     var body: some View {
         Group {
             if hasMusic && kind == .music {
                 MusicDownloadsView(embedded: true)
+            } else if hasComics && kind == .comics {
+                #if !os(tvOS)
+                ComicDownloadsView(embedded: true)
+                #endif
             } else if library.isEmpty {
                 // One message instead of an empty storage card above it: a 0 KB total says nothing new.
                 EmptyDownloads(available: library.usage.available) { store.section = .sites }
@@ -30,8 +34,8 @@ struct DownloadsView: View {
                 content
             }
         }
-        .modifier(DownloadKindBar(shown: hasMusic, kind: $kind))
-        .onAppear { if library.isEmpty && hasMusic { kind = .music } }
+        .modifier(DownloadKindBar(music: hasMusic, comics: hasComics, kind: $kind))
+        .onAppear { if library.isEmpty { kind = hasMusic ? .music : hasComics ? .comics : .videos } }
         .screenBackdrop()
         .tabTitle(L10n.text("Offline Cache"))
         .task { await library.measure() }
@@ -39,7 +43,7 @@ struct DownloadsView: View {
         #if os(macOS)
         // Space in one line under the window title, as Finder's status bar has it: beside a whole disk the
         // downloads were a sliver on a bar that was nearly all "Other".
-        .navigationSubtitle(library.isEmpty || (hasMusic && kind == .music) ? "" : storageSummary)
+        .navigationSubtitle(library.isEmpty || (hasMusic && kind == .music) || (hasComics && kind == .comics) ? "" : storageSummary)
         // Files may have been deleted or moved in Finder while the app was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await library.measure() }
@@ -50,10 +54,18 @@ struct DownloadsView: View {
 
     /// Songs are saved apart, in Music; this page leads there too.
     private var hasMusic: Bool { !MusicDownloadLibrary.shared.items.isEmpty }
+    /// Comic chapters cached to read offline (#3700); none on Apple TV.
+    private var hasComics: Bool {
+        #if os(tvOS)
+        false
+        #else
+        !ComicDownloadLibrary.shared.items.isEmpty
+        #endif
+    }
 
     #if os(macOS)
     private var storageSummary: String {
-        let used = L10n.text("%@ used by the cache", DownloadFormat.size(library.usage.downloads + MusicDownloadLibrary.shared.size))
+        let used = L10n.text("%@ used by the cache", DownloadFormat.size(library.usage.downloads + MusicDownloadLibrary.shared.size + ComicDownloadLibrary.shared.size))
         guard let free = library.usage.available else { return used }
         return used + " · " + L10n.text("%@ free", DownloadFormat.size(free))
     }
@@ -75,8 +87,16 @@ struct DownloadsView: View {
 #if !os(macOS)
 private struct DownloadStorageSection: View {
     private var library: DownloadLibrary { .shared }
+    /// Cached comic chapters, which Apple TV doesn't keep.
+    @MainActor static var comics: Int64 {
+        #if os(tvOS)
+        0
+        #else
+        ComicDownloadLibrary.shared.size
+        #endif
+    }
     var body: some View {
-        StorageCard(usage: library.usage, songs: MusicDownloadLibrary.shared.size)
+        StorageCard(usage: library.usage, songs: MusicDownloadLibrary.shared.size + DownloadStorageSection.comics)
     }
 }
 #endif
@@ -325,11 +345,12 @@ private struct DownloadedShowsSection: View {
 /// pinned under the title while the page scrolls under it; on Apple TV it is two chips over the page,
 /// like the Music page's kinds.
 private struct DownloadKindBar: ViewModifier {
-    let shown: Bool
+    let music: Bool
+    let comics: Bool
     @Binding var kind: DownloadsView.Kind
 
     func body(content: Content) -> some View {
-        if shown {
+        if music || comics {
             #if os(macOS)
             content.toolbar {
                 ToolbarItem(placement: .principal) { picker.fixedSize() }
@@ -339,7 +360,7 @@ private struct DownloadKindBar: ViewModifier {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         Chip(title: L10n.text("Videos"), selected: kind == .videos) { kind = .videos }
-                        Chip(title: L10n.text("Music"), selected: kind == .music) { kind = .music }
+                        if music { Chip(title: L10n.text("Music"), selected: kind == .music) { kind = .music } }
                     }
                 }
                 .padding(.vertical, 12)
@@ -364,7 +385,8 @@ private struct DownloadKindBar: ViewModifier {
     private var picker: some View {
         Picker(L10n.text("Offline Cache"), selection: $kind) {
             Text(L10n.text("Videos")).tag(DownloadsView.Kind.videos)
-            Text(L10n.text("Music")).tag(DownloadsView.Kind.music)
+            if music { Text(L10n.text("Music")).tag(DownloadsView.Kind.music) }
+            if comics { Text(L10n.text("Comics")).tag(DownloadsView.Kind.comics) }
         }
         .pickerStyle(.segmented).labelsHidden()
     }
@@ -1581,6 +1603,7 @@ extension View {
         #if os(iOS)
         DownloadLibrary.shared.onStart = { started() }
         MusicDownloadLibrary.shared.onStart = { started() }
+        ComicDownloadLibrary.shared.onStart = { started() }
         #endif
     }
     static func enteredBackground() {
@@ -1594,14 +1617,24 @@ extension View {
         end()
         DownloadLibrary.shared.wake()
         MusicDownloadLibrary.shared.wake()
+        #if os(iOS)
+        ComicDownloadLibrary.shared.wake()
+        #endif
         started()
     }
     static var hasWork: Bool {
-        DownloadLibrary.shared.items.contains(where: \.isActive) || MusicDownloadLibrary.shared.items.contains(where: \.isActive)
+        if DownloadLibrary.shared.items.contains(where: \.isActive) || MusicDownloadLibrary.shared.items.contains(where: \.isActive) { return true }
+        #if os(iOS)
+        if ComicDownloadLibrary.shared.items.contains(where: \.isActive) { return true }
+        #endif
+        return false
     }
     private static func suspend() {
         DownloadLibrary.shared.suspend()
         MusicDownloadLibrary.shared.suspend()
+        #if os(iOS)
+        ComicDownloadLibrary.shared.suspend()
+        #endif
     }
     private static func end() {
         guard task != .invalid else { return }
@@ -1631,6 +1664,9 @@ extension View {
             Diagnostics.shared.record(.info, "download", "continued task stopped in front: pausing downloads")
             DownloadLibrary.shared.pauseAll()
             MusicDownloadLibrary.shared.pauseAll()
+            #if os(iOS)
+            ComicDownloadLibrary.shared.pauseAll()
+            #endif
         }
         guard state != .active else { return }
         if expired, state == .background { suspend() }
@@ -1700,6 +1736,7 @@ extension View {
         var fractions: [String: Double] = [:]
         for item in DownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["v" + item.id] = item.fraction }
         for item in MusicDownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["m" + item.id] = item.fraction }
+        for item in ComicDownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["c" + item.id] = item.fraction }
         guard !fractions.isEmpty else {
             task.progress.completedUnitCount = task.progress.totalUnitCount
             finish(success: true)
@@ -1736,7 +1773,10 @@ extension View {
         if let item = videos.first(where: \.isActive) ?? videos.first(where: { $0.status == .queued }) {
             return item.displayName
         }
-        return (songs.first(where: \.isActive) ?? songs.first(where: { $0.status == .queued }))?.track.title
+        if let song = songs.first(where: \.isActive) ?? songs.first(where: { $0.status == .queued }) { return song.track.title }
+        let comics = ComicDownloadLibrary.shared
+        guard let chapter = comics.items.first(where: \.isActive) ?? comics.items.first(where: { $0.status == .queued }) else { return nil }
+        return [comics.comic(id: chapter.comic)?.comic.title, chapter.chapter.isEmpty ? nil : chapter.title].compactMap { $0 }.joined(separator: " · ")
     }
 }
 #endif

@@ -25,7 +25,8 @@ struct MusicMacBar: View {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
                 MusicMacPlayButton(size: 19, frame: 34)
                 MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
-                MusicMacButton(symbol: music.repeatMode.symbol, label: music.repeatMode.label, size: 11, on: music.repeatMode != .off) { music.cycleRepeat() }
+                MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 11, on: music.activeRepeat != .off) { music.cycleRepeat() }
+                    .disabled(!music.offersRepeat)
             }
             song(music)
             HStack(spacing: 0) {
@@ -280,6 +281,7 @@ private struct MusicMacMenu: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicVideoMenuItem(track: track)
                 Divider()
             }
             if music.sourceStream != nil {
@@ -455,7 +457,8 @@ struct MusicMacNowPlaying: View {
             Spacer(minLength: 0)
             MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: music.repeatMode.symbol, label: music.repeatMode.label, size: 14, on: music.repeatMode != .off, frame: 36) { music.cycleRepeat() }
+            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 14, on: music.activeRepeat != .off, frame: 36) { music.cycleRepeat() }
+                .disabled(!music.offersRepeat)
         }
     }
 

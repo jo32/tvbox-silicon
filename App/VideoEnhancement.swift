@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import AVKit
 import CoreMedia
 import CoreVideo
@@ -23,9 +26,11 @@ enum VideoEnhancement {
     static var upscaleNote: String { L10n.text("Upscales video smaller than your screen with on-device machine learning.") }
     static var smoothNote: String { L10n.text("Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.") }
     static var hdrNote: String { L10n.text("Shows SDR video in HDR on an HDR screen, with brighter highlights. Uses more battery.") }
+    static var hdrStrengthNote: String { L10n.text("HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are.") }
     /// Every note, for a settings group that explains its switches underneath.
     static var note: String {
-        [canUpscale ? upscaleNote : nil, canSmooth ? smoothNote : nil, canConvertHDR ? hdrNote : nil].compactMap { $0 }.joined(separator: " ")
+        [canUpscale ? upscaleNote : nil, canSmooth ? smoothNote : nil, canConvertHDR ? hdrNote + " " + hdrStrengthNote : nil]
+            .compactMap { $0 }.joined(separator: " ")
     }
     /// Whether any picture switch is offered on this device.
     static var offered: Bool { canUpscale || canSmooth || canConvertHDR }
@@ -118,6 +123,8 @@ struct VideoEnhancementOptions: Equatable, Sendable {
     var outputRate = 60.0
     /// SDR frames converted to HLG HDR before they are drawn.
     var hdr = false
+    /// How much the conversion lifts the highlights (#3882).
+    var hdrStrength = HDRStrength.standard
 }
 
 /// A frame format handed from the pipeline's queue to the main actor; format descriptions are immutable.
@@ -299,6 +306,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         // AVPlayer whether the display takes HDR costs milliseconds on the main thread, four times a second.
         next.hdr = defaults.bool(forKey: VideoEnhancement.hdrKey) && sourceHDR == false && displaysHDR
             && VideoEnhancement.canConvertHDR
+        if next.hdr { next.hdrStrength = HDRStrength.stored(defaults.string(forKey: HDRStrength.key)) }
         // Keep native HDR on AVKit even if its 8-bit video output loses the original transfer metadata.
         if sourceHDR == true { next.upscale = false; next.smooth = false }
         if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }
@@ -843,7 +851,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         // Upscaled by Anime4K or Waifu2x, frames are BGRA, which the converter doesn't take.
         if options.hdr, !convertRuledOut, aiScaler == nil, let converter {
             let converted = CACurrentMediaTime()
-            if let made = converter.convert(frames.map(\.buffer)) {
+            if let made = converter.convert(frames.map(\.buffer), strength: options.hdrStrength) {
                 frames = zip(frames, made).map { Frame(buffer: $1, time: $0.time, real: $0.real) }
                 converting = true
                 convertFailures = 0
@@ -1496,7 +1504,7 @@ private final class StillRegions: @unchecked Sendable {
 /// a thread per 2x2 block of pixels: 8-bit BT.709 (or 601) YCbCr in, decoded to display light with the SDR
 /// reference display's 2.4 gamma, moved to BT.2020 primaries and lifted by an inverse tone map that keeps SDR
 /// white near HDR reference white (BT.2408, 203 of 1,000 nits) and stretches only the brightest part of the picture
-/// towards the peak; then HLG encoded (BT.2100, with its 1.2 system gamma undone) into 10-bit BT.2020 YCbCr.
+/// towards the peak, as far as the chosen `HDRStrength` says; then HLG encoded (BT.2100, with its 1.2 system gamma undone) into 10-bit BT.2020 YCbCr.
 @available(macOS 26, iOS 26, tvOS 26, *)
 final class HDRConverter: @unchecked Sendable {
     private static let shader = """
@@ -1553,10 +1561,6 @@ final class HDRConverter: @unchecked Sendable {
         var row2: SIMD4<Float>
         var curve: SIMD4<Float>
     }
-    /// Where the highlight lift starts (SDR display light, 0...1), and how far it takes SDR peak white above
-    /// reference white: 0.35 puts it at about 480 nits on a 1,000-nit screen, so faces and skies stay where they were.
-    private static let curve = SIMD4<Float>(0.5, 0.35, 0.203, 0)
-
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
     private let cache: CVMetalTextureCache
@@ -1572,7 +1576,7 @@ final class HDRConverter: @unchecked Sendable {
     }
 
     /// Every frame in one GPU submission; nil when any of it fails or a frame isn't 8-bit 4:2:0.
-    func convert(_ buffers: [CVPixelBuffer]) -> [CVPixelBuffer]? {
+    func convert(_ buffers: [CVPixelBuffer], strength: HDRStrength = .standard) -> [CVPixelBuffer]? {
         guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { return nil }
         encoder.setComputePipelineState(pipeline)
         var textures: [CVMetalTexture] = []   // kept until the GPU is done
@@ -1588,7 +1592,7 @@ final class HDRConverter: @unchecked Sendable {
                   let lumaIn = texture(buffer, 0, .r8Unorm, &textures), let chromaIn = texture(buffer, 1, .rg8Unorm, &textures),
                   let lumaOut = texture(out, 0, .r16Unorm, &textures), let chromaOut = texture(out, 1, .rg16Unorm, &textures)
             else { encoder.endEncoding(); return nil }
-            var params = Self.params(for: buffer, fullRange: format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+            var params = Self.params(for: buffer, fullRange: format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, curve: strength.curve)
             for (index, item) in [lumaIn, chromaIn, lumaOut, chromaOut].enumerated() { encoder.setTexture(item, index: index) }
             encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
             encoder.dispatchThreads(MTLSize(width: chromaOut.width, height: chromaOut.height, depth: 1),
@@ -1610,7 +1614,8 @@ final class HDRConverter: @unchecked Sendable {
     }
 
     /// How to read this frame: its range, its matrix (BT.601 for SD video tagged so, BT.709 otherwise) and its primaries.
-    private static func params(for buffer: CVPixelBuffer, fullRange: Bool) -> Params {
+    /// `curve` is where the highlight lift starts, how far it takes SDR peak white and reference white (`HDRStrength`).
+    private static func params(for buffer: CVPixelBuffer, fullRange: Bool, curve: SIMD4<Float>) -> Params {
         let attachments = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any]
         let matrix = attachments?[kCVImageBufferYCbCrMatrixKey as String] as? String
         let primaries = attachments?[kCVImageBufferColorPrimariesKey as String] as? String
@@ -1798,6 +1803,90 @@ private final class AIScaler: @unchecked Sendable {
             lastError = Diagnostics.describe(error)
             return nil
         }
+    }
+}
+#endif
+
+// MARK: - SDR to HDR strength (#3882)
+
+/// The player's SDR to HDR control: Off or a strength, the same two settings as Settings › Picture. The pipeline reads
+/// them four times a second, so a choice applies to the video playing.
+enum PlayerHDR {
+    /// The strength in use; nil while SDR to HDR is off.
+    static var current: HDRStrength? {
+        let defaults = UserDefaults.standard
+        return defaults.bool(forKey: VideoEnhancement.hdrKey) ? HDRStrength.stored(defaults.string(forKey: HDRStrength.key)) : nil
+    }
+
+    static func choose(_ strength: HDRStrength?) {
+        if let strength { UserDefaults.standard.set(strength.rawValue, forKey: HDRStrength.key) }
+        UserDefaults.standard.set(strength != nil, forKey: VideoEnhancement.hdrKey)
+    }
+
+    #if canImport(UIKit)
+    /// The UIKit players' Picture menu item (Apple TV): a submenu of Off and the strengths.
+    @MainActor static func menuElement() -> UIMenuElement {
+        let chosen = current
+        let off = UIAction(title: L10n.text("Off"), state: chosen == nil ? .on : .off) { _ in choose(nil) }
+        let choices = HDRStrength.allCases.map { strength in
+            UIAction(title: strength.title, state: chosen == strength ? .on : .off) { _ in choose(strength) }
+        }
+        return UIMenu(title: L10n.text("SDR to HDR"), subtitle: chosen?.title ?? L10n.text("Off"), image: UIImage(systemName: "sun.max"),
+                      options: .singleSelection, children: [off] + choices)
+    }
+    #endif
+}
+
+#if os(tvOS)
+/// Apple TV Settings › Picture, under SDR to HDR while it is on: each press moves to the next strength.
+struct TVHDRStrengthRow: View {
+    @AppStorage(HDRStrength.key) private var stored = HDRStrength.standard.rawValue
+
+    var body: some View {
+        let current = HDRStrength.stored(stored)
+        TVSettingsAction(title: L10n.text("HDR Strength"), value: current.title) {
+            let all = HDRStrength.allCases
+            stored = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count].rawValue
+        }
+    }
+}
+#else
+/// The SwiftUI players' SDR to HDR item (iPhone and iPad menu, Mac options menu): Off and the strengths.
+struct PlayerHDRMenu: View {
+    @AppStorage(VideoEnhancement.hdrKey) private var converts = false
+    @AppStorage(HDRStrength.key) private var stored = HDRStrength.standard.rawValue
+
+    var body: some View {
+        let chosen: HDRStrength? = converts ? HDRStrength.stored(stored) : nil
+        Menu {
+            Picker(L10n.text("SDR to HDR"), selection: Binding(get: { chosen }, set: { PlayerHDR.choose($0) })) {
+                Text(L10n.text("Off")).tag(HDRStrength?.none)
+                ForEach(HDRStrength.allCases) { Text($0.title).tag(Optional($0)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label {
+                Text(L10n.text("SDR to HDR"))
+                Text(chosen?.title ?? L10n.text("Off"))
+            } icon: { Image(systemName: "sun.max") }
+        }
+        .accessibilityIdentifier("player.sdrToHDR")
+    }
+}
+
+/// Settings › Picture, under SDR to HDR while it is on: how much the highlights are lifted.
+struct HDRStrengthPicker: View {
+    @AppStorage(HDRStrength.key) private var stored = HDRStrength.standard.rawValue
+    /// The row's own note, where the form has no footer for it (Mac).
+    var note: String? = nil
+
+    var body: some View {
+        Picker(selection: Binding(get: { HDRStrength.stored(stored) }, set: { stored = $0.rawValue })) {
+            ForEach(HDRStrength.allCases) { Text($0.title).tag($0) }
+        } label: {
+            FormLabel(symbol: "dial.medium", tint: .orange, title: L10n.text("HDR Strength"), subtitle: note)
+        }
+        .accessibilityIdentifier("settings.hdrStrength")
     }
 }
 #endif

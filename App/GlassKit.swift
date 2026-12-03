@@ -573,6 +573,10 @@ enum Layout {
     static var posterColumns: [GridItem] {
         [GridItem(.adaptive(minimum: posterMin), spacing: gridSpacing, alignment: .top)]
     }
+    /// A grid of covers of this shape (width over height): posters, or for wide covers fewer, wider cards (#3622).
+    static func coverColumns(_ ratio: Double) -> [GridItem] {
+        ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
+    }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
     static let settingsWidth: CGFloat = 1200
@@ -1396,22 +1400,28 @@ struct PosterCard: View {
     var symbol = "film"
     /// A drive file's media badges (4K, Dolby Vision): its caption is the title its name gives, without them.
     var badges: [MediaBadge] = []
+    /// The cover's shape, width over height: a poster unless the list's covers are another shape (#3622).
+    var shape: Double = CoverShape.poster
+    /// Told the loaded cover's own shape, for a list that works out its covers' shape from them.
+    var measured: ((Double) -> Void)? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
-         badges: [MediaBadge] = []) {
+         badges: [MediaBadge] = [], shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
-        self.badges = badges
+        self.badges = badges; self.shape = shape; self.measured = measured
     }
-    init(video: Video) {
+    init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = video.name; poster = video.poster; headers = video.posterHeaders; remarks = video.remarks
+        self.shape = shape; self.measured = measured
     }
-    init(recommendation: Recommendation) {
+    init(recommendation: Recommendation, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = recommendation.name; poster = recommendation.poster?.url
         headers = recommendation.poster?.headers ?? [:]; remarks = recommendation.remarks
+        self.shape = shape; self.measured = measured
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol) }
+            Color.clear.aspectRatio(shape, contentMode: .fit)
+                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {
@@ -1432,6 +1442,9 @@ struct PosterCard: View {
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                 .lineLimit(1).truncationMode(.middle).cardCaption()
         }
+    }
+    private var measuredAspect: Binding<CGFloat?>? {
+        measured.map { tell in Binding(get: { nil }, set: { if let aspect = $0 { tell(Double(aspect)) } }) }
     }
 }
 
