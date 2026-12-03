@@ -2,10 +2,22 @@ import Foundation
 
 /// The Chat Completions API most OpenAI-compatible servers speak: `POST {base}/chat/completions` with `stream: true`.
 /// Tool calls arrive in pieces (`delta.tool_calls[]` by `index`) and are put together when the stream ends.
+/// If a server refuses tools because reasoning is on, the request is retried once with `reasoning_effort: none`
+/// and that choice is kept for later turns of that model.
 public struct ChatCompletionsClient: AgentModelClient {
+    /// Models that needed `none` on this connection, shared by every turn but kept per model: a relay can serve
+    /// models that disagree about `none`, so a switch must not inherit another model's answer.
+    private final class Fallback: @unchecked Sendable {
+        private let lock = NSLock()
+        private var models: Set<String> = []
+        func isNeeded(for model: String) -> Bool { lock.withLock { models.contains(model) } }
+        func remember(_ model: String) { lock.withLock { models.insert(model) } }
+    }
+
     public let baseURL: URL
     private let authorization: AgentAuthorization
     private let session: URLSession
+    private let fallback = Fallback()
 
     public init(baseURL: URL, session: URLSession = .shared, authorization: @escaping AgentAuthorization) {
         self.baseURL = baseURL; self.session = session; self.authorization = authorization
@@ -18,20 +30,55 @@ public struct ChatCompletionsClient: AgentModelClient {
     /// Only OpenAI's own server gets `cacheKey`: some compatible servers refuse a field they don't know. The others
     /// that cache (DeepSeek, for one) do it by prefix alone.
     public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
-        let body = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: AgentHTTP.isOpenAI(baseURL) ? cacheKey : nil)
+        let cacheKey = AgentHTTP.isOpenAI(baseURL) ? cacheKey : nil
         let url = baseURL.appending(path: "chat/completions")
         let authorization = authorization
+        let session = session
+        let model = model
+        // Some servers refuse function tools unless reasoning is off. Rather than special-casing model names, try
+        // the plain request first and only repeat it with `reasoning_effort: none` when the server says that's why.
+        // The refusal is remembered, so later turns go straight to the working request.
+        let plain = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey)
+        let withoutReasoning = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey, reasoningEffort: "none")
+        let attempts = fallback.isNeeded(for: model) ? [withoutReasoning] : [plain, withoutReasoning]
         Diagnostics.shared.record(.info, "assistant", "chat request model=\(model) messages=\(messages.count) tools=\(tools.count)")
-        return AgentHTTP.stream("chat", session: session, model: model,
-                                build: { try await AgentHTTP.request(url, body: body, authorization: authorization) },
-                                decoder: ChatCompletionsDecoder())
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for (index, body) in attempts.enumerated() {
+                        let stream = AgentHTTP.stream("chat", session: session, model: model,
+                                                      build: { try await AgentHTTP.request(url, body: body, authorization: authorization) },
+                                                      decoder: ChatCompletionsDecoder())
+                        var emitted = false
+                        do {
+                            for try await event in stream {
+                                emitted = true
+                                continuation.yield(event)
+                            }
+                            // Kept only once the request without reasoning went through: a server that refuses
+                            // both keeps being asked the plain way first.
+                            if index > 0 { fallback.remember(model) }
+                            continuation.finish()
+                            return
+                        } catch let failure as AgentFailure {
+                            // Retry only before any answer reached the viewer, only once, and only for that refusal.
+                            guard index == 0, !emitted, failure.needsReasoningEffortNone else { throw failure }
+                            Diagnostics.shared.record(.info, "assistant", "chat retry reasoning_effort=none model=\(model)")
+                        }
+                    }
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     public func models() async throws -> [AgentModelInfo] {
         try await AgentHTTP.models(base: baseURL, session: session, authorization: authorization)
     }
 
-    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil) -> JSONValue {
+    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil, reasoningEffort: String? = nil) -> JSONValue {
         var list: [JSONValue] = []
         if !instructions.isEmpty { list.append(["role": "system", "content": .string(instructions)]) }
         for message in AgentConversation.wireMessages(messages) {
@@ -60,6 +107,7 @@ public struct ChatCompletionsClient: AgentModelClient {
                 ["type": "function", "function": ["name": .string($0.name), "description": .string($0.description), "parameters": $0.parameters]]
             })
         }
+        if let reasoningEffort { body["reasoning_effort"] = .string(reasoningEffort) }
         return .object(body)
     }
 }
