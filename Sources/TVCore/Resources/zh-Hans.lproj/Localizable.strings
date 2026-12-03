@@ -3372,3 +3372,5 @@
 "Select Turned-On Subscriptions" = "选择已开启的订阅";
 "Turn Off %lld Subscriptions" = "关闭 %lld 个订阅";
 "Turn On %lld Subscriptions" = "开启 %lld 个订阅";
+"Fine Playback Speed" = "精细倍速";
+"Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此处提供 0.5× 到 2× 之间的 0.1× 步进。"
