@@ -62,6 +62,7 @@ struct NovelPageKey: Equatable {
     private(set) var loaded: [Int] = []
     private var counts: [Int: Int] = [:]
     private(set) var loadingNext = false
+    var autoAdvance = false
     /// The line at the top of the screen.
     var anchor: String?
     /// Index of each line in `lines` by its id, so anchor lookups stay O(1) as chapters accumulate; not observed.
@@ -526,6 +527,9 @@ struct NovelReaderView: View {
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
+        .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)-\(store.pageTurn)") {
+            await readAutomatically()
+        }
         #if os(iOS)
         .statusBarHidden(!chrome)
         .persistentSystemOverlays(chrome ? .automatic : .hidden)
@@ -1133,6 +1137,7 @@ struct NovelReaderView: View {
             if panel != nil { Divider().opacity(0.5) }
             chapterRow
             HStack(spacing: tabSpacing) {
+                NovelReaderSpeedControl()
                 tab("contents", L10n.text("Contents"), "list.bullet", selected: false) { showContents = true }
                 tab("text", L10n.text("Text"), "Aa", selected: panel == .text) { toggle(.text) }
                 tab("theme", L10n.text("Theme"), "paintpalette", selected: panel == .theme) { toggle(.theme) }
@@ -1140,6 +1145,11 @@ struct NovelReaderView: View {
                     store.pageTurn == .pages ? "book.pages" : "scroll", selected: false) {
                     store.pageTurn = store.pageTurn == .pages ? .scroll : .pages
                 }
+                tab("automatic", L10n.text(store.pageTurn == .pages ? "Auto Turn Pages" : "Auto Scroll"),
+                    model.autoAdvance ? "pause.fill" : "play.fill", selected: model.autoAdvance) {
+                    model.autoAdvance.toggle()
+                }
+                .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 16)
@@ -1158,6 +1168,42 @@ struct NovelReaderView: View {
     #endif
 
     private func toggle(_ next: Panel) { withAnimation(.smooth(duration: 0.25)) { panel = panel == next ? nil : next } }
+
+    private func readAutomatically() async {
+        guard model.autoAdvance else { return }
+        let duration = 60 / store.autoAdvancePagesPerMinute
+        while !Task.isCancelled, model.autoAdvance {
+            if store.pageTurn == .scroll {
+                if let target = model.turn(forward: true, viewport: viewport, lineHeight: lineHeight),
+                   target != model.anchor {
+                    withAnimation(.linear(duration: duration)) { model.anchor = target }
+                    do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                } else if model.loadingNext {
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                } else if let last = model.loaded.last, model.next(last) != nil {
+                    await model.loadNext()
+                } else {
+                    model.autoAdvance = false
+                    return
+                }
+            } else {
+                do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                guard !Task.isCancelled, model.autoAdvance, let place = model.place else { return }
+                if let key = pageKey, model.step(from: place, forward: true, key: key) != nil {
+                    turn(forward: true)
+                } else if model.next(place.chapter) != nil {
+                    guard await model.fetchNeighbour(of: place, forward: true), model.place == place else {
+                        model.autoAdvance = false
+                        return
+                    }
+                    turn(forward: true)
+                } else {
+                    model.autoAdvance = false
+                    return
+                }
+            }
+        }
+    }
 
     /// The chapter buttons with the slider between them on one centre line, and where reading is beneath.
     private var chapterRow: some View {
@@ -1464,6 +1510,52 @@ struct NovelReaderView: View {
     private let largeAWidth: CGFloat? = nil
     private let smallA: CGFloat = 13
     #endif
+}
+
+private struct NovelReaderSpeedControl: View {
+    @State private var store = NovelStore.shared
+    @State private var showsSpeed = false
+
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 4) {
+            Button { store.autoAdvancePagesPerMinute = max(NovelStore.autoAdvanceRange.lowerBound, store.autoAdvancePagesPerMinute - 1) } label: {
+                Image(systemName: "minus").frame(width: 40, height: 40)
+            }
+            .accessibilityLabel(L10n.text("Decrease Reading Speed"))
+            Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+                .font(.caption.monospacedDigit())
+                .fixedSize()
+            Button { store.autoAdvancePagesPerMinute = min(NovelStore.autoAdvanceRange.upperBound, store.autoAdvancePagesPerMinute + 1) } label: {
+                Image(systemName: "plus").frame(width: 40, height: 40)
+            }
+            .accessibilityLabel(L10n.text("Increase Reading Speed"))
+        }
+        #else
+        Button { showsSpeed = true } label: {
+            Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
+        }
+        .popover(isPresented: $showsSpeed, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(L10n.text("Reading Speed"))
+                    Spacer()
+                    Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+                        .monospacedDigit()
+                }
+                Slider(value: Binding(
+                    get: { store.autoAdvancePagesPerMinute },
+                    set: { store.autoAdvancePagesPerMinute = $0 }
+                ), in: NovelStore.autoAdvanceRange, step: 1)
+                .accessibilityLabel(L10n.text("Reading Speed"))
+            }
+            .padding(16)
+            .frame(width: 280)
+        }
+        .accessibilityLabel(L10n.text("Reading Speed"))
+        .accessibilityValue(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+        #endif
+    }
 }
 
 /// A slider; on Apple TV, which has none, a minus and a plus button around the value.
