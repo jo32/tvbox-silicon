@@ -2690,10 +2690,15 @@ struct PlaybackSettingsView: View {
 #if os(iOS)
 struct AppearanceSettingsView: View {
     @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    /// The phone tab bar's switches only work where the phone tab bar is in use: on a full-width iPad the app
+    /// shows the sidebar, so the labels and collapse toggles were dead switches (#4204). Narrow iPad Split
+    /// View still shows the phone bar, so the live size class decides, not the idiom.
+    private var phoneTabs: Bool { PhoneTabs.inUse(horizontal: horizontalSizeClass) }
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
     var body: some View {
@@ -2751,18 +2756,20 @@ struct AppearanceSettingsView: View {
             }
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
-                Toggle(isOn: $showsTabLabels) {
-                    FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Tab Bar Labels"))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.tabBarLabels)
-                if #available(iOS 26, *) {
-                    Toggle(isOn: $collapsesTabBar) {
-                        FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .gray, title: L10n.text("Collapse Tab Bar When Scrolling"))
+                if phoneTabs {
+                    Toggle(isOn: $showsTabLabels) {
+                        FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Tab Bar Labels"))
                     }
                     .settingsSwitch()
-                    .accessibilityIdentifier("settings.collapseTabBar")
-                    .settingsAnchor(.collapseTabBar)
+                    .settingsAnchor(.tabBarLabels)
+                    if #available(iOS 26, *) {
+                        Toggle(isOn: $collapsesTabBar) {
+                            FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .gray, title: L10n.text("Collapse Tab Bar When Scrolling"))
+                        }
+                        .settingsSwitch()
+                        .accessibilityIdentifier("settings.collapseTabBar")
+                        .settingsAnchor(.collapseTabBar)
+                    }
                 }
             }
         }
