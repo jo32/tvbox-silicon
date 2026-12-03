@@ -99,3 +99,33 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(PlaybackInfo.dolbyVisionProfile(config: Data([1, 0, 0x0E, 0x35, 0x10])) == 7)
     #expect(PlaybackInfo.dolbyVisionProfile(config: Data([1, 0])) == nil)
 }
+
+@Test func enhancementAndFileSizeTags() {
+    var info = PlaybackInfo()
+    info.videoCodec = code("avc1"); info.hardwareDecoding = true; info.width = 1280; info.height = 720; info.frameRate = 23.976
+    #expect(info.badges == ["HW", "H264", "720P", "24FPS"])
+    // Upscaled (#3646): the upscaler follows the picture's own size; Smooth Motion keeps its rate tag.
+    info.upscaler = "Anime4K"; info.smoothedFrameRate = 60
+    #expect(info.badges == ["HW", "H264", "720P", "Anime4K", "24→60FPS"])
+    info.upscaler = "SR"; info.smoothedFrameRate = nil; info.convertedToHDR = true
+    #expect(info.badges == ["HW", "SDR→HDR", "H264", "720P", "SR", "24FPS"])
+    // A real HDR range is the picture's own; conversion never runs on one.
+    info.transferFunction = "SMPTE_ST_2084_PQ"
+    #expect(info.badges[1] == "HDR10")
+    info.transferFunction = nil; info.convertedToHDR = false; info.upscaler = nil
+    // The file's size last (#3636), in decimal units.
+    #expect(info.file(language: "en") == nil)
+    info.fileSize = 12_345_678_901
+    #expect(info.badges.last == "12.3GB")
+    #expect(info.file(language: "en") == "File Size 12.3 GB")
+    #expect(info.file(language: "zh-Hans") == "文件大小 12.3 GB")
+    info.fileSize = 850_400_000
+    #expect(info.badges.last == "850MB")
+    info.fileSize = 123_456_000_000
+    #expect(info.badges.last == "123GB")
+    info.fileSize = 0
+    #expect(info.badges.last == "24FPS" && info.file() == nil)
+    #expect(PlaybackInfo().isEmpty)
+    var sized = PlaybackInfo(); sized.fileSize = 2_000_000_000
+    #expect(!sized.isEmpty)
+}

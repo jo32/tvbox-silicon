@@ -21,7 +21,73 @@ struct DoubanSubjectEditor: View {
     @State private var match: DoubanRating.Match?
     @State private var failed = false
 
+    @FocusState private var fieldFocused: Bool
+
     var body: some View {
+        content
+            .onAppear { input = current ?? ""; fieldFocused = input.isEmpty }
+            .task(id: lookupID) {
+                guard let id = lookupID else { return }
+                let result = try? await DoubanRating.subject(id)
+                guard !Task.isCancelled else { return }
+                match = result.flatMap { accepts($0) ? $0 : nil }
+                failed = match == nil
+                lookupID = nil
+            }
+    }
+
+    private var canSearch: Bool { DoubanRating.subjectID(input) != nil && lookupID == nil }
+    private func search() { if canSearch { lookupID = DoubanRating.subjectID(input) } }
+
+    #if os(iOS)
+    /// A form sheet like the app's other editors: the bare dialog the Mac uses filled a whole iPhone sheet with an
+    /// unboxed field and text-only buttons (12-02).
+    private var content: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(L10n.text("Douban link or ID"), text: $input)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.search).onSubmit(search)
+                        .focused($fieldFocused)
+                        .onChange(of: input) { _, _ in match = nil; failed = false; lookupID = nil }
+                } footer: {
+                    Text(L10n.text("Paste the link to the title's Douban page, or the number in it."))
+                }
+                if lookupID != nil {
+                    Section { HStack(spacing: 10) { ProgressView(); Text(L10n.text("Searching…")).foregroundStyle(.secondary) } }
+                } else if let match {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(match.title).font(.headline)
+                            if let score = match.score { Text(score.caption).font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } else if failed {
+                    Section {
+                        Label(L10n.text("Could not find a matching Douban title."), systemImage: "exclamationmark.magnifyingglass")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Match Douban Title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if let match {
+                        Button(L10n.text("Save")) { save(match); dismiss() }
+                    } else {
+                        Button(L10n.text("Search"), action: search).disabled(!canSearch)
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+    #else
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.text("Match Douban Title")).font(.headline)
             TextField(L10n.text("Douban link or ID"), text: $input)
@@ -37,24 +103,15 @@ struct DoubanSubjectEditor: View {
                 if let match {
                     Button(L10n.text("Save")) { save(match); dismiss() }
                 } else {
-                    Button(L10n.text("Search")) { lookupID = DoubanRating.subjectID(input) }
-                        .disabled(DoubanRating.subjectID(input) == nil || lookupID != nil)
+                    Button(L10n.text("Search"), action: search).disabled(!canSearch)
                     if lookupID != nil { ProgressView() }
                 }
             }
         }
         .padding(24)
         .frame(idealWidth: 440)
-        .onAppear { input = current ?? "" }
-        .task(id: lookupID) {
-            guard let id = lookupID else { return }
-            let result = try? await DoubanRating.subject(id)
-            guard !Task.isCancelled else { return }
-            match = result.flatMap { accepts($0) ? $0 : nil }
-            failed = match == nil
-            lookupID = nil
-        }
     }
+    #endif
 }
 
 struct CatalogRatingTitle: Hashable, Sendable {
@@ -726,6 +783,8 @@ struct TMDBInfoGrid: View {
 struct TMDBFooter: View {
     let lookup: TMDBLookup
     let title: String
+    /// Opens the Douban matcher, beside TMDB's own (#3619); nil where the page doesn't offer it.
+    var matchDouban: (() -> Void)? = nil
     @State private var choosing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -739,6 +798,13 @@ struct TMDBFooter: View {
                     #else
                     .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     #endif
+            }
+            if let matchDouban {
+                // Its own line: beside the two above it, a phone cut one of them short.
+                Button(L10n.text("Match Douban Title"), action: matchDouban)
+                    .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityIdentifier("detail.douban.footerMatch")
             }
             Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
                 .font(.caption2).foregroundStyle(.tertiary)

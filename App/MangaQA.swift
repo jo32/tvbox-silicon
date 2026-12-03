@@ -9,8 +9,25 @@ import TVCore
 /// - `-qaMangaOpen <source>@<comic id>` opens a comic; with `-qaMangaRead 1 [-qaMangaChapter <n>] [-qaMangaStartPage <n>]` it reads; `-qaMangaChrome 1` keeps the reader bars up.
 /// - `-qaMangaScrollTop 1` scrolls the vertical reader up to its Previous Chapter button after it opens.
 /// - `-qaMangaHTTPLog 1` (or MANGA_HTTP_LOG=1 for TVBoxProbe) logs each source request's status as `[mangahttp]`.
+/// - `-qaMangaLocal <folder>` reads the folder's pictures, by name, as one chapter (`-qaMangaStartPage <n>` to start
+///   further in): spreads and white margins to check splitting and trimming on, without a site. Simulators read the
+///   Mac's folders as they are. `-qaMangaLandscape 1` turns an iPhone or iPad simulator to landscape first;
+///   `-qaMangaTwoPages 0|1`, `-qaMangaFirstPageAlone 0|1` set the two-page switches;
+///   `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>` do what a chapter's long-press menu does, on its comic's page.
+///   `-qaMangaTurn <n>` turns n screens on in the paged reader, `-qaMangaTurn back<n>` back.
+/// - Cached chapters (#3700): `-qaMangaDownload all|unread|<n,n>` caches chapters of the comic `-qaMangaOpen` opens,
+///   `-qaMangaSelect <n,n>` chooses chapters on its page; `-qaMangaDownloads 1` opens Cached Comics, `comic` the first
+///   cached comic's chapters. `-qaMangaOffline 1` makes every comic site and page request fail, as in airplane mode.
 @MainActor enum MangaQA {
     private static var started = false
+    static let localSource = "qa-local"
+
+    static func localPages() -> [String] {
+        guard let folder = UserDefaults.standard.string(forKey: "qaMangaLocal"),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return [] }
+        return names.filter { ["jpg", "jpeg", "png", "webp", "heic"].contains(($0 as NSString).pathExtension.lowercased()) }
+            .sorted().map { (folder as NSString).appendingPathComponent($0) }
+    }
 
     static func start(openRoute: RouteOpener?) async {
         guard !started else { return }
@@ -27,6 +44,16 @@ import TVCore
         }
         if let key = defaults.string(forKey: "qaMangaSource") { store.selectedSource = key }
         if let mode = defaults.string(forKey: "qaMangaMode").flatMap(MangaReaderMode.init(rawValue:)) { store.readerMode = mode }
+        // `-qaMangaTwoPages 0|1` and `-qaMangaFirstPageAlone 0|1`: the reader's two-page switches (#3844).
+        if defaults.object(forKey: "qaMangaTwoPages") != nil { store.pagesSideBySide = defaults.bool(forKey: "qaMangaTwoPages") }
+        if defaults.object(forKey: "qaMangaFirstPageAlone") != nil { store.coverAlone = defaults.bool(forKey: "qaMangaFirstPageAlone") }
+        #if os(iOS)
+        // `-qaMangaLandscape 1` turns the simulator's screen, for the two-page layout: a comic opened with -qaMangaOpen too.
+        if defaults.bool(forKey: "qaMangaLandscape"),
+           let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { error in print("QA landscape: \(error)") }
+        }
+        #endif
         guard let openRoute else { return }
         switch defaults.string(forKey: "qaMangaPage") {
         case "sources": openRoute(Route { AnyView(MangaSourcesView()) })
@@ -41,6 +68,55 @@ import TVCore
             let comic = MangaComic(id: String(target[target.index(after: at)...]), sourceKey: String(target[..<at]), title: "")
             openRoute(Route { AnyView(MangaDetailView(comic: comic)) })
         }
+        if defaults.string(forKey: "qaMangaLocal") != nil { openRoute(Route { AnyView(MangaQALocalReader()) }) }
+        #if !os(tvOS)
+        switch defaults.string(forKey: "qaMangaDownloads") {
+        case "1": openRoute(Route { AnyView(ComicDownloadsView()) })
+        case "comic":
+            if let first = ComicDownloadLibrary.shared.comics.first?.id { openRoute(Route { AnyView(ComicDownloadedComicView(id: first)) }) }
+        default: break
+        }
+        #endif
+    }
+}
+
+#if os(iOS)
+/// `-qaMangaSideways 1`: the reader laid out at the screen's landscape size and turned a quarter, for the two-page layout
+/// on an iPad simulator, which neither the command line nor `requestGeometryUpdate` turns. Turn the screenshot back
+/// (`sips -r 90`) to look at it.
+struct MangaQASideways: ViewModifier {
+    func body(content: Content) -> some View {
+        if UserDefaults.standard.bool(forKey: "qaMangaSideways") {
+            GeometryReader { proxy in
+                content.frame(width: proxy.size.height, height: proxy.size.width)
+                    .rotationEffect(.degrees(-90))
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            }
+            .ignoresSafeArea()
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+/// Opens the reader on `-qaMangaLocal`'s pictures the way a comic's page does: full screen, or in the window on the Mac.
+private struct MangaQALocalReader: View {
+    @State private var reading: MangaReading?
+    private let local = MangaReading(comic: MangaComic(id: "qa", sourceKey: MangaQA.localSource, title: "QA Pages"), chapters: [],
+                                     chapter: 0, page: UserDefaults.standard.integer(forKey: "qaMangaStartPage"))
+    var body: some View {
+        #if os(macOS)
+        MangaReaderView(reading: local)
+        #else
+        Color.black.ignoresSafeArea()
+            .fullScreenCover(item: $reading) { MangaReaderView(reading: $0) }
+            // Presented once the push has settled: a cover asked for while the page slides in doesn't show.
+            .task {
+                try? await Task.sleep(for: .seconds(1))
+                if reading == nil { reading = local }
+            }
+        #endif
     }
 }
 #endif

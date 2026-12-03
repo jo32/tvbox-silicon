@@ -48,6 +48,12 @@ struct MangaSourcesView: View {
                 TVSettingsAction(title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }
+            // The reader on the TV has no menu of its own. Split Wide Pages isn't here: a TV is never a portrait screen.
+            SettingsGroup(title: L10n.text("Comic Reader"), footer: L10n.text("Crops the blank paper around each page so the picture fills the screen.")
+                           + (MangaPageUpscaling.available ? " " + L10n.text("Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.") : "")) {
+                TVSettingsToggle(title: L10n.text("Trim Margins"), isOn: $store.trimsMargins)
+                TVMangaUpscalingRow()
+            }
         }
         .onAppear { store.reloadSources() }
     }

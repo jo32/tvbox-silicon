@@ -62,21 +62,36 @@ struct CatalogPlaybackItems<Middle: View>: View {
     var body: some View {
         if channel.historyContext != nil {
             if store.catalog(for: channel) != nil {
-                Toggle(L10n.text("Auto-play next episode"), isOn: Binding(
-                    get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 }))
+                Toggle(isOn: Binding(get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 })) {
+                    Label(L10n.text("Auto-play next episode"), systemImage: "forward.end")
+                }
                 if store.autoPlayNext {
-                    Toggle(L10n.text("Precache next episode"), isOn: Binding(
-                        get: { store.precacheNext }, set: { store.precacheNext = $0 }))
+                    Toggle(isOn: Binding(get: { store.precacheNext }, set: { store.precacheNext = $0 })) {
+                        Label(L10n.text("Precache next episode"), systemImage: "arrow.down.circle")
+                    }
+                    // Submenus with their titles and the current choice: inline, a menu showed only "50 MB" and
+                    // "50%" rows with nothing saying what they were (12-02).
                     if store.precacheNext {
-                        Picker(L10n.text("Precache Size"), selection: Binding(
-                            get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
-                            ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
-                        }
-                        Picker(L10n.text("Precache Progress"), selection: Binding(
-                            get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
-                            ForEach(Store.precacheProgressOptions, id: \.self) { percent in
-                                Text("\(percent)%").tag(percent)
+                        Menu {
+                            Picker(L10n.text("Precache Size"), selection: Binding(get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
+                                ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
                             }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label { Text(L10n.text("Precache Size")); Text("\(store.precacheSize) MB") } icon: { Image(systemName: "internaldrive") }
+                        }
+                        Menu {
+                            Picker(L10n.text("Start Precaching"), selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
+                                ForEach(Store.precacheProgressOptions, id: \.self) { percent in
+                                    Text(L10n.text("When %@ has played", "\(percent)%")).tag(percent)
+                                }
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label {
+                                Text(L10n.text("Start Precaching"))
+                                Text(L10n.text("When %@ has played", "\(store.precacheProgress)%"))
+                            } icon: { Image(systemName: "clock") }
                         }
                     }
                 }
@@ -93,6 +108,26 @@ struct CatalogPlaybackItems<Middle: View>: View {
                 .accessibilityIdentifier("player.chapters")
             }
             if let error = store.episodeError { Text(error) }
+        }
+    }
+}
+
+/// Change Source in the player's settings menu (#3728): a source that plays badly is left for the same title on the
+/// other sources, as its page's Change Source does, without going back to that page first. The player closes and Search
+/// shows the title across every source. Only for a source's video: a drive's file or a link has no title to look for.
+struct PlayerChangeSourceButton: View {
+    let channel: Channel
+    let close: () -> Void
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if store.subscription != nil, store.catalog(for: channel) != nil, let name = channel.historyContext?.videoName,
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button {
+                close()
+                store.searchVideos(name)
+            } label: { Label(L10n.text("Change Source"), systemImage: "magnifyingglass") }
+            .accessibilityIdentifier("player.changeSource")
         }
     }
 }

@@ -25,6 +25,17 @@ struct MangaView: View {
                                           captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
                                           route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
                         }
+                        if !store.bookmarks.isEmpty {
+                            // Comics with bookmarked chapters (#3721), each under its latest; its page lists them all.
+                            let latest = MangaLibrary.bookmarkedComics(store.bookmarks).prefix(30)
+                            MangaShelfRow(title: L10n.text("Bookmarks"), comics: latest.map(\.comic),
+                                          captions: Dictionary(latest.map { ($0.comic.identity, $0.chapterTitle) }, uniquingKeysWith: { a, _ in a }),
+                                          route: Route { AnyView(MangaLibraryView(kind: .bookmarks)) })
+                        }
+                        #if !os(tvOS)
+                        // Comics with chapters cached to read offline (#3700).
+                        MangaCachedShelf()
+                        #endif
                         if store.sources.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
@@ -38,7 +49,8 @@ struct MangaView: View {
                         }
                     }
                     .padding(.vertical, Layout.gutter)
-                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
+                    .frame(maxWidth: Layout.maxWidth, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
         }
@@ -121,6 +133,8 @@ struct MangaSourceBrowse: View {
     @State private var page = 0
     @State private var shelves: [MangaShelf] = []
     @State private var loadingShelves = false
+    /// The explore page answered, so no shelves means it had none rather than that it hasn't loaded yet.
+    @State private var shelvesLoaded = false
     @State private var shelfFailure: String?
 
     var body: some View {
@@ -225,6 +239,9 @@ struct MangaSourceBrowse: View {
                         EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure, action: L10n.text("Try Again")) {
                             Task { await loadShelves() }
                         }
+                    } else if shelvesLoaded, shelves.isEmpty, !loadingShelves {
+                        // A page that parsed to nothing (the site sent another page, say) said nothing at all (#3851).
+                        EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"))
                     }
                     ForEach(shelves) { shelf in
                         MangaShelfRow(title: info.text(shelf.title), comics: shelf.comics, route: shelfRoute(shelf, info))
@@ -240,12 +257,13 @@ struct MangaSourceBrowse: View {
     }
 
     private func loadShelves() async {
-        loadingShelves = true; shelfFailure = nil
+        loadingShelves = true; shelfFailure = nil; shelvesLoaded = false
         defer { loadingShelves = false }
         do {
             let result = try await MangaRuntime.shared.explore(source, page: page, cursor: nil)
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
             shelves = result.shelves
+            shelvesLoaded = true
         } catch { shelves = []; shelfFailure = error.mangaMessage }
     }
 }
@@ -548,7 +566,7 @@ struct MangaSourceResults: View {
 // MARK: - Library
 
 struct MangaLibraryView: View {
-    enum Kind { case favorites, history }
+    enum Kind { case favorites, history, bookmarks }
     let kind: Kind
     @State private var store = MangaStore.shared
     var body: some View {
@@ -565,13 +583,17 @@ struct MangaLibraryView: View {
                         MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
                             .contextMenu { Button(L10n.text("Remove from History"), systemImage: "trash", role: .destructive) { store.forget(progress) } }
                     }
+                case .bookmarks:
+                    ForEach(MangaLibrary.bookmarkedComics(store.bookmarks)) { bookmark in
+                        MangaComicLink(comic: bookmark.comic, caption: bookmark.chapterTitle)
+                    }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
-        .screenTitle(kind == .favorites ? L10n.text("Favorites") : L10n.text("Continue Reading"))
+        .screenTitle(title)
         #if !os(tvOS)
         .toolbar {
             if kind == .history, !store.history.isEmpty {
@@ -579,6 +601,16 @@ struct MangaLibraryView: View {
             }
         }
         #endif
+    }
+}
+
+extension MangaLibraryView {
+    var title: String {
+        switch kind {
+        case .favorites: L10n.text("Favorites")
+        case .history: L10n.text("Continue Reading")
+        case .bookmarks: L10n.text("Bookmarks")
+        }
     }
 }
 
