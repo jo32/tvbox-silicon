@@ -74,6 +74,14 @@ enum QALaunch {
             server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
             if (try? await FnOS.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
         }
+        // `-qaEmbyServer <address> -qaServerUser <name> -qaServerPassword <password>` adds an Emby or Jellyfin server, as the
+        // Add form would.
+        if let address = UserDefaults.standard.string(forKey: "qaEmbyServer"), let url = try? WebAddress.resolve(address),
+           var server = await Emby.probe(url) {
+            server.username = UserDefaults.standard.string(forKey: "qaServerUser") ?? ""
+            server.password = UserDefaults.standard.string(forKey: "qaServerPassword") ?? ""
+            if (try? await Emby.shared.check(server)) != nil { _ = try? AListServers.add([server]) }
+        }
         #if !os(tvOS)
         // `-qaLocalFolder <path>` adds that folder to Cloud Files, as picking it would; `-qaOpenFile <path>` plays that
         // file as opening it with the app would.
@@ -369,9 +377,13 @@ enum QALaunch {
         }
     }
 
-    /// "quark", "uc", "alist" (the first AList server) or a drive's key.
+    /// `alist` is the first server in Cloud Files, `plex` and `emby` the first of that kind; anything else (`quark`, `uc`, ...), a drive's key.
     static func filesDrive(_ spec: String) -> CloudFilesDrive? {
-        spec == "alist" ? CloudFiles.drives().first { if case .alist = $0 { true } else { false } } : CloudFiles.drive(key: spec)
+        guard ["alist", "plex", "emby"].contains(spec) else { return CloudFiles.drive(key: spec) }
+        return CloudFiles.drives().first { drive in
+            guard case .alist(let server) = drive else { return false }
+            return spec == "plex" ? server.isPlex : spec == "emby" ? server.isEmby : true
+        }
     }
 
     static func folderName(_ folder: String, _ drive: CloudFilesDrive) -> String {
@@ -404,6 +416,9 @@ enum QALaunch {
                   let drive = filesDrive(parts[1]) {
             // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
             CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
+        } else if section == self.section, page == "plex-link" {
+            // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
+            QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
         } else if section == self.section, page == "danmaku-style" {
@@ -629,7 +644,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

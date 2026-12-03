@@ -16,8 +16,13 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     /// so Continue Watching shows "Breaking Bad" rather than the library or season folder name.
     /// Nil for drives that don't supply title metadata (the folder name is used as a fallback).
     public let title: String?
-    public init(id: String, name: String, isFolder: Bool, size: Int64 = 0, modified: Date? = nil, artwork: URL? = nil, title: String? = nil) {
+    /// Watched, as an Emby, Jellyfin or Plex server says (a series or season: every episode in it). Nil when not, or
+    /// for drives that don't keep it.
+    public let watched: Bool?
+    public init(id: String, name: String, isFolder: Bool, size: Int64 = 0, modified: Date? = nil, artwork: URL? = nil, title: String? = nil,
+                watched: Bool? = nil) {
         self.id = id; self.name = name; self.isFolder = isFolder; self.size = size; self.modified = modified; self.artwork = artwork; self.title = title
+        self.watched = watched
     }
 
     public enum Kind: Sendable { case folder, video, audio, image, subtitle, other }
@@ -293,9 +298,14 @@ public enum CloudFiles {
         case .guangya: return try await GuangyaFiles.shared.stream(id, name: name)
         case .alist(let server) where server.isWebDAV: return try await WebDAV.shared.stream(server, path: id, name: name)
         case .alist(let server) where server.isSMB: return try await SMB.shared.stream(server, path: id, name: name)
-        case .alist(let server) where server.isEmby: return try await Emby.shared.stream(server, id: id, name: name)
+        case .alist(let server) where server.isEmby || server.isPlex:
+            let url: URL
+            if server.isEmby { url = try await Emby.shared.stream(server, id: id, name: name) }
+            else { url = try await Plex.shared.stream(server, id: id, name: name) }
+            // The player tells the server how far it got, and asks where to resume, by the address it plays.
+            MediaServerPlayback.remember(url, MediaServerItem(server: server, id: id))
+            return url
         case .alist(let server) where server.isFnOS: return try await FnOS.shared.stream(server, id: id, name: name)
-        case .alist(let server) where server.isPlex: return try await Plex.shared.stream(server, id: id, name: name)
         case .alist(let server): return try await AList.shared.stream(server, path: id, name: name)
         case .local(let folder): return try await LocalFolders.stream(folder, path: id, name: name)
         }

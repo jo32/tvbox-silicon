@@ -153,6 +153,9 @@ import CoreAudio
     @ObservationIgnored private var traktPlayback: TraktPlayback?
     @ObservationIgnored private var traktSession = TraktScrobbleSession()
     @ObservationIgnored var scrobblesToTrakt = false
+    /// The Emby, Jellyfin or Plex item playing (#3658), which hears how far playback got, and the reports sent so far.
+    @ObservationIgnored private var serverItem: MediaServerItem?
+    @ObservationIgnored private var serverSession = MediaServerReportSession()
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
     func skipSourceSegment() {
@@ -1940,6 +1943,7 @@ import CoreAudio
             }
         }
         Diagnostics.shared.record(.info, "player", "start name=\(channel.name) group=\(channel.group) url=\(channel.url.absoluteString) headers=\(channel.headers.keys.sorted().joined(separator: ","))")
+        let serverPosition = serverPosition(channel)
         preparation = Task { [weak self] in
             guard let self else { return }
             // A live room becomes its current stream address now; the address expires.
@@ -1969,6 +1973,7 @@ import CoreAudio
                 self.errorSymbol = summary.symbol; self.errorDetails = summary.details
                 self.error = summary.message; self.loading = false; return
             }
+            if let serverPosition, self.generation == activeGeneration { await self.applyServerPosition(serverPosition, channel: channel) }
             guard self.generation == activeGeneration, !Task.isCancelled else { return Self.stopAdapter(prepared) }
             #if os(macOS)
             self.proxy = prepared.adapter; self.proxyOrigin = prepared.adapterOrigin
@@ -2760,6 +2765,7 @@ import CoreAudio
         queueUpcomingIfDue(item)
         if let url = playing?.url { CENCStreams.updatePosition(for: url, seconds: pendingResume ?? player.currentTime().seconds) }
         if tick % 5 == 0 { saveHistory() }
+        if player.timeControlStatus == .playing { reportToServer(.tick) }
         let events = item.accessLog()?.events ?? []
         let now = Date()
         var next = Transfer(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
@@ -2886,6 +2892,7 @@ import CoreAudio
         saveHistory()
         scrobble(.closed)
         traktPlayback = nil; traktSession = TraktScrobbleSession()
+        serverItem = nil; serverSession = MediaServerReportSession()
         discardUpcoming()
         upcomingAttempted = false; skipsToUpcoming = false; advanced = nil
         upcomingEpisode = nil; onAdvance = nil; playsOn = { false }; clearBoost()
@@ -2963,6 +2970,13 @@ import CoreAudio
     /// scrobbler sends it off the main thread and asks Incognito first. `item` is the episode's own, which the queue may
     /// already have moved past.
     private func scrobble(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        // A media server hears the same events, and where playback is every few seconds between them (`sample`).
+        switch event {
+        case .playing: reportToServer(.playing, item: item)
+        case .paused: reportToServer(.paused, item: item)
+        case .ended: reportToServer(.ended, item: item)
+        case .closed: reportToServer(.closed, item: item)
+        }
         guard scrobblesToTrakt, Trakt.isAvailable, let playback = traktPlayback,
               let item = item ?? self.item, item.status == .readyToPlay else { return }
         let length = item.duration.seconds
@@ -2984,6 +2998,40 @@ import CoreAudio
         #endif
         guard let key else { return nil }
         return TraktPlayback(matchKey: key, episodeName: episode)
+    }
+
+    /// Tells the Emby, Jellyfin or Plex server playing where playback is (#3658): on starting, pausing, playing again
+    /// and stopping, and every 10 seconds while it plays (`MediaServerReportSession`). Off the main thread, and not in
+    /// Incognito (`MediaServerReporter`).
+    private func reportToServer(_ event: MediaServerReportSession.Event, item: AVPlayerItem? = nil) {
+        guard let serverItem, let item = item ?? self.item, item.status == .readyToPlay else { return }
+        let length = item.duration.seconds
+        // Before the resume seek lands, where it is going is where the viewer is.
+        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
+        guard let report = serverSession.next(event, position: time, duration: length, now: Date()) else { return }
+        MediaServerReporter.shared.report(report, for: serverItem)
+    }
+
+    /// Where the server playing says to start, asked while the file is being prepared.
+    private func serverPosition(_ channel: Channel) -> Task<MediaServerState?, Never>? {
+        guard let item = serverItem, channel.historyContext != nil else { return nil }
+        return Task { await MediaServerPlayback.state(item) }
+    }
+
+    /// Starts at the server's position instead of this device's when the server's is newer: the item was played on
+    /// another device since (`MediaServerResume`).
+    private func applyServerPosition(_ lookup: Task<MediaServerState?, Never>, channel: Channel) async {
+        let state = await lookup.value
+        guard let state, let context = channel.historyContext else { return }
+        let entry = history.entries.first {
+            $0.id == context.id && $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag
+        }
+        // What this device would do: the position it was asked to start at, else a start, when it played the item.
+        let local = channel.resumePosition ?? (entry == nil ? nil : 0)
+        let start = MediaServerResume.position(local: local, localDate: entry?.updatedAt, server: state)
+        Diagnostics.shared.record(.info, "player", "server position=\(Int(state.position))s watched=\(state.watched) local=\(local.map { "\(Int($0))s" } ?? "-") start=\(Int(start ?? 0))s")
+        guard start != pendingResume else { return }
+        pendingResume = start; requestedResumePosition = start
     }
 
     /// Per-episode state: where its history goes, where it resumes, the intro and outro to skip, its danmaku.
@@ -3019,6 +3067,8 @@ import CoreAudio
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
+        serverSession = MediaServerReportSession()
+        serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
         // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can

@@ -119,7 +119,10 @@ public actor Plex {
         let part = (media?["Part"] as? [[String: Any]])?.first
         switch type {
         case "show", "season", "collection":
-            return CloudFile(id: id, name: name, isFolder: true, artwork: artwork(item, server: server))
+            // A series or season is watched once every episode in it is.
+            let leaves = (item["leafCount"] as? NSNumber)?.intValue ?? 0, viewed = (item["viewedLeafCount"] as? NSNumber)?.intValue ?? 0
+            return CloudFile(id: id, name: name, isFolder: true, artwork: artwork(item, server: server),
+                             watched: leaves > 0 && viewed >= leaves ? true : nil)
         case "movie", "episode":
             if type == "episode", let number = (item["index"] as? NSNumber)?.intValue { name = "\(number). \(name)" }
             if type == "movie", let year = (item["year"] as? NSNumber)?.intValue, !name.contains(String(year)) { name += " (\(year))" }
@@ -132,9 +135,57 @@ public actor Plex {
                 : (item["title"] as? String)?.trimmingCharacters(in: .whitespaces)
             return CloudFile(id: id, name: name + "." + ext, isFolder: false,
                              size: (part?["size"] as? NSNumber)?.int64Value ?? 0,
-                             artwork: artwork(item, server: server), title: title)
+                             artwork: artwork(item, server: server), title: title,
+                             watched: ((item["viewCount"] as? NSNumber)?.intValue ?? 0) > 0 ? true : nil)
         default: return nil  // Music, photos and clips aren't files here.
         }
+    }
+
+    // MARK: Watch progress
+
+    /// Where the account is in an item, as Plex keeps it: `viewOffset` (ms) while part-watched, `viewCount` once
+    /// watched, and when it was last played (`lastViewedAt`, seconds since 1970).
+    func state(_ server: AListServer, id: String) async throws -> MediaServerState {
+        let container = try await call(server, "/library/metadata/\(id)")
+        return Self.state((container["Metadata"] as? [[String: Any]])?.first ?? [:])
+    }
+
+    static func state(_ item: [String: Any]) -> MediaServerState {
+        let offset = (item["viewOffset"] as? NSNumber)?.doubleValue ?? 0
+        let duration = (item["duration"] as? NSNumber)?.doubleValue
+        let viewed = (item["lastViewedAt"] as? NSNumber)?.doubleValue
+        return MediaServerState(position: offset / 1000, duration: duration.map { $0 / 1000 },
+                                watched: ((item["viewCount"] as? NSNumber)?.intValue ?? 0) > 0 && offset <= 0,
+                                updatedAt: viewed.map { Date(timeIntervalSince1970: $0) })
+    }
+
+    /// Tells the server where playback is (`/:/timeline`, which keeps the position and shows the app under Now
+    /// Playing), and past 90% marks the item watched (`/:/scrobble`).
+    func report(_ server: AListServer, id: String, _ report: MediaServerReport) async throws {
+        for (path, query) in Self.requests(id: id, report) {
+            guard var parts = URLComponents(string: server.address + path) else { throw TVError.invalidURL }
+            parts.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
+            guard let url = parts.url else { throw TVError.invalidURL }
+            var request = URLRequest(url: url)
+            Self.headers(server).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+            let (_, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            Diagnostics.shared.record(.debug, "files", "plex \(path) \(report.event.rawValue) status=\(status)")
+            guard (200..<300).contains(status) else { throw TVError.http(status) }
+        }
+    }
+
+    /// The requests a report makes, in order: the timeline, then the scrobble when it marks the item watched.
+    static func requests(id: String, _ report: MediaServerReport) -> [(String, [(String, String)])] {
+        let state = switch report.event { case .pause: "paused"; case .stop: "stopped"; default: "playing" }
+        var requests: [(String, [(String, String)])] = [("/:/timeline", [
+            ("ratingKey", id), ("key", "/library/metadata/\(id)"), ("state", state),
+            ("time", String(Int((report.position * 1000).rounded()))), ("duration", String(Int((report.duration * 1000).rounded()))),
+        ])]
+        if report.watched {
+            requests.append(("/:/scrobble", [("identifier", "com.plexapp.plugins.library"), ("key", id)]))
+        }
+        return requests
     }
 
     /// The extension of the file the server keeps, else one for the container it names (Plex names
@@ -231,7 +282,10 @@ public actor Plex {
 
     /// Who is asking, and with what token: Plex wants the client named, with an identifier that
     /// stays the same, so the server keeps one device for the app however often it asks.
-    static func headers(_ server: AListServer) -> [String: String] {
+    static func headers(_ server: AListServer) -> [String: String] { clientHeaders(token: server.password) }
+
+    /// The headers that name the app to Plex, with a token when there is one: the server's, or for plex.tv the account's.
+    static func clientHeaders(token: String?) -> [String: String] {
         #if os(tvOS)
         let device = "Apple TV"
         #elseif os(iOS)
@@ -239,9 +293,11 @@ public actor Plex {
         #else
         let device = "Mac"
         #endif
-        return ["X-Plex-Token": server.password, "X-Plex-Client-Identifier": clientID, "X-Plex-Product": "Yingxia",
-                "X-Plex-Version": ErrorReports.bundleValue("CFBundleShortVersionString"), "X-Plex-Device-Name": device,
-                "Accept": "application/json", "User-Agent": HTTPClient.userAgent]
+        var headers = ["X-Plex-Client-Identifier": clientID, "X-Plex-Product": "Yingxia",
+                       "X-Plex-Version": ErrorReports.bundleValue("CFBundleShortVersionString"), "X-Plex-Device-Name": device,
+                       "X-Plex-Device": device, "Accept": "application/json", "User-Agent": HTTPClient.userAgent]
+        if let token { headers["X-Plex-Token"] = token }
+        return headers
     }
 
     /// One client identifier for the app on this device, kept across launches, as Emby's device id

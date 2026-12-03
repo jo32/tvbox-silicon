@@ -3303,3 +3303,21 @@
 "Not checked yet" = "尚未檢測";
 "No answer in %lld seconds" = "%lld 秒內無回應";
 "Close Yingxia and open it again to use the new language." = "關閉映匣後重新打開，即可使用新語言。";
+
+/* Plex sign-in with a link code (#3658) */
+"Sign In with Plex" = "以 Plex 登入";
+"Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below." = "用一組代碼在 plex.tv 登入，再從你的伺服器中選一台。也可以在下方輸入 Plex 伺服器的位址，並貼上它的存取權杖。";
+"Getting a code…" = "正在取得代碼…";
+"Finding your servers…" = "正在尋找你的伺服器…";
+"Connecting to %@…" = "正在連線至%@…";
+"Get a New Code" = "取得新代碼";
+"Scan to open plex.tv/link." = "掃描以打開 plex.tv/link。";
+"Go to plex.tv/link on a phone or computer and enter this code." = "在手機或電腦上前往 plex.tv/link，輸入這組代碼。";
+"Open plex.tv/link" = "打開 plex.tv/link";
+"Waiting for the code to be entered…" = "正在等待輸入代碼…";
+"Choose a Server" = "選擇伺服器";
+"Shared with you" = "他人分享給你";
+"The code expired. Get a new code to try again." = "代碼已過期。請取得新代碼後再試一次。";
+"This Plex account has no servers to browse." = "這個 Plex 帳號沒有可瀏覽的伺服器。";
+"%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@在它的所有位址上都沒有回應。請確認它已開啟且已登入 Plex。";
+"plex.tv didn't return a code. Try again." = "plex.tv 沒有回傳代碼。請再試一次。";
