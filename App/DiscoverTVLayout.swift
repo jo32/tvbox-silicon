@@ -14,9 +14,6 @@ enum DiscoverLayout {
     static let caption: CGFloat = 28
     static let secondary: CGFloat = 24
     static let captionHeight: CGFloat = 70
-    static let headerCardSpacing: CGFloat = 6
-    static let focusRailVerticalPadding: CGFloat = 24
-    static let railButtonSpacing: CGFloat = 20
     static func heroHeight(_ width: CGFloat) -> CGFloat { width * 0.46875 }
     #else
     static let gutter: CGFloat = 17
@@ -29,9 +26,6 @@ enum DiscoverLayout {
     static let caption: CGFloat = 13
     static let secondary: CGFloat = 11
     static let captionHeight: CGFloat = 46
-    static let headerCardSpacing: CGFloat = 14
-    static let focusRailVerticalPadding: CGFloat = 0
-    static let railButtonSpacing: CGFloat = 8
     static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #endif
 

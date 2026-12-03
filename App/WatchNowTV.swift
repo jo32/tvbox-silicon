@@ -351,8 +351,6 @@ struct WatchNowTVRail<Content: View>: View {
 struct WatchNowTVRow<Content: View>: View {
     var seeAll: WatchNowTVSeeAll? = nil
     var gutter = DiscoverLayout.gutter
-    var topPadding = DiscoverLayout.focusRailVerticalPadding
-    var bottomPadding = DiscoverLayout.focusRailVerticalPadding
     @ViewBuilder let content: () -> Content
     @FocusState private var seeAllFocused: Bool
     @State private var revealed = false
@@ -364,9 +362,7 @@ struct WatchNowTVRow<Content: View>: View {
                 content()
             }
             .padding(.leading, seeAll != nil && !revealed ? gutter - DiscoverLayout.spacing - 1 : gutter)
-            .padding(.trailing, gutter)
-            .padding(.top, topPadding)
-            .padding(.bottom, bottomPadding)
+            .padding(.trailing, gutter).padding(.vertical, 24)
         }
         .scrollClipDisabled().scrollIndicators(.hidden)
         .focusSection()
@@ -538,65 +534,12 @@ private struct WatchNowTVFavorite: View {
 /// what they loaded is kept in `WatchNowRows`: scrolling back shows it at once instead of loading it again.
 struct WatchNowTVCategoryRail: View {
     @Environment(Store.self) private var store
-    @Environment(\.openRoute) private var openRoute
     let title: String
     let category: String
     let client: CatalogClient
     let seeAll: Route
-    @Binding var expanded: Bool
-    @State private var containerWidth: CGFloat = 0
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client) }
-    private var cardWidth: CGFloat { WatchNowTVCover.width }
-    private var gridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: cardWidth, maximum: cardWidth), spacing: Layout.gridSpacing, alignment: .top)]
-    }
-    private var showsExpandButton: Bool {
-        guard let row = WatchNowRows.shared.rows[key] else { return false }
-        return DiscoverLayout.horizontalRailOverflows(
-            count: min(row.videos.count, 20), cardWidth: cardWidth, containerWidth: containerWidth
-        )
-    }
-
-    private func toggleExpanded() {
-        expanded.toggle()
-    }
-
-    private var heading: some View {
-        HStack(spacing: DiscoverLayout.railButtonSpacing) {
-            Text(title)
-                .font(.system(size: DiscoverLayout.heading, weight: .semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 12)
-            if showsExpandButton {
-                Button(action: toggleExpanded) {
-                    Text(L10n.text(expanded ? "Collapse" : "Expand"))
-                }
-                .glassPill(lift: 1)
-                .accessibilityIdentifier("watchnow.category.expand.\(key)")
-            }
-            Button { openRoute?(seeAll) } label: {
-                Text(L10n.text("More"))
-            }
-            .glassPill(lift: 1)
-            .accessibilityLabel(L10n.text("More"))
-            .accessibilityIdentifier("watchnow.category.more.\(key)")
-        }
-        .padding(.horizontal, DiscoverLayout.gutter)
-        .padding(.bottom, DiscoverLayout.headerCardSpacing)
-    }
-
-    @ViewBuilder private func videoLink(_ video: Video) -> some View {
-        let cover = WatchNowTVCover(
-            title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders
-        )
-        if isIndex && !video.isFolder {
-            Button { store.searchVideos(video.name) } label: { cover }.cardButton()
-        } else {
-            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
-        }
-    }
 
     var body: some View {
         let row = WatchNowRows.shared.rows[key]
@@ -605,48 +548,27 @@ struct WatchNowTVCategoryRail: View {
                 // An empty or failing category leaves no row behind.
                 Color.clear.frame(height: 0)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    heading
+                WatchNowTVRail(title: title, seeAll: row == nil ? nil : WatchNowTVSeeAll(height: WatchNowTVCover.height, route: seeAll)) {
                     if let row {
-                        if expanded {
-                            LazyVGrid(
-                                columns: gridColumns, alignment: .leading, spacing: Layout.gridRowSpacing
-                            ) {
-                                ForEach(row.videos) { videoLink($0) }
-                            }
-                            .padding(.horizontal, DiscoverLayout.gutter)
-                            .padding(.top, DiscoverLayout.headerCardSpacing)
-                            .padding(.bottom, DiscoverLayout.focusRailVerticalPadding)
-                            .focusSection()
-                        } else {
-                            WatchNowTVRow(topPadding: DiscoverLayout.headerCardSpacing) {
-                                ForEach(row.videos.prefix(20)) { videoLink($0) }
+                        ForEach(row.videos.prefix(20)) { video in
+                            let cover = WatchNowTVCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
+                            if isIndex && !video.isFolder {
+                                Button { store.searchVideos(video.name) } label: { cover }.cardButton()
+                            } else {
+                                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
                             }
                         }
                     } else {
-                        WatchNowTVRow(topPadding: DiscoverLayout.headerCardSpacing) {
-                            // As tall as the covers that replace them, so nothing below moves when they come.
-                            ForEach(0..<6, id: \.self) { _ in
-                                SkeletonBlock(cornerRadius: 12)
-                                    .frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
-                                    .frame(
-                                        height: WatchNowTVCover.height + DiscoverLayout.captionHeight,
-                                        alignment: .top
-                                    )
-                            }
+                        // As tall as the covers and captions that replace them, so nothing below moves when they come.
+                        ForEach(0..<6, id: \.self) { _ in
+                            SkeletonBlock(cornerRadius: 12).frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
+                                .frame(height: WatchNowTVCover.height + DiscoverLayout.captionHeight, alignment: .top)
                         }
                     }
                 }
             }
         }
         .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
-        .background {
-            GeometryReader { geometry in
-                Color.clear
-                    .onAppear { containerWidth = geometry.size.width }
-                    .onChange(of: geometry.size.width) { _, width in containerWidth = width }
-            }
-        }
     }
 }
 

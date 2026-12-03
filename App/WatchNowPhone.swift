@@ -546,8 +546,12 @@ struct WatchNowPhoneCategoryRail: View {
     let category: String
     let client: CatalogClient
     let seeAll: Route
-    @Binding var expanded: Bool
+    /// Whether the row is open as a grid; the recommendations keep it for their rows, other rows keep their own.
+    var expansion: Binding<Bool>? = nil
+    @State private var ownExpansion = false
     @State private var containerWidth: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var expanded: Bool { expansion?.wrappedValue ?? ownExpansion }
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client) }
     private var cardWidth: CGFloat {
@@ -564,33 +568,35 @@ struct WatchNowPhoneCategoryRail: View {
     }
 
     private func toggleExpanded() {
-        expanded.toggle()
+        if let expansion { expansion.wrappedValue.toggle(); return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { ownExpansion.toggle() }
     }
 
+    /// The name and chevron open the category on the source's page, as every Watch Now heading does; Expand sits
+    /// before the chevron while the row runs past the screen.
     private var heading: some View {
-        HStack(spacing: DiscoverLayout.railButtonSpacing) {
-            Text(title)
-                .font(.system(size: DiscoverLayout.heading, weight: .semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            if showsExpandButton {
-                Button(action: toggleExpanded) {
-                    Text(L10n.text(expanded ? "Collapse" : "Expand"))
+        HStack(spacing: 10) {
+            Button { openRoute?(seeAll) } label: {
+                HStack {
+                    Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
                 }
-                .categoryGlassButton()
-                .accessibilityIdentifier("watchnow.category.expand.\(key)")
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            if showsExpandButton {
+                WatchNowExpandButton(expanded: expanded, identifier: "watchnow.category.expand.\(key)", action: toggleExpanded)
+                    .frame(height: 19)
             }
             Button { openRoute?(seeAll) } label: {
-                Text(L10n.text("More"))
+                Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).contentShape(Rectangle())
             }
-            .categoryGlassButton()
-            .accessibilityLabel(L10n.text("More"))
-            .accessibilityIdentifier("watchnow.category.more.\(key)")
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("See All"))
         }
-        .frame(minHeight: DiscoverLayout.headingHeight)
+        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
         .padding(.horizontal, DiscoverLayout.gutter)
-        .padding(.bottom, DiscoverLayout.headerCardSpacing)
     }
 
     @ViewBuilder private func videoLink(_ video: Video) -> some View {
@@ -642,14 +648,24 @@ struct WatchNowPhoneCategoryRail: View {
     }
 }
 
-private extension View {
-    func categoryGlassButton() -> some View {
-        font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 10)
-            .frame(minHeight: 36)
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-            .contentShape(Capsule())
-            .buttonStyle(.plain)
+/// Expand or Collapse for a Watch Now row that runs past the screen: open, the row shows everything it loaded as a grid.
+struct WatchNowExpandButton: View {
+    let expanded: Bool
+    let identifier: String
+    var height: CGFloat = 28
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(L10n.text(expanded ? "Collapse" : "Expand"))
+                .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: height)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityIdentifier(identifier)
     }
 }
 
