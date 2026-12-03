@@ -3329,3 +3329,14 @@
 "Media Servers" = "媒体服务器";
 "Turn on a subtitle to translate it." = "打开一个字幕后即可翻译。";
 "Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "视频自己显示的内嵌字幕无法翻译。可以在线搜索或添加字幕文件。";
+"Video Tag Style" = "视频标签样式";
+"Plain" = "简洁";
+"Capsules" = "胶囊";
+"Colorful" = "多彩";
+"Hardware Decoding" = "硬件解码";
+"Dynamic Range" = "动态范围";
+"Video Format" = "视频格式";
+"Resolution" = "分辨率";
+"Tags" = "标签";
+"No Tags" = "没有标签";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "标签只在播放器知道相应信息时显示，例如流媒体视频没有文件大小。";
