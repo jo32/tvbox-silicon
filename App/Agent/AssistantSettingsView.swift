@@ -149,8 +149,8 @@ import AuthenticationServices
 struct AssistantSettingsView: View {
     @Environment(AssistantController.self) private var assistant
     @State private var model = AssistantSettingsModel()
-    @AppStorage(AgentSettings.enabledKey) private var enabled = false
-    @AppStorage(AgentSettings.asksKey) private var asks = true
+    @StoredSetting(AgentSettings.enabledKey) private var enabled = false
+    @StoredSetting(AgentSettings.asksKey) private var asks = true
     @State private var confirmsClear = false
 
     var body: some View {

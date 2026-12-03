@@ -4,9 +4,9 @@ import TVCore
 /// Settings › Playback › Video Tag Style (#3935): how the tags over the seek bar look (plain type, dark capsules or
 /// colored capsules), their size, and which tags show, with a preview of them over a picture.
 struct PlaybackTagStyleView: View {
-    @AppStorage(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
-    @AppStorage(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
-    @AppStorage(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
+    @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
 
     private var style: PlaybackTagStyle {
         PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))

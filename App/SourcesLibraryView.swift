@@ -11,10 +11,9 @@ import UniformTypeIdentifiers
 struct SourcesLibraryView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    /// Update on Launch. Not @AppStorage: on iOS 17 an @AppStorage on this key saved a tap but never redrew the row, so
-    /// the switch looked stuck (#3926). The row writes the setting itself and reads it back when the defaults change (the
-    /// assistant can switch it too).
-    @State private var updatesOnLaunch = UserDefaults.standard.bool(forKey: Store.autoUpdateKey)
+    /// Update on Launch. @StoredSetting, not @AppStorage: the row is drawn in the ScrollViewReader's closure, which iOS 17
+    /// didn't redraw for this dotted key, so the switch looked stuck (#3926).
+    @StoredSetting(Store.autoUpdateKey) private var updatesOnLaunch = false
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
@@ -707,20 +706,11 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.doh")
                 }
                 if !store.subscriptions.isEmpty {
-                    Button {
-                        updatesOnLaunch.toggle()
-                        UserDefaults.standard.set(updatesOnLaunch, forKey: Store.autoUpdateKey)
-                    } label: {
+                    Button { updatesOnLaunch.toggle() } label: {
                         LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Update on Launch"),
                                    value: L10n.text("Refresh when the app opens"), toggle: updatesOnLaunch)
                     }
                     .tileButton()
-                    .task {
-                        for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
-                            let stored = UserDefaults.standard.bool(forKey: Store.autoUpdateKey)
-                            if stored != updatesOnLaunch { updatesOnLaunch = stored }
-                        }
-                    }
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                     .accessibilityValue(L10n.text(updatesOnLaunch ? "On" : "Off"))
                 }
