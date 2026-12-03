@@ -4627,7 +4627,12 @@ extension VideoDetailView {
     /// A video with one episode has no row on the watch page (its only episode is the video); several lines still show
     /// to choose from. On Discover's title page the row is the only way to play, so it always shows, under a heading
     /// with Change Source.
-    @ViewBuilder private var watchEpisodes: some View {
+    /// Boxed: the section's type is deep (two layouts of its heading in `ViewThatFits`), and inside the page's own type it
+    /// overflowed the iPhone's 1 MB main-thread stack in a Debug build while Swift built the type's metadata, the moment
+    /// a title page opened (the simulator's stack is 8 MB). See #3849 for the player's.
+    private var watchEpisodes: AnyView { AnyView(watchEpisodesContent) }
+
+    @ViewBuilder private var watchEpisodesContent: some View {
         if let detail {
             if detail.episodes.isEmpty {
                 if let embed { embeddedHeading(embed) }
@@ -4746,8 +4751,8 @@ extension VideoDetailView {
     }
 
     /// The heading while the details load or when they failed or have no episodes: Change Source stays in reach.
-    private func embeddedHeading(_ embed: DetailEmbed) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func embeddedHeading(_ embed: DetailEmbed) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1)
@@ -4765,7 +4770,7 @@ extension VideoDetailView {
                 }
             }
             embeddedSource
-        }
+        })
     }
 
     /// The only line's name (a drive such as 夸克 or 百度, usually), as the title page shows it: with several the strip
