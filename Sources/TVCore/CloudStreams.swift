@@ -91,6 +91,12 @@ public enum CloudStreams {
         return seconds >= 1 && Double(stream.counter.value) / seconds >= 3 * needed
     }
 
+    /// The drive file's size in bytes, for the player's tags (#3636); nil for an address that isn't a stream.
+    public static func length(for url: URL) -> Int? {
+        guard let stream = CloudStreamStore.shared.stream(url), stream.sourceLength > 0 else { return nil }
+        return stream.sourceLength
+    }
+
     /// Bytes received from the CDN and its host, for the player's speed readout.
     public static func transfer(for url: URL) -> (received: Int64, host: String?)? {
         guard let stream = CloudStreamStore.shared.stream(url) else { return nil }

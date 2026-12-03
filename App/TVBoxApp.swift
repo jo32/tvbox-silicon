@@ -38,6 +38,8 @@ import TVCore
         FollowNotifications.registerBackgroundTask()
         #endif
         SubtitleTranslationSetup.install()
+        // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
+        Task.detached(priority: .utility) { SecretMigration.run() }
     }
     var body: some Scene {
         WindowGroup {

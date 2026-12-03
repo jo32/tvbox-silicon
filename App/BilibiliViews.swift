@@ -987,9 +987,13 @@ struct BilibiliShelves: View {
     let client: CatalogClient
     /// The recommendations are in: the rows may ask the source now.
     let ready: Bool
+    /// The Bilibili login the page loaded with: signing in or out reloads the rows with the account's or without (#3858).
+    var login = ""
     let open: (String) -> Void
     private struct Shelf: Identifiable { let id: String; let title: String; var videos: [Video] }
     @State private var shelves: [Shelf] = []
+    /// The login `shelves` were loaded with.
+    @State private var loadedLogin: String?
     @State private var live: [BilibiliAPI.LiveNow] = []
 
     var body: some View {
@@ -1026,7 +1030,7 @@ struct BilibiliShelves: View {
             }
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: ready) { if ready { await load() } }
+        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
         #endif
     }
 
@@ -1064,12 +1068,13 @@ struct BilibiliShelves: View {
             }
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: ready) { if ready { await load() } }
+        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
     }
     #endif
 
     private func load() async {
-        guard shelves.isEmpty else { return }
+        guard shelves.isEmpty || loadedLogin != login else { return }
+        loadedLogin = login; live = []
         let signedIn = BilibiliAPI.signedIn
         var wanted: [(String, String)] = []
         if signedIn { wanted += [("my_dynamic", L10n.text("Following")), ("my_later", L10n.text("Watch Later"))] }

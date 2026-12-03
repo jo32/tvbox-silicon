@@ -181,3 +181,96 @@ private final class EchoModel: AgentModelClient, @unchecked Sendable {
         #expect(translator.lines(["Line 200 here", "Line 0 here"]) == ["Line 200 here (ko)", "Line 0 here"])
     }
 }
+
+/// The device's translator, as Apple's Translation stands in it: "<line> [ko]" for each line, and what it was asked.
+private final class FakeDevice: SubtitleTranslating, @unchecked Sendable {
+    let target = Locale.Language(identifier: "ko")
+    let supported: Bool
+    private let lock = NSLock()
+    private var _requests: [(lines: [String], source: String?)] = []
+    var requests: [(lines: [String], source: String?)] { lock.withLock { _requests } }
+
+    init(supported: Bool = true) { self.supported = supported }
+
+    func supports(_ source: Locale.Language) async -> Bool { supported }
+
+    func translate(_ lines: [String], from source: Locale.Language) async throws -> [String] {
+        lock.withLock { _requests.append((lines, source.languageCode?.identifier)) }
+        return lines.map { "\($0) [ko]" }
+    }
+}
+
+@MainActor private func settle(_ translator: LiveSubtitleTranslator, _ device: FakeDevice, requests: Int) async {
+    for _ in 0..<300 where device.requests.count < requests || translator.state == .translating {
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@Suite struct SubtitleDeviceTranslationTests {
+    private static let cues = (0..<60).map { cue(Double($0) * 3, "This is line number \($0) of the film") }
+    private static func window(_ from: Int64, _ to: Int64) -> [SubtitleDocument.Cue] { cues.filter { $0.end > from && $0.start < to } }
+
+    @MainActor @Test func translatesOnTheDeviceInBatchesAndRemembersApartFromTheModel() async {
+        let device = FakeDevice()
+        let memory = SubtitleTranslationMemory(directory: nil)
+        let translator = LiveSubtitleTranslator(target: "ko", title: "Film", memory: memory, cues: Self.window, device: device)
+        #expect(translator.isOnDevice)
+        translator.lookInterval = 0
+        translator.advance(to: 0)
+        await settle(translator, device, requests: 2)
+        // A batch of 40, then the other 20 at once: the device has no request cost to wait for.
+        #expect(device.requests.map(\.lines.count) == [40, 20])
+        // Told the language NaturalLanguage found.
+        #expect(device.requests.allSatisfy { $0.source == "en" })
+        #expect(translator.lines(["This is line number 0 of the film", "Not a subtitle"]) == ["This is line number 0 of the film [ko]", "Not a subtitle"])
+        // Kept beside the model's lines, not as them.
+        #expect(memory.translation("This is line number 59 of the film", into: "ko.device") == "This is line number 59 of the film [ko]")
+        #expect(memory.translation("This is line number 59 of the film", into: "ko") == nil)
+        // Played again: all from memory.
+        let again = LiveSubtitleTranslator(target: "ko", title: "Film", memory: memory, cues: Self.window, device: device)
+        again.lookInterval = 0
+        again.advance(to: 0)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(device.requests.count == 2)
+        #expect(again.lines(["This is line number 30 of the film"]) == ["This is line number 30 of the film [ko]"])
+    }
+
+    @MainActor @Test func aLanguageTheDeviceCantTranslateSaysSoAndAsksNothing() async {
+        let device = FakeDevice(supported: false)
+        let translator = LiveSubtitleTranslator(target: "ko", title: nil, memory: SubtitleTranslationMemory(directory: nil), cues: Self.window, device: device)
+        translator.lookInterval = 0
+        translator.advance(to: 0)
+        for _ in 0..<100 where translator.state == .translating || translator.state == .ready { try? await Task.sleep(for: .milliseconds(10)) }
+        guard case .failed = translator.state else { Issue.record("state \(translator.state)"); return }
+        #expect(device.requests.isEmpty)
+        translator.advance(to: 10_000_000)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(device.requests.isEmpty)
+    }
+
+    @MainActor @Test func subtitlesAlreadyInTheLanguageAreLeftAlone() async {
+        let korean = (0..<30).map { cue(Double($0) * 3, "이것은 영화의 \($0)번째 대사입니다") }
+        let device = FakeDevice()
+        let translator = LiveSubtitleTranslator(target: "ko", title: nil, memory: SubtitleTranslationMemory(directory: nil),
+                                                cues: { from, to in korean.filter { $0.end > from && $0.start < to } }, device: device)
+        translator.lookInterval = 0
+        translator.advance(to: 0)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(translator.state == .sameLanguage)
+        #expect(device.requests.isEmpty)
+    }
+
+    @Test func theAssistantTranslatesWhereItIsSetUpUnlessTheDeviceIsChosen() {
+        typealias Engine = SubtitleTranslationEngine
+        // No choice yet: the assistant when it is set up, else the device.
+        #expect(Engine.resolve(chosen: nil, onDevice: true, assistant: true) == .assistant)
+        #expect(Engine.resolve(chosen: nil, onDevice: true, assistant: false) == .onDevice)
+        #expect(Engine.resolve(chosen: nil, onDevice: false, assistant: false) == nil)
+        // A choice wins while it can run here, and falls back when it can't.
+        #expect(Engine.resolve(chosen: .onDevice, onDevice: true, assistant: true) == .onDevice)
+        #expect(Engine.resolve(chosen: .assistant, onDevice: true, assistant: false) == .onDevice)
+        #expect(Engine.resolve(chosen: .onDevice, onDevice: false, assistant: true) == .assistant)
+        #expect(SubtitleAITranslation.memoryKey(target: "zh-Hans", onDevice: true) == "zh-Hans.device")
+        #expect(SubtitleAITranslation.memoryKey(target: "zh-Hans", onDevice: false) == "zh-Hans")
+    }
+}
