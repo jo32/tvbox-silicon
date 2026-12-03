@@ -3378,3 +3378,8 @@
 "Fine Playback Speed" = "精細倍速";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此處提供 0.5× 至 2× 的 0.1× 步進。";
 "Hide Signed-Out Drives" = "隱藏未登入的網盤";
+"Keep the Source's Own Intro" = "保留來源自帶的簡介";
+"Export" = "匯出";
+"Preparing to export…" = "正在準備匯出…";
+"Exporting…" = "正在匯出…";
+"Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";
