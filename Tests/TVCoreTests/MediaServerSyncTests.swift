@@ -53,13 +53,21 @@ import Testing
         SyncStub.reset(); SyncStub.linkAfter = 1000
         let link = PlexLink(session: SyncStub.session, base: plexTV)
         let pin = self.pin
-        let task = Task { try await link.waitForToken(pin, now: { Date(timeIntervalSince1970: 1_000_000) }, sleep: { try await Task.sleep(for: .milliseconds(20 * $0.components.seconds)) }) }
-        try await Task.sleep(for: .milliseconds(150))
+        let (waits, waiting) = AsyncStream<Void>.makeStream()
+        let task = Task {
+            defer { waiting.finish() }
+            return try await link.waitForToken(pin, now: { Date(timeIntervalSince1970: 1_000_000) }, sleep: { _ in
+                waiting.yield(())
+                try await Task.sleep(for: .seconds(60))
+            })
+        }
+        defer { task.cancel() }
+        // Cancel between polls: an in-flight URLProtocol request can be delivered after URLSession reports cancellation.
+        var intervals = waits.makeAsyncIterator()
+        try #require(await intervals.next() != nil)
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
-        let asked = SyncStub.calls.count
-        try await Task.sleep(for: .milliseconds(150))
-        #expect(SyncStub.calls.count == asked && asked >= 1)
+        #expect(SyncStub.calls == ["GET plextv.test/api/v2/pins/77?code=AB12"])
     }
 
     @Test func thePollStepsThroughItsAnswers() {
