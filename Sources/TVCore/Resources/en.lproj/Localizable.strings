@@ -3345,3 +3345,6 @@
 "Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant.";
 "Speech recognition isn't available right now. Try again later." = "Speech recognition isn't available right now. Try again later.";
 "The microphone couldn't start. Try again." = "The microphone couldn't start. Try again.";
+"China Mobile Cloud" = "China Mobile Cloud";
+"%@ didn't answer. Try again later." = "%@ didn't answer. Try again later.";
+"Signing in to %@ isn't available on this device yet." = "Signing in to %@ isn't available on this device yet.";

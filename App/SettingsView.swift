@@ -514,6 +514,7 @@ enum KubaiSymbols {
         "circle.fill": "k-circle-gray",
         "circle.lefthalf.filled": "k-moon-gray",
         "clock.arrow.circlepath": "k-history-orange",
+        "cloud.circle.fill": "k-cloud-teal",
         "cloud.fill": "k-cloud-blue",
         "cloud.sun.fill": "k-cloud-sun-orange",
         "cpu": "k-cpu-teal",

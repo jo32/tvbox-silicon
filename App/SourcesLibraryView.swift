@@ -1702,6 +1702,7 @@ extension CloudProvider {
         case .tianyi: "k-cloud-sun-red"
         case .pan123: "k-database-green"
         case .guangya: "k-sun-yellow"
+        case .yun139: "k-cloud-teal"
         case .baidu: "k-cloud-indigo"
         case .aliyun: "k-package-purple"
         case .xunlei: "k-zap-cyan"
@@ -1716,6 +1717,7 @@ extension CloudProvider {
         case .tianyi: .tianyi
         case .pan123: .pan123
         case .guangya: .guangya
+        case .yun139: .yun139
         case .baidu: .baidu
         case .aliyun, .xunlei: nil
         }
