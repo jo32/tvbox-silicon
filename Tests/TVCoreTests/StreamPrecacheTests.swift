@@ -97,6 +97,21 @@ import Testing
         await #expect(await precache.served(first) == nil)
     }
 
+    /// The next episode is resolved again every few minutes while this one plays on; a source that gives the same
+    /// address again finds the copy it already has, so the prefix is neither fetched twice nor missing at the advance.
+    @Test func warmingTheSameLinkAgainKeepsItsCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(1 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let link = source.url.appending(path: "E01.mp4")
+        await precache.warm(link, headers: [:], megabytes: 1)
+        let before = source.requests
+        await precache.warm(link, headers: [:], megabytes: 1)
+        #expect(source.requests == before)
+        let local = try #require(await precache.served(link))
+        #expect(try await Self.status(of: local) == 206)
+    }
+
     /// After an auto-advance the episode plays from its warmed copy for its whole length: warming the next link, a
     /// failed warm, or the next copy queued behind it must not close it under the player (#3942).
     @Test func aCopyThePlayerTookOutlivesTheNextWarms() async throws {
@@ -160,6 +175,8 @@ private final class PrecacheOrigin: @unchecked Sendable {
     }
 
     func body(_ path: String) -> Data { routes[path]?.body ?? Data() }
+    /// Connections the source has taken: one per request, each closed after its answer.
+    var requests: Int { lock.withLock { connections.count } }
 
     static func start(routes: [String: Route]) async throws -> PrecacheOrigin {
         let listener = try NWListener(using: .tcp, on: .any)
