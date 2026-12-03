@@ -105,13 +105,18 @@ private struct NovelWelcome: View {
 /// One source's explore lists (`exploreUrl`): its categories as chips, the chosen one as a grid.
 struct NovelExploreBrowse: View {
     let source: NovelSource
+    @Environment(Store.self) private var appStore
     @State private var store = NovelStore.shared
     @State private var kinds: [NovelExploreKind]?
     @State private var failure: String?
     @State private var selected = ""
 
+    private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
+    /// The source's explore lists with the pinned ones first, in pin order.
+    private var orderedLists: [NovelExploreKind] { appStore.pinnedTabs.arrange(lists, scope: listPinScope, id: \.id) }
+
     private var lists: [NovelExploreKind] { (kinds ?? []).filter { !$0.url.isEmpty } }
-    private var current: NovelExploreKind? { lists.first { $0.id == selected } ?? lists.first }
+    private var current: NovelExploreKind? { lists.first { $0.id == selected } ?? orderedLists.first }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
@@ -151,7 +156,14 @@ struct NovelExploreBrowse: View {
             if lists.count > 1 {
                 ChipRow {
                     HStack(spacing: 10) {
-                        ForEach(lists) { kind in Chip(title: kind.title, selected: kind.id == current?.id) { selected = kind.id } }
+                        ForEach(orderedLists) { kind in
+                            let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: kind.id)
+                            Chip(title: kind.title, selected: kind.id == current?.id, symbol: pinned ? "pin.fill" : nil) { selected = kind.id }
+                                .pinTabMenu(pinned: pinned) {
+                                    appStore.pinnedTabs.toggle(scope: listPinScope, id: kind.id)
+                                    if !pinned { selected = kind.id }
+                                }
+                        }
                     }
                 }
             }
@@ -183,7 +195,12 @@ struct NovelExploreBrowse: View {
                 Spacer(minLength: 0)
             }
             if lists.count > 1 {
-                SourceStrip(items: lists.map { .init(id: $0.id, name: $0.title) }, selection: current?.id ?? "") { selected = $0 }
+                SourceStrip(items: orderedLists.map { .init(id: $0.id, name: $0.title, pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.id)) },
+                            selection: current?.id ?? "", select: { selected = $0 },
+                            actions: { id in AnyView(PinTabButton(pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: id)) {
+                                appStore.pinnedTabs.toggle(scope: listPinScope, id: id)
+                                if appStore.pinnedTabs.contains(scope: listPinScope, id: id) { selected = id }
+                            }) })
                     // Plain chips: glass ones in the scrolling page made SwiftUI rework their glass every frame, a
                     // dropped frame in five while scrolling (measured with -qaNovelAutoScroll; plain: none).
                     .environment(\.glassControls, false)

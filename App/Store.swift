@@ -24,6 +24,8 @@ import TVCore
     private(set) var pinnedSources: PinnedSources
     /// Watch Now's row order and the sources whose home rows it shows (#3808).
     private(set) var watchNowLayout: WatchNowLayout
+    /// Category chips pinned to the front of their rows, per source, playlist or platform.
+    private(set) var pinnedTabs: PinnedTabs
     private(set) var hiddenSources: HiddenSources
     /// Which sources searches ask, apart from hiding (#1552).
     private(set) var searchSources: SearchSources
@@ -359,6 +361,7 @@ import TVCore
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
+        pinnedTabs = PinnedTabs(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -479,6 +482,7 @@ import TVCore
         profileFolder = library.folder
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
+        pinnedTabs = PinnedTabs(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -927,6 +931,7 @@ import TVCore
     private func moveSavedState(from old: URL, to new: URL) {
         pinnedSources.moveOrigin(from: old, to: new)
         watchNowLayout.moveOrigin(from: old, to: new)
+        pinnedTabs.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
@@ -1045,7 +1050,7 @@ import TVCore
     /// devices. Continue Watching changes every few seconds while a video plays, so it waits longer between writes.
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
-        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
+        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, tabs = pinnedTabs, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
         let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
         let titles = followedTitles
@@ -1064,6 +1069,7 @@ import TVCore
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
         sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
+        sync.register("pinnedTabs", current: { CloudSync.ranks(tabs.savedKeys) }, apply: { tabs.adopt(CloudSync.ordered($0)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -1082,6 +1088,7 @@ import TVCore
         history.onChange = { sync.changed("history") }
         pinned.onChange = { sync.changed("pinnedSources") }
         watchNow.onChange = { sync.changed("watchNowLayout") }
+        tabs.onChange = { sync.changed("pinnedTabs") }
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         searched.onChange = { sync.changed("searchSources") }

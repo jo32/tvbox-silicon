@@ -2110,6 +2110,11 @@ struct SiteView: View {
                     await browser.loadCategories(client: client)
                 } else if initialQuery.isEmpty {
                     await home()
+                    // With categories pinned the page opens the first pin, not the home.
+                    if folder == nil, let pin = store.pinnedTabs.firstPinned(orderedCategories, scope: categoryPinScope, id: \.id) {
+                        let filters = CategoryFilter.initialChoices(pin.filters)
+                        await browser.load(.list(category: pin.id, query: "", page: 1, filters: filters), client: client)
+                    }
                     #if DEBUG
                     // `-qaCategory <type id>` opens that category with its opening filters, as a tap does, for screenshots.
                     if let category = UserDefaults.standard.string(forKey: "qaCategory") {
@@ -2145,8 +2150,14 @@ struct SiteView: View {
         !showsBilibiliTVSpace
         #endif
     }
+    /// The categories with the viewer's pinned ones first, in pin order; the rest keep the source's order.
+    private var categoryPinScope: String { PinnedTabs.scope(site: site, origin: origin) }
+    private var orderedCategories: [TVCore.Category] {
+        store.pinnedTabs.arrange(browser.categories.filter { !($0.isRecommendations && browser.hasRecommendations) },
+                                 scope: categoryPinScope, id: \.id)
+    }
     private var categoryBar: some View {
-        ChipRow {
+        ChipRow(scrollTo: browser.query.isEmpty ? browser.category : nil) {
             GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     if browser.hasRecommendations {
@@ -2155,11 +2166,22 @@ struct SiteView: View {
                     // The source's own "推荐" category beside the chip above would be a second chip with the same name
                     // (#2209). Without home videos there is no chip above, and the source's category stays: the page
                     // opens on it.
-                    ForEach(browser.categories.filter { !($0.isRecommendations && browser.hasRecommendations) }) { item in
-                        Chip(title: item.name, selected: browser.query.isEmpty && browser.category == item.id) {
+                    ForEach(orderedCategories) { item in
+                        let pinned = store.pinnedTabs.contains(scope: categoryPinScope, id: item.id)
+                        Chip(title: item.name, selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
                             query = ""
                             let filters = CategoryFilter.initialChoices(item.filters)
                             startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
+                        }
+                        .id(item.id)
+                        .pinTabMenu(pinned: pinned) {
+                            store.pinnedTabs.toggle(scope: categoryPinScope, id: item.id)
+                            // Pinning selects the tab too: the strip scrolls its new front spot into view.
+                            if !pinned {
+                                query = ""
+                                let filters = CategoryFilter.initialChoices(item.filters)
+                                startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
+                            }
                         }
                     }
                 }

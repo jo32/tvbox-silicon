@@ -1615,7 +1615,8 @@ struct RecommendationsView: View {
             await model.load(client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL), subscriptionDate: config.importedAt, force: refresh)
             guard !Task.isCancelled, site.key == requested else { return }
             // A source whose home names only categories (list sites) opens its first one.
-            if category == nil, !model.busy, model.error == nil, model.items.isEmpty, let first = model.categories.first {
+            if category == nil, !model.busy, model.error == nil, model.items.isEmpty,
+               let first = store.pinnedTabs.firstPinned(model.categories, scope: PinnedTabs.scope(site: site, origin: config.origin), id: \.id) ?? model.categories.first {
                 category = first.id; categoryFilters = CategoryFilter.initialChoices(first.filters)
             }
         }
@@ -1805,7 +1806,9 @@ struct RecommendationsView: View {
     }
 
     private func categoryChips(_ loadedSite: Site) -> some View {
-        ChipRow {
+        // One pin list for a source's categories everywhere they show: here and on the source's own page.
+        let pinScope = PinnedTabs.scope(site: loadedSite, origin: config.origin)
+        return ChipRow(scrollTo: category) {
             HStack(spacing: 8) {
                 if !model.items.isEmpty {
                     Chip(title: L10n.text("Recommendations"), selected: category == nil) { category = nil }
@@ -1813,9 +1816,15 @@ struct RecommendationsView: View {
                 // The source's own "推荐" category: the chip above shows the home's recommendations, so the source's
                 // copy would be a second chip with the same name (#2209). Without the home's recommendations the
                 // chip above is not there, and the source's category stays, so its content is still reachable.
-                ForEach(model.categories.filter { !($0.isRecommendations && !model.items.isEmpty) }) { item in
-                    Chip(title: item.name, selected: category == item.id) {
+                ForEach(store.pinnedTabs.arrange(model.categories.filter { !($0.isRecommendations && !model.items.isEmpty) }, scope: pinScope, id: \.id)) { item in
+                    let pinned = store.pinnedTabs.contains(scope: pinScope, id: item.id)
+                    Chip(title: item.name, selected: category == item.id, symbol: pinned ? "pin.fill" : nil) {
                         category = item.id; categoryFilters = CategoryFilter.initialChoices(item.filters)
+                    }
+                    .id(item.id)
+                    .pinTabMenu(pinned: pinned) {
+                        store.pinnedTabs.toggle(scope: pinScope, id: item.id)
+                        if !pinned { category = item.id; categoryFilters = CategoryFilter.initialChoices(item.filters) }
                     }
                 }
             }.padding(.vertical, 4)
@@ -1909,6 +1918,8 @@ struct SourceStrip: View {
         let name: String
         var count: Int? = nil
         var dot: Color? = nil
+        /// Pinned at the row's front with a long press: the chip leads with a pin.
+        var pinned = false
     }
     let items: [Item]
     let selection: String
@@ -1958,11 +1969,12 @@ private struct StripChip: View, Equatable {
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item.id == rhs.item.id && lhs.item.name == rhs.item.name && lhs.item.count == rhs.item.count && lhs.item.dot == rhs.item.dot
+            && lhs.item.pinned == rhs.item.pinned
             && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil)
     }
 
     var body: some View {
-        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, selected: selected) { select(item.id) }
+        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: selected) { select(item.id) }
         if let actions { chip.contextMenu { actions(item.id) } } else { chip }
     }
 }
@@ -2169,6 +2181,7 @@ private struct SourceChip: View {
     let name: String
     var count: Int? = nil
     var dot: Color? = nil
+    var pinned = false
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -2180,6 +2193,7 @@ private struct SourceChip: View {
         // The chip under the pointer receives the mouse-up that ends a drag.
         Button { if drag?.active != true { action() } } label: {
             HStack(spacing: 6) {
+                if pinned { Image(systemName: "pin.fill").font(.system(size: 10)) }
                 if name == CloudSources.site(where: \.isBilibili)?.name { BilibiliGlyph(size: 15).foregroundStyle(selected ? Brand.onAccent : BilibiliMark.blue) } else if let symbol = label.symbol { Text(symbol) }
                 Text(label.title).lineLimit(1)
                 if let count { Text("\(count)").monospacedDigit().opacity(0.55) }
