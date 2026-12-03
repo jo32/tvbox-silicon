@@ -1816,9 +1816,25 @@ import TVCore
             } catch {
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "episode \(catalog.client.reportContext) flag=\(episode.flag)", error)
-                let reason = ErrorPresentation.reason(for: error)
-                self.episodeError = reason
-                failed?(reason)
+                // The line went stale while the device slept — expired links and dead plugin loopback ports
+                // (#1642) — and Next/Prev dead-ended on it, even though another line of the same episode
+                // may play (#4131, #4081). Mirror resume's fallback (#3513): try each other line in turn,
+                // and only surface the first error when none of them plays.
+                let firstError = error
+                let context = PlaybackHistoryContext(origin: catalog.client.origin, site: catalog.client.site, video: catalog.video, episode: episode)
+                var resolved: Channel?
+                var resolvedEpisode = episode
+                for alternate in EpisodePlaylist(catalog.video.episodes).alternates(for: context) {
+                    guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
+                    if let next = try? await catalog.client.playback(alternate) { resolved = next; resolvedEpisode = alternate; break }
+                }
+                guard let resolved else {
+                    let reason = ErrorPresentation.reason(for: firstError)
+                    self.episodeError = reason
+                    failed?(reason)
+                    return
+                }
+                self.playing = self.catalogChannel(resolved, video: catalog.video, episode: resolvedEpisode, client: catalog.client, resumePosition: resume)
             }
         }
     }
