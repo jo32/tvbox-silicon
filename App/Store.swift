@@ -705,6 +705,17 @@ import TVCore
         defer { importing = false }
         await fetch(missing)
     }
+    /// `restoreSubscription` once no import, refresh or restore is running: its guard drops a call made meanwhile, so a
+    /// file or subscription an iCloud merge brought while the launch restore still fetched stayed unloaded until the
+    /// next launch (#1448). Waits as `autoUpdateSubscriptions` does.
+    private func restoreSubscriptionWhenIdle() async {
+        var waited = 0
+        while importing, waited < 150 {
+            try? await Task.sleep(for: .milliseconds(200))
+            waited += 1
+        }
+        await restoreSubscription()
+    }
     /// Adds the typed address, or refreshes it when it is already in the list. A directory (多仓)
     /// adds every subscription it lists, switched off, for the viewer to choose from.
     /// `address` is one typed in Settings, or one a link or a file handed over; `name` labels it the way a
@@ -1049,7 +1060,7 @@ import TVCore
         sync.register("importedFiles", current: { [weak self] in ImportedFiles.syncedTexts(for: self?.subscriptions.map(\.address) ?? []) },
                       apply: { [weak self] items in
                           guard ImportedFiles.adopt(Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })) else { return }
-                          Task { await self?.restoreSubscription() }
+                          Task { await self?.restoreSubscriptionWhenIdle() }
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
         sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
@@ -1137,7 +1148,7 @@ import TVCore
         }
         subscriptions = next
         saveSubscriptionList()
-        if subscriptions.contains(where: { $0.enabled && documents[$0.address] == nil }) { Task { await restoreSubscription() } }
+        if subscriptions.contains(where: { $0.enabled && documents[$0.address] == nil }) { Task { await restoreSubscriptionWhenIdle() } }
         else { rebuildSubscription() }
     }
     // MARK: Backup & Restore (#3020, #3057, #2918, #3049, #2914)

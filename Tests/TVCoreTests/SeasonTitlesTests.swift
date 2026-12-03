@@ -54,4 +54,12 @@ import Testing
         #expect(found.map(\.video.id) == ["a", "c"])
         #expect(SeasonTitles.seasons(of: current, among: []).map(\.season) == [1])
     }
+
+    @Test func gapsAreTheSeasonsBelowTheHighestFound() {
+        let found = [1, 2, 3, 4, 10, 11].map { SeasonTitles.Found(season: $0, video: Video(id: "\($0)", name: "X")) }
+        #expect(SeasonTitles.gaps(in: found) == [5, 6, 7, 8, 9])
+        #expect(SeasonTitles.gaps(in: Array(found.prefix(4))) == [])
+        #expect(SeasonTitles.gaps(in: found, limit: 2) == [5, 6])
+        #expect(SeasonTitles.gaps(in: [SeasonTitles.Found(season: 1, video: Video(id: "1", name: "X"))]) == [])
+    }
 }
