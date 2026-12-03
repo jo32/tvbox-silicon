@@ -25,6 +25,10 @@ import WidgetKit
     /// Today's airings from the TMDB calendar, fetched at most every 6 hours.
     private var airing: (entries: [WidgetEntry], fetched: Date, language: String)?
     private var airingTask: Task<Void, Never>?
+    #if os(iOS)
+    /// Holds the app awake while `flush` writes and reloads; iOS suspends it seconds after it leaves the screen.
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    #endif
 
     /// Whether this build can share data with widgets (signed with its App Group).
     var isAvailable: Bool { storage != nil }
@@ -40,12 +44,35 @@ import WidgetKit
         scheduleMusic()
     }
 
-    /// Writes the latest at once (the app is leaving the screen).
+    /// Writes the latest at once and reloads the widgets now (the app is leaving the screen). The throttled reload
+    /// waits in a sleeping task that a suspended app never finishes, so a change made just before going Home, such
+    /// as deleting history, stayed on the widget until the app came back.
     func flush() {
         guard store != nil else { return }
         libraryTask?.cancel(); libraryTask = nil
-        Task { await publishLibrary() }
+        #if os(iOS)
+        if backgroundTask == .invalid {
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Widgets") { [weak self] in
+                MainActor.assumeIsolated { self?.endBackgroundTask() }
+            }
+        }
+        #endif
+        Task {
+            await publishLibrary()
+            reloadNow()
+            #if os(iOS)
+            endBackgroundTask()
+            #endif
+        }
     }
+
+    #if os(iOS)
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+    #endif
 
     // MARK: Watching for changes
 
@@ -270,10 +297,18 @@ import WidgetKit
         guard let delay = reloads.request(Set(kinds), now: Date()) else { return }
         reloadTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self else { return }
-            for kind in self.reloads.fire(now: Date()) { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
-            if #available(iOS 18, macOS 26, *) { ControlCenter.shared.reloadControls(ofKind: "YingxiaContinueWatching") }
+            guard let self, !Task.isCancelled else { return }
+            self.reloadNow()
         }
+    }
+
+    /// Reloads what is waiting at once, without the throttle's wait.
+    private func reloadNow() {
+        reloadTask?.cancel(); reloadTask = nil
+        let kinds = reloads.fire(now: Date())
+        guard !kinds.isEmpty else { return }
+        for kind in kinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+        if #available(iOS 18, macOS 26, *) { ControlCenter.shared.reloadControls(ofKind: "YingxiaContinueWatching") }
     }
 }
 #endif
