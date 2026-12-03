@@ -923,7 +923,7 @@ struct FormSettingsView: View {
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
-    @AppStorage(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
+    @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The language picked here, "" for the system's.
@@ -2371,7 +2371,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
-    @AppStorage(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
+    @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     var body: some View {
         SettingsPage(title: L10n.text("Playback"), symbol: "slider.horizontal.below.rectangle") {
             // Where people look for it first (#1488): the switch, and where each title's times are set.

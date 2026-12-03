@@ -1407,7 +1407,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }
         if !live {
             let setSpeed = setSpeed, speed = speed
-            let options = PlaybackSpeed.menuSpeeds().map { rate in UIAction(title: Self.speedLabel(rate), state: rate == speed ? .on : .off) { _ in setSpeed(rate) } }
+            // Apple TV's menu has never offered 0.25×: keep it from 0.5× up.
+            let options = PlaybackSpeed.menuSpeeds().filter { $0 >= 0.5 }.map { rate in UIAction(title: Self.speedLabel(rate), state: rate == speed ? .on : .off) { _ in setSpeed(rate) } }
             // The speed it plays at: 2× when 3× is chosen for a video that can't play faster (`speedLimit`).
             let playing = PlaybackSpeed.playable(speed, limit: speedLimit)
             items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: UIImage(systemName: "gauge.with.dots.needle.67percent"), children: options))
