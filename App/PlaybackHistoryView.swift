@@ -176,7 +176,9 @@ enum HistoryMetrics {
     #else
     static let card: CGFloat = 120
     #endif
+    /// Continue Watching on Watch Now: 16:9 cards twice as wide. The History page keeps portrait covers.
     static let landscapeCard = card * 2
+    static let landscapeShape: CGFloat = 16.0 / 9.0
 }
 
 enum HistoryFormat {
@@ -208,6 +210,9 @@ struct HistoryCard: View {
     /// The TMDB work a Cloud Files folder's history entry found (#2894): its context carries no poster and the raw
     /// folder name, while the file list and poster wall look the title up through CloudPosters.
     @State private var cloudWork: CloudPosters.Work?
+    /// A landscape card's TMDB backdrop, when this device already matched the title (never a new search).
+    @State private var backdrop: URL?
+    private var landscape: Bool { posterAspectRatio > 1 }
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
     /// card's menu has Like), so Apple TV shows only a saved one.
@@ -249,7 +254,10 @@ struct HistoryCard: View {
         .animation(.smooth(duration: 0.15), value: hovering)
         #endif
         // Only cards on screen ask; one scrolled away before its turn gives the turn up.
-        .task(id: entry.id) { await lookUpCloudPoster() }
+        .task(id: entry.id) {
+            if landscape { await lookUpBackdrop() }
+            await lookUpCloudPoster()
+        }
     }
 
     /// A Cloud Files folder's history entry carries no poster and the raw folder name (#2894), so its card looks the
@@ -259,6 +267,13 @@ struct HistoryCard: View {
         let name = MediaName(entry.context.videoName, isFile: false)
         guard name.isTitle else { return }
         if let found = await CloudPosters.shared.work(for: name), !Task.isCancelled { cloudWork = found }
+    }
+
+    /// Landscape cards show the title's TMDB backdrop when its page already matched it, as Up Next does; otherwise the
+    /// title's own cover, which stands whole over a blur of itself when it is portrait (`PosterImage.shape`).
+    private func lookUpBackdrop() async {
+        guard backdrop == nil, let found = await WatchNowHeroState.knownDetails(entry.context)?.backdrop, !Task.isCancelled else { return }
+        backdrop = found
     }
 
     /// Remove control, rose under the pointer. A pointer shows it; the context menu stays for touch and the remote.
@@ -331,7 +346,14 @@ struct HistoryCard: View {
     private var cardLabel: some View {
         VStack(alignment: centredCaptions ? .center : .leading, spacing: 8) {
             Color.clear.aspectRatio(posterAspectRatio, contentMode: .fit)
-                .overlay { PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:]) }
+                .overlay {
+                    if let backdrop {
+                        PosterImage(url: backdrop)
+                    } else {
+                        PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:],
+                                    shape: landscape ? posterAspectRatio : nil)
+                    }
+                }
                 .coverOverlay(alignment: .bottom) {
                     if entry.duration > 0 {
                         // White on the artwork, as in the TV app: the accent is near-black in light mode.
