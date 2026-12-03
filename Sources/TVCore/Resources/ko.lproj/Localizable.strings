@@ -3323,3 +3323,9 @@
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@이(가) 어느 주소에서도 응답하지 않았습니다. 켜져 있고 Plex에 로그인되어 있는지 확인하세요.";
 "plex.tv didn't return a code. Try again." = "plex.tv가 코드를 보내지 않았습니다. 다시 시도하세요.";
 "Speed" = "배속";
+"Large" = "크게";
+"Small" = "작게";
+"Poster Size" = "포스터 크기";
+"Media Servers" = "미디어 서버";
+"Turn on a subtitle to translate it." = "자막을 켜면 번역할 수 있습니다.";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "동영상이 직접 표시하는 내장 자막은 번역할 수 없습니다. 온라인에서 검색하거나 자막 파일을 추가하세요.";

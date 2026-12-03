@@ -1148,6 +1148,8 @@ private struct MangaChapterPicker: View {
                             else if read { Image(systemName: "checkmark").font(.caption2).foregroundStyle(.secondary) }
                         }
                     }
+                    // The same long-press menu as on the comic's page (#3917).
+                    .contextMenu { menu(chapter, at: index, read: read) }
                     .id(index)
                 }
                 .onAppear { reader.scrollTo(model.position.chapter, anchor: .center) }
@@ -1162,6 +1164,23 @@ private struct MangaChapterPicker: View {
         .frame(minWidth: 360, minHeight: 480)
         #endif
         .presentationDetents([.medium, .large])
+    }
+
+    /// Mark as Read or Unread, Mark as Read Up to Here and Bookmark Chapter, as the comic page's chapter menu has them.
+    @ViewBuilder private func menu(_ chapter: MangaChapter, at index: Int, read: Bool) -> some View {
+        Button(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
+               systemImage: read ? "xmark.circle" : "checkmark.circle") {
+            store.toggleChapterRead(chapter, of: model.comic)
+        }
+        if index > 0 {
+            Button(L10n.text("Mark as Read Up to Here"), systemImage: "text.badge.checkmark") {
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+            }
+        }
+        let bookmarked = store.isBookmarked(chapter.id, of: model.comic)
+        Button(bookmarked ? L10n.text("Remove Bookmark") : L10n.text("Bookmark Chapter"), systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
+            store.toggleBookmark(chapter, at: index, of: model.comic)
+        }
     }
 }
 
