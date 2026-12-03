@@ -605,14 +605,14 @@ enum QALaunch {
             case "cloud-login": CloudQRLoginView(drive: parts.dropFirst().first.flatMap(CloudDriveQRLogin.Drive.init(rawValue:)) ?? .quark) {}
             case "cloud-accounts": CloudDriveView()
             #if os(macOS)
-            // `-qaPage drive-sign-in:<quark|uc>`: the Mac's sign-in sheet on the drive's own page.
+            // `-qaPage drive-sign-in:<quark|uc|yun139>`: the Mac's sign-in sheet on the drive's own page.
             case "drive-sign-in":
                 if let provider = parts.dropFirst().first.flatMap(CloudProvider.init(rawValue:)), provider.signsInOnWeb {
                     QASheet { CloudLoginView(provider: provider) { _, _ in } }
                 }
             #endif
             #if os(iOS)
-            // `-qaPage web-sign-in:<bilibili|quark|uc|baidu|aliyun>`: the service's sign-in sheet; with
+            // `-qaPage web-sign-in:<bilibili|quark|uc|baidu|aliyun|yun139>`: the service's sign-in sheet; with
             // `-qaShowCode 1` it opens on the code for another phone.
             case "web-sign-in":
                 if let service = parts.dropFirst().first.flatMap(WebSignIn.init(rawValue:)) {
