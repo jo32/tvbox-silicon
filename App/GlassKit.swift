@@ -259,7 +259,7 @@ extension View {
     /// `searchFocused`; before iOS 18 a search field can't be focused from code, so it keeps the viewer's focus.
     @ViewBuilder func searchFieldFocused(_ focused: FocusState<Bool>.Binding) -> some View {
         #if os(macOS)
-        environment(\.pageSearchFocus, focused)
+        searchFocused(focused)
         #else
         if #available(iOS 18, *) { searchFocused(focused) } else { self }
         #endif
@@ -1960,26 +1960,49 @@ extension Color {
 }
 
 extension View {
-    /// A page's search field. iPhone, iPad and Apple TV: the system's (`searchable`). Mac: `PageSearchField`, an item of
-    /// the page's own toolbar. The system's always goes to the window's trailing end, whatever placement it is given,
-    /// and that is over the assistant's panel when it is open.
+    /// A page's search field: the system's (`searchable`) on every platform, in the window's toolbar on the Mac.
+    /// A field of our own in a `ToolbarItem` hung the Mac: SwiftUI 26 hosts a toolbar item's content in
+    /// `AppKitToolbarItem`, and its `updateGlassBehavior` re-enters `NSRunLoop.addObserver` whenever that item — the
+    /// one holding the keyboard — is torn down. A Chinese IME is deactivated on the way out
+    /// (`IMKInputSession deactivate`), which waits for its reply inside a nested RunLoop; that RunLoop then runs the
+    /// observer just added, which calls back in, and the main thread spins there for good. It took one pinyin word and
+    /// then Back to wedge the window (#3921, #3927). The system's field is an `NSSearchToolbarItem` AppKit builds and
+    /// tears down itself, so none of that code is on the way.
     @ViewBuilder func pageSearchable(text: Binding<String>, isPresented: Binding<Bool>? = nil, placement: SearchFieldPlacement = .automatic,
                                      prompt: String) -> some View {
-        #if os(macOS)
-        toolbar {
-            ToolbarItem(placement: .primaryAction) { PageSearchField(text: text, prompt: prompt, presented: isPresented) }
-        }
-        #elseif os(tvOS)
+        #if os(tvOS)
         // tvOS has no `isPresented` form.
         searchable(text: text, placement: placement, prompt: Text(prompt))
         #else
         if let isPresented {
             searchable(text: text, isPresented: isPresented, placement: placement, prompt: Text(prompt))
+                .searchFieldWidth()
         } else {
             searchable(text: text, placement: placement, prompt: Text(prompt))
+                .searchFieldWidth()
         }
         #endif
     }
+
+    #if os(macOS)
+    /// Keeps the window's search field the size of the one we used to draw (`PageSearchField` was 220 × 28), instead of
+    /// the width macOS 26 gives it on its own. There the field takes every point the toolbar has left over: a 900 pt
+    /// window left it 325 pt wide, which reads as a second title bar rather than a search box. `NSSearchToolbarItem`
+    /// says the field's width constraint "could be updated after assigned", so it is a constraint of ours, not a hack
+    /// on the glass platter. Height stays as AppKit draws it: the platter is the toolbar's own control height, and
+    /// pinning it makes the glass capsule clip the field.
+    func searchFieldWidth(_ width: CGFloat = 200) -> some View {
+        background(SearchFieldWidthAnchor(width: width))
+            .background {
+                // ⌘F went to the field this replaced; the system's search field has no shortcut of its own.
+                Button("") { SearchFieldWidthAnchor.focusField() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+    }
+    #else
+    func searchFieldWidth(_ width: CGFloat = 200) -> some View { self }
+    #endif
 
     #if os(macOS)
     /// A section page showing its search results in place (Live TV, Music, Global Search): there is no page under them for
@@ -1998,65 +2021,89 @@ extension View {
     }
     #endif
 
-    /// Return in the page's search field: `onSubmit(of: .search)`, and on the Mac `PageSearchField`'s Return.
+    /// Return in the page's search field: Return or the keyboard's Search key.
     func onSearchSubmit(_ action: @escaping () -> Void) -> some View {
-        onSubmit(of: .search, action).environment(\.pageSearchSubmit, action)
+        onSubmit(of: .search, action)
     }
-}
-
-extension EnvironmentValues {
-    @Entry var pageSearchSubmit: (() -> Void)? = nil
-    #if os(macOS)
-    @Entry var pageSearchFocus: FocusState<Bool>.Binding? = nil
-    #endif
 }
 
 #if os(macOS)
-/// The Mac's search field for a page, at the trailing end of the page's part of the title bar. Return submits
-/// (`onSearchSubmit`), Escape clears it and then leaves it, ⌘F goes to it.
-private struct PageSearchField: View {
-    @Binding var text: String
-    let prompt: String
-    /// Set while the field has the keyboard, as `searchable`'s `isPresented`; setting it false leaves the field.
-    var presented: Binding<Bool>?
-    @Environment(\.pageSearchSubmit) private var submit
-    @Environment(\.pageSearchFocus) private var pageFocus
-    @FocusState private var ownFocus: Bool
-    private var focus: FocusState<Bool>.Binding { pageFocus ?? $ownFocus }
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $text)
-                .textFieldStyle(.plain)
-                .focused(focus)
-                .onSubmit { submit?() }
-                .onExitCommand { if text.isEmpty { focus.wrappedValue = false } else { text = "" } }
-            if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityLabel(L10n.text("Clear Search"))
+/// The constraint `searchFieldWidth` puts on the window's search field, and when to put it there.
+private struct SearchFieldWidthAnchor: NSViewRepresentable {
+    let width: CGFloat
+
+    func makeNSView(context: Context) -> Anchor { Anchor(width: width) }
+    func updateNSView(_ view: Anchor, context: Context) { view.width = width; view.syncSoon() }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.stop() }
+
+    /// Focuses the window's search field, as ⌘F did for the field `searchFieldWidth` replaced.
+    static func focusField() {
+        guard let window = NSApp.keyWindow,
+              let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first else { return }
+        window.makeFirstResponder(item.searchField)
+    }
+
+    final class Anchor: NSView {
+        static let constraintID = "yingxia.searchFieldWidth"
+        var width: CGFloat
+        private var retries: [DispatchWorkItem] = []
+        private weak var trackedWindow: NSWindow?
+
+        init(width: CGFloat) {
+            self.width = width
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            trackedWindow = window
+            syncSoon()
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { stop() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        func stop() {
+            cancelRetries()
+            trackedWindow = nil
+        }
+
+        /// The toolbar's search item is made some time after the page's view joins the window, and again whenever a page
+        /// replaces this one, so look now and a few run loops later.
+        func syncSoon() {
+            cancelRetries()
+            sync()
+            for delay in [0.05, 0.2, 0.6] {
+                let work = DispatchWorkItem { [weak self] in self?.sync() }
+                retries.append(work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(width: 220, height: 28)
-        .modifier(PageSearchFieldPlate())
-        .background {
-            Button("") { focus.wrappedValue = true }
-                .keyboardShortcut("f", modifiers: .command)
-                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
-        }
-        .onChange(of: focus.wrappedValue) { _, focused in if presented?.wrappedValue != focused { presented?.wrappedValue = focused } }
-        .onChange(of: presented?.wrappedValue) { _, shown in if let shown, shown != focus.wrappedValue { focus.wrappedValue = shown } }
-    }
-}
 
-/// macOS 26 draws the toolbar item's glass capsule around the field; before, a plain rounded plate.
-private struct PageSearchFieldPlate: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content
-        } else {
-            content.background(.quaternary, in: Capsule())
+        func sync() {
+            guard let window = trackedWindow ?? self.window, let items = window.toolbar?.items else { return }
+            for item in items {
+                guard let search = item as? NSSearchToolbarItem else { continue }
+                if search.preferredWidthForSearchField != width { search.preferredWidthForSearchField = width }
+                let field = search.searchField
+                if let existing = field.constraints.first(where: { $0.identifier == Self.constraintID }) {
+                    if existing.constant != width { existing.constant = width }
+                } else {
+                    let constraint = field.widthAnchor.constraint(equalToConstant: width)
+                    constraint.identifier = Self.constraintID
+                    // Under SwiftUI's own constraints: the field still takes the width when its item is focused.
+                    constraint.priority = .init(999)
+                    constraint.isActive = true
+                }
+            }
+        }
+
+        private func cancelRetries() {
+            retries.forEach { $0.cancel() }
+            retries = []
         }
     }
 }
