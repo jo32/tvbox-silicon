@@ -350,6 +350,14 @@ struct DiscoverDetailView: View {
                     if doubanScore != nil { Button(L10n.text("Match Douban Title"), systemImage: "link") { editingDouban = true } }
                 }
                 #endif
+            // A match with too few ratings has no score (#2901): the page showed nothing different
+            // after matching, only the same link button. Show the matched title, so the match is visible.
+            if doubanScore == nil, let manualDouban, manualDouban.key == doubanChoiceKey {
+                Text(L10n.text("Douban: %@", manualDouban.match.title))
+                    .font(.system(size: size * 0.92, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             #if !os(tvOS)
             // A bare link glyph right after the scores reads as a link to Douban, but it opens the manual
             // matcher (#2898). Show it only while the score still needs to be matched: once a score is
