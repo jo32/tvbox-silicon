@@ -38,6 +38,13 @@ struct DiscoverDetailView: View {
     @State private var tvOverviewShown = false
     #endif
     private var details: TMDBMatch.Details? { model.details }
+    #if os(iOS)
+    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
+    /// transparent scroll-edge appearance over this page's painted canvas, so running text showed through it.
+    private var tabBarBackground: Visibility {
+        if #available(iOS 26, *) { .automatic } else { .visible }
+    }
+    #endif
     /// The overview: TMDB's when it has one, else the matched source's synopsis (#2367).
     /// A source's synopsis comes from vod_content, so it only helps when the source sends one.
     private var overview: String {
@@ -275,8 +282,10 @@ struct DiscoverDetailView: View {
         .artUnderToolbar(dark ? .dark : .light)
         #else
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(dark ? .dark : .light, for: .navigationBar)
+        #if os(iOS)
+        .toolbarBackground(tabBarBackground, for: .tabBar)
+        #endif
         #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -1714,3 +1723,4 @@ struct DiscoverTVActionStyle: ButtonStyle {
     }
 }
 #endif
+
