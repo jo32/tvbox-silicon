@@ -2119,9 +2119,9 @@ extension VideoFill {
 }
 
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
-/// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
-/// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
-/// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
+/// shows; the simulator, which has none, shows the time alone. With Battery Percentage on, the number reads beside
+/// the battery's symbol on the badge (#3968). iOS tells apps the level in steps of 5%, so a number read 60% beside
+/// the system's 62% (#1366); that discrepancy already applied to the percentage option.
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// In the buttons' glass capsule, or bare on the title's row.
@@ -2149,46 +2149,39 @@ struct PlayerStatusBadge: View {
     }
 }
 
-/// The status bar's battery: an outline filled to the level, green while charging and red when low.
-/// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359). The outline keeps
-/// the battery's shape either way: a 44-point one holding "62%" looked stretched (#3902).
+/// The status bar's battery, redrawn as a badge that reads at a glance (#3968): a green capsule with a white border
+/// and white contents. The old gauge outlined a 25×12-point battery filled to the level with the number sitting
+/// inside it, and there the fill and the digits crowded each other — at 5% the number looked half-swallowed. A
+/// symbol per level keeps the battery's shape legible; charging adds a bolt, the percentage reads as plain white text.
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
     var showsPercentage = false
     var body: some View {
-        let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
-        HStack(spacing: 1.5) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(.white.opacity(0.45), lineWidth: 1)
-                .overlay {
-                    GeometryReader { box in
-                        let filled = max(2, (box.size.width - 4) * min(max(level, 0), 1))
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
-                            .frame(width: filled)
-                            .padding(2)
-                        if showsPercentage { percentage(through: filled + 2) }
-                    }
-                }
-                .frame(width: 25, height: 12)
-            RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
+        HStack(spacing: 3) {
+            if charging { Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)) }
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            if showsPercentage {
+                Text(verbatim: "\(BatteryPercentage.percent(level))%")
+                    .font(.system(size: 11.5, weight: .bold)).monospacedDigit()
+            }
         }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6).padding(.vertical, 2.5)
+        .background(Capsule(style: .continuous).fill(.green))
+        .overlay(Capsule(style: .continuous).strokeBorder(.white, lineWidth: 1))
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
-    /// The number alone, as the status bar has it: black over the fill and white past its end (`edge` points from the
-    /// outline's left), so every digit reads whatever the level.
-    private func percentage(through edge: CGFloat) -> some View {
-        let number = Text(verbatim: "\(BatteryPercentage.percent(level))")
-            .font(.system(size: 9.5, weight: .bold)).minimumScaleFactor(0.7)
-            .padding(.horizontal, 1.5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        return ZStack {
-            number.foregroundStyle(.white)
-            number.foregroundStyle(.black).mask(alignment: .leading) { Rectangle().frame(width: edge) }
-        }
+    /// The charge in steps, as the symbols come: finer than the old fill's was worth at this size.
+    private var symbol: String {
+        if level > 0.8 { return "battery.100" }
+        if level > 0.55 { return "battery.75" }
+        if level > 0.3 { return "battery.50" }
+        if level > 0.1 { return "battery.25" }
+        return "battery.0"
     }
 }
 
@@ -2900,3 +2893,4 @@ private struct LockButtonStyle: ViewModifier {
     }
 }
 #endif
+
