@@ -148,8 +148,9 @@ struct MusicNowPlaying: View {
     @ViewBuilder private func lyricLine(_ music: MusicPlaybackSession) -> some View {
         if let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, !lyrics.lines[index].text.isEmpty {
             Button { showsLyrics = true } label: {
-                Text(lyrics.lines[index].text)
-                    .font(.subheadline.weight(.medium)).lineLimit(1)
+                MusicLyricText(line: lyrics.lines[index], fontSize: 15, active: true,
+                               synced: true, color: .primary, music: music)
+                    .frame(maxHeight: 24, alignment: .top).clipped()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(index)
                     .transition(.opacity)
