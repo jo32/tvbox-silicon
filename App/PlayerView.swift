@@ -686,11 +686,14 @@ struct PlaybackView: View {
                 .environment(\.colorScheme, .dark)
             } else {
                 // A pause, not an alarm: the artwork stays behind (see waitContent). One column of one width: the
-                // symbol on a glass disc as on every other failed page, the words, Try Again across the column, the
-                // other ways on as an even pair under it, and Close and the raw error as quiet links at the foot.
+                // symbol on a glass disc as on every other failed page (not in landscape, where the column needs the
+                // height), the words, Try Again and the other ways on as buttons of one width (a side-by-side pair cut
+                // 下一个频道 short), and Close and the raw error as quiet links at the foot.
                 VStack(spacing: 0) {
-                    StateArt(symbol: session.errorSymbol, tone: .problem, size: 72)
-                    Text(L10n.text("Can't play this right now")).font(.title3.weight(.semibold)).padding(.top, 20)
+                    if verticalSizeClass != .compact {
+                        StateArt(symbol: session.errorSymbol, tone: .problem, size: 72).padding(.bottom, 20)
+                    }
+                    Text(L10n.text("Can't play this right now")).font(.title3.weight(.semibold))
                     Text(error).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineSpacing(2)
                         .padding(.top, 8)
                     VStack(spacing: 10) {
@@ -698,12 +701,9 @@ struct PlaybackView: View {
                             Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                         }
                         .controlButton(prominent: true).tint(Brand.accent)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 10) { mobileFailureAlternatives }
-                            VStack(spacing: 10) { mobileFailureAlternatives }
-                        }
+                        mobileFailureAlternatives
                     }
-                    .lineLimit(1).appControlSize(.large).padding(.top, 24)
+                    .lineLimit(1).appControlSize(.large).padding(.top, verticalSizeClass == .compact ? 16 : 24)
                     HStack(spacing: 8) {
                         Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark").mobileFailureLink() }
                             .buttonStyle(.plain)
@@ -735,7 +735,7 @@ struct PlaybackView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 300)
                 .foregroundStyle(.white)
-                .padding(32)
+                .padding(verticalSizeClass == .compact ? 16 : 32)
                 .environment(\.colorScheme, .dark)
                 .onChange(of: session.error) { showsErrorDetails = false }
             }
@@ -759,7 +759,7 @@ struct PlaybackView: View {
     }
 
     #if os(iOS)
-    /// Under Try Again, each half the column's width: another line, and the next episode or channel (#3687), so a room
+    /// Under Try Again, as wide: another line, and the next episode or channel (#3687), so a room
     /// or episode that won't connect needn't end the run through the list.
     @ViewBuilder private var mobileFailureAlternatives: some View {
         if let switchLine = switchLineAction {
