@@ -685,54 +685,57 @@ struct PlaybackView: View {
                 .foregroundStyle(.white).padding(.horizontal, 24).padding(.top, 36)
                 .environment(\.colorScheme, .dark)
             } else {
-                // A pause, not an alarm: the artwork stays behind (see waitContent), the words are kind, and the next step is clear.
+                // A pause, not an alarm: the artwork stays behind (see waitContent). One column of one width: the
+                // symbol on a glass disc as on every other failed page (not in landscape, where the column needs the
+                // height), the words, Try Again and the other ways on as buttons of one width (a side-by-side pair cut
+                // 下一个频道 short), and Close and the raw error as quiet links at the foot.
                 VStack(spacing: 0) {
-                    Image(systemName: session.errorSymbol)
-                        .font(.system(size: 58, weight: .regular))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.white)
-                        .breathingSymbol()
-                        .shadow(color: .white.opacity(0.22), radius: 26)
-                        .frame(height: 70)
-                        .accessibilityHidden(true)
-                    Text(L10n.text("Can't play this right now")).font(.title2.weight(.semibold)).padding(.top, 24)
-                    Text(error).font(.callout).foregroundStyle(.white.opacity(0.75)).lineSpacing(2)
-                        .multilineTextAlignment(.center).frame(maxWidth: 340).padding(.top, 10)
-                    GlassGroup(spacing: 12) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { mobileFailureActions }
-                            VStack(spacing: 10) { mobileFailureActions }
-                        }
+                    if verticalSizeClass != .compact {
+                        StateArt(symbol: session.errorSymbol, tone: .problem, size: 72).padding(.bottom, 20)
                     }
-                    .appControlSize(.large).padding(.top, 28)
-                    if let details = session.errorDetails, !details.isEmpty {
-                        VStack(spacing: 10) {
+                    Text(L10n.text("Can't play this right now")).font(.title3.weight(.semibold))
+                    Text(error).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineSpacing(2)
+                        .padding(.top, 8)
+                    VStack(spacing: 10) {
+                        Button { retryCatalogPlayback(session, channel: channel, store: store) } label: {
+                            Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                        }
+                        .controlButton(prominent: true).tint(Brand.accent)
+                        mobileFailureAlternatives
+                    }
+                    .lineLimit(1).appControlSize(.large).padding(.top, verticalSizeClass == .compact ? 16 : 24)
+                    HStack(spacing: 8) {
+                        Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark").mobileFailureLink() }
+                            .buttonStyle(.plain)
+                        if let details = session.errorDetails, !details.isEmpty {
                             Button { withAnimation(.smooth(duration: 0.25)) { showsErrorDetails.toggle() } } label: {
-                                HStack(spacing: 6) {
+                                HStack(spacing: 5) {
                                     Text(L10n.text(showsErrorDetails ? "Hide details" : "Show details"))
-                                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).rotationEffect(.degrees(showsErrorDetails ? 180 : 0))
+                                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                                        .rotationEffect(.degrees(showsErrorDetails ? 180 : 0))
                                 }
-                                .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.7))
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .glassSurface(.regular.interactive(), in: Capsule()).contentShape(Capsule())
+                                .mobileFailureLink()
                             }
                             .buttonStyle(.plain)
-                            if showsErrorDetails {
-                                ScrollView {
-                                    Text(details).font(.system(.caption, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
-                                        .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                                        .textSelection(.enabled).padding(14)
-                                }
-                                .frame(maxWidth: 380, maxHeight: 120)
-                                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                            }
                         }
-                        .padding(.top, 16)
+                    }
+                    .padding(.top, 16)
+                    if showsErrorDetails, let details = session.errorDetails, !details.isEmpty {
+                        ScrollView {
+                            Text(details).font(.system(.caption, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
+                                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled).padding(14)
+                        }
+                        .frame(maxHeight: 120)
+                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.top, 12)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
                 }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 300)
                 .foregroundStyle(.white)
-                .padding(32)
+                .padding(verticalSizeClass == .compact ? 16 : 32)
                 .environment(\.colorScheme, .dark)
                 .onChange(of: session.error) { showsErrorDetails = false }
             }
@@ -756,23 +759,19 @@ struct PlaybackView: View {
     }
 
     #if os(iOS)
-    @ViewBuilder private var mobileFailureActions: some View {
-        Button { retryCatalogPlayback(session, channel: channel, store: store) } label: {
-            Label(L10n.text("Try Again"), systemImage: "arrow.clockwise")
-        }
-        .controlButton(prominent: true).tint(Brand.accent)
+    /// Under Try Again, as wide: another line, and the next episode or channel (#3687), so a room
+    /// or episode that won't connect needn't end the run through the list.
+    @ViewBuilder private var mobileFailureAlternatives: some View {
         if let switchLine = switchLineAction {
             Button(action: switchLine) {
-                Label(L10n.text("Switch Line"), systemImage: "arrow.triangle.2.circlepath")
+                Label(L10n.text("Switch Line"), systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
             }
             .controlButton()
         }
-        // A room or episode that won't connect needn't end the run through the list: the next one is a tap away (#3687).
         if let next = store.step(back: false, from: channel, session: session) {
-            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill") }
+            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill").frame(maxWidth: .infinity) }
                 .controlButton().disabled(next.busy)
         }
-        Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark") }.controlButton()
     }
     #endif
 
@@ -3821,6 +3820,17 @@ struct FrameSaverNotice: View {
             }
         }
         #endif
+    }
+}
+#endif
+
+#if os(iOS)
+private extension View {
+    /// Close and Show Details at the foot of the player's failure screen: small glass capsules, quieter than its buttons.
+    func mobileFailureLink() -> some View {
+        font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.72))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .glassSurface(.regular.interactive(), in: Capsule()).contentShape(Capsule())
     }
 }
 #endif
