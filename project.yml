@@ -217,6 +217,9 @@ targets:
         NSPhotoLibraryAddUsageDescription: Adds frames you save from videos, and sign-in codes, to Photos.
         # App Lock and Profile Lock (App/AppLock.swift) open with Face ID.
         NSFaceIDUsageDescription: Unlocks Yingxia and its locked profiles.
+        # Speaking to the assistant (#3932, App/Agent/AssistantDictation.swift).
+        NSMicrophoneUsageDescription: Lets you speak to the assistant instead of typing.
+        NSSpeechRecognitionUsageDescription: Turns what you say to the assistant into text.
         # Downloads keep going in the background as continued-processing tasks (iOS 26, App/DownloadsView.swift).
         # The follow-update check's refresh task (App/FollowNotifications.swift) is the fixed identifier.
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*, $(PRODUCT_BUNDLE_IDENTIFIER).followrefresh]

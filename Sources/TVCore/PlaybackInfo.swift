@@ -91,31 +91,41 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// its frame rate, its bitrate and its file's size. ["HW", "DV P8", "H265", "4K", "24FPS", "25Mbps", "12.3GB"];
     /// with Smooth Motion "24→60FPS" (#519); profile 7 played as 8.1 "DV P7→P8.1", as its HDR10 base "DV P7→HDR10".
     /// Upscaled, the upscaler follows the size ("720P", "Anime4K"), and SDR made HDR is "SDR→HDR" (#3646).
-    public var badges: [String] {
-        var tags: [String] = []
-        if let hardwareDecoding, videoCodec != nil { tags.append(hardwareDecoding ? "HW" : "SW") }
+    public var badges: [String] { tags.map(\.text) }
+
+    /// One of the tags over the seek bar, with what it tells, which a tag style may hide or color (#3935).
+    public struct Tag: Hashable, Sendable {
+        public var kind: PlaybackTagStyle.Kind
+        public var text: String
+        public init(_ kind: PlaybackTagStyle.Kind, _ text: String) { self.kind = kind; self.text = text }
+    }
+
+    /// `badges` with what each tells.
+    public var tags: [Tag] {
+        var tags: [Tag] = []
+        if let hardwareDecoding, videoCodec != nil { tags.append(Tag(.decoding, hardwareDecoding ? "HW" : "SW")) }
         let code = videoCodec.map(Self.fourCC)
         if let dolbyVisionProfile, let source = droppedDolbyVisionProfile, source != dolbyVisionProfile {
-            tags.append("DV P\(source)→P\(dolbyVisionProfile).1")
-        } else if let dolbyVisionProfile { tags.append("DV P\(dolbyVisionProfile)") }
-        else if let code, Self.dolbyVision.contains(code) { tags.append("DV") }
+            tags.append(Tag(.range, "DV P\(source)→P\(dolbyVisionProfile).1"))
+        } else if let dolbyVisionProfile { tags.append(Tag(.range, "DV P\(dolbyVisionProfile)")) }
+        else if let code, Self.dolbyVision.contains(code) { tags.append(Tag(.range, "DV")) }
         else if let range = transferFunction.flatMap(Self.dynamicRange) {
-            tags.append(droppedDolbyVisionProfile.map { "DV P\($0)→" + range } ?? range)
-        } else if convertedToHDR { tags.append("SDR→HDR") }
-        if let code, let short = Self.shortVideoName(code) { tags.append(short) }
-        if let size = Self.sizeName(width: width, height: height) { tags.append(size) }
-        if let upscaler, !upscaler.isEmpty { tags.append(upscaler) }
+            tags.append(Tag(.range, droppedDolbyVisionProfile.map { "DV P\($0)→" + range } ?? range))
+        } else if convertedToHDR { tags.append(Tag(.range, "SDR→HDR")) }
+        if let code, let short = Self.shortVideoName(code) { tags.append(Tag(.codec, short)) }
+        if let size = Self.sizeName(width: width, height: height) { tags.append(Tag(.resolution, size)) }
+        if let upscaler, !upscaler.isEmpty { tags.append(Tag(.resolution, upscaler)) }
         if let frameRate, frameRate.isFinite, frameRate > 0 {
             let source = Self.roundedRate(frameRate)
             if let smoothedFrameRate, smoothedFrameRate.isFinite, Self.roundedRate(smoothedFrameRate) > source {
-                tags.append("\(source)→\(Self.roundedRate(smoothedFrameRate))FPS")
+                tags.append(Tag(.frameRate, "\(source)→\(Self.roundedRate(smoothedFrameRate))FPS"))
             } else {
-                tags.append("\(source)FPS")
+                tags.append(Tag(.frameRate, "\(source)FPS"))
             }
         }
-        if let bitrate, bitrate.isFinite, bitrate > 0 { tags.append(Self.shortBits(bitrate)) }
+        if let bitrate, bitrate.isFinite, bitrate > 0 { tags.append(Tag(.bitrate, Self.shortBits(bitrate))) }
         // How big the file is (#3636): of two copies of a 4K film, the bigger one is usually the sharper.
-        if let fileSize, fileSize > 0 { tags.append(Self.fileBytes(fileSize, spaced: false)) }
+        if let fileSize, fileSize > 0 { tags.append(Tag(.fileSize, Self.fileBytes(fileSize, spaced: false))) }
         return tags
     }
 

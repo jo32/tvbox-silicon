@@ -57,11 +57,11 @@ struct PlaybackView: View {
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
-    @AppStorage(VideoFill.key) private var videoFill = VideoFill.fit
+    @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
-    @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @State private var backArmed = false
     @State private var backArmedTask: Task<Void, Never>?
     #endif
@@ -77,7 +77,7 @@ struct PlaybackView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     #endif
 
     private var chromeVisible: Bool {
@@ -637,6 +637,10 @@ struct PlaybackView: View {
     private func showOnStart(opening: Bool = true) {}
     #endif
 
+    /// The next episode or channel of the list it plays from, on the failure screen (#3687).
+    private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
+        store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
+    }
     private var switchLineAction: (() -> Void)? {
         if session.lines.count > 1 {
             let next = (session.line + 1) % session.lines.count
@@ -655,6 +659,7 @@ struct PlaybackView: View {
             TVPlaybackFailureView(channelName: channel.name, message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol, backdrop: waitContent,
                                   retry: { retryCatalogPlayback(session, channel: channel, store: store) },
                                   switchLine: switchLineAction,
+                                  next: store.step(back: false, from: channel, session: session),
                                   goBack: { dismiss() })
             #elseif os(iOS)
             if playerLayout == .inline {
@@ -735,7 +740,7 @@ struct PlaybackView: View {
             ErrorState(title: L10n.text("Can't play this right now"), message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol,
                        retry: { retryCatalogPlayback(session, channel: channel, store: store) },
                        alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
-                       goBack: { dismiss() }, backTitle: L10n.text("Close"))
+                       next: nextAction, goBack: { dismiss() }, backTitle: L10n.text("Close"))
                 .padding(30).frame(maxWidth: 480)
                 .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous)).padding(30)
             #endif
@@ -762,14 +767,10 @@ struct PlaybackView: View {
             }
             .controlButton()
         }
-        // A failed channel in a swipe-through run had no way forward but Close: Try Again
-        // retries the same dead channel, and Switch Line only exists with several lines (#3687).
-        // The same step the Next button and the settings menu's "Next Channel" use.
+        // A room or episode that won't connect needn't end the run through the list: the next one is a tap away (#3687).
         if let next = store.step(back: false, from: channel, session: session) {
-            Button(action: next.go) {
-                Label(next.title(back: false), systemImage: "forward.end.fill")
-            }
-            .controlButton()
+            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill") }
+                .controlButton().disabled(next.busy)
         }
         Button { exit() } label: { Label(L10n.text("Close"), systemImage: "xmark") }.controlButton()
     }
@@ -794,9 +795,11 @@ extension PlaybackWaitContent {
         let catalog = store.catalog(for: channel)
         let artwork = PlaybackArtwork(poster: catalog?.video.poster ?? channel.historyContext?.poster,
                                       headers: catalog?.video.posterHeaders ?? channel.historyContext?.posterHeaders ?? [:])
-        // A catalog episode's other lines are under Episodes; a live channel's, in its Channel List.
+        // A catalog episode's other lines are under Episodes (only when it has another: with one line the hint pointed at
+        // a list of episodes alone, #3420); a live channel's, in its Channel List.
         let channelLines = catalog == nil && session.lines.count > 1
-        let resume = channel.resumePosition, hint = linesHint && (catalog != nil || channelLines)
+        let resume = channel.resumePosition
+        let hint = linesHint && ((catalog != nil && !store.alternateLines(for: channel).isEmpty) || channelLines)
         // Until the first frame, the wait runs from the episode's start, so a wait view made again (the Mac's player view is
         // remade as the video gets ready) carries on where it was rather than starting over.
         let since = starting && !session.showsPicture ? session.openedAt : nil
@@ -876,6 +879,8 @@ private struct TVPlaybackFailureView: View {
     var backdrop: PlaybackWaitContent? = nil
     let retry: () -> Void
     var switchLine: (() -> Void)? = nil
+    /// The next episode or channel of the list it plays from (#3687).
+    var next: PlayerStep? = nil
     let goBack: () -> Void
     @State private var showsDetails = false
     @FocusState private var retryFocused: Bool
@@ -910,6 +915,9 @@ private struct TVPlaybackFailureView: View {
                         Button(action: retry) { Label(L10n.text("Try Again"), systemImage: "arrow.clockwise") }.focused($retryFocused)
                         if let switchLine {
                             Button(action: switchLine) { Label(L10n.text("Switch Line"), systemImage: "arrow.triangle.2.circlepath") }
+                        }
+                        if let next {
+                            Button { next.go() } label: { Label(next.title(back: false), systemImage: "forward.end.fill") }.disabled(next.busy)
                         }
                         Button(action: goBack) { Label(L10n.text("Go back"), systemImage: "chevron.backward") }
                         if !details.isEmpty {
@@ -1117,6 +1125,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     @AppStorage(DanmakuStyle.speedKey) private var danmakuSpeed = DanmakuStyle.standardSpeed
     @AppStorage(DanmakuStyle.spacingKey) private var danmakuSpacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var danmakuDensity = DanmakuDensity.standard
+    #if os(tvOS)
+    /// The saved subtitle styles: a change rebuilds the Subtitle Style menu, so its ticks follow it.
+    @AppStorage(SubtitleStyle.key) private var subtitleStyleData: Data?
+    @StoredSetting(SubtitleStyle.Slot.secondary.key) private var secondarySubtitleStyleData = Data()
+    #endif
     /// Subtitle files beside the video (#576); the item's own are in AVKit's Subtitles menu.
     var external: ExternalSubtitles? = nil
     /// The item has subtitle tracks of its own: Subtitle Files says where they are (#1524).
@@ -1380,9 +1393,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
                                                secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
         }
-        items.append(UIAction(title: L10n.text("Subtitle Settings"), image: UIImage(systemName: "textformat.size")) { [weak controller] _ in
-            if let controller { Self.present(UIHostingController(rootView: SubtitleSettingsSheet()), over: controller) }
-        })
+        // The look of the subtitles, changed on the playing video (#3734, #3560). This used to open Settings' editor over
+        // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
+        #if os(tvOS)
+        _ = (subtitleStyleData, secondarySubtitleStyleData)
+        items.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
+        #endif
         let skipSource = skipSource
         let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
@@ -2224,8 +2240,8 @@ private struct DesktopPlaybackView: View {
     @State private var scrubbing = false
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
-    @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
-    @AppStorage(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
@@ -2259,6 +2275,10 @@ private struct DesktopPlaybackView: View {
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
     private var seekable: Bool { session.hasTimeline && !session.isLive }
+    /// The next episode or channel of the list it plays from, on the failure screen (#3687).
+    private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
+        store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
+    }
     private var switchLineAction: (() -> Void)? {
         if session.lines.count > 1 {
             let next = (session.line + 1) % session.lines.count
@@ -2307,7 +2327,8 @@ private struct DesktopPlaybackView: View {
                 if let error = session.error {
                     ErrorState(title: L10n.text("Can't play this right now"), message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol,
                                retry: { retryCatalogPlayback(session, channel: channel, store: store) },
-                               alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) })
+                               alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
+                               next: nextAction)
                         .padding(28).frame(maxWidth: 460)
                         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).padding()
                         .environment(\.colorScheme, .dark)
@@ -2725,7 +2746,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
-    @AppStorage(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -3207,61 +3228,118 @@ struct PlaybackInfoPanel: View {
 }
 
 /// The video's tags over the seek bar, as MiraPlay shows them: "HW  H265  HDR10  4K  24FPS" (#520, #519). Plain
-/// white type on the controls' scrim, read once a second while the controls show. On iPhone a tap shows the full info
-/// panel (the bitrate, the sound and the download speed) or hides it; on Apple TV they only show (#758).
+/// white type on the controls' scrim by default, or capsules in the style chosen in Settings (#3935); read once a
+/// second while the controls show. On iPhone a tap shows the full info panel (the bitrate, the sound and the download
+/// speed) or hides it; on Apple TV they only show (#758).
 struct PlaybackBadges: View {
     let session: PlaybackSession
     /// The controls show: only then is the playing item read.
     let active: Bool
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
-    @State private var badges: [String] = []
+    @State private var tags: [PlaybackInfo.Tag] = []
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
+    @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
+
+    private var style: PlaybackTagStyle {
+        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+    }
 
     var body: some View {
-        content
-            .opacity(badges.isEmpty && !Incognito.shared.isOn ? 0 : 1)
-            .animation(.smooth(duration: 0.25), value: badges)
+        let shown = style.shown(tags)
+        content(shown)
+            .opacity(shown.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+            .animation(.smooth(duration: 0.25), value: shown)
             .task(id: active) {
                 while active && !Task.isCancelled {
-                    if let info = await sampler.sample(session), info.badges != badges { badges = info.badges }
+                    if let info = await sampler.sample(session), info.tags != tags { tags = info.tags }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag]) -> some View {
+        let row = PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
         if let action {
             Button(action: action) {
-                tags.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
+                row.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Show Video Info"))
-            .accessibilityValue(badges.joined(separator: " "))
+            .accessibilityValue(shown.map(\.text).joined(separator: " "))
             .accessibilityIdentifier("player.badges")
         } else {
-            tags.allowsHitTesting(false)
+            row.allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player.badges")
         }
     }
+}
 
-    private var tags: some View {
-        HStack(spacing: Metrics.spacing) {
+/// The tags in a row, drawn in `style`: also the preview in Settings.
+struct PlaybackTagRow: View {
+    let tags: [PlaybackInfo.Tag]
+    let style: PlaybackTagStyle
+    var incognito = false
+
+    var body: some View {
+        let scale = style.size.scale
+        let boxed = style.look != .plain
+        HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
-            if Incognito.shared.isOn {
+            if incognito {
                 Label(AppSection.incognito.title, systemImage: "eye.slash").accessibilityIdentifier("player.incognito")
+                    .modifier(TagBox(look: style.look, tint: .gray, scale: scale))
             }
-            ForEach(badges, id: \.self) { Text($0) }
+            ForEach(tags, id: \.self) { tag in
+                Text(tag.text).modifier(TagBox(look: style.look, tint: Self.tint(tag.kind), scale: scale))
+            }
         }
-        .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-        .shadow(color: .black.opacity(0.6), radius: 3)
+        .font(.system(size: Metrics.font * scale, weight: .semibold)).monospacedDigit()
+        .lineLimit(1)
+    }
+
+    /// A kind's capsule in the colorful style.
+    static func tint(_ kind: PlaybackTagStyle.Kind) -> Color {
+        switch kind {
+        case .decoding: .green
+        case .range: .orange
+        case .codec: .blue
+        case .resolution: .purple
+        case .frameRate: .teal
+        case .bitrate: .pink
+        case .fileSize: .indigo
+        }
+    }
+
+    private struct TagBox: ViewModifier {
+        let look: PlaybackTagStyle.Look
+        let tint: Color
+        let scale: Double
+        func body(content: Content) -> some View {
+            switch look {
+            case .plain:
+                content.shadow(color: .black.opacity(0.6), radius: 3)
+            case .capsules:
+                content
+                    .padding(.horizontal, Metrics.padding * scale).padding(.vertical, Metrics.padding * 0.4 * scale)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+            case .colors:
+                content
+                    .padding(.horizontal, Metrics.padding * scale).padding(.vertical, Metrics.padding * 0.4 * scale)
+                    .background(tint.opacity(0.85).gradient, in: Capsule())
+                    .shadow(color: .black.opacity(0.3), radius: 2)
+            }
+        }
     }
 
     private enum Metrics {
         #if os(tvOS)
-        static let font: CGFloat = 24, spacing: CGFloat = 22
+        static let font: CGFloat = 24, spacing: CGFloat = 22, boxedSpacing: CGFloat = 10, padding: CGFloat = 14
         #else
-        static let font: CGFloat = 13, spacing: CGFloat = 12
+        static let font: CGFloat = 13, spacing: CGFloat = 12, boxedSpacing: CGFloat = 6, padding: CGFloat = 7
         #endif
     }
 }
