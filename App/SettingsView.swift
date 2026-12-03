@@ -901,6 +901,7 @@ struct FormSettingsView: View {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
@@ -1319,6 +1320,10 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.tmdbLookup)
+                Toggle(isOn: $keepsSourceIntro) {
+                    FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
+                }
+                .settingsSwitch()
                 #endif
             } header: {
                 Text(L10n.text("Advanced"))
@@ -2769,6 +2774,7 @@ struct AppearanceSettingsView: View {
 struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     var body: some View {
         SettingsPage(title: L10n.text("Privacy"), symbol: "hand.raised.fill") {
             AppLockSettingsSection()
@@ -2782,6 +2788,10 @@ struct PrivacySettingsView: View {
             SettingsGroup(footer: SettingsNote.tmdb) {
                 Toggle(isOn: $looksUpTMDB) {
                     FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"))
+                }
+                .settingsSwitch()
+                Toggle(isOn: $keepsSourceIntro) {
+                    FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
                 }
                 .settingsSwitch()
             }
@@ -3594,6 +3604,7 @@ struct TVSettingsView: View {
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
