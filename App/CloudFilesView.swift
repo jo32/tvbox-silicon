@@ -13,6 +13,9 @@ struct CloudFilesView: View {
 
     private var signedIn: [CloudFilesDrive] { drives.filter { $0.isAccount } }
     private var servers: [AListServer] { drives.compactMap { if case .alist(let server) = $0 { server } else { nil } } }
+    /// Emby, Jellyfin, Plex and fnOS libraries get a section of their own, apart from the file servers (#3934).
+    private var mediaServers: [AListServer] { servers.filter(\.isMediaLibrary) }
+    private var fileServers: [AListServer] { servers.filter { !$0.isMediaLibrary } }
 
     var body: some View {
         FilesList {
@@ -30,23 +33,16 @@ struct CloudFilesView: View {
                     .glassRow()
                 }
             }
-            FilesSection(title: "AList · WebDAV · SMB · Emby · Plex", footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
-                ForEach(servers) { server in
-                    FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
-                        FileRowLabel(symbol: CloudFilesDrive.alist(server).symbol, tint: .teal, title: server.name,
-                                     subtitle: server.address + (server.root == "/" ? "" : server.root), chevron: true)
-                    }
-                    .contextMenu {
-                        Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
-                        Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removing = server }
-                    }
-                    #if os(iOS)
-                    .swipeActions {
-                        Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removing = server }
-                        Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
-                    }
-                    #endif
+            if !mediaServers.isEmpty {
+                FilesSection(title: L10n.text("Media Servers"), footer: nil) {
+                    ForEach(mediaServers) { serverRow($0) }
                 }
+            }
+            // With the media servers in their own section, this one is named for what is left in it; the footer still
+            // says Emby, Jellyfin and Plex are added here.
+            FilesSection(title: mediaServers.isEmpty ? "AList · WebDAV · SMB · Emby · Plex" : "AList · WebDAV · SMB",
+                         footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
+                ForEach(fileServers) { serverRow($0) }
                 Button { editing = AListServer(name: "", address: "") } label: {
                     FileRowLabel(symbol: "plus", tint: .green, title: L10n.text("Add Server"))
                 }
@@ -72,6 +68,23 @@ struct CloudFilesView: View {
     }
 
     private func reload() { drives = CloudFiles.drives() }
+
+    private func serverRow(_ server: AListServer) -> some View {
+        FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
+            FileRowLabel(symbol: CloudFilesDrive.alist(server).symbol, tint: .teal, title: server.name,
+                         subtitle: server.address + (server.root == "/" ? "" : server.root), chevron: true)
+        }
+        .contextMenu {
+            Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
+            Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removing = server }
+        }
+        #if os(iOS)
+        .swipeActions {
+            Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removing = server }
+            Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
+        }
+        #endif
+    }
 }
 
 /// One folder of a drive: its folders, then its files. Videos and songs play; the others are listed
