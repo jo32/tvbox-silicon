@@ -420,6 +420,11 @@ private struct AssistantModelPage: View {
                 ChatGPTSignIn.shared.cancelSignIn()
             }
         }
+        // A private page for each attempt (#3925). OpenAI keeps the sign-in in progress in a cookie (auth-session-minimized)
+        // that the next authorization in the same browser replaces; with the shared Safari cookies, an earlier attempt, a
+        // closed sheet or another app's ChatGPT sign-in left one behind, and finishing on OpenAI's page then failed with
+        // "login_challenge_not_found_in_session". The viewer types their account each time, which a sign-in rarely needs.
+        session.prefersEphemeralWebBrowserSession = true
         session.presentationContextProvider = self
         self.session = session
         guard earlier != nil else { session.start(); return }
