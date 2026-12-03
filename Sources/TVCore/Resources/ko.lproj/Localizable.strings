@@ -528,6 +528,10 @@
 "Delete all cached episodes of %@?" = "‘%@’의 캐시된 회차를 모두 삭제하겠습니까?";
 "Delete Cached Items" = "캐시 항목 삭제";
 "Delete from Cache" = "캐시에서 삭제";
+"Export" = "내보내기";
+"Preparing to export…" = "내보낼 준비 중…";
+"Exporting…" = "내보내는 중…";
+"Choose a folder to export the cached items into." = "캐시를 내보낼 폴더를 선택하세요.";
 "Delete All" = "모두 삭제";
 "Delete all cached videos?" = "캐시된 동영상을 모두 삭제하겠습니까?";
 "Press Again to Delete All" = "다시 눌러 모두 삭제";
