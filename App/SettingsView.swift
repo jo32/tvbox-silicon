@@ -904,6 +904,7 @@ struct FormSettingsView: View {
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
@@ -1176,6 +1177,11 @@ struct FormSettingsView: View {
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                     .settingsAnchor(.playbackRow("tagStyle"))
+                // Live TV opens on the channel watched last (#3985).
+                Toggle(isOn: $playsLastChannel) {
+                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
+                }
+                .settingsSwitch()
                 // The speed every new title starts at, as on iPhone and iPad (the player's own menu changes this title's).
                 Picker(selection: Binding(get: { startSpeed }, set: { startSpeed = $0; PlaybackSpeed.save($0) })) {
                     ForEach(PlaybackSpeed.speeds, id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
@@ -2079,6 +2085,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
+        add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
+            keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
@@ -2326,6 +2334,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
@@ -2448,6 +2457,15 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
                 }
+            }
+            // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
+            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.")) {
+                Toggle(isOn: $playsLastChannel) {
+                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveLastChannel")
+                .settingsAnchor(.playbackRow("liveLastChannel"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
@@ -3544,6 +3562,7 @@ struct TVSettingsView: View {
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
@@ -3614,6 +3633,10 @@ struct TVSettingsView: View {
                         if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() }
                     }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
+            }
+            // Live TV opens on the channel watched last (#3985).
+            TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.")) {
+                TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
             }
             // What plays when a source offers several qualities (#2609, #1708). Selecting the row moves to the next choice.
             TVSettingsSection(footer: QualityDefault.note) {

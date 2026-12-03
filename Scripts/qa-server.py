@@ -143,6 +143,9 @@ class Handler(BaseHTTPRequestHandler):
             # Searching "few" finds two videos per source and one page: Global Search's results fit in one row.
             few=q.get('wd','').startswith('few')
             videos=[{'vod_id':str((pg-1)*12+i),'vod_name':f'{title} {i:02d}', 'vod_pic':base+'/poster.png','vod_remarks':'更新至 36 集' if i%2 else '1080P'} for i in range(1,3 if few else 13)]
+            # A search for a title by its full name (测试影片 1) finds it first: Change Source in the player (#3981).
+            if re.fullmatch(r'测试影片 \d+', q.get('wd','')):
+                videos=[{'vod_id':q['wd'].split()[1],'vod_name':q['wd'],'vod_pic':base+'/poster.png','vod_remarks':'更新至 36 集'}]+videos
             if path=='/index':
                 videos=[{'vod_name':'测试影片','vod_pic':base+'/poster.png','vod_remarks':'7.8'},{'vod_name':'剧集','vod_pic':base+'/poster.png'}]
             # 电影 has TVBox filters (地区, 年份, 排序), for the category filter chips.
