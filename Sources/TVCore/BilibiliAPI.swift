@@ -19,6 +19,11 @@ public enum BilibiliAPI {
     }
     /// An ordinary video's id (BV…), as opposed to a season (`season_<id>`).
     public static func isVideo(_ id: String) -> Bool { id.hasPrefix("BV") && id.count >= 10 }
+    /// The video's page on bilibili.com, the address Share hands on (#3944); nil for anything but an ordinary video's id.
+    public static func pageURL(bvid: String) -> URL? {
+        guard isVideo(bvid), bvid.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        return URL(string: "https://www.bilibili.com/video/" + bvid)
+    }
 
     /// One part of a video, or a PGC episode, as the source's episode addresses name it.
     public struct Part: Hashable, Sendable {
