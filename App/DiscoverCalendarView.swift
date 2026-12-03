@@ -160,7 +160,12 @@ struct DiscoverCalendarView: View {
         .navigationTitle(L10n.text("Airing Schedule"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        // The page paints itself dark whatever the system setting, so the bars take the dark scheme's ink in both
+        // modes; with the bar background hidden the grid ran straight under the clock and the credits under the tab
+        // bar. The other canvas pages keep their bars (DiscoverListView's comment, and Watch Now gave the tab bar a
+        // visible background for the same reason, #2254).
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarBackground(tabBarBackground, for: .tabBar)
         #endif
     }
     #endif
@@ -179,6 +184,14 @@ struct DiscoverCalendarView: View {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         }
     }
+
+    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
+    /// transparent scroll-edge appearance over this page's painted canvas.
+    #if os(iOS)
+    private var tabBarBackground: Visibility {
+        if #available(iOS 26, *) { .automatic } else { .visible }
+    }
+    #endif
 
     private func load() async {
         let (key, kind, region) = (key, kind, region)
