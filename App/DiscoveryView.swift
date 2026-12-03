@@ -918,7 +918,10 @@ struct GlobalSearchView: View {
                     queryList(past.map { ($0, "clock.arrow.circlepath") } + titles.map { ($0, "magnifyingglass") }, removable: false)
                 }
             } else {
-                if history.isEmpty && trending.isEmpty {
+                // Not while the chart is turned off: its "Show Trending Searches" row stands in its place, and the chart
+                // isn't fetched then, so after a relaunch this placeholder came up above that row while the same
+                // page right after hiding the chart showed the row alone (#4061).
+                if history.isEmpty && trending.isEmpty && !trendingOff {
                     VStack(spacing: 14) {
                         Image(systemName: "magnifyingglass").font(.system(size: 44, weight: .light)).foregroundStyle(.tertiary)
                         Text(L10n.text("Search all available sources in your subscription.")).font(.title3.weight(.medium)).multilineTextAlignment(.center)
