@@ -18,10 +18,37 @@ public enum SearchSuggestions {
     }
 
     /// What is popular now, for an empty search field.
-    public static func trending(session: URLSession = .shared) async -> [String] {
-        guard let url = URL(string: "https://api.web.360kan.com/v1/rank?cat=1"),
+    public static func trending(session: URLSession = .shared, now: Date = Date()) async -> [String] {
+        guard let url = URL(string: "https://api.web.360kan.com/v1/rank?cat=1&size=50"),
               let data = await fetch(url, headers: ["Referer": "https://www.360kan.com/rank/general"], session: session) else { return [] }
-        return titles(in: data, key: "title")
+        return recentTitles(in: data, now: now)
+    }
+
+    /// How far back a title on the chart may have come out and still count as new.
+    static let recentDays = 365
+
+    /// The chart's titles that came out in the last year. Its top places are held all year by the same cartoons for
+    /// small children, an evening news programme and a few old films, so the list never seemed to change (#3946); the
+    /// new films, series and shows come after them. A chart without enough dated titles is shown as it is.
+    static func recentTitles(in data: Data, now: Date) -> [String] {
+        let all = titles(in: data, key: "title")
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object["data"] as? [[String: Any]] else { return all }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        format.dateFormat = "yyyy-MM-dd"
+        let earliest = now.addingTimeInterval(-Double(recentDays) * 86_400)
+        let recent = Set(items.compactMap { item -> String? in
+            guard let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let text = item["pubdate"] as? String, let date = format.date(from: String(text.prefix(10))),
+                  date >= earliest, date <= now.addingTimeInterval(30 * 86_400) else { return nil }
+            return title
+        })
+        // `all` is cut at `limit`: filter the whole chart, in its order.
+        var seen = Set<String>()
+        let ordered = items.compactMap { ($0["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { recent.contains($0) && seen.insert($0).inserted }
+        return ordered.count >= 3 ? Array(ordered.prefix(limit)) : all
     }
 
     /// The titles in a `{"data": [{key: …}]}` answer, trimmed, without blanks or repeats, at most `limit`.

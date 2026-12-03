@@ -6,6 +6,12 @@ import Testing
 @Suite struct BilibiliAPITests {
     private let origin = URL(string: "https://example.invalid/")!
 
+    @Test func shareAddressIsTheVideosPage() {
+        #expect(BilibiliAPI.pageURL(bvid: "BV1xx411c7mD")?.absoluteString == "https://www.bilibili.com/video/BV1xx411c7mD")
+        #expect(BilibiliAPI.pageURL(bvid: "season_123") == nil)
+        #expect(BilibiliAPI.pageURL(bvid: "BV1xx411c7mD/../x") == nil)
+    }
+
     @Test func creditLinksOpenTheirCategory() throws {
         let json: [String: JSONValue] = [
             "vod_id": .string("BV1"), "vod_name": .string("T"),

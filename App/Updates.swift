@@ -56,10 +56,14 @@ import TVCore
         }
         return L10n.text("New build (%@) in TestFlight", String(live))
     }
-    /// Where Get the Update goes: the release's download, or the TestFlight app, which installs the new build.
+    /// Where Get the Update goes: the release's download, or this app's page in the TestFlight app, which installs the new
+    /// build. Not the feed's public join link (#3950): that is the original app's, so Yingxia Beta and Pro testers landed
+    /// on another app's page, which turned them away once its group was full.
     func link(for release: ReleaseFeed.Release) -> URL? {
-        Self.channel == .testFlight ? feed.testflight?[ReleaseFeed.platform]?.link : release.link()
+        Self.channel == .testFlight ? TestFlightApp.link(bundleID: Bundle.main.bundleIdentifier) : release.link()
     }
+    /// The feed's public join link, opened only when the TestFlight app isn't there to take `link(for:)`.
+    var testFlightJoinLink: URL? { Self.channel == .testFlight ? feed.testflight?[ReleaseFeed.platform]?.link : nil }
     var sheet: Sheet?
     /// Result of a check someone asked for.
     var message: String?
@@ -442,7 +446,13 @@ struct ReleaseNotesView: View {
     private func linkActions(_ primary: URL?) -> some View {
         let layout = Self.stackedButtons ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            Button { if let primary { openURL(primary) }; dismiss() } label: {
+            Button {
+                if let primary {
+                    let fallback = updates.testFlightJoinLink
+                    openURL(primary) { accepted in if !accepted, let fallback { openURL(fallback) } }
+                }
+                dismiss()
+            } label: {
                 Label(L10n.text(primary == nil ? "Continue" : testFlight ? "Open TestFlight" : "Get the Update"), systemImage: primary == nil ? "play.fill" : "arrow.down.circle.fill")
                     .frame(maxWidth: Self.stackedButtons ? .infinity : nil)
             }
