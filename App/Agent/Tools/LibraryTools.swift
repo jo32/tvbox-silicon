@@ -250,7 +250,7 @@ import TVCore
             return .obj(["playing": .str(channel.name)])
         case .music(let track):
             try context.require(.music)
-            store.music.play(track)
+            store.music.play(store.favorites.liked(track))
             return .obj(["playing": .str(track.title)])
         case .video(let video):
             guard let client = store.catalogClient(for: video) else { throw AgentToolError("This favorite's source is no longer in the subscriptions that are on.") }

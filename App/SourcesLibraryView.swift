@@ -31,11 +31,15 @@ struct SourcesLibraryView: View {
     @State private var picks = false
     @State private var picksFolder = true
     @State private var localError: String?
+    /// A source's name being looked for (#3668): the page then lists the sources that match, from every subscription.
+    @State private var sourceQuery = ""
     #endif
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     @State private var removing: SubscriptionEntry?
+    /// A group of the viewer's own being renamed from its card (#3670).
+    @State private var namingFolder: SourceFolderNaming?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
 
@@ -51,7 +55,7 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in bringsBuiltIns(entry) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .telegram: !group.sites.isEmpty
+            case .pinned, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
             case .subscription, .hidden: false
             }
@@ -67,6 +71,10 @@ struct SourcesLibraryView: View {
                             browse: { open { SitesView() } }, add: openAdd,
                             jump: { section in
                                 filterKey = LibraryFilter.all.rawValue
+                                #if !os(tvOS)
+                                // The sections are back in place of a search's matches, so there is one to scroll to.
+                                sourceQuery = ""
+                                #endif
                                 Task { @MainActor in
                                     try? await Task.sleep(for: .milliseconds(60))
                                     withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + section, anchor: .top) }
@@ -76,18 +84,18 @@ struct SourcesLibraryView: View {
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
                 if let message = store.importError { StatusNotice(text: message) }
-                if filters.count > 2 { filterChips }
-                if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
-                if shows(.drives) { driveSection }
                 #if !os(tvOS)
-                if shows(.drives) { localSection }
+                // Under the counts, where the sources are counted: the field stays put while the page below it changes.
+                if !sites.isEmpty { SourceFilterField(query: $sourceQuery).accessibilityIdentifier("sources.find") }
+                let needle = sourceQuery.trimmingCharacters(in: .whitespaces)
+                if !sites.isEmpty, !needle.isEmpty {
+                    SourceSearchMatches(query: needle)
+                } else {
+                    sections(groups: groups, collections: collections, sites: sites)
+                }
+                #else
+                sections(groups: groups, collections: collections, sites: sites)
                 #endif
-                if shows(.accounts), !platformAccounts.isEmpty { accountSection }
-                if shows(.live), hasLive { liveSection }
-                if shows(.music), !store.lxSources.isEmpty { musicSection }
-                if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
-                if shows(.novels), hasNovels { novelSection }
-                if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
             }
             #if os(macOS)
             // The iPad's width: a wide window gets margins, not wider banners and longer rows of tiles.
@@ -96,6 +104,9 @@ struct SourcesLibraryView: View {
             .pageContainer()
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
+        #if !os(tvOS)
+        .scrollDismissesKeyboard(.interactively)
+        #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
         // the list rebuilt at the top (#3638).
         .modifier(KeepsScrollPosition())
@@ -128,6 +139,22 @@ struct SourcesLibraryView: View {
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
+    }
+
+    /// The library's sections, under the chips that pick them.
+    @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
+        if filters.count > 2 { filterChips }
+        if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
+        if shows(.drives) { driveSection }
+        #if !os(tvOS)
+        if shows(.drives) { localSection }
+        #endif
+        if shows(.accounts), !platformAccounts.isEmpty { accountSection }
+        if shows(.live), hasLive { liveSection }
+        if shows(.music), !store.lxSources.isEmpty { musicSection }
+        if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
+        if shows(.novels), hasNovels { novelSection }
+        if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
 
     var body: some View {
@@ -209,6 +236,7 @@ struct SourcesLibraryView: View {
             Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
+        .sourceFolderNaming($namingFolder)
         .navigationDestination(item: $pushed) { $0.build() }
         .onAppear(perform: reload)
         .onChange(of: store.section) { _, section in if section == .sites { reload() } }
@@ -217,6 +245,17 @@ struct SourcesLibraryView: View {
         .task {
             let defaults = UserDefaults.standard
             if let kind = defaults.string(forKey: "qaSourcesFilter") { filterKey = kind }
+            #if !os(tvOS)
+            // `-qaSourcesFind <text>` looks for sources by that name (#3668).
+            if let text = defaults.string(forKey: "qaSourcesFind") { sourceQuery = text }
+            #endif
+            // `-qaSourceGroup '<name>=<source key>,<source key>'` files those sources in a group of that name (#3670).
+            if let spec = defaults.string(forKey: "qaSourceGroup") { await qaSourceGroup(spec) }
+            // `-qaCheckSources 1` opens Check Sources, which starts a check (#3626).
+            if defaults.bool(forKey: "qaCheckSources") {
+                try? await Task.sleep(for: .seconds(1))
+                open { SourceCheckView() }
+            }
             // `-qaOpenDrive quark` opens a signed-in drive's files, as its tile does.
             if let key = defaults.string(forKey: "qaOpenDrive"), let drive = CloudFiles.drive(key: key) {
                 try? await Task.sleep(for: .seconds(1))
@@ -287,9 +326,15 @@ struct SourcesLibraryView: View {
                     ForEach(collections) { group in
                         RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
                             .tileButton()
+                            .contextMenu {
+                                if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                                    SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                }
+                            }
                             .accessibilityIdentifier("sources.collection." + group.id)
                     }
-                    ForEach(store.subscriptions) { entry in
+                    // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
+                    ForEach(store.subscriptions.filter { !store.isFiledAway($0, groups: groups) }) { entry in
                         subscriptionCard(entry, group: groups.first { $0.id == entry.address }
                                          ?? (bringsBuiltIns(entry) ? groups.first { $0.kind == .builtIn } : nil))
                     }
@@ -454,6 +499,7 @@ struct SourcesLibraryView: View {
                 }
                 .tileButton()
                 .accessibilityIdentifier("sources.playFile")
+                PhotosVideoTile(failure: $localError)
             }
         }
     }
@@ -623,6 +669,13 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .accessibilityIdentifier("sources.hiddenSources")
                 }
+                if !sites.isEmpty {
+                    RouteLink { SourceCheckView() } label: {
+                        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.check")
+                }
                 if sites.count > 1 {
                     Button { arrangingOrder = true } label: {
                         LibraryRow(symbol: "k-sort-indigo", tint: .indigo, title: L10n.text("Custom Search Order"),
@@ -642,6 +695,14 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.arrangeSubscriptions")
                 }
                 #endif
+                // Only when the subscription lists DoH servers to choose from (#3661).
+                if !EncryptedDNS.shared.providers.isEmpty {
+                    RouteLink { EncryptedDNSView() } label: {
+                        LibraryRow(symbol: "k-globe-mint", tint: .mint, title: L10n.text("DNS over HTTPS"), value: EncryptedDNSView.summary)
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.doh")
+                }
                 if !store.subscriptions.isEmpty {
                     Button { updatesOnLaunch.toggle() } label: {
                         LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Update on Launch"),
@@ -697,6 +758,81 @@ struct SourcesLibraryView: View {
     private func signOut(_ provider: CloudProvider) {
         CloudProvider.signOut(provider)
         reload()
+    }
+
+    #if DEBUG
+    private func qaSourceGroup(_ spec: String) async {
+        let parts = spec.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let keys = Set(parts[1].split(separator: ",").map(String.init))
+        func listed() -> [Site] { store.subscription?.sites.filter { keys.contains($0.sourceKey) || keys.contains($0.key) } ?? [] }
+        // Waits for every subscription that brings them to load.
+        for _ in 0..<60 where Set(listed().map(\.sourceKey)).count < keys.count { try? await Task.sleep(for: .milliseconds(500)) }
+        guard let config = store.subscription else { return }
+        let sites = listed()
+        guard store.sourceFolders.folders.allSatisfy({ $0.name != parts[0] }) else { return }
+        store.sourceFolders.create(named: parts[0], with: sites, origin: config.origin)
+    }
+    #endif
+}
+
+/// The subscription's DNS-over-HTTPS servers (#3661): off, or the one that looks up the app's own requests
+/// (`EncryptedDNS`).
+struct EncryptedDNSView: View {
+    private var dns: EncryptedDNS { .shared }
+
+    /// The Manage row's value: the server in use, or why none is.
+    @MainActor static var summary: String {
+        switch EncryptedDNS.shared.state {
+        case .off: L10n.text("Off")
+        case .checking: L10n.text("Checking…")
+        case .on(let provider): provider.name
+        case .unreachable: L10n.text("Server didn't answer")
+        }
+    }
+
+    var body: some View {
+        SettingsPage(title: L10n.text("DNS over HTTPS"), symbol: "globe") {
+            SettingsGroup(footer: L10n.text("Your subscription lists these DNS-over-HTTPS servers. The one you choose looks up the addresses of the app's own requests: sources, scripts and subscription updates. Video playback and web pages keep the system's DNS, a VPN's DNS still comes first, and names on your local network may not resolve while a server is on.")) {
+                row(title: L10n.text("Off"), detail: L10n.text("Use the system's DNS"), chosen: dns.choice == nil) { dns.choose(nil) }
+                ForEach(dns.providers, id: \.url) { provider in
+                    row(title: provider.name, detail: URL(string: provider.url)?.host() ?? provider.url, chosen: dns.choice == provider.url,
+                        busy: dns.state == .checking(provider), failed: dns.state == .unreachable(provider)) { dns.choose(provider.url) }
+                }
+            }
+            if case .unreachable(let provider) = dns.state {
+                SettingsGroup(footer: L10n.text("%@ didn't answer, so the system's DNS is still in use.", provider.name)) {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { dns.retry() }
+                }
+            }
+        }
+    }
+
+    private func row(title: String, detail: String, chosen: Bool, busy: Bool = false, failed: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            #if os(tvOS)
+            TVSettingsRowLabel(title: title, detail: detail, busy: busy) {
+                Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)).opacity(chosen ? 1 : 0)
+            }
+            #else
+            LabeledContent {
+                if busy { ProgressView().appControlSize(.small) }
+                else if chosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(systemAccent) }
+            } label: {
+                FormLabel(symbol: failed ? "exclamationmark.triangle.fill" : "globe", tint: failed ? Brand.amber : chosen ? .mint : .gray,
+                          title: title, subtitle: detail)
+            }
+            #endif
+        }
+        #if os(tvOS)
+        .glassRow()
+        #else
+        .formRowButton()
+        // The rows choose; the system's link blue on every title read as a page of links.
+        .tint(.primary)
+        #endif
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -781,7 +917,7 @@ struct LibraryAccount: Identifiable {
     }
     @MainActor @ViewBuilder var page: some View {
         switch kind {
-        case .bilibili: BilibiliAccountView()
+        case .bilibili: BilibiliAccountView(opensSource: true)
         case .douyin: DouyinAccountView()
         case .source(let signIn): SourceAccountView(signIn: signIn)
         }
@@ -1415,6 +1551,7 @@ private struct CollectionCard: View {
         switch group.kind {
         case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
         case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
+        case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
         default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
         }
     }
@@ -1609,7 +1746,7 @@ private struct AccountTile: View {
 
 /// A compact tile for something to connect: its icon, its name, and a status line that turns green with a check once
 /// it's connected. Not connected, the icon is muted and the tile carries only a hint of its colour.
-private struct ConnectTile<Icon: View>: View {
+struct ConnectTile<Icon: View>: View {
     @Environment(\.isFocused) private var isFocused
     let title: String
     let status: String
@@ -1823,7 +1960,7 @@ struct AddSourceSheet: View {
             #endif
             focused = text.isEmpty
         }
-        .fileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task {
                 await store.importSubscriptionFiles(result)
                 if let error = store.importError { failure = error } else if case .success = result { dismiss() }
@@ -1921,8 +2058,12 @@ struct AddSourceSheet: View {
                 .disabled(adding || store.importing)
                 .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
                 .accessibilityIdentifier("sources.add.file")
+            // A phone on the same network pastes the address into a page this device serves (#3719).
+            NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
+                .disabled(adding || store.importing)
+                .accessibilityIdentifier("sources.add.lan")
             Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
-                .help(L10n.text("AList, WebDAV, Emby or fnOS, shown in Cloud Files"))
+                .help(L10n.text("AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files"))
             if store.extrasUnlocked {
                 NavigationLink { LivePluginsView() } label: {
                     Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
@@ -2068,6 +2209,10 @@ struct TVAddSourcePage: View {
         let empty = store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         TVSettingsSubpage(symbol: "plus.square.on.square", title: L10n.text("Add a Source"),
                           subtitle: L10n.text("TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.")) {
+            // Paste the address on a phone instead of typing it with the remote (#3719).
+            TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
+                TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }
+            }
             TVSettingsSection(title: L10n.text("Address"), footer: store.importError ?? L10n.text("Type with the remote, or with your iPhone's keyboard when it offers to help.")) {
                 TVSettingsField(title: L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress)
                 TVSettingsField(title: L10n.text("Name (optional)"), text: $store.subscriptionName)

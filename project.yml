@@ -67,7 +67,7 @@ targetTemplates:
         CFBundleLocalizations: [en, zh-Hans, zh-Hant, ja]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Connect to the local media and subscription services you configure, and find Yingxia on your other devices.
+        NSLocalNetworkUsageDescription: Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.
         # Play On (Sources/TVCore/PlayOn.swift): iOS browses and advertises only the Bonjour types listed here.
         NSBonjourServices: [_yingxia._tcp]
         UILaunchScreen: {}
@@ -243,12 +243,12 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
-          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV and WebM are
-          # declared below for systems that don't know them.
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM and AVCHD's
+          # .m2ts/.mts are declared below, as iOS doesn't know them (#3847).
           - CFBundleTypeName: Video or Audio File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm]
+            LSItemContentTypes: [public.movie, public.audio, public.iso-image, org.matroska.mkv, org.webmproject.webm, public.avchd-mpeg-2-transport-stream]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.matroska.mkv
             UTTypeDescription: Matroska Video
@@ -262,6 +262,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [webm]
               public.mime-type: [video/webm]
+          # macOS's own identifier for these, so the two systems agree.
+          - UTTypeIdentifier: public.avchd-mpeg-2-transport-stream
+            UTTypeDescription: AVCHD MPEG-2 Transport Stream
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [m2ts, mts]
         LSSupportsOpeningDocumentsInPlace: true
         # The app's Documents folder shows in Files as On My iPhone › Yingxia, and in Finder's file sharing: videos put
         # there play from Cloud Files › Local Files (Sources/TVCore/LocalFolders.swift).

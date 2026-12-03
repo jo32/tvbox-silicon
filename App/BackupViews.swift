@@ -69,8 +69,9 @@ struct BackupSettingsView: View {
         }
         // `.data` as well as `.json`: a file whose UTI doesn't conform to public.json is greyed out by the
         // picker, as a backup is under LiveContainer, where the UTI is unclear (#3608). The content is still
-        // validated on open — `BackupDocument.decode` rejects anything that isn't a backup.
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
+        // validated on open — `BackupDocument.decode` rejects anything that isn't a backup. The picker hands over a
+        // copy, which LiveContainer needs too (see `copyingFileImporter`).
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
         .task { if QABackup.action == "export" { export() } }
         #endif
     }
@@ -135,9 +136,9 @@ struct BackupSettingsView: View {
         }
     }
 
-    private func open(_ result: Result<URL, Error>) {
+    private func open(_ result: Result<[URL], Error>) {
         fileMessage = nil
-        guard case .success(let url) = result else { return }
+        guard case .success(let urls) = result, let url = urls.first else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {

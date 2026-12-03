@@ -10,6 +10,8 @@ struct SitesView: View {
     var pick: ((Site) -> Void)? = nil
     var pickable: [Site] = []
     var picked: String? = nil
+    /// What the picking page is called; Recommendation Source by default.
+    var pickTitle: String? = nil
     /// One group's sources alone (a subscription opened from the library), by its id; nil for every group.
     var only: String? = nil
     @FocusState private var focusedSite: String?
@@ -42,16 +44,23 @@ struct SitesView: View {
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
     #endif
+    #if !os(tvOS)
+    /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
+    @State private var healthFilter: SourceHealth.Status?
+    #endif
     @State private var arranging = false
     @State private var choosingHidden = false
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
     @State private var addingSubscription = false
+    /// A group of the viewer's own being named (#3670).
+    @State private var namingFolder: SourceFolderNaming?
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
-    init(pick: ((Site) -> Void)? = nil, pickable: [Site] = [], picked: String? = nil, only: String? = nil) {
+    init(pick: ((Site) -> Void)? = nil, pickable: [Site] = [], picked: String? = nil, pickTitle: String? = nil, only: String? = nil) {
         self.pick = pick
+        self.pickTitle = pickTitle
         self.pickable = pickable
         self.picked = picked
         self.only = only
@@ -154,6 +163,9 @@ struct SitesView: View {
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
+                #if !os(tvOS)
+                .sourceFolderNaming($namingFolder)
+                #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
                 .task {
@@ -168,7 +180,7 @@ struct SitesView: View {
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
-        .modifier(SitesTitle(picking: pick != nil, title: only.map { id in
+        .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: only.map { id in
             store.sourceGroups(includeHidden: false).first { $0.id == id }.map { L10n.text($0.title) } ?? L10n.text("Sources")
         }))
         #if DEBUG
@@ -188,6 +200,14 @@ struct SitesView: View {
                     #if os(macOS)
                     .help(L10n.text("Subscription Settings"))
                     #endif
+                }
+            }
+            if pick == nil, let folder = openFolder {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { SourceFolderActions(folder: folder) { namingFolder = .rename($0) } } label: {
+                        Label(L10n.text("Group"), systemImage: "ellipsis")
+                    }
+                    .accessibilityIdentifier("sources.group.actions")
                 }
             }
             if pick == nil, only == nil, store.subscription != nil {
@@ -222,6 +242,26 @@ struct SitesView: View {
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
+        // A group of the viewer's own, opened on its own, closes once it is deleted or its last source moves out.
+        .onChange(of: store.sourceFolders.revision) {
+            if let only, only.hasPrefix(SourceGroup.folderID("")), openFolder == nil { dismiss() }
+        }
+    }
+
+    /// The viewer's own group this page shows on its own, if it is one.
+    private var openFolder: SourceFolder? {
+        guard let only, only.hasPrefix(SourceGroup.folderID("")) else { return nil }
+        return store.sourceFolders.folder(id: String(only.dropFirst(SourceGroup.folderID("").count)))
+    }
+
+    /// A new group for `site`: named in an alert, or on Apple TV, where an alert over a pushed page never settles
+    /// (#272), named for the viewer; it can be renamed from its card on the Sources tab.
+    private func newFolder(_ site: Site) {
+        #if os(tvOS)
+        store.newSourceFolder(named: store.sourceFolders.unusedName(L10n.text("New Group")), with: site)
+        #else
+        namingFolder = .new(site)
+        #endif
     }
 
     /// The page of the subscription a source came from (#1064): a source that stopped working is turned off or removed
@@ -245,29 +285,45 @@ struct SitesView: View {
     }
     #endif
 
-    /// A group's sources: a grid of cards, or on a phone one grouped list under a summary of how they answer.
+    /// A group's sources under a summary of how they answer: one grouped list on a phone, a grid of cards on an iPad or
+    /// a Mac, where the summary is one wide row above the grid (Apple TV has neither).
     private func groupSites(_ group: SourceGroup, config: Subscription, sites: [Site], groups: [SourceGroup]) -> some View {
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
-            #if os(iOS)
-            if listed {
-                if pick == nil, query.isEmpty { SourceHealthSummary(sites: group.sites) }
-                SiteList(sites: group.sites) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
-            } else {
-                siteGrid(group, config: config, sites: sites)
-            }
+            #if os(tvOS)
+            siteGrid(group, group.sites, config: config, sites: sites)
             #else
-            siteGrid(group, config: config, sites: sites)
+            let filtering = pick == nil && query.isEmpty
+            if filtering {
+                SourceHealthSummary(sites: group.sites, filter: $healthFilter, wide: !listed)
+            }
+            let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
+            if listed {
+                #if os(iOS)
+                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                #endif
+            } else {
+                siteGrid(group, shown, config: config, sites: sites)
+            }
             #endif
         }
         #if os(iOS)
         // Swiping the sources sideways moves along the chips above (#1052). Not while picking.
         .background { if pick == nil, query.isEmpty, groups.count > 1 { groupSwipe(groups) } }
         #endif
+        #if !os(tvOS)
+        // Another group starts unfiltered.
+        .onChange(of: group.id) { healthFilter = nil }
+        #endif
     }
 
-    private func siteGrid(_ group: SourceGroup, config: Subscription, sites: [Site]) -> some View {
+    #if os(macOS)
+    /// The Mac always lays sources out as a grid.
+    private let listed = false
+    #endif
+
+    private func siteGrid(_ group: SourceGroup, _ shown: [Site], config: Subscription, sites: [Site]) -> some View {
         LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-            ForEach(group.sites) { site in siteButton(site, group: group, config: config, sites: sites) }
+            ForEach(shown) { site in siteButton(site, group: group, config: config, sites: sites) }
         }
     }
 
@@ -283,7 +339,9 @@ struct SitesView: View {
             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
+                    WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    SourceFolderMenu(site: site, newFolder: newFolder)
                     if site.isTelegram { TelegramPromosButton(site: site) }
                     if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
                     // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
@@ -325,6 +383,9 @@ struct SitesView: View {
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
             // A subscription's chip moves it along, as dragging its header did: earlier subscriptions win duplicates.
             let index = subscriptions.firstIndex(of: id)
+            if let folder = groups.first(where: { $0.id == id })?.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                return AnyView(SourceFolderActions(folder: folder) { namingFolder = .rename($0) })
+            }
             return AnyView(Group {
                 if let index, index > 0 {
                     Button(L10n.text("Move Left")) { store.moveSourceGroup(id, onto: subscriptions[index - 1], includeHidden: false) }
@@ -633,15 +694,81 @@ private struct SearchVideosRow: View {
         .accessibilityIdentifier("sources.searchVideos")
     }
 }
+
+/// The Sources library's matches for a source's name (#3668): with hundreds of sources across a dozen subscriptions,
+/// finding one meant opening each subscription. Every group with a match, open, as the Sources page's own search
+/// shows them; hidden sources stay in theirs, dimmed. The first row looks for the videos instead (#974).
+struct SourceSearchMatches: View {
+    let query: String
+    @Environment(Store.self) private var store
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    var body: some View {
+        let groups = store.sourceGroups(includeHidden: false).filtered(by: query)
+        VStack(alignment: .leading, spacing: Layout.cardSpacing) {
+            SearchVideosRow(query: query)
+            if groups.isEmpty {
+                Text(L10n.text("No Matching Sources")).font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 30)
+            }
+            if let config = store.subscription {
+                ForEach(groups) { group in
+                    HStack(spacing: 8) {
+                        Text(L10n.text(group.title)).font(.headline).lineLimit(1)
+                        Text("\(group.sites.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    sites(group, config: config)
+                }
+            }
+        }
+        .accessibilityIdentifier("sources.matches")
+    }
+
+    @ViewBuilder private func sites(_ group: SourceGroup, config: Subscription) -> some View {
+        #if os(iOS)
+        if sizeClass == .compact {
+            SiteList(sites: group.sites) { site in link(site, group: group, config: config, inList: true) }
+        } else {
+            grid(group, config: config)
+        }
+        #else
+        grid(group, config: config)
+        #endif
+    }
+
+    private func grid(_ group: SourceGroup, config: Subscription) -> some View {
+        LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
+            ForEach(group.sites) { site in link(site, group: group, config: config, inList: false) }
+        }
+    }
+
+    private func link(_ site: Site, group: SourceGroup, config: Subscription, inList: Bool) -> some View {
+        RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: {
+            SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList)
+        }
+        .tileButton()
+        .contextMenu {
+            PinSourceButton(site: site, origin: config.origin)
+            WatchNowRowButton(site: site, origin: config.origin)
+            HideSourceButton(site: site, origin: config.origin)
+        }
+        .accessibilityIdentifier("sources.match." + site.key)
+    }
+}
 #endif
 
 /// The Sources tab names itself in the sidebar; a page pushed to pick a source says what is being chosen.
 private struct SitesTitle: ViewModifier {
     let picking: Bool
+    var pickTitle: String? = nil
     /// A pushed page's own title (one subscription's sources, or all of them); nil for the tab's root.
     var title: String? = nil
     func body(content: Content) -> some View {
-        if picking { content.screenTitle(L10n.text("Recommendation Source")) }
+        if picking { content.screenTitle(pickTitle ?? L10n.text("Recommendation Source")) }
         else if let title { content.screenTitle(title) }
         else { content.tabTitle(L10n.text("Sources")) }
     }
@@ -737,51 +864,172 @@ struct SiteList<Row: View>: View {
         .clipShape(shape)
     }
 }
+#endif
 
-/// Above a phone's list: how many sources the group has, and how they answered lately, as one bar.
+#if !os(tvOS)
+/// Above a phone's list, or as one wide row above an iPad's or a Mac's grid: how many sources the group has and how
+/// they answered lately, as one bar. Each count narrows the list to its sources (#3892), and Check All asks every source
+/// at once instead of opening them one by one. It is the same check as Sources › Manage › Check Sources (#3626), which
+/// lists what it found with a way to hide those.
 struct SourceHealthSummary: View {
     @Environment(Store.self) private var store
     let sites: [Site]
+    @Binding var filter: SourceHealth.Status?
+    /// Above a grid of cards (iPad, Mac): the total, counts, the not-responding link and Check All on one line when
+    /// they fit, with the bar under them; a narrow window gets the phone's stacked layout.
+    var wide = false
     private static let kinds: [SourceHealth.Status] = [.healthy, .unstable, .failing, .unknown]
     var body: some View {
         let statuses = sites.map { store.health(of: $0) }
         let counts = Self.kinds.map { kind in (kind, statuses.filter { $0 == kind }.count) }.filter { $0.1 > 0 }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-                Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            }
-            // Nothing to show until a source has answered or failed: then the count alone.
-            if counts.contains(where: { $0.0 != .unknown }) {
-            GeometryReader { proxy in
-                let gaps = CGFloat(max(counts.count - 1, 0)) * 2
-                HStack(spacing: 2) {
-                    ForEach(counts, id: \.0) { kind, count in
-                        Rectangle().fill(Self.color(kind))
-                            .frame(width: max(4, (proxy.size.width - gaps) * CGFloat(count) / CGFloat(max(sites.count, 1))))
+        // Nothing to show until a source has answered or failed: then the count alone.
+        let checked = counts.contains(where: { $0.0 != .unknown })
+        Group {
+            if wide {
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .center, spacing: 12) {
+                            total
+                            if checked { countRow(counts).padding(.leading, 8) }
+                            Spacer(minLength: 8)
+                            notResponding
+                            checkButton
+                        }
+                        if checked { bar(counts) }
                     }
+                    stacked(counts, checked: checked)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.08))
-                .clipShape(Capsule())
-            }
-            .frame(height: 10)
-            FlowLayout(spacing: 14) {
-                ForEach(counts, id: \.0) { kind, count in
-                    HStack(spacing: 5) {
-                        Circle().fill(Self.color(kind)).frame(width: 8, height: 8)
-                        Text(Self.title(kind)).foregroundStyle(.secondary)
-                        Text("\(count)").monospacedDigit().foregroundStyle(.primary)
-                    }
-                    .font(.footnote)
-                }
-            }
+            } else {
+                stacked(counts, checked: checked)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { Color.clear.contentPanel(cornerRadius: 22) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        // A filter whose last source moved on (a check made it healthy) shows everything again.
+        .onChange(of: counts.map(\.0)) { _, kinds in if let filter, !kinds.contains(filter) { self.filter = nil } }
+    }
+
+    private var total: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+    }
+
+    /// The phone's layout, and a narrow window's: the total and Check All, then the bar, the counts and the
+    /// not-responding link under it.
+    private func stacked(_ counts: [(SourceHealth.Status, Int)], checked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                total
+                Spacer(minLength: 8)
+                checkButton
+            }
+            if checked {
+                bar(counts)
+                // Each count's capsule reaches past its text; the row moves out by as much, so the text lines up above.
+                FlowLayout(spacing: 2) {
+                    ForEach(counts, id: \.0) { kind, count in countButton(kind, count) }
+                }
+                .padding(.horizontal, -8)
+            }
+            notResponding
+        }
+    }
+
+    /// The counts on one line, for the wide layout.
+    private func countRow(_ counts: [(SourceHealth.Status, Int)]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(counts, id: \.0) { kind, count in countButton(kind, count) }
+        }
+        .padding(.horizontal, -8)
+        .fixedSize()
+    }
+
+    private func bar(_ counts: [(SourceHealth.Status, Int)]) -> some View {
+        GeometryReader { proxy in
+            let gaps = CGFloat(max(counts.count - 1, 0)) * 2
+            HStack(spacing: 2) {
+                ForEach(counts, id: \.0) { kind, count in
+                    Rectangle().fill(Self.color(kind))
+                        .frame(width: max(4, (proxy.size.width - gaps) * CGFloat(count) / CGFloat(max(sites.count, 1))))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.08))
+            .clipShape(Capsule())
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+
+    /// A status and its count; tapped, the list below shows only those sources, and tapped again, all of them.
+    private func countButton(_ kind: SourceHealth.Status, _ count: Int) -> some View {
+        let chosen = filter == kind
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) { filter = chosen ? nil : kind }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(Self.color(kind)).frame(width: 8, height: 8)
+                Text(Self.title(kind)).foregroundStyle(chosen ? .primary : .secondary)
+                Text("\(count)").monospacedDigit().foregroundStyle(.primary)
+            }
+            .font(.footnote.weight(chosen ? .semibold : .regular))
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Capsule().fill(Color.primary.opacity(chosen ? 0.14 : 0)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("sources.health." + Self.id(kind))
+    }
+
+    /// Check All, or while checking how far it got; tapped then, it stops.
+    @ViewBuilder private var checkButton: some View {
+        let check = store.sourceCheck
+        if check.running {
+            Button { check.stop() } label: {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.text("Checking %@ of %@", String(check.done), String(check.total))).monospacedDigit()
+                }
+                .font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityHint(L10n.text("Stop"))
+            .accessibilityIdentifier("sources.checkAll")
+        } else {
+            Button { store.checkSources(sites) } label: {
+                Label(L10n.text("Check All"), systemImage: "stethoscope").font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(sites.isEmpty)
+            .accessibilityIdentifier("sources.checkAll")
+        }
+    }
+
+    /// After a check: how many of these sources didn't answer, opening the list where they can be hidden.
+    @ViewBuilder private var notResponding: some View {
+        let check = store.sourceCheck
+        let count = check.running ? 0 : sites.filter { check.outcome($0)?.isFailure == true }.count
+        if count > 0 {
+            RouteLink { SourceCheckView() } label: {
+                HStack(spacing: 6) {
+                    Label(L10n.text("%lld not responding", count), systemImage: "eye.slash")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("sources.checkResults")
+        }
     }
 
     private static func color(_ kind: SourceHealth.Status) -> Color { kind.tint ?? Color.secondary.opacity(0.45) }
@@ -793,7 +1041,16 @@ struct SourceHealthSummary: View {
         case .unknown: L10n.text("Not Checked")
         }
     }
+    private static func id(_ kind: SourceHealth.Status) -> String {
+        switch kind {
+        case .healthy: "healthy"
+        case .unstable: "slow"
+        case .failing: "failing"
+        case .unknown: "unknown"
+        }
+    }
 }
+
 #endif
 
 /// A source's health as a dot beside its name.
@@ -1600,7 +1857,12 @@ struct SiteView: View {
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
+    @State private var covers = CoverShapes()
     @State private var query = ""
+    #if !os(tvOS)
+    /// The Mac's search field has the keyboard: Recent Searches show then (#3854).
+    @FocusState private var searchFocused: Bool
+    #endif
     #if os(tvOS)
     /// The category chips, for the first focus (#3170).
     @FocusState private var contentFocused: Bool
@@ -1650,8 +1912,12 @@ struct SiteView: View {
                         // the Search tab, a focusable button below the keyboard runs the search.
                         let pending = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !pending.isEmpty, pending != browser.query {
-                            SearchQueryButton(query: pending) { startRequest { await search() } }
+                            SearchQueryButton(query: pending) { submitSearch() }
                                 .accessibilityIdentifier("site.search.submit")
+                        }
+                        #else
+                        if query.isEmpty, browser.query.isEmpty {
+                            SiteRecentSearches(focused: searchFocused) { item in query = item; submitSearch() }
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
@@ -1687,11 +1953,12 @@ struct SiteView: View {
                         // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
                         // the recommendations.
                         if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty) { id in
+                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin) { id in
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
-                        if isIndex && !browser.videos.isEmpty {
+                        // Not over a page of lists (a source's charts): those open, as the titles in them are searched for.
+                        if isIndex && browser.videos.contains(where: { !$0.isFolder }) {
                             Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                         }
                         if browser.busy {
@@ -1712,19 +1979,21 @@ struct SiteView: View {
                         }
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
-                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                        let shape = coverShape
+                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                             ForEach(browser.videos) { video in
                                 Group {
-                                    // An index source (a ranking or list site) names titles; other sources play them.
-                                    if isIndex {
-                                        Button { store.searchVideos(video.name) } label: { PosterCard(video: video) }.cardButton()
+                                    // An index source (a ranking or list site) names titles; other sources play them. Its
+                                    // lists (a chart, a playlist) open as lists of their titles (#3739).
+                                    if isIndex && !video.isFolder {
+                                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
                                     } else if landscape {
                                         RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
                                     } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
                                         // A drive's folders and videos with the posters their names find (#880).
                                         CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
                                     } else {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { PosterCard(video: video) }.cardButton()
+                                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
                                     }
                                 }
                                 .onAppear {
@@ -1735,6 +2004,7 @@ struct SiteView: View {
                                 }
                             }
                         }
+                        .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
                             // A focus section, so moving down from a cover in any column reaches Load More or Try Again.
@@ -1763,7 +2033,10 @@ struct SiteView: View {
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
-                .onSearchSubmit { startRequest { await search() } }
+                .onSearchSubmit { submitSearch() }
+                #if os(macOS)
+                .searchFieldFocused($searchFocused)
+                #endif
                 }
             }
         }
@@ -1823,6 +2096,20 @@ struct SiteView: View {
             }
         }
     }
+    /// The shape of the shown list's covers (#3622): what the source gives the category, the answer or itself, else what
+    /// the first covers to load showed; posters when nothing tells.
+    private var coverShape: Double {
+        let category = browser.query.isEmpty ? browser.categories.first { $0.id == browser.category }?.coverRatio : nil
+        return category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled ?? CoverShape.poster
+    }
+    /// The shown list, for `covers`: this source's home, folder, category or search.
+    private var coverKey: String {
+        [origin.absoluteString, site.key, folder?.id ?? "", browser.category, browser.query].joined(separator: "\u{1}")
+    }
+    private func cover(_ video: Video, shape: Double) -> PosterCard {
+        let key = coverKey, listed = browser.videos.count, covers = covers
+        return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
+    }
     private var showsTopTitle: Bool {
         #if os(tvOS)
         false
@@ -1880,14 +2167,37 @@ struct SiteView: View {
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { await home() }
-        else {
-            // A search run from the source's own page joins Recent Searches, as Global Search's do (#3854).
-            store.rememberVideoSearch(text)
-            await browser.load(.list(category: nil, query: text, page: 1), client: client)
-        }
+        else { await browser.load(.list(category: nil, query: text, page: 1), client: client) }
     }
     private func loadMore() async { await browser.loadMore(client: client) }
+    /// A search the viewer asked for: it joins Recent Searches, as Global Search's do (#3854).
+    private func submitSearch() {
+        store.rememberVideoSearch(query)
+        startRequest { await search() }
+    }
 }
+
+#if !os(tvOS)
+/// A source page's Recent Searches (#3854): Global Search's list, which this page's searches add to. Shown while the
+/// search field is up and empty, so the page itself opens as before.
+private struct SiteRecentSearches: View {
+    /// The Mac's toolbar field has the keyboard; it sets no `isSearching`.
+    var focused = false
+    let pick: (String) -> Void
+    @AppStorage("videoSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
+    #if os(iOS)
+    @Environment(\.isSearching) private var isSearching
+    #endif
+    var body: some View {
+        #if os(iOS)
+        let shown = isSearching
+        #else
+        let shown = focused
+        #endif
+        if shown { RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }, pick: pick) }
+    }
+}
+#endif
 
 /// A category's filters (TVBox `filters`: 类型, 地区, 年份…) drawn as Discover's catalog search draws its own: one
 /// "地区：全部 ⌄" chip per filter. On the Mac a chip opens a popover of choices, on iPhone, iPad and Apple TV a
@@ -3197,10 +3507,27 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
-        if let detail, doubanApplies(detail) {
+        if showsDoubanMatch {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
+                .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.douban.match")
         }
+        #endif
+    }
+    /// The manual Douban matcher under the title (#3619). Every page had it, and on most it changed nothing: the
+    /// lookups had already found the work, or Douban has no score for it yet. It shows only once they are done and found
+    /// no work, and to change a match the viewer made; with TMDB's details it sits in their footer instead.
+    private var showsDoubanMatch: Bool {
+        guard let detail, doubanApplies(detail), tmdb.details == nil, ![.idle, .looking].contains(tmdb.phase) else { return false }
+        return doubanRating == nil || DoubanRating.chosenSubject(for: doubanKey) != nil
+    }
+    /// The footer's way to the Douban matcher, where the page offers it (not on Apple TV: see `tmdbStatus`).
+    private var doubanMatchAction: (() -> Void)? {
+        #if os(tvOS)
+        nil
+        #else
+        guard let detail, doubanApplies(detail) else { return nil }
+        return { editingDouban = true }
         #endif
     }
     /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
@@ -3258,7 +3585,7 @@ struct VideoDetailView: View {
                 if let related = details.recommendations, !related.isEmpty {
                     TMDBRelatedRow(titles: related)
                 }
-                TMDBFooter(lookup: tmdb, title: currentVideo().name)
+                TMDBFooter(lookup: tmdb, title: currentVideo().name, matchDouban: doubanMatchAction)
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
@@ -3345,6 +3672,16 @@ struct VideoDetailView: View {
         .video(FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()))
     }
 
+    /// The history line playing `episode` would write, for Mark as Watched and Unwatched (#3833).
+    private func historyContext(_ episode: Episode) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: client.origin, site: client.site, video: currentVideo(), episode: episode)
+    }
+
+    /// Nothing follows `episode` on its line: marking it watched finishes the title (#3833).
+    private func isLastEpisode(_ episode: Episode) -> Bool {
+        EpisodePlaylist(currentVideo().episodes).next(after: historyContext(episode)) == nil
+    }
+
     private func episodeFavorite(_ episode: Episode) -> FavoriteItem {
         .episode(FavoriteEpisode(video: FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()), episodeFlag: episode.flag, episodeName: episode.name, episodeID: episode.id))
     }
@@ -3358,8 +3695,12 @@ struct VideoDetailView: View {
                 let continues = first.id == continuation?.id
                 // Beside the poster on a phone there is no room for both labels: Download drops to its icon.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton }
+                    #if os(iOS)
+                    // Change Source named where there is room (an iPad): the bare magnifying glass wasn't found (#3728).
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
+                    #endif
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
                 #if os(tvOS)
@@ -3446,11 +3787,18 @@ struct VideoDetailView: View {
     /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
     /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
     /// section to its search results, so the page goes back to show them.
-    private var searchOtherSourcesButton: some View {
+    /// `labeled`: with its name, Change Source, where the row has room.
+    private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
         let title = L10n.text("Search Other Sources")
         return Button { searchOtherSources() } label: {
-            Text(Image(systemName: "magnifyingglass"))
-                .font(.headline).lineLimit(1).fixedSize()
+            Group {
+                if labeled {
+                    Label(L10n.text("Change Source"), systemImage: "magnifyingglass").labelStyle(DownloadLabelStyle(iconOnly: false))
+                } else {
+                    Text(Image(systemName: "magnifyingglass"))
+                }
+            }
+            .font(.headline).lineLimit(1).fixedSize()
         }
         .controlButton().appControlSize(.large)
         .accessibilityLabel(title).help(title)
@@ -3694,6 +4042,7 @@ struct VideoDetailView: View {
                     // The file name a label stands for: its resolution and codec can matter on a netdisk line.
                     if episodeLabels[episode.id] != nil { Text(episode.name) }
                     FavoriteMenuButton(item: episodeFavorite(episode), name: episode.name)
+                    WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
                     chooseQualityButton(episode)
                     if saved == nil || saved?.status == .failed {
                         Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {
@@ -3974,8 +4323,7 @@ struct VideoDetailView: View {
             guard started, fullScreenOnStart else { return }
             fullScreenOnStart = false
             guard !fullScreen, let session = playerSession, session.error == nil else { return }
-            let size = session.player.currentItem?.presentationSize ?? .zero
-            setFullScreen(landscape: size.height == 0 || size.width >= size.height)
+            setFullScreen(landscape: session.pictureLandscape ?? true)
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
@@ -4426,6 +4774,7 @@ extension VideoDetailView {
         .accessibilityAddTraits(current ? .isSelected : [])
         .contextMenu {
             if episodeLabels[episode.id] != nil { Text(episode.name) }
+            WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
                 Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {

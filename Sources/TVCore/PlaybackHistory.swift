@@ -136,8 +136,12 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     public let position: Double
     public let duration: Double
     public let updatedAt: Date
+    /// Marked as watched as a whole (#3833): finished, and out of Continue Watching until it is played again. Absent
+    /// when false, so entries read and write as before.
+    public var watched: Bool?
     public var id: String { context.id }
     public var completed: Bool { duration > 0 && position >= duration - 1 }
+    public var isWatched: Bool { watched == true && completed }
     public var resumePosition: Double { completed ? 0 : position }
     public var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
 
@@ -246,6 +250,11 @@ extension PlaybackHistoryEntry {
         guard Self.valid(entry) else { return }
         if let old = previous, old.context == context,
            abs(old.position - entry.position) < 0.25, old.duration == duration { return }
+        insert(entry)
+    }
+
+    /// `entry` as the newest line of its title, within the limit.
+    private func insert(_ entry: PlaybackHistoryEntry) {
         entries.removeAll { $0.id == entry.id }
         entries.insert(entry, at: 0)
         let dropped = entries.dropFirst(Self.limit)
@@ -274,9 +283,37 @@ extension PlaybackHistoryEntry {
         var seen = Set<String>()
         entries = entries.map { entry in
             guard entry.context.origin.absoluteString == old.absoluteString else { return entry }
-            return PlaybackHistoryEntry(context: entry.context.moved(to: new), position: entry.position,
-                                        duration: entry.duration, updatedAt: entry.updatedAt)
+            var moved = PlaybackHistoryEntry(context: entry.context.moved(to: new), position: entry.position,
+                                             duration: entry.duration, updatedAt: entry.updatedAt)
+            moved.watched = entry.watched
+            return moved
         }.filter { seen.insert($0.id).inserted }
+        persist(); onChange?()
+    }
+
+    /// Mark as Watched (#3833): `context`'s episode as played to its end. The title has one entry, so this episode becomes
+    /// the one it is at, and its page goes on with the next one, as after playing it through. `title` marks the whole
+    /// title watched as well, which takes it out of Continue Watching until it is played again. A known length is kept;
+    /// else one second stands for it, enough for `completed`.
+    public func markWatched(_ context: PlaybackHistoryContext, title: Bool = false, now: Date = Date()) {
+        guard incognito.remembers else { return }
+        refreshPendingEntries()
+        let previous = entries.first { $0.id == context.id }
+        let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0
+        let length = known.isFinite && known >= 1 ? known : 1
+        var entry = PlaybackHistoryEntry(context: context, position: length, duration: length,
+                                         updatedAt: previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now)
+        entry.watched = title ? true : nil
+        guard Self.valid(entry) else { return }
+        insert(entry)
+    }
+
+    /// Mark as Unwatched (#3833): forgets where the title stopped, under every address it was watched at, as Remove does,
+    /// but keeps its skip times and cached content, which are about the title rather than how far it was watched.
+    public func markUnwatched(_ id: String) {
+        refreshPendingEntries()
+        guard let title = entries.first(where: { $0.id == id })?.context.titleKey else { return }
+        entries.removeAll { $0.id == id || $0.context.titleKey == title }
         persist(); onChange?()
     }
 

@@ -1,8 +1,8 @@
 import Foundation
 
 /// The playback speed a new title starts at (Settings › Playback on iPhone and
-/// iPad). It survives relaunching the app. The next episodes of a title keep the
-/// speed picked in the player; live channels and music are unaffected.
+/// iPad). It survives relaunching the app. A speed picked in the player stays
+/// with its title (`TitleSpeed`); live channels and music are unaffected.
 ///
 /// The value lives in `UserDefaults` under `key`, validated against the speeds
 /// offered by the player menus, and defaults to `standard` (1×) when absent or

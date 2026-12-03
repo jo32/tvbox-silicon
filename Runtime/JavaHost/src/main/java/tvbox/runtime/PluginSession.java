@@ -35,6 +35,9 @@ public final class PluginSession {
      * {@code _deadline} seconds passed once the spider started working on it.
      */
     public String request(JSONObject params) throws Exception {
+        // The app opening the source ahead of the viewer (EmbeddedJarHost.warm): by now the runtime is up and the
+        // spider exists, its init done, which is all the first real request would have waited for.
+        if (params.optBoolean("_warm")) return "{}";
         var stopAt = params.opt("_stopAt") instanceof java.util.concurrent.atomic.AtomicLong value ? value : new java.util.concurrent.atomic.AtomicLong();
         long seconds = params.optLong("_deadline", 0);
         if (seconds > 0) {
