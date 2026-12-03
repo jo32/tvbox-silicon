@@ -357,6 +357,13 @@ public extension TMDBMatch.Details {
         let numbered = numbers.compactMap { $0 }
         // Most names carry a number, and different ones: go by them. Otherwise go by position.
         let useNumbers = numbered.count * 10 >= names.count * 6 && Set(numbered).count * 10 >= numbered.count * 8
+        // Unless two names say they are the same episode (2026-11-19 第6期上 and 第6期下): the list then holds parts or
+        // cuts of episodes, not TMDB's episodes one by one, and its order lines up with none of them. Going by position
+        // gave the parts other episodes' pictures, names and lengths (#1577).
+        if !useNumbers {
+            let stated = names.compactMap(TMDBMatch.statedEpisodeNumber)
+            if Set(stated).count < stated.count { return names.map { _ in nil } }
+        }
         // Seasons before this one, for numbers that run on across seasons.
         let before = seasons.filter { $0.number >= 1 && $0.number < season.number }.reduce(0) { $0 + $1.episodeCount }
         let count = season.episodes.count
@@ -377,16 +384,11 @@ extension TMDBMatch {
     /// The episode number in a source's episode name: after S01E, EP, E or 第, else the first number that isn't a year
     /// or a resolution (1080P, 4K). nil when there is none.
     public static func episodeNumber(_ name: String) -> Int? {
-        var text = Substring(name)
-        // A leading size tag: "[1.18GB] S01E41.mkv".
-        if text.hasPrefix("["), let end = text.firstIndex(of: "]") { text = text[text.index(after: end)...] }
-        // Only whole runs of one to four digits: a date (20251220期) or a size (1.18) is not an episode.
-        func number(_ digits: Substring) -> Int? { digits.count <= 4 ? Int(digits) : nil }
-        if let match = text.firstMatch(of: /[Ss]\d{1,2}\s*[Ee][Pp]?\s*(\d+)/) { return number(match.1) }
-        if let match = text.firstMatch(of: /(?:第|[Ee][Pp]?\s*)(\d+)/) { return number(match.1) }
+        let text = withoutSizeTag(name)
+        if let stated = stated(in: text) { return stated.value }
         for match in text.matches(of: /\d+(?:\.\d+)?/) {
             let digits = text[match.range]
-            guard !digits.contains("."), let value = number(digits) else { continue }
+            guard !digits.contains("."), let value = wholeNumber(digits) else { continue }
             let after = text[match.range.upperBound...].first.map { String($0).lowercased() } ?? ""
             if after == "p" || after == "k" { continue }
             if digits.count == 4, (1900...2100).contains(value) { continue }
@@ -394,6 +396,30 @@ extension TMDBMatch {
         }
         return nil
     }
+
+    /// The episode number a name gives after S01E, EP, E or 第 (第6期上, E06), not one that only happens to be in it.
+    static func statedEpisodeNumber(_ name: String) -> Int? {
+        stated(in: withoutSizeTag(name))?.value
+    }
+
+    /// A leading size tag dropped: "[1.18GB] S01E41.mkv".
+    private static func withoutSizeTag(_ name: String) -> Substring {
+        var text = Substring(name)
+        if text.hasPrefix("["), let end = text.firstIndex(of: "]") { text = text[text.index(after: end)...] }
+        return text
+    }
+
+    /// The number after S01E, EP, E or 第, when the name has that mark; `value` is nil when what follows is no
+    /// episode (第20251220期).
+    private static func stated(in text: Substring) -> Stated? {
+        if let match = text.firstMatch(of: /[Ss]\d{1,2}\s*[Ee][Pp]?\s*(\d+)/) { return Stated(value: wholeNumber(match.1)) }
+        if let match = text.firstMatch(of: /(?:第|[Ee][Pp]?\s*)(\d+)/) { return Stated(value: wholeNumber(match.1)) }
+        return nil
+    }
+    private struct Stated { let value: Int? }
+
+    /// Only whole runs of one to four digits: a date (20251220期) or a size (1.18) is not an episode.
+    private static func wholeNumber(_ digits: Substring) -> Int? { digits.count <= 4 ? Int(digits) : nil }
 }
 
 // MARK: Cache
