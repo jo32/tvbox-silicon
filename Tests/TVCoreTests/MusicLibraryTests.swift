@@ -45,6 +45,30 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(unsynced.plainText == "只有文字\n第二行")
 }
 
+// #3838: lyrics read in the script the interface language shows, as the novel reader (#1007) and
+// subtitles (#2725) convert them.
+@Test func lyricsConvertToTheInterfaceLanguageScript() throws {
+    let simplified = try #require(MusicLyrics.parse(
+        "[00:01.00]故事的小黄花\n[00:02.00]头发的芬芳",
+        translation: "[00:01.00]發", platform: .qq))
+    let traditional = simplified.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant"))
+    #expect(traditional.lines.map(\.text) == ["故事的小黃花", "頭髮的芬芳"])
+    #expect(traditional.lines.first?.translation == "發")
+    // Timing and syncedness survive; only the characters change.
+    #expect(traditional.synced == simplified.synced && traditional.lines.map(\.time) == simplified.lines.map(\.time))
+
+    let fromTraditional = try #require(MusicLyrics.parse("[00:01.00]頭髮", platform: .netease))
+    #expect(fromTraditional.written(in: MusicLyrics.script(forAppLanguage: "zh-Hans")).lines.map(\.text) == ["头发"])
+
+    // English and Japanese show the lines as the catalog served them.
+    #expect(simplified.written(in: MusicLyrics.script(forAppLanguage: "en")) == simplified)
+    #expect(simplified.written(in: MusicLyrics.script(forAppLanguage: "ja")) == simplified)
+    // Lines without a character the transform touches pass through untouched.
+    let latin = try #require(MusicLyrics.parse("[00:01.00]Love Story", platform: .qq))
+    #expect(latin.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant")) == latin)
+    #expect(MusicLyrics.script(forAppLanguage: "zh-Hant") == .traditional && MusicLyrics.script(forAppLanguage: "ko") == .original)
+}
+
 @Test func catalogLyricsAnswersParse() throws {
     let qq = try #require(QQMusicCatalog.parseLyrics(try json(#"{"retcode":0,"code":0,"lyric":"[00:01.00]Don&apos;t stop","trans":""}"#)))
     #expect(qq.lines.first?.text == "Don't stop" && qq.platform == .qq)

@@ -143,13 +143,13 @@ final class SerializedPluginWorker: @unchecked Sendable {
         }
     }
 
-    /// Background host work (ahead-of-time conversion): its own thread at utility priority, outside both
-    /// lanes, so it never takes a slot a viewer's request needs.
-    func background(resources: String, json: String) async throws -> String {
+    /// Background host work (ahead-of-time conversion, opening a source ahead): its own thread, at utility priority
+    /// unless asked otherwise, outside both lanes, so it never takes a slot a viewer's request needs.
+    func background(resources: String, json: String, priority: QualityOfService = .utility) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let thread = Thread { [execute] in continuation.resume(with: execute(resources, json)) }
             thread.name = "On-device plugins (background)"
-            thread.qualityOfService = .utility
+            thread.qualityOfService = priority
             thread.stackSize = 8 * 1024 * 1024
             thread.start()
         }

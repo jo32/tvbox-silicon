@@ -116,10 +116,14 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
         stored.flatMap(PictureDoubleTap.init(rawValue:)) ?? standard(defaults)
     }
 
-    /// What two taps do where the player has nothing to switch: Full Screen on a player that is only ever full
-    /// screen plays or pauses instead.
-    public func effective(canToggleFullScreen: Bool) -> PictureDoubleTap {
-        self == .fullScreen && !canToggleFullScreen ? .playPause : self
+    /// What two taps do here. A choice that can't apply does nothing rather than pause (#3880): Full Screen on a
+    /// player that is only ever full screen, and Seek on live TV, which has no timeline to skip on. Those used to play
+    /// or pause, so on a live channel every choice but Off paused, and changing it seemed to do nothing.
+    public func effective(canToggleFullScreen: Bool, canSeek: Bool = true) -> PictureDoubleTap {
+        switch self {
+        case .fullScreen where !canToggleFullScreen, .seek where !canSeek: .off
+        default: self
+        }
     }
 }
 
@@ -130,6 +134,8 @@ public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
     public static let danmakuKey = "player.button.danmaku"
+    /// Subtitles beside Danmaku instead of in the options menu (#3650).
+    public static let subtitlesKey = "player.button.subtitles"
     public static let rotateKey = "player.button.rotate"
     public static let saveFrameKey = "player.button.saveFrame"
 }

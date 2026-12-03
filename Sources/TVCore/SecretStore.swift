@@ -97,6 +97,8 @@ final class SecretVault: @unchecked Sendable {
     let legacyFile: URL?
     /// tvOS also kept a copy in user defaults, under this key.
     let legacyDefaults: (defaults: UserDefaults, key: String)?
+    /// Any other old plain place (a value inside user defaults, say): how to read it as the document, and remove it.
+    let legacyOther: LegacySecret?
     /// A copy for code that can only read a file (plugin hosts); in Caches, so no backup takes it.
     let copyFile: URL?
     private let lock = NSLock()
@@ -104,9 +106,9 @@ final class SecretVault: @unchecked Sendable {
     private var cached: Data??
 
     init(store: any SecretStore, account: String, legacyFile: URL?, legacyDefaults: (defaults: UserDefaults, key: String)? = nil,
-         copyFile: URL? = nil) {
+         legacyOther: LegacySecret? = nil, copyFile: URL? = nil) {
         self.store = store; self.account = account; self.legacyFile = legacyFile; self.legacyDefaults = legacyDefaults
-        self.copyFile = copyFile
+        self.legacyOther = legacyOther; self.copyFile = copyFile
     }
 
     /// The saved document, nil when there is none. Throws when the store can't be read, so a caller never takes a
@@ -124,6 +126,16 @@ final class SecretVault: @unchecked Sendable {
             try store.set(data, account)
             cached = .some(data)
             writeCopy(data)
+        }
+    }
+
+    /// Moves an old plain copy in now, if there is one; the Keychain isn't asked otherwise (a Mac may ask the person
+    /// before an app signed differently reads an item).
+    func moveLegacy() {
+        lock.withLock {
+            guard legacyData() != nil else { return }
+            cached = nil
+            _ = try? loaded()
         }
     }
 
@@ -166,6 +178,7 @@ final class SecretVault: @unchecked Sendable {
     private func legacyData() -> Data? {
         if let legacyFile, let data = try? Data(contentsOf: legacyFile), !data.isEmpty { return data }
         if let legacyDefaults, let data = legacyDefaults.defaults.data(forKey: legacyDefaults.key), !data.isEmpty { return data }
+        if let legacyOther, let data = legacyOther.read(), !data.isEmpty { return data }
         return nil
     }
 
@@ -175,6 +188,7 @@ final class SecretVault: @unchecked Sendable {
             catch { Diagnostics.shared.record(.warning, "secrets", "\(account) plain copy not removed: \(error)") }
         }
         if let legacyDefaults { legacyDefaults.defaults.removeObject(forKey: legacyDefaults.key) }
+        legacyOther?.remove()
     }
 
     private func writeCopy(_ data: Data?) {
@@ -197,5 +211,60 @@ final class SecretVault: @unchecked Sendable {
         } catch {
             Diagnostics.shared.record(.warning, "secrets", "\(account) copy not written: \(error)")
         }
+    }
+}
+
+/// An old plain place a secret was kept that is not a whole file or one defaults value (#3782).
+struct LegacySecret {
+    let read: () -> Data?
+    let remove: () -> Void
+}
+
+extension SecretVault {
+    /// The saved document decoded; nil when nothing is saved, when the store can't be read, or when it doesn't decode
+    /// (both noted in the log).
+    func decoded<Value: Decodable>(_ type: Value.Type) -> Value? {
+        do {
+            guard let data = try read() else { return nil }
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            Diagnostics.shared.record(.warning, "secrets", "\(account) not read: \(error)")
+            return nil
+        }
+    }
+
+    /// Saves `value` as JSON; nil removes it.
+    func encode<Value: Encodable>(_ value: Value?) throws {
+        try write(value.map { try JSONEncoder().encode($0) })
+    }
+
+    /// Removes the document, noting in the log when the store refused (a locked device, say).
+    func remove() {
+        do { try write(nil) } catch { Diagnostics.shared.record(.warning, "secrets", "\(account) not removed: \(error)") }
+    }
+
+    /// A sign-in that was a plain `account.json` in `com.tvbox.yingxia/<folder>` (Application Support; Caches on tvOS,
+    /// with a copy in user defaults under `defaultsKey`). Outside the app nothing old is moved.
+    static func signIn(_ account: String, folder: String, defaultsKey: String, store: any SecretStore = SecretStores.app) -> SecretVault {
+        let isApp = SecretStores.isApp
+        #if os(tvOS)
+        let defaults: (defaults: UserDefaults, key: String)? = isApp ? (.standard, defaultsKey) : nil
+        #else
+        let defaults: (defaults: UserDefaults, key: String)? = nil
+        #endif
+        return SecretVault(store: store, account: account, legacyFile: isApp ? legacySignInFile(folder) : nil, legacyDefaults: defaults)
+    }
+
+    /// Where a sign-in's plain `account.json` was kept up to #3782.
+    static func legacySignInFile(_ folder: String) -> URL {
+        legacySignInRoot.appendingPathComponent("\(folder)/account.json")
+    }
+    static var legacySignInRoot: URL {
+        #if os(tvOS)
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        #else
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #endif
+        return base.appendingPathComponent("com.tvbox.yingxia", isDirectory: true)
     }
 }

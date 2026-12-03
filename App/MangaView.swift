@@ -25,6 +25,17 @@ struct MangaView: View {
                                           captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
                                           route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
                         }
+                        if !store.bookmarks.isEmpty {
+                            // Comics with bookmarked chapters (#3721), each under its latest; its page lists them all.
+                            let latest = MangaLibrary.bookmarkedComics(store.bookmarks).prefix(30)
+                            MangaShelfRow(title: L10n.text("Bookmarks"), comics: latest.map(\.comic),
+                                          captions: Dictionary(latest.map { ($0.comic.identity, $0.chapterTitle) }, uniquingKeysWith: { a, _ in a }),
+                                          route: Route { AnyView(MangaLibraryView(kind: .bookmarks)) })
+                        }
+                        #if !os(tvOS)
+                        // Comics with chapters cached to read offline (#3700).
+                        MangaCachedShelf()
+                        #endif
                         if store.sources.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
@@ -555,7 +566,7 @@ struct MangaSourceResults: View {
 // MARK: - Library
 
 struct MangaLibraryView: View {
-    enum Kind { case favorites, history }
+    enum Kind { case favorites, history, bookmarks }
     let kind: Kind
     @State private var store = MangaStore.shared
     var body: some View {
@@ -572,13 +583,17 @@ struct MangaLibraryView: View {
                         MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
                             .contextMenu { Button(L10n.text("Remove from History"), systemImage: "trash", role: .destructive) { store.forget(progress) } }
                     }
+                case .bookmarks:
+                    ForEach(MangaLibrary.bookmarkedComics(store.bookmarks)) { bookmark in
+                        MangaComicLink(comic: bookmark.comic, caption: bookmark.chapterTitle)
+                    }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
-        .screenTitle(kind == .favorites ? L10n.text("Favorites") : L10n.text("Continue Reading"))
+        .screenTitle(title)
         #if !os(tvOS)
         .toolbar {
             if kind == .history, !store.history.isEmpty {
@@ -586,6 +601,16 @@ struct MangaLibraryView: View {
             }
         }
         #endif
+    }
+}
+
+extension MangaLibraryView {
+    var title: String {
+        switch kind {
+        case .favorites: L10n.text("Favorites")
+        case .history: L10n.text("Continue Reading")
+        case .bookmarks: L10n.text("Bookmarks")
+        }
     }
 }
 
