@@ -595,6 +595,12 @@ import CoreAudio
     @ObservationIgnored private var silentStall = SilentStall()
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
     private var recoveryPause = PlaybackRecoveryPause()
+    #if !os(macOS)
+    /// The system took the sound away (a call, an alarm, Siri): the picture goes on without it and
+    /// the sound does not come back by itself until the session is activated again (#4216).
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var interruption = PlaybackInterruption()
+    #endif
     /// Whether AVPlayer shows the picture of the file it just opened is being checked; the saved position waits.
     private var checkingPicture = false
     /// The item whose HLS stream is being watched for sound without a picture (`checkSegmentedPicture`).
@@ -655,13 +661,54 @@ import CoreAudio
             }
             recoveryPause.clear()
             #if !os(macOS)
-            try? AVAudioSession.sharedInstance().setActive(true)
+            // The viewer asked to play: whatever an interruption meant to do is superseded.
+            interruption.viewerPaused()
+            // A long pause (or another app taking the session) can leave it inactive with the wrong
+            // category: set both again before playing, or the picture plays on in silence (#4216).
+            activateAudioSession()
             #endif
             player.play()
-        } else { player.pause() }
+        } else {
+            #if !os(macOS)
+            // A pause by the viewer is not one the system made: don't resume after an interruption (#4216).
+            interruption.viewerPaused()
+            #endif
+            player.pause()
+        }
         // The button follows the tap at once; the player's status (observed below) confirms it a moment later.
         paused = player.rate == 0
     }
+
+    #if !os(macOS)
+    /// A call, an alarm or Siri took the sound away while the picture went on, and the system says when the
+    /// sound may come back. Set the session up again and resume only if the viewer was playing and did not
+    /// pause meanwhile (#4216). The picture keeps its place either way.
+    private func interrupted(began: Bool, mayResume: Bool) {
+        if began {
+            interruption.began(playing: player.timeControlStatus == .playing)
+            return
+        }
+        guard interruption.ended(shouldResume: mayResume), player.currentItem != nil else { return }
+        Diagnostics.shared.record(.info, "player", "sound comes back after an interruption")
+        activateAudioSession()
+        if player.timeControlStatus == .paused { player.play() }
+    }
+
+    /// Re-establishes the playback category and activates the session. iOS can deactivate the session or
+    /// change its category while a video is paused for a long time or another app plays sound: coming back
+    /// with only `setActive(true)` (or nothing) leaves a picture with no sound (#4216).
+    private func activateAudioSession() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    /// Coming back from the background: only a picture that is still playing needs its sound restored. A
+    /// viewer who left it paused, or an app with no video, must not grab the audio session back (#4216).
+    private func activateAudioSessionIfPlaying() {
+        guard player.currentItem != nil, player.timeControlStatus == .playing else { return }
+        activateAudioSession()
+    }
+    #endif
 
     func skip(_ seconds: Double) {
         guard let item = player.currentItem, item.status == .readyToPlay else { return }
@@ -1616,9 +1663,27 @@ import CoreAudio
                 }
             },
             NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.backgroundGrace.release() }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.backgroundGrace.release()
+                    // Time off screen can let the audio session go inactive or lose its category; coming
+                    // back to a playing picture with no sound, set it up again (#4216).
+                    self.activateAudioSessionIfPlaying()
+                }
             },
         ]
+        // A call, an alarm, Siri or another app taking the sound away leaves the picture on but the sound
+        // gone until the session is set up again; the system says when it may come back (#4216).
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
+            let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                == AVAudioSession.InterruptionType.began.rawValue
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated {
+                self?.interrupted(began: began, mayResume: options.contains(.shouldResume))
+            }
+        }
         #endif
         #if os(iOS)
         // AirPlay chosen while a video plays (`followAirPlay`), and in the log where the picture went: a report of AirPlay
