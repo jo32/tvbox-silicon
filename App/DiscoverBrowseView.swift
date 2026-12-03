@@ -92,10 +92,13 @@ struct DiscoverBrowseView: View {
         .navigationTitle(title)
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
+        // and keeps its background, so the results don't run under the clock once scrolled (as DiscoverListView,
+        // #3972).
+        .toolbarColorScheme(.dark, for: .navigationBar)
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

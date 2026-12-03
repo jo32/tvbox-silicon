@@ -1342,6 +1342,7 @@
 "Discover More" = "Discover More";
 "Trending Today" = "Trending Today";
 "Popular" = "Popular";
+"Expand" = "Expand";
 "Collapse" = "Collapse";
 "See All" = "See All";
 "Load More" = "Load More";
@@ -1440,6 +1441,8 @@
 "No works match these filters." = "No works match these filters.";
 
 "Show Video Info" = "Show Video Info";
+"Match Dynamic Range for HDR Only" = "Match Dynamic Range for HDR Only";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "Shows the video's format, resolution, frame rate and bitrate in a corner of the player.";
 
@@ -3104,6 +3107,8 @@
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
 "Media Badges" = "Media Badges";
+"Icon Style" = "Icon Style";
+"System Symbols" = "System Symbols";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";
 "Disc" = "Disc";
 "On This Device" = "On This Device";
@@ -3321,3 +3326,40 @@
 "This Plex account has no servers to browse." = "This Plex account has no servers to browse.";
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex.";
 "plex.tv didn't return a code. Try again." = "plex.tv didn't return a code. Try again.";
+"Speed" = "Speed";
+"Large" = "Large";
+"Small" = "Small";
+"Poster Size" = "Poster Size";
+"Media Servers" = "Media Servers";
+"Turn on a subtitle to translate it." = "Turn on a subtitle to translate it.";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "Subtitles the video draws itself can't be translated. Search online or add a subtitle file.";
+"Video Tag Style" = "Video Tag Style";
+"Plain" = "Plain";
+"Capsules" = "Capsules";
+"Colorful" = "Colorful";
+"Hardware Decoding" = "Hardware Decoding";
+"Dynamic Range" = "Dynamic Range";
+"Video Format" = "Video Format";
+"Resolution" = "Resolution";
+"Tags" = "Tags";
+"No Tags" = "No Tags";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "Each tag shows only when the player knows it: a stream, for example, has no file size.";
+"Speak" = "Speak";
+"Stop Listening" = "Stop Listening";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant.";
+"Speech recognition isn't available right now. Try again later." = "Speech recognition isn't available right now. Try again later.";
+"The microphone couldn't start. Try again." = "The microphone couldn't start. Try again.";
+"China Mobile Cloud" = "China Mobile Cloud";
+"%@ didn't answer. Try again later." = "%@ didn't answer. Try again later.";
+"Signing in to %@ isn't available on this device yet." = "Signing in to %@ isn't available on this device yet.";
+"Play Last Channel" = "Play Last Channel";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.";
+"No other source has this title." = "No other source has this title.";
+"This source doesn't have this episode yet." = "This source doesn't have this episode yet.";
+"Choose Lyrics" = "Choose Lyrics";
+"Choose Lyrics…" = "Choose Lyrics…";
+"Song title or artist" = "Song title or artist";
+"The lyrics found for this song" = "The lyrics found for this song";
+"Pick the entry that matches the song playing. It is kept for this song." = "Pick the entry that matches the song playing. It is kept for this song.";
+"No lyrics in this entry." = "No lyrics in this entry.";
+"Lyrics Timing" = "Lyrics Timing";

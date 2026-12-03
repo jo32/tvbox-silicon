@@ -7,6 +7,8 @@ private struct SearchSourceItem: Identifiable {
     var count: Int? = nil
     /// A source that is slow or failing lately; see `SourceHealth`.
     var dot: Color? = nil
+    /// Nil for All Sources.
+    var site: Site? = nil
 }
 
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
@@ -110,7 +112,7 @@ private struct SourceMenuButton: UIViewRepresentable {
 }
 #endif
 
-struct SearchPoster: Identifiable {
+struct SearchPoster: Identifiable, Sendable {
     let site: Site
     let video: Video
     var id: String { "\(site.id.utf8.count):\(site.id)\(video.id)" }
@@ -169,7 +171,7 @@ struct GlobalSearchView: View {
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
     /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
-    @AppStorage("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
+    @StoredSetting("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
     #if os(tvOS)
     /// The keyboard's own screen, opened from the search field.
     @State private var entering = false
@@ -180,51 +182,80 @@ struct GlobalSearchView: View {
     private var posters: [SearchPoster] { listing.posters }
     /// The results on the page, and how many loosely related ones are kept behind "Show Other Results".
     private var listing: (posters: [SearchPoster], others: Int) {
-        let shown = model.matches.filter { model.selectedSource == nil || $0.id == model.selectedSource }
+        Self.resultsList(matches: model.matches, batches: model.batches, selectedSource: model.selectedSource,
+                         keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
+    }
+
+    /// The same, as a function of the model's state alone. `memo` keeps which titles matched the keyword between
+    /// the rebuilds a streaming search makes (#3993).
+    static func resultsList(matches: [SearchSourceResult], batches: [SearchBatch], selectedSource: String?,
+                            keyword: String, showsOthers: Bool,
+                            memo: TitleMatch.Memo? = nil) -> (posters: [SearchPoster], others: Int) {
+        let shown = matches.filter { selectedSource == nil || $0.id == selectedSource }
         let sites = Dictionary(shown.map { ($0.id, $0.site) }) { first, _ in first }
         var seen = Set<String>()
         // The titles that are what was searched for lead (#374). Later pages still only add at the end, so the grid
         // doesn't move under a scrolling thumb.
         let first = TitleMatch.split(
             shown.flatMap { result in (result.page?.videos ?? []).map { SearchPoster(site: result.site, video: $0) } },
-            keyword: model.keyword, title: { $0.video.name })
-        let later = model.batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
+            keyword: keyword, title: { $0.video.name }, memo: memo)
+        let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
         // shows everything, as before.
         if !showsOthers, !first.matching.isEmpty, !first.other.isEmpty {
-            let more = TitleMatch.split(later, keyword: model.keyword, title: { $0.video.name })
+            let more = TitleMatch.split(later, keyword: keyword, title: { $0.video.name }, memo: memo)
             let posters = (first.matching + more.matching).filter { seen.insert($0.id).inserted }
             return (posters, (first.other + more.other).filter { seen.insert($0.id).inserted }.count)
         }
         return ((first.matching + first.other + later).filter { seen.insert($0.id).inserted }, 0)
     }
+    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
+    /// with the works it called unrelated folded behind "Show Other Results" too. Built on the main thread, once per
+    /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
+    /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
-        let value = display(listing)
+        let listing = listing
+        let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
     }
 
-    /// The cards on the page: one per work while every source shows (`SearchCard`), in ✨ AI Sort's order once asked,
-    /// with the works it called unrelated folded behind "Show Other Results" too.
-    private func display(_ listing: (posters: [SearchPoster], others: Int)) -> (cards: [SearchCard], others: Int) {
-        var cards = SearchCard.cards(listing.posters, merged: merged) { store.health(of: $0) }
-        guard aiSorted, let ranking = aiRanking?.ranking else { return (cards, listing.others) }
+    /// The rank each answering source's copies sort by within a card (2 failing, 1 unstable, 0 the rest), read once
+    /// per source rather than once per result.
+    private var sourceRanks: [String: Int] {
+        guard let origin = store.subscription?.origin else { return [:] }
+        var ranks: [String: Int] = [:]
+        for result in model.matches {
+            ranks[result.id] = switch SourceHealth.shared.status(result.site, origin: origin) {
+            case .failing: 2
+            case .unstable: 1
+            default: 0
+            }
+        }
+        return ranks
+    }
+
+    /// ✨ AI Sort's order applied, with the works it called unrelated folded behind "Show Other Results" too.
+    static func ordered(_ cards: [SearchCard], others: Int, ranking: SearchAIRanking.Ranking?,
+                        showsOthers: Bool) -> (cards: [SearchCard], others: Int) {
+        guard let ranking else { return (cards, others) }
         let place = Dictionary(ranking.order.enumerated().map { ($1, $0) }) { first, _ in first }
         // Cards that arrived after the sort keep their order after the ones it placed.
-        cards = cards.enumerated().sorted { lhs, rhs in
+        let ordered = cards.enumerated().sorted { lhs, rhs in
             let left = (ranking.unrelated.contains(lhs.element.id) ? 1 : 0, place[lhs.element.id] ?? .max, lhs.offset)
             let right = (ranking.unrelated.contains(rhs.element.id) ? 1 : 0, place[rhs.element.id] ?? .max, rhs.offset)
             return left < right
         }.map(\.element)
-        guard !showsOthers else { return (cards, listing.others) }
-        let hidden = cards.filter { ranking.unrelated.contains($0.id) }.count
+        if showsOthers { return (ordered, others) }
+        let hidden = ordered.filter { ranking.unrelated.contains($0.id) }.count
         // Never fold everything away.
-        guard hidden < cards.count else { return (cards, listing.others) }
-        return (Array(cards.dropLast(hidden)), listing.others + hidden)
+        guard hidden < ordered.count else { return (ordered, others) }
+        return (Array(ordered.dropLast(hidden)), others + hidden)
     }
 
     /// Every source a search can ask, read from the subscription itself: the scope chips and menu are all
@@ -246,7 +277,7 @@ struct GlobalSearchView: View {
         return [all] + ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
-                             dot: store.health(of: site).warning)
+                             dot: store.health(of: site).warning, site: site)
         }
     }
 
@@ -270,6 +301,7 @@ struct GlobalSearchView: View {
             #endif
         #else
         searchResults
+            .holdsSearchUpdates(model, as: "results")
             .scrollPosition(id: $model.scrollID)
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
@@ -578,9 +610,14 @@ struct GlobalSearchView: View {
                     // from anywhere above lands on them (#481).
                     .focusSection()
                     #else
+                    // Every chip's menu is built with the row, each time a source answers: a lookup and two titles
+                    // worked out once here, not a pass over every answer per chip (#3961).
+                    let sites = Dictionary(sourceItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
+                    let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
                     SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
                                 select: { id in model.select(id.isEmpty ? nil : id) },
-                                actions: { id in AnyView(chipActions(id, config)) })
+                                actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) }, skipsUnchangedChips: true)
+                        .holdsSearchUpdates(model, as: "chips")
                     #endif
                 }
             }
@@ -660,12 +697,12 @@ struct GlobalSearchView: View {
     #endif
 
     /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
-    @ViewBuilder private func chipActions(_ id: String, _ config: Subscription) -> some View {
-        if let site = model.matches.first(where: { $0.id == id })?.site ?? config.sites.first(where: { $0.key == id }) {
+    @ViewBuilder private func chipActions(_ site: Site?, _ config: Subscription, titles: (leave: String, choose: String)) -> some View {
+        if let site {
             Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
-                Label(L10n.text("Don't Search This Source"), systemImage: "minus.circle")
+                Label(titles.leave, systemImage: "minus.circle")
             }
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+            Button { editingSearchSources = true } label: { Label(titles.choose, systemImage: "checklist") }
         }
     }
 
@@ -680,10 +717,11 @@ struct GlobalSearchView: View {
         }
     }
 
-    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them.
+    /// Asks the assistant's model to order the cards on the page; cards arriving later go after them. The order
+    /// starts from the cards on show, exactly what the viewer asked to have sorted.
     private func startAISort() {
         let keyword = model.keyword, scope = aiScope
-        let cards = display(listing).cards
+        let cards = displayed.cards
         aiError = nil
         aiTask = Task {
             do {
@@ -1249,6 +1287,7 @@ private func uniqueVideos(_ videos: [Video]) -> [Video] {
 struct RecommendationsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let config: Subscription
     var fixedSite: Site? = nil
     /// Apple TV's Watch Now: the picks as a row of covers, then a row for each of the source's first categories.
@@ -1256,6 +1295,8 @@ struct RecommendationsView: View {
     @AppStorage("recommendationSource") private var sourceKey = ""
     @State private var revision = 0
     @State private var forceRefresh = false
+    @State private var expandedRails: Set<String> = []
+    @State private var recommendationRailWidth: CGFloat = 0
     @State private var choosingSource = false
     /// A source's page opened from its long-press menu, outside a stack that takes `openRoute`.
     @State private var openedSource: Route?
@@ -1283,6 +1324,31 @@ struct RecommendationsView: View {
     }
     /// `model.resets`: the store resets the model when it rebuilds the subscription, which drops a load in flight.
     private var requestID: String { "\(config.origin)|\(config.importedAt)|\(site?.key ?? "")|\(revision)|\(model.resets)" }
+    // Expand on the picks row (iPhone, iPad's Watch Now and the Mac). Apple TV keeps See All at the start of its rows.
+    #if !os(tvOS)
+    private var picksExpansionKey: String { "\(config.origin)|\(model.site?.key ?? "")|recommendations" }
+    private var picksExpanded: Bool { expandedRails.contains(picksExpansionKey) }
+    private var picksOverflowing: Bool {
+        let width = model.site?.landscapeCovers == true ? DiscoverLayout.landscapeWidth : WatchNowPhoneCover.width
+        return DiscoverLayout.horizontalRailOverflows(count: model.items.count, cardWidth: width, containerWidth: recommendationRailWidth)
+    }
+
+    private var recommendationRailWidthReader: some View {
+        GeometryReader { geometry in
+            Color.clear
+                .onAppear { recommendationRailWidth = geometry.size.width }
+                .onChange(of: geometry.size.width) { _, width in recommendationRailWidth = width }
+        }
+    }
+
+    private func expansionBinding(for key: String) -> Binding<Bool> {
+        Binding(get: { expandedRails.contains(key) }, set: { expanded in
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+                if expanded { expandedRails.insert(key) } else { expandedRails.remove(key) }
+            }
+        })
+    }
+    #endif
 
     private var recommendationControls: some View {
         HStack(spacing: 12) {
@@ -1340,6 +1406,14 @@ struct RecommendationsView: View {
                 }
                 #endif
                 }
+                #if !os(tvOS)
+                if rails, !model.items.isEmpty, picksOverflowing {
+                    let binding = expansionBinding(for: picksExpansionKey)
+                    WatchNowExpandButton(expanded: picksExpanded, identifier: "recommendations.expand", height: SourceStrip.controlSize) {
+                        binding.wrappedValue.toggle()
+                    }
+                }
+                #endif
                 Spacer(minLength: 0)
                 #if os(tvOS)
                 Button { forceRefresh = true; revision += 1 } label: {
@@ -1625,6 +1699,21 @@ struct RecommendationsView: View {
     #endif
 
     #if !os(tvOS)
+    private func phoneRecommendationCards(client: CatalogClient, site: Site) -> some View {
+        ForEach(model.items) { item in
+            let cover = WatchNowPhoneCover(
+                title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
+                landscape: site.landscapeCovers
+            )
+            switch item.destination {
+            case .search(let keyword):
+                Button { store.searchVideos(keyword) } label: { cover }.tmdbCardButton()
+            case .detail(let video):
+                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
+            }
+        }
+    }
+
     /// Watch Now on iPhone and the Mac: the picks as a row of covers under the source, then a row for each of its first four
     /// categories, as on Apple TV. A category's heading opens that category on the source's page.
     private var phoneRails: some View {
@@ -1655,17 +1744,26 @@ struct RecommendationsView: View {
             }
             if let loadedSite = model.site, !model.busy || !model.items.isEmpty {
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-                let page = sitePage(loadedSite)
                 if !model.items.isEmpty {
-                    WatchNowPhoneRow {
-                        ForEach(model.items) { item in
-                            let cover = WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                                                          landscape: loadedSite.landscapeCovers)
-                            switch item.destination {
-                            case .search(let keyword):
-                                Button { store.searchVideos(keyword) } label: { cover }.tmdbCardButton()
-                            case .detail(let video):
-                                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
+                    Group {
+                        if picksExpanded {
+                            let width = loadedSite.landscapeCovers
+                                ? DiscoverLayout.landscapeWidth
+                                : WatchNowPhoneCover.width
+                            LazyVGrid(
+                                columns: [GridItem(
+                                    .adaptive(minimum: width, maximum: width),
+                                    spacing: Layout.gridSpacing,
+                                    alignment: .top
+                                )],
+                                alignment: .leading, spacing: Layout.gridRowSpacing
+                            ) {
+                                phoneRecommendationCards(client: client, site: loadedSite)
+                            }
+                            .padding(.horizontal, DiscoverLayout.gutter)
+                        } else {
+                            WatchNowPhoneRow {
+                                phoneRecommendationCards(client: client, site: loadedSite)
                             }
                         }
                     }
@@ -1675,12 +1773,19 @@ struct RecommendationsView: View {
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
                 ForEach(model.categories.prefix(4)) { item in
-                    WatchNowPhoneCategoryRail(title: item.name, category: item.id, client: client, seeAll: sitePage(loadedSite, category: item))
+                    WatchNowPhoneCategoryRail(
+                        title: item.name, category: item.id, client: client,
+                        seeAll: sitePage(loadedSite, category: item),
+                        expansion: expansionBinding(
+                            for: WatchNowRows.key(category: item.id, client: client)
+                        )
+                    )
                 }
             } else if model.busy {
                 WatchNowPhoneSkeletonRow().padding(.top, -16)
             }
         }
+        .background { recommendationRailWidthReader }
     }
     #endif
 
@@ -1821,14 +1926,17 @@ struct SourceStrip: View {
     let select: (String) -> Void
     /// A chip's long-press (right-click) menu, by item id.
     var actions: ((String) -> AnyView)? = nil
+    /// A chip whose name, count, dot and selection are as before isn't drawn again, and keeps the `select` and
+    /// `actions` it was first given: only for closures that read nothing that changes (Global Search's, #3961).
+    var skipsUnchangedChips = false
 
     var body: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
             HStack(spacing: 6) {
                 ForEach(items) { item in
-                    let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: item.id == selection) { select(item.id) }
+                    let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
                     Group {
-                        if let actions { chip.contextMenu { actions(item.id) } } else { chip }
+                        if skipsUnchangedChips { chip.equatable() } else { chip }
                     }
                     .id(item.id)
                 }
@@ -1836,6 +1944,38 @@ struct SourceStrip: View {
             .padding(.vertical, 4)
             .scrollTargetLayout()
         }
+    }
+}
+
+extension View {
+    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
+    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
+    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
+        } else {
+            self
+        }
+    }
+}
+
+/// One chip of a `SourceStrip` and its menu, drawn again only when what it shows changes: while a search runs the row
+/// is built again each time sources answer, and redrawing all of a few hundred chips each time stuttered (#3961).
+private struct StripChip: View, Equatable {
+    let item: SourceStrip.Item
+    let selected: Bool
+    let select: (String) -> Void
+    let actions: ((String) -> AnyView)?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.item.id == rhs.item.id && lhs.item.name == rhs.item.name && lhs.item.count == rhs.item.count && lhs.item.dot == rhs.item.dot
+            && lhs.item.pinned == rhs.item.pinned
+            && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil)
+    }
+
+    var body: some View {
+        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: selected) { select(item.id) }
+        if let actions { chip.contextMenu { actions(item.id) } } else { chip }
     }
 }
 
@@ -1942,8 +2082,23 @@ struct ScrollStrip<Content: View>: View {
 
     private func update(_ metrics: Metrics) {
         tracking.metrics = metrics
-        let next = Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
+        #if os(macOS)
+        // The geometry arrives while AppKit lays the window out, and a state change then asks for another constraints
+        // pass. In the assistant's inspector that fed the split view's column size until AppKit gave up with an exception
+        // (#3960). The arrows follow on the next turn instead, from the latest geometry; dragging keeps the live metrics.
+        guard Self.edges(metrics) != edges else { return }
+        Task { @MainActor in
+            let next = Self.edges(tracking.metrics)
+            if next != edges { edges = next }
+        }
+        #else
+        let next = Self.edges(metrics)
         if next != edges { edges = next }
+        #endif
+    }
+
+    private static func edges(_ metrics: Metrics) -> Edges {
+        Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
     }
 
     @ViewBuilder private func measured(_ scrollView: some View) -> some View {

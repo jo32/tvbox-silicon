@@ -106,6 +106,8 @@ struct NovelChapterList: View {
     @State private var query = ""
     @State private var newestFirst = false
     @State private var scrolled = false
+    /// The row of the chapter being read has been on screen: the list opened there (#3997).
+    @State private var currentShown = false
     @State private var downloading = false
     /// How many of the book's chapters are saved for reading offline.
     @State private var savedCount = 0
@@ -202,6 +204,7 @@ struct NovelChapterList: View {
                                     .glassRow()
                                     .focused($focusedRow, equals: row.index)
                                     .id(row.index)
+                                    .onAppear { if row.index == current { currentShown = true } }
                             }
                         }
                     }
@@ -214,11 +217,7 @@ struct NovelChapterList: View {
             .task(id: chapters.count) {
                 sections = NovelChapterNumbers.sections(chapters)
                 longestNumber = NovelChapterNumbers.longestNumber(sections)
-                guard !scrolled, let current else { return }
-                scrolled = true
-                await Task.yield()
-                proxy.scrollTo(current, anchor: .center)
-                focusedRow = current
+                await scrollToCurrent(proxy)
             }
         }
         .foregroundStyle(colors.text)
@@ -276,6 +275,7 @@ struct NovelChapterList: View {
                         Button { open(row.index) } label: { label(row) }
                             .novelChapterButton()
                             .id(row.index)
+                            .onAppear { if row.index == current { currentShown = true } }
                     }
                 }
             }
@@ -304,10 +304,24 @@ struct NovelChapterList: View {
         .task(id: chapters.count) {
             sections = NovelChapterNumbers.sections(chapters)
             longestNumber = NovelChapterNumbers.longestNumber(sections)
-            guard !scrolled, let current else { return }
-            scrolled = true
+            await scrollToCurrent(proxy)
+        }
+    }
+
+    /// Opens the list at the chapter being read (#3997). In the reader's sheet the rows are not laid out yet when the
+    /// chapters arrive: one scroll asked for then was dropped, and the list opened at chapter 1. It asks again, a
+    /// tenth of a second apart, until the chapter's row has been on screen (about a second at most).
+    private func scrollToCurrent(_ proxy: ScrollViewProxy) async {
+        guard !scrolled, let current, chapters.indices.contains(current) else { return }
+        scrolled = true
+        for _ in 0..<12 {
             await Task.yield()
             proxy.scrollTo(current, anchor: .center)
+            #if os(tvOS)
+            focusedRow = current
+            #endif
+            try? await Task.sleep(for: .milliseconds(100))
+            if currentShown || Task.isCancelled { return }
         }
     }
 

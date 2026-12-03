@@ -29,7 +29,12 @@ struct NovelDetailView: View {
     @State private var macPastHero = false
     #endif
 
-    init(book: NovelBook, alternatives: [NovelBook] = []) {
+    /// Opens the reader where the viewer stopped as soon as the chapters load, once: a Continue Reading widget's tap.
+    private let continuesReading: Bool
+    @State private var continued = false
+
+    init(book: NovelBook, alternatives: [NovelBook] = [], continuesReading: Bool = false) {
+        self.continuesReading = continuesReading
         // A shelf book opens from the source it was last read from.
         let saved = NovelStore.shared.shelfBook(book)?.book
         _book = State(initialValue: saved ?? book)
@@ -72,6 +77,7 @@ struct NovelDetailView: View {
             // falls back to the saved copy.
             chapters = try await NovelBooks.shared.chapters(filled, refresh: true)
             store.syncChapterCount(chapters.count, for: filled)
+            if continuesReading, !continued, reading == nil { continued = true; readOn() }
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaNovelRead"), reading == nil { readOn() }
             #endif

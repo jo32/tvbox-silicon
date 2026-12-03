@@ -9,8 +9,9 @@ import Foundation
 //
 // An operator declared in the module being compiled shadows Foundation's, so
 // no call site links the back-deployed symbol. Keep these internal and keep a
-// copy in each Swift module that compares dates: TVCore, App and
-// TVCoreTests (a public one would be ambiguous with Foundation's).
+// copy in each Swift module that compares dates: TVCore, App, TVCoreTests,
+// WidgetData and the widget extension (Widgets/Extension) (a public one would
+// be ambiguous with Foundation's).
 // Scripts/check-weak-imports.sh fails a build that imports them again.
 extension Date {
     @_transparent static func <= (lhs: Date, rhs: Date) -> Bool { !(rhs < lhs) }

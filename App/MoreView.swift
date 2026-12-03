@@ -235,6 +235,7 @@ private struct MoreTile: View {
     let badge: Bool
     /// Alone on its row; only then is there room for Settings' version.
     let wide: Bool
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     private var version: String? {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).map { L10n.text("Version %@", $0) }
     }
@@ -256,8 +257,13 @@ private struct MoreTile: View {
     private func tile(switchedOn: Bool?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 8) {
-                // Kubai artwork, which moves while the tile is pressed (`GlyphTile`).
-                GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 42)
+                // Kubai artwork, which moves while the tile is pressed (`GlyphTile`); with Icon Style › System Symbols
+                // the section's symbol on its colour, as before the artwork (#3698).
+                if iconStyle == .kubai {
+                    GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 42)
+                } else {
+                    SectionGlyph(section: section, size: 38).frame(width: 42, height: 42, alignment: .topLeading)
+                }
                 Spacer(minLength: 0)
                 if let switchedOn {
                     // Shows the state; the tile is the button.

@@ -513,11 +513,11 @@ enum NovelLayout {
 }
 
 /// A titled row of books that scrolls sideways, as the Manga and Watch Now shelves.
-struct NovelShelfRow<Item: Identifiable>: View {
+struct NovelShelfRow<Item: Identifiable, Content: View>: View {
     let title: String
     let items: [Item]
     var route: Route? = nil
-    let link: (Item) -> NovelBookLink
+    let link: (Item) -> Content
 
     var body: some View {
         #if os(tvOS)

@@ -1339,6 +1339,7 @@
 "Discover More" = "もっと探す";
 "Trending Today" = "今日のトレンド";
 "Popular" = "人気";
+"Expand" = "展開する";
 "Collapse" = "折りたたむ";
 "See All" = "すべて表示";
 "Load More" = "さらに読み込む";
@@ -1437,6 +1438,8 @@
 "No works match these filters." = "この条件に合う作品はありません。";
 
 "Show Video Info" = "ビデオ情報を表示";
+"Match Dynamic Range for HDR Only" = "HDR のみダイナミックレンジを合わせる";
+"With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either." = "Apple TV の設定で「ダイナミックレンジを合わせる」がオンのとき：これをオンにすると、SDR のビデオではテレビのモードを切り替えないため、HDR との切り替えで画面が暗くなりません。ただし、SDR のビデオではフレームレートも合わせなくなります。";
 
 "Shows the video's format, resolution, frame rate and bitrate in a corner of the player." = "プレーヤーの隅にビデオの形式、解像度、フレームレート、ビットレートを表示します。";
 
@@ -3101,6 +3104,8 @@
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
 "Media Badges" = "メディアバッジ";
+"Icon Style" = "アイコンのスタイル";
+"System Symbols" = "システムシンボル";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "ファイル名やソースの備考に書かれているとき、エピソード、ファイル、ビデオのページに 4K、Dolby Vision、Dolby Atmos などのバッジを表示します。";
 "Disc" = "ディスク";
 "On This Device" = "このデバイス";
@@ -3321,3 +3326,40 @@
 "This Plex account has no servers to browse." = "この Plex アカウントには閲覧できるサーバがありません。";
 "%@ didn't answer at any of its addresses. Make sure it's on and signed in to Plex." = "%@ はどのアドレスでも応答しませんでした。起動して Plex にサインインしているか確かめてください。";
 "plex.tv didn't return a code. Try again." = "plex.tv からコードが返ってきませんでした。もう一度お試しください。";
+"Speed" = "速度";
+"Large" = "大";
+"Small" = "小";
+"Poster Size" = "ポスターのサイズ";
+"Media Servers" = "メディアサーバ";
+"Turn on a subtitle to translate it." = "字幕をオンにすると翻訳できます。";
+"Subtitles the video draws itself can't be translated. Search online or add a subtitle file." = "動画自体が表示する内蔵字幕は翻訳できません。オンラインで検索するか、字幕ファイルを追加してください。";
+"Video Tag Style" = "ビデオタグのスタイル";
+"Plain" = "シンプル";
+"Capsules" = "カプセル";
+"Colorful" = "カラフル";
+"Hardware Decoding" = "ハードウェアデコード";
+"Dynamic Range" = "ダイナミックレンジ";
+"Video Format" = "ビデオ形式";
+"Resolution" = "解像度";
+"Tags" = "タグ";
+"No Tags" = "タグなし";
+"Each tag shows only when the player knows it: a stream, for example, has no file size." = "タグはプレーヤーがその情報を知っている場合にのみ表示されます。たとえばストリームにはファイルサイズがありません。";
+"Speak" = "話す";
+"Stop Listening" = "聞き取りを停止";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "アシスタントに話しかけるには、「設定」で映匣にマイクと音声認識の使用を許可してください。";
+"Speech recognition isn't available right now. Try again later." = "現在音声認識を使用できません。しばらくしてからもう一度お試しください。";
+"The microphone couldn't start. Try again." = "マイクを開始できませんでした。もう一度お試しください。";
+"China Mobile Cloud" = "China Mobile Cloud";
+"%@ didn't answer. Try again later." = "%@から応答がありませんでした。しばらくしてからもう一度お試しください。";
+"Signing in to %@ isn't available on this device yet." = "このデバイスではまだ%@にサインインできません。";
+"Play Last Channel" = "前回のチャンネルを再生";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "「前回のチャンネルを再生」をオンにすると、ライブ TV を開いたときに前回見ていたチャンネルを同じライブ再生リストからすぐに再生します。";
+"No other source has this title." = "この作品があるほかのソースはありません。";
+"This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
+"Choose Lyrics" = "歌詞を選ぶ";
+"Choose Lyrics…" = "歌詞を選ぶ…";
+"Song title or artist" = "曲名またはアーティスト";
+"The lyrics found for this song" = "この曲に自動で見つかった歌詞";
+"Pick the entry that matches the song playing. It is kept for this song." = "再生中の曲に合うものを選んでください。この曲ではそれが使われ続けます。";
+"No lyrics in this entry." = "この項目には歌詞がありません。";
+"Lyrics Timing" = "歌詞のタイミング";

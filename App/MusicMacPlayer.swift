@@ -11,6 +11,7 @@ struct MusicMacBar: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showsVolume = false
     @State private var showsChannels = false
+    @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
     #if DEBUG
@@ -30,7 +31,7 @@ struct MusicMacBar: View {
             }
             song(music)
             HStack(spacing: 0) {
-                MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip)
+                MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
@@ -46,6 +47,7 @@ struct MusicMacBar: View {
         .frame(maxWidth: 720)
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
         #if DEBUG
@@ -248,6 +250,34 @@ struct MusicMacButton: View {
     }
 }
 
+/// The script Chinese lyrics show in (`MusicLyricsScriptPicker`), beside Show Translation: lit while it holds one
+/// script instead of following the app's language.
+private struct MusicLyricsScriptMenu: View {
+    @Environment(Store.self) private var store
+    @State private var hovering = false
+
+    var body: some View {
+        let chosen = store.music.lyricsScript != .original
+        Menu {
+            MusicLyricsScriptPicker().pickerStyle(.inline)
+        } label: {
+            Image(systemName: "character")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(chosen ? 0.14 : hovering ? 0.07 : 0), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .help(L10n.text("Chinese Script"))
+        .accessibilityLabel(L10n.text("Chinese Script"))
+        .accessibilityValue(MusicLyricsScriptPicker.title(store.music.lyricsScript))
+    }
+}
+
 /// Play or pause; a spinner while a channel is found, Retry after a failure.
 struct MusicMacPlayButton: View {
     @Environment(Store.self) private var store
@@ -272,6 +302,7 @@ private struct MusicMacMenu: View {
     @Binding var showsChannels: Bool
     @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
+    @Binding var showsLyricsPicker: Bool
     var body: some View {
         let music = store.music
         Menu {
@@ -297,6 +328,11 @@ private struct MusicMacMenu: View {
                 Button(L10n.text("Lyrics Earlier")) { music.adjustLyrics(by: 0.5) }
                 Button(L10n.text("Lyrics Later")) { music.adjustLyrics(by: -0.5) }
                 if music.lyricsOffset != 0 { Button(L10n.text("Reset")) { music.resetLyricsOffset() } }
+            }
+            // Other lyrics, when these are wrong or out of time, or none were found (#3995).
+            if music.track != nil {
+                if music.lyrics?.synced != true { Divider() }
+                Button(L10n.text("Choose Lyrics…")) { showsLyricsPicker = true }
             }
             Divider()
             SleepTimerMenu(item: music.sleepItem)
@@ -356,6 +392,7 @@ struct MusicMacNowPlaying: View {
     @Environment(Store.self) private var store
     @State private var tint = Color(white: 0.22)
     @State private var showsChannels = false
+    @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
@@ -403,6 +440,7 @@ struct MusicMacNowPlaying: View {
         }
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
     }
@@ -441,7 +479,7 @@ struct MusicMacNowPlaying: View {
                 Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip)
+            MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
                 .background(.white.opacity(0.14), in: Circle())
         }
     }
@@ -479,6 +517,9 @@ struct MusicMacNowPlaying: View {
 
     private func panelSwitch(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
+            if music.nowPlayingPanel == .lyrics, music.lyricsHaveChinese {
+                MusicLyricsScriptMenu().glassSurface(.regular, in: Circle())
+            }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
                                size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }

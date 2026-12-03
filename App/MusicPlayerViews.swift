@@ -257,6 +257,7 @@ struct MusicNowPlaying: View {
                     Text(MusicLyricsStyle.title(scale)).tag(scale)
                 }
             }
+            if music.lyricsHaveChinese { MusicLyricsScriptPicker() }
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
             } else {
@@ -330,6 +331,7 @@ struct MusicNowPlaying: View {
 /// with its translation under it. Tapping a line plays from there.
 struct MusicLyricsView: View {
     @Environment(Store.self) private var store
+    @State private var showsPicker = false
     @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
     #if os(tvOS)
     private var size: CGFloat { CGFloat(38 * fontScale) }
@@ -357,7 +359,17 @@ struct MusicLyricsView: View {
                     Divider()
                     MusicLyricsTiming().padding(.vertical, 10)
                 }
+                #if !os(tvOS)
+                // Other lyrics, when these are wrong or out of time (#3995).
+                Button { showsPicker = true } label: { Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass") }
+                    .controlButton()
+                    .padding(.bottom, 10)
+                    .accessibilityIdentifier("music.lyrics.choose")
+                #endif
             }
+            #if !os(tvOS)
+            .sheet(isPresented: $showsPicker) { MusicLyricsPicker().environment(store) }
+            #endif
         }
     }
 
@@ -373,6 +385,28 @@ enum MusicLyricsStyle {
     static let standardScale = 1.0
     static let scales = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]
     static func title(_ scale: Double) -> String { "\(Int((scale * 100).rounded()))%" }
+}
+
+/// The script Chinese lyrics show in (#3987). Automatic follows the app's language (#3838); Traditional and Simplified
+/// hold whatever the app is read in. Japanese lyrics keep their kanji either way (`MusicLyrics.written(in:)`).
+struct MusicLyricsScriptPicker: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Picker(L10n.text("Chinese Script"), selection: Binding(get: { store.music.lyricsScript }, set: { store.music.lyricsScript = $0 })) {
+            ForEach(NovelScript.allCases, id: \.self) { script in
+                Text(Self.title(script)).tag(script)
+            }
+        }
+    }
+
+    static func title(_ script: NovelScript) -> String {
+        switch script {
+        case .original: L10n.text("Automatic")
+        case .traditional: L10n.text("Traditional")
+        case .simplified: L10n.text("Simplified")
+        }
+    }
 }
 
 /// The lines themselves. The line being sung is kept in the middle through the scroll view's
@@ -597,7 +631,7 @@ struct MusicSettingsView: View {
 
 /// A sheet's frame: on the Mac a header with the sheet's symbol, title and Done, since a navigation
 /// bar in a Mac sheet is an empty strip; elsewhere a titled navigation stack.
-private struct MusicSheet<Content: View>: View {
+struct MusicSheet<Content: View>: View {
     let title: String
     let symbol: String
     @ViewBuilder var content: Content
