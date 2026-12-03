@@ -186,6 +186,8 @@ struct WidgetLikedSongsView: View {
         if !entry.library.features.music {
             WidgetEmptyState(symbol: "play.rectangle.on.rectangle", title: strings.text("Yingxia"), message: strings.text("Open Yingxia"), compact: true)
                 .widgetCanvas().widgetURL(WidgetLink.section(.home).url)
+        } else if family == .systemLarge, let first = items.first {
+            large(first)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -202,7 +204,6 @@ struct WidgetLikedSongsView: View {
                 } else {
                     switch family {
                     case .systemSmall: smallBody
-                    case .systemLarge: rows
                     default: covers
                     }
                 }
@@ -252,15 +253,61 @@ struct WidgetLikedSongsView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private var rows: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(items.prefix(6)) { item in
+    /// Large, as a music app's album page: the latest liked song's cover big beside its name, Play and Shuffle across the
+    /// widget, the next songs under them, all over that cover blurred. Six small rows left most of a large widget empty
+    /// when only a few songs were liked.
+    private func large(_ first: WidgetItem) -> some View {
+        let more = Array(items.dropFirst().prefix(2))
+        let cover: CGFloat = more.count < 2 ? 150 : 120
+        let picture = entry.images[first.image]
+        return VStack(alignment: .leading, spacing: 12) {
+            WidgetHeader(title: strings.text("Liked Songs"), symbol: "heart.fill")
+            Link(destination: first.url ?? WidgetLink.section(.music).url) {
+                HStack(alignment: .center, spacing: 14) {
+                    WidgetThumb(item: first, images: entry.images, symbol: "music.note", ratio: 1, radius: 12)
+                        .frame(width: cover, height: cover)
+                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(first.title).font(.system(size: 18, weight: .bold)).lineLimit(3)
+                        if let artist = first.subtitle {
+                            Text(artist).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            HStack(spacing: 10) {
+                Button(intent: WidgetPlayLikedIntent(shuffle: false)) { bigButton("play.fill", strings.text("Play"), filled: true) }
+                Button(intent: WidgetPlayLikedIntent(shuffle: true)) { bigButton("shuffle", strings.text("Shuffle"), filled: false) }
+            }
+            .buttonStyle(.plain)
+            ForEach(more) { item in
                 Link(destination: item.url ?? WidgetLink.section(.music).url) {
                     WidgetRow(item: item, images: entry.images, symbol: "music.note", ratio: 1, height: 40)
                 }
             }
             Spacer(minLength: 0)
         }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .privacySensitive()
+        .modifier(WidgetSurface(padding: 16) {
+            ZStack {
+                Color(red: 0.08, green: 0.08, blue: 0.12)
+                if let picture {
+                    Image(decorative: picture, scale: 1).resizable().widgetPicture().aspectRatio(contentMode: .fill)
+                        .blur(radius: 40).opacity(0.7)
+                }
+                LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+            }
+        })
+    }
+
+    private func bigButton(_ symbol: String, _ title: String, filled: Bool) -> some View {
+        Label(title, systemImage: symbol).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            .foregroundStyle(filled ? Color.black : .white)
+            .frame(maxWidth: .infinity).frame(height: 40)
+            .background(Capsule().fill(filled ? Color.white : Color.white.opacity(0.18)))
     }
 
     private func pill(_ symbol: String, _ title: String) -> some View {
