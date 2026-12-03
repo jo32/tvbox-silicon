@@ -1909,9 +1909,6 @@ struct ScrollStrip<Content: View>: View {
     /// centred this far from the strip's top (the middle of its artwork), or on the strip when nil.
     var overlayArrows = false
     var arrowCenter: CGFloat?
-    /// Live edge reporting updates state during layout. A strip inside the Mac assistant's inspector feeds the
-    /// split view's min/max size, so it must not invalidate constraints while AppKit is laying the window out.
-    var reportsEdges = true
     let content: Content
     #if os(macOS)
     @State private var position = ScrollPosition(idType: String.self)
@@ -1921,13 +1918,12 @@ struct ScrollStrip<Content: View>: View {
     @State private var tracking = Tracking()
 
     init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
-         overlayArrows: Bool = false, arrowCenter: CGFloat? = nil, reportsEdges: Bool = true, @ViewBuilder content: () -> Content) {
+         overlayArrows: Bool = false, arrowCenter: CGFloat? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
         self.arrowCenter = arrowCenter
-        self.reportsEdges = reportsEdges
         self.content = content()
     }
 
@@ -2002,12 +1998,27 @@ struct ScrollStrip<Content: View>: View {
 
     private func update(_ metrics: Metrics) {
         tracking.metrics = metrics
-        let next = Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
+        #if os(macOS)
+        // The geometry arrives while AppKit lays the window out, and a state change then asks for another constraints
+        // pass. In the assistant's inspector that fed the split view's column size until AppKit gave up with an exception
+        // (#3960). The arrows follow on the next turn instead, from the latest geometry; dragging keeps the live metrics.
+        guard Self.edges(metrics) != edges else { return }
+        Task { @MainActor in
+            let next = Self.edges(tracking.metrics)
+            if next != edges { edges = next }
+        }
+        #else
+        let next = Self.edges(metrics)
         if next != edges { edges = next }
+        #endif
+    }
+
+    private static func edges(_ metrics: Metrics) -> Edges {
+        Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
     }
 
     @ViewBuilder private func measured(_ scrollView: some View) -> some View {
-        if #available(iOS 18, *), reportsEdges {
+        if #available(iOS 18, *) {
             scrollView.onScrollGeometryChange(for: Metrics.self) { geometry in
                 Metrics(offset: geometry.contentOffset.x + geometry.contentInsets.leading,
                         viewport: geometry.containerSize.width,
