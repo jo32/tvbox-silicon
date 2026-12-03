@@ -122,7 +122,7 @@ import Testing
         // Every chunk was asked of the server once, whoever asked (the first also by the look at the link); the one
         // fetched for the player may have come in shares.
         let starts = RangeServer.starts(name).filter { $0 > 0 }
-        #expect(Set(starts).count == starts.count)
+        #expect(Set(starts).count == starts.count, "starts, in chunks: \(starts.map { Double($0) / Double(Self.chunk) })")
         #expect(Set(starts).isSuperset(of: (1...10).map { $0 * Self.chunk }))
         #expect(starts.allSatisfy { $0 % Self.chunk == 0 || $0 / Self.chunk == 9 })
         #expect(meter.snapshot.parts == 11)
@@ -130,6 +130,31 @@ import Testing
         // Finished under the player: what it reads next is the finished file.
         let after = try await file.read(5...9)
         #expect(after == Data(data[5..<10]))
+    }
+
+    /// The player can open a download between the transfer saving its plan and opening its file (on a busy Mac, for a
+    /// while): what it fetches and where it plays from wait for the transfer, which used to fetch that chunk again.
+    @Test func aChunkThePlayerFetchesBeforeTheDownloadOpensItsFileIsKept() throws {
+        let folder = try Self.folder()
+        let size = 100, file = TransferPlan.RemoteFile(urls: [], name: "media.part", length: Int64(size * 5), ranged: true)
+        let box = PlanBox(TransferPlan(kind: .file, headers: [:], files: [file], fileExtension: "mp4"), file: folder.appending(path: "plan.json"))
+        let target = folder.appending(path: "parts/media.part")
+        FileManager.default.createFile(atPath: target.path, contents: nil)
+        let writer = try FileWriter(target)
+        try writer.truncate(Int64(size * 5))
+        let live = LiveTransfer()
+        let piece = Self.bytes(size, seed: 3)
+        #expect(live.keep(piece, at: Int64(size * 3), chunk: 3))
+        live.follow(chunk: 4)
+        let queue = WorkQueue(Array(0..<5))
+        live.fetching(box, writer: writer, chunks: queue)
+        try writer.close()
+        #expect(box.plan.files[0].done == [3])
+        #expect(queue.next() == 4)
+        #expect(try DownloadStream.bytes(of: target, Int64(size * 3)...Int64(size * 4 - 1)) == piece)
+        // Once the transfer has stopped (renewing its link, or done), nothing waits for it any more.
+        live.stopped()
+        #expect(!live.keep(piece, at: 0, chunk: 0))
     }
 
     @Test func anUnfinishedPlaylistPlaysAndThePiecesFetchedForItAreKept() async throws {
