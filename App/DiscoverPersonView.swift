@@ -91,10 +91,13 @@ struct DiscoverPersonView: View {
         .navigationTitle("")
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
+        // and keeps its background, so the credits don't run under the clock once scrolled (as DiscoverListView,
+        // #3972).
+        .toolbarColorScheme(.dark, for: .navigationBar)
         #endif
         .task(id: revision) {
             loading = true; failed = false
