@@ -2126,9 +2126,9 @@ extension VideoFill {
 }
 
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
-/// shows; the simulator, which has none, shows the time alone. With Battery Percentage on, the number reads beside
-/// the battery on the green badge (#3968). iOS tells apps the level in steps of 5%, so a number read 60% beside
-/// the system's 62% (#1366); that discrepancy already applied to the percentage option.
+/// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
+/// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
+/// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// In the buttons' glass capsule, or bare on the title's row.
@@ -2156,47 +2156,50 @@ struct PlayerStatusBadge: View {
     }
 }
 
-/// The status bar's battery, redrawn as a badge that reads at a glance (#3968): a green capsule with a white border
-/// and white contents. The old gauge outlined a 25×12-point battery filled to the level with the number sitting
-/// inside it, and there the fill and the digits crowded each other — at 5% the number looked half-swallowed. Here
-/// the battery fills to exactly the level on its own small shape, and the percentage reads as plain white text.
+/// The status bar's battery: an outline filled to the level, green while charging and red when low.
+/// With the percentage on, the number sits inside the outline, as the status bar shows it (#3359). The outline keeps
+/// the battery's shape either way: a 44-point one holding "62%" looked stretched (#3902). Charging also shows the
+/// status bar's bolt beside it (#3982), so it doesn't rest on the fill's colour alone.
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
     var showsPercentage = false
     var body: some View {
-        HStack(spacing: 3) {
-            if charging { Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)) }
-            battery
-            if showsPercentage {
-                Text(verbatim: "\(BatteryPercentage.percent(level))%")
-                    .font(.system(size: 11.5, weight: .bold)).monospacedDigit()
+        let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
+        HStack(spacing: 1.5) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(.white.opacity(0.45), lineWidth: 1)
+                .overlay {
+                    GeometryReader { box in
+                        let filled = max(2, (box.size.width - 4) * min(max(level, 0), 1))
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
+                            .frame(width: filled)
+                            .padding(2)
+                        if showsPercentage { percentage(through: filled + 2) }
+                    }
+                }
+                .frame(width: 25, height: 12)
+            RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.45)).frame(width: 1.5, height: 4)
+            if charging {
+                Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .padding(.leading, 1.5)
             }
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 6).padding(.vertical, 2.5)
-        .background(Capsule(style: .continuous).fill(.green))
-        .overlay(Capsule(style: .continuous).strokeBorder(.white, lineWidth: 1))
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
-    /// The battery itself, filled to exactly the level — not a step symbol: what's shown is what's charged.
-    private var battery: some View {
-        HStack(spacing: 1.5) {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .strokeBorder(.white, lineWidth: 1)
-                .overlay {
-                    GeometryReader { box in
-                        let filled = max(1.5, (box.size.width - 3.5) * min(max(level, 0), 1))
-                        RoundedRectangle(cornerRadius: 1, style: .continuous).fill(.white)
-                            .frame(width: filled)
-                            .padding(1.25)
-                    }
-                }
-                .frame(width: 20, height: 10)
-            RoundedRectangle(cornerRadius: 0.5).fill(.white).frame(width: 1.5, height: 3.5)
+    /// The number alone, as the status bar has it: black over the fill and white past its end (`edge` points from the
+    /// outline's left), so every digit reads whatever the level.
+    private func percentage(through edge: CGFloat) -> some View {
+        let number = Text(verbatim: "\(BatteryPercentage.percent(level))")
+            .font(.system(size: 9.5, weight: .bold)).minimumScaleFactor(0.7)
+            .padding(.horizontal, 1.5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        return ZStack {
+            number.foregroundStyle(.white)
+            number.foregroundStyle(.black).mask(alignment: .leading) { Rectangle().frame(width: edge) }
         }
     }
 }
@@ -2230,7 +2233,8 @@ private struct BatteryGauge: View {
         #if DEBUG
         // `-qaBattery 0.62`: that level, for screenshots on a simulator, which has no battery.
         if UserDefaults.standard.object(forKey: "qaBattery") != nil {
-            level = UserDefaults.standard.double(forKey: "qaBattery"); charging = false
+            // `-qaBatteryCharging 1`: charging, too.
+            level = UserDefaults.standard.double(forKey: "qaBattery"); charging = UserDefaults.standard.bool(forKey: "qaBatteryCharging")
             return
         }
         #endif
@@ -2931,4 +2935,3 @@ private struct LockButtonStyle: ViewModifier {
     }
 }
 #endif
-
