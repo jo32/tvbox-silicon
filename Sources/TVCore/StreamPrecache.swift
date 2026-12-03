@@ -22,11 +22,10 @@ public actor StreamPrecache {
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
-    /// A copy must live from its fetch at the precache progress to its episode's end: at 70%, the default, that is
-    /// the last third of the episode, and 13½ minutes of a 45-minute one — more than the five it lived before, which
-    /// threw the copy away at the advance for anything longer than about seventeen minutes, and every switch then
-    /// waited on the source with the prefix sitting unused. A link that does expire in the window fails into the
-    /// player's renewal, as one played directly would.
+    /// A copy older than this is not served. It is handed out only for the address the source gave (a resolution
+    /// `Store.nextAheadLifetime` old at most, or a fresh one), so its own age doesn't decide whether the link still
+    /// works: it lives long enough that a resolve giving the same address again finds it instead of fetching it once
+    /// more, and to reach the end of the episode it was fetched in (the last third of a 45-minute one at 70%).
     static let lifetime: TimeInterval = 15 * 60
 
     private struct Entry {
@@ -129,4 +128,3 @@ public actor StreamPrecache {
         return (text, response.url ?? url)
     }
 }
-

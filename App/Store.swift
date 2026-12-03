@@ -175,19 +175,17 @@ import TVCore
     }
     /// The progress percentages the player's menu offers.
     static let precacheProgressOptions = [50, 70, 90]
-    @ObservationIgnored private var precacheFor: (episode: Episode, at: Date)?
+    /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
+    @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double)?
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
     /// the queue start it without asking the source again, so the cover no longer waits on the source each time.
     @ObservationIgnored private var nextAhead: (episode: Episode, resolved: Channel, at: Date)?
     @ObservationIgnored private var nextAheadTask: (episode: Episode, task: Task<Void, Never>)?
-    /// Signed links expire: one resolved longer ago than this is asked for again. The window spans the resolve at
-    /// the precache progress to the episode's end — the last third of a 45-minute episode at 70% is 13½ minutes,
-    /// more than the five it had, at which the resolution (and with it the precached copy, handed out only for the
-    /// same address) had already lapsed for anything longer than about seventeen minutes. A link that does expire in
-    /// the window fails on play into renewal, as one resolved five minutes ago could.
-    static let nextAheadLifetime: TimeInterval = 15 * 60
+    /// Signed links expire: one resolved longer ago than this is asked for again. Its precached copy outlives it
+    /// (`StreamPrecache.lifetime`): a fresh resolve that gives the same address still starts from the copy.
+    static let nextAheadLifetime: TimeInterval = 5 * 60
     /// Episodes this long or shorter (short dramas, clips) have the next one resolved while they play. A longer one's
     /// is resolved 30 seconds before its end for the queue, as before.
     static let nextAheadLength: Double = 10 * 60
@@ -1511,7 +1509,7 @@ import TVCore
         guard autoPlayNext, let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return nil }
         do {
             let resolved: Channel
-            if let ahead = await nextAhead(for: next) { resolved = ahead } else { resolved = try await catalog.client.playback(next) }
+            if let ahead = await nextAhead(for: next) { resolved = ahead } else { resolved = await precached(try await catalog.client.playback(next)) }
             guard !Task.isCancelled, isCurrent(channel) else { return nil }
             return episodeChannel(resolved, video: catalog.video, episode: next, client: catalog.client)
         } catch {
@@ -1562,9 +1560,12 @@ import TVCore
         guard precacheNext, autoPlayNext, playing == channel, duration > 0,
               position >= duration * Double(precacheProgress) / 100,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
-        if let precacheFor, precacheFor.episode == next, Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime { return }
+        // Once per episode, renewed with its resolution while the episode plays on. A paused player asks nothing:
+        // it re-resolved and fetched the whole prefix again every five minutes while it sat there.
+        if let precacheFor, precacheFor.episode == next,
+           Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime || position < precacheFor.position + 60 { return }
         if nextAheadTask?.episode == next { return }   // already resolving; it is fetched on a later tick
-        precacheFor = (next, Date())
+        precacheFor = (next, Date(), position)
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -1594,19 +1595,23 @@ import TVCore
         if let pending = nextAheadTask, pending.episode == episode { await pending.task.value }
         guard let ahead = nextAhead, ahead.episode == episode, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime else { return nil }
         nextAhead = nil
-        var resolved = ahead.resolved
-        // The first bytes of this link were fetched while the last episode played: play from the local copy,
-        // which answers at once and passes the rest of the stream through from the source.
-        if precacheNext, let local = await StreamPrecache.shared.served(resolved.url), local != resolved.url {
-            let qualities = resolved.qualities, quality = resolved.quality
-            resolved = Channel(name: resolved.name, group: resolved.group, url: local, logo: resolved.logo, headers: [:],
-                               skipScope: resolved.skipScope, historyContext: resolved.historyContext,
-                               resumePosition: resolved.resumePosition, subtitles: resolved.subtitles,
-                               skips: resolved.skips, bilibiliPart: resolved.bilibiliPart)
-            resolved.qualities = qualities; resolved.quality = quality
-            Diagnostics.shared.record(.info, "catalog", "next episode starts from its precached prefix")
-        }
-        return resolved
+        return await precached(ahead.resolved)
+    }
+
+    /// `resolved` starting from its precached copy when the beginning of that very address was fetched while the
+    /// last episode played: the copy answers at once and passes the rest of the stream through from the source. The
+    /// address is matched, so a resolution asked again once `nextAheadLifetime` lapsed finds the copy too when the
+    /// source gives the same link (#3998); a signed link that changed is played from the source, as it was.
+    private func precached(_ resolved: Channel) async -> Channel {
+        guard precacheNext, let local = await StreamPrecache.shared.served(resolved.url), local != resolved.url else { return resolved }
+        let qualities = resolved.qualities, quality = resolved.quality
+        var started = Channel(name: resolved.name, group: resolved.group, url: local, logo: resolved.logo, headers: [:],
+                              skipScope: resolved.skipScope, historyContext: resolved.historyContext,
+                              resumePosition: resolved.resumePosition, subtitles: resolved.subtitles,
+                              skips: resolved.skips, bilibiliPart: resolved.bilibiliPart)
+        started.qualities = qualities; started.quality = quality
+        Diagnostics.shared.record(.info, "catalog", "next episode starts from its precached prefix")
+        return started
     }
 
     /// The queued episode started playing by itself: it becomes the one playing, as if it had been chosen.
@@ -1784,7 +1789,7 @@ import TVCore
             do {
                 // Resolved ahead while a short episode played, Next starts it at once.
                 let resolved: Channel
-                if let ahead = await self.nextAhead(for: episode) { resolved = ahead } else { resolved = try await catalog.client.playback(episode) }
+                if let ahead = await self.nextAhead(for: episode) { resolved = ahead } else { resolved = await self.precached(try await catalog.client.playback(episode)) }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 self.playing = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
             } catch {
@@ -2156,4 +2161,3 @@ struct SyncedSubscription: Codable, Equatable, Sendable {
     var entry: SubscriptionEntry
     var rank: Int
 }
-
