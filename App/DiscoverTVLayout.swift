@@ -28,6 +28,12 @@ enum DiscoverLayout {
     static let captionHeight: CGFloat = 46
     static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #endif
+
+    static func horizontalRailOverflows(count: Int, cardWidth: CGFloat, containerWidth: CGFloat) -> Bool {
+        guard count > 0, containerWidth > 0 else { return false }
+        let contentWidth = CGFloat(count) * cardWidth + CGFloat(count - 1) * spacing + 2 * gutter
+        return contentWidth > containerWidth
+    }
 }
 
 #if os(tvOS)
