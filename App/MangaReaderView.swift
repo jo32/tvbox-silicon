@@ -28,6 +28,7 @@ import TVCore
     /// The chapter and page the last failed `open` was for, which Try Again opens.
     private var failedOpen: (chapter: Int, page: Int)?
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
+    var autoAdvance = false
     /// Page shapes (width / height) as shown once known, margins trimmed, so the column doesn't jump as pages load.
     var aspects: [String: CGFloat] = [:]
     /// The pages' own shapes, before trimming: what pairing and splitting spreads go by.
@@ -448,6 +449,7 @@ private struct MangaPagePlace: View {
 /// Pages one under another, read on into the next chapter; pinch or double-tap to zoom.
 struct MangaVerticalReader: View {
     let model: MangaReaderModel
+    @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
     #if os(iOS)
@@ -467,7 +469,7 @@ struct MangaVerticalReader: View {
             MangaPinchZoom(controller: zoomer) {
                 column(proxy.size, top: top)
                     .onTapGesture(count: 2, coordinateSpace: .local) { zoomer.toggle(at: $0) }
-                    .onTapGesture { toggleChrome?() }
+                    .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
                     .environment(\.colorScheme, .dark)
             }
             #else
@@ -477,11 +479,35 @@ struct MangaVerticalReader: View {
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
                 .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
-                .onTapGesture { toggleChrome?() }
+                .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
                 #endif
             #endif
         }
         .ignoresSafeArea()
+        }
+    }
+
+    /// A tap in the vertical reader's top third goes up a page, the bottom third down a page, and the middle
+    /// shows the controls (#4097). The paged reader already turns on side taps; the vertical one only scrolled.
+    private func tapped(_ point: CGPoint, in size: CGSize) {
+        let down = point.y / max(size.height, 1)
+        if down < 1 / 3 { turn(-1) }
+        else if down > 2 / 3 { turn(1) }
+        else { toggleChrome?() }
+    }
+
+    /// Scrolls one page up (`-1`) or down (`1`), using the same target the slider and chapter jumps use so the
+    /// position is saved and prefetching follows. At a chapter's edge, opens the chapter beside it.
+    private func turn(_ direction: Int) {
+        let pages = model.currentPages
+        guard !pages.isEmpty else { return }
+        let next = model.position.page + direction
+        if next < 0 {
+            if model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
+        } else if next >= pages.count {
+            if model.hasNext { Task { await model.open(model.position.chapter + 1) } }
+        } else {
+            model.target = .init(chapter: model.position.chapter, page: next)
         }
     }
 
@@ -532,7 +558,36 @@ struct MangaVerticalReader: View {
                 }
                 #endif
             }
+            .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)") {
+                guard model.autoAdvance else { return }
+                while !Task.isCancelled, model.autoAdvance {
+                    var next = nextPage(after: model.position)
+                    if next == nil {
+                        await model.loadNext()
+                        next = nextPage(after: model.position)
+                    }
+                    if let next {
+                        let duration = 60 / store.autoAdvancePagesPerMinute
+                        withAnimation(.linear(duration: duration)) { reader.scrollTo(next, anchor: .top) }
+                        do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                    } else if !model.loadingNext {
+                        model.autoAdvance = false
+                        return
+                    } else {
+                        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                    }
+                }
+            }
         }
+    }
+
+    private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {
+        guard let chapter = model.loaded.first(where: { $0.index == position.chapter }) else { return nil }
+        if position.page + 1 < chapter.pages.count {
+            return .init(chapter: position.chapter, page: position.page + 1)
+        }
+        return model.loaded.first(where: { $0.index > position.chapter && !$0.pages.isEmpty })
+            .map { .init(chapter: $0.index, page: 0) }
     }
 }
 
@@ -563,6 +618,7 @@ private struct MangaChapterEnd: View {
 /// the middle shows the controls; the remote's arrows and the keyboard's turn them too.
 struct MangaPagedReader: View {
     let model: MangaReaderModel
+    @State private var store = MangaStore.shared
     @Environment(\.displayScale) private var scale
     @Environment(\.mangaToggleChrome) private var toggleChrome
     /// The piece turned to, a piece past the last page for the chapter's end; the screen showing it is on screen. Kept as
@@ -674,6 +730,24 @@ struct MangaPagedReader: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .onChange(of: pixelWidth, initial: true) { _, width in model.pagedWidth = width }
             .onChange(of: split, initial: true) { _, split in model.pagedSplit = split }
+            .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)-\(model.position.chapter)-\(screens.count)") {
+                guard model.autoAdvance else { return }
+                while !Task.isCancelled, model.autoAdvance {
+                    let duration = 60 / store.autoAdvancePagesPerMinute
+                    do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                    guard model.autoAdvance else { return }
+                    if piece.page >= count, !model.hasNext {
+                        model.autoAdvance = false
+                        return
+                    }
+                    let atLastPage = index(piece, screens) + 1 == screens.count
+                    turn(1, screens)
+                    if atLastPage, !model.hasNext {
+                        model.autoAdvance = false
+                        return
+                    }
+                }
+            }
             #if DEBUG
             // `-qaMangaTurn <n>`: turns n screens on once the pages are in, `back<n>` back, for screenshots.
             .task {
@@ -1051,6 +1125,8 @@ private struct MangaReaderChrome: View {
             .layoutPriority(-1)
             Spacer(minLength: 0)
             #if !os(tvOS)
+            MangaReaderSpeedControl()
+                .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             Menu {
                 Picker(L10n.text("Reading Mode"), selection: Binding(get: { model.mode }, set: { mode in
                     let position = model.position
@@ -1058,6 +1134,11 @@ private struct MangaReaderChrome: View {
                     model.target = position
                 })) {
                     ForEach(MangaReaderMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                Section {
+                    Toggle(L10n.text(model.mode.paged ? "Auto Turn Pages" : "Auto Scroll"),
+                           systemImage: model.autoAdvance ? "pause.fill" : "play.fill",
+                           isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
                 Section { MangaPageOptions(model: model) }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
@@ -1092,13 +1173,19 @@ private struct MangaReaderChrome: View {
     }
 
     #if os(tvOS)
-    /// Apple TV has no slider and the remote turns the pages, so the bar only says where you are: a short track and the
-    /// page count in one pill, centred, like the TV app's scrubber.
+    /// The remote turns pages; the bar also has compact controls for automatic reading and its speed.
     private var bottom: some View {
         let count = max(model.currentPages.count, 1)
         let page = min(model.position.page + 1, count)
         let track: CGFloat = 420
         return HStack(spacing: 24) {
+            Button { model.autoAdvance.toggle() } label: {
+                Image(systemName: model.autoAdvance ? "pause.fill" : "play.fill")
+                    .font(.system(size: 24, weight: .semibold)).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
+            MangaReaderSpeedControl()
             // Fills from the left in every reading mode, as progress bars do on the TV: filled from the right for
             // right-to-left comics, page 1 was a tick at the far end and read as the last page. The empty track stays dark
             // so it doesn't pass for filled over a white page.
@@ -1112,8 +1199,7 @@ private struct MangaReaderChrome: View {
         .glassSurface(MangaReaderChrome.glass, in: Capsule())
         .frame(maxWidth: .infinity)
         .padding(.bottom, 40)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(page) / \(count)")
+        .accessibilityElement(children: .contain)
     }
     #else
     private var bottom: some View {
@@ -1145,6 +1231,52 @@ private struct MangaReaderChrome: View {
         .padding(.horizontal, 16).padding(.bottom, 12)
     }
     #endif
+}
+
+private struct MangaReaderSpeedControl: View {
+    @State private var store = MangaStore.shared
+    @State private var showsSpeed = false
+
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 8) {
+            Button { store.autoAdvancePagesPerMinute = max(2, store.autoAdvancePagesPerMinute - 1) } label: {
+                Image(systemName: "minus").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(L10n.text("Decrease Reading Speed"))
+            Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+                .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                .fixedSize()
+            Button { store.autoAdvancePagesPerMinute = min(20, store.autoAdvancePagesPerMinute + 1) } label: {
+                Image(systemName: "plus").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(L10n.text("Increase Reading Speed"))
+        }
+        #else
+        Button { showsSpeed = true } label: {
+            Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
+        }
+        .popover(isPresented: $showsSpeed, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(L10n.text("Reading Speed"))
+                    Spacer()
+                    Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+                        .monospacedDigit()
+                }
+                Slider(value: Binding(
+                    get: { store.autoAdvancePagesPerMinute },
+                    set: { store.autoAdvancePagesPerMinute = $0 }
+                ), in: 2...20, step: 1)
+                .accessibilityLabel(L10n.text("Reading Speed"))
+            }
+            .padding(16)
+            .frame(width: 280)
+        }
+        .accessibilityLabel(L10n.text("Reading Speed"))
+        .accessibilityValue(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+        #endif
+    }
 }
 
 /// How the reader lays pages out: the reading mode menu's switches.

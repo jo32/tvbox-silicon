@@ -9,27 +9,48 @@ import Foundation
 /// invalid.
 public enum PlaybackSpeed {
     public static let key = "player.playbackSpeed"
+    /// Settings › Playback's fine-speed switch: offer 0.1× steps as well as the standard menu values (#4032).
+    public static let fineControlKey = "player.fineSpeedControl"
     public static let standard: Float = 1.0
 
-    /// The speeds offered by the in-player menus, the only legal values.
+    /// The speeds offered by the in-player menus, the only legal values with fine control off.
     public static let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4]
+
+    /// The same menus with fine control on: 0.1× steps between 0.5× and 2×, plus the slower and faster options.
+    /// Built from integers so the values match the floats a picker tags exactly.
+    public static let fineSpeeds: [Float] = [0.25] + (5...20).map { Float($0) / 10 } + [2.5, 3, 4]
+
+    /// Whether the menus offer the 0.1× steps.
+    public static func fineControlEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: fineControlKey)
+    }
+
+    /// The speeds the player and Settings menus should show now.
+    public static func menuSpeeds(defaults: UserDefaults = .standard) -> [Float] {
+        fineControlEnabled(defaults: defaults) ? fineSpeeds : speeds
+    }
+
+    /// A speed is kept only when the current menus offer it, so an old fine value survives a switch back to coarse.
+    public static func isValid(_ speed: Float, defaults: UserDefaults = .standard) -> Bool {
+        speeds.contains(speed) || (fineControlEnabled(defaults: defaults) && fineSpeeds.contains(speed))
+    }
 
     /// The speed a new player should start at.
     public static func load(defaults: UserDefaults = .standard) -> Float {
         let value = defaults.float(forKey: key)
-        return speeds.contains(value) ? value : standard
+        return isValid(value, defaults: defaults) ? value : standard
     }
 
     /// The speed set in Settings › Playback, or nil when none was ever set (videos then keep the player's speed).
     public static func chosen(defaults: UserDefaults = .standard) -> Float? {
         guard defaults.object(forKey: key) != nil else { return nil }
         let value = defaults.float(forKey: key)
-        return speeds.contains(value) ? value : nil
+        return isValid(value, defaults: defaults) ? value : nil
     }
 
     /// Records the speed a new player should start at.
     public static func save(_ speed: Float, defaults: UserDefaults = .standard) {
-        guard speeds.contains(speed) else { return }
+        guard isValid(speed, defaults: defaults) else { return }
         defaults.set(speed, forKey: key)
     }
 

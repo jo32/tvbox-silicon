@@ -535,6 +535,7 @@ struct GlobalSearchView: View {
                 }.pageContainer()
             }
             .searchable(text: $model.draft, prompt: Text(L10n.text("Search videos")))
+            .searchFieldWidth()
             .searchSuggestions {
                 // Past searches first, then titles for what is typed: a remote spells "xyj" and picks 西游记, as on
                 // FongMi's TV search. A completion only fills the field; the Search button below still starts the search.
