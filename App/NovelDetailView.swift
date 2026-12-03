@@ -609,11 +609,21 @@ struct NovelSourcePicker: View {
     @State private var found: [NovelBook] = []
     @State private var searching = false
     @State private var searched = 0
+    /// Filters the sources already listed, so switching source doesn't mean scrolling the whole list (#4020).
+    @State private var query = ""
     @Environment(\.dismiss) private var dismiss
 
     private var all: [NovelBook] {
         var seen = Set<String>()
-        return ([book] + alternatives + found).filter { seen.insert($0.sourceKey).inserted }
+        let unique = ([book] + alternatives + found).filter { seen.insert($0.sourceKey).inserted }
+        guard !query.isEmpty else { return unique }
+        // The rows show the source's name and the book's author, so match what is on screen as well as
+        // the book's title from that source.
+        return unique.filter { other in
+            store.name(of: other.sourceKey).localizedCaseInsensitiveContains(query)
+                || other.name.localizedCaseInsensitiveContains(query)
+                || other.author.localizedCaseInsensitiveContains(query)
+        }
     }
 
     var body: some View {
@@ -628,6 +638,10 @@ struct NovelSourcePicker: View {
                                  detail: other.author, note: other.lastChapter.isEmpty ? nil : L10n.text("Latest: %@", other.lastChapter))
                     }
                     .novelRowButton()
+                }
+                if all.isEmpty && !query.isEmpty {
+                    Text(L10n.text("No Matching Sources")).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 24)
                 }
                 HStack(spacing: 12) {
                     if searching {
@@ -646,6 +660,7 @@ struct NovelSourcePicker: View {
         }
         .background { Backdrop() }
         .screenTitle(L10n.text("Change Source"))
+        .searchable(text: $query, prompt: L10n.text("Search Sources"))
         .task { if alternatives.count <= 1 { await search() } }
     }
 
