@@ -235,6 +235,31 @@ with open(plain, 'w') as stream:
 bare = json.loads(host.handle(json.dumps(dict(session='e', script=plain, cache=job + '/e', api='x', key='e', ext='plain', params={}))))
 assert json.loads(bare['result'])['class'][0]['type_id'] == 'plain', bare
 assert host.handle('{"command":"cancel","request":"r"}') == '{}'
+# Behind a Settings > Wi-Fi proxy, the app passes it with each request: spiders' requests go through it, except
+# loopback, LAN, its exceptions and a spider's own proxy. A request without one goes direct again.
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+seen = []
+class Proxy(BaseHTTPRequestHandler):
+    def do_GET(self):
+        seen.append(self.path)
+        self.send_response(200); self.send_header('Content-Length', '9'); self.end_headers(); self.wfile.write(b'via-proxy')
+    def log_message(self, *args): pass
+server = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+fetches = job + '/fetches.py'
+with open(fetches, 'w') as stream:
+    stream.write('from base.spider import Spider\nclass Spider(Spider):\n    def homeContent(self, filter):\n        return {"class": [{"type_id": self.fetch("http://proxied.example/a").text}]}\n')
+proxy = dict(host='127.0.0.1', port=server.server_address[1], exceptions=['*.direct.example'])
+via = json.loads(host.handle(json.dumps(dict(session='f', script=fetches, cache=job + '/f', api='x', key='f', params={}, proxy=proxy))))
+assert json.loads(via['result'])['class'][0]['type_id'] == 'via-proxy' and seen == ['http://proxied.example/a'], (via, seen)
+address = 'http://127.0.0.1:%d' % proxy['port']
+assert host.with_system_proxy('https://site.example/', None) == {'https': address}
+assert host.with_system_proxy('http://192.168.1.2/x', None) is None and host.with_system_proxy('http://localhost:9/x', {}) == {}
+assert host.with_system_proxy('https://a.direct.example/', None) is None
+assert host.with_system_proxy('https://site.example/', {'https': 'http://own:1'}) == {'https': 'http://own:1'}
+host.handle(json.dumps(dict(session='e', script=plain, cache=job + '/e', api='x', key='e', ext='plain', params={})))
+assert host.system_proxy is None and host.with_system_proxy('https://site.example/', None) is None
+server.shutdown()
 print('embedded ok')
 '''
     done = subprocess.run([str(host / 'python/bin/python3'), '-I', '-B', '-c', embedded, str(host), str(job / 'embedded'), str(source)],
