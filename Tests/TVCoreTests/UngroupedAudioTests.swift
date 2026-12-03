@@ -31,6 +31,8 @@ import Testing
         let choices = await UngroupedAudio.choices(item)
         #expect(choices.map(\.id) == [2, 3])
         #expect(Set(choices.map(\.name)).count == 2)
+        // Each also says its codec and channels, read off its own track (#3557).
+        #expect(choices.allSatisfy { $0.format?.hasPrefix("AAC ") == true && $0.label == $0.name + " · " + $0.format! })
         #expect(UngroupedAudio.playing(item) == 2)
         UngroupedAudio.play(3, in: item)
         #expect(enabledAudio(item) == [3] && UngroupedAudio.playing(item) == 3)

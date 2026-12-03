@@ -11,6 +11,13 @@ public enum UngroupedAudio {
         public let name: String
         /// Its language tag; nil when it has none. Kept so a picked dub is found again in the next episode (#2184).
         public let language: String?
+        /// Its codec and channels, as "AAC 5.1"; nil when they can't be read. Shown after the name, not part of it,
+        /// so a remembered pick still matches by name (#3557).
+        public var format: String? = nil
+
+        /// What the Audio menus show: the name, then the format, so a stereo and a surround track that have neither
+        /// title nor language aren't just "Audio 1" and "Audio 2" (#3557).
+        public var label: String { format.map { "\(name) · \($0)" } ?? name }
     }
 
     /// Leaves only one enabled sound track playing when the item plays more than one at once; true when it switched
@@ -56,15 +63,17 @@ public enum UngroupedAudio {
         guard tracks.count > 1 else { return [] }
         let grouped = (try? await item.asset.loadMediaSelectionGroup(for: .audible))?.options.count ?? 0
         guard needsPicker(trackCount: tracks.count, audibleOptionCount: grouped) else { return [] }
-        var titles: [String?] = [], languages: [String?] = []
+        var titles: [String?] = [], languages: [String?] = [], formats: [String?] = []
         for track in tracks {
-            let loaded = try? await track.load(.extendedLanguageTag, .languageCode, .commonMetadata)
+            let loaded = try? await track.load(.extendedLanguageTag, .languageCode, .commonMetadata, .formatDescriptions)
             languages.append(loaded?.0 ?? loaded?.1)
             let title = loaded?.2.first { $0.commonKey == .commonKeyTitle }
             titles.append(try? await title?.load(.stringValue))
+            let audio = loaded?.3.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
+            formats.append(audio.flatMap { TrackLabel.format(subType: $0.mFormatID, channels: Int($0.mChannelsPerFrame)) })
         }
-        return zip(tracks, zip(names(titles: titles, languages: languages), languages)).map {
-            Choice(id: $0.trackID, name: $1.0, language: $1.1)
+        return zip(tracks, zip(names(titles: titles, languages: languages), zip(languages, formats))).map {
+            Choice(id: $0.trackID, name: $1.0, language: $1.1.0, format: $1.1.1)
         }
     }
 

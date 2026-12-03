@@ -493,7 +493,7 @@ struct PlaybackView: View {
             if session.audioChoices.count > 1 {
                 Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
-                        ForEach(session.audioChoices) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
                     }
                     .pickerStyle(.inline)
                 } label: {
@@ -1386,8 +1386,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
-            let options = audio.map { option in UIAction(title: option.name, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
-            let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.name } ?? L10n.text("Audio")
+            let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
+            let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
             items.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
         }
         // Always there (but for live): adding a file by its address starts here (#576).
@@ -3031,7 +3031,7 @@ struct MediaAudioMenus: View {
         if session.audioChoices.count > 1 {
             Menu(L10n.text("Audio")) {
                 Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
-                    ForEach(session.audioChoices) { Text($0.name).tag(Optional($0.id)) }
+                    ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
                 }
                 .pickerStyle(.inline)
             }

@@ -85,5 +85,12 @@ struct TrackLabelTests {
             "中文 · 国语 · DTS 5.1", "中文 · 粤语 · DTS 5.1", "中文 · AC-3", "中文 · AAC",
         ])
         #expect(TrackLabel.format(subTypes: [0x7478_3367]) == nil)
+        // An ungrouped track's codec and channels, from its format description (#3557).
+        #expect(TrackLabel.format(subType: 0x6161_6320, channels: 2) == "AAC 2.0")
+        #expect(TrackLabel.format(subType: 0x6563_2d33, channels: 6) == "E-AC-3 5.1")
+        #expect(TrackLabel.format(subType: 0x6161_6320, channels: 0) == "AAC")
+        #expect(TrackLabel.format(subType: 0x7478_3367, channels: 2) == nil)
+        #expect(UngroupedAudio.Choice(id: 1, name: "Audio 1", language: nil, format: "AAC 5.1").label == "Audio 1 · AAC 5.1")
+        #expect(UngroupedAudio.Choice(id: 1, name: "Audio 1", language: nil).label == "Audio 1")
     }
 }
