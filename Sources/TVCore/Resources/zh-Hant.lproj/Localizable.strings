@@ -3396,3 +3396,6 @@
 "Preparing to export…" = "正在準備匯出…";
 "Exporting…" = "正在匯出…";
 "Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";
+"Downloading the %@ model… %@" = "正在下載 %@ 模型… %@";
+"Couldn't download the %@ model" = "%@ 模型下載失敗";
+"Upscaling pages with %@" = "正在用 %@ 超解析頁面";

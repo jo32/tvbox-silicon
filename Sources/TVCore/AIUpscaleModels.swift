@@ -88,15 +88,22 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     }
 
     /// Downloads every model of `ids` not on the device yet; returns their local files in order.
-    @discardableResult public func prepare(_ ids: [String]) async throws -> [URL] {
+    /// `retry`: someone asked for it (chose the upscaler, tapped Try Again). Otherwise a model whose download failed
+    /// stays failed for the run: every comic page asking for it downloaded it again, and failed again.
+    @discardableResult public func prepare(_ ids: [String], retry: Bool = false) async throws -> [URL] {
         var urls: [URL] = []
-        for id in ids { urls.append(try await prepare(id)) }
+        for id in ids { urls.append(try await prepare(id, retry: retry)) }
         return urls
     }
 
-    @discardableResult public func prepare(_ id: String) async throws -> URL {
+    @discardableResult public func prepare(_ id: String, retry: Bool = false) async throws -> URL {
         if let url = Self.installed(id) { states[id] = .ready; return url }
         if let task = tasks[id] { return try await task.value }
+        if case .failed(let message) = states[id] {
+            guard retry else { throw AIUpscaleError.model(message) }
+            // The list again too: a retry after a changed model shouldn't check it against the old list's digest.
+            catalog = nil
+        }
         states[id] = .downloading(0)
         let task = Task { () throws -> URL in
             let catalog = try await self.loadCatalog()
@@ -112,7 +119,9 @@ public enum AIUpscaleUse: Sendable { case pages, video }
             states[id] = .ready
             return url
         } catch {
-            states[id] = .failed(Diagnostics.describe(error))
+            // In words for the reader's banner and Settings; the log has the type.
+            states[id] = .failed(error.localizedDescription)
+            Diagnostics.shared.record(.warning, "upscale", "\(id) not downloaded: \(Diagnostics.describe(error))")
             throw error
         }
     }
@@ -141,7 +150,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
 
     private func loadCatalog() async throws -> Catalog {
         if let catalog { return catalog }
-        var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30)
+        var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(Self.catalogURL.lastPathComponent) }
@@ -150,6 +159,10 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         return decoded
     }
 
+    #if DEBUG
+    private nonisolated(unsafe) static var qaFailed = false
+    #endif
+
     private nonisolated static func download(_ model: Catalog.Model, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -157,15 +170,34 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         try manager.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: staging) }
         let total = max(1, model.files.reduce(0) { $0 + $1.size })
+        #if DEBUG
+        // `-qaAIModelSlow <seconds>` holds each download that long first; `-qaAIModelFailOnce 1` fails the first one, as
+        // a damaged download would (the reader's banner and its Try Again).
+        let hold = UserDefaults.standard.double(forKey: "qaAIModelSlow")
+        if hold > 0 { progress(0.02); try await Task.sleep(for: .seconds(hold)); progress(0.4) }
+        if UserDefaults.standard.bool(forKey: "qaAIModelFailOnce"), !qaFailed {
+            qaFailed = true
+            throw AIUpscaleError.corrupt(model.files.first?.name ?? model.id)
+        }
+        #endif
         var done = 0
         for file in model.files {
             guard let url = URL(string: file.path, relativeTo: catalogURL)?.absoluteURL else { throw AIUpscaleError.download(file.name) }
-            let (temporary, response) = try await URLSession.shared.download(from: url)
+            // Never from the URL cache: the files are served as immutable, so a copy cached before a model was replaced
+            // would fail its digest for good.
+            let (temporary, response) = try await URLSession.shared.download(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                                                                         timeoutInterval: 60))
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(file.name) }
             let data = try Data(contentsOf: temporary)
             try? manager.removeItem(at: temporary)
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard data.count == file.size, digest == file.sha256 else { throw AIUpscaleError.corrupt(file.name) }
+            guard data.count == file.size, digest == file.sha256 else {
+                // What arrived instead, for a report: a proxy's page, a cut-off file, or an older model.
+                let head = data.prefix(16).map { String(format: "%02x", $0) }.joined()
+                let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "-"
+                Diagnostics.shared.record(.warning, "upscale", "\(file.name) from \(url.host() ?? "-"): got \(data.count) bytes sha256 \(digest.prefix(12)) type \(type) head \(head), expected \(file.size) bytes sha256 \(file.sha256.prefix(12))")
+                throw AIUpscaleError.corrupt(file.name)
+            }
             // `name` is the file's place in the model: "upscale-M.a4k", or "Data/com.apple.CoreML/model.mlmodel" in a package.
             let destination = staging.appending(path: file.name)
             guard destination.standardizedFileURL.path.hasPrefix(staging.standardizedFileURL.path) else { throw AIUpscaleError.corrupt(file.name) }
