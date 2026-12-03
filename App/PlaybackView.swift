@@ -3323,6 +3323,17 @@ extension PlaybackSession {
             }
             try Task.checkCancellation()
         }
+        // A live room's FLV address is a one-shot stream. Some CDNs answer a byte-range probe with 200,
+        // then end a second GET of the same signed address almost immediately. Open it as live HLS first;
+        // ordinary FLV files still take the seekable remux path below.
+        if liveRoom != nil, ["http", "https"].contains(address.scheme), FLVLive.names(address) {
+            do {
+                prepared.url = try await FLVLive.open(address, headers: channel.headers, renew: liveRenewal(for: channel))
+                return prepared
+            } catch is FLVLive.NotFLV {
+                // A misleading extension can still describe a file; let the file path try it.
+            }
+        }
         // A link or saved file whose name says MKV, a disc image and the like is repackaged too; when that fails
         // AVPlayer tries it as it is. So is an MPEG-TS file on this device (.ts, .m2ts from a camera, #3847): AVPlayer
         // reads that container only inside HLS, and refused the file opened with the app.

@@ -1,0 +1,40 @@
+{
+  "yingxia": {
+    "version": 1,
+    "kind": "built-in sources"
+  },
+  "sites": [
+    {
+      "key": "builtin.douyu.account.probe",
+      "name": "Douyu Native FLV Test",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/jingkaiwong/tvbox-silicon/fix/live-flv-direct/Fixtures/douyu-native.js",
+      "searchable": 0,
+      "quickSearch": 0,
+      "filterable": 0,
+      "yingxia": {
+        "builtin": true,
+        "account": "douyu",
+        "signIn": {
+          "kind": "qr",
+          "note": {
+            "en": "Scan with the Douyu app and approve sign-in.",
+            "zh-Hans": "请用斗鱼 App 扫码并确认登录。"
+          }
+        }
+      }
+    }
+  ],
+  "yingxiaLive": [
+    {
+      "id": "douyu",
+      "scheme": "douyu-live",
+      "api": "https://raw.githubusercontent.com/jingkaiwong/tvbox-silicon/fix/live-flv-direct/Fixtures/douyu-native.js",
+      "name": "Douyu Live · Native Test",
+      "tint": "#FF6B1A",
+      "glyph": "斗",
+      "chat": "douyu",
+      "account": "douyu"
+    }
+  ]
+}
