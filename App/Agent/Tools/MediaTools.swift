@@ -82,8 +82,8 @@ import TVCore
                             ?? all.first { $0.name.localizedCaseInsensitiveContains(name) }
                     } else { channel = nil }
                     guard let channel else { throw AgentToolError("No such channel in this playlist.") }
-                    let address = LiveGuide.address(for: source, playlist: context.playlists[liveID(source)]?.guide, in: store)
-                    let guide = address.map { LiveGuide(address: $0, context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers)) }
+                    let addresses = LiveGuide.addresses(for: source, playlist: context.playlists[liveID(source)]?.guide, in: store)
+                    let guide = LiveGuide(addresses: addresses, context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers))
                     if let guide, case .xmltv = guide.address { Task { await guide.load(all) } }
                     store.watch(channel, in: LiveLineup(title: source.name, channels: all), guide: guide)
                     return .obj(["playing": .str(channel.name), "playlist": .str(source.name)])

@@ -24,7 +24,7 @@ public struct LocalFolder: Codable, Hashable, Identifiable, Sendable {
 /// The local folders and opened files, kept on this device only: a bookmark opens nothing anywhere else, so neither
 /// iCloud sync nor backups carry them. Apple TV has no files to pick, and keeps none.
 public enum LocalFolders {
-    static var fileURL: URL { CloudDriveAccounts.fileURL.deletingLastPathComponent().appendingPathComponent("local-folders.json") }
+    static var fileURL: URL { CloudDriveAccounts.folder.appendingPathComponent("local-folders.json") }
     /// The app's own Documents folder.
     public static let documentsID = "documents"
     /// Opened files kept for Continue Watching; the oldest goes first.

@@ -266,7 +266,10 @@ struct MusicNowPlaying: View {
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             #endif
-            if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+            if let track = music.track {
+                MusicVideoMenuItem(track: track)
+                MusicDownloadMenuItems(tracks: [track])
+            }
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
         } label: { Image(systemName: "ellipsis") }
             .controlButton().accessibilityLabel(L10n.text("More"))

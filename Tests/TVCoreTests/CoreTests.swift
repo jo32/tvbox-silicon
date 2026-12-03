@@ -174,7 +174,9 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
 /// #802: where a playlist's guide comes from, and a DIYP answer for one channel's day.
 @Test func programGuideAddressesAndDIYP() throws {
     let text = "#EXTM3U x-tvg-url=\"https://epg.example/e.xml.gz, https://other.example/b.xml\"\n#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV1\",CCTV-1\nhttps://example.com/1.m3u8\n#EXTINF:-1 tvg-name=\"湖南卫视\",湖南卫视 HD\nhttps://example.com/2.m3u8\n"
-    #expect(Playlist.guideAddress(in: text) == "https://epg.example/e.xml.gz")
+    #expect(Playlist.guideAddress(in: text) == "https://epg.example/e.xml.gz, https://other.example/b.xml")
+    #expect(GuideAddress.list(try #require(Playlist.guideAddress(in: text)))
+            == [.xmltv(URL(string: "https://epg.example/e.xml.gz")!), .xmltv(URL(string: "https://other.example/b.xml")!)])
     #expect(Playlist.guideAddress(in: "频道,#genre#\nCCTV1,https://example.com/1") == nil)
     let channels = try Playlist.parse(text, origin: URL(string: "https://example.com/list.m3u")!)
     #expect(channels.map(\.guideID) == ["cctv1", "湖南卫视"])

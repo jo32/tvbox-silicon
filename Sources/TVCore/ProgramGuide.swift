@@ -29,8 +29,66 @@ public enum GuideAddress: Hashable, Sendable {
         } else {
             guard !text.isEmpty, let url = try? WebAddress.resolve(text, relativeTo: origin),
                   ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-            self = .xmltv(url)
+            self = Self.diypTemplate(url).map(GuideAddress.perChannel) ?? .xmltv(url)
         }
+    }
+
+    /// An address the viewer typed in for a playlist (#3810). It stands on its own: a bare `epg.example.com/e.xml` was
+    /// read as a path on the playlist's server, and a `{name}` address without `http://` was dropped without a word.
+    public init?(typed text: String) {
+        self.init(WebAddress.schemed(typed: text))
+    }
+
+    /// Every guide `text` names, in order (#3810). `x-tvg-url`, TVBox's `epg` and DIYP players' guide fields take several
+    /// addresses separated by commas; only the first was used, so a first guide that was down (or had nothing for the
+    /// playlist's channels) left the guide empty while the next one would have answered.
+    public static func list(_ text: String, relativeTo origin: URL? = nil) -> [GuideAddress] {
+        unique(pieces(text).compactMap { GuideAddress($0, relativeTo: origin) })
+    }
+
+    /// `list(_:)` for addresses the viewer typed in.
+    public static func list(typed text: String) -> [GuideAddress] {
+        unique(pieces(text).compactMap { GuideAddress(typed: $0) })
+    }
+
+    private static func unique(_ list: [GuideAddress]) -> [GuideAddress] {
+        var seen = Set<GuideAddress>()
+        return list.filter { seen.insert($0).inserted }
+    }
+
+    /// `a.xml, b.xml.gz`: addresses split at commas (also `，`) and line breaks. A comma inside one address, in a query
+    /// value, keeps it whole: the text splits only when every piece is an address of its own.
+    public static func pieces(_ text: String) -> [String] {
+        let parts = text.components(separatedBy: CharacterSet(charactersIn: ",\u{FF0C}\n\r"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard parts.count > 1, parts.allSatisfy({ $0.contains("://") || WebAddress.schemed(typed: $0) != $0 }) else {
+            return [text.trimmingCharacters(in: .whitespacesAndNewlines)]
+        }
+        return parts
+    }
+
+    /// A DIYP server's address given without `{name}`, as DIYP players take it: `…/api/diyp/`, or `…?ch=` with the name
+    /// left off. Those players add the channel and the day themselves; read as an XMLTV file, the server's JSON (or a
+    /// default channel's day) gave nothing, and the guide stayed empty without saying why (#3810).
+    static func diypTemplate(_ url: URL) -> String? {
+        var text = url.absoluteString
+        if let fragment = text.firstIndex(of: "#") { text = String(text[..<fragment]) }
+        let emptyName = #"([?&](?:ch|channel)=)(?=&|$)"#
+        if text.range(of: emptyName, options: [.regularExpression, .caseInsensitive]) != nil {
+            text = text.replacingOccurrences(of: emptyName, with: "$1{name}", options: [.regularExpression, .caseInsensitive])
+        } else {
+            let path = url.path.lowercased()
+            guard path.contains("diyp"), !["xml", "gz", "xmltv"].contains(url.pathExtension.lowercased()),
+                  text.range(of: #"[?&](?:ch|channel)="#, options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
+            text += (text.contains("?") ? (text.hasSuffix("?") || text.hasSuffix("&") ? "" : "&") : "?") + "ch={name}"
+        }
+        let emptyDate = #"([?&]date=)(?=&|$)"#
+        if text.range(of: emptyDate, options: [.regularExpression, .caseInsensitive]) != nil {
+            text = text.replacingOccurrences(of: emptyDate, with: "$1{date}", options: [.regularExpression, .caseInsensitive])
+        } else if text.range(of: #"[?&]date="#, options: [.regularExpression, .caseInsensitive]) == nil {
+            text += "&date={date}"
+        }
+        return text
     }
 
     /// A per-channel address for `name` on the day of `date`, in China's time zone as those servers keep it (or the
@@ -77,7 +135,11 @@ public struct ProgramGuide: Sendable {
     /// One key for the ways playlists and guides write a channel's name: "CCTV-1 综合", "CCTV1 高清" and "cctv1" are
     /// one channel, as are "湖南卫视HD" and "湖南卫视".
     public static func key(_ name: String) -> String {
-        let folded = (name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name).lowercased()
+        let whole = (name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name).lowercased()
+        // A picture size or a note in brackets is no part of the name: "CCTV-1 1080P" is CCTV1, not "CCTV11080", and
+        // "Anhui TV (1080p) [Not 24/7]" is Anhui TV (#3810). A name that is nothing else keeps it.
+        let plain = whole.replacingOccurrences(of: #"\[[^\]]*\]|(?<![a-z0-9])\d{3,4}[pi](?![a-z0-9])"#, with: " ", options: .regularExpression)
+        let folded = plain.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains) ? plain : whole
         var text = String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "+" }))
         if text.hasPrefix("cctv") {
             let rest = text.dropFirst(4)
@@ -132,7 +194,11 @@ public struct ProgramGuide: Sendable {
     /// `20261114083000 +0800`.
     static func xmltvDate(_ text: String?) -> Date? {
         guard let text else { return nil }
-        let parts = text.split(separator: " ", omittingEmptySubsequences: true)
+        var parts = text.split(separator: " ", omittingEmptySubsequences: true)
+        // `20261114083000+0800`: some guides leave out the space, and the offset was dropped (hours off).
+        if parts.count == 1, let first = parts.first, let sign = first.dropFirst(12).firstIndex(where: { $0 == "+" || $0 == "-" }) {
+            parts = [first[..<sign], first[sign...]]
+        }
         guard let stamp = parts.first?.utf8.map({ Int($0) - 48 }), stamp.count >= 12, stamp.prefix(14).allSatisfy({ (0...9).contains($0) })
         else { return nil }
         func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + stamp[$1] } }
@@ -361,6 +427,10 @@ public actor ProgramGuides {
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { return nil }
             if failures.count > 600 { failures = failures.filter { now < $0.value } }
+            // Once per server, so a diagnostic log says why a guide stays empty (#3810), not once per channel.
+            if !failures.keys.contains(where: { $0.url.host() == url.host() }) {
+                Diagnostics.shared.record(.warning, "live", "guide not loaded host=\(url.host() ?? "-"): \(error.localizedDescription)")
+            }
             failures[key] = now.addingTimeInterval(300)
             return days[key]?.programmes ?? []
         }

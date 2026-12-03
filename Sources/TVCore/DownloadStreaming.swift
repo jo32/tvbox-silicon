@@ -53,16 +53,19 @@ enum DownloadStream {
         state.lock.withLock { if state.running[key(folder)] === live { state.running[key(folder)] = nil } }
     }
 
-    /// The download's plan as it stands: a running transfer's own, else the one saved beside it.
+    /// The download's plan as it stands: a running transfer's own, else the one saved beside it. A transfer that
+    /// runs but isn't fetching yet comes with the saved plan, so a chunk fetched for the player meanwhile still
+    /// reaches it (`LiveTransfer.keep`).
     static func plan(in folder: URL) -> (plan: TransferPlan, live: LiveTransfer?)? {
         let key = key(folder)
-        if let live = state.lock.withLock({ state.running[key] }), let plan = live.plan { return (plan, live) }
+        let live = state.lock.withLock { state.running[key] }
+        if let live, let plan = live.plan { return (plan, live) }
         let file = folder.appending(path: "plan.json")
         guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
-        if let cached = state.lock.withLock({ state.plans[key] }), cached.modified == modified { return (cached.plan, nil) }
+        if let cached = state.lock.withLock({ state.plans[key] }), cached.modified == modified { return (cached.plan, live) }
         guard let data = try? Data(contentsOf: file), let plan = try? JSONDecoder().decode(TransferPlan.self, from: data) else { return nil }
         state.lock.withLock { state.plans[key] = (modified, plan) }
-        return (plan, nil)
+        return (plan, live)
     }
 
     /// The loopback address that plays the unfinished download in `folder`; nil when it has to be whole first.
@@ -243,23 +246,50 @@ final class LiveTransfer: @unchecked Sendable {
     private var writer: FileWriter?
     private var chunks: WorkQueue<Int>?
     private var parts: WorkQueue<TransferPlan.Part>?
+    /// Whether the transfer has begun fetching. Before that, its plan is the one saved beside it, and what the player
+    /// fetches and where it plays from wait here for the transfer's file and queue (`early`, `wanted`): a player
+    /// that opened the download in that moment used to have its chunk fetched again by the download.
+    private var began = false
+    private var early: [Int: (offset: Int64, data: Data)] = [:]
+    private var wanted: Int?
 
     var plan: TransferPlan? { lock.withLock { box }?.plan }
 
-    func fetching(_ box: PlanBox, parts: WorkQueue<TransferPlan.Part>) { lock.withLock { self.box = box; self.parts = parts } }
+    func fetching(_ box: PlanBox, parts: WorkQueue<TransferPlan.Part>) {
+        lock.withLock { self.box = box; self.parts = parts; began = true; early = [:]; wanted = nil }
+    }
     /// A plan of one file is the only one the player reads chunk by chunk.
     func fetching(_ box: PlanBox, writer: FileWriter, chunks: WorkQueue<Int>) {
-        lock.withLock { self.box = box; self.writer = writer; self.chunks = chunks }
+        let (early, wanted) = lock.withLock {
+            self.box = box; self.writer = writer; self.chunks = chunks
+            let waiting = (self.early, self.wanted)
+            began = true; self.early = [:]; self.wanted = nil
+            return waiting
+        }
+        if let wanted { chunks.advance(to: wanted) { $0 } }
+        guard box.plan.kind == .file else { return }
+        for (chunk, piece) in early where (try? writer.write(piece.data, at: UInt64(piece.offset))) != nil { box.mark(0, chunk: chunk) }
     }
     func stopped() { lock.withLock { writer = nil; chunks = nil; parts = nil } }
 
     /// The download goes on from where the player is.
-    func follow(chunk: Int) { lock.withLock { chunks }?.advance(to: chunk) { $0 } }
+    func follow(chunk: Int) {
+        let chunks = lock.withLock { () -> WorkQueue<Int>? in
+            if !began { wanted = chunk }
+            return self.chunks
+        }
+        chunks?.advance(to: chunk) { $0 }
+    }
     func follow(part name: String) { lock.withLock { parts }?.advance(to: name) { $0.name } }
 
-    /// A chunk fetched for the player goes into the download's file; false when the download isn't writing it now.
+    /// A chunk fetched for the player goes into the download's file, or waits for it when the download hasn't begun
+    /// fetching; false when the download isn't writing it now (between a link's renewal and the next round, or done).
     func keep(_ data: Data, at offset: Int64, chunk: Int) -> Bool {
-        let (box, writer) = lock.withLock { (self.box, self.writer) }
+        let (box, writer, waits) = lock.withLock { () -> (PlanBox?, FileWriter?, Bool) in
+            guard began else { early[chunk] = (offset, data); return (nil, nil, true) }
+            return (self.box, self.writer, false)
+        }
+        if waits { return true }
         guard let box, let writer, box.plan.kind == .file, (try? writer.write(data, at: UInt64(offset))) != nil else { return false }
         box.mark(0, chunk: chunk)
         return true

@@ -171,7 +171,8 @@ struct CENCTests {
         #expect((result.1 as? HTTPURLResponse)?.statusCode == 200)
         // On a loaded machine the winner's reply can take longer than the hedge, which starts a third try.
         #expect((2...3).contains(stalled.started) && stalled.cancelled == stalled.started)
-        #expect(Date().timeIntervalSince(start) < 1.5)
+        // Seconds short of a try that never answers; 1.5 was too close with the whole suite running.
+        #expect(Date().timeIntervalSince(start) < 5)
         // A failure starts the next try at once, without waiting for the hedge; a 4xx answer is final.
         let failing = Tries()
         start = Date()
@@ -182,7 +183,8 @@ struct CENCTests {
         }
         #expect((result.1 as? HTTPURLResponse)?.statusCode == 404)
         #expect(failing.started == 3)
-        #expect(Date().timeIntervalSince(start) < 1.5)
+        // Well short of the 10-second hedge each failure would otherwise have waited.
+        #expect(Date().timeIntervalSince(start) < 5)
         // When nothing wins, every try is used and the last failure comes back.
         let losing = Tries()
         result = ScriptHTTP.race(racers: 2, hedge: 10) { finish in

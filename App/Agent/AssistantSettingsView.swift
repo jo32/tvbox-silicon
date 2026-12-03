@@ -202,7 +202,8 @@ struct AssistantSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("assistant.enabled")
             } footer: {
-                Text(AssistantSettingsModel.howToOpen)
+                // Subtitle translation needs this page, but its switch is in the player (#3875).
+                Text(AssistantSettingsModel.howToOpen + " " + L10n.text("It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu."))
             }
 
             Section {
