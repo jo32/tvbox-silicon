@@ -586,75 +586,12 @@ private struct WatchNowPhoneFavorite: View {
 /// A row of a source's category on Watch Now: its first page, kept in `WatchNowRows` as on Apple TV.
 struct WatchNowPhoneCategoryRail: View {
     @Environment(Store.self) private var store
-    @Environment(\.openRoute) private var openRoute
     let title: String
     let category: String
     let client: CatalogClient
     let seeAll: Route
-    /// Whether the row is open as a grid; the recommendations keep it for their rows, other rows keep their own.
-    var expansion: Binding<Bool>? = nil
-    @State private var ownExpansion = false
-    @State private var containerWidth: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var expanded: Bool { expansion?.wrappedValue ?? ownExpansion }
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client) }
-    private var cardWidth: CGFloat {
-        client.site.landscapeCovers ? DiscoverLayout.landscapeWidth : WatchNowPhoneCover.width
-    }
-    private var gridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: cardWidth, maximum: cardWidth), spacing: Layout.gridSpacing, alignment: .top)]
-    }
-    private var showsExpandButton: Bool {
-        guard let row = WatchNowRows.shared.rows[key] else { return false }
-        return DiscoverLayout.horizontalRailOverflows(
-            count: min(row.videos.count, 20), cardWidth: cardWidth, containerWidth: containerWidth
-        )
-    }
-
-    private func toggleExpanded() {
-        if let expansion { expansion.wrappedValue.toggle(); return }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { ownExpansion.toggle() }
-    }
-
-    /// The name and chevron open the category on the source's page, as every Watch Now heading does; Expand sits
-    /// before the chevron while the row runs past the screen.
-    private var heading: some View {
-        HStack(spacing: 10) {
-            Button { openRoute?(seeAll) } label: {
-                HStack {
-                    Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 4)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            if showsExpandButton {
-                WatchNowExpandButton(expanded: expanded, identifier: "watchnow.category.expand.\(key)", action: toggleExpanded)
-                    .frame(height: 19)
-            }
-            Button { openRoute?(seeAll) } label: {
-                Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold)).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.text("See All"))
-        }
-        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
-        .padding(.horizontal, DiscoverLayout.gutter)
-    }
-
-    @ViewBuilder private func videoLink(_ video: Video) -> some View {
-        let cover = WatchNowPhoneCover(
-            title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
-            landscape: client.site.landscapeCovers
-        )
-        if isIndex && !video.isFolder {
-            Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
-        } else {
-            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
-        }
-    }
 
     var body: some View {
         let row = WatchNowRows.shared.rows[key]
@@ -664,16 +601,17 @@ struct WatchNowPhoneCategoryRail: View {
                 Color.clear.frame(height: 0)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    heading
+                    WatchNowPhoneHeading(title: title, route: seeAll)
                     if let row {
-                        if expanded {
-                            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                                ForEach(row.videos) { videoLink($0) }
-                            }
-                            .padding(.horizontal, DiscoverLayout.gutter)
-                        } else {
-                            WatchNowPhoneRow {
-                                ForEach(row.videos.prefix(20)) { videoLink($0) }
+                        WatchNowPhoneRow {
+                            ForEach(row.videos.prefix(20)) { video in
+                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                                              landscape: client.site.landscapeCovers)
+                                if isIndex && !video.isFolder {
+                                    Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
+                                } else {
+                                    RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
+                                }
                             }
                         }
                     } else {
@@ -683,34 +621,6 @@ struct WatchNowPhoneCategoryRail: View {
             }
         }
         .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
-        .background {
-            GeometryReader { geometry in
-                Color.clear
-                    .onAppear { containerWidth = geometry.size.width }
-                    .onChange(of: geometry.size.width) { _, width in containerWidth = width }
-            }
-        }
-    }
-}
-
-/// Expand or Collapse for a Watch Now row that runs past the screen: open, the row shows everything it loaded as a grid.
-struct WatchNowExpandButton: View {
-    let expanded: Bool
-    let identifier: String
-    var height: CGFloat = 28
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(L10n.text(expanded ? "Collapse" : "Expand"))
-                .font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(height: height)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityIdentifier(identifier)
     }
 }
 
