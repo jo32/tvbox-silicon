@@ -126,6 +126,25 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         revision += 1
     }
 
+    /// `local` with a backup's groups added (#3670): a group on both, by id or else by name, gains the backup's sources
+    /// after its own and keeps this device's name; any other backup group is added. A source already in a group here
+    /// stays there, and a backup group left with no sources is dropped.
+    public nonisolated static func merged(_ local: [SourceFolder], _ backup: [SourceFolder]) -> [SourceFolder] {
+        var next = local
+        var filed = Set(local.flatMap(\.keys))
+        for group in backup {
+            let keys = group.keys.filter { filed.insert($0).inserted }
+            if let index = next.firstIndex(where: { $0.id == group.id }) ?? next.firstIndex(where: { $0.name == group.name }) {
+                next[index].keys += keys
+            } else if !keys.isEmpty {
+                var added = group
+                added.keys = keys
+                next.append(added)
+            }
+        }
+        return next.sorted { ($0.created, $0.id) < ($1.created, $1.id) }
+    }
+
     /// A name no group has yet: `base`, else `base 2`, `base 3`…
     public func unusedName(_ base: String) -> String {
         let names = Set(folders.map(\.name))

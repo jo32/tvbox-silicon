@@ -10,12 +10,6 @@ struct HomeView: View {
     #if os(tvOS)
     @FocusState private var primaryFocused: Bool
     #endif
-    @AppStorage(HomeSection.continueWatching.key) private var showsContinueWatching = true
-    @AppStorage(HomeSection.pinnedSources.key) private var showsPinnedSources = true
-    @AppStorage(HomeSection.recommendations.key) private var showsRecommendations = true
-    @AppStorage(HomeSection.favorites.key) private var showsFavorites = true
-    @AppStorage(HomeSection.liveTV.key) private var showsLiveTV = true
-    @AppStorage(HomeSection.upNext.key) private var showsUpNext = true
     /// The first frame is only the section placeholders. The source row is built on the next turn, so the page can appear before that layout.
     @State private var settled = false
 
@@ -50,18 +44,16 @@ struct HomeView: View {
         #endif
     }
 
+    /// The sections the profile has switched on (#3904 follow-up: each profile's own, like the order).
     private var shownSections: Set<HomeSection> {
-        Set(HomeSection.allCases.filter { section in
-            switch section {
-            case .upNext: showsUpNext
-            case .continueWatching: showsContinueWatching
-            case .pinnedSources: showsPinnedSources
-            case .recommendations: showsRecommendations
-            case .favorites: showsFavorites
-            case .liveTV: showsLiveTV
-            }
-        })
+        let layout = store.watchNowLayout
+        return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
     }
+    private var showsContinueWatching: Bool { store.watchNowLayout.shows(HomeSection.continueWatching.rawValue) }
+    private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
+    private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
+    private var showsFavorites: Bool { store.watchNowLayout.shows(HomeSection.favorites.rawValue) }
+    private var showsLiveTV: Bool { store.watchNowLayout.shows(HomeSection.liveTV.rawValue) }
 
     private var classic: some View {
         // The column width, not the placeholders' own width. A row of fixed cards is wider than the
@@ -633,7 +625,8 @@ private enum PosterSurface {
     static let raised = Color(light: Color(red: 0.83, green: 0.86, blue: 0.91), dark: Color(red: 0.11, green: 0.15, blue: 0.25))
 }
 
-/// A section of Watch Now that Settings can hide. Each one shows until it is switched off.
+/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, in each profile on its own
+/// (`WatchNowLayout.shows`).
 enum HomeSection: String, CaseIterable, Identifiable {
     case upNext, continueWatching, pinnedSources, recommendations, favorites, liveTV
     var id: String { rawValue }
@@ -641,8 +634,6 @@ enum HomeSection: String, CaseIterable, Identifiable {
     static var available: [HomeSection] { allCases }
     /// The sections that are rows, in their default order: Up Next is the page's top, not a row.
     static var rowIDs: [String] { allCases.filter { $0 != .upNext }.map(\.rawValue) }
-    /// The switch's key in the user defaults.
-    var key: String { "homeShows." + rawValue }
     var title: String {
         switch self {
         case .upNext: L10n.text("Up Next")
@@ -701,20 +692,20 @@ struct WatchNowSettingsView: View {
     }
 }
 
-/// One section's switch, stored under the section's own key.
+/// One section's switch, kept with the open profile's Watch Now layout.
 struct HomeSectionToggle: View {
+    @Environment(Store.self) private var store
     let section: HomeSection
-    @AppStorage private var shown: Bool
-    init(section: HomeSection) {
-        self.section = section
-        _shown = AppStorage(wrappedValue: true, section.key)
+    private var shown: Binding<Bool> {
+        let layout = store.watchNowLayout, id = section.rawValue
+        return Binding(get: { layout.shows(id) }, set: { layout.setShows(id, $0) })
     }
     var body: some View {
         Group {
             #if os(tvOS)
-            TVSettingsToggle(title: section.title, isOn: $shown)
+            TVSettingsToggle(title: section.title, isOn: shown)
             #else
-            Toggle(isOn: $shown) { FormLabel(symbol: section.symbol, tint: section.tint, title: section.title) }
+            Toggle(isOn: shown) { FormLabel(symbol: section.symbol, tint: section.tint, title: section.title) }
                 .settingsSwitch()
             #endif
         }
