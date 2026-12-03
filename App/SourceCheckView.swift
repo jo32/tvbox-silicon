@@ -78,6 +78,13 @@ struct SourceCheckView: View {
                     }
                 }
             }
+            if !check.responding.isEmpty {
+                TVSettingsSection(title: L10n.text("Response Times")) {
+                    ForEach(check.responding) { response in
+                        TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
+                    }
+                }
+            }
         }
         #else
         Form { Group {
@@ -94,6 +101,17 @@ struct SourceCheckView: View {
                         .accessibilityIdentifier("sourceCheck.hideAll")
                     ForEach(failing) { site in row(site) }
                 } header: { Text(L10n.text("Not Responding")) }
+            }
+            if !check.responding.isEmpty {
+                Section {
+                    ForEach(check.responding) { response in
+                        HStack(spacing: 12) {
+                            Text(response.site.name).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(responseTime(response.seconds)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                } header: { Text(L10n.text("Response Times")) }
             }
         }.settingsRows() }
         .settingsForm(L10n.text("Check Sources"))
@@ -131,6 +149,11 @@ struct SourceCheckView: View {
         let failing = check.failing.count
         let working = check.outcomes.values.filter { if case .working = $0 { true } else { false } }.count
         return L10n.text("%lld responding", working) + " · " + L10n.text("%lld not responding", failing)
+    }
+
+    /// How long a responding source took, as the check measured it (#4105).
+    private func responseTime(_ seconds: Double) -> String {
+        L10n.text("%@ seconds", String(format: "%.1f", seconds))
     }
 
     /// Why a source is listed, and which subscription it came from.

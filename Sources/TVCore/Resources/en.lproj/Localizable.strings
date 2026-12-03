@@ -3378,3 +3378,13 @@
 "Fine Playback Speed" = "Fine Playback Speed";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "Offer 0.1× steps from 0.5× to 2× in the player and here.";
 "Hide Duplicate Sources (%lld)" = "Hide Duplicate Sources (%lld)";
+"Turn Subscriptions On or Off" = "Turn Subscriptions On or Off";
+"Select Turned-On Subscriptions" = "Select Turned-On Subscriptions";
+"Turn Off %lld Subscriptions" = "Turn Off %lld Subscriptions";
+"Turn On %lld Subscriptions" = "Turn On %lld Subscriptions";
+"Hide Signed-Out Drives" = "Hide Signed-Out Drives";
+"Keep the Source's Own Intro" = "Keep the Source's Own Intro";
+"Export" = "Export";
+"Preparing to export…" = "Preparing to export…";
+"Exporting…" = "Exporting…";
+"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
