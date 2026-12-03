@@ -3378,3 +3378,7 @@
 "Fine Playback Speed" = "細かな再生速度";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで 0.5×〜2× の 0.1× 刻みを提供します。";
 "Keep the Source's Own Intro" = "ソース自身のあらすじを優先する";
+"Export" = "書き出す";
+"Preparing to export…" = "書き出す準備中…";
+"Exporting…" = "書き出し中…";
+"Choose a folder to export the cached items into." = "キャッシュを書き出すフォルダを選択してください。";
