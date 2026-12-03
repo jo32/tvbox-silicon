@@ -33,21 +33,21 @@ public actor StreamPrecache {
     }
 
     private var entry: Entry?
-    /// The copy held before this one. After an auto-advance the episode playing IS the warmed copy, so closing
-    /// it when the next link is warmed would stall the player mid-episode: it retires instead, and the warm
-    /// after that -- an episode later, well past the retired one's episode -- is when it closes.
-    private var retiring: Entry?
+    /// Copies handed to the player (`served`), oldest first. After an auto-advance the episode playing IS its warmed
+    /// copy, read for the whole episode, so warming the next link must not close it: a handed-out copy closes only
+    /// once `keptHandedOut` later ones have been handed out, by when its episode has long ended. Two, because the
+    /// gapless queue takes the next copy while the episode before it still plays its last seconds.
+    private var handedOut: [Entry] = []
+    static let keptHandedOut = 2
 
     /// Fetches the beginning of `url` into copies the relay serves, unless it already holds one. Fails
     /// quietly: precaching is an optimization, and the player plays as before without it.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes) async {
-        if let retiring { MediaRelay.shared.remove(retiring.session.id) }
-        retiring = nil
         if let entry {
             if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
-            // Not closed here: the player may be reading this very session (the episode that auto-advanced
-            // plays from the warmed copy), and closing it leaves the playback buffering on dead addresses.
-            retiring = entry
+            // A copy the player was given may still be playing; one it never took is closed now.
+            if !handedOut.contains(where: { $0.session.id == entry.session.id }) { MediaRelay.shared.remove(entry.session.id) }
+            self.entry = nil
         }
         let session = RelaySession(origin: url, headers: headers, trusting: false)
         do {
@@ -73,9 +73,14 @@ public actor StreamPrecache {
         }
     }
 
-    /// The local address that serves `url` from its precached copies; nil when there is none, or it is stale.
+    /// The local address that serves `url` from its precached copies; nil when there is none, or it is stale. The
+    /// player plays from it, so it stays open past the next warm (`handedOut`).
     public func served(_ url: URL) -> URL? {
         guard let entry, entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime else { return nil }
+        if !handedOut.contains(where: { $0.session.id == entry.session.id }) {
+            handedOut.append(entry)
+            while handedOut.count > Self.keptHandedOut { MediaRelay.shared.remove(handedOut.removeFirst().session.id) }
+        }
         return entry.local
     }
 
