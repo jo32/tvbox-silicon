@@ -128,12 +128,13 @@ import Testing
     await #expect(throws: AgentToolError.self) {
         try await AgentToolKit.withTimeout(0.2, "Slow") {
             // Work that doesn't stop when cancelled, as a plugin call may not.
-            let end = ContinuousClock.now + .seconds(2)
+            let end = ContinuousClock.now + .seconds(20)
             while ContinuousClock.now < end { _ = try? await Task.sleep(for: .milliseconds(50)) }
             return 1
         }
     }
-    #expect(ContinuousClock.now - start < .seconds(1.5))
+    // Far short of the work's own 20 seconds: with 2 and 1.5 allowed, a busy Mac now and then took 1.8.
+    #expect(ContinuousClock.now - start < .seconds(10))
     #expect(try await AgentToolKit.withTimeout(2) { 7 } == 7)
     await #expect(throws: CancellationError.self) { try await AgentToolKit.withTimeout(2) { () -> Int in throw CancellationError() } }
 }

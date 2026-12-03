@@ -71,6 +71,28 @@ embedded text track, into the app's language. `LiveSubtitleTranslator` runs off 
 - Not yet: AVPlayer-drawn subtitles (HLS WebVTT renditions, the primary slot's embedded tracks: pick the track under
   Secondary Subtitles instead), and Apple TV. The on-device translated twin (`SubtitleTranslation`) stays as it was.
 
+**On the device (#3616).** The same toggle can translate with Apple's Translation instead of a model: no account,
+no key, nothing leaves the device. Settings › Playback › **Translation Engine** (On-Device / Assistant;
+`subtitles.translationEngine`, `SubtitleTranslationEngine.resolve`) chooses; until someone does, the assistant
+translates where it is set up and the device everywhere else, so the toggle is now offered without an assistant.
+The menu calls it **Translate on Device**, with an engine picker under it while both can run. Only where Translation
+runs: iPhone and iPad from iOS 18, Mac from macOS 15; never Apple TV (no Translation framework), and on iOS 17 only
+the assistant is offered.
+
+- `LiveSubtitleTranslator(target:title:cues:device:)` takes the `SubtitleTranslating` the app installs
+  (`OnDeviceSubtitleTranslator`, the repackager's twin uses it too). Same batches at the playhead, but any new lines
+  go at once (no request cost to wait for), with no conversation or prompt cache.
+- Translation needs the source language: NaturalLanguage reads it from the first lines (the same check that finds
+  subtitles already in the target language); until there are words enough, nothing is sent. The first batch asks
+  `LanguageAvailability` whether the pair translates at all; if not, the menu says so and nothing is asked again.
+- The session lives in the player view (`.subtitleTranslation()` → `translationTask`), so the first use of a language
+  brings the system's download prompt over the player. A declined download stops that subtitle's translation until
+  the toggle is turned off and on, or another subtitle is translated (`SubtitleTranslationSetup.askAgain`).
+- The device's lines are cached beside the model's (`<lang>.device.json`), so switching engines translates again
+  instead of showing the other engine's lines.
+- QA: the simulator's Translation reports every pair unsupported (the menu then says so), so `-qaDeviceTranslator stub`
+  (Debug) puts a stand-in in its place that marks lines `⟦zh⟧ …` and logs `stub translator lines=N`.
+
 ### Eligibility
 
 OpenAI offers plan usage to open-source and locally run apps; paid or hosted apps are asked to use the interest

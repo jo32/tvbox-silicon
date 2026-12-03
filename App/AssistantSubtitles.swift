@@ -1,11 +1,25 @@
 import Foundation
+import SwiftUI
 import TVCore
 
-/// Subtitles the assistant translates as they play (`LiveSubtitleTranslator`): Translate with Assistant in the player's
-/// Subtitles menu, for each of its two subtitles. Like AI Sort, it is offered only once the assistant is on and
-/// connected, so it never asks anyone to set something up.
+/// Subtitles translated as they play (`LiveSubtitleTranslator`): the Translate toggle in the player's Subtitles menu,
+/// for each of its two subtitles, by the engine Settings › Playback › Translation Engine chose
+/// (`SubtitleTranslationEngine`). It is offered where one of them runs without being set up: the device's own
+/// translation, or an assistant that is on and connected.
 @MainActor enum AssistantSubtitles {
-    static var isAvailable: Bool { AgentSettings.isEnabled && AgentSettings.connection != nil }
+    static var isAvailable: Bool { SubtitleTranslationEngine.current != nil }
+
+    /// The translator for one subtitle, by the engine in use; nil when none runs here.
+    static func translator(title: String?, cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue]) -> LiveSubtitleTranslator? {
+        switch SubtitleTranslationEngine.current {
+        case .onDevice:
+            guard let device = SubtitleTranslation.translator else { return nil }
+            SubtitleTranslationSetup.askAgain()
+            return LiveSubtitleTranslator(target: target, title: title, cues: cues, device: device)
+        case .assistant: return LiveSubtitleTranslator(target: target, title: title, cues: cues, connect: connect)
+        case nil: return nil
+        }
+    }
 
     /// The viewer's choice for a slot, kept for the next video: a series watched translated stays translated.
     static func isOn(_ slot: SubtitleStyle.Slot) -> Bool { UserDefaults.standard.bool(forKey: key(slot)) }
@@ -38,3 +52,75 @@ import TVCore
         }
     }
 }
+
+extension SubtitleTranslationEngine: Identifiable {
+    public var id: String { rawValue }
+    var title: String { self == .onDevice ? L10n.text("On-Device") : L10n.text("Assistant") }
+
+    static let key = "subtitles.translationEngine"
+    /// Apple's Translation runs here (`SubtitleTranslationSetup`).
+    static var onDeviceAvailable: Bool { SubtitleTranslation.translator != nil }
+    @MainActor static var assistantAvailable: Bool { AgentSettings.isEnabled && AgentSettings.connection != nil }
+
+    /// The viewer's choice, if any.
+    static var chosen: Self? { UserDefaults.standard.string(forKey: key).flatMap(Self.init(rawValue:)) }
+
+    /// The engine that translates now; nil when neither runs here.
+    @MainActor static var current: Self? {
+        resolve(chosen: chosen, onDevice: onDeviceAvailable, assistant: assistantAvailable)
+    }
+
+    @MainActor static func choose(_ engine: Self) { UserDefaults.standard.set(engine.rawValue, forKey: key) }
+
+    /// The player menu's toggle for this engine.
+    var toggleTitle: String { self == .onDevice ? L10n.text("Translate on Device") : L10n.text("Translate with Assistant") }
+
+    static var note: String {
+        L10n.text("How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant.")
+    }
+}
+
+#if !os(tvOS)
+/// Settings › Playback › Translation Engine: there only where the device translates, as otherwise the assistant is the
+/// one engine there is.
+struct SubtitleTranslationEnginePicker: View {
+    /// The note under the title, as on the Mac; iPhone and iPad show `footer` under the group instead.
+    var showsNote = true
+    @AppStorage(SubtitleTranslationEngine.key) private var chosen = ""
+
+    var body: some View {
+        if SubtitleTranslationEngine.onDeviceAvailable {
+            Picker(selection: Binding(get: { selection }, set: { chosen = $0.rawValue })) {
+                ForEach(SubtitleTranslationEngine.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "translate", tint: .orange, title: L10n.text("Translation Engine"), subtitle: showsNote ? note : nil)
+            }
+            .accessibilityIdentifier("settings.translationEngine")
+        }
+    }
+
+    private var selection: SubtitleTranslationEngine {
+        SubtitleTranslationEngine(rawValue: chosen) ?? SubtitleTranslationEngine.current ?? .onDevice
+    }
+
+    private var note: String { Self.footer(chosen: chosen) }
+
+    /// What the choice does, and that the assistant isn't there yet when it is chosen without being set up.
+    @MainActor static func footer(chosen: String) -> String {
+        guard SubtitleTranslationEngine(rawValue: chosen) == .assistant, !SubtitleTranslationEngine.assistantAvailable else {
+            return SubtitleTranslationEngine.note
+        }
+        return SubtitleTranslationEngine.note + " " + L10n.text("The assistant isn't set up, so subtitles are translated on this device for now.")
+    }
+}
+
+/// iPhone and iPad: the picker (`content`) in a group of its own, its note as the group's footer. The footer reads the
+/// choice here, so choosing Assistant while it isn't set up says so at once rather than the next time the page opens.
+struct SubtitleTranslationEngineGroup<Content: View>: View {
+    @AppStorage(SubtitleTranslationEngine.key) private var chosen = ""
+    @ViewBuilder var content: Content
+    var body: some View {
+        SettingsGroup(footer: SubtitleTranslationEnginePicker.footer(chosen: chosen)) { content }
+    }
+}
+#endif

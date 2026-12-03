@@ -30,7 +30,7 @@ struct CloudFilesView: View {
                     .glassRow()
                 }
             }
-            FilesSection(title: "AList · WebDAV · SMB · Emby", footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby or Jellyfin server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
+            FilesSection(title: "AList · WebDAV · SMB · Emby · Plex", footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
                 ForEach(servers) { server in
                     FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
                         FileRowLabel(symbol: CloudFilesDrive.alist(server).symbol, tint: .teal, title: server.name,
@@ -95,6 +95,8 @@ struct CloudFolderView: View {
     @State private var password = ""
     /// The AList server being edited from the folder failure screen (#3426).
     @State private var editingServer: AListServer?
+    /// A comic archive or folder of pictures being opened in the comic reader.
+    @State private var comicRequest: CloudComicRequest?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -112,6 +114,13 @@ struct CloudFolderView: View {
                 FilesList {
                     FilesSection(title: nil, footer: nil) {
                         #if os(tvOS)
+                        CloudComicsContinue(drive: drive, folder: folder) { comicRequest = CloudComicRequest(comic: $0) }
+                        if CloudComics.reads(files) {
+                            Button { readFolder() } label: {
+                                FileRowLabel(symbol: "book.fill", tint: .orange, title: L10n.text("Read as Comic"))
+                            }
+                            .glassRow()
+                        }
                         if Self.hasTitles(files, drive) { layoutButton.glassRow() }
                         #endif
                         // Pinned items first; playback still steps through the drive's own order (#1715).
@@ -162,10 +171,16 @@ struct CloudFolderView: View {
         .onExitCommand { dismiss() }
         #elseif os(iOS)
         .toolbar {
+            if let files, CloudComics.reads(files) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.text("Read as Comic"), systemImage: "book") { readFolder() }.accessibilityIdentifier("files.readComic")
+                }
+            }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
         }
         #endif
         .task { if files == nil { await load() } }
+        .cloudComicReader($comicRequest)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
             SecureField(L10n.text("Password"), text: $password)
             Button(L10n.text("Cancel"), role: .cancel) {}
@@ -241,13 +256,32 @@ struct CloudFolderView: View {
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
-            FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) { label }
+            FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) {
+                HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
+            }
+                .contextMenu {
+                    pinButton(file)
+                    Button(L10n.text("Read as Comic"), systemImage: "book") {
+                        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                    }
+                }
+        } else if file.isComicArchive {
+            // A comic archive reads in the comic reader, straight from the drive.
+            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: { label }
+                .fileRow()
+                .contextMenu { pinButton(file) }
+                .accessibilityIdentifier("files.read." + file.name)
+        } else if file.kind == .image, !drive.plays(file) {
+            // A picture opens its folder as a comic, at that picture.
+            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
+                .fileRow()
                 .contextMenu { pinButton(file) }
         } else if drive.plays(file) {
             let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
             Button { play(file, in: files) } label: {
                 HStack(spacing: 8) {
                     label
+                    if file.watched == true { WatchedMark() }
                     if store.favorites.contains(item) {
                         Image(systemName: "heart.fill").foregroundStyle(Brand.rose).fixedSize().accessibilityHidden(true)
                     }
@@ -294,6 +328,8 @@ struct CloudFolderView: View {
                 #if os(macOS)
                 macHeader(count: files.count, search: true, layouts: Self.hasTitles(files, drive))
                 #endif
+                CloudComicsContinue(drive: drive, folder: folder) { comicRequest = CloudComicRequest(comic: $0) }
+                    .padding(.top, 14)
                 if kinds.count > 1 {
                     let tabs = HStack(spacing: 4) {
                         kindTab(nil, L10n.text("All"))
@@ -346,6 +382,16 @@ struct CloudFolderView: View {
                     .font(.system(size: 12.5)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
+            if let files, CloudComics.reads(files) {
+                Button { readFolder() } label: {
+                    Label(L10n.text("Read as Comic"), systemImage: "book").font(.system(size: 13, weight: .medium))
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("files.readComic")
+            }
             if search {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -440,6 +486,11 @@ struct CloudFolderView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Reads this folder as a comic: its pictures, and its archives and subfolders as volumes.
+    private func readFolder() {
+        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder))
+    }
+
     private func play(_ file: CloudFile, in files: [CloudFile]) {
         store.playFile(file, in: CloudFilesFolder(drive: drive, id: folder, name: name, files: files.filter { $0.kind == file.kind && drive.plays($0) },
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
@@ -450,6 +501,20 @@ struct CloudFolderView: View {
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
+            #if DEBUG
+            // `-qaReadComic <name>` opens that archive or subfolder of the folder in the comic reader; "." the folder itself.
+            // `-qaMangaMode vertical|leftToRight|rightToLeft` picks the reader's mode first.
+            if let name = UserDefaults.standard.string(forKey: "qaReadComic"), comicRequest == nil {
+                if let mode = UserDefaults.standard.string(forKey: "qaMangaMode").flatMap(MangaReaderMode.init(rawValue:)) {
+                    MangaStore.shared.readerMode = mode
+                }
+                if name == "." { readFolder() }
+                else if let file = files?.first(where: { $0.name == name }) {
+                    comicRequest = CloudComicRequest(comic: file.isFolder ? ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder)
+                                                                          : ComicFiles.comic(archive: file, in: drive, folder: folder))
+                }
+            }
+            #endif
         } catch CloudFilesError.passwordRequired {
             self.password = ""
             asksPassword = true
@@ -472,12 +537,15 @@ struct AListServerForm: View {
     @State private var error: String?
     @State private var showsPassword = false
     @State private var showsToken = false
+    /// Signing in with a Plex link code, shown in place of the fields.
+    @State private var linking: Bool
     private let isNew: Bool
     private let saved: () -> Void
 
-    init(server: AListServer, saved: @escaping () -> Void) {
+    init(server: AListServer, saved: @escaping () -> Void, linking: Bool = false) {
         _server = State(initialValue: server)
         _address = State(initialValue: server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root))
+        _linking = State(initialValue: linking)
         isNew = server.address.isEmpty
         self.saved = saved
     }
@@ -486,12 +554,18 @@ struct AListServerForm: View {
         #if os(tvOS)
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(title).font(.system(size: 46, weight: .bold))
-                fields
-                if let error { StatusNotice(text: error) }
-                HStack(spacing: 20) {
-                    Button(checking ? L10n.text("Checking…") : L10n.text("Save")) { save() }.controlButton(prominent: true).disabled(!canSave)
-                    Button(L10n.text("Cancel")) { dismiss() }.controlButton()
+                Text(linking ? L10n.text("Sign In with Plex") : title).font(.system(size: 46, weight: .bold))
+                if linking {
+                    PlexLinkView(editing: isNew ? nil : server.id, finished: linked)
+                    Button(L10n.text("Cancel")) { linking = false }.controlButton()
+                } else {
+                    if offersPlexLink { plexLinkButton.controlButton() }
+                    fields
+                    if let error { StatusNotice(text: error) }
+                    HStack(spacing: 20) {
+                        Button(checking ? L10n.text("Checking…") : L10n.text("Save")) { save() }.controlButton(prominent: true).disabled(!canSave)
+                        Button(L10n.text("Cancel")) { dismiss() }.controlButton()
+                    }
                 }
             }
             .frame(maxWidth: 1100, alignment: .leading)
@@ -501,31 +575,76 @@ struct AListServerForm: View {
         .background { Backdrop() }
         #else
         NavigationStack {
-            Form {
-                Section {
-                    fields
-                } footer: {
-                    Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
-                }
-                if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if checking { ProgressView() } else { Button(L10n.text("Save")) { save() }.disabled(!canSave) }
-                }
-            }
+            if linking { linkPage } else { form }
         }
         #if os(macOS)
         .frame(width: 520, height: 420)
         #endif
         #endif
     }
+
+    private var offersPlexLink: Bool { isNew || server.isPlex }
+
+    private var plexLinkButton: some View {
+        Button { linking = true } label: { Label(L10n.text("Sign In with Plex"), systemImage: "link") }
+            .accessibilityIdentifier("plex.link")
+    }
+
+    /// The server a Plex link code found, saved like any other.
+    private func linked(_ found: AListServer) {
+        do {
+            if isNew { try AListServers.add([found]) } else { try AListServers.update(found) }
+            saved()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+            linking = false
+        }
+    }
+
+    #if !os(tvOS)
+    private var linkPage: some View {
+        ScrollView {
+            PlexLinkView(editing: isNew ? nil : server.id, finished: linked).padding(20)
+        }
+        .navigationTitle(L10n.text("Sign In with Plex"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { linking = false } }
+        }
+    }
+
+    private var form: some View {
+        Form {
+            if offersPlexLink {
+                Section {
+                    plexLinkButton
+                } footer: {
+                    Text(L10n.text("Sign in at plex.tv with a code and pick one of your servers. Or enter a Plex server's address and paste its access token below."))
+                }
+            }
+            Section {
+                fields
+            } footer: {
+                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
+            }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if checking { ProgressView() } else { Button(L10n.text("Save")) { save() }.disabled(!canSave) }
+            }
+        }
+    }
+    #endif
 
     private var title: String { isNew ? L10n.text("Add Server") : L10n.text("Edit Server") }
     private var canSave: Bool { !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -668,6 +787,16 @@ struct AListServerForm: View {
 }
 
 // MARK: Rows and lists
+
+/// A media server's word that a film, episode or whole series was watched (#3658).
+private struct WatchedMark: View {
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .accessibilityLabel(L10n.text("Watched"))
+    }
+}
 
 /// A drive's folder, pushed onto the stack.
 private struct FolderLink<Label: View>: View {
@@ -968,7 +1097,8 @@ extension CloudFile {
         case .audio: "music.note"
         case .image: "photo.fill"
         case .subtitle: "captions.bubble.fill"
-        case .other: "doc.fill"
+        // Archives open in the comic reader: CBZ, CBR and CB7 as books, other ZIP, RAR and 7z as archives.
+        case .other: isComicBook ? "book.closed.fill" : isComicArchive ? "doc.zipper" : "doc.fill"
         }
     }
     var tint: Color {
@@ -977,6 +1107,7 @@ extension CloudFile {
         case .video: Brand.amber
         case .audio: Color(red: 1.0, green: 0.34, blue: 0.56)
         case .image: .green
+        case .other where isComicBook: .orange
         case .subtitle, .other: .gray
         }
     }

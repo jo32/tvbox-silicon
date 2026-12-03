@@ -16,8 +16,9 @@ private final class NativeCallGate: @unchecked Sendable {
     var executed: [String] { condition.lock(); defer { condition.unlock() }; return calls }
 }
 
+/// Waits for `predicate`; the deadline only bounds a hang (2 seconds ran out now and then with the whole suite running).
 private func eventually(_ predicate: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
     while !predicate() {
         guard ContinuousClock.now < deadline else { throw TVError.unsupported("Scheduling test timed out") }
         try await Task.sleep(for: .milliseconds(2))

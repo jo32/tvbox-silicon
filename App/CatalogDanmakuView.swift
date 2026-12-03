@@ -446,6 +446,12 @@ struct CatalogDanmakuSettingsView: View {
                 }
                 // Grouped forms scroll on Mac, including a show with thousands of episodes.
                 .formStyle(.grouped)
+                #if os(tvOS)
+                // Full screen, the screen's safe area keeps the rows in from the sides. The player's Find Danmaku tab
+                // has none, so the rows ran to its edges and a focused row's plate and first letters were cut off
+                // (12-03). contentMargins shifted the rows right instead of narrowing them, and hid the headers.
+                .safeAreaPadding(.horizontal, 60)
+                #endif
                 .navigationTitle(L10n.text("Danmaku"))
                 #if !os(tvOS)
                 // The remote's Back closes it on Apple TV.
