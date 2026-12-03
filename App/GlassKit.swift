@@ -1346,7 +1346,8 @@ struct PosterImage: View {
     /// The longest side to decode, for an image drawn larger than posters are (`PosterLoader.standardPixels`).
     var pixels = PosterLoader.standardPixels
     /// The frame's width over height, for a cover that may not fit it: one much narrower (a portrait poster on a
-    /// landscape card) stands whole over a blurred, dimmed fill of itself instead of being cropped to its middle band.
+    /// landscape card) or much wider (a wide logo on a poster card, #4150) stands whole over a blurred, dimmed fill
+    /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
     @State private var bitmap: PosterBitmap?
     #if os(tvOS)
@@ -1385,14 +1386,33 @@ struct PosterImage: View {
 
     /// A cover much narrower than the frame (`shape`, width over height) drawn whole in the middle of a frame-shaped
     /// image, over a blurred and dimmed fill of itself. Nil when the cover is near enough the shape to be cropped.
+    /// A cover much wider than the frame (a wide logo on a square canvas, an IPTV channel lockup at ~1.0 in a 2:3
+    /// poster frame, #4150) is treated the same way, so its sides survive instead of being cropped to a middle strip.
     nonisolated static func whole(_ image: CGImage, shape: CGFloat) -> CGImage? {
         let width = CGFloat(image.width), height = CGFloat(image.height)
-        guard width > 0, height > 0, shape > 0, width / height < shape * 0.8,
+        guard width > 0, height > 0, shape > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        // The fill: the cover's middle band at the frame's shape, blurred as Discover's backdrops are (no Core Image).
-        let band = CGRect(x: 0, y: ((height - width / shape) / 2).rounded(), width: width, height: (width / shape).rounded())
+        if width / height < shape * 0.8 {
+            // The fill: the cover's middle band at the frame's shape, blurred as Discover's backdrops are (no Core Image).
+            let band = CGRect(x: 0, y: ((height - width / shape) / 2).rounded(), width: width, height: (width / shape).rounded())
+            guard let middle = image.cropping(to: band), let blur = DiscoverPainter.blurred(middle, sigma: 0.06, space: space) else { return nil }
+            let outWidth = Int((height * shape).rounded()), outHeight = Int(height)
+            guard let output = CGContext(data: nil, width: outWidth, height: outHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            output.interpolationQuality = .high
+            let frame = CGRect(x: 0, y: 0, width: outWidth, height: outHeight)
+            output.draw(blur, in: frame)
+            output.setFillColor(CGColor(gray: 0, alpha: 0.3))
+            output.fill(frame)
+            output.draw(image, in: CGRect(x: (CGFloat(outWidth) - width) / 2, y: 0, width: width, height: height))
+            return output.makeImage()
+        }
+        // The wide mirror: the fill is the cover's middle band at the frame's shape, blurred the same way, and the
+        // whole cover sits centred over it. The 1.25 threshold mirrors the narrow side's 0.8 (1 / 0.8).
+        guard width / height > shape * 1.25 else { return nil }
+        let band = CGRect(x: ((width - height * shape) / 2).rounded(), y: 0, width: (height * shape).rounded(), height: height)
         guard let middle = image.cropping(to: band), let blur = DiscoverPainter.blurred(middle, sigma: 0.06, space: space) else { return nil }
-        let outWidth = Int((height * shape).rounded()), outHeight = Int(height)
+        let outWidth = Int(width), outHeight = Int((width / shape).rounded())
         guard let output = CGContext(data: nil, width: outWidth, height: outHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         output.interpolationQuality = .high
@@ -1400,7 +1420,7 @@ struct PosterImage: View {
         output.draw(blur, in: frame)
         output.setFillColor(CGColor(gray: 0, alpha: 0.3))
         output.fill(frame)
-        output.draw(image, in: CGRect(x: (CGFloat(outWidth) - width) / 2, y: 0, width: width, height: height))
+        output.draw(image, in: CGRect(x: 0, y: (CGFloat(outHeight) - height) / 2, width: width, height: height))
         return output.makeImage()
     }
 
@@ -1488,7 +1508,7 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect) }
+                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {
