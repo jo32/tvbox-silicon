@@ -261,6 +261,12 @@ struct SourcesLibraryView: View {
                 try? await Task.sleep(for: .seconds(1))
                 open { SourceCheckView() }
             }
+            // `-qaBrowseSources 1` opens the sources list with its health summary; `check` also checks every source.
+            if let browse = defaults.string(forKey: "qaBrowseSources") {
+                try? await Task.sleep(for: .seconds(1))
+                if browse == "check" { store.checkSources() }
+                open { SitesView() }
+            }
             // `-qaOpenDrive quark` opens a signed-in drive's files, as its tile does.
             if let key = defaults.string(forKey: "qaOpenDrive"), let drive = CloudFiles.drive(key: key) {
                 try? await Task.sleep(for: .seconds(1))

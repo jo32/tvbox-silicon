@@ -977,15 +977,11 @@ struct SourceHealthSummary: View {
         .fixedSize()
     }
 
-    /// The phone's layout, and a narrow window's: the total and Check All, then the bar, the counts and the
-    /// not-responding link under it.
+    /// The phone's layout, and a narrow window's: the total, then the bar and the counts, and at the foot the
+    /// not-responding link with Check All across from it, as the wide layout pairs them at the end of its row.
     private func stacked(_ counts: [(SourceHealth.Status, Int)], checked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                total
-                Spacer(minLength: 8)
-                checkButton
-            }
+            total
             if checked {
                 bar(counts)
                 // Each count's capsule reaches past its text; the row moves out by as much, so the text lines up above.
@@ -994,7 +990,11 @@ struct SourceHealthSummary: View {
                 }
                 .padding(.horizontal, -8)
             }
-            notResponding
+            HStack(alignment: .center, spacing: 8) {
+                notResponding
+                Spacer(minLength: 8)
+                checkButton
+            }
         }
     }
 
