@@ -9,13 +9,21 @@ ROOT=${YINGXIA_INSTALL:-$HOME/.yingxia}
 case "$(uname -s)" in Darwin) OS=macos ;; Linux) OS=linux ;; *) echo "Use install.ps1 on Windows." >&2; exit 1 ;; esac
 case "$(uname -m)" in arm64|aarch64) ARCH=arm64 ;; x86_64|amd64) ARCH=x64 ;; *) echo "Unsupported CPU $(uname -m)" >&2; exit 1 ;; esac
 fetch() { curl -fsSL --retry 3 "$@"; }
+DOWNLOADS="https://github.com/$REPO/releases/download"
+# The newest version, if possible without GitHub's API (60 calls an hour per address, shared by everyone behind it):
+# the version on main, once its release is out. Between a version bump on main and its release, the API decides.
+latest() {
+  v=$(curl -fsSL "https://raw.githubusercontent.com/$REPO/main/Tools/yingxia-cli/package.json" 2>/dev/null | sed -n 's/^ *"version": *"\([0-9][0-9.]*\)".*/\1/p' | head -1)
+  if [ -n "$v" ] && curl -fsIL -o /dev/null "$DOWNLOADS/cli-v$v/SHA256SUMS.txt" 2>/dev/null; then echo "$v"; return; fi
+  fetch "https://api.github.com/repos/$REPO/releases?per_page=100" | sed -n 's/.*"tag_name": *"cli-v\([0-9][0-9.]*\)".*/\1/p' | head -1
+}
 VERSION=${YINGXIA_VERSION:-}
 if [ -z "$VERSION" ]; then
-  VERSION=$(fetch "https://api.github.com/repos/$REPO/releases?per_page=50" | sed -n 's/.*"tag_name": *"cli-v\([0-9][0-9.]*\)".*/\1/p' | head -1)
-  [ -n "$VERSION" ] || { echo "Could not find a Yingxia CLI release." >&2; exit 1; }
+  VERSION=$(latest || true)
+  [ -n "$VERSION" ] || { echo "Could not find a Yingxia CLI release. Try again later, or set YINGXIA_VERSION." >&2; exit 1; }
 fi
 NAME="yingxia-$VERSION-$OS-$ARCH.tar.gz"
-BASE="https://github.com/$REPO/releases/download/cli-v$VERSION"
+BASE="$DOWNLOADS/cli-v$VERSION"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 echo "Downloading Yingxia CLI $VERSION for $OS-$ARCH"
 fetch -o "$TMP/$NAME" "$BASE/$NAME"
