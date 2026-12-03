@@ -61,6 +61,7 @@ struct DoubanSubjectEditor: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(match.title).font(.headline)
                             if let score = match.score { Text(score.caption).font(.subheadline).foregroundStyle(.secondary) }
+                            else { Text(L10n.text("This title has no Douban score yet.")).font(.subheadline).foregroundStyle(.secondary) }
                         }
                         .padding(.vertical, 2)
                     }
@@ -95,6 +96,7 @@ struct DoubanSubjectEditor: View {
             if let match {
                 Text(match.title).font(.headline)
                 if let score = match.score { Text(score.caption).foregroundStyle(.secondary) }
+                else { Text(L10n.text("This title has no Douban score yet.")).foregroundStyle(.secondary) }
             } else if failed {
                 Text(L10n.text("Could not find a matching Douban title.")).foregroundStyle(.secondary)
             }
