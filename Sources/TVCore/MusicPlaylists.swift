@@ -1,5 +1,39 @@
 import Foundation
+import CoreGraphics
 import Observation
+
+/// The photo a playlist was given (#3552), kept in a file beside the playlists and drawn in place of the
+/// first song's cover. The playlists themselves live in user defaults; a picture does not belong there.
+public enum MusicPlaylistArtwork {
+    static var root: URL {
+        #if os(tvOS)
+        // tvOS apps have no persistent Application Support; Caches is what they keep.
+        URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MusicPlaylists", directoryHint: .isDirectory)
+        #else
+        URL.applicationSupportDirectory.appending(path: "com.tvbox.yingxia/MusicPlaylists", directoryHint: .isDirectory)
+        #endif
+    }
+    public static func file(id: String) -> URL { root.appending(path: id + ".jpg") }
+
+    /// The picked picture's data (JPEG, HEIC, PNG…) as a JPEG at most 512 pixels on its longer side;
+    /// nil when it isn't an image.
+    public static func prepare(_ data: Data) -> Data? { NovelBackgroundImage.prepare(data, maxPixels: 512) }
+
+    public static func save(_ jpeg: Data, id: String) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try jpeg.write(to: file(id: id), options: .atomic)
+    }
+
+    /// The saved photo, decoded; nil when the playlist has none. Off the main thread by the caller.
+    public static func load(id: String) -> CGImage? {
+        guard let data = try? Data(contentsOf: file(id: id)) else { return nil }
+        return NovelBackgroundImage.decode(data, maxPixels: 512)
+    }
+
+    public static func exists(id: String) -> Bool { FileManager.default.fileExists(atPath: file(id: id).path) }
+
+    public static func remove(id: String) { try? FileManager.default.removeItem(at: file(id: id)) }
+}
 
 /// A playlist the listener made (#1568): a name and songs, in the order they were added.
 public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
@@ -66,6 +100,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
 
     public func delete(_ id: String) {
         playlists.removeAll { $0.id == id }
+        MusicPlaylistArtwork.remove(id: id)
         save()
     }
 

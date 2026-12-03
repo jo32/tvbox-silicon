@@ -40,10 +40,14 @@ struct DiscoverDetailView: View {
     private var details: TMDBMatch.Details? { model.details }
     /// The overview: TMDB's when it has one, else the matched source's synopsis (#2367).
     /// A source's synopsis comes from vod_content, so it only helps when the source sends one.
+    /// With Settings › Keep the Source's Own Intro on, the source's own leads and TMDB's is the fallback (#3381).
+    @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     private var overview: String {
+        let source = sources?.chosen?.video.synopsis ?? ""
+        if keepsSourceIntro, !source.isEmpty { return source }
         let tmdb = details?.overview ?? item.overview
         if !tmdb.isEmpty { return tmdb }
-        return sources?.chosen?.video.synopsis ?? ""
+        return source
     }
     private var dark: Bool { model.paint?.isDark ?? true }
     /// The name Search Sources and the page's search look the title up by: Douban's when the card was Douban's (#2744),

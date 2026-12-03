@@ -3381,3 +3381,9 @@
 "Select Turned-On Subscriptions" = "选择已开启的订阅";
 "Turn Off %lld Subscriptions" = "关闭 %lld 个订阅";
 "Turn On %lld Subscriptions" = "开启 %lld 个订阅";
+"Hide Signed-Out Drives" = "隐藏未登录的网盘";
+"Keep the Source's Own Intro" = "保留来源自带的简介";
+"Export" = "导出";
+"Preparing to export…" = "正在准备导出…";
+"Exporting…" = "正在导出…";
+"Choose a folder to export the cached items into." = "选择用于存放导出缓存的文件夹。";
