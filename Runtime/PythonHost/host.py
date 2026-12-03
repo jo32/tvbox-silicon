@@ -322,6 +322,8 @@ class Session:
         self.runtime = base._Runtime()
         self.runtime.cache_file = os.path.join(self.profile, 'cache.json')
         self.runtime.load_module = self.load_dependency
+        self.runtime.site_key = str(request.get('key') or '')
+        self.modules = {}  # this source's loadModule/getDependence modules
         if process_wide:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
@@ -334,9 +336,13 @@ class Session:
             raise
 
     def load_dependency(self, name):
-        """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile."""
-        if name in sys.modules:
-            return sys.modules[name]
+        """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile. Each source loads its own:
+        one interpreter runs many sources on iOS and tvOS."""
+        module = self.modules.get(name)
+        if module is not None:
+            return module
+        if name in sys.modules and not hasattr(sys.modules[name], '__tvbox_source__'):
+            return sys.modules[name]  # a bundled library
         if not re.fullmatch(r'[\w.-]{1,80}', name):
             raise ValueError('Invalid module name: ' + name)
         folder = os.path.join(self.profile, 'modules')
@@ -348,7 +354,9 @@ class Session:
             response.raise_for_status()
             with open(path, 'wb') as stream:
                 stream.write(response.content)
-        return load_source(name, path)
+        module = self.modules[name] = load_source(name, path)
+        module.__tvbox_source__ = self.request['api']
+        return module
 
     def start_proxy(self):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), type('SourceProxyHandler', (ProxyHandler,), {'session': self}))
@@ -369,6 +377,12 @@ class Session:
             spider_class = type(spider_class.__name__, (spider_class, base.Spider), {'__module__': spider_class.__module__})
         instance = spider_class()
         instance._tvbox_runtime = self.runtime
+        # FongMi's runtime names the site and its runtime before init(); spiders must not depend on the runtime's insides.
+        # An older spider's own siteKey or runtime stays.
+        if 'siteKey' not in vars(instance) and all('siteKey' not in vars(cls) for cls in type(instance).__mro__ if cls is not base.Spider):
+            instance.siteKey = self.runtime.site_key
+        if not hasattr(instance, 'runtime'):
+            instance.runtime = self.runtime
         extension = request.get('ext') or ''
         if not extension:
             extension = dict(parse_qsl(urlsplit(request['api']).query)).get('extend', '')

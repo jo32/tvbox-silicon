@@ -27,7 +27,7 @@ public enum TitleSpeed {
     /// Remembers the speed picked in the player for a title. Picking the default speed forgets the title's own, so
     /// it follows Settings › Playback again.
     public static func remember(_ speed: Float, for scope: String, defaults: UserDefaults = .standard, settings: UserDefaults = .standard) {
-        guard PlaybackSpeed.speeds.contains(speed) else { return }
+        guard PlaybackSpeed.isValid(speed, defaults: settings) else { return }
         var entries = load(defaults).filter { $0.scope != scope }
         if speed != PlaybackSpeed.load(defaults: settings) { entries.insert(Entry(scope: scope, speed: speed), at: 0) }
         save(Array(entries.prefix(limit)), defaults)
