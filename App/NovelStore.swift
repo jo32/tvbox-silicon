@@ -65,6 +65,10 @@ import TVCore
     var script: NovelScript { didSet { UserDefaults.standard.set(script.rawValue, forKey: "novel.script") } }
     /// How strongly the background picture shows through the page colour (#1265).
     var backgroundOpacity: Double { didSet { UserDefaults.standard.set(backgroundOpacity, forKey: "novel.backgroundOpacity") } }
+    /// The text colour set apart from the theme (#3204); `.theme` follows the theme.
+    var textColor: NovelTextColor { didSet { UserDefaults.standard.set(textColor.rawValue, forKey: "novel.textColor") } }
+    /// The page colour set apart from the theme (#3231); `.theme` follows the theme.
+    var pageColor: NovelPageColor { didSet { UserDefaults.standard.set(pageColor.rawValue, forKey: "novel.pageColor") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -143,6 +147,8 @@ import TVCore
         script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "") ?? .original
         let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
         backgroundOpacity = Self.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
+        textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
+        pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -413,6 +419,64 @@ extension Color {
     init(novelHex hex: UInt32) {
         self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
+}
+
+/// The text colour, apart from the theme (#3204): `theme` keeps the theme's own. The reader's white tired
+/// the eyes on a long night, and black was the only pair the twelve themes could not offer on their own.
+enum NovelTextColor: String, CaseIterable, Identifiable {
+    case theme, black, white, gray, sepia, blue
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .theme: L10n.text("Theme")
+        case .black: L10n.text("Black")
+        case .white: L10n.text("White")
+        case .gray: L10n.text("Gray")
+        case .sepia: L10n.text("Sepia")
+        case .blue: L10n.text("Blue")
+        }
+    }
+    /// The colour to use, or nil to follow the theme.
+    var hex: UInt32? {
+        switch self {
+        case .theme: nil
+        case .black: 0x1A1A1A
+        case .white: 0xF2F2F2
+        case .gray: 0x767676
+        case .sepia: 0x6B4A2A
+        case .blue: 0x2A4A76
+        }
+    }
+    var color: Color? { hex.map { Color(novelHex: $0) } }
+}
+
+/// The page colour, apart from the theme (#3231): `theme` keeps the theme's own. Set beside the text colour,
+/// the two make a pair no theme had.
+enum NovelPageColor: String, CaseIterable, Identifiable {
+    case theme, white, black, gray, sepia, green
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .theme: L10n.text("Theme")
+        case .white: L10n.text("White")
+        case .black: L10n.text("Black")
+        case .gray: L10n.text("Gray")
+        case .sepia: L10n.text("Sepia")
+        case .green: L10n.text("Green")
+        }
+    }
+    /// The colour to use, or nil to follow the theme.
+    var hex: UInt32? {
+        switch self {
+        case .theme: nil
+        case .white: 0xFFFFFF
+        case .black: 0x1C1C1E
+        case .gray: 0xD6D6D6
+        case .sepia: 0xF1E8D0
+        case .green: 0xC9D6B0
+        }
+    }
+    var color: Color? { hex.map { Color(novelHex: $0) } }
 }
 
 // MARK: - Covers and cards
