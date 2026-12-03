@@ -29,6 +29,9 @@ never is (passwords, cookies, keys, tokens), and that the provider's own terms a
 - `ResponsesClient`: `POST {base}/responses`, `stream: true`, `store: false`, `instructions` for the system prompt,
   function tools, SSE; success only on `response.completed`. `ChatCompletionsClient`: `POST {base}/chat/completions`,
   SSE, `tools`/`tool_calls` deltas. Both: `GET {base}/models`. No retries hidden from the viewer; cancellation stops.
+- Chat Completions retries once with `reasoning_effort: none` when a server refuses tools because reasoning is on
+  (newer OpenAI models and compatible relays), then keeps that choice for later turns of that model; other refusals
+  are shown as-is, never retried.
 - `AgentConversation`: the loop. At most 12 tool rounds per message. A `change` tool asks when "Ask before
   changes" is on; a `destructive` one always asks. Tool results go back to the model as JSON text, cut to ~8 KB.
   The conversation is saved (Application Support/<bundle id>/Assistant, last 50 messages) and restored.

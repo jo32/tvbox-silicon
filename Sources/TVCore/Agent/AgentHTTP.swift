@@ -220,6 +220,17 @@ extension AgentFailure {
     public var helpURL: URL? {
         code == "subscription_sharing_usage_limit_exceeded" ? URL(string: "https://chatgpt.com/settings/usage") : nil
     }
+
+    /// A refusal naming both reasoning and tools: newer OpenAI models reject function tools on Chat Completions
+    /// unless `reasoning_effort` is `none`. Only a bad-request refusal (or an SSE error without a status) can be
+    /// this case, and the server's own wording is checked so a localized message can't hide it.
+    var needsReasoningEffortNone: Bool {
+        if let status, status != 400, status != 422 { return false }
+        guard let text = serverMessage?.lowercased() else { return false }
+        let namesEffort = text.contains("reasoning_effort") || text.contains("reasoning effort")
+        let namesTools = text.contains("tool") || text.contains("function")
+        return namesEffort && namesTools
+    }
 }
 
 /// The viewer-facing failures: HTTP statuses and OpenAI's error codes, with what to do about each.
@@ -251,7 +262,9 @@ public enum AgentFailures {
     /// A failure the server named by `code` (the `error.code` of a body or of a `response.failed` event).
     public static func failure(code: String?, message: String?, status: Int?) -> AgentFailure {
         let detail = message.flatMap { $0.isEmpty ? nil : String($0.prefix(300)) }
-        func make(_ kind: AgentFailure.Kind, _ text: String) -> AgentFailure { AgentFailure(kind, text, code: code, status: status) }
+        func make(_ kind: AgentFailure.Kind, _ text: String) -> AgentFailure {
+            AgentFailure(kind, text, code: code, status: status, serverMessage: message)
+        }
         switch code {
         case "subscription_sharing_usage_limit_exceeded":
             return make(.usageLimit, L10n.text("You've reached your ChatGPT plan's usage limit. See chatgpt.com/settings/usage, or use an API key meanwhile."))

@@ -1241,8 +1241,25 @@ private actor PosterLoader {
 
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
-    nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels) -> PosterBitmap? {
-        cache.object(forKey: Self.key(resource, pixels) as NSString)
+    nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil) -> PosterBitmap? {
+        cache.object(forKey: Self.key(resource, pixels, shape: shape) as NSString)
+    }
+
+    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?) -> String {
+        shape.map { key(resource, pixels) + "\n@\($0)" } ?? key(resource, pixels)
+    }
+
+    /// The cover fitted to a frame of `shape` (width over height): itself when it is about as wide, else
+    /// `PosterImage.whole`. Kept beside the plain one, so a card made again draws it in its first frame.
+    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?) async throws -> PosterBitmap {
+        guard let shape else { return try await load(resource, pixels: pixels) }
+        let key = Self.key(resource, pixels, shape: shape) as NSString
+        if let image = cache.object(forKey: key) { return image }
+        let plain = try await load(resource, pixels: pixels)
+        guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
+        let bitmap = PosterBitmap(whole)
+        cache.setObject(bitmap, forKey: key, cost: whole.bytesPerRow * whole.height)
+        return bitmap
     }
 
     private static func key(_ resource: PosterResource, _ pixels: Int) -> String {
@@ -1302,6 +1319,9 @@ struct PosterImage: View {
     var aspect: Binding<CGFloat?>? = nil
     /// The longest side to decode, for an image drawn larger than posters are (`PosterLoader.standardPixels`).
     var pixels = PosterLoader.standardPixels
+    /// The frame's width over height, for a cover that may not fit it: one much narrower (a portrait poster on a
+    /// landscape card) stands whole over a blurred, dimmed fill of itself instead of being cropped to its middle band.
+    var shape: CGFloat? = nil
     @State private var bitmap: PosterBitmap?
     #if os(tvOS)
     @Environment(\.coverOverlays) private var overlays
@@ -1313,12 +1333,12 @@ struct PosterImage: View {
     #endif
     private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
     /// The loaded image or, until it arrives, the one the loader already holds for this address (#857).
-    private var shown: PosterBitmap? { bitmap ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels) } }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int }
+    private var shown: PosterBitmap? { bitmap ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape) } }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat? }
     var body: some View {
         artwork(shown)
         .contentShape(.rect)
-        .task(id: Request(resource: resource, pixels: pixels)) {
+        .task(id: Request(resource: resource, pixels: pixels, shape: shape)) {
             bitmap = nil
             guard let resource else { return }
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
@@ -1329,12 +1349,33 @@ struct PosterImage: View {
                     try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                 }
-                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels), !Task.isCancelled else { continue }
+                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape), !Task.isCancelled else { continue }
                 bitmap = image
                 aspect?.wrappedValue = CGFloat(image.image.width) / CGFloat(max(image.image.height, 1))
                 return
             }
         }
+    }
+
+    /// A cover much narrower than the frame (`shape`, width over height) drawn whole in the middle of a frame-shaped
+    /// image, over a blurred and dimmed fill of itself. Nil when the cover is near enough the shape to be cropped.
+    nonisolated static func whole(_ image: CGImage, shape: CGFloat) -> CGImage? {
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        guard width > 0, height > 0, shape > 0, width / height < shape * 0.8,
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        // The fill: the cover's middle band at the frame's shape, blurred as Discover's backdrops are (no Core Image).
+        let band = CGRect(x: 0, y: ((height - width / shape) / 2).rounded(), width: width, height: (width / shape).rounded())
+        guard let middle = image.cropping(to: band), let blur = DiscoverPainter.blurred(middle, sigma: 0.06, space: space) else { return nil }
+        let outWidth = Int((height * shape).rounded()), outHeight = Int(height)
+        guard let output = CGContext(data: nil, width: outWidth, height: outHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        output.interpolationQuality = .high
+        let frame = CGRect(x: 0, y: 0, width: outWidth, height: outHeight)
+        output.draw(blur, in: frame)
+        output.setFillColor(CGColor(gray: 0, alpha: 0.3))
+        output.fill(frame)
+        output.draw(image, in: CGRect(x: (CGFloat(outWidth) - width) / 2, y: 0, width: width, height: height))
+        return output.makeImage()
     }
 
     #if os(tvOS)
