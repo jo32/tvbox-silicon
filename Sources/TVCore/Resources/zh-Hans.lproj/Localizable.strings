@@ -1525,6 +1525,7 @@
 "Comic source error: %@" = "漫画源出错：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（venera-configs），每个脚本读取一个网站，内容归该网站所有。";
 "Comic title or author" = "漫画名或作者";
+"Search this source by comic title or author." = "在此漫画源中按漫画名或作者搜索。";
 "Continue Reading" = "继续阅读";
 "Drag to reorder. Search lists sources in this order." = "拖动以调整顺序，搜索结果按此顺序排列。";
 "End of %@" = "%@ 完";
@@ -1551,7 +1552,15 @@
 "Ranking" = "排行";
 "Read" = "阅读";
 "Read Comics" = "看漫画";
+"Auto Scroll" = "自动滚动";
+"Auto Turn Pages" = "自动翻页";
 "Reading Mode" = "阅读模式";
+"Reading Speed" = "阅读速度";
+"%lld pages per minute" = "每分钟 %lld 页";
+"Decrease Reading Speed" = "降低阅读速度";
+"Increase Reading Speed" = "提高阅读速度";
+"Start Automatic Reading" = "开始自动阅读";
+"Pause Automatic Reading" = "暂停自动阅读";
 "Related" = "相关推荐";
 "Remove Source" = "移除此源";
 "Remove from Favorites" = "取消收藏";
@@ -3366,6 +3375,6 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "选择与正在播放的歌曲相符的条目，这首歌会一直使用它。";
 "No lyrics in this entry." = "这个条目没有歌词。";
 "Lyrics Timing" = "歌词时间";
-"Dark Theme" = "深色主题";
 "Fine Playback Speed" = "精细倍速";
-"Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此处提供 0.5× 到 2× 之间的 0.1× 步进。"
+"Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和这里提供 0.5× 至 2× 的 0.1× 步进。";
+"Dark Theme" = "深色主题";
