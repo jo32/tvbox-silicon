@@ -466,7 +466,7 @@ struct WatchedMenuButtons: View {
     }
 }
 
-private extension View {
+extension View {
     /// Asks before removing history. Off Apple TV it hangs on the button that asked (the selection bar's Delete or
     /// the bar's More menu, never both on screen): an iPad shows it as a popover pointing at its source, and hung on
     /// the whole page it pointed at the top edge, under the tab bar, its title cut off and its message gone (#3446).
