@@ -7,7 +7,7 @@ import Testing
 
 private func request(_ text: String, body: String = "") -> Data { Data((text + "\r\n\r\n" + body).utf8) }
 
-private func parsedRequest(_ data: Data) -> LANDrop.Request? {
+private func parsed(_ data: Data) -> LANDrop.Request? {
     if case .request(let request) = LANDrop.parse(data) { return request }
     return nil
 }
@@ -15,7 +15,7 @@ private func parsedRequest(_ data: Data) -> LANDrop.Request? {
 @Test func lanDropParsesARequestWithItsQueryAndBody() throws {
     let body = "address=https%3A%2F%2Fexample.com%2Ftv.json&name=Living+room"
     let data = request("POST /123456?x=1&y=a%20b HTTP/1.1\r\nHost: 192.168.1.5:5000\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \(body.utf8.count)", body: body)
-    let parsed = try #require(parsedRequest(data))
+    let parsed = try #require(parsed(data))
     #expect(parsed.method == "POST" && parsed.path == "/123456")
     #expect(parsed.query == ["x": "1", "y": "a b"])
     #expect(parsed.headers["content-type"] == "application/x-www-form-urlencoded")
@@ -29,7 +29,7 @@ private func parsedRequest(_ data: Data) -> LANDrop.Request? {
 @Test func lanDropWaitsForTheWholeRequest() {
     #expect(LANDrop.parse(Data("GET / HTTP/1.1\r\nHost: a".utf8)) == .incomplete)
     #expect(LANDrop.parse(request("POST /1 HTTP/1.1\r\nContent-Length: 10", body: "12345")) == .incomplete)
-    #expect(parsedRequest(request("POST /1 HTTP/1.1\r\nContent-Length: 5", body: "12345"))?.body == Data("12345".utf8))
+    #expect(parsed(request("POST /1 HTTP/1.1\r\nContent-Length: 5", body: "12345"))?.body == Data("12345".utf8))
 }
 
 @Test func lanDropRefusesLargeOrOddRequests() {
