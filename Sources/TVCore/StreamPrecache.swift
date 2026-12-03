@@ -22,8 +22,11 @@ public actor StreamPrecache {
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
-    /// A link resolved longer ago than this is no longer trusted, as `Store.nextAheadLifetime` is.
-    static let lifetime: TimeInterval = 5 * 60
+    /// A copy older than this is not served. It is handed out only for the address the source gave (a resolution
+    /// `Store.nextAheadLifetime` old at most, or a fresh one), so its own age doesn't decide whether the link still
+    /// works: it lives long enough that a resolve giving the same address again finds it instead of fetching it once
+    /// more, and to reach the end of the episode it was fetched in (the last third of a 45-minute one at 70%).
+    static let lifetime: TimeInterval = 15 * 60
 
     private struct Entry {
         let url: URL
