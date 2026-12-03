@@ -3377,6 +3377,9 @@
 "Lyrics Timing" = "가사 타이밍";
 "Fine Playback Speed" = "세부 재생 속도";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
+"Layout" = "레이아웃";
+"Tiles" = "타일";
+"List" = "목록";
 "Hide Duplicate Sources (%lld)" = "중복 소스 숨기기(%lld)";
 "Turn Subscriptions On or Off" = "구독 일괄 켜기/끄기";
 "Select Turned-On Subscriptions" = "켜진 구독 선택";

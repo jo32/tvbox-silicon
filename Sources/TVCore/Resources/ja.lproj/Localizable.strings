@@ -3377,6 +3377,9 @@
 "Lyrics Timing" = "歌詞のタイミング";
 "Fine Playback Speed" = "細かな再生速度";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで 0.5×〜2× の 0.1× 刻みを提供します。";
+"Layout" = "レイアウト";
+"Tiles" = "タイル";
+"List" = "リスト";
 "Hide Duplicate Sources (%lld)" = "重複したソースを非表示（%lld件）";
 "Turn Subscriptions On or Off" = "サブスクリプションを一括でオン/オフ";
 "Select Turned-On Subscriptions" = "オンになっているサブスクリプションを選択";
