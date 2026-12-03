@@ -1245,6 +1245,38 @@ private struct MangaReaderChrome: View {
     #endif
 }
 
+#if !os(tvOS)
+/// The readers' auto-advance speed, under the speedometer button: a small popover on an iPhone too, where a plain
+/// popover became a whole-screen sheet around one slider.
+struct ReadingSpeedPanel: View {
+    @Binding var pagesPerMinute: Double
+    let range: ClosedRange<Double>
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.text("Reading Speed")).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 12)
+                Text(L10n.text("%lld pages per minute", Int64(pagesPerMinute)))
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "tortoise.fill").foregroundStyle(.secondary)
+                Slider(value: $pagesPerMinute, in: range, step: 1)
+                    .accessibilityLabel(L10n.text("Reading Speed"))
+                Image(systemName: "hare.fill").foregroundStyle(.secondary)
+            }
+            .font(.footnote)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 16)
+        .frame(width: 300)
+        .animation(.snappy(duration: 0.2), value: pagesPerMinute)
+        .presentationCompactAdaptation(.popover)
+    }
+}
+#endif
+
 private struct MangaReaderSpeedControl: View {
     @State private var store = MangaStore.shared
     @State private var showsSpeed = false
@@ -1269,21 +1301,7 @@ private struct MangaReaderSpeedControl: View {
             Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
         }
         .popover(isPresented: $showsSpeed, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(L10n.text("Reading Speed"))
-                    Spacer()
-                    Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                        .monospacedDigit()
-                }
-                Slider(value: Binding(
-                    get: { store.autoAdvancePagesPerMinute },
-                    set: { store.autoAdvancePagesPerMinute = $0 }
-                ), in: 2...20, step: 1)
-                .accessibilityLabel(L10n.text("Reading Speed"))
-            }
-            .padding(16)
-            .frame(width: 280)
+            ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: 2...20)
         }
         .accessibilityLabel(L10n.text("Reading Speed"))
         .accessibilityValue(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))

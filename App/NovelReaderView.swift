@@ -1592,21 +1592,7 @@ private struct NovelReaderSpeedControl: View {
             Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
         }
         .popover(isPresented: $showsSpeed, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(L10n.text("Reading Speed"))
-                    Spacer()
-                    Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                        .monospacedDigit()
-                }
-                Slider(value: Binding(
-                    get: { store.autoAdvancePagesPerMinute },
-                    set: { store.autoAdvancePagesPerMinute = $0 }
-                ), in: NovelStore.autoAdvanceRange, step: 1)
-                .accessibilityLabel(L10n.text("Reading Speed"))
-            }
-            .padding(16)
-            .frame(width: 280)
+            ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: NovelStore.autoAdvanceRange)
         }
         .accessibilityLabel(L10n.text("Reading Speed"))
         .accessibilityValue(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
