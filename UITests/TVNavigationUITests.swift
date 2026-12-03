@@ -241,6 +241,46 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    /// A danmaku server's page with two or more servers: the remote reaches Move to Top, Move Up and Remove (#3644,
+    /// #3973). The whole page used to be one focusable view around its rows, so none of them could be selected.
+    func testDanmakuServerPageRowsTakeFocus() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "settings", "-qaPage", "danmaku-style", "-qaIsolatedData", "1",
+                               "-danmakuServers", "(\"https://one.example\", \"https://two.example\", \"https://three.example\")",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? focused.label : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        sleep(4)
+        // A notice about a newer version can cover the page at launch, with its OK in focus.
+        if app.buttons["OK"].exists { remote.press(.select); sleep(2) }
+        var trail = [focus()]
+        for _ in 0..<30 where !focus().hasPrefix("Danmaku Servers") { remote.press(.down); sleep(1); trail.append(focus()) }
+        XCTAssertTrue(focus().hasPrefix("Danmaku Servers"), "Danmaku Servers was not reached: \(trail)")
+        remote.press(.select); sleep(2)
+        trail = [focus()]
+        for _ in 0..<8 where !focus().contains("three.example") { remote.press(.down); sleep(1); trail.append(focus()) }
+        snap("servers")
+        XCTAssertTrue(focus().contains("three.example"), "The third server was not reached: \(trail)")
+        remote.press(.select); sleep(2)
+        let first = focus()
+        snap("server page")
+        XCTAssertTrue(first.hasPrefix("Move to Top"), "Focus is not on Move to Top: \(first)")
+        remote.press(.down); sleep(1)
+        let second = focus()
+        remote.press(.down); sleep(1)
+        let third = focus()
+        snap("remove focused")
+        XCTAssertTrue(second.hasPrefix("Move Up"), "Down from Move to Top did not reach Move Up: \(second)")
+        XCTAssertTrue(third.hasPrefix("Remove"), "Down from Move Up did not reach Remove: \(third)")
+        // Back still goes back, not out of the app.
+        remote.press(.menu); sleep(2)
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(focus().contains("three.example"), "Back did not return to the servers: \(focus())")
+    }
+
     /// A source page searches from the remote: the search keyboard has no return key, so a Search
     /// button below it runs the query that was typed, and typing alone does not search.
     func testSourcePageSearchesWithTheSearchButton() throws {
