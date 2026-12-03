@@ -3340,3 +3340,8 @@
 "Tags" = "标签";
 "No Tags" = "没有标签";
 "Each tag shows only when the player knows it: a stream, for example, has no file size." = "标签只在播放器知道相应信息时显示，例如流媒体视频没有文件大小。";
+"Speak" = "说话";
+"Stop Listening" = "停止听写";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "请在“设置”中允许映匣使用麦克风和语音识别，就能对助手说话。";
+"Speech recognition isn't available right now. Try again later." = "语音识别暂时不可用，请稍后再试。";
+"The microphone couldn't start. Try again." = "麦克风未能启动，请再试一次。";

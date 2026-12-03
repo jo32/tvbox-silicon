@@ -3340,3 +3340,8 @@
 "Tags" = "タグ";
 "No Tags" = "タグなし";
 "Each tag shows only when the player knows it: a stream, for example, has no file size." = "タグはプレーヤーがその情報を知っている場合にのみ表示されます。たとえばストリームにはファイルサイズがありません。";
+"Speak" = "話す";
+"Stop Listening" = "聞き取りを停止";
+"Allow Yingxia to use the microphone and speech recognition in Settings to speak to the assistant." = "アシスタントに話しかけるには、「設定」で映匣にマイクと音声認識の使用を許可してください。";
+"Speech recognition isn't available right now. Try again later." = "現在音声認識を使用できません。しばらくしてからもう一度お試しください。";
+"The microphone couldn't start. Try again." = "マイクを開始できませんでした。もう一度お試しください。";
