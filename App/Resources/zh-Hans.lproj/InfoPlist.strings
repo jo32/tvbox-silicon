@@ -3,3 +3,5 @@
 "NSLocalNetworkUsageDescription" = "连接你配置的局域网媒体和订阅服务，找到你其他设备上的映匣，并接收你从手机发送的链接。";
 "NSPhotoLibraryAddUsageDescription" = "将你从视频中截取的画面和登录二维码存入照片。";
 "NSFaceIDUsageDescription" = "用于解锁映匣和已上锁的用户。";
+"NSMicrophoneUsageDescription" = "用于和助手语音对话，不必打字。";
+"NSSpeechRecognitionUsageDescription" = "把你对助手说的话转成文字。";

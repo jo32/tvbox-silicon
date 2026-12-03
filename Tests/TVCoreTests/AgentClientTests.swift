@@ -232,6 +232,122 @@ private let history: [AgentMessage] = [
         #expect(sent["tools"]?.array?.first?["type"] == "function")
     }
 
+    @Test func chatRetriesReasoningEffortRefusal() async throws {
+        let host = "chat-retry.agent.test"
+        let sent = AgentLocked<[JSONValue]>([])
+        AgentStubProtocol.register(host) { _, data in
+            let request = body(data)
+            sent.update { $0.append(request) }
+            if request["reasoning_effort"] == nil {
+                return .init(status: 400, text: #"{"error":{"code":"invalid_request_error","message":"Tool calling on this model requires reasoning_effort:none"}}"#)
+            }
+            return .init(headers: ["Content-Type": "text/event-stream"],
+                         text: #"data: {"choices":[{"delta":{"content":"Found"},"finish_reason":"stop"}]}"# + "\n\n")
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        let events = try await collect(client.stream(model: "relay-model", instructions: "", messages: history, tools: [searchTool]))
+        #expect(events == [.text("Found"), .finished(inputTokens: nil, outputTokens: nil)])
+        let requests = sent.get()
+        #expect(requests.count == 2)
+        #expect(requests[0]["reasoning_effort"] == nil)
+        #expect(requests[1]["reasoning_effort"] == "none")
+    }
+
+    @Test func chatRemembersReasoningEffortPerModel() async throws {
+        let host = "chat-remember.agent.test"
+        let sent = AgentLocked<[JSONValue]>([])
+        AgentStubProtocol.register(host) { _, data in
+            let request = body(data)
+            sent.update { $0.append(request) }
+            let model = request["model"]?.string ?? ""
+            let effort = request["reasoning_effort"]?.string
+            if model == "needs-none", effort == nil {
+                return .init(status: 400, text: #"{"error":{"message":"Tool calling on this model requires reasoning_effort:none"}}"#)
+            }
+            if model == "rejects-none", effort != nil {
+                return .init(status: 400, text: #"{"error":{"message":"reasoning_effort none is not supported with this model"}}"#)
+            }
+            return .init(headers: ["Content-Type": "text/event-stream"],
+                         text: #"data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}"# + "\n\n")
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        func ask(_ model: String) async throws { _ = try await collect(client.stream(model: model, instructions: "", messages: history, tools: [searchTool])) }
+        try await ask("needs-none")    // plain refused, then succeeds without reasoning
+        try await ask("needs-none")    // remembered: one request
+        try await ask("rejects-none")  // a different model starts from the plain request
+        try await ask("needs-none")    // the first model's memory is still there
+        let requests = sent.get()
+        #expect(requests.count == 5)
+        #expect(requests.map { $0["reasoning_effort"]?.string } == [nil, "none", "none", nil, "none"])
+    }
+
+    @Test func chatRetriesTheRefusalOnlyOnce() async throws {
+        let host = "chat-retry-once.agent.test"
+        let sent = AgentLocked<[JSONValue]>([])
+        AgentStubProtocol.register(host) { _, data in
+            sent.update { $0.append(body(data)) }
+            return .init(status: 400, text: #"{"error":{"message":"Tool calling on this model requires reasoning_effort:none"}}"#)
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        for _ in 0..<2 {
+            do {
+                _ = try await collect(client.stream(model: "m", instructions: "", messages: history, tools: [searchTool]))
+                Issue.record("no failure")
+            } catch let failure as AgentFailure {
+                #expect(failure.needsReasoningEffortNone)
+            }
+        }
+        // One retry per turn, never a loop; a retry that was refused too isn't remembered as the way to ask.
+        #expect(sent.get().map { $0["reasoning_effort"]?.string } == [nil, "none", nil, "none"])
+    }
+
+    @Test func chatDoesNotRetryOtherRefusals() async throws {
+        let host = "chat-no-retry.agent.test"
+        let count = AgentLocked(0)
+        AgentStubProtocol.register(host) { _, _ in
+            count.update { $0 += 1 }
+            return .init(status: 400, text: #"{"error":{"message":"The conversation is too long"}}"#)
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        do {
+            _ = try await collect(client.stream(model: "m", instructions: "", messages: history, tools: [searchTool]))
+            Issue.record("no failure")
+        } catch let failure as AgentFailure {
+            #expect(failure.kind == .unsupported)
+        }
+        #expect(count.get() == 1)
+    }
+
+    @Test func chatDoesNotRetryAfterTextWasShown() async throws {
+        let host = "chat-late-error.agent.test"
+        let count = AgentLocked(0)
+        AgentStubProtocol.register(host) { _, _ in
+            count.update { $0 += 1 }
+            let text = #"data: {"choices":[{"delta":{"content":"Part"}}]}"# + "\n\n"
+                + #"data: {"error":{"message":"Tool calling on this model requires reasoning_effort:none"}}"# + "\n\n"
+            return .init(headers: ["Content-Type": "text/event-stream"], text: text)
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        var events: [AgentEvent] = []
+        do {
+            for try await event in client.stream(model: "m", instructions: "", messages: history, tools: [searchTool]) { events.append(event) }
+            Issue.record("no failure")
+        } catch let failure as AgentFailure {
+            #expect(failure.serverMessage?.contains("reasoning_effort") == true)
+        }
+        #expect(events == [.text("Part")])
+        #expect(count.get() == 1)
+    }
+
+    @Test func reasoningEffortRefusalIsRecognized() {
+        let refusal = AgentFailures.failure(status: 400, body: Data(#"{"error":{"message":"Tool calling on this model requires reasoning_effort:none"}}"#.utf8))
+        #expect(refusal.needsReasoningEffortNone)
+        let unrelated = AgentFailures.failure(status: 400, body: Data(#"{"error":{"message":"the context is too long"}}"#.utf8))
+        #expect(!unrelated.needsReasoningEffortNone)
+        let unauthorized = AgentFailures.failure(status: 401, body: Data(#"{"error":{"message":"tool calling requires reasoning_effort:none"}}"#.utf8))
+        #expect(!unauthorized.needsReasoningEffortNone)
+    }
+
     @Test func chatCompletionsRequestAndStream() async throws {
         let host = "chat.agent.test"
         let seen = AgentLocked<Data?>(nil)

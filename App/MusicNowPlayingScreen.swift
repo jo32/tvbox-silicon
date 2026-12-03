@@ -17,6 +17,7 @@ struct MusicNowPlayingScreen: View {
     @State private var showsChannels = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    @State private var showsLyricsPicker = false
     /// The song's music video, once found (#3715).
     @State private var video: MusicVideo?
     @Namespace private var cover
@@ -28,7 +29,13 @@ struct MusicNowPlayingScreen: View {
                 header(music, compact: true)
                 Group {
                     switch panel {
-                    case .lyrics: MusicNowPlayingLyrics()
+                    case .lyrics:
+                        // Timing and other lyrics right under the lines, where a wrong or late line is seen (#3995).
+                        MusicNowPlayingLyrics()
+                            .overlay(alignment: .bottomTrailing) {
+                                MusicLyricsTools(music: music) { showsLyricsPicker = true }
+                                    .padding(.bottom, 2)
+                            }
                     case .queue: MusicUpNext()
                     }
                 }
@@ -76,6 +83,10 @@ struct MusicNowPlayingScreen: View {
         .onAppear {
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
             case "lyrics": panel = .lyrics
+            // `-qaNowPlaying choose-lyrics` opens Choose Lyrics over the lyrics (#3995).
+            case "choose-lyrics":
+                panel = .lyrics
+                Task { try? await Task.sleep(for: .seconds(2)); showsLyricsPicker = true }
             case "queue": panel = .queue
             default: break
             }
@@ -83,6 +94,7 @@ struct MusicNowPlayingScreen: View {
         #endif
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
+        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -147,6 +159,9 @@ struct MusicNowPlayingScreen: View {
                     MusicArtistMenu(track: track)
                     MusicAlbumMenu(track: track)
                     if let video { MusicVideoButton(video: video, track: track) }
+                    Button { showsLyricsPicker = true } label: {
+                        Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                    }
                     Divider()
                 }
                 if music.sourceStream != nil {

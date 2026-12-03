@@ -159,8 +159,10 @@ public struct AgentFailure: Error, Equatable, Sendable, LocalizedError {
     /// The server's own code (e.g. `subscription_sharing_usage_limit_exceeded`) and HTTP status, for the log.
     public var code: String?
     public var status: Int?
-    public init(_ kind: Kind, _ message: String, code: String? = nil, status: Int? = nil) {
-        self.kind = kind; self.message = message; self.code = code; self.status = status
+    /// The server's untranslated message, for wire compatibility fallbacks. Never shown to the viewer.
+    var serverMessage: String?
+    public init(_ kind: Kind, _ message: String, code: String? = nil, status: Int? = nil, serverMessage: String? = nil) {
+        self.kind = kind; self.message = message; self.code = code; self.status = status; self.serverMessage = serverMessage
     }
     public var errorDescription: String? { message }
 }

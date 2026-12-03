@@ -42,5 +42,5 @@ private func cookie(_ name: String, _ value: String, _ domain: String, expires: 
     #expect(WebSignIn.aliyun.result(cookies: [], stored: #"{"access_token":"a","refresh_token":"0123456789abcdef0123456789abcdef"}"#)
             == .refreshToken("0123456789abcdef0123456789abcdef"))
     #expect(WebSignIn.aliyun.storage?.key == "token")
-    #expect(WebSignIn.allCases.filter { $0.userAgent != nil } == [.quark, .uc, .aliyun])
+    #expect(WebSignIn.allCases.filter { $0.userAgent != nil } == [.quark, .uc, .aliyun, .yun139])
 }

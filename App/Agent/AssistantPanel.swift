@@ -473,6 +473,8 @@ private struct AssistantCardRow: View {
             covers.padding(.horizontal, AssistantMetrics.gutter)
         }
         .padding(.horizontal, -AssistantMetrics.gutter)
+        // The strip's content is as wide as all the cards; it must not set a minimum or maximum width for the panel.
+        .frame(minWidth: 0, maxWidth: .infinity)
         #endif
     }
 
@@ -817,12 +819,40 @@ struct AssistantBadge: View {
 struct AssistantComposer: View {
     @Environment(AssistantController.self) private var assistant
     @FocusState private var focused: Bool
+    #if os(iOS)
+    @State private var dictation = AssistantDictation()
+    #endif
     var body: some View {
         @Bindable var assistant = assistant
         let canSend = !assistant.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        VStack(alignment: .leading, spacing: 6) {
+        #if os(iOS)
+        if let failure = dictation.failure {
+            Text(failure).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .accessibilityIdentifier("assistant.dictation.failure")
+        }
+        #endif
         HStack(alignment: .bottom, spacing: 8) {
             field($assistant.draft)
+            #if os(iOS)
+            // Speak instead of typing (#3932); the words fill the field as they come, to be sent or corrected.
+            if !assistant.isRunning {
+                Button {
+                    dictation.toggle(draft: assistant.draft) { assistant.draft = $0 }
+                } label: {
+                    microphoneIcon
+                }
+                .buttonStyle(.plain)
+                .disabled(!assistant.isReady)
+                .accessibilityLabel(L10n.text(dictation.state == .idle ? "Speak" : "Stop Listening"))
+                .accessibilityIdentifier("assistant.dictate")
+            }
+            #endif
             Button {
+                #if os(iOS)
+                dictation.stop()
+                #endif
                 if assistant.isRunning { assistant.stop() } else { assistant.send(); focused = false }
             } label: {
                 sendIcon(running: assistant.isRunning, enabled: canSend)
@@ -838,6 +868,10 @@ struct AssistantComposer: View {
             .keyboardShortcut(assistant.isRunning ? KeyboardShortcut(".", modifiers: .command) : KeyboardShortcut(.return, modifiers: .command))
             #endif
         }
+        }
+        #if os(iOS)
+        .onDisappear { dictation.stop() }
+        #endif
         .padding(.horizontal, AssistantMetrics.gutter)
         .padding(.top, 8).padding(.bottom, 10)
     }
@@ -875,6 +909,21 @@ struct AssistantComposer: View {
             .accessibilityIdentifier("assistant.field")
         #endif
     }
+
+    #if os(iOS)
+    /// The microphone; while listening, a red waveform that moves.
+    private var microphoneIcon: some View {
+        let listening = dictation.state != .idle
+        return Image(systemName: listening ? "waveform" : "mic.fill")
+            .font(.system(size: 16, weight: .semibold))
+            .symbolEffect(.variableColor.iterative, isActive: dictation.state == .listening)
+            .foregroundStyle(listening ? Color.white : Color.primary)
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(listening ? Color.red : Color.primary.opacity(0.1)))
+            .contentShape(Circle())
+            .animation(.smooth(duration: 0.2), value: listening)
+    }
+    #endif
 
     @ViewBuilder private func sendIcon(running: Bool, enabled: Bool) -> some View {
         let name = running ? "stop.fill" : "arrow.up"

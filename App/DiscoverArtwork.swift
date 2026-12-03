@@ -123,7 +123,8 @@ actor DiscoverPainter {
     /// Core Image's Gaussian blur, on the CPU: a copy small enough to be quick, blurred with four box passes (as good as a
     /// Gaussian at this size), which the full-size draw then enlarges smoothly. Without the blur, a copy that small
     /// enlarged into visible squares. `sigma` is a fraction of the width, like the Core Image radius above.
-    private static func blurred(_ image: CGImage, sigma: Double, space: CGColorSpace) -> CGImage? {
+    /// At most 192 pixels wide; also the fill behind a portrait cover on a landscape card (`PosterImage.whole`).
+    static func blurred(_ image: CGImage, sigma: Double, space: CGColorSpace) -> CGImage? {
         let width = min(image.width, 192)
         let height = max(1, Int((Double(image.height) * Double(width) / Double(image.width)).rounded()))
         let rowBytes = width * 4
