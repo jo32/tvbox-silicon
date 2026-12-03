@@ -153,6 +153,11 @@ final class DanmakuLayerView: UIView {
         isUserInteractionEnabled = false
         stage.masksToBounds = true
         layer.addSublayer(stage)
+        // The comments' animations ask 60 of their own, but a layer's ask loses to the video's
+        // frame-rate matching: with the controls hidden, the display fell to the video's 25 and the
+        // comments crawled with it, back to 60 when the controls showed (#3976). The view's own range
+        // is the ask the display rate weighs, so the stage keeps its 60 over the video either way.
+        preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -1020,3 +1025,4 @@ private extension Array {
         return low
     }
 }
+
