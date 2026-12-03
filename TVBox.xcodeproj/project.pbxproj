@@ -211,6 +211,7 @@
 		4AD33BC511A505CF68F16EA0 /* VideoTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51ACE1F21020A202520B0CDC /* VideoTools.swift */; };
 		4B34C185D1E4BCC04927A562 /* NovelTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */; };
 		4B5EB0D44B643E8439A44818 /* NovelQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF046FB7D8F99B3EC47C9069 /* NovelQA.swift */; };
+		4B76CC4F7FB5F9F0FB478060 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DF44D8C9834F382473436E6 /* ContentProvider.swift */; };
 		4BAF0943739F85C530148F50 /* LivePluginSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79ABEF8CC3883B021CEF3CEE /* LivePluginSignIn.swift */; };
 		4C10AE29307F2F5C354403A3 /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
 		4C52C4EDCE2F23F015FD65F6 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1819C3301453239179637903 /* AppLock.swift */; };
@@ -422,6 +423,7 @@
 		963C1AD1D27CD834FFDF0273 /* DiscoverSearchFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356AA3CFC2271101141EF964 /* DiscoverSearchFilters.swift */; };
 		964961BF003F18D540118467 /* PlayerSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994C4728439BDA70B59404A5 /* PlayerSources.swift */; };
 		969CEAC51252CE9FEF529FA9 /* SearchSourcesEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A032EFD817F299B29874C2 /* SearchSourcesEditor.swift */; };
+		96FDBE2794DF0281B25C696E /* TVBox-TopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1949BBCB12B568F928F13BC /* TVBox-TopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		96FE538997506DEE3A88A64D /* ExternalSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B036EC33AB3F0991E78CDD /* ExternalSubtitles.swift */; };
 		975A50B5AB0C263051ECCF82 /* NovelCurlPager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D31855DC36A1B684385C847 /* NovelCurlPager.swift */; };
 		97DFD3224F5E543A2BE6EDE0 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB1FA4BB4990588B428781E /* PlayerView.swift */; };
@@ -524,6 +526,7 @@
 		C1B7535DAD8E3E474D70D0AD /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7383E296A9A1A224EE71FA94 /* Localizable.strings */; };
 		C1C46AE3262D5E734B72F980 /* OpenJDK-additional.txt in Resources */ = {isa = PBXBuildFile; fileRef = 49F3577BBD5630331F34E84E /* OpenJDK-additional.txt */; };
 		C1D117E0C1C2C735F7170EB9 /* StoredSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */; };
+		C1FCEDA6E6F2138B13A8E200 /* TopShelfPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */; };
 		C205444953E700EF5D4FBFA4 /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
 		C26BEC41A54BDE0ECCA1FB06 /* YingxiaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618E0CD63EB6D40C633B3BEB /* YingxiaWidgets.swift */; };
 		C346F634AB0A855E298A759D /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
@@ -581,6 +584,7 @@
 		D8878E7A04E94E6A88CA4DB7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A0E8559808CF7D11225EB30B /* Assets.xcassets */; };
 		D9325375021EF5D312B2A76F /* AgentToolsQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02574C25DDAD2D2EDA76495 /* AgentToolsQA.swift */; };
 		D9547B86A928A4C73CC5AB51 /* SourceCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAD3549C5D178AA00074C299 /* SourceCheckView.swift */; };
+		D96E8FA892452BCA3D260746 /* TopShelfPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */; };
 		D9EDBCF433E81FCBFCB5172E /* AppAgentTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F12721B869BDEF097E482F /* AppAgentTools.swift */; };
 		DA89C57B52F8C8FF97E87600 /* MediaBadgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */; };
 		DA8C1C5A565A05C1E3370C26 /* NovelTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */; };
@@ -657,6 +661,7 @@
 		F792BA02C02390291EEE4838 /* EpisodeSkipSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B451E5612B33CF005EEAAE08 /* EpisodeSkipSettingsView.swift */; };
 		F7E92EE20908289310205498 /* AgentNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C0A4337B3C41F3EC6A8718 /* AgentNavigation.swift */; };
 		F845C8AC22D7E526F91FB1AB /* ExternalDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2D3312926C619F1DD413B8 /* ExternalDisplay.swift */; };
+		F85D48D1355DD41DAB232450 /* TopShelfPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */; };
 		F8EB061662C5CB6EB47B41F2 /* SitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75124CC2471CF95C1FFB168A /* SitesView.swift */; };
 		F8FDE07CCDA81CE83CEAB4B9 /* BilibiliViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57363D217E83F0E69B2DF678 /* BilibiliViews.swift */; };
 		F90D633F45956BEB583BB3C8 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7459A3EBEF2E7C346B508738 /* LiveView.swift */; };
@@ -664,6 +669,7 @@
 		FA6CC845EF0E0E913AA393E8 /* DanmakuSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91355F9A371572D91388ED36 /* DanmakuSettingsView.swift */; };
 		FA820ECE634F6CE935A25E2B /* AppIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5194EB255D269658DD7A81E3 /* AppIcons.xcassets */; };
 		FA8B587D9D8860C0AC21ABD5 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4AF41DB8DD88A4FACE380494 /* Localizable.strings */; };
+		FB8E62058391515ACBA2976C /* TopShelfSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54B675F34E8A2461DF48D3AC /* TopShelfSnapshot.swift */; };
 		FBD490433241B703DEC0B46B /* SubtitleTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13947E20489465F172C8B5B7 /* SubtitleTranslator.swift */; };
 		FBE0D58826319D7544827004 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */; };
 		FC0F00688179660407FD70E1 /* CatalogPlaybackActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C4D3FABE1C6E7A7B63BA62 /* CatalogPlaybackActions.swift */; };
@@ -689,6 +695,13 @@
 			remoteGlobalIDString = 26FF6B769E63EF859A57E600;
 			remoteInfo = "YingxiaWidgets-macOS";
 		};
+		7494137891115D82665EAE92 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CFEC74A6A80F6E5419CA6A6B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 847882D62416AEA2E0DC8A93;
+			remoteInfo = "TVBox-TopShelf";
+		};
 		CB82DA29AA01963E73EE67F4 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CFEC74A6A80F6E5419CA6A6B /* Project object */;
@@ -699,6 +712,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		0055374FADB8174C666D974A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				96FDBE2794DF0281B25C696E /* TVBox-TopShelf.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A7B480EC79B146549016E3BE /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -791,6 +815,7 @@
 		49F3577BBD5630331F34E84E /* OpenJDK-additional.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OpenJDK-additional.txt"; sourceTree = "<group>"; };
 		4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudFilesView.swift; sourceTree = "<group>"; };
 		4AF41DB8DD88A4FACE380494 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfPublisher.swift; sourceTree = "<group>"; };
 		4D5F41819EAA3AFE7BD6E5AD /* WebSniffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSniffer.swift; sourceTree = "<group>"; };
 		4E5A83F5E4D1EB94779CBE72 /* WidgetGridViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGridViews.swift; sourceTree = "<group>"; };
 		4EF42E1957EFE569C0D2CF7D /* OpenJDK-assembly-exception.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OpenJDK-assembly-exception.txt"; sourceTree = "<group>"; };
@@ -801,6 +826,7 @@
 		51C2CCCBC2CD58D4D132DE14 /* DiscoverFollowing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverFollowing.swift; sourceTree = "<group>"; };
 		5233AA86487DA4AD4437B3FF /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Widgets.strings; sourceTree = "<group>"; };
 		52B784080CDE6CF171AEA5E7 /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		54B675F34E8A2461DF48D3AC /* TopShelfSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfSnapshot.swift; sourceTree = "<group>"; };
 		54E33D8D04D2A133EF74B3C4 /* AssistantActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantActivity.swift; sourceTree = "<group>"; };
 		559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
 		57363D217E83F0E69B2DF678 /* BilibiliViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliViews.swift; sourceTree = "<group>"; };
@@ -821,6 +847,7 @@
 		688641B892E4732AFEB875A3 /* CatPawSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatPawSignInView.swift; sourceTree = "<group>"; };
 		69A47AF22039E463B396CDEF /* WidgetLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLinks.swift; sourceTree = "<group>"; };
 		69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
+		6DF44D8C9834F382473436E6 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
 		6FF91FA9A33437C335253F10 /* MangaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaView.swift; sourceTree = "<group>"; };
 		71C97B5632AB71507313100D /* WidgetSamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSamples.swift; sourceTree = "<group>"; };
 		72830F1F2EF52362002EBA43 /* LiveGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuide.swift; sourceTree = "<group>"; };
@@ -879,6 +906,7 @@
 		9FF8698AC072C0C4458DA4AA /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Widgets.strings; sourceTree = "<group>"; };
 		A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaSourcesView.swift; sourceTree = "<group>"; };
 		A0E8559808CF7D11225EB30B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A1949BBCB12B568F928F13BC /* TVBox-TopShelf.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = "TVBox-TopShelf.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A3012FC04D8DAD058B1A5168 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		A4E18FFBEC57A458AA99025D /* MusicPlaylistViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlaylistViews.swift; sourceTree = "<group>"; };
 		A4EB0D74F8DB73E33CC129F8 /* CacheSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheSettingsView.swift; sourceTree = "<group>"; };
@@ -1209,6 +1237,7 @@
 				13947E20489465F172C8B5B7 /* SubtitleTranslator.swift */,
 				0485D196E648CF2910297AB1 /* TabBarScrollUp.swift */,
 				F714C204B589F33E2806EDF8 /* TMDBViews.swift */,
+				4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */,
 				99D353DE6936BBA25B42F575 /* TraktAccountView.swift */,
 				8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */,
 				5B482395E1DB3E0C2FF8CDC6 /* TVPlayerEpisodes.swift */,
@@ -1288,6 +1317,8 @@
 				EC8D02CCCBA55B54E512BB0E /* public */,
 				73E43BC7CE50BD9159B73E85 /* Resources */,
 				B302ACA768D935740E79C413 /* Shared */,
+				A994522F7180434E113BE85D /* TopShelf */,
+				A0718F97ECDA1CDBBA892A9D /* TVCore */,
 				325C70089499C33D3C0ACA33 /* tvOS */,
 				9E42A71049342AE976D26F4C /* Products */,
 			);
@@ -1298,11 +1329,21 @@
 			children = (
 				F7D32FD5D631B4C58A2C3022 /* TVBox-iOS.app */,
 				2278608DE7AE2FEA27EB51C9 /* TVBox-macOS.app */,
+				A1949BBCB12B568F928F13BC /* TVBox-TopShelf.appex */,
 				04E8471F5AF8D64B17693833 /* TVBox-tvOS.app */,
 				007A993E4708BC6B0D78980C /* YingxiaWidgets-iOS.appex */,
 				C8664043685926E7CAEDD2E1 /* YingxiaWidgets-macOS.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A0718F97ECDA1CDBBA892A9D /* TVCore */ = {
+			isa = PBXGroup;
+			children = (
+				54B675F34E8A2461DF48D3AC /* TopShelfSnapshot.swift */,
+			);
+			name = TVCore;
+			path = Sources/TVCore;
 			sourceTree = "<group>";
 		};
 		A6CEA3D58A05CAE3503719A0 /* Extension */ = {
@@ -1323,6 +1364,14 @@
 				FB8C8A2729B74B279EE60736 /* TVCore */,
 			);
 			path = Packages;
+			sourceTree = "<group>";
+		};
+		A994522F7180434E113BE85D /* TopShelf */ = {
+			isa = PBXGroup;
+			children = (
+				6DF44D8C9834F382473436E6 /* ContentProvider.swift */,
+			);
+			path = TopShelf;
 			sourceTree = "<group>";
 		};
 		B23B41B6B40377B09DE2B297 /* Config */ = {
@@ -1463,6 +1512,23 @@
 			productReference = 2278608DE7AE2FEA27EB51C9 /* TVBox-macOS.app */;
 			productType = "com.apple.product-type.application";
 		};
+		847882D62416AEA2E0DC8A93 /* TVBox-TopShelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6D07543BEB7A1F703862F221 /* Build configuration list for PBXNativeTarget "TVBox-TopShelf" */;
+			buildPhases = (
+				9C3DA657ABC1AD9162885F9D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "TVBox-TopShelf";
+			packageProductDependencies = (
+			);
+			productName = "TVBox-TopShelf";
+			productReference = A1949BBCB12B568F928F13BC /* TVBox-TopShelf.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		CED02959DB7BDD9F9DA7CFDA /* YingxiaWidgets-iOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AF5BE3D2001BB13BA960F42F /* Build configuration list for PBXNativeTarget "YingxiaWidgets-iOS" */;
@@ -1491,6 +1557,7 @@
 				3045AC51AD346EA9FB246FE5 /* Sources */,
 				28C5970E177A56CF0613AE10 /* Resources */,
 				42CF7C28FA76A27C0C01C499 /* Frameworks */,
+				0055374FADB8174C666D974A /* Embed Foundation Extensions */,
 				539926191BD98FAA6485B217 /* Embed on-device Java runtime */,
 				E70A0A00C0021120BA15D9D3 /* Embed on-device Python runtime */,
 				EDB4FD91856531304EC8205F /* Embed on-device Node runtime */,
@@ -1498,6 +1565,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				86C1C106B0F2A64E143FD293 /* PBXTargetDependency */,
 			);
 			name = "TVBox-tvOS";
 			packageProductDependencies = (
@@ -1525,6 +1593,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					6329C5C5F90A7209CE803328 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					847882D62416AEA2E0DC8A93 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
@@ -1566,6 +1638,7 @@
 				ED651BAC28903A6823382E23 /* TVBox-tvOS */,
 				CED02959DB7BDD9F9DA7CFDA /* YingxiaWidgets-iOS */,
 				26FF6B769E63EF859A57E600 /* YingxiaWidgets-macOS */,
+				847882D62416AEA2E0DC8A93 /* TVBox-TopShelf */,
 			);
 		};
 /* End PBXProject section */
@@ -2064,6 +2137,7 @@
 				01D530B7370C1CB5CFA657BE /* TVBoxApp.swift in Sources */,
 				BBFB3628886EBD871DD46499 /* TVPlayerEpisodes.swift in Sources */,
 				CE6FC29CC798791425B269CA /* TabBarScrollUp.swift in Sources */,
+				C1FCEDA6E6F2138B13A8E200 /* TopShelfPublisher.swift in Sources */,
 				C8A1EF9EDC781FABEC873213 /* TraktAccountView.swift in Sources */,
 				3917D120CB9602531FA0D44E /* Updates.swift in Sources */,
 				34679295741063A247FA3E48 /* VideoEnhancement.swift in Sources */,
@@ -2096,6 +2170,15 @@
 				22AF604ED3E08F4EE0296153 /* WidgetSamples.swift in Sources */,
 				32649C8CDA6BCFFEC859B1E0 /* WidgetStyle.swift in Sources */,
 				0548150F423F478C8D86746D /* YingxiaWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9C3DA657ABC1AD9162885F9D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4B76CC4F7FB5F9F0FB478060 /* ContentProvider.swift in Sources */,
+				FB8E62058391515ACBA2976C /* TopShelfSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2284,6 +2367,7 @@
 				BB4A23786D789829360C242B /* TVBoxApp.swift in Sources */,
 				6CB260D36D1F108ED3A0D1AD /* TVPlayerEpisodes.swift in Sources */,
 				B2B3773CE072D69C9B616A97 /* TabBarScrollUp.swift in Sources */,
+				D96E8FA892452BCA3D260746 /* TopShelfPublisher.swift in Sources */,
 				60B74683F9F5C1F57A5622F6 /* TraktAccountView.swift in Sources */,
 				13A266A0565733CC2C7A66E6 /* Updates.swift in Sources */,
 				D0C9F46261DDBE305F183413 /* VideoEnhancement.swift in Sources */,
@@ -2477,6 +2561,7 @@
 				17CDC06DD8AD8CE47973B982 /* TVBoxApp.swift in Sources */,
 				95DBEFF5A38344018BDA9B97 /* TVPlayerEpisodes.swift in Sources */,
 				A6A2002CA67170CB3BB2D51E /* TabBarScrollUp.swift in Sources */,
+				F85D48D1355DD41DAB232450 /* TopShelfPublisher.swift in Sources */,
 				58184E994A1229911DDBE655 /* TraktAccountView.swift in Sources */,
 				090916F463B64788E8F69468 /* Updates.swift in Sources */,
 				C093CB1C1E82F6648ADBC51C /* VideoEnhancement.swift in Sources */,
@@ -2513,6 +2598,11 @@
 			isa = PBXTargetDependency;
 			target = 26FF6B769E63EF859A57E600 /* YingxiaWidgets-macOS */;
 			targetProxy = 58C4C260F0463FF2A99B27E9 /* PBXContainerItemProxy */;
+		};
+		86C1C106B0F2A64E143FD293 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 847882D62416AEA2E0DC8A93 /* TVBox-TopShelf */;
+			targetProxy = 7494137891115D82665EAE92 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -2709,6 +2799,24 @@
 			};
 			name = Release;
 		};
+		6449EAF356731E8FD69CA8F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Config/tvOS/TopShelf.entitlements;
+				INFOPLIST_FILE = "Config/Info-TVBox-TopShelf.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jo32.yingxia.tv.shelf;
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
 		9B151407F1672ABAEDB4C1F3 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -2737,7 +2845,7 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
-				CODE_SIGN_ENTITLEMENTS = "$(ICLOUD_ENTITLEMENTS)";
+				CODE_SIGN_ENTITLEMENTS = "Config/tvOS/$(ICLOUD_ENTITLEMENTS:file:default=App.entitlements)";
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/build/AppleRuntime/$(PLATFORM_NAME)/include";
@@ -2753,6 +2861,24 @@
 				TARGETED_DEVICE_FAMILY = 3;
 			};
 			name = Release;
+		};
+		B3EE77022CCC15DDE26F63F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Config/tvOS/TopShelf.entitlements;
+				INFOPLIST_FILE = "Config/Info-TVBox-TopShelf.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jo32.yingxia.tv.shelf;
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
 		};
 		BDD2771C76E4A3E49C6AEE83 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -2787,7 +2913,7 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
-				CODE_SIGN_ENTITLEMENTS = "$(ICLOUD_ENTITLEMENTS)";
+				CODE_SIGN_ENTITLEMENTS = "Config/tvOS/$(ICLOUD_ENTITLEMENTS:file:default=App.entitlements)";
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/build/AppleRuntime/$(PLATFORM_NAME)/include";
@@ -2939,6 +3065,15 @@
 			buildConfigurations = (
 				BDD2771C76E4A3E49C6AEE83 /* Debug */,
 				39CA71D8868462F83CED9EFC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6D07543BEB7A1F703862F221 /* Build configuration list for PBXNativeTarget "TVBox-TopShelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B3EE77022CCC15DDE26F63F1 /* Debug */,
+				6449EAF356731E8FD69CA8F8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

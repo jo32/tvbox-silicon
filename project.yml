@@ -368,11 +368,22 @@ targets:
       STRIP_STYLE: non-global
       ARCHS: arm64
       PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv
-      CODE_SIGN_ENTITLEMENTS: $(ICLOUD_ENTITLEMENTS)
+      # The App Group shared with the Top Shelf extension, plus whatever ICLOUD_ENTITLEMENTS adds: the file of the same
+      # name in Config/tvOS (App.entitlements when it is empty).
+      CODE_SIGN_ENTITLEMENTS: Config/tvOS/$(ICLOUD_ENTITLEMENTS:file:default=App.entitlements)
       ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+    # Top Shelf (#3686): Continue Watching and Favorites, from what the app writes into the App Group.
+    dependencies:
+      - target: TVBox-TopShelf
     info:
       properties:
         ITSAppUsesNonExemptEncryption: false
+        # The App Group the Top Shelf extension reads (Sources/TVCore/TopShelfSnapshot.swift), as the widgets name theirs.
+        YingxiaAppGroup: group.com.jo32.yingxia.tv
+        # yingxia://widget/... links, which the Top Shelf's posters open (App/TopShelfPublisher.swift).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.tvbox.yingxia.handoff
+            CFBundleURLSchemes: [yingxia]
         # The alternate icons (Settings › App Icon), image stacks in Config/tvOS/Assets.xcassets. tvOS takes them as an
         # array of names. ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES would make actool write iOS's dictionary form,
         # which App Store Connect refuses for tvOS (ITMS-90471, "missing the Alternate Icon asset").
@@ -397,3 +408,24 @@ targets:
       YINGXIA_APP_GROUP: WWNM49L69R.$(YINGXIA_APP_ID)
       CODE_SIGN_ENTITLEMENTS: Config/macOS/Widgets.entitlements
       ENABLE_HARDENED_RUNTIME: YES
+  # Apple TV's Top Shelf (#3686), embedded in TVBox-tvOS. It only reads what the app writes into the App Group, so it
+  # links nothing but TVServices and the one shared model file: none of the app's runtimes.
+  TVBox-TopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: TopShelf
+      - path: Sources/TVCore/TopShelfSnapshot.swift
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.jo32.yingxia.tv.shelf
+      CODE_SIGN_ENTITLEMENTS: Config/tvOS/TopShelf.entitlements
+      ARCHS: arm64
+      SKIP_INSTALL: YES
+    info:
+      path: Config/Info-TVBox-TopShelf.plist
+      properties:
+        CFBundleDisplayName: Yingxia
+        YingxiaAppGroup: group.com.jo32.yingxia.tv
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider

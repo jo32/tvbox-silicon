@@ -25,6 +25,9 @@
 # iOS app (their App IDs and profiles have the capability since 12-01, and the accounts Worker's APPLE_AUDIENCES lists them).
 # The iPhone/iPad apps embed their widget extension (<bundle>.widgets, Docs/widgets.md): each app and its extension
 # share the App Group group.<bundle>, and the export signs the extension with "Yingxia [Beta |Pro ]iOS Widgets App Store".
+# The Apple TV app embeds its Top Shelf extension (com.jo32.yingxia.tv.shelf, #3686; com.jo32.yingxia.tv.topshelf is taken at Apple), signed with its own App Store
+# profile "Yingxia tvOS Top Shelf App Store". Both App IDs need the App Groups capability with group.com.jo32.yingxia.tv,
+# and "Yingxia tvOS App Store" must be made again after adding it, or the export fails.
 set -euo pipefail
 
 TESTFLIGHT_VERSION=${TESTFLIGHT_VERSION:-1.7.7}
@@ -85,9 +88,14 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iOS/${ICLOUD_FILE:-App.entitlements}
   fi
   settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+  # Extensions embedded in the app, each with its App Store profile: <key>bundle ID</key><string>profile</string>.
+  extensions=
   case $platform in
     iOS) bundle=com.jo32.yingxia.ios; profile="Yingxia iOS App Store"; type=ios; apple_id=6825717102 ;;
-    tvOS) bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931 ;;
+    tvOS)
+      bundle=com.jo32.yingxia.tv; profile="Yingxia tvOS App Store"; type=appletvos; apple_id=6825717931
+      extensions="<key>$bundle.shelf</key><string>Yingxia tvOS Top Shelf App Store</string>"
+      ;;
     Beta|Pro)
       scheme=TVBox-iOS
       bundle=com.jo32.yingxia.ios.$(printf %s "$platform" | tr '[:upper:]' '[:lower:]')
@@ -162,7 +170,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
 	<key>signingStyle</key><string>manual</string>
 	<key>signingCertificate</key><string>$DISTRIBUTION</string>
 	<key>teamID</key><string>$TEAM</string>
-	<key>provisioningProfiles</key><dict>$profiles</dict>
+	<key>provisioningProfiles</key><dict>$profiles$extensions</dict>
 	<key>uploadSymbols</key><true/>
 </dict>
 </plist>
@@ -175,6 +183,11 @@ EOF
   fi
   ipa=$OUT/$platform/$scheme.ipa
   echo "   $ipa ($(du -h "$ipa" | cut -f1))"
+  # The Top Shelf rides inside the Apple TV app: an export that dropped it would ship an app without one.
+  if [ "$platform" = tvOS ]; then
+    unzip -l "$ipa" | grep "Payload/$scheme.app/PlugIns/TVBox-TopShelf.appex/TVBox-TopShelf$" >/dev/null ||
+      { echo "$ipa has no Top Shelf extension" >&2; exit 1; }
+  fi
   if [ "$type" = ios ]; then
     check=$OUT/$platform/check
     rm -rf "$check" && mkdir -p "$check" && ditto -x -k "$ipa" "$check"

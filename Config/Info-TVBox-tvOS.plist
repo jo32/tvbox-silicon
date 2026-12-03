@@ -51,6 +51,17 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.tvbox.yingxia.handoff</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yingxia</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -74,6 +85,8 @@
 	<dict/>
 	<key>YingxiaAccountsServer</key>
 	<string>$(ACCOUNTS_SERVER)</string>
+	<key>YingxiaAppGroup</key>
+	<string>group.com.jo32.yingxia.tv</string>
 	<key>YingxiaAppleSignIn</key>
 	<string>$(APPLE_SIGN_IN)</string>
 	<key>YingxiaTraktClientID</key>

@@ -2046,6 +2046,9 @@ import CoreAudio
             }
             return
         }
+        // With "Match Dynamic Range for HDR Only", an SDR video after an HDR one in the same player: the TV goes back to
+        // the mode chosen in Settings (#3835).
+        if DisplayCriteria.hdrOnly, Remux.hdrPicture(url) == nil { HDRDisplay.reset() }
         #endif
         attach(channel, url: url, generation: activeGeneration)
     }
@@ -4007,6 +4010,17 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     }
     /// The player's page went away: every mode back now, unless another player view opened over it meanwhile.
     static func playerPageClosed() { if players <= 1 { release() } }
+
+    /// The Apple TV setting "Match Dynamic Range for HDR Only" (#3835), off unless chosen.
+    static var hdrOnly: Bool { UserDefaults.standard.bool(forKey: DisplayModeRule.hdrOnlyKey) }
+
+    /// Whether `asset` shows an HDR picture (`DisplayModeRule`): its tracks' tags, or for a stream, whose tracks only
+    /// load as it plays, the VIDEO-RANGE its variants list.
+    static func showsHDR(_ asset: AVAsset) async -> Bool {
+        if (try? await VideoEnhancer.containsHDRVideo(asset)) == true { return true }
+        guard let stream = asset as? AVURLAsset, let variants = try? await stream.load(.variants) else { return false }
+        return DisplayModeRule.isHDR(videoRanges: variants.compactMap { $0.videoAttributes?.videoRange.rawValue })
+    }
 
     /// Every manager a mode was asked on, and every window's, back to the mode chosen in Settings.
     private static func release() {
