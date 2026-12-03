@@ -53,8 +53,12 @@ struct PlaybackView: View {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
-    @State private var playbackSpeed: Float = 1
-    @State private var fillsScreen = false
+    /// The speed picked for this title (#3813), which the session can change as an episode begins.
+    private var playbackSpeed: Float { session.chosenSpeed }
+    /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
+    /// fitted each time the player opened again, from a video page's next episode, say.
+    @AppStorage(VideoFill.key) private var videoFill = VideoFill.fit
+    private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @AppStorage(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -104,7 +108,7 @@ struct PlaybackView: View {
                                  live: session.isLive, previous: episodeAction(store.step(back: true, from: channel, session: session)),
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
-                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { playbackSpeed = $0; session.setSpeed($0) }, fills: $fillsScreen, danmakuArea: $danmakuArea,
+                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) }, fills: fillsScreen, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -119,7 +123,6 @@ struct PlaybackView: View {
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
                                  onReadyForDisplay: { session.setDisplayReady($0) }).ignoresSafeArea()
-                    .onAppear { playbackSpeed = session.chosenSpeed }
             }
             // Until the picture starts, AVKit's player keeps the Back press to itself, so a stream that never
             // loads (a dead live channel) left no way out but quitting the app. This takes focus and closes instead.
@@ -300,8 +303,7 @@ struct PlaybackView: View {
         .onChange(of: session.showsPicture) { _, showing in
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
-            let size = session.player.currentItem?.presentationSize ?? .zero
-            PlayerOrientation.set(landscape: size.height == 0 || size.width >= size.height)
+            PlayerOrientation.set(landscape: session.pictureLandscape ?? true)
         }
         .onAppear { watch?.opened(session) }
         #endif
@@ -602,10 +604,15 @@ struct PlaybackView: View {
         if watch.fullScreen { toggleFullScreen() } else { watch.leave() }
     }
 
-    /// Full Screen turns the phone for a picture wider than tall; a portrait video fills the screen upright.
+    /// Full Screen turns the phone for a picture wider than tall; a portrait video (a short drama) fills the screen
+    /// upright (#3805, #3806). The size is the one shown, turned by the file's track: one stored on its side counts.
     private func toggleFullScreen() {
-        let size = session.player.currentItem?.presentationSize ?? .zero
-        watch?.toggleFullScreen(size.height == 0 || size.width >= size.height)
+        let landscape = session.pictureLandscape ?? true
+        if watch?.fullScreen == false {
+            let size = session.player.currentItem?.presentationSize ?? .zero
+            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) presented=\(Int(size.width))x\(Int(size.height))")
+        }
+        watch?.toggleFullScreen(landscape)
         poke()
     }
 
@@ -787,13 +794,17 @@ extension PlaybackWaitContent {
         let catalog = store.catalog(for: channel)
         let artwork = PlaybackArtwork(poster: catalog?.video.poster ?? channel.historyContext?.poster,
                                       headers: catalog?.video.posterHeaders ?? channel.historyContext?.posterHeaders ?? [:])
-        let resume = channel.resumePosition, hint = linesHint && catalog != nil
+        // A catalog episode's other lines are under Episodes; a live channel's, in its Channel List.
+        let channelLines = catalog == nil && session.lines.count > 1
+        let resume = channel.resumePosition, hint = linesHint && (catalog != nil || channelLines)
         // Until the first frame, the wait runs from the episode's start, so a wait view made again (the Mac's player view is
         // remade as the video gets ready) carries on where it was rather than starting over.
         let since = starting && !session.showsPicture ? session.openedAt : nil
         return PlaybackWaitContent(artwork: artwork, starting: starting, showsWords: session.error == nil, appearAfter: starting ? 0.6 : 1.5,
                                    since: since) { [session] elapsed in
-            session.wait(elapsed: elapsed, resume: resume, linesHint: hint)
+            var wait = session.wait(elapsed: elapsed, resume: resume, linesHint: hint)
+            wait.linesInChannelList = channelLines
+            return wait
         }
     }
 }
@@ -1421,19 +1432,20 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
         }
         do {
-            let upscale = upscale, smooth = smooth, hdr = hdr, fills = fills
+            let upscale = upscale, smooth = smooth, fills = fills
             var options: [UIMenuElement] = [
                 UIAction(title: L10n.text("Fill Screen"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"),
                          state: fills.wrappedValue ? .on : .off) { _ in fills.wrappedValue.toggle() },
             ]
             if VideoEnhancement.canUpscale {
-                options.append(UIAction(title: L10n.text("Sharper Picture"), state: upscale.wrappedValue ? .on : .off) { _ in upscale.wrappedValue.toggle() })
+                options.append(PlayerUpscaling.menuElement(upscale))
             }
             if VideoEnhancement.canSmooth {
                 options.append(UIAction(title: L10n.text("Smooth Motion (60 fps)"), state: smooth.wrappedValue ? .on : .off) { _ in smooth.wrappedValue.toggle() })
             }
             if VideoEnhancement.canConvertHDR {
-                options.append(UIAction(title: L10n.text("SDR to HDR"), state: hdr.wrappedValue ? .on : .off) { _ in hdr.wrappedValue.toggle() })
+                // Off or a strength (#3882), made as the menu opens so it shows the latest choice.
+                options.append(UIDeferredMenuElement.uncached { $0([PlayerHDR.menuElement()]) })
             }
             let enhances = VideoEnhancement.offered
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
@@ -2210,7 +2222,8 @@ private struct DesktopPlaybackView: View {
     @State private var clock = PlayerClock()
     /// The seek bar held: the middle buttons and the logo's row make way for the frame over the handle, as on iPhone.
     @State private var scrubbing = false
-    @State private var speed: Float = 1
+    /// The speed picked for this title (#3813), which the session can change as an episode begins.
+    private var speed: Float { session.chosenSpeed }
     @AppStorage(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(PlaybackTags.key) private var showsTags = true
     /// Save Frame in the options (#1342).
@@ -2339,7 +2352,6 @@ private struct DesktopPlaybackView: View {
         .onAppear {
             floats = window.level == .floating; idle.attach(window); tvBrowser.start(); CastController.shared.refresh()
             clock.attach(session.player)
-            speed = session.chosenSpeed
             pip.subtitles = session.subtitles
             pip.enhancer = session.enhancer
         }
@@ -2350,7 +2362,7 @@ private struct DesktopPlaybackView: View {
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
-        .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerChannelsPanel(isPresented: $showsChannels, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
@@ -2600,7 +2612,7 @@ private struct DesktopPlaybackView: View {
         // Says so when the video can't play as fast as some of the speeds (`PlaybackSession.speedLimit`).
         let title = session.speedLimit.map { L10n.text("This video plays at up to %@", Self.speedLabel($0)) } ?? L10n.text("Playback Speed")
         return Menu {
-            Picker(title, selection: Binding(get: { speed }, set: { speed = $0; session.setSpeed($0) })) {
+            Picker(title, selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
                 ForEach(Self.speeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
             }
             .pickerStyle(.inline)
@@ -2710,7 +2722,6 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
     @Binding var subtitleSlot: ExternalSubtitles.Slot
-    @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
@@ -2736,9 +2747,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Float on Top"), isOn: $floats)
             Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
             Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-            if VideoEnhancement.canUpscale { Toggle(L10n.text("Sharper Picture"), isOn: $upscalesVideo) }
+            if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
             if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
-            if VideoEnhancement.canConvertHDR { Toggle(L10n.text("SDR to HDR"), isOn: $convertsToHDR) }
+            if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
             // The source's qualities (原画, 代理…, #2371) and the stream's own.
             if PlayerQualityItems.offered(channel, session) {
                 Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
@@ -3149,6 +3160,8 @@ struct PlaybackInfoPanel: View {
     var body: some View {
         let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
+                    // The file's size, where it's known (#3636).
+                    Row(id: "doc", text: info.file() ?? ""),
                     // A reminder that this play won't be in the history (#3021).
                     Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
@@ -3393,6 +3406,10 @@ struct TVPlayerTitleRow: View {
             let source = enhancement.sourceRate > 0 ? enhancement.sourceRate : next.frameRate ?? 0
             next.smoothedFrameRate = VideoEnhancer.outputRate(source: source, matching: false)
         }
+        // Named only while it really upscales or converts the frames on screen (#3646).
+        next.upscaler = enhancement.upscaling ? enhancement.upscaler?.tag : nil
+        next.convertedToHDR = enhancement.converting
+        if let asset = item.asset as? AVURLAsset { next.fileSize = fileSize(of: asset.url, in: session) }
         next.audioCodec = sound?.codec
         next.sampleRate = sound?.sampleRate
         next.channels = sound?.channels
@@ -3401,6 +3418,33 @@ struct TVPlayerTitleRow: View {
         next.bitrate = session.transfer.required.map { $0 * 8 } ?? (declared > 0 ? declared : nil)
         next.download = session.transfer.bytesPerSecond
         return next
+    }
+
+    /// The playing file's size (#3636), worked out once per address: at once for a download, a file here, a drive's
+    /// file or a repackaged one; a web server's file is asked about once in the background (`PlaybackFileSize.ask`),
+    /// and the tags show it from the next sample on. Live streams and playlists are never asked.
+    private var sized: (url: URL, bytes: Int64?)?
+    private var sizing: Task<Void, Never>?
+
+    private func fileSize(of url: URL, in session: PlaybackSession) -> Int64? {
+        if let sized, sized.url == url { return sized.bytes }
+        sizing?.cancel()
+        let channel = session.castChannel
+        var bytes: Int64?
+        // A saved episode: everything it saved (an HLS download is many files).
+        if let channel, channel.url.scheme == DownloadLibrary.scheme, let id = channel.url.host(),
+           let item = DownloadLibrary.shared.item(id: id), item.size > 0 { bytes = item.size }
+        bytes = bytes ?? PlaybackFileSize.known(url)
+        sized = (url, bytes)
+        if bytes == nil, !session.isLive, PlaybackFileSize.asks(url) {
+            let headers = channel?.headers ?? [:]
+            sizing = Task { [weak self] in
+                let asked = await PlaybackFileSize.ask(url, headers: headers)
+                guard let self, !Task.isCancelled, self.sized?.url == url else { return }
+                self.sized = (url, asked)
+            }
+        }
+        return bytes
     }
 
     private static var hardware: [UInt32: Bool] = [:]

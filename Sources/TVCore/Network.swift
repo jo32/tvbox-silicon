@@ -56,7 +56,9 @@ public struct HTTPClient: Sendable {
         if let platform = source.platform { return (try await LiveCatalog.channels(platform), nil) }
         let (data, finalURL) = try await playlistData(source)
         let text = Playlist.text(data)
-        let guide = Playlist.guideAddress(in: text).flatMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString }
+        // Every guide the header names, in order (#3810): the next one answers when one is down.
+        let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
+        let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
         return (try Playlist.parse(text, origin: finalURL, headers: source.headers), guide)
     }
 

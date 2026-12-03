@@ -1,0 +1,360 @@
+import CoreGraphics
+import Metal
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+import TVCore
+
+/// What Sharper Picture upscales video with: Apple's own super resolution (VideoToolbox), or Anime4K or Waifu2x, made
+/// for drawn pictures (anime, cartoons). Those two run on models downloaded from the CDN the first time they're chosen
+/// (`AIUpscaleModels`); until then, Apple's scaler stands in where it can.
+enum VideoUpscaler: String, CaseIterable, Identifiable, Sendable {
+    case apple, anime4k, waifu2x
+
+    static let key = "videoUpscaler"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .apple: L10n.text("Apple")
+        case .anime4k: AIUpscaler.anime4k.title
+        case .waifu2x: AIUpscaler.waifu2x.title
+        }
+    }
+
+    /// Its tag over the seek bar while it upscales (#3646), as players write them: "SR" for Apple's super resolution.
+    var tag: String {
+        switch self {
+        case .apple: "SR"
+        case .anime4k: AIUpscaler.anime4k.title
+        case .waifu2x: AIUpscaler.waifu2x.title
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .apple: L10n.text("Apple's super resolution, good for any video.")
+        case .anime4k: L10n.text("Made for anime and cartoons: crisp lines, fast enough for HD video. Downloads a small model the first time.")
+        case .waifu2x: L10n.text("The sharpest for anime, and it removes compression noise, but heavy: it upscales videos up to 540p, and Anime4K takes bigger ones. Downloads a model (about 1 MB) the first time.")
+        }
+    }
+
+    /// The model chains to try, best first; the pipeline moves down the list when the device can't keep up.
+    var chains: [[String]] {
+        switch self {
+        case .apple: []
+        case .anime4k: [AIUpscaler.anime4k.models(for: .video)] + (AIUpscaler.anime4k.lighterVideoModels.map { [$0] } ?? [])
+        case .waifu2x: [AIUpscaler.waifu2x.models(for: .video)] + VideoUpscaler.anime4k.chains
+        }
+    }
+
+    /// Every model the choice needs, once each.
+    var modelIDs: [String] {
+        var seen = Set<String>()
+        return chains.flatMap { $0 }.filter { seen.insert($0).inserted }
+    }
+
+    /// The choices this device has: Apple's only where its scaler runs.
+    static var choices: [VideoUpscaler] {
+        (VideoEnhancement.canUpscaleWithApple ? [.apple] : []) + (VideoEnhancement.canUpscaleWithAI ? [.anime4k, .waifu2x] : [])
+    }
+
+    static func stored(_ raw: String?) -> VideoUpscaler {
+        if let raw, let chosen = VideoUpscaler(rawValue: raw), choices.contains(chosen) { return chosen }
+        return choices.first ?? .apple
+    }
+
+    static var current: VideoUpscaler { stored(UserDefaults.standard.string(forKey: key)) }
+
+    @MainActor private static var requested: Set<VideoUpscaler> = []
+
+    /// Downloads the choice's models in the background, once per run unless `again` (a Try Again button).
+    @MainActor static func download(_ upscaler: VideoUpscaler, again: Bool = false) {
+        guard upscaler != .apple, again || requested.insert(upscaler).inserted else { return }
+        Task { try? await AIUpscaleModels.shared.prepare(upscaler.modelIDs) }
+    }
+}
+
+/// Comic pages smaller than the screen upscaled with Anime4K or Waifu2x before they're shown (old scans read sharp).
+enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
+    case off, anime4k, waifu2x
+
+    static let key = "manga.upscalePages"
+    var id: String { rawValue }
+
+    var upscaler: AIUpscaler? {
+        switch self {
+        case .off: nil
+        case .anime4k: .anime4k
+        case .waifu2x: .waifu2x
+        }
+    }
+
+    var title: String { upscaler?.title ?? L10n.text("Off") }
+
+    static var current: MangaPageUpscaling {
+        UserDefaults.standard.string(forKey: key).flatMap(MangaPageUpscaling.init(rawValue:)) ?? .off
+    }
+
+    /// Any GPU at all: pictures don't need the video pipeline's OS 26.
+    static let available: Bool = MTLCreateSystemDefaultDevice() != nil
+}
+
+/// The player's own Sharper Picture control: Off, or which upscaler (Apple, Anime4K, Waifu2x), the same two settings
+/// as Settings › Picture. The pipeline reads them four times a second, so a choice applies to the video playing.
+enum PlayerUpscaling {
+    /// The upscaler in use; nil when Sharper Picture is off.
+    static var current: VideoUpscaler? {
+        UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey) ? VideoUpscaler.current : nil
+    }
+
+    /// A choice of upscaler only where there is more than Apple's: elsewhere the control stays an on/off switch.
+    static var offersChoice: Bool { VideoUpscaler.choices.count > 1 }
+
+    @MainActor static func choose(_ upscaler: VideoUpscaler?) {
+        if let upscaler {
+            UserDefaults.standard.set(upscaler.rawValue, forKey: VideoUpscaler.key)
+            // Anime4K and Waifu2x need their models: Apple's scaler stands in until they are here.
+            VideoUpscaler.download(upscaler)
+        }
+        UserDefaults.standard.set(upscaler != nil, forKey: VideoEnhancement.upscaleKey)
+    }
+
+    #if canImport(UIKit)
+    /// The UIKit players' Picture menu item: a submenu of Off and the upscalers, or the plain switch.
+    @MainActor static func menuElement(_ upscale: Binding<Bool>) -> UIMenuElement {
+        guard offersChoice else {
+            return UIAction(title: L10n.text("Sharper Picture"), state: upscale.wrappedValue ? .on : .off) { _ in upscale.wrappedValue.toggle() }
+        }
+        let chosen = current
+        let off = UIAction(title: L10n.text("Off"), state: chosen == nil ? .on : .off) { _ in choose(nil) }
+        let choices = VideoUpscaler.choices.map { upscaler in
+            UIAction(title: upscaler.title, state: chosen == upscaler ? .on : .off) { _ in choose(upscaler) }
+        }
+        return UIMenu(title: L10n.text("Sharper Picture"), subtitle: chosen?.title ?? L10n.text("Off"), image: UIImage(systemName: "wand.and.sparkles"),
+                      options: .singleSelection, children: [off] + choices)
+    }
+    #endif
+}
+
+/// The SwiftUI players' Sharper Picture item (iPhone and iPad menu, Mac options menu): Off and the upscalers.
+struct PlayerUpscalerMenu: View {
+    @AppStorage(VideoEnhancement.upscaleKey) private var upscales = false
+    @AppStorage(VideoUpscaler.key) private var stored = ""
+
+    var body: some View {
+        if PlayerUpscaling.offersChoice {
+            let chosen: VideoUpscaler? = upscales ? VideoUpscaler.stored(stored) : nil
+            Menu {
+                Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
+                    Text(L10n.text("Off")).tag(VideoUpscaler?.none)
+                    ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label {
+                    Text(L10n.text("Sharper Picture"))
+                    Text(chosen?.title ?? L10n.text("Off"))
+                } icon: { Image(systemName: "wand.and.sparkles") }
+            }
+        } else {
+            Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), systemImage: "wand.and.sparkles") }
+        }
+    }
+}
+
+/// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
+/// anyway). A page waits for its models to download, shown as it is meanwhile.
+actor MangaPageEnhancer {
+    static let shared = MangaPageEnhancer()
+    private var engine: AIUpscaleEngine?
+    /// Runs by picture: a page turned to while it is being upscaled ahead waits for that run rather than starting another.
+    private var running: [ObjectIdentifier: Task<CGImage?, Never>] = [:]
+
+    /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
+    /// chosen, or can't be done (the model download failed; too big a page).
+    func enhance(_ image: CGImage, width: CGFloat) async -> CGImage? {
+        let id = ObjectIdentifier(image)
+        if let run = running[id] { return await run.value }
+        let run = Task { await self.run(image, width: width) }
+        running[id] = run
+        let result = await run.value
+        running[id] = nil
+        return result
+    }
+
+    private func run(_ image: CGImage, width: CGFloat) async -> CGImage? {
+        guard let upscaler = MangaPageUpscaling.current.upscaler, width > 0,
+              CGFloat(image.width) < width * 0.85, image.width * image.height <= 3_000_000 else { return nil }
+        let ids = upscaler.models(for: .pages)
+        do {
+            // The first page after choosing an upscaler waits for its model (shown as it is meanwhile); the pages
+            // waiting with it share the one download.
+            var files = ids.compactMap(AIUpscaleModels.installed)
+            if files.count != ids.count { files = try await AIUpscaleModels.shared.prepare(ids) }
+            guard MangaPageUpscaling.current.upscaler == upscaler else { return nil }
+            if engine == nil { engine = try AIUpscaleEngine() }
+            guard let engine else { return nil }
+            let start = ContinuousClock.now
+            var result = try engine.upscale(image, models: files)
+            // A page under half the screen's width (old 600 px scans on a 1290 px phone) goes through twice.
+            if CGFloat(result.width) < width * 0.75, result.width * result.height <= 6_000_000 {
+                result = try engine.upscale(result, models: files)
+            }
+            guard Self.looksAlike(result, image) else {
+                Diagnostics.shared.record(.warning, "manga", "page upscaling with \(ids.joined(separator: "+")) gave a different picture, page kept as it is")
+                return nil
+            }
+            let shown = Self.scaled(result, toWidth: min(width, CGFloat(result.width)))
+            Diagnostics.shared.record(.debug, "manga", "upscaled page \(image.width)x\(image.height) to \(result.width)x\(result.height) with \(ids.joined(separator: "+")) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
+            return shown
+        } catch {
+            Diagnostics.shared.record(.warning, "manga", "page upscaling failed: \(Diagnostics.describe(error))")
+            return nil
+        }
+    }
+
+    /// A result whose average colour is far from the page's is a failed run (a black page from a GPU or Neural Engine
+    /// that returned nothing, as Waifu2x does in the Simulator), not a sharper page.
+    private static func looksAlike(_ result: CGImage, _ page: CGImage) -> Bool {
+        guard let a = average(result), let b = average(page) else { return false }
+        return zip(a, b).allSatisfy { abs($0 - $1) < 24 }
+    }
+
+    /// Mean red, green and blue (0–255) of the picture shrunk to 32 x 32.
+    private static func average(_ image: CGImage) -> [Double]? {
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        return (0..<3).map { channel in
+            Double(stride(from: channel, to: pixels.count, by: 4).reduce(0) { $0 + Int(pixels[$1]) }) / Double(side * side)
+        }
+    }
+
+    /// Down to the width the reader decodes for: the extra pixels of a 2x result would only cost memory.
+    private static func scaled(_ image: CGImage, toWidth width: CGFloat) -> CGImage? {
+        let targetWidth = Int(width.rounded()), targetHeight = Int((CGFloat(image.height) * width / CGFloat(image.width)).rounded())
+        guard targetWidth > 0, targetHeight > 0 else { return nil }
+        if targetWidth == image.width { return image }
+        guard let context = CGContext(data: nil, width: targetWidth, height: targetHeight, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+        return context.makeImage()
+    }
+}
+
+/// Where an upscaler's models are: nothing once downloaded, a progress bar while downloading, Try Again after a failure.
+struct AIModelStatus: View {
+    let ids: [String]
+    var body: some View {
+        switch AIUpscaleModels.shared.state(of: ids) {
+        case .ready:
+            EmptyView()
+        case .missing:
+            Button(L10n.text("Download Model")) { Task { try? await AIUpscaleModels.shared.prepare(ids) } }
+        case .downloading(let done):
+            HStack {
+                Text(L10n.text("Downloading Model…")).foregroundStyle(.secondary)
+                Spacer()
+                ProgressView(value: done).frame(maxWidth: 120)
+            }
+        case .failed(let message):
+            HStack {
+                Text(message).foregroundStyle(.secondary).lineLimit(2)
+                Spacer()
+                Button(L10n.text("Try Again")) { Task { try? await AIUpscaleModels.shared.prepare(ids) } }
+            }
+        }
+    }
+}
+
+#if !os(tvOS)
+/// Settings › Picture, under Sharper Picture: which upscaler (iPhone, iPad, Mac).
+struct VideoUpscalerPicker: View {
+    @AppStorage(VideoUpscaler.key) private var stored = ""
+
+    var body: some View {
+        let current = VideoUpscaler.stored(stored)
+        if VideoUpscaler.choices.count > 1 {
+            Picker(selection: Binding(get: { current }, set: { stored = $0.rawValue; VideoUpscaler.download($0) })) {
+                ForEach(VideoUpscaler.choices) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "cpu", tint: .purple, title: L10n.text("Upscaler"), subtitle: current.note)
+            }
+            if current != .apple { AIModelStatus(ids: current.modelIDs) }
+        }
+    }
+}
+
+#endif
+
+/// The comic reader's choice of page upscaling, for its menu (iPhone, iPad, Mac) and Apple TV's Settings.
+struct MangaPageUpscalingPicker: View {
+    @AppStorage(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+
+    var body: some View {
+        let current = MangaPageUpscaling(rawValue: stored) ?? .off
+        Picker(L10n.text("Upscale Pages"), selection: Binding(get: { current }, set: { stored = $0.rawValue; prepare($0) })) {
+            ForEach(MangaPageUpscaling.allCases) { Text($0.title).tag($0) }
+        }
+    }
+
+    private func prepare(_ choice: MangaPageUpscaling) {
+        guard let upscaler = choice.upscaler else { return }
+        Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages)) }
+    }
+}
+
+#if os(tvOS)
+/// Apple TV Settings › Picture, under Sharper Picture: which upscaler. Each press moves to the next choice, as the other
+/// TV settings rows do.
+struct TVUpscalerRows: View {
+    @AppStorage(VideoUpscaler.key) private var video = ""
+
+    static func busy(_ ids: [String]) -> Bool {
+        if case .downloading = AIUpscaleModels.shared.state(of: ids) { return true }
+        return false
+    }
+
+    var body: some View {
+        if VideoUpscaler.choices.count > 1 {
+            let current = VideoUpscaler.stored(video)
+            TVSettingsAction(title: L10n.text("Upscaler"), value: current.title, busy: Self.busy(current.modelIDs)) {
+                let choices = VideoUpscaler.choices
+                let next = choices[((choices.firstIndex(of: current) ?? 0) + 1) % choices.count]
+                video = next.rawValue
+                VideoUpscaler.download(next)
+            }
+        }
+    }
+}
+
+/// Settings › Comic Sources on Apple TV, whose reader has no menu: the page upscaling row.
+struct TVMangaUpscalingRow: View {
+    @AppStorage(MangaPageUpscaling.key) private var pages = MangaPageUpscaling.off.rawValue
+
+    var body: some View {
+        if MangaPageUpscaling.available {
+            let current = MangaPageUpscaling(rawValue: pages) ?? .off
+            TVSettingsAction(title: L10n.text("Upscale Pages"), value: current.title,
+                             busy: current.upscaler.map { TVUpscalerRows.busy($0.models(for: .pages)) } ?? false) {
+                let all = MangaPageUpscaling.allCases
+                let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
+                pages = next.rawValue
+                if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages)) } }
+            }
+        }
+    }
+}
+#endif

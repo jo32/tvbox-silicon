@@ -5,8 +5,11 @@ public struct Category: Identifiable, Sendable {
     public let name: String
     /// The source's filters for this category (TVBox `filters`), such as 类型, 地区 or 年份, in its order.
     public let filters: [CategoryFilter]
-    public init(id: String, name: String, filters: [CategoryFilter] = []) {
-        self.id = id; self.name = name; self.filters = filters
+    /// The shape the source gives this category's covers, width over height (TVBox `style`, CatPaw `ratio`); nil when
+    /// it gives none (#3622).
+    public let coverRatio: Double?
+    public init(id: String, name: String, filters: [CategoryFilter] = [], coverRatio: Double? = nil) {
+        self.id = id; self.name = name; self.filters = filters; self.coverRatio = coverRatio
     }
 }
 
@@ -184,7 +187,10 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         poster = artwork?.url; posterHeaders = artwork?.headers ?? [:]
         remarks = HTMLText.plain(json["vod_remarks"]?.string ?? "")
         synopsis = HTMLText.synopsis(json["vod_content"]?.string ?? "")
-        let labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        var labels = ["type_name", "vod_class", "vod_tag"].compactMap { json[$0]?.string.map(HTMLText.name) }.filter { !$0.isEmpty }
+        // CatPaw's sub-list (`cate: {}`): a list inside a category, such as a Douban chart, opened as TVBox opens a
+        // `vod_tag: "folder"` (#3739).
+        if json["cate"]?.object != nil, !labels.contains("folder") { labels.append("folder") }
         category = labels.isEmpty ? nil : labels.joined(separator: ",")
         action = json["action"]?.string.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let credited = VideoCredit.parse(json["vod_director"]?.string ?? "", role: .director) + VideoCredit.parse(json["vod_actor"]?.string ?? "", role: .actor)
@@ -282,17 +288,21 @@ public struct CatalogPage: Sendable {
     public let categories: [Category]
     public let videos: [Video]
     public let pageCount: Int
+    /// The shape the answer gives its covers (TVBox `style`), width over height; nil when it gives none (#3622).
+    public let coverRatio: Double?
     init(videos: [Video], pageCount: Int = 1) {
-        categories = []; self.videos = videos; self.pageCount = pageCount
+        categories = []; self.videos = videos; self.pageCount = pageCount; coverRatio = nil
     }
     public init(json: [String: JSONValue], origin: URL) {
         let filters = CategoryFilter.all(json["filters"])
         categories = (json["class"]?.array ?? []).compactMap {
             guard let v = $0.object, let id = v["type_id"]?.string else { return nil }
-            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [])
+            return Category(id: id, name: v["type_name"]?.string.map(HTMLText.name) ?? id, filters: filters[id] ?? [],
+                            coverRatio: CoverShape.ratio(style: v["style"]) ?? CoverShape.ratio(v["ratio"]))
         }
         videos = (json["list"]?.array ?? []).compactMap { $0.object.flatMap { Video(json: $0, origin: origin) } }
         pageCount = max(1, json["pagecount"]?.int ?? 1)
+        coverRatio = CoverShape.ratio(style: json["style"])
     }
 }
 
@@ -345,10 +355,10 @@ public struct CatalogClient: Sendable {
         return url
     }
     /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
-    private func request(_ params: [String: String]) async throws -> [String: JSONValue] {
+    private func request(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         do {
-            let json = try await perform(params)
+            let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
             return json
         } catch {
@@ -371,8 +381,18 @@ public struct CatalogClient: Sendable {
         let json = try await EmbeddedJarHost.shared.request(site: site, jarURL: archive, params: ["proxy": query], http: http, configurationOrigin: origin)
         return try LoopbackPlaylist.Answer(json)
     }
+    /// Opens this source's JAR spider ahead of the viewer (`PluginWarmUp`), from the archive a request would use.
+    func warmPlugin() async throws {
+        guard PluginWarmUp.eligible(site), EmbeddedJarHost.available, var plugin = try site.pluginURL(origin: origin, fallback: jarURL) else { return }
+        let ownArchive = site.raw["jar"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if !ownArchive {
+            if let known = await PluginLocator.shared.known(source: site.key) { plugin = known }
+            else if let known = await PluginLocator.shared.known(String(site.api.dropFirst("csp_".count))) { plugin = known }
+        }
+        try await EmbeddedJarHost.shared.warm(site: site, jarURL: plugin, http: http, configurationOrigin: origin)
+    }
 
-    private func perform(_ params: [String: String]) async throws -> [String: JSONValue] {
+    private func perform(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         if site.isCloudFiles { return try await CloudFilesSource.request(site, params: params) }
         if site.isTelegram { return try await TelegramSource.request(site, params: params, http: http) }
         // Yingxia's own sources run in-process on every platform, the Mac's included.
@@ -452,7 +472,7 @@ public struct CatalogClient: Sendable {
         // A play answer is a link that may expire: never one from this device's HTTP cache (a renewal would get the
         // expired link again).
         let (data, _) = try await http.get(requestURL(params), headers: site.raw["header"]?.object?.compactMapValues(\.string) ?? [:],
-                                           fresh: params["play"] != nil)
+                                           fresh: fresh || params["play"] != nil)
         do { return try await CatalogResponseParser.decode(data) }
         catch {
             // Dead or bot-protected sites answer with a web page; say that rather than a decoding error.
@@ -462,6 +482,11 @@ public struct CatalogClient: Sendable {
             }
             throw error
         }
+    }
+    /// Check Sources (#3626): one home request, asked of the server rather than this device's HTTP cache, recorded in
+    /// `SourceHealth` like any other. An answer with nothing in it still counts: some sources only search.
+    public func check() async throws {
+        _ = try await PluginQueue.retrying(delays: [1, 2]) { try await request(site.type == 4 ? ["filter": "true"] : [:], fresh: true) }
     }
     public func home() async throws -> CatalogPage {
         CatalogPage(json: try await homeJSON(), origin: origin)
