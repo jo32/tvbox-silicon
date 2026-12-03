@@ -3377,6 +3377,7 @@
 "Lyrics Timing" = "歌词时间";
 "Fine Playback Speed" = "精细倍速";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和这里提供 0.5× 至 2× 的 0.1× 步进。";
+"Hide Duplicate Sources (%lld)" = "隐藏重复来源（%lld）";
 "Turn Subscriptions On or Off" = "批量开关订阅";
 "Select Turned-On Subscriptions" = "选择已开启的订阅";
 "Turn Off %lld Subscriptions" = "关闭 %lld 个订阅";
