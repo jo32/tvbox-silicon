@@ -1525,6 +1525,7 @@
 "Comic source error: %@" = "漫画源出错：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（venera-configs），每个脚本读取一个网站，内容归该网站所有。";
 "Comic title or author" = "漫画名或作者";
+"Search this source by comic title or author." = "在此漫画源中按漫画名或作者搜索。";
 "Continue Reading" = "继续阅读";
 "Drag to reorder. Search lists sources in this order." = "拖动以调整顺序，搜索结果按此顺序排列。";
 "End of %@" = "%@ 完";

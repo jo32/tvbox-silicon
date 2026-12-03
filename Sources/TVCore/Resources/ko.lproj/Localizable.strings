@@ -1522,6 +1522,7 @@
 "Comic source error: %@" = "만화 소스 오류: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(venera-configs)입니다. 각 스크립트는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Comic title or author" = "만화 제목 또는 작가";
+"Search this source by comic title or author." = "이 소스에서 만화 제목 또는 작가로 검색합니다.";
 "Continue Reading" = "이어서 읽기";
 "Drag to reorder. Search lists sources in this order." = "드래그하여 순서를 변경하세요. 검색 결과는 이 순서대로 표시됩니다.";
 "End of %@" = "%@ 끝";
