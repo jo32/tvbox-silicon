@@ -527,10 +527,6 @@
 "Delete all cached episodes of %@?" = "刪除《%@》的所有已快取劇集？";
 "Delete Cached Items" = "刪除快取";
 "Delete from Cache" = "刪除快取";
-"Export" = "匯出";
-"Preparing to export…" = "正在準備匯出…";
-"Exporting…" = "正在匯出…";
-"Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";
 "Delete All" = "全部刪除";
 "Delete all cached videos?" = "要刪除全部快取的影片嗎？";
 "Press Again to Delete All" = "再按一次以全部刪除";
@@ -3381,3 +3377,7 @@
 "Lyrics Timing" = "歌詞時間";
 "Fine Playback Speed" = "精細倍速";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此處提供 0.5× 至 2× 的 0.1× 步進。";
+"Export" = "匯出";
+"Preparing to export…" = "正在準備匯出…";
+"Exporting…" = "正在匯出…";
+"Choose a folder to export the cached items into." = "選擇用於存放匯出快取的資料夾。";
