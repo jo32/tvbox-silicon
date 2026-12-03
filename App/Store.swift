@@ -171,8 +171,12 @@ import TVCore
     /// the queue start it without asking the source again, so the cover no longer waits on the source each time.
     @ObservationIgnored private var nextAhead: (episode: Episode, resolved: Channel, at: Date)?
     @ObservationIgnored private var nextAheadTask: (episode: Episode, task: Task<Void, Never>)?
-    /// Signed links expire: one resolved longer ago than this is asked for again.
-    static let nextAheadLifetime: TimeInterval = 5 * 60
+    /// Signed links expire: one resolved longer ago than this is asked for again. The window spans the resolve at
+    /// the precache progress to the episode's end — the last third of a 45-minute episode at 70% is 13½ minutes,
+    /// more than the five it had, at which the resolution (and with it the precached copy, handed out only for the
+    /// same address) had already lapsed for anything longer than about seventeen minutes. A link that does expire in
+    /// the window fails on play into renewal, as one resolved five minutes ago could.
+    static let nextAheadLifetime: TimeInterval = 15 * 60
     /// Episodes this long or shorter (short dramas, clips) have the next one resolved while they play. A longer one's
     /// is resolved 30 seconds before its end for the queue, as before.
     static let nextAheadLength: Double = 10 * 60
@@ -2088,3 +2092,4 @@ struct SyncedSubscription: Codable, Equatable, Sendable {
     var entry: SubscriptionEntry
     var rank: Int
 }
+
