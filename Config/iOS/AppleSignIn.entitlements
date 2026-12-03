@@ -11,5 +11,8 @@
 	<array>
 		<string>$(YINGXIA_APP_GROUP)</string>
 	</array>
+	<!-- DLNA casting finds TVs with an SSDP multicast search (#3885); Apple approved the managed capability. -->
+	<key>com.apple.developer.networking.multicast</key>
+	<true/>
 </dict>
 </plist>
