@@ -354,6 +354,7 @@ struct HistoryCard: View {
                                     shape: landscape ? posterAspectRatio : nil)
                     }
                 }
+                #if os(tvOS)
                 .coverOverlay(alignment: .bottom) {
                     if entry.duration > 0 {
                         // White on the artwork, as in the TV app: the accent is near-black in light mode.
@@ -364,6 +365,14 @@ struct HistoryCard: View {
                         .frame(height: 5).padding(10)
                     }
                 }
+                #else
+                // A ring and the percentage in the corner, smaller than a bar across the cover's foot.
+                .coverOverlay(alignment: .bottomTrailing) {
+                    if entry.duration > 0 {
+                        HistoryProgressBadge(progress: entry.progress, finished: entry.completed).padding(8)
+                    }
+                }
+                #endif
                 .coverOverlay(alignment: .topTrailing) {
                     if let selection {
                         Image(systemName: selection ? "checkmark.circle.fill" : "circle")
@@ -409,7 +418,7 @@ struct HistoryCard: View {
                 Text(HistoryFormat.status(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
                     .cardCaption()
             } else {
-                // The bar on the poster already says how far; the line names the episode.
+                // The poster already says how far; the line names the episode.
                 Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
             }
         }
@@ -504,3 +513,35 @@ private struct HistoryDetailsDestination: ViewModifier {
             }
     }
 }
+
+#if !os(tvOS)
+/// How far a title got, in its cover's corner: a ring and the percentage on a dark plate; to the end, a checkmark.
+struct HistoryProgressBadge: View {
+    let progress: Double
+    var finished = false
+    var body: some View {
+        let value = min(max(progress, 0), 1)
+        HStack(spacing: 4) {
+            if finished {
+                Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy))
+            } else {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.3), lineWidth: 2)
+                    Circle().trim(from: 0, to: max(value, 0.03))
+                        .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 11, height: 11)
+                Text(value.formatted(.percent.precision(.fractionLength(0))))
+            }
+        }
+        .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+        .foregroundStyle(.white)
+        .padding(.horizontal, finished ? 5 : 6).frame(minWidth: 20, minHeight: 20)
+        .background(Capsule().fill(.black.opacity(0.55)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(finished ? L10n.text("Watched") : value.formatted(.percent.precision(.fractionLength(0))))
+    }
+}
+#endif
