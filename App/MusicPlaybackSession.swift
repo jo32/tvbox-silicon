@@ -284,7 +284,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsChoice = candidate
         lyricsTask?.cancel()
         lyricsFor = songID
-        lyrics = shown; lyricsLoading = false
+        applyLyrics(shown, songID: songID)
         return true
     }
 
