@@ -1302,14 +1302,23 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
 
     /// The SDK marks the size query 27.0, but iOS 27.0 lacks its Swift wrappers: calling them jumped to address 0
     /// (crash report e8d4f2a2b133). The Objective-C methods are asked for by selector instead, once; 0 means unsupported.
+    /// SDK 26.5 dropped the declarations entirely, so the refined-for-Swift selectors are looked up by name at runtime.
     private static let interpolationLimit: (side: Int, pixels: Int)? = {
         guard #available(macOS 27, iOS 27, tvOS 27, *) else { return nil }
-        let type = VTLowLatencyFrameInterpolationConfiguration.self
-        guard type.responds(to: #selector(VTLowLatencyFrameInterpolationConfiguration.__maximumDimension(forSpatialScaleFactor:))),
-              type.responds(to: #selector(VTLowLatencyFrameInterpolationConfiguration.__maximumPixelCount(forSpatialScaleFactor:)))
+        guard let side = interpolationQuery("maximumDimensionForSpatialScaleFactor:"),
+              let pixels = interpolationQuery("maximumPixelCountForSpatialScaleFactor:")
         else { return nil }
-        return (type.__maximumDimension(forSpatialScaleFactor: 1), type.__maximumPixelCount(forSpatialScaleFactor: 1))
+        return (side, pixels)
     }()
+
+    /// The interpolator's class-method size query, called through its IMP: the SDK ships no declaration to link against.
+    private static func interpolationQuery(_ name: String) -> Int? {
+        let type: AnyClass = VTLowLatencyFrameInterpolationConfiguration.self
+        let selector = NSSelectorFromString(name)
+        guard type.responds(to: selector), let implementation = type.method(for: selector) else { return nil }
+        typealias Query = @convention(c) (AnyClass, Selector, Int) -> Int
+        return unsafeBitCast(implementation, to: Query.self)(type, selector, 1)
+    }
 
     private static func isHDR(_ buffer: CVPixelBuffer) -> Bool {
         let attachments = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any]
