@@ -235,10 +235,12 @@ final class LocalJarProcess: @unchecked Sendable {
             if data.isEmpty { handle.readabilityHandler = nil }
         }
         process.terminationHandler = { process in
+            PluginChildren.ended(process.processIdentifier)
             Diagnostics.shared.record(process.terminationStatus == 0 ? .info : .warning, "jar.process", "\(context) exited status=\(process.terminationStatus) reason=\(process.terminationReason.rawValue)")
         }
         do { try process.run() }
         catch { output.fileHandleForReading.readabilityHandler = nil; throw error }
+        PluginChildren.started(process)
         Diagnostics.shared.record(.info, "jar.process", "\(context) started pid=\(process.processIdentifier)")
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 60, repeating: 60)
