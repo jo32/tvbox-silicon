@@ -3368,6 +3368,12 @@
 "No other source has this title." = "No other source has this title.";
 "This source doesn't have this episode yet." = "This source doesn't have this episode yet.";
 "Choose Lyrics" = "Choose Lyrics";
+
+// Word-timed lyrics import.
+"Import TTML…" = "Import TTML…";
+"Word timing from a local lyrics file" = "Word timing from a local lyrics file";
+"Unable to Import Lyrics" = "Unable to Import Lyrics";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
 "The lyrics found for this song" = "The lyrics found for this song";

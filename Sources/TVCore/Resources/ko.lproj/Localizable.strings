@@ -3368,6 +3368,12 @@
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
 "Choose Lyrics" = "가사 선택";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTML 가져오기…";
+"Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
+"Unable to Import Lyrics" = "가사를 가져올 수 없음";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "같은 곡이 재생되는 동안 1 MB 미만의 UTF-8 TTML 파일을 선택하세요.";
 "Choose Lyrics…" = "가사 선택…";
 "Song title or artist" = "곡 제목 또는 아티스트";
 "The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";

@@ -3368,6 +3368,12 @@
 "No other source has this title." = "沒有其他來源有這部作品。";
 "This source doesn't have this episode yet." = "這個來源還沒有這一集。";
 "Choose Lyrics" = "選擇歌詞";
+
+// Word-timed lyrics import.
+"Import TTML…" = "匯入 TTML…";
+"Word timing from a local lyrics file" = "使用本機歌詞檔案中的逐字時間";
+"Unable to Import Lyrics" = "無法匯入歌詞";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
 "The lyrics found for this song" = "為這首歌自動找到的歌詞";
