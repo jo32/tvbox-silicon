@@ -76,6 +76,13 @@ public enum TrackLabel {
         return nil
     }
 
+    /// An audio track's codec and channels, as "AAC 5.1", from its format description; nil for an unknown codec.
+    public static func format(subType: UInt32, channels: Int) -> String? {
+        guard let codec = format(subTypes: [subType]) else { return nil }
+        guard channels > 0 else { return codec }
+        return "\(codec) " + ([1: "1.0", 2: "2.0", 6: "5.1", 8: "7.1"][channels] ?? "\(channels)ch")
+    }
+
     /// A language's names a title may repeat: in English, in itself, and in this device's language.
     private static func names(of language: String?) -> Set<String> {
         guard let language else { return [] }

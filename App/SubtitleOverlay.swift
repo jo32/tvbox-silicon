@@ -558,15 +558,23 @@ extension View {
         let descriptions: [TrackLabel.Option]
         init(group: AVMediaSelectionGroup, options: [AVMediaSelectionOption], details: [String: TrackDetail]) {
             self.group = group; self.options = options
+            var shown: [TrackLabel.Option] = []
             descriptions = options.map { option in
                 let title = AVMetadataItem.metadataItems(from: option.commonMetadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue
                 let detail = title.flatMap { details[$0] }
                 // A file that wasn't repackaged has no details: its audio codec comes from the option itself (#2204).
                 let format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
-                return TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
-                                         title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
+                let description = TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
+                                                    title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
+                // A repackaged track without a title of its own is NAMEd after its language or format ("AAC 2.0 (2)"):
+                // that isn't a title, and showing it as one printed the format twice, "AAC 2.0 (2) · AAC 2.0" (#3095).
+                // The description keeps it, so a remembered pick still matches.
+                var label = description
+                if detail?.title.isEmpty == true { label.title = nil }
+                shown.append(label)
+                return description
             }
-            names = Dictionary(zip(options, TrackLabel.names(descriptions))) { first, _ in first }
+            names = Dictionary(zip(options, TrackLabel.names(shown))) { first, _ in first }
         }
         func name(_ option: AVMediaSelectionOption) -> String { names[option] ?? option.displayName }
     }
