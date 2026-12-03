@@ -1027,6 +1027,8 @@ extension EnvironmentValues { @Entry var glassControls = true }
 /// A horizontal chip row: a `ScrollStrip` (drag and arrows on Mac), or a plain focus-driven
 /// scroll view on tvOS.
 struct ChipRow<Content: View>: View {
+    /// The chip the strip keeps in view, such as the selection or a freshly pinned one.
+    var scrollTo: String? = nil
     @ViewBuilder let content: Content
     var body: some View {
         #if os(tvOS)
@@ -1035,8 +1037,27 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip { content.padding(.horizontal, 6) }.padding(.horizontal, -6)
+        ScrollStrip(scrollTo: scrollTo) { content.padding(.horizontal, 6) }.padding(.horizontal, -6)
         #endif
+    }
+}
+
+/// The Pin/Unpin action of a category chip's long-press menu, shared by `pinTabMenu` and the plain strips' `actions`.
+struct PinTabButton: View {
+    let pinned: Bool
+    let toggle: () -> Void
+    var body: some View {
+        Button(action: toggle) {
+            Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
+        }
+    }
+}
+
+extension View {
+    /// A category chip's long-press menu (right-click on the Mac): pin the tab at its row's front, so one far
+    /// to the right stops needing the scroll every time the page opens. Pinned chips lead with `pin.fill`.
+    func pinTabMenu(pinned: Bool, toggle: @escaping () -> Void) -> some View {
+        contextMenu { PinTabButton(pinned: pinned, toggle: toggle) }
     }
 }
 
