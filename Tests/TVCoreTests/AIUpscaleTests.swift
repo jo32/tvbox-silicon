@@ -18,6 +18,18 @@ import Testing
         #expect(description.final.kind == "depthToSpace")
     }
 
+    @Test func modelFileNamesStayInside() {
+        #expect(AIUpscaleModels.isInside("upscale-denoise-L.a4k"))
+        #expect(AIUpscaleModels.isInside("Data/com.apple.CoreML/model.mlmodel"))
+        #expect(!AIUpscaleModels.isInside(""))
+        #expect(!AIUpscaleModels.isInside("/etc/passwd"))
+        #expect(!AIUpscaleModels.isInside("../escape.a4k"))
+        #expect(!AIUpscaleModels.isInside("Data/../../escape"))
+        #expect(!AIUpscaleModels.isInside("Data//model"))
+        #expect(!AIUpscaleModels.isInside("./model"))
+        #expect(!AIUpscaleModels.isInside("Data\\model"))
+    }
+
     @Test func refusesDamagedModels() throws {
         let good = try model()
         #expect(throws: (any Error).self) { try Anime4KNetwork.Description(data: Data("A4K2".utf8) + good.dropFirst(4)) }
