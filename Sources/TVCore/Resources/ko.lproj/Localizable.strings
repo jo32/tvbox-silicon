@@ -688,7 +688,6 @@
 
 "Episode %@" = "%@화";
 "New Episode Alerts" = "새 에피소드 알림";
-"Follow a series in Discover's Following calendar and get a notification when a new episode airs. The switch in the calendar's menu turns the same alerts on or off." = "Discover의 팔로잉 캘린더에서 시리즈를 팔로우하면 새 에피소드가 방영될 때 알림을 받습니다. 캘린더 메뉴의 스위치도 같은 알림을 켜거나 끕니다.";
 "New Episodes" = "새 에피소드";
 "%@ shows have new episodes" = "%@개 작품에 새 에피소드가 나왔습니다";
 "Episode %1$@" = "%1$@화";

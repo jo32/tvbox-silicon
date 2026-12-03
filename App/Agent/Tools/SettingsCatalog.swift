@@ -181,7 +181,6 @@ import TVCore
     private static let controls = { L10n.text("Controls") }
     private static let playerButtons = { L10n.text("Player Buttons") }
     private static let videoPage = { L10n.text("Video Page") }
-    private static let following = { L10n.text("Following") }
     private static let danmaku = { L10n.text("Danmaku") }
     private static let watchNow = { L10n.text("Show on Watch Now") }
     private static let following = { L10n.text("Following") }
@@ -331,15 +330,8 @@ import TVCore
                          anchor: "playback", available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone }))
-        // New Episode Alerts (#3875): shown in Settings › Playback › Following, beside where the follows live.
-        list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following,
-                         standard: true, anchor: "newEpisodes",
-                         keywords: ["notification", "follow", "calendar", "新集", "提醒", "关注"]))
         #endif
         #if os(macOS)
-        list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following,
-                         standard: true, anchor: "newEpisodes",
-                         keywords: ["notification", "follow", "calendar", "新集", "提醒", "关注"]))
         list.append(texts("player_window_size", MacPlayerWindowSize.key, "Default Window Size", page: playback,
                           standard: MacPlayerWindowSize.keep.rawValue, choices: { MacPlayerWindowSize.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "playerWindowSize"))
