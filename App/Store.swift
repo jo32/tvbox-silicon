@@ -1288,6 +1288,9 @@ import TVCore
         for (index, item) in items.enumerated() {
             progress(index)
             guard !known.contains(item.address) else { continue }
+            // A directory can list the same address twice. Remember it before the next item, or the
+            // second copy is imported again and counted as another added subscription.
+            known.insert(item.address)
             await importSubscription(address: item.address, name: item.name)
             if importError == nil { added += 1 } else { failed.append(item.name.isEmpty ? item.address : item.name) }
         }
