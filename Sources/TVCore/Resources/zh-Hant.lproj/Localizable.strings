@@ -3352,3 +3352,10 @@
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "開啟「播放上次的頻道」後，打開直播時會直接播放你上次看的頻道（來自同一個直播清單）。";
 "No other source has this title." = "沒有其他來源有這部作品。";
 "This source doesn't have this episode yet." = "這個來源還沒有這一集。";
+"Choose Lyrics" = "選擇歌詞";
+"Choose Lyrics…" = "選擇歌詞…";
+"Song title or artist" = "歌名或歌手";
+"The lyrics found for this song" = "為這首歌自動找到的歌詞";
+"Pick the entry that matches the song playing. It is kept for this song." = "選擇與正在播放的歌曲相符的項目，這首歌會一直使用它。";
+"No lyrics in this entry." = "這個項目沒有歌詞。";
+"Lyrics Timing" = "歌詞時間";
