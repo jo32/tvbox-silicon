@@ -7,6 +7,8 @@ private struct SearchSourceItem: Identifiable {
     var count: Int? = nil
     /// A source that is slow or failing lately; see `SourceHealth`.
     var dot: Color? = nil
+    /// Nil for All Sources.
+    var site: Site? = nil
 }
 
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
@@ -173,7 +175,7 @@ struct GlobalSearchView: View {
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
     /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
-    @AppStorage("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
+    @StoredSetting("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
     #if os(tvOS)
     /// The keyboard's own screen, opened from the search field.
     @State private var entering = false
@@ -293,7 +295,7 @@ struct GlobalSearchView: View {
         return [all] + ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
-                             dot: store.health(of: site).warning)
+                             dot: store.health(of: site).warning, site: site)
         }
     }
 
@@ -317,6 +319,7 @@ struct GlobalSearchView: View {
             #endif
         #else
         searchResults
+            .holdsSearchUpdates(model, as: "results")
             .scrollPosition(id: $model.scrollID)
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
@@ -625,9 +628,14 @@ struct GlobalSearchView: View {
                     // from anywhere above lands on them (#481).
                     .focusSection()
                     #else
+                    // Every chip's menu is built with the row, each time a source answers: a lookup and two titles
+                    // worked out once here, not a pass over every answer per chip (#3961).
+                    let sites = Dictionary(sourceItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
+                    let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
                     SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
                                 select: { id in model.select(id.isEmpty ? nil : id) },
-                                actions: { id in AnyView(chipActions(id, config)) })
+                                actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) }, skipsUnchangedChips: true)
+                        .holdsSearchUpdates(model, as: "chips")
                     #endif
                 }
             }
@@ -707,12 +715,12 @@ struct GlobalSearchView: View {
     #endif
 
     /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
-    @ViewBuilder private func chipActions(_ id: String, _ config: Subscription) -> some View {
-        if let site = model.matches.first(where: { $0.id == id })?.site ?? config.sites.first(where: { $0.key == id }) {
+    @ViewBuilder private func chipActions(_ site: Site?, _ config: Subscription, titles: (leave: String, choose: String)) -> some View {
+        if let site {
             Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
-                Label(L10n.text("Don't Search This Source"), systemImage: "minus.circle")
+                Label(titles.leave, systemImage: "minus.circle")
             }
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+            Button { editingSearchSources = true } label: { Label(titles.choose, systemImage: "checklist") }
         }
     }
 
@@ -1925,14 +1933,17 @@ struct SourceStrip: View {
     let select: (String) -> Void
     /// A chip's long-press (right-click) menu, by item id.
     var actions: ((String) -> AnyView)? = nil
+    /// A chip whose name, count, dot and selection are as before isn't drawn again, and keeps the `select` and
+    /// `actions` it was first given: only for closures that read nothing that changes (Global Search's, #3961).
+    var skipsUnchangedChips = false
 
     var body: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
             HStack(spacing: 6) {
                 ForEach(items) { item in
-                    let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, selected: item.id == selection) { select(item.id) }
+                    let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
                     Group {
-                        if let actions { chip.contextMenu { actions(item.id) } } else { chip }
+                        if skipsUnchangedChips { chip.equatable() } else { chip }
                     }
                     .id(item.id)
                 }
@@ -1940,6 +1951,37 @@ struct SourceStrip: View {
             .padding(.vertical, 4)
             .scrollTargetLayout()
         }
+    }
+}
+
+extension View {
+    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
+    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
+    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
+        } else {
+            self
+        }
+    }
+}
+
+/// One chip of a `SourceStrip` and its menu, drawn again only when what it shows changes: while a search runs the row
+/// is built again each time sources answer, and redrawing all of a few hundred chips each time stuttered (#3961).
+private struct StripChip: View, Equatable {
+    let item: SourceStrip.Item
+    let selected: Bool
+    let select: (String) -> Void
+    let actions: ((String) -> AnyView)?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.item.id == rhs.item.id && lhs.item.name == rhs.item.name && lhs.item.count == rhs.item.count && lhs.item.dot == rhs.item.dot
+            && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil)
+    }
+
+    var body: some View {
+        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, selected: selected) { select(item.id) }
+        if let actions { chip.contextMenu { actions(item.id) } } else { chip }
     }
 }
 
@@ -2046,8 +2088,23 @@ struct ScrollStrip<Content: View>: View {
 
     private func update(_ metrics: Metrics) {
         tracking.metrics = metrics
-        let next = Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
+        #if os(macOS)
+        // The geometry arrives while AppKit lays the window out, and a state change then asks for another constraints
+        // pass. In the assistant's inspector that fed the split view's column size until AppKit gave up with an exception
+        // (#3960). The arrows follow on the next turn instead, from the latest geometry; dragging keeps the live metrics.
+        guard Self.edges(metrics) != edges else { return }
+        Task { @MainActor in
+            let next = Self.edges(tracking.metrics)
+            if next != edges { edges = next }
+        }
+        #else
+        let next = Self.edges(metrics)
         if next != edges { edges = next }
+        #endif
+    }
+
+    private static func edges(_ metrics: Metrics) -> Edges {
+        Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
     }
 
     @ViewBuilder private func measured(_ scrollView: some View) -> some View {

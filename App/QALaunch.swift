@@ -421,6 +421,9 @@ enum QALaunch {
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
+        } else if section == self.section, page == "tag-style" {
+            // Settings › Playback › Video Tag Style (#3935).
+            PlaybackTagStyleView()
         } else if section == self.section, page == "danmaku-style" {
             DanmakuSettingsView()
         } else if section == self.section, page == "book-sources" {
@@ -602,14 +605,14 @@ enum QALaunch {
             case "cloud-login": CloudQRLoginView(drive: parts.dropFirst().first.flatMap(CloudDriveQRLogin.Drive.init(rawValue:)) ?? .quark) {}
             case "cloud-accounts": CloudDriveView()
             #if os(macOS)
-            // `-qaPage drive-sign-in:<quark|uc>`: the Mac's sign-in sheet on the drive's own page.
+            // `-qaPage drive-sign-in:<quark|uc|yun139>`: the Mac's sign-in sheet on the drive's own page.
             case "drive-sign-in":
                 if let provider = parts.dropFirst().first.flatMap(CloudProvider.init(rawValue:)), provider.signsInOnWeb {
                     QASheet { CloudLoginView(provider: provider) { _, _ in } }
                 }
             #endif
             #if os(iOS)
-            // `-qaPage web-sign-in:<bilibili|quark|uc|baidu|aliyun>`: the service's sign-in sheet; with
+            // `-qaPage web-sign-in:<bilibili|quark|uc|baidu|aliyun|yun139>`: the service's sign-in sheet; with
             // `-qaShowCode 1` it opens on the code for another phone.
             case "web-sign-in":
                 if let service = parts.dropFirst().first.flatMap(WebSignIn.init(rawValue:)) {
@@ -644,7 +647,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

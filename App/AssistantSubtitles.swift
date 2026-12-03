@@ -86,7 +86,7 @@ extension SubtitleTranslationEngine: Identifiable {
 struct SubtitleTranslationEnginePicker: View {
     /// The note under the title, as on the Mac; iPhone and iPad show `footer` under the group instead.
     var showsNote = true
-    @AppStorage(SubtitleTranslationEngine.key) private var chosen = ""
+    @StoredSetting(SubtitleTranslationEngine.key) private var chosen = ""
 
     var body: some View {
         if SubtitleTranslationEngine.onDeviceAvailable {
@@ -117,7 +117,7 @@ struct SubtitleTranslationEnginePicker: View {
 /// iPhone and iPad: the picker (`content`) in a group of its own, its note as the group's footer. The footer reads the
 /// choice here, so choosing Assistant while it isn't set up says so at once rather than the next time the page opens.
 struct SubtitleTranslationEngineGroup<Content: View>: View {
-    @AppStorage(SubtitleTranslationEngine.key) private var chosen = ""
+    @StoredSetting(SubtitleTranslationEngine.key) private var chosen = ""
     @ViewBuilder var content: Content
     var body: some View {
         SettingsGroup(footer: SubtitleTranslationEnginePicker.footer(chosen: chosen)) { content }

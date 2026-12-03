@@ -57,7 +57,7 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
 /// Where Cloud Files browses: a drive signed in under Cloud Drive Accounts, a saved AList server, WebDAV
 /// share or Emby or Jellyfin server, or a folder on this device.
 public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
-    case quark, uc, pan115, baidu, tianyi, pan123, guangya, alist(AListServer), local(LocalFolder)
+    case quark, uc, pan115, baidu, tianyi, pan123, guangya, yun139, alist(AListServer), local(LocalFolder)
     public var id: String { key }
     /// Names the drive in a file's address and in playback history.
     public var key: String {
@@ -69,6 +69,7 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
         case .tianyi: "tianyi"
         case .pan123: "pan123"
         case .guangya: "guangya"
+        case .yun139: "yun139"
         case .alist(let server): "alist." + server.id
         case .local(let folder): "local." + folder.id
         }
@@ -82,6 +83,7 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
         case .tianyi: L10n.text("Tianyi Cloud")
         case .pan123: L10n.text("123pan")
         case .guangya: L10n.text("Guangya Cloud")
+        case .yun139: L10n.text("China Mobile Cloud")
         case .alist(let server): server.name
         case .local(let folder): folder.name
         }
@@ -92,7 +94,7 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
     public func plays(_ file: CloudFile) -> Bool {
         switch self {
         case .quark, .uc, .baidu: file.kind == .video || (file.kind == .audio && CloudFile.playsNatively(file.name))
-        case .pan115, .tianyi, .pan123, .guangya, .alist:
+        case .pan115, .tianyi, .pan123, .guangya, .yun139, .alist:
             file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))
                 && !(self == .pan115 && (file.name as NSString).pathExtension.lowercased() == "m3u8")
         // AVPlayer opens HLS only over HTTP, and a playlist's segments may lie anywhere.
@@ -111,6 +113,7 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
         // Baidu Netdisk names folders by their path.
         case .baidu: return "/"
         case .tianyi: return TianyiFiles.root
+        case .yun139: return Yun139Files.root
         default: return "0"
         }
     }
@@ -141,7 +144,7 @@ public enum CloudFiles {
     /// Posted when a drive's account or a server is saved, so the app can add or remove its source.
     public static let drivesChanged = Notification.Name("CloudFilesDrivesChanged")
 
-    /// Signed-in Quark, UC, 115, Baidu Netdisk, Tianyi Cloud, 123pan and Guangya, the saved AList servers, then the
+    /// Signed-in Quark, UC, 115, Baidu Netdisk, Tianyi Cloud, 123pan, Guangya and China Mobile Cloud, the saved AList servers, then the
     /// folders on this device.
     public static func drives() -> [CloudFilesDrive] {
         let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
@@ -153,6 +156,7 @@ public enum CloudFiles {
         if accounts.tianyiToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { drives.append(.tianyi) }
         if accounts.pan123Token?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { drives.append(.pan123) }
         if accounts.guangya?.refreshToken.isEmpty == false { drives.append(.guangya) }
+        if accounts.yun139Authorization?.isEmpty == false { drives.append(.yun139) }
         return drives + AListServers.load().map(CloudFilesDrive.alist) + LocalFolders.folders().map(CloudFilesDrive.local)
     }
 
@@ -165,6 +169,7 @@ public enum CloudFiles {
         case "tianyi": return .tianyi
         case "pan123": return .pan123
         case "guangya": return .guangya
+        case "yun139": return .yun139
         default:
             // A file opened with the app too, though Cloud Files doesn't list it.
             if key.hasPrefix("local.") { return LocalFolders.folder(id: String(key.dropFirst(6))).map(CloudFilesDrive.local) }
@@ -185,6 +190,7 @@ public enum CloudFiles {
         case .tianyi: files = try await TianyiFiles.shared.list(folder)
         case .pan123: files = try await Pan123Files.shared.list(folder)
         case .guangya: files = try await GuangyaFiles.shared.list(folder)
+        case .yun139: files = try await Yun139Files.shared.list(folder)
         case .alist(let server) where server.isWebDAV: files = try await WebDAV.shared.list(server, path: folder)
         case .alist(let server) where server.isSMB: files = try await SMB.shared.list(server, path: folder)
         case .alist(let server) where server.isEmby: files = try await Emby.shared.list(server, id: folder)
@@ -265,6 +271,7 @@ public enum CloudFiles {
         case .tianyi: return try await TianyiFiles.shared.link(id, name: name)
         case .pan123: return try await Pan123Files.shared.link(id, name: name)
         case .guangya: return try await GuangyaFiles.shared.link(id, name: name)
+        case .yun139: return try await Yun139Files.shared.link(id, name: name)
         case .alist(let server) where server.isWebDAV: return try await WebDAV.shared.source(server, path: id, name: name)
         case .alist(let server) where server.isSMB: return try await SMB.shared.source(server, path: id, name: name)
         case .alist(let server) where server.isEmby: return try await Emby.shared.source(server, id: id, name: name)
@@ -296,6 +303,7 @@ public enum CloudFiles {
         case .tianyi: return try await TianyiFiles.shared.stream(id, name: name)
         case .pan123: return try await Pan123Files.shared.stream(id, name: name)
         case .guangya: return try await GuangyaFiles.shared.stream(id, name: name)
+        case .yun139: return try await Yun139Files.shared.stream(id, name: name)
         case .alist(let server) where server.isWebDAV: return try await WebDAV.shared.stream(server, path: id, name: name)
         case .alist(let server) where server.isSMB: return try await SMB.shared.stream(server, path: id, name: name)
         case .alist(let server) where server.isEmby || server.isPlex:
