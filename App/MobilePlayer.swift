@@ -2120,7 +2120,7 @@ extension VideoFill {
 
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
 /// shows; the simulator, which has none, shows the time alone. With Battery Percentage on, the number reads beside
-/// the battery's symbol on the badge (#3968). iOS tells apps the level in steps of 5%, so a number read 60% beside
+/// the battery on the green badge (#3968). iOS tells apps the level in steps of 5%, so a number read 60% beside
 /// the system's 62% (#1366); that discrepancy already applied to the percentage option.
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
@@ -2151,8 +2151,8 @@ struct PlayerStatusBadge: View {
 
 /// The status bar's battery, redrawn as a badge that reads at a glance (#3968): a green capsule with a white border
 /// and white contents. The old gauge outlined a 25×12-point battery filled to the level with the number sitting
-/// inside it, and there the fill and the digits crowded each other — at 5% the number looked half-swallowed. A
-/// symbol per level keeps the battery's shape legible; charging adds a bolt, the percentage reads as plain white text.
+/// inside it, and there the fill and the digits crowded each other — at 5% the number looked half-swallowed. Here
+/// the battery fills to exactly the level on its own small shape, and the percentage reads as plain white text.
 private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
@@ -2160,7 +2160,7 @@ private struct BatteryGauge: View {
     var body: some View {
         HStack(spacing: 3) {
             if charging { Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)) }
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            battery
             if showsPercentage {
                 Text(verbatim: "\(BatteryPercentage.percent(level))%")
                     .font(.system(size: 11.5, weight: .bold)).monospacedDigit()
@@ -2175,13 +2175,22 @@ private struct BatteryGauge: View {
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
-    /// The charge in steps, as the symbols come: finer than the old fill's was worth at this size.
-    private var symbol: String {
-        if level > 0.8 { return "battery.100" }
-        if level > 0.55 { return "battery.75" }
-        if level > 0.3 { return "battery.50" }
-        if level > 0.1 { return "battery.25" }
-        return "battery.0"
+    /// The battery itself, filled to exactly the level — not a step symbol: what's shown is what's charged.
+    private var battery: some View {
+        HStack(spacing: 1.5) {
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .strokeBorder(.white, lineWidth: 1)
+                .overlay {
+                    GeometryReader { box in
+                        let filled = max(1.5, (box.size.width - 3.5) * min(max(level, 0), 1))
+                        RoundedRectangle(cornerRadius: 1, style: .continuous).fill(.white)
+                            .frame(width: filled)
+                            .padding(1.25)
+                    }
+                }
+                .frame(width: 20, height: 10)
+            RoundedRectangle(cornerRadius: 0.5).fill(.white).frame(width: 1.5, height: 3.5)
+        }
     }
 }
 
