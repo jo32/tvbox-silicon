@@ -30,6 +30,9 @@ struct HomeView: View {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
                 .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
+                // A liked song in Favorites plays from here (#1596): before iOS 26.1 there is no tab bar accessory, so
+                // without the strip the tap showed nothing at all, not even a song that failed. Empty from 26.1.
+                .musicPlayerInset()
         } else {
             classic
         }
