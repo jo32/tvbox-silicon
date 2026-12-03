@@ -12,6 +12,8 @@ export interface CliStep {
 }
 
 export interface CliCopy {
+  /** The link to the section in the top bar. */
+  nav: string;
   l1: string;
   l2: string;
   sub: string;
@@ -26,6 +28,7 @@ const steps = (list: [string, string][]): CliStep[] => list.map(([t, b], i) => (
 
 export const CLI: Record<Lang, CliCopy> = {
   en: {
+    nav: "CLI",
     l1: "Write your own sources.",
     l2: "Test them like the app.",
     sub: "The Yingxia CLI runs TVBox sources (JavaScript, Python, JAR and CatPaw) on the same runtimes as Yingxia, on macOS, Windows and Linux, and shows what will happen on iPhone and Apple TV before anyone installs them.",
@@ -49,6 +52,7 @@ export const CLI: Record<Lang, CliCopy> = {
     },
   },
   ja: {
+    nav: "CLI",
     l1: "ソースを自作して、",
     l2: "アプリと同じ環境でテスト。",
     sub: "映匣 CLI は、TVBox のソース（JavaScript、Python、JAR、CatPaw）を映匣と同じランタイムで実行します。macOS、Windows、Linux で動き、iPhone や Apple TV でどう動くかを公開前に確かめられます。",
@@ -72,6 +76,7 @@ export const CLI: Record<Lang, CliCopy> = {
     },
   },
   ko: {
+    nav: "CLI",
     l1: "소스를 직접 만들고,",
     l2: "앱과 똑같이 테스트하세요.",
     sub: "Yingxia CLI는 TVBox 소스(JavaScript, Python, JAR, CatPaw)를 Yingxia와 같은 런타임으로 실행합니다. macOS, Windows, Linux에서 동작하며, iPhone과 Apple TV에서 어떻게 될지 배포 전에 확인할 수 있습니다.",
@@ -95,6 +100,7 @@ export const CLI: Record<Lang, CliCopy> = {
     },
   },
   "zh-Hant": {
+    nav: "CLI",
     l1: "自己寫片源，",
     l2: "照 App 的方式測試。",
     sub: "映匣 CLI 用和映匣相同的執行環境執行 TVBox 片源（JavaScript、Python、JAR、CatPaw），支援 macOS、Windows 和 Linux，發布之前就能知道片源在 iPhone 和 Apple TV 上會怎樣。",
