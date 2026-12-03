@@ -132,3 +132,40 @@ private struct ScriptedClient: AgentModelClient {
     #expect(SearchTitleGroups.episodes("全 40 集") == 40)
     #expect(SearchTitleGroups.episodes("HD") == 0)
 }
+
+/// A streaming search groups its growing results again for every batch of answers; with a memo each title is read
+/// once, and the groups come out exactly as they do without one (#3993).
+@Test func aMemoGroupsGrowingResultsAsWithoutOne() {
+    let first = [
+        Hit(id: "a", name: "凡人修仙传", note: "更新至192集"),
+        Hit(id: "b", name: "凡人修仙傳【4K高码】", rank: 1),
+        Hit(id: "c", name: "凡人修仙传 第二季"),
+        Hit(id: "d", name: "射雕英雄传 (2017)"),
+        Hit(id: "e", name: "设置", folder: true),
+    ]
+    let more = first + [
+        Hit(id: "f", name: "凡人修仙传", note: "HD"),
+        Hit(id: "g", name: "射雕英雄传", year: "1983"),
+        Hit(id: "h", name: "射雕英雄传 (2017)", note: "全集", rank: 2),
+    ]
+    let memo = SearchTitleGroups.Memo()
+    func remembered(_ hits: [Hit]) -> [SearchTitleGroups.Group<Hit>] {
+        SearchTitleGroups.group(hits, id: \.id, name: \.name, year: \.year, note: \.note, mergeable: { !$0.folder },
+                                sourceRank: \.rank, memo: memo)
+    }
+    for hits in [first, more, more] {
+        let plain = groups(hits), kept = remembered(hits)
+        #expect(kept.map(\.id) == plain.map(\.id))
+        #expect(kept.map { $0.items.map(\.id) } == plain.map { $0.items.map(\.id) })
+    }
+}
+
+@Test func aMemoSplitsAsWithoutOneAndStartsOverForANewKeyword() {
+    let titles = ["凡人修仙传", "凡人修仙傳 4K", "仙剑奇侠传", "修仙", "凡人的生活"]
+    let memo = TitleMatch.Memo()
+    for keyword in ["凡人修仙传", "凡人修仙传", "仙剑", ""] {
+        let plain = TitleMatch.split(titles, keyword: keyword, title: { $0 })
+        let kept = TitleMatch.split(titles, keyword: keyword, title: { $0 }, memo: memo)
+        #expect(kept.matching == plain.matching && kept.other == plain.other)
+    }
+}

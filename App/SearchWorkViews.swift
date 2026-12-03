@@ -3,7 +3,7 @@ import TVCore
 
 /// One work among the results of a search of every source, with every copy of it the sources gave, best first
 /// (`SearchTitleGroups`). A card on the results page; with more than one copy it opens `SearchWorkSourcesView`.
-struct SearchCard: Identifiable {
+struct SearchCard: Identifiable, Sendable {
     let id: String
     /// Best first; never empty.
     let posters: [SearchPoster]
@@ -38,20 +38,17 @@ struct SearchCard: Identifiable {
     }
 
     /// `posters` (in page order) as one card per work, or one card per result while a single source is shown.
-    @MainActor static func cards(_ posters: [SearchPoster], merged: Bool, health: (Site) -> SourceHealth.Status) -> [SearchCard] {
+    /// The source ranks are the caller's reading of `SourceHealth` (2 failing, 1 unstable, 0 the rest, by site id),
+    /// taken once per source; `memo` keeps what each title came to between rebuilds (`SearchTitleGroups.Memo`).
+    static func cards(_ posters: [SearchPoster], merged: Bool, sourceRank rank: [String: Int],
+                      memo: SearchTitleGroups.Memo? = nil) -> [SearchCard] {
         guard merged else { return posters.map { SearchCard(id: $0.id, posters: [$0]) } }
         var cards = SearchTitleGroups.group(
             posters, id: \.id, name: \.video.name, year: \.video.year, note: \.video.remarks,
             // A plugin's setting or button stays a card of its own; a source's folder is one more copy.
             mergeable: { $0.video.action == nil },
             // A source answering slowly or failing lately goes after the others with the same picture.
-            sourceRank: { item in
-                switch health(item.site) {
-                case .failing: 2
-                case .unstable: 1
-                default: 0
-                }
-            }
+            sourceRank: { rank[$0.site.id] ?? 0 }, memo: memo
         ).map { SearchCard(id: $0.id, posters: $0.items) }
         let names = Dictionary(grouping: cards.indices) { TitleMatch.normalize(cards[$0].title) }
         for indices in names.values where indices.count > 1 {
@@ -184,8 +181,11 @@ struct SearchWorkSourcesView: View {
     }
 }
 
-/// `GlobalSearchView`'s last cards (not observed: filling it while drawing must not draw again).
+/// `GlobalSearchView`'s last cards (not observed: filling it while drawing must not draw again), and what each title
+/// came to, so the next rebuild of a growing search reads only its new titles (#3993).
 final class SearchCardCache {
     var key: String?
     var value: (cards: [SearchCard], others: Int) = ([], 0)
+    let titles = TitleMatch.Memo()
+    let works = SearchTitleGroups.Memo()
 }
