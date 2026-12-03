@@ -3396,3 +3396,6 @@
 "Preparing to export…" = "Preparing to export…";
 "Exporting…" = "Exporting…";
 "Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
+"Downloading the %@ model… %@" = "Downloading the %@ model… %@";
+"Couldn't download the %@ model" = "Couldn't download the %@ model";
+"Upscaling pages with %@" = "Upscaling pages with %@";

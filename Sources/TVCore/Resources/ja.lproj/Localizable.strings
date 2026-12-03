@@ -3396,3 +3396,6 @@
 "Preparing to export…" = "書き出す準備中…";
 "Exporting…" = "書き出し中…";
 "Choose a folder to export the cached items into." = "キャッシュを書き出すフォルダを選択してください。";
+"Downloading the %@ model… %@" = "%@ モデルをダウンロード中… %@";
+"Couldn't download the %@ model" = "%@ モデルをダウンロードできませんでした";
+"Upscaling pages with %@" = "%@ でページを高画質化しています";
