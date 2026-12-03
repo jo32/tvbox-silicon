@@ -3377,6 +3377,10 @@
 "Lyrics Timing" = "歌詞のタイミング";
 "Fine Playback Speed" = "細かな再生速度";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで 0.5×〜2× の 0.1× 刻みを提供します。";
+"Turn Subscriptions On or Off" = "サブスクリプションを一括でオン/オフ";
+"Select Turned-On Subscriptions" = "オンになっているサブスクリプションを選択";
+"Turn Off %lld Subscriptions" = "%lld 件のサブスクリプションをオフにする";
+"Turn On %lld Subscriptions" = "%lld 件のサブスクリプションをオンにする";
 "Hide Signed-Out Drives" = "未ログインのクラウドドライブを非表示";
 "Keep the Source's Own Intro" = "ソース自身のあらすじを優先する";
 "Export" = "書き出す";
