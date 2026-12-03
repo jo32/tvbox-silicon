@@ -281,6 +281,26 @@ private let history: [AgentMessage] = [
         #expect(requests.map { $0["reasoning_effort"]?.string } == [nil, "none", "none", nil, "none"])
     }
 
+    @Test func chatRetriesTheRefusalOnlyOnce() async throws {
+        let host = "chat-retry-once.agent.test"
+        let sent = AgentLocked<[JSONValue]>([])
+        AgentStubProtocol.register(host) { _, data in
+            sent.update { $0.append(body(data)) }
+            return .init(status: 400, text: #"{"error":{"message":"Tool calling on this model requires reasoning_effort:none"}}"#)
+        }
+        let client = ChatCompletionsClient(baseURL: URL(string: "http://\(host)/v1")!, session: AgentStubProtocol.session()) { nil }
+        for _ in 0..<2 {
+            do {
+                _ = try await collect(client.stream(model: "m", instructions: "", messages: history, tools: [searchTool]))
+                Issue.record("no failure")
+            } catch let failure as AgentFailure {
+                #expect(failure.needsReasoningEffortNone)
+            }
+        }
+        // One retry per turn, never a loop; a retry that was refused too isn't remembered as the way to ask.
+        #expect(sent.get().map { $0["reasoning_effort"]?.string } == [nil, "none", nil, "none"])
+    }
+
     @Test func chatDoesNotRetryOtherRefusals() async throws {
         let host = "chat-no-retry.agent.test"
         let count = AgentLocked(0)

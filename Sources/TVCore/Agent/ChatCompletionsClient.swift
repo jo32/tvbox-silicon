@@ -55,12 +55,14 @@ public struct ChatCompletionsClient: AgentModelClient {
                                 emitted = true
                                 continuation.yield(event)
                             }
+                            // Kept only once the request without reasoning went through: a server that refuses
+                            // both keeps being asked the plain way first.
+                            if index > 0 { fallback.remember(model) }
                             continuation.finish()
                             return
                         } catch let failure as AgentFailure {
                             // Retry only before any answer reached the viewer, only once, and only for that refusal.
                             guard index == 0, !emitted, failure.needsReasoningEffortNone else { throw failure }
-                            fallback.remember(model)
                             Diagnostics.shared.record(.info, "assistant", "chat retry reasoning_effort=none model=\(model)")
                         }
                     }
