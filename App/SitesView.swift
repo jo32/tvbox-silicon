@@ -4164,12 +4164,12 @@ struct VideoDetailView: View {
     @ViewBuilder private func ownDriveSignInView(_ drive: CloudProvider) -> some View {
         #if os(iOS)
         if let service = WebSignIn(rawValue: drive.rawValue) {
-            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() }) }
+            WebSignInView(service: service, signedIn: { retryAfterSignIn() }) { CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() }) }
         } else {
-            CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+            CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         }
         #else
-        CloudQRLoginView(drive: drive.qrDrive, signedIn: { retryAfterSignIn() })
+        CloudCodeSignIn(provider: drive, signedIn: { retryAfterSignIn() })
         #endif
     }
     /// A drive whose own sign-in has expired, from a plugin's error, or nil. Only messages that name a drive and say

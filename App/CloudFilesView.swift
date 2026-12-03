@@ -1083,6 +1083,7 @@ extension CloudFilesDrive {
         case .tianyi: CloudProvider.tianyi.symbol
         case .pan123: CloudProvider.pan123.symbol
         case .guangya: CloudProvider.guangya.symbol
+        case .yun139: CloudProvider.yun139.symbol
         case .alist(let server): server.isEmby || server.isFnOS ? "play.tv" : server.isWebDAV || server.isSMB ? "externaldrive.connected.to.line.below" : "server.rack"
         case .local(let folder): folder.bookmark == nil ? "internaldrive.fill" : folder.isFile ? "doc.fill" : "folder.fill"
         }
@@ -1096,6 +1097,7 @@ extension CloudFilesDrive {
         case .tianyi: CloudProvider.tianyi.tint
         case .pan123: CloudProvider.pan123.tint
         case .guangya: CloudProvider.guangya.tint
+        case .yun139: CloudProvider.yun139.tint
         case .alist: .teal
         case .local: .blue
         }

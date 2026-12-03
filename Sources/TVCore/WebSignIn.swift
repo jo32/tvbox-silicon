@@ -4,7 +4,7 @@ import Foundation
 /// and iPad open the page in a private web view, and these read the sign-in it leaves behind: the
 /// account cookies, or Aliyun Drive's refresh token in the page's storage.
 public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
-    case bilibili, quark, uc, baidu, aliyun
+    case bilibili, quark, uc, baidu, aliyun, yun139
     public var id: String { rawValue }
 
     public enum Result: Sendable, Equatable {
@@ -20,6 +20,7 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         case .uc: URL(string: "https://drive.uc.cn/")!
         case .baidu: URL(string: "https://wappass.baidu.com/passport/?login&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fwap%2Fhome")!
         case .aliyun: URL(string: "https://www.alipan.com/sign/in")!
+        case .yun139: URL(string: "https://yun.139.com/w/")!
         }
     }
 
@@ -27,7 +28,7 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
     /// text-message code or a password.
     public var userAgent: String? {
         switch self {
-        case .quark, .uc, .aliyun: Self.desktop
+        case .quark, .uc, .aliyun, .yun139: Self.desktop
         case .bilibili, .baidu: nil
         }
     }
@@ -38,13 +39,18 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         switch self {
         case .quark: #"[class*="LoginComponent--modal--"]"#
         case .uc: ".login-component-modal"
-        case .bilibili, .baidu, .aliyun: nil
+        case .bilibili, .baidu, .aliyun, .yun139: nil
         }
     }
 
     /// The page's localStorage entry that holds the sign-in, for the hosts that keep it.
     public var storage: (key: String, hosts: [String])? {
-        self == .aliyun ? ("token", ["www.alipan.com", "www.aliyundrive.com"]) : nil
+        switch self {
+        case .aliyun: ("token", ["www.alipan.com", "www.aliyundrive.com"])
+        // China Mobile Cloud's page keeps its sign-in as "authorization", read from its cookie or, failing that, here.
+        case .yun139: ("authorization", ["yun.139.com"])
+        default: nil
+        }
     }
 
     /// Baidu issues the drive's STOKEN only when the drive asks for it: once BDUSS is set and STOKEN
@@ -72,6 +78,10 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
             guard let data = stored?.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let token = json["refresh_token"] as? String, !token.isEmpty else { return nil }
             return .refreshToken(token)
+        case .yun139:
+            // "Basic <base64 of pc:account:token>", which the page sets once the account has signed in.
+            let value = Self.fields(cookies, domain: "139.com")["authorization"] ?? stored
+            return value.flatMap(Yun139Files.Authorization.init).map { .cookie($0.text) }
         }
     }
 
@@ -140,6 +150,7 @@ extension WebSignIn {
                 detail = " mobileTicket=\(accounts.quarkServiceTicket != nil)"
             case .uc: accounts.ucCookie = cookie
             case .baidu: accounts.baiduCookie = cookie
+            case .yun139: accounts.yun139Authorization = cookie
             case .bilibili, .aliyun: break
             }
             try accounts.save()
