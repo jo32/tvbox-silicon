@@ -27,24 +27,6 @@ extension View {
 
 /// The family-dependent numbers the list widgets lay out with.
 enum WidgetMetrics {
-    /// Rows a list shows in a family.
-    static func rows(_ family: WidgetFamily) -> Int {
-        switch family {
-        case .systemMedium: 2
-        case .systemLarge: 5
-        case .systemExtraLarge: 8
-        default: 1
-        }
-    }
-
-    /// A row's thumbnail height.
-    static func rowHeight(_ family: WidgetFamily) -> CGFloat {
-        switch family {
-        case .systemMedium: 50
-        default: 52
-        }
-    }
-
     /// The size the QA gallery draws a family at (an iPhone 17 Pro's, an 11-inch iPad's extra large).
     static func gallerySize(_ family: WidgetFamily) -> CGSize {
         switch family {
