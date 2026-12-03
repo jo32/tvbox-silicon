@@ -284,6 +284,13 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
 
     // MARK: Playback
 
+    /// The saved file on this device, for exporting it.
+    public func file(for item: MusicDownload) -> URL? {
+        guard item.status == .completed, let media = item.media else { return nil }
+        let file = folder(item.id).appending(path: media)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
     /// The saved file as the song's channel, when it is on this device.
     public func localSelection(for track: MusicTrack) -> MusicPlaybackSelection? {
         guard let item = item(for: track), item.status == .completed, let media = item.media,

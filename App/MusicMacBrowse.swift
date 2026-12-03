@@ -329,6 +329,8 @@ private struct MusicPlayingBadge: View {
 struct MusicTrackMenu: View {
     @Environment(Store.self) private var store
     let tracks: [MusicTrack]
+    /// A saved song on a cached page offers to write its file out.
+    var export: (() -> Void)?
     var body: some View {
         Menu {
             if tracks.count == 1, let track = tracks.first {
@@ -345,6 +347,9 @@ struct MusicTrackMenu: View {
             }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)
+            if let export {
+                Button(L10n.text("Export"), systemImage: "square.and.arrow.up", action: export)
+            }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: 26, height: 26).contentShape(.rect)
@@ -360,6 +365,8 @@ struct MusicTrackMenu: View {
 struct MusicSongTable: View {
     let tracks: [MusicTrack]
     var numbered = false
+    /// A saved song on a cached page offers to write its file out; nil in the rest of the app.
+    var export: ((MusicTrack) -> Void)?
     let play: (Int) -> Void
     @State private var width: CGFloat = 800
 
@@ -379,7 +386,9 @@ struct MusicSongTable: View {
                 .overlay(alignment: .bottom) { Divider() }
             }
             ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
-                MusicSongTableRow(index: index, track: track, numbered: numbered, artist: artist, album: album) { play(index) }
+                let exporter = export.map { exporter in { exporter(track) } }
+                MusicSongTableRow(index: index, track: track, numbered: numbered, artist: artist, album: album,
+                                  export: exporter) { play(index) }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -393,6 +402,8 @@ private struct MusicSongTableRow: View {
     let numbered: Bool
     let artist: CGFloat
     let album: CGFloat
+    /// A saved song on a cached page offers to write its file out.
+    let export: (() -> Void)?
     let action: () -> Void
     @State private var hovering = false
 
@@ -423,7 +434,7 @@ private struct MusicSongTableRow: View {
                 Text(track.album ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
             }
             Text(track.duration.map(MusicTime.text) ?? "").monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
-            MusicTrackMenu(tracks: [track])
+            MusicTrackMenu(tracks: [track], export: export)
         }
         .font(.system(size: 13))
         .padding(.horizontal, 10).padding(.vertical, numbered ? 9 : 6)
