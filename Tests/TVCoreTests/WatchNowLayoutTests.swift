@@ -104,3 +104,54 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     #expect(used.watchNow.savedKeys == backup.watchNowRows)
     #expect(fresh.snapshot(Profile(id: Profile.mainID, name: ""), subscriptions: []).watchNowRows == backup.watchNowRows)
 }
+
+/// Watch Now's section switches were one app-wide setting each (`homeShows.<section>`); now each profile keeps its own.
+/// The first read in a profile copies the app-wide values, so every existing profile opens as it looked.
+@Test @MainActor func watchNowSwitchesMoveIntoEveryProfile() throws {
+    let app = UserDefaults(suiteName: "watchNowSwitches.app." + UUID().uuidString)!
+    app.set(false, forKey: "homeShows.liveTV")
+    app.set(false, forKey: "homeShows.upNext")
+    app.set(true, forKey: "homeShows.favorites")
+    let kid = UserDefaults(suiteName: "watchNowSwitches.kid." + UUID().uuidString)!
+
+    // The main profile keeps its settings in the app's own defaults; another profile in its own.
+    let main = WatchNowLayout(defaults: app)
+    let other = WatchNowLayout(defaults: kid, legacy: app)
+    for layout in [main, other] {
+        #expect(layout.hiddenSections == ["liveTV", "upNext"])
+        #expect(!layout.shows("liveTV") && !layout.shows("upNext"))
+        #expect(layout.shows("favorites") && layout.shows("continueWatching"))
+    }
+
+    // From then on they are apart: one profile's change leaves the other, and a later read, as they were.
+    other.setShows("liveTV", true)
+    other.setShows("favorites", false)
+    #expect(other.hiddenSections == ["favorites", "upNext"])
+    #expect(!main.shows("liveTV"))
+    #expect(WatchNowLayout(defaults: kid, legacy: app).hiddenSections == ["favorites", "upNext"])
+    #expect(WatchNowLayout(defaults: app).hiddenSections == ["liveTV", "upNext"])
+    // The app-wide values stay for profiles not opened yet.
+    #expect(app.object(forKey: "homeShows.liveTV") as? Bool == false)
+
+    // A profile with no app-wide switches off shows everything.
+    let clean = WatchNowLayout(defaults: UserDefaults(suiteName: "watchNowSwitches.clean." + UUID().uuidString)!,
+                               legacy: UserDefaults(suiteName: "watchNowSwitches.none." + UUID().uuidString)!)
+    #expect(clean.hiddenSections.isEmpty)
+
+    // Backups carry them; Replace takes the backup's, Merge keeps this device's, an older backup changes nothing.
+    let history = PlaybackHistory(file: FileManager.default.temporaryDirectory.appending(path: "wns-\(UUID().uuidString).json"), defaults: kid)
+    let library = BackupLibrary(defaults: kid, playback: kid, history: history, legacy: app)
+    let snapshot = library.snapshot(Profile(id: "kid", name: "Kid"), subscriptions: [])
+    #expect(snapshot.watchNowHidden == ["favorites", "upNext"])
+    let decoded = try JSONDecoder().decode(ProfileBackup.self, from: JSONEncoder().encode(snapshot))
+    #expect(decoded.watchNowHidden == ["favorites", "upNext"])
+    var backup = decoded
+    backup.watchNowHidden = ["recommendations"]
+    _ = library.restore(backup, subscriptions: [], mode: .merge)
+    #expect(library.watchNow.hiddenSections == ["favorites", "upNext"])
+    _ = library.restore(backup, subscriptions: [], mode: .replace)
+    #expect(library.watchNow.hiddenSections == ["recommendations"])
+    backup.watchNowHidden = nil
+    _ = library.restore(backup, subscriptions: [], mode: .replace)
+    #expect(library.watchNow.hiddenSections == ["recommendations"])
+}

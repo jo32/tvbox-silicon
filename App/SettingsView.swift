@@ -2557,7 +2557,7 @@ struct PlaybackSettingsView: View {
             }
             // Its own group, so the long note sits under it as a footer rather than pushing the choice onto a line of its own.
             if SubtitleTranslationEngine.onDeviceAvailable {
-                SettingsGroup(footer: SubtitleTranslationEnginePicker.footer) {
+                SubtitleTranslationEngineGroup {
                     SubtitleTranslationEnginePicker(showsNote: false)
                         .settingsAnchor(.playbackRow("translationEngine"))
                 }

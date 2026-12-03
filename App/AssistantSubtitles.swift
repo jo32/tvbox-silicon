@@ -103,12 +103,24 @@ struct SubtitleTranslationEnginePicker: View {
         SubtitleTranslationEngine(rawValue: chosen) ?? SubtitleTranslationEngine.current ?? .onDevice
     }
 
-    private var note: String { Self.footer }
+    private var note: String { Self.footer(chosen: chosen) }
 
     /// What the choice does, and that the assistant isn't there yet when it is chosen without being set up.
-    @MainActor static var footer: String {
-        guard SubtitleTranslationEngine.chosen == .assistant, !SubtitleTranslationEngine.assistantAvailable else { return SubtitleTranslationEngine.note }
+    @MainActor static func footer(chosen: String) -> String {
+        guard SubtitleTranslationEngine(rawValue: chosen) == .assistant, !SubtitleTranslationEngine.assistantAvailable else {
+            return SubtitleTranslationEngine.note
+        }
         return SubtitleTranslationEngine.note + " " + L10n.text("The assistant isn't set up, so subtitles are translated on this device for now.")
+    }
+}
+
+/// iPhone and iPad: the picker (`content`) in a group of its own, its note as the group's footer. The footer reads the
+/// choice here, so choosing Assistant while it isn't set up says so at once rather than the next time the page opens.
+struct SubtitleTranslationEngineGroup<Content: View>: View {
+    @AppStorage(SubtitleTranslationEngine.key) private var chosen = ""
+    @ViewBuilder var content: Content
+    var body: some View {
+        SettingsGroup(footer: SubtitleTranslationEnginePicker.footer(chosen: chosen)) { content }
     }
 }
 #endif
