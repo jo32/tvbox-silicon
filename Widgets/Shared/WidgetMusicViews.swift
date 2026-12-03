@@ -310,18 +310,18 @@ struct WidgetQuickActionsView: View {
                     GridRow { button(actions[2]); button(actions[3]) }
                 }
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     Link(destination: WidgetLink.section(.search).url) {
                         HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold))
-                            Text(strings.text("Search Yingxia")).font(.system(size: 14)).lineLimit(1)
+                            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Self.tint("search")).widgetAccentable()
+                            Text(strings.text("Search Yingxia")).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12).frame(height: 36)
-                        .background(Capsule().fill(.primary.opacity(0.08)))
+                        .padding(.horizontal, 14).frame(height: 38)
+                        .background(Capsule().fill(.primary.opacity(0.1)))
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         ForEach(actions.dropFirst()) { action in
                             Link(destination: action.link.url) { tile(action) }
                         }
@@ -336,13 +336,35 @@ struct WidgetQuickActionsView: View {
         Button(intent: WidgetOpenIntent(action.link.url)) { tile(action) }.buttonStyle(.plain)
     }
 
+    /// A coloured tile, as Shortcuts draws them: the symbol at the top, the name at the foot, white on the section's colour.
+    /// Grey tiles with a small grey symbol read as empty boxes.
     private func tile(_ action: Action) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: action.symbol).font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(palette.accent(scheme)).widgetAccentable()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08)))
-            Text(action.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+        let tint = Self.tint(action.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: action.symbol).font(.system(size: 18, weight: .semibold)).widgetAccentable()
+            Spacer(minLength: 4)
+            Text(action.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(.white)
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+    }
+
+    /// Each section's colour, the same in every size.
+    static func tint(_ id: String) -> Color {
+        switch id {
+        case "search": Color(red: 0.24, green: 0.52, blue: 1.0)
+        case "live": Color(red: 0.96, green: 0.33, blue: 0.30)
+        case "music": Color(red: 0.98, green: 0.27, blue: 0.47)
+        case "discover": Color(red: 0.55, green: 0.38, blue: 0.96)
+        case "comics": Color(red: 0.98, green: 0.58, blue: 0.16)
+        case "novels": Color(red: 0.13, green: 0.68, blue: 0.62)
+        // Favorites: amber, apart from Music's pink beside it.
+        default: Color(red: 0.97, green: 0.66, blue: 0.16)
         }
     }
 }
