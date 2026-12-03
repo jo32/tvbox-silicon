@@ -74,6 +74,7 @@ import TVCore
             } else {
                 lineFallback.reset()
             }
+            if let playing { rememberLiveChannel(playing) }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -86,10 +87,20 @@ import TVCore
     /// The program guide of the playlist `liveLineup` is (#802).
     private(set) var liveGuide: LiveGuide?
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
-    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil) {
+    /// `source`: the playlist the list is, whose channel Play Last Channel opens next time (#3985).
+    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil) {
         liveLineup = lineup
         liveGuide = guide
+        liveLineupSource = source?.id
         playing = channel
+    }
+    /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
+    @ObservationIgnored private var liveLineupSource: String?
+    /// Keeps a playlist's channel as it starts, and each one switched to in the player, for Play Last Channel (#3985).
+    private func rememberLiveChannel(_ channel: Channel) {
+        guard let source = liveLineupSource, channel.replay == nil, liveLineup?.position(of: channel) != nil, Incognito.remembers
+        else { return }
+        LastLiveChannel(source: source, channel: channel).save(to: Profiles.shared.currentDefaults)
     }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
@@ -1784,6 +1795,59 @@ import TVCore
                 failed?(reason)
             }
         }
+    }
+
+    /// The other source being switched to from the player (`SourceTitleMatch.Candidate.id`), and why the last one didn't play.
+    private(set) var switchingSource: String?
+    var sourceSwitchError: String?
+    @ObservationIgnored private var sourceSwitchTask: Task<Void, Never>?
+    /// A title switched to another source from an iPhone watch page: its scope (`historyContext.id`) → the page's, so the
+    /// page's own player goes on showing it rather than the full-screen one (#3981).
+    @ObservationIgnored private(set) var switchedSourceScopes: [String: String] = [:]
+
+    /// Change Source in the player (#3981): the episode playing, from `candidate`'s copy of the title, in the same player,
+    /// from `position`. Going back to the search results to pick another source was the only way before.
+    func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
+        guard playing == channel, let config = subscription, let context = channel.historyContext,
+              let catalog = catalog(for: channel) else { return }
+        sourceSwitchTask?.cancel()
+        switchingSource = candidate.id; sourceSwitchError = nil
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        sourceSwitchTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
+            do {
+                let video = try await client.detail(candidate.video.id)
+                guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
+                    throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+                }
+                let resolved = try await client.playback(episode)
+                guard !Task.isCancelled, self.playing == channel else { return }
+                // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
+                let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
+                PlaybackSession.current?.saveHistory()
+                let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
+                                               resumePosition: sameNumber ? position : nil)
+                if let scope = next.historyContext?.id {
+                    let page = self.switchedSourceScopes[context.id] ?? context.id
+                    if self.watchPageScopes.contains(page) || self.watchPageScopes.contains(context.id) {
+                        self.switchedSourceScopes[scope] = page
+                        self.watchPageScopes.insert(scope)
+                    }
+                }
+                Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
+                self.playing = next
+            } catch {
+                guard !Task.isCancelled, self.playing == channel else { return }
+                Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
+                self.sourceSwitchError = ErrorPresentation.reason(for: error)
+            }
+        }
+    }
+
+    func cancelSourceSwitch() {
+        sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
     }
 
     func cancelEpisodeSelection() {

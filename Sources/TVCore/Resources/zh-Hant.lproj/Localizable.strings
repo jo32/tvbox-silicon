@@ -3348,3 +3348,7 @@
 "China Mobile Cloud" = "移動雲盤";
 "%@ didn't answer. Try again later." = "%@沒有回應，請稍後再試。";
 "Signing in to %@ isn't available on this device yet." = "此裝置暫不支援登入%@。";
+"Play Last Channel" = "播放上次的頻道";
+"With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "開啟「播放上次的頻道」後，打開直播時會直接播放你上次看的頻道（來自同一個直播清單）。";
+"No other source has this title." = "沒有其他來源有這部作品。";
+"This source doesn't have this episode yet." = "這個來源還沒有這一集。";

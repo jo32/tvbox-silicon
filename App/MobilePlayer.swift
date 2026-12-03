@@ -62,6 +62,8 @@ struct MobilePlayerView: View {
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     @State private var showsEpisodes = false
+    /// Change Source's list of the other sources (#3981).
+    @State private var showsSources = false
     @State private var showsChannels = false
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
@@ -341,6 +343,7 @@ struct MobilePlayerView: View {
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
+        .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsPanel(isPresented: $showsChannels, channel: channel, session: session)
         // The panel leaves the picture in view (#3817): the controls go, rather than staying over it as for a sheet.
         .onChange(of: showsChannels) { _, open in if open { hideChrome() } }
@@ -1081,7 +1084,10 @@ struct MobilePlayerView: View {
         Menu {
             Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel, close: close) } }
+            // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
+            // Change Source (Search's results) did not.
+            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
+            else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
                 Menu {
