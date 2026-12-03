@@ -105,6 +105,9 @@ extension View {
     fileprivate func assistantInspector(enabled: Bool, assistant: AssistantController) -> some View {
         inspector(isPresented: Binding(get: { enabled && assistant.isOpen }, set: { assistant.isOpen = $0 })) {
             AssistantPanel()
+                // Result cards are a wide horizontal strip. Without this, their ideal width becomes the inspector's
+                // minimum and AppKit loops on Update Constraints in Window when a search fills the panel.
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .inspectorColumnWidth(min: 320, ideal: 380, max: 560)
         }
     }

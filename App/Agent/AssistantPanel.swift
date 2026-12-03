@@ -458,6 +458,16 @@ private struct AssistantCardRow: View {
         }
     }
 
+    /// On the Mac the strip sits inside the inspector, where layout-time geometry updates feed back into the split
+    /// view's size. Touch devices still get the arrows.
+    private var reportsEdges: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     /// The row runs to the panel's edges, and its first cover lines up with the words above.
     @ViewBuilder private var strip: some View {
         #if os(tvOS)
@@ -469,10 +479,13 @@ private struct AssistantCardRow: View {
         #else
         // A mouse wheel can't scroll sideways: on the Mac the strip can also be dragged, and has arrows at its ends
         // (centred on the covers) while there is more to see.
-        ScrollStrip(overlayArrows: true, arrowCenter: AssistantMetrics.cardSpacing / 2 + AssistantMetrics.cardWidth * 3 / 4) {
+        ScrollStrip(overlayArrows: true, arrowCenter: AssistantMetrics.cardSpacing / 2 + AssistantMetrics.cardWidth * 3 / 4,
+                    reportsEdges: reportsEdges) {
             covers.padding(.horizontal, AssistantMetrics.gutter)
         }
         .padding(.horizontal, -AssistantMetrics.gutter)
+        // The strip's content is as wide as all the cards; it must not set a minimum or maximum width for the panel.
+        .frame(minWidth: 0, maxWidth: .infinity)
         #endif
     }
 
