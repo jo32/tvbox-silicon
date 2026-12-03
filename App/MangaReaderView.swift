@@ -1013,9 +1013,11 @@ private struct MangaReaderChrome: View {
                         Label(L10n.text("Upscale Pages"), systemImage: "wand.and.sparkles")
                     }
                 }
-            // A fixed page-layout glyph opens the menu, not the mode's own arrow: the compact arrows read as download
-            // or eject, so viewers never found the switch (#3844). The current mode is the menu's checkmark; VoiceOver reads it too.
-            } label: { Image(systemName: "rectangle.split.2x1").font(.headline).frame(width: 36, height: 36) }
+            // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
+            // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and
+            // book.pages are two of them, so it wears the settings sliders. The current mode is the menu's checkmark;
+            // VoiceOver reads it as the button's value.
+            } label: { Image(systemName: "slider.horizontal.3").font(.headline).frame(width: 36, height: 36) }
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
             .accessibilityValue(Text(model.mode.title))
