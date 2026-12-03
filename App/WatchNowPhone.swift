@@ -105,7 +105,9 @@ struct WatchNowPhonePage: View {
             let history = store.continueWatching
             if !history.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Continue Watching"), action: { openSection(.history) }) {
-                    ForEach(history.prefix(12)) { HistoryCard(entry: $0) }
+                    ForEach(history.prefix(12)) {
+                        HistoryCard(entry: $0, posterAspectRatio: HistoryMetrics.landscapeShape, cardWidth: HistoryMetrics.landscapeCard)
+                    }
                 }
                 .accessibilityIdentifier("home.continueWatching")
             }
