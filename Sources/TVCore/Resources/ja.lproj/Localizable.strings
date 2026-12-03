@@ -3352,3 +3352,10 @@
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "「前回のチャンネルを再生」をオンにすると、ライブ TV を開いたときに前回見ていたチャンネルを同じライブ再生リストからすぐに再生します。";
 "No other source has this title." = "この作品があるほかのソースはありません。";
 "This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
+"Choose Lyrics" = "歌詞を選ぶ";
+"Choose Lyrics…" = "歌詞を選ぶ…";
+"Song title or artist" = "曲名またはアーティスト";
+"The lyrics found for this song" = "この曲に自動で見つかった歌詞";
+"Pick the entry that matches the song playing. It is kept for this song." = "再生中の曲に合うものを選んでください。この曲ではそれが使われ続けます。";
+"No lyrics in this entry." = "この項目には歌詞がありません。";
+"Lyrics Timing" = "歌詞のタイミング";

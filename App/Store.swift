@@ -229,9 +229,14 @@ import TVCore
     /// Sections kept out of the tab bar and sidebar until then; Manga while no Venera comic source list
     /// is subscribed (one is added with Add Subscription, like any other).
     var hiddenSections: [AppSection] {
-        // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
-        // tab orders and launch pages still read; it is never listed.
+        // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. On the Mac and Apple TV the
+        // section stays only so saved sidebars and launch pages still read. On iPhone and iPad it is a tile in More
+        // again, one tap to the drives and servers, which people missed (#3994); it can go in the tab bar too.
+        #if os(iOS)
+        var hidden: [AppSection] = extrasUnlocked ? [] : [.music]
+        #else
         var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
+        #endif
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
         return hidden
