@@ -43,7 +43,7 @@ struct WidgetListSpec {
     }
 }
 
-/// A continue list in any family: one big item (small), rows (medium, large), two columns (extra large), and the
+/// A continue list in any family: one big item (small), cards (medium, large, extra large, `WidgetCards`), and the
 /// Lock Screen's ring, card and line.
 struct WidgetListView: View {
     let spec: WidgetListSpec
@@ -117,42 +117,13 @@ struct WidgetListView: View {
             }
             if items.isEmpty {
                 placeholder(compact: family == .systemMedium)
-            } else if spec.list == .watching {
-                WidgetWatchingCards(items: items, images: entry.images, family: family, symbol: spec.thumbSymbol, fallback: spec.fallback.url)
-            } else if family == .systemExtraLarge {
-                // Two columns of four.
-                rows(count: 4, full: items.count >= 8) { line in
-                    HStack(alignment: .top, spacing: 16) {
-                        ForEach(0..<2, id: \.self) { column in
-                            if let item = items.widgetElement(line * 2 + column) { row(item) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-                        }
-                    }
-                }
             } else {
-                let shown = Array(items.prefix(WidgetMetrics.rows(family)))
-                rows(count: shown.count, full: shown.count == WidgetMetrics.rows(family)) { row(shown[$0]) }
+                WidgetCards(items: items, images: entry.images, family: family, symbol: spec.thumbSymbol, fallback: spec.fallback.url,
+                            portrait: spec.list != .watching, highlightsSubtitle: spec.highlightsSubtitle)
             }
         }
         .privacySensitive()
         .widgetCanvas()
-    }
-
-    /// `count` lines from the top; a full widget spreads them over its height, so the last one ends at the bottom.
-    @ViewBuilder private func rows(count: Int, full: Bool, @ViewBuilder line: @escaping (Int) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: full ? 0 : 8) {
-            ForEach(0..<count, id: \.self) { index in
-                if full && index > 0 { Spacer(minLength: 6) }
-                line(index)
-            }
-        }
-        if !full { Spacer(minLength: 0) }
-    }
-
-    private func row(_ item: WidgetItem) -> some View {
-        Link(destination: item.url ?? spec.fallback.url) {
-            WidgetRow(item: item, images: entry.images, symbol: spec.thumbSymbol, ratio: spec.ratio,
-                      height: WidgetMetrics.rowHeight(family), highlightsSubtitle: spec.highlightsSubtitle)
-        }
     }
 
     @ViewBuilder private func placeholder(compact: Bool) -> some View {
