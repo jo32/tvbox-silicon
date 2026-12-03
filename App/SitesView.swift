@@ -2928,8 +2928,8 @@ struct VideoDetailView: View {
     @State private var playerSession: PlaybackSession?
     /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
     /// Full Screen at once (#1065).
-    @AppStorage(WatchPage.autoPlayKey) private var autoPlays = true
-    @AppStorage(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
     @State private var autoPlayed = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.

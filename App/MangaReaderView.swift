@@ -308,7 +308,7 @@ struct MangaPageImage: View {
     var alignment: Alignment = .center
     @State private var image: CGImage?
     /// Upscale Pages: a change shows the page again with the new choice.
-    @AppStorage(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
+    @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
