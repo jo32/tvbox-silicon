@@ -137,3 +137,22 @@ private actor Gauge {
     #expect(!check.running)
     #expect(check.failing.isEmpty)
 }
+
+@Test @MainActor func sourceCheckListsResponsesFastestFirst() async throws {
+    let sites = (0..<4).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let check = SourceCheck()
+    check.start(sites, width: 2) { site in
+        switch site.key {
+        case "s0": .working(seconds: 0.9)
+        case "s1": .failed("refused")
+        case "s2": .working(seconds: 0.2)
+        default: .timedOut
+        }
+    }
+    let deadline = ContinuousClock.now + .seconds(30)
+    while check.running, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(!check.running)
+    // Only the two that answered are listed, quickest first (#4105).
+    #expect(check.responding.map(\.site.key) == ["s2", "s0"])
+    #expect(check.responding.map(\.seconds) == [0.2, 0.9])
+}
