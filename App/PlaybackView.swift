@@ -504,11 +504,13 @@ import CoreAudio
     private(set) var lines: [Channel] = []
     private(set) var line = 0
     private var triedLines: Set<Int> = []
-    /// When the line playing became ready. One that isn't ready after `lineWait` gives way to the next, as one that
-    /// fails does: a dead IPTV address can keep AVPlayer waiting a minute before it says so.
+    /// Lines given up on only for loading too slowly (`LineWait`): once every other line has failed, one gets another turn.
+    private var slowLines: Set<Int> = []
+    /// When the line playing became ready. Until then it is watched once a second (`LineWait`): one nothing comes from
+    /// gives way to the next after 15 s, as one that fails does at once (a dead IPTV address can keep AVPlayer waiting a
+    /// minute before it says so); one whose video comes in as fast as it plays keeps its turn, for up to a minute.
     private var lineReadyAt: ContinuousClock.Instant?
     private var lineWatch: Task<Void, Never>?
-    static let lineWait: Duration = .seconds(15)
     /// The sound tracks of a file that groups none of them (`UngroupedAudio`), for the player's Audio choice, and the
     /// one playing. Empty when AVFoundation offers the choice itself, or there is none.
     private(set) var audioChoices: [UngroupedAudio.Choice] = []
@@ -1861,7 +1863,7 @@ import CoreAudio
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
         if let advanced, advanced == channel, error == nil { self.advanced = nil; return }
         lines = channel.alternates.isEmpty ? [] : channel.lines
-        line = 0; triedLines = [0]
+        line = 0; triedLines = [0]; slowLines = []
         open(channel)
     }
 
@@ -1869,19 +1871,21 @@ import CoreAudio
     func choose(line index: Int) {
         guard lines.indices.contains(index), index != line else { return }
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
-        line = index; triedLines = [index]
+        line = index; triedLines = [index]; slowLines = []
         open(lines[index])
     }
 
     /// The channel's next line not tried since it was chosen, when this one failed or hasn't started (#679); false when
-    /// there is none left. A line that played a while before it dropped leaves every line to try again.
-    private func tryNextLine(after failure: Error?) -> Bool {
+    /// there is none left. A line that played a while before it dropped leaves every line to try again. Once every
+    /// other line was tried, one given up on only for loading slowly gets another turn.
+    private func tryNextLine(after failure: Error?, reason: String? = nil) -> Bool {
         guard lines.count > 1 else { return false }
-        if let readyAt = lineReadyAt, readyAt.duration(to: .now) > .seconds(60) { triedLines = [line] }
-        guard let next = (1..<lines.count).map({ (line + $0) % lines.count }).first(where: { !triedLines.contains($0) }) else { return false }
-        Diagnostics.shared.record(.warning, "player", "line \(line + 1)/\(lines.count) \(failure.map(Self.describe) ?? "not ready"); trying line \(next + 1)")
+        if let readyAt = lineReadyAt, readyAt.duration(to: .now) > .seconds(60) { triedLines = [line]; slowLines = [] }
+        let others = (1..<lines.count).map { (line + $0) % lines.count }
+        guard let next = others.first(where: { !triedLines.contains($0) }) ?? others.first(where: slowLines.contains) else { return false }
+        Diagnostics.shared.record(.warning, "player", "line \(line + 1)/\(lines.count) \(failure.map(Self.describe) ?? reason ?? "not ready"); trying line \(next + 1)")
         let failed = line
-        line = next; triedLines.insert(next)
+        line = next; triedLines.insert(next); slowLines.remove(next)
         // The same play goes on, on another line: one attempt, not one per line.
         let carried = attempt?.outcome == nil ? attempt : nil; attempt = nil
         open(lines[next])
@@ -1889,6 +1893,25 @@ import CoreAudio
         retrying(via: "line")
         note(L10n.text("Line %@ didn't play. Trying line %@.", "\(failed + 1)", "\(next + 1)"))
         return true
+    }
+
+    /// One look at a line that isn't ready yet (`LineWait`), with what the sampler last read: false once the watch is
+    /// over, because the line is ready, failed, or gave way, or no other line is left to give way to.
+    private func checkLine(_ wait: inout LineWait, told: inout Bool, generation activeGeneration: UUID) -> Bool {
+        guard generation == activeGeneration, lineReadyAt == nil, error == nil else { return false }
+        let verdict = wait.update(loaded: transfer.loaded, received: transfer.received, now: ProcessInfo.processInfo.systemUptime)
+        let reading = String(format: "%.1fs in, pace %@", transfer.loaded, wait.pace.map { String(format: "%.2fx", $0) } ?? "-")
+        guard case .next(let reason) = verdict else {
+            if !told, wait.elapsed >= LineWait.deadline {
+                told = true
+                Diagnostics.shared.record(.info, "player", "line \(line + 1)/\(lines.count) still loading (\(reading)); waiting for it")
+            }
+            return true
+        }
+        if reason == .tooSlow { slowLines.insert(line) }
+        if tryNextLine(after: nil, reason: "\(reason.rawValue) (\(reading))") { return false }
+        Diagnostics.shared.record(.info, "player", "line \(line + 1)/\(lines.count) \(reason.rawValue); no other line left, staying")
+        return false
     }
 
     private func open(_ channel: Channel) {
@@ -1909,9 +1932,11 @@ import CoreAudio
         lineReadyAt = nil
         if lines.count > 1 {
             lineWatch = Task { [weak self] in
-                try? await Task.sleep(for: Self.lineWait)
-                guard let self, !Task.isCancelled, self.generation == activeGeneration, self.lineReadyAt == nil, self.error == nil else { return }
-                _ = self.tryNextLine(after: nil)
+                var wait = LineWait(), told = false
+                while !Task.isCancelled {
+                    guard self?.checkLine(&wait, told: &told, generation: activeGeneration) == true else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                }
             }
         }
         Diagnostics.shared.record(.info, "player", "start name=\(channel.name) group=\(channel.group) url=\(channel.url.absoluteString) headers=\(channel.headers.keys.sorted().joined(separator: ","))")
