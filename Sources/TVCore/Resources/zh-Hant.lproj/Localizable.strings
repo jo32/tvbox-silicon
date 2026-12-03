@@ -1522,7 +1522,6 @@
 "Comic source error: %@" = "漫畫源出錯：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（venera-configs），每個腳本讀取一個網站，內容歸該網站所有。";
 "Comic title or author" = "漫畫名或作者";
-"Search this source by comic title or author." = "在此漫畫源中按漫畫名或作者搜尋。";
 "Continue Reading" = "繼續閱讀";
 "Drag to reorder. Search lists sources in this order." = "拖移以調整順序，搜尋結果依此順序排列。";
 "End of %@" = "%@ 完";
@@ -1549,15 +1548,7 @@
 "Ranking" = "排行";
 "Read" = "閱讀";
 "Read Comics" = "看漫畫";
-"Auto Scroll" = "自動捲動";
-"Auto Turn Pages" = "自動翻頁";
 "Reading Mode" = "閱讀模式";
-"Reading Speed" = "閱讀速度";
-"%lld pages per minute" = "每分鐘 %lld 頁";
-"Decrease Reading Speed" = "降低閱讀速度";
-"Increase Reading Speed" = "提高閱讀速度";
-"Start Automatic Reading" = "開始自動閱讀";
-"Pause Automatic Reading" = "暫停自動閱讀";
 "Related" = "相關推薦";
 "Remove Source" = "移除此來源";
 "Remove from Favorites" = "取消收藏";
@@ -3375,5 +3366,7 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "選擇與正在播放的歌曲相符的項目，這首歌會一直使用它。";
 "No lyrics in this entry." = "這個項目沒有歌詞。";
 "Lyrics Timing" = "歌詞時間";
-"Fine Playback Speed" = "精細倍速";
-"Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此處提供 0.5× 至 2× 的 0.1× 步進。";
+"Text Color" = "文字顏色";
+"Page Color" = "頁面顏色";
+"Black" = "黑色";
+"Blue" = "藍色";
