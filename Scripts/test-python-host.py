@@ -4,6 +4,7 @@ import json
 import pathlib
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -112,6 +113,91 @@ class Spider(Spider):
                 if process.poll() is None: process.kill(); process.wait()
         print(f'run {run}: ready in {startup:.2f}s')
 
+    # FongMi's newer spiders: self.net / self.local / siteKey before init, proxyUrl(params) answered by proxy(params).
+    # The site's cookies (`cookie: True`) and local values outlive the process, as in FongMi's app.
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Origin(BaseHTTPRequestHandler):
+        def log_message(self, *_): pass
+
+        def do_GET(self):
+            extra = [('Set-Cookie', 'auth=ok; Path=/; Max-Age=3600')] if self.path == '/login' else []
+            self.reply({'path': self.path, 'cookie': self.headers.get('Cookie')}, extra)
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode()
+            self.reply({'body': body, 'type': self.headers.get('Content-Type')})
+
+        def reply(self, value, extra=()):
+            data = json.dumps(value).encode()
+            self.send_response(200)
+            for key, item in extra: self.send_header(key, item)
+            self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data)))
+            self.end_headers(); self.wfile.write(data)
+
+    origin_server = ThreadingHTTPServer(('127.0.0.1', 0), Origin)
+    threading.Thread(target=origin_server.serve_forever, daemon=True).start()
+    origin = 'http://127.0.0.1:%d' % origin_server.server_address[1]
+    modern = job / 'modern'
+    modern.mkdir()
+    (modern / 'modern.py').write_text('''
+import json
+from base.spider import Spider as BaseSpider
+class Spider(BaseSpider):
+    def init(self, extend=""):
+        self.origin = json.loads(extend)["origin"]
+        self.runs = self.local.get("runs", 0) + 1
+        self.local.set("runs", self.runs)
+        if self.runs == 1:
+            self.net.req(self.origin + "/login", {"cookie": True})
+    def homeContent(self, filter):
+        seen = self.net.json(self.origin + "/api", {"params": {"q": ["a", "b"], "skip": None}, "cookie": True})
+        return {"class": [{"type_id": str(self.runs), "type_name": seen["cookie"] or ""}], "path": seen["path"], "key": self.siteKey}
+    def categoryContent(self, tid, pg, filter, extend):
+        sent = self.net.json(self.origin + "/form", {"method": "POST", "postType": "form", "data": {"tid": tid, "pg": pg}})
+        return {"list": [{"vod_id": sent["body"], "vod_name": sent["type"]}]}
+    def detailContent(self, ids):
+        answers = self.net.batch([{"url": self.origin + "/api?id=" + i} for i in ids], 2)
+        names = self.net.map(answers, lambda answer, index: str(index) + json.loads(answer["content"])["path"], 2)
+        return {"list": [{"vod_id": i, "vod_name": n} for i, n in zip(ids, names)]}
+    def playerContent(self, flag, id, vipFlags):
+        return {"parse": 0, "url": self.proxyUrl({"id": id, "flags": json.dumps(vipFlags)})}
+    def proxy(self, params):
+        return [200, "application/octet-stream", bytes([0, 128, 255]) + json.dumps(params, sort_keys=True).encode(), {"X-Id": params["id"]}]
+''')
+    (modern / 'request.json').write_text(json.dumps(dict(script=str(modern / 'modern.py'), cache=str(modern), api='https://fixture.example/modern.py',
+                                                         key='modern-site', ext=json.dumps({'origin': origin}))))
+    for run in (1, 2):
+        with open(modern / 'log', 'w') as log:
+            process = subprocess.Popen([str(host / 'python/bin/python3'), '-I', '-B', '-u', str(host / 'host.py'), '--serve', str(modern / 'request.json')],
+                                       stdin=subprocess.PIPE, stdout=log, stderr=log, text=True)
+            try:
+                (modern / 'ready.json').unlink(missing_ok=True)
+                assert wait(modern / 'ready.json') == {'ready': True}, (modern / 'log').read_text()
+
+                def ask(ident, params):
+                    process.stdin.write(json.dumps(dict(id=f'm{run}-{ident}', params=params)) + '\n'); process.stdin.flush()
+                    result = wait(modern / 'responses' / f'm{run}-{ident}.json')
+                    assert 'error' not in result, (result, (modern / 'log').read_text())
+                    return json.loads(result['result'])
+                home = ask('home', {})
+                assert home['class'] == [{'type_id': str(run), 'type_name': 'auth=ok'}], home  # run 2: the saved cookie
+                assert (home['path'], home['key']) == ('/api?q=a&q=b', 'modern-site'), home
+                assert ask('category', {'t': '5', 'pg': '2'})['list'] == [{'vod_id': 'tid=5&pg=2', 'vod_name': 'application/x-www-form-urlencoded'}]
+                assert ask('detail', {'ids': 'v1'})['list'] == [{'vod_id': 'v1', 'vod_name': '0/api?id=v1'}]
+                url = ask('play', {'flag': 'a', 'play': 'v1'})['url']
+                assert '/py-proxy?do=py&siteKey=modern-site&id=v1&flags=' in url, url
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    body = response.read()
+                    assert response.headers['X-Id'] == 'v1' and body[:3] == bytes([0, 128, 255]), (response.headers, body)
+                assert json.loads(body[3:]) == {'do': 'py', 'siteKey': 'modern-site', 'id': 'v1', 'flags': '[]'}, body
+                process.stdin.close()
+                assert process.wait(timeout=5) == 0
+            finally:
+                if process.poll() is None: process.kill(); process.wait()
+    origin_server.shutdown(); origin_server.server_close()
+    print('new-style spider ok')
+
     # iOS and tvOS import the host into one interpreter and call handle() for every source: each source
     # keeps its own spider, cache and proxy, and sources answer side by side.
     embedded = r'''
@@ -154,4 +240,5 @@ print('embedded ok')
     done = subprocess.run([str(host / 'python/bin/python3'), '-I', '-B', '-c', embedded, str(host), str(job / 'embedded'), str(source)],
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.strip().endswith('embedded ok'), done.stdout + done.stderr
-print('Python host checks passed: base.spider, bundled libraries, persistent cache, search arity, proxy with byte ranges, response protocol, embedded sessions.')
+print('Python host checks passed: base.spider, bundled libraries, persistent cache, search arity, proxy with byte ranges, response protocol, '
+      'FongMi net/local/proxy(params) with saved cookies, embedded sessions.')
