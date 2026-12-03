@@ -274,7 +274,7 @@ import TVCore
                          standard: false, anchor: "skipIntroOutro", keywords: ["intro", "outro", "片头"]))
         list.append(AgentSetting(
             id: "start_speed", key: PlaybackSpeed.key, title: { L10n.text("Start Speed") }, titleKey: "Start Speed", page: playback, kind: .choice,
-            choices: { PlaybackSpeed.speeds.map { .init(value: .number(Double($0)), label: PlaybackSpeed.speedLabel($0)) } },
+            choices: { PlaybackSpeed.menuSpeeds().map { .init(value: .number(Double($0)), label: PlaybackSpeed.speedLabel($0)) } },
             // Its own row on the Mac; on iPhone and iPad it is on the Playback page.
             keywords: ["speed", "playback speed", "倍速", "速度"], anchor: AppTools.platform == "macOS" ? "startSpeed" : "playback",
             read: { _ in .number(Double(PlaybackSpeed.load())) },
