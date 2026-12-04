@@ -3259,6 +3259,10 @@
 "Hide Response Times" = "隐藏响应时间";
 "%lld ms" = "%lld 毫秒";
 "No Response" = "无响应";
+"On Air" = "直播中";
+"Off Air" = "未开播";
+"On-Air Badges" = "开播标记";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "开启开播标记后，收藏的直播间会显示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播没有可跳过的进度，双击设为“快进快退”时不起作用。";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "设为“全屏”时，双击可让视频页的播放器进入或退出全屏；在其他地方双击不起作用。";
 "Low" = "低";

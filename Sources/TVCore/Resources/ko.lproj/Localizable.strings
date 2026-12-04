@@ -3259,6 +3259,10 @@
 "Hide Response Times" = "응답 시간 숨기기";
 "%lld ms" = "%lld밀리초";
 "No Response" = "응답 없음";
+"On Air" = "방송 중";
+"Off Air" = "방송 중 아님";
+"On-Air Badges" = "방송 상태 배지";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "방송 상태 배지를 켜면 즐겨찾기한 라이브 방에 방송 중인지 표시됩니다.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "라이브 TV에는 건너뛸 구간이 없으므로, 두 번 탭이 '앞뒤로 건너뛰기'일 때는 아무 동작도 하지 않습니다.";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 밖의 곳에서는 아무 동작도 하지 않습니다.";
 "Low" = "낮음";

@@ -285,6 +285,10 @@ import TVCore
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
+        // The Live TV rows: whether favorited live rooms show if they are on the air.
+        list.append(flag("live_on_air_badges", LiveStatusProbe.enabledKey, "On-Air Badges", page: playback, standard: true,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",
+                         keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"]))
         list.append(numbers("subtitle_search_time_limit", SubtitleSearchPolicy.timeLimitKey, "Search Time Limit", page: subtitles,
                             standard: SubtitleSearchPolicy.defaultTimeLimit, choices: { SubtitleSearchPolicy.timeLimits },
                             label: seconds, anchor: "subtitleSources", keywords: ["subtitles", "字幕"]))
