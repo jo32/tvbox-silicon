@@ -1479,12 +1479,9 @@ private struct SubscriptionCard: View {
                     .font(LibraryFont.caption)
                     .lineLimit(1)
                 }
-                // Problem status and refresh time are separate lines: a failure, an off switch or an
-                // unresponsive source must never hide when the list was last fetched.
+                // One line, as before: what's wrong first, then when the list was last fetched, so a problem never hides
+                // the time (and a long time is what gets cut, not the problem).
                 status(copy: copy, ink: ink)
-                    .font(LibraryFont.caption)
-                    .lineLimit(1)
-                updated(copy: copy, ink: ink)
                     .font(LibraryFont.caption)
                     .lineLimit(1)
             }
@@ -1530,39 +1527,30 @@ private struct SubscriptionCard: View {
             .foregroundStyle(ink.primary.opacity(0.8))
     }
 
-    /// A coloured dot and a few words: what's wrong, if anything. Nothing when it's fine — the green
-    /// "Updated …" line below already says the list loaded. Kept separate from the refresh time so one
-    /// can't hide the other.
+    /// A coloured dot and a few words: what's wrong, if anything, then when the list was last fetched. The time is the
+    /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
+    /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
         let failing = sites.filter { store.health(of: $0) == .failing }.count
+        let updated = copy.map { $0.importedAt.formatted(.relative(presentation: .named)) }
         let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
             (Brand.amber, L10n.text("Couldn't refresh"))
         } else if !entry.enabled {
             (.gray, L10n.text("Off"))
         } else if failing > 0 {
             (Brand.amber, L10n.text("%lld not responding", failing))
-        } else if copy == nil {
-            (.gray, L10n.text("Not loaded yet"))
         } else {
             nil
         }
-        if let issue {
-            HStack(spacing: 5) {
-                Circle().fill(issue.0).frame(width: 6, height: 6)
-                Text(issue.1).foregroundStyle(ink.secondary)
-            }
+        let (color, text): (Color, String) = switch (issue, updated) {
+        case let (issue?, date?): (issue.0, issue.1 + " \u{00B7} " + L10n.text("last updated %@", date))
+        case let (issue?, nil): issue
+        case let (nil, date?): (.green, L10n.text("Updated %@", date))
+        case (nil, nil): (.gray, L10n.text("Not loaded yet"))
         }
-    }
-
-    /// When the list was last fetched, on its own line so it stays visible even when the status above says
-    /// "Off", "Couldn't refresh" or "N not responding". That way "Refresh All" always shows whether it took.
-    @ViewBuilder private func updated(copy: Subscription?, ink: FocusInk) -> some View {
-        if let date = copy?.importedAt {
-            HStack(spacing: 5) {
-                Circle().fill(.green).frame(width: 6, height: 6)
-                Text(L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
-                    .foregroundStyle(ink.secondary)
-            }
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(text).foregroundStyle(ink.secondary).truncationMode(.tail)
         }
     }
 }
