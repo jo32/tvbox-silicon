@@ -280,6 +280,35 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(item.historyContext(in: nil) == nil)
 }
 
+/// #4484: a cached show's Play goes on from the episode watched last, or the one after it once that is finished, as
+/// Continue does online; a saved episode resumes where it stopped unless it was finished or barely started.
+@Test func cachedShowPlayGoesOnFromTheEpisodeWatchedLast() {
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let items = (1...3).map { number in
+        let episode = Episode(id: "\(number)", name: "第 \(number) 集", address: "https://example.com/\(number).mp4", flag: "line")
+        return DownloadItem(id: "e\(number)", title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(), status: .completed, media: "media.mp4")
+    }
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    func at(_ position: Double, _ minutes: Double) -> DownloadWatchProgress {
+        DownloadWatchProgress(position: position, duration: 1500, updatedAt: start.addingTimeInterval(minutes * 60))
+    }
+    func next(_ progress: [String: DownloadWatchProgress]) -> String? {
+        DownloadItem.continuation(in: items) { progress[$0.id] }?.id
+    }
+    #expect(next([:]) == nil)
+    // The one watched last, not the furthest along or the first.
+    #expect(next(["e1": at(1500, 0), "e2": at(300, 10), "e3": at(900, 5)]) == "e2")
+    // Finished: the next one saved.
+    #expect(next(["e1": at(1500, 10), "e2": at(300, 5)]) == "e2")
+    #expect(next(["e1": at(1499.5, 10)]) == "e2")
+    // The last one finished: Play starts over from the first.
+    #expect(next(["e2": at(300, 0), "e3": at(1500, 10)]) == nil)
+    #expect(at(600, 0).resumePosition == 600)
+    #expect(at(1499.5, 0).resumePosition == nil)
+    #expect(at(0.5, 0).resumePosition == nil)
+}
+
 @MainActor @Test func downloadedEpisodesPlayOnInEpisodeOrderWhateverTheirSizeTags() throws {
     // #1022: drive files start with their size, so by name 14 [2.3GB] came before 16 [2.3GB] and 15 [2.9GB].
     let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
