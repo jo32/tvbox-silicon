@@ -234,9 +234,10 @@ struct MobilePlayerView: View {
                     // Across the whole width, but below the Dynamic Island and above the home indicator when upright.
                     .playerBleed(!inline, edges: .horizontal)
             }
-            // Where the whole picture fits, whatever the Picture Size or zoom (#4187): Fill, Stretch or a zoomed picture
-            // moved the subtitles with the picture, and cropped them off the screen.
-            SubtitleOverlay(cues: session.subtitles).playerBleed(!inline)
+            // Sized as at Fit and placed on the part of the picture on screen, whatever the Picture Size or zoom (#4187):
+            // Fill or a zoomed picture made them larger with it, and cropped them off the screen.
+            SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: videoFill == .stretch, keepsFitSize: true, zoom: zoom)
+                .playerBleed(!inline)
             // The artwork dissolves into the first frame.
             if let waiting {
                 if inline {
@@ -329,7 +330,6 @@ struct MobilePlayerView: View {
             if let chosen = PlayerBrightness.chosen, let screen, brightnessBefore == nil {
                 brightnessBefore = screen.brightness; screen.brightness = chosen
             }
-            turnForQA()
         }
         .onDisappear {
             cancelPendingTap()
@@ -637,17 +637,6 @@ struct MobilePlayerView: View {
         let spare = CGSize(width: max(0, fit.width * zoomed - pictureArea.width) / 2, height: max(0, fit.height * zoomed - pictureArea.height) / 2)
         let x = parts.count > 1 ? parts[1] : 0, y = parts.count > 2 ? parts[2] : 0
         zoom = PictureZoom(scale: zoomed, offset: CGSize(width: spare.width * x, height: spare.height * y)).clamped(picture: picture, in: pictureArea)
-        #endif
-    }
-
-    /// `-qaPlayerLandscape 1` (DEBUG) turns the simulator's iPhone sideways, for screenshots of a zoomed picture.
-    private func turnForQA() {
-        #if DEBUG
-        guard UserDefaults.standard.bool(forKey: "qaPlayerLandscape") else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
-            PlayerOrientation.set(landscape: true)
-        }
         #endif
     }
 

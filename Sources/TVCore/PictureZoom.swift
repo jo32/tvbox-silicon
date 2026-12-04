@@ -45,6 +45,14 @@ public struct PictureZoom: Equatable, Sendable {
         return max(1, area.width / fit.width, area.height / fit.height)
     }
 
+    /// Where the fitted picture `fit` is on screen zoomed, in a player `area` big: scaled about the player's centre and
+    /// moved by `offset`, as the picture's view is.
+    public func rect(of fit: CGRect, in area: CGSize) -> CGRect {
+        let size = CGSize(width: fit.width * scale, height: fit.height * scale)
+        return CGRect(x: area.width / 2 + offset.width - size.width / 2, y: area.height / 2 + offset.height - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
     /// Kept inside the picture's edges: along a side where the zoomed picture is longer than the player it moves only
     /// as far as its edge, and along a shorter side it stays centred.
     public func clamped(picture: CGSize, in area: CGSize) -> PictureZoom {
