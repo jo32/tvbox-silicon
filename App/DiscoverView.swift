@@ -1455,7 +1455,7 @@ private struct DiscoverTVRow<Content: View>: View {
 private struct DiscoverTVLogo: View {
     let brand: TMDBCatalog.Brand
     var body: some View {
-        AsyncImage(url: brand.logo) { phase in
+        AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
             if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
             else { Text(brand.name).font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6) }
         }
@@ -1580,7 +1580,7 @@ private struct DiscoverBrandCard: View {
             }.rotationEffect(.degrees(16)).offset(x: width * 0.38, y: 6)
             LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             HStack {
-                AsyncImage(url: brand.logo) { phase in
+                AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
                     if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
                     else { Text(brand.name).font(.system(size: 24, weight: .semibold)) }
                 }.frame(width: width * 0.44, height: 64)

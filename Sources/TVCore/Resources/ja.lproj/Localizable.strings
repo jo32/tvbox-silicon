@@ -3406,3 +3406,5 @@
 "Downloading the %@ model… %@" = "%@ モデルをダウンロード中… %@";
 "Couldn't download the %@ model" = "%@ モデルをダウンロードできませんでした";
 "Upscaling pages with %@" = "%@ でページを高画質化しています";
+"Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";

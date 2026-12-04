@@ -3406,3 +3406,5 @@
 "Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
 "Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
 "Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
+"Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
