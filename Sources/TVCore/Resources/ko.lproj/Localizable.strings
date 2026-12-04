@@ -903,7 +903,7 @@
 "Choose your tabs and their order." = "탭과 순서를 선택하세요.";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "드래그하여 순서를 변경합니다. 탭 막대에는 최대 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "드래그하여 순서를 변경합니다. 여기에서는 탭 막대에 최대 7개, 휴대폰을 접었을 때는 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "드래그하여 순서를 변경합니다. 탭 막대와 사이드바에 이 순서대로 섹션이 표시됩니다.";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "드래그하여 순서를 변경합니다. 사이드바에는 모든 섹션이 이 순서대로 표시되고, 상단 탭 막대에는 앞에서부터 들어가는 만큼 표시됩니다.";
 "Add" = "추가";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, AList 서버의 주소를 붙여넣으세요.";
 "Up to Date" = "최신 상태";
@@ -1914,6 +1914,7 @@
 "Turn Off" = "끄기";
 "Turn On" = "켜기";
 "Douban" = "Douban";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
 "Restart Now" = "지금 재시작";
@@ -3368,6 +3369,12 @@
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
 "Choose Lyrics" = "가사 선택";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTML 가져오기…";
+"Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
+"Unable to Import Lyrics" = "가사를 가져올 수 없음";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "같은 곡이 재생되는 동안 1 MB 미만의 UTF-8 TTML 파일을 선택하세요.";
 "Choose Lyrics…" = "가사 선택…";
 "Song title or artist" = "곡 제목 또는 아티스트";
 "The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";
@@ -3400,3 +3407,5 @@
 "Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
 "Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
 "Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
+"Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
