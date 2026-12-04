@@ -1308,10 +1308,14 @@ private actor PosterLoader {
         let task = Task {
             let disk = MediaCache.shared
             let ticket = disk.ticket()
-            let scope = PosterResource.artworkScope(resource.url)
-            let cached = disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
+            // An inline cover (`data:`) is its own data: it stays out of the disk cache, whose index would keep all of it
+            // as the entry's scope (#4449).
+            let inline = PosterResource.isInline(resource.url)
+            let scope = inline ? "" : PosterResource.artworkScope(resource.url)
+            let cached = inline ? nil : disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
             let data: Data
             if let cached { data = cached }
+            else if inline { data = try await HTTPClient().get(resource.url).0 }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
             else {
@@ -1328,7 +1332,7 @@ private actor PosterLoader {
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
             }
-            if cached == nil {
+            if cached == nil, !inline {
                 disk.store(data, for: resource.cacheKey, kind: .artwork, scope: scope, ttl: 30 * 86400, ticket: ticket)
             }
             return PosterBitmap(image)
