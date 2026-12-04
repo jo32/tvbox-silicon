@@ -107,6 +107,11 @@ struct SourcesLibraryView: View {
             .frame(maxWidth: 1000)
             #endif
             .pageContainer()
+            #if os(iOS)
+            // The floating tab bar covered the last tile when scrolled to the bottom, leaving "Turn Subscriptions
+            // On or Off" half hidden and hard to tap. Leave room below the content (#4410).
+            .padding(.bottom, 44)
+            #endif
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
         #if !os(tvOS)
