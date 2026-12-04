@@ -19,7 +19,7 @@ struct ProTestFlightView: View {
     @FocusState private var codeFocused: Bool
 
     var body: some View {
-        SettingsPage(title: L10n.text("Yingxia Pro on TestFlight"), symbol: "airplane") {
+        SettingsPage(title: L10n.text("Yingxia Pro on TestFlight"), symbol: "airplane", glassCards: true) {
             introSection
             messages
             if let status {
@@ -35,9 +35,13 @@ struct ProTestFlightView: View {
                         ProgressView().controlSize(.small)
                         Text(L10n.text("Loading…")).foregroundStyle(.secondary)
                     }
+                    .settingsCardRow()
                 }
             } else {
-                SettingsGroup { SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } } }
+                SettingsGroup {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } }
+                        .settingsCardRow()
+                }
             }
         }
         .task { await load() }
@@ -70,6 +74,7 @@ struct ProTestFlightView: View {
         SettingsGroup {
             SettingsRow(symbol: "airplane", tint: MemberCard.goldGlow, title: L10n.text("Yingxia Pro"),
                         subtitle: L10n.text("Pro members get Yingxia Pro, the Pro edition on TestFlight. Apple emails the invitation; open it on your iPhone or iPad."))
+                .settingsCardRow()
         }
     }
 
@@ -82,6 +87,7 @@ struct ProTestFlightView: View {
                         subtitle: L10n.text("Invited on %@", day(invite.invited))) {
                 Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
             }
+                .settingsCardRow()
         }
     }
 
@@ -106,8 +112,11 @@ struct ProTestFlightView: View {
                     .disabled(!email.contains("@") || accounts.busy)
             }
             .padding(.vertical, 2)
+            .settingsCardRow()
             if anotherAddress {
+                SettingsCardDivider()
                 SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { anotherAddress = false }
+                    .settingsCardRow()
             }
         }
     }
@@ -136,10 +145,13 @@ struct ProTestFlightView: View {
                     .disabled(code.count != 6 || accounts.busy)
             }
             .padding(.vertical, 2)
+            .settingsCardRow()
+            SettingsCardDivider()
             SettingsActionRow(symbol: "envelope.badge", title: L10n.text("Use Another Address")) {
                 email = ""
                 anotherAddress = true
             }
+            .settingsCardRow()
         }
     }
 
@@ -148,9 +160,12 @@ struct ProTestFlightView: View {
             SettingsGroup {
                 if let error {
                     SettingsRow(symbol: "exclamationmark.triangle.fill", tint: .orange, title: error)
+                        .settingsCardRow()
                 }
+                if error != nil && notice != nil { SettingsCardDivider() }
                 if let notice {
                     SettingsRow(symbol: "checkmark.circle.fill", tint: .green, title: notice)
+                        .settingsCardRow()
                 }
             }
         }

@@ -486,7 +486,7 @@ struct ColorThemeSettingsView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        SettingsPage(title: L10n.text("Color Theme"), symbol: "swatchpalette") {
+        SettingsPage(title: L10n.text("Color Theme"), symbol: "swatchpalette", glassCards: true) {
             #if os(tvOS)
             SettingsGroup(footer: note) {
                 ForEach(ColorTheme.choices) { theme in
@@ -520,6 +520,7 @@ struct ColorThemeSettingsView: View {
                     }
                 }
                 .padding(.vertical, 10)
+                .settingsCardRow()
             }
             if themes.current == .custom {
                 SettingsGroup(title: L10n.text("Custom"),
@@ -536,7 +537,9 @@ struct ColorThemeSettingsView: View {
                     } label: {
                         FormLabel(symbol: "wand.and.stars", tint: Brand.accent, title: L10n.text("Start From a Theme"))
                     }
-                    ForEach(CustomThemeElement.editable) { element in
+                    .settingsCardRow()
+                    ForEach(Array(CustomThemeElement.editable.enumerated()), id: \.element.id) { _, element in
+                        SettingsCardDivider()
                         ColorPicker(selection: Binding(get: { themes.customColor(element).color },
                                                        set: { themes.setCustom(element, to: ThemeRGB($0)) }),
                                     supportsOpacity: false) {
@@ -544,6 +547,7 @@ struct ColorThemeSettingsView: View {
                                       subtitle: element.detail)
                         }
                         .accessibilityIdentifier("colorTheme.custom.\(element.rawValue)")
+                        .settingsCardRow()
                     }
                 }
             }

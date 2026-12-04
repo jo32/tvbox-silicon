@@ -22,12 +22,14 @@ struct DanmakuServiceSettings: View {
 
     var body: some View {
         Group {
-        Section {
+        SettingsCardSection {
             if showsSwitch {
                 Toggle(isOn: $enabled) {
                     FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Show Danmaku"))
                 }
                     .settingsSwitch().accessibilityIdentifier("danmaku.enabled")
+                    .settingsCardRow()
+                SettingsCardDivider()
             }
             Toggle(isOn: Binding(
                 get: { automatic },
@@ -35,6 +37,8 @@ struct DanmakuServiceSettings: View {
                 FormLabel(symbol: "wand.and.stars", tint: .purple, title: L10n.text("Automatically match the current episode"))
             }
                 .settingsSwitch().accessibilityIdentifier("danmaku.automatic")
+                .settingsCardRow()
+            SettingsCardDivider()
             Picker(selection: Binding(
                 get: { source },
                 set: { save(server: server, source: $0, automatic: automatic) })) {
@@ -45,21 +49,26 @@ struct DanmakuServiceSettings: View {
                 FormLabel(symbol: "star.fill", tint: .orange, title: L10n.text("Preferred Source Platform"))
             }
             .accessibilityIdentifier("danmaku.preferredSource")
+            .settingsCardRow()
         } header: { Text(L10n.text("Danmaku Service")) }
           footer: { Text(L10n.text("Matching comments appear automatically. If none match or the service is unavailable, the video stays clear.")) }
 
         // The official server's fallback sends episode pages to other services; say so, and let it be turned off.
         if servers.contains(CatalogDanmakuClient.defaultServer) {
-            Section {
+            SettingsCardSection {
                 Toggle(isOn: $officialLookup) {
                     FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Find official episodes for dmku"))
                 }
                     .settingsSwitch().accessibilityIdentifier("danmaku.officialLookup")
+                    .settingsCardRow()
+            } header: {
+                EmptyView()
             } footer: { Text(DanmakuService.officialLookupNote) }
         }
 
-        Section {
+        SettingsCardSection {
             ForEach(Array(servers.enumerated()), id: \.element) { index, server in
+                if index > 0 { SettingsCardDivider() }
                 HStack {
                     Label { Text(DanmakuService.title(for: server)) } icon: { SettingsIcon(symbol: "server.rack", tint: .indigo) }
                     Spacer()
@@ -77,7 +86,9 @@ struct DanmakuServiceSettings: View {
                         .accessibilityIdentifier("danmaku.server.menu.\(index)")
                     }
                 }
+                .settingsCardRow()
             }
+            if !servers.isEmpty { SettingsCardDivider() }
             TextField(L10n.text("Danmaku server URL"), text: $address,
                       prompt: Text(L10n.text("Danmaku server URL")))
                 .autocorrectionDisabled()
@@ -86,6 +97,8 @@ struct DanmakuServiceSettings: View {
                 #endif
                 .onSubmit(add)
                 .accessibilityIdentifier("danmaku.server")
+                .settingsCardRow()
+            SettingsCardDivider()
             HStack {
                 Button(L10n.text("Add Server"), action: add)
                     .disabled(checking || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -103,21 +116,30 @@ struct DanmakuServiceSettings: View {
             // Borderless buttons each take only their own taps.
             .buttonStyle(.borderless)
             #endif
+            .settingsCardRow()
             if let failure {
+                SettingsCardDivider()
                 Text(failure).font(.caption).foregroundStyle(.red)
                     .accessibilityIdentifier("danmaku.server.error")
+                    .settingsCardRow()
             } else if saved {
+                SettingsCardDivider()
                 Text(L10n.text("Danmaku service settings saved."))
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("danmaku.server.saved")
+                    .settingsCardRow()
             }
         } header: { Text(L10n.text("Danmaku Servers")) }
           footer: { Text(DanmakuService.serversNote) }
 
         if showsDisplay {
-            Section {
+            SettingsCardSection {
                 DanmakuDisplaySettings()
-            } header: { Text(L10n.text("Danmaku Display")) }
+            } header: {
+                Text(L10n.text("Danmaku Display"))
+            } footer: {
+                EmptyView()
+            }
         }
         }
         .onChange(of: address) { _, _ in failure = nil; saved = false }

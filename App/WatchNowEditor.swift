@@ -5,7 +5,9 @@ import TVCore
 /// Opened from the foot of Watch Now; Settings › Watch Now shows the same rows.
 struct WatchNowEditor: View {
     var body: some View {
-        SettingsPage(title: L10n.text("Edit Watch Now"), symbol: AppSection.home.icon) { WatchNowLayoutGroups() }
+        SettingsPage(title: L10n.text("Edit Watch Now"), symbol: AppSection.home.icon, glassCards: true) {
+            WatchNowLayoutGroups()
+        }
             .watchNowEditing()
     }
 }
@@ -38,10 +40,15 @@ struct WatchNowLayoutGroups: View {
         let save: ([String]) -> Void = { layout.reorder($0 + unseen) }
         SettingsGroup(footer: L10n.text("Up Next fills the top of Watch Now with what you were watching last.")) {
             HomeSectionToggle(section: .upNext)
+                .settingsCardRow()
         }
         SettingsGroup(title: L10n.text("Rows"), footer: footer) {
-            ForEach(rows, id: \.self) { id in
+            ForEach(Array(rows.enumerated()), id: \.element) { index, id in
                 WatchNowLayoutRow(id: id, site: sites[id], rows: rows, save: save)
+                    .settingsCardRow()
+                    .overlay(alignment: .top) {
+                        if index > 0 { SettingsCardDivider() }
+                    }
                     #if os(iOS)
                     .deleteDisabled(HomeSection(rawValue: id) != nil)
                     #endif
@@ -62,6 +69,7 @@ struct WatchNowLayoutGroups: View {
                        pickTitle: L10n.text("Add a Source's Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addSource")
+                .settingsCardRow()
             }
         }
     }

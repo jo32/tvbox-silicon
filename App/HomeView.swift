@@ -690,7 +690,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
 struct WatchNowSettingsView: View {
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     var body: some View {
-        SettingsPage(title: L10n.text("Watch Now"), symbol: AppSection.home.icon) {
+        SettingsPage(title: L10n.text("Watch Now"), symbol: AppSection.home.icon, glassCards: true) {
             // The rows in order, and the sources whose homes are rows of their own (#3808).
             WatchNowLayoutGroups()
             SettingsGroup(title: L10n.text("Playback History"),
@@ -702,6 +702,7 @@ struct WatchNowSettingsView: View {
                     FormLabel(symbol: "doc.text.fill", tint: .blue, title: L10n.text("Show File Size and Quality"))
                 }
                 .settingsSwitch()
+                .settingsCardRow()
                 #endif
             }
             #if !os(tvOS)

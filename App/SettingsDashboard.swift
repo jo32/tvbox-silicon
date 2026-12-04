@@ -250,20 +250,17 @@ struct ICloudSyncSettingsView: View {
     @Environment(Store.self) private var store
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     var body: some View {
-        Form {
-            Section {
+        SettingsPage(title: L10n.text("iCloud Sync"), symbol: "icloud.fill", glassCards: true) {
+            SettingsGroup(footer: SettingsNote.iCloud) {
                 Toggle(isOn: $syncsWithICloud) {
                     FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
                 }
                 .settingsSwitch()
                 .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
                 .accessibilityIdentifier("settings.iCloudSwitch")
-            } footer: {
-                Text(SettingsNote.iCloud)
+                .settingsCardRow()
             }
         }
-        .settingsRows()
-        .settingsForm(L10n.text("iCloud Sync"))
     }
 }
 #endif
