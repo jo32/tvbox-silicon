@@ -213,7 +213,7 @@ public enum DoubanRating {
         var request = URLRequest(url: parts.url!, timeoutInterval: 15)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/sparql-results+json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await MetadataProxy.data(for: request, session: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0) }
         return parseID(data)
     }
@@ -387,7 +387,7 @@ public enum DoubanRating {
     private static func doubanData(_ request: URLRequest, session: URLSession) async throws -> (Data, Int) {
         var request = request
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await MetadataProxy.data(for: request, session: session)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 

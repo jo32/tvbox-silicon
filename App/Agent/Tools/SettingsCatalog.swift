@@ -369,6 +369,8 @@ import TVCore
                          keywords: ["crash", "report", "崩溃"], changed: { _, on in if !on { ErrorReports.shared.discard() } }))
         list.append(flag("look_up_titles_on_tmdb", TMDBMatch.key, "Look Up Titles on TMDB", page: privacy, standard: true,
                          anchor: "tmdbLookup", keywords: ["tmdb", "poster", "metadata"]))
+        list.append(flag("load_through_yingxia", MetadataProxy.key, "Load Pictures and Info Through Yingxia", page: privacy, standard: true,
+                         anchor: "metadataProxy", keywords: ["proxy", "cloudflare", "douban", "poster", "代理"]))
         list.append(flag("keep_source_intro", TMDBMatch.introKey, "Keep the Source's Own Intro", page: privacy, standard: false,
                          anchor: "tmdbLookup", keywords: ["tmdb", "intro", "description", "简介"]))
 
