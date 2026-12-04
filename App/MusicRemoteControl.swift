@@ -18,9 +18,8 @@ extension Store {
     private var active = false
     private var targets: [(MPRemoteCommand, Any)] = []
     private var artworkURL: URL?
+    /// Made once per cover: every new artwork object makes the Dynamic Island animate the cover again (#4099).
     private var artwork: MPMediaItemArtwork?
-    private var baseArtwork: UIImage?
-    private var renderedLyricArtwork: (track: String, line: Int?)?
     private var artworkTask: Task<Void, Never>?
 
     private init(store: Store) {
@@ -104,10 +103,7 @@ extension Store {
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.tracks.count
         }
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
-        // The cover used to be redrawn with the current lyric line on every line change (#3743), and each
-        // new artwork made the Dynamic Island animate — the cover spun for the whole song (#4099). Keep
-        // the plain cover here; the lyrics themselves still travel via MPMediaItemPropertyLyrics above.
-        if let baseArtwork { info[MPMediaItemPropertyArtwork] = Self.artwork(baseArtwork) }
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
         center.playbackState = switch music.phase {
         case .playing: .playing
@@ -117,93 +113,19 @@ extension Store {
     }
 
     private func loadArtwork(_ url: URL?) {
-        artworkURL = url; artwork = nil; baseArtwork = nil; renderedLyricArtwork = nil
+        artworkURL = url; artwork = nil
         artworkTask?.cancel()
         guard let url else { return }
         artworkTask = Task { [weak self] in
-            // Sources hand out covers about 300 pixels on a side, soft on the Lock Screen and under its lyric: ask for the
+            // Sources hand out covers about 300 pixels on a side, soft on the Lock Screen: ask for the
             // size the Now Playing screen shows (`MusicArtwork`), which also finds its copy already decoded.
             let side = MusicArtwork.side(nil)
             let large = MusicCovers.upscaled(url, side: side) ?? url
             var image = await PosterPalette.image(large, pixels: side)
             if image == nil, large != url, !Task.isCancelled { image = await PosterPalette.image(url, pixels: side) }
             guard let bitmap = image, !Task.isCancelled, let self, self.artworkURL == url else { return }
-            self.baseArtwork = UIImage(cgImage: bitmap)
-            self.renderedLyricArtwork = nil
+            self.artwork = Self.artwork(UIImage(cgImage: bitmap))
             self.update()
-        }
-    }
-
-    /// Now Playing has no synchronized lyric layer; redraw its artwork only when the current LRC line changes.
-    private func observeLyricArtwork() {
-        withObservationTracking { _ = store.music.currentLyric } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if self.refreshLyricArtwork() { self.update() }
-                self.observeLyricArtwork()
-            }
-        }
-    }
-
-    @discardableResult private func refreshLyricArtwork() -> Bool {
-        let music = store.music
-        guard let track = music.track, store.playing == nil, let baseArtwork else { return false }
-        let index = music.currentLyric
-        let lyric = index.flatMap { index -> String? in
-            guard let lyrics = music.lyrics, lyrics.lines.indices.contains(index) else { return nil }
-            let text = lyrics.lines[index].text
-            return text.isEmpty ? nil : text
-        }
-        let key = (track: track.id, line: lyric == nil ? nil : index)
-        guard renderedLyricArtwork?.track != key.track || renderedLyricArtwork?.line != key.line else { return false }
-        renderedLyricArtwork = key
-        artwork = Self.artwork(baseArtwork, lyric: lyric)
-        return true
-    }
-
-    /// The Lock Screen shows the artwork about 1000 pixels wide: a lyric drawn into a smaller cover is enlarged with it
-    /// and blurs, so it is drawn at least this many pixels on the shorter side.
-    private nonisolated static let lyricArtworkSide: CGFloat = 1200
-
-    /// The cover with the line under way drawn into its lower part. It is drawn when MediaPlayer first asks for it, on
-    /// its own queue, so a new line costs the main thread nothing and a line nobody sees is never drawn.
-    private nonisolated static func artwork(_ cover: UIImage, lyric: String?) -> MPMediaItemArtwork {
-        guard let lyric else { return artwork(cover) }
-        let pixels = CGSize(width: cover.size.width * cover.scale, height: cover.size.height * cover.scale)
-        let factor = max(1, lyricArtworkSide / max(1, min(pixels.width, pixels.height)))
-        let size = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
-        let drawn = LyricArtwork()
-        return MPMediaItemArtwork(boundsSize: size) { _ in drawn.image { renderArtwork(cover, lyric: lyric, size: size) } }
-    }
-
-    private nonisolated static func renderArtwork(_ cover: UIImage, lyric: String, size: CGSize) -> UIImage {
-        let side = min(size.width, size.height)
-        let maxWidth = side * 0.86
-        let baseFontSize = min(72, max(18, side * 0.07))
-        let font = UIFont.systemFont(ofSize: baseFontSize, weight: .bold)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: UIColor.white,
-            .paragraphStyle: paragraph,
-        ]
-        var outline = attributes
-        outline[.foregroundColor] = UIColor.black.withAlphaComponent(0.72)
-        outline[.strokeColor] = UIColor.black.withAlphaComponent(0.72)
-        outline[.strokeWidth] = 2.0
-        let drawOptions: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine]
-        let textHeight = font.lineHeight * 2
-        let textRect = CGRect(x: (size.width - maxWidth) / 2, y: size.height * 0.82 - textHeight / 2,
-                              width: maxWidth, height: textHeight)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            context.cgContext.interpolationQuality = .high
-            cover.draw(in: CGRect(origin: .zero, size: size))
-            (lyric as NSString).draw(with: textRect, options: drawOptions, attributes: outline, context: nil)
-            (lyric as NSString).draw(with: textRect, options: drawOptions, attributes: attributes, context: nil)
         }
     }
 
@@ -255,21 +177,6 @@ extension Store {
         on(commands.changePlaybackPositionCommand) { music, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success
-        }
-    }
-}
-
-/// A Lock Screen artwork with a lyric, drawn once, on the first request from whichever queue MediaPlayer asks on.
-private final class LyricArtwork: @unchecked Sendable {
-    private let lock = NSLock()
-    private var drawn: UIImage?
-
-    func image(_ draw: () -> UIImage) -> UIImage {
-        lock.withLock {
-            if let drawn { return drawn }
-            let image = draw()
-            drawn = image
-            return image
         }
     }
 }
