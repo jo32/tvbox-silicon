@@ -3428,3 +3428,9 @@
 "Server responded to the test." = "伺服器測試通過。";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "伺服器就緒後可隨時測試；首次回應慢也不會影響儲存。";
 "Test" = "測試";
+"Check These Again" = "重新檢測這些來源";
+"Checking again %lld of %lld" = "正在重新檢測 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "重新檢測：%lld 個恢復回應 · %lld 個仍無回應";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "選擇一個來源來移動它。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖曳來源即可調整順序。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";

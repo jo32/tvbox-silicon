@@ -3428,3 +3428,9 @@
 "Server responded to the test." = "テストに応答しました。";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "サーバーの準備ができたらテストできます。初回の応答が遅くても保存は妨げられません。";
 "Test" = "テスト";
+"Check These Again" = "これらをもう一度チェック";
+"Checking again %lld of %lld" = "再チェック中 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "再チェック：%lld 件が応答あり・%lld 件はまだ応答なし";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
