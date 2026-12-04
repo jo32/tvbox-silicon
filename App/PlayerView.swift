@@ -1845,6 +1845,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         pipWindow.windowClosed()
         pip.reset()
         session.stop()
+        window?.volumeHUD.hide()
         window?.contentView = nil
         window = nil
         let callback = onClose
@@ -1855,6 +1856,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
 @MainActor final class PlaybackWindow: NSWindow {
     weak var session: PlaybackSession?
+    let volumeHUD = DesktopVolumeHUD()
 
     private var scroll = ScrollAxisLock()
     /// The second click of a double-click went to full screen: its mouse-up is not passed on either.
@@ -2130,6 +2132,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         setFrame(target, display: true, animate: true)
     }
 
+    private func adjustVolume(by delta: Float) {
+        guard let session else { return }
+        let next = PlaybackKeyboard.adjustedVolume(current: session.player.volume, muted: session.muted, delta: delta)
+        if session.muted && !next.muted { session.player.isMuted = false }
+        if next.volume != session.player.volume { session.player.volume = next.volume }
+        volumeHUD.show(level: next.muted ? 0 : next.volume, muted: next.muted)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Preserve system commands and text/slider editing inside native controls.
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
@@ -2139,8 +2149,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         case 123: session?.skip(event.modifierFlags.contains(.shift) ? -60 : -10)
         case 124:
             if event.modifierFlags.contains(.shift) { session?.skip(60) } else { arrowPressed(repeated: event.isARepeat) }
-        case 126: if let player = session?.player { player.volume = min(1, player.volume + 0.05) }
-        case 125: if let player = session?.player { player.volume = max(0, player.volume - 0.05) }
+        case 126: adjustVolume(by: 0.05)
+        case 125: adjustVolume(by: -0.05)
         case 53:
             if styleMask.contains(.fullScreen) { toggleFullScreen(nil) }
             else { return super.performKeyEquivalent(with: event) }
@@ -2244,6 +2254,92 @@ private struct DesktopBoostLabel: View {
     }
 }
 
+/// Drives the brief volume pill shown when Up/Down keys adjust volume while the controls overlay stays hidden (#2557).
+@MainActor @Observable final class DesktopVolumeHUD {
+    private(set) var visible = false
+    private(set) var level: Float = 1
+    private(set) var muted = false
+    @ObservationIgnored private var chromeVisible = true
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+
+    static func symbol(level: Float, muted: Bool) -> String {
+        if muted || level <= 0 { return "speaker.slash.fill" }
+        if level < 0.34 { return "speaker.wave.1.fill" }
+        if level < 0.67 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
+    }
+
+    func setChromeVisible(_ shown: Bool) {
+        chromeVisible = shown
+        if shown { hide() }
+    }
+
+    func show(level: Float, muted: Bool) {
+        self.level = min(1, max(0, level))
+        self.muted = muted
+        // The full controls overlay already shows the volume slider; avoid duplicating it.
+        guard !chromeVisible else { return }
+        if !visible { withAnimation(.smooth(duration: 0.2)) { visible = true } }
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.smooth(duration: 0.3)) { self.visible = false }
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        if visible { withAnimation(.smooth(duration: 0.2)) { visible = false } }
+    }
+}
+
+/// Brief volume indicator over the picture when Up/Down keys change volume without waking the controls overlay.
+/// A view of its own, so repeated key presses redraw only this.
+private struct DesktopVolumeLabel: View {
+    let hud: DesktopVolumeHUD
+    let session: PlaybackSession
+
+    var body: some View {
+        ZStack {
+            if hud.visible {
+                let level = hud.muted ? 0 : hud.level
+                HStack(spacing: 10) {
+                    Image(systemName: DesktopVolumeHUD.symbol(level: level, muted: hud.muted))
+                        .frame(width: 20)
+                    Capsule()
+                        .fill(.white.opacity(0.28))
+                        .frame(width: 112, height: 5)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(.white)
+                                .frame(width: 112 * CGFloat(level), height: 5)
+                                .animation(.easeOut(duration: 0.1), value: level)
+                        }
+                    Text(Double(level), format: .percent.precision(.fractionLength(0)))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 40, alignment: .trailing)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .glassSurface(.regular, in: Capsule())
+                .environment(\.colorScheme, .dark)
+                .padding(.top, session.boost == nil ? 56 : 104)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.text("Volume"))
+                .accessibilityValue(Text(Double(level), format: .percent.precision(.fractionLength(0))))
+                .accessibilityIdentifier("player.volume")
+            }
+        }
+    }
+}
+
 private struct DesktopPlaybackRoot: View {
     let channel: Channel
     let session: PlaybackSession
@@ -2340,6 +2436,7 @@ private struct DesktopPlaybackView: View {
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                     .animation(.smooth(duration: 0.25), value: showsChrome)
                 DesktopBoostLabel(session: session)
+                DesktopVolumeLabel(hud: window.volumeHUD, session: session)
                 FrameSaverNotice(saver: frames, top: 60)
                 // Under the top row of buttons, and with them: it goes when they do, so the picture is the viewer's
                 // again (#1446).
@@ -2395,11 +2492,15 @@ private struct DesktopPlaybackView: View {
                 if Task.isCancelled { return }
             }
         }
-        .onChange(of: showsChrome) { _, value in setTrafficLights(visible: value) }
+        .onChange(of: showsChrome) { _, value in
+            setTrafficLights(visible: value)
+            window.volumeHUD.setChromeVisible(value)
+            if !value, window.firstResponder is NSSlider { window.makeFirstResponder(nil) }
+        }
         // Fast-forwarding with the right arrow: keep the controls out of the way, as on iPad (#2557).
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
         .onAppear {
-            floats = window.level == .floating; idle.attach(window); tvBrowser.start(); CastController.shared.refresh()
+            floats = window.level == .floating; idle.attach(window); window.volumeHUD.setChromeVisible(showsChrome); tvBrowser.start(); CastController.shared.refresh()
             clock.attach(session.player)
             pip.subtitles = session.subtitles
             pip.enhancer = session.enhancer
@@ -2423,7 +2524,7 @@ private struct DesktopPlaybackView: View {
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).environment(store) }
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
-        .onDisappear { idle.detach(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
+        .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         // A subtitle file dropped on the video shows on it (#576).
         .dropDestination(for: URL.self) { urls, _ in
@@ -2627,7 +2728,7 @@ private struct DesktopPlaybackView: View {
     private var volumeControl: some View {
         HStack(spacing: 0) {
             Button { session.player.isMuted.toggle() } label: {
-                Image(systemName: session.muted ? "speaker.slash.fill" : session.volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
+                Image(systemName: DesktopVolumeHUD.symbol(level: session.muted ? 0 : session.volume, muted: session.muted))
             }
             .buttonStyle(PlayerCircleStyle(size: 36))
             .help(L10n.text("Mute (M)"))
