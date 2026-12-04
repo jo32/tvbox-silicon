@@ -3258,6 +3258,8 @@
 "Hide Response Times" = "応答時間を隠す";
 "%lld ms" = "%lld ミリ秒";
 "No Response" = "応答なし";
+"On Air" = "配信中";
+"Off Air" = "未配信";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "ライブ配信には飛ばせる位置がないため、ダブルタップが「早送り・早戻し」のときは何もしません。";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。それ以外の場所では何もしません。";
 "Low" = "弱";

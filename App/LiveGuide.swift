@@ -293,6 +293,41 @@ struct ChannelResponseBadge: View {
     }
 }
 
+/// Whether a favorited channel is on the air, as a dot and a word: green and On Air while its room's stream
+/// resolves (or its address answers), grey and Off Air when it doesn't. Asked a moment after the card shows,
+/// so cards passed in a fast scroll ask nothing (`LiveStatusProbe`).
+struct LiveStatusBadge: View {
+    let channel: Channel
+    @State private var status: LiveStatusProbe.Status?
+
+    var body: some View {
+        // Always a view, so the task runs: an empty Group never appears.
+        content.task(id: LiveStatusProbe.probes(channel) ? channel.url : nil) {
+            guard LiveStatusProbe.probes(channel) else { status = nil; return }
+            let probe = LiveStatusProbe.shared
+            if let kept = await probe.cached(channel) { status = kept; return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            if let answer = await probe.probe(channel) { status = answer }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let status { label(status) } else { Color.clear.frame(width: 0, height: 0) }
+    }
+
+    private func label(_ status: LiveStatusProbe.Status) -> some View {
+        let text = status == .live ? L10n.text("On Air") : L10n.text("Off Air")
+        return HStack(spacing: 4) {
+            Circle().fill(status == .live ? Color.green : Color.gray).frame(width: 7, height: 7)
+            Text(text)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+    }
+}
+
 #if !os(macOS)
 /// A channel's live picture, muted and small, for the Apple TV guide's highlighted channel and a long press on a
 /// channel on iPhone and iPad (#3843). One stream at a time and only while it shows, at the lowest quality an HLS
