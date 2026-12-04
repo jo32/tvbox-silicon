@@ -216,9 +216,11 @@ extension View {
     /// Before iOS 26 the tab bar is a band of the system's grey chrome material, which clashed with the theme's canvas
     /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour.
     /// The tab bar reads this from the page on top of a tab's stack, so every stack's root and pushed pages get it.
+    /// The colour is resolved from the system appearance here, outside any page's own colour-scheme override, so
+    /// Discover's poster-driven scheme can't tint the bar with it.
     @ViewBuilder func blendingTabBar() -> some View {
         #if os(iOS)
-        if #available(iOS 26, *) { self } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
+        if #available(iOS 26, *) { self } else { modifier(FixedTabBarBackground()) }
         #else
         self
         #endif
@@ -585,6 +587,24 @@ enum Layout {
     static let settingsWidth: CGFloat = 760
     #endif
 }
+
+#if os(iOS)
+/// Resolves the tab-bar canvas for the system appearance and stores it as a concrete colour, so a page that
+/// overrides its own `colorScheme` (Discover follows its hero poster's light/dark) cannot change the bar.
+private struct FixedTabBarBackground: ViewModifier {
+    @Environment(\.colorScheme) private var systemScheme
+    func body(content: Content) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        let concrete: Color = {
+            guard let regions = palette.regions,
+                  let light = regions.canvasLight.last,
+                  let dark = regions.canvasDark.last else { return palette.canvas }
+            return systemScheme == .dark ? dark : light
+        }()
+        content.toolbarBackground(concrete, for: .tabBar)
+    }
+}
+#endif
 
 /// Shared opaque surfaces keep content and controls legible in both appearances.
 struct Backdrop: View {
