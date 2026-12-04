@@ -3427,3 +3427,4 @@
 "Test Server" = "Test Server";
 "Server responded to the test." = "Server responded to the test.";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "Test when the server is ready; a slow first reply won't stop it being saved.";
+"Test" = "Test";

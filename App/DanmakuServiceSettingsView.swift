@@ -72,9 +72,14 @@ struct DanmakuServiceSettings: View {
                             if checking == server {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: "waveform.circle").accessibilityLabel(L10n.text("Test Server"))
+                                // A word, not an icon: the servers note tells people to "use Test" on a server.
+                                Text(L10n.text("Test")).accessibilityLabel(L10n.text("Test Server"))
                             }
                         }
+                        #if os(iOS)
+                        // In a form row a default-style button takes a tap anywhere in the row (#1053): only the word runs the test.
+                        .buttonStyle(.borderless)
+                        #endif
                         .disabled(checking != nil)
                         .accessibilityIdentifier("danmaku.server.test.\(index)")
                     }

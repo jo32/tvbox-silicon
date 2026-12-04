@@ -3427,3 +3427,4 @@
 "Test Server" = "測試伺服器";
 "Server responded to the test." = "伺服器測試通過。";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "伺服器就緒後可隨時測試；首次回應慢也不會影響儲存。";
+"Test" = "測試";

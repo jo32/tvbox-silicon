@@ -3427,3 +3427,4 @@
 "Test Server" = "サーバーをテスト";
 "Server responded to the test." = "テストに応答しました。";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "サーバーの準備ができたらテストできます。初回の応答が遅くても保存は妨げられません。";
+"Test" = "テスト";
