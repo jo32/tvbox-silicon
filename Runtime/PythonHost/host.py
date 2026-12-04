@@ -73,9 +73,43 @@ def recorded_failure():
     return last_failure if _shared else getattr(_thread, 'failure', None)
 
 
+# iOS and tvOS: the HTTP proxy set in Settings > Wi-Fi, {host, port, exceptions} from EmbeddedPythonHost on every
+# request. CPython reads the system proxy only on macOS (_scproxy), so without it requests went direct and failed
+# ("HTTP 0") on networks that reach a site only through that proxy. A VPN-style proxy app needs nothing: iOS routes
+# Python's sockets through it. Loopback, LAN and the proxy's exceptions stay direct, like EmbeddedNodeHost's agents.
+system_proxy = None
+_DIRECT = re.compile(r'^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fe80:)')
+
+
+def use_system_proxy(value):
+    global system_proxy
+    try:
+        host, port = str(value['host']), int(value['port'])
+    except (KeyError, TypeError, ValueError):
+        system_proxy = None
+        return
+    exceptions = tuple(str(rule).lower() for rule in value.get('exceptions') or ())
+    system_proxy = ('http://' + ('[' + host + ']' if ':' in host else host) + ':' + str(port), exceptions) if host else None
+
+
+def with_system_proxy(url, proxies):
+    """A request's proxies: the spider's own for the URL's scheme, else the system proxy unless the host is direct."""
+    if not system_proxy:
+        return proxies
+    parts = urlsplit(url)
+    host = (parts.hostname or '').lower()
+    if not host or (proxies or {}).get(parts.scheme) or (proxies or {}).get('all') or host == 'localhost' \
+            or host.endswith('.local') or _DIRECT.match(host) \
+            or any(host.endswith(rule[1:]) if rule.startswith('*.') else host == rule for rule in system_proxy[1]):
+        return proxies
+    return {**(proxies or {}), parts.scheme: system_proxy[0]}
+
+
 def send(session, prepared, **options):
-    """Record the last upstream failure, and bound waits."""
+    """Record the last upstream failure, bound waits, and use the system proxy."""
     host = urlsplit(prepared.url).netloc
+    if system_proxy:
+        options['proxies'] = with_system_proxy(prepared.url, options.get('proxies'))
     # In an embedded request, the call also ends when the app gives up on the request (cancellation.py).
     scope = cancellation.current()
     if scope:
@@ -485,6 +519,7 @@ def handle(text):
             return '{}'
         if request.get('command'):
             return '{}'
+        use_system_proxy(request.get('proxy'))
         try:
             timeout = min(140, max(.05, float(request.get('timeoutSeconds', 140))))
         except (TypeError, ValueError):

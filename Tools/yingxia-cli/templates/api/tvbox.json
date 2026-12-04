@@ -1,0 +1,13 @@
+{
+  "sites": [
+    {
+      "key": "{{key}}",
+      "name": "{{name}}",
+      "type": 1,
+      "api": "https://example.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    }
+  ]
+}

@@ -1,6 +1,180 @@
 {
   "releases": [
     {
+      "version": "1.8.40",
+      "build": 79,
+      "date": "2026-12-04",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "wand.and.sparkles",
+          "title": {
+            "en": "Anime4K and Waifu2x Upscaling",
+            "zh-Hans": "Anime4K 与 Waifu2x 超分",
+            "zh-Hant": "Anime4K 與 Waifu2x 超解析",
+            "ja": "Anime4K と Waifu2x で高画質化",
+            "ko": "Anime4K·Waifu2x 업스케일"
+          },
+          "detail": {
+            "en": "Choose an upscaler under Sharper Picture in the player: Off, Apple, Anime4K or Waifu2x. Anime4K and Waifu2x are made for anime and cartoons. In the comic reader, Upscale Pages sharpens pages smaller than the screen. Each model downloads the first time you choose it.",
+            "zh-Hans": "在播放器的“画质增强”里选择超分方式：关闭、Apple、Anime4K 或 Waifu2x。Anime4K 和 Waifu2x 专为动画和卡通打造。在漫画阅读器中，“页面超分”会让比屏幕小的页面更清晰。每个模型会在第一次选用时下载。",
+            "zh-Hant": "在播放器的「畫質增強」裡選擇超解析方式：關閉、Apple、Anime4K 或 Waifu2x。Anime4K 和 Waifu2x 專為動畫和卡通打造。在漫畫閱讀器中，「頁面超解析」會讓比螢幕小的頁面更清晰。每個模型會在第一次選用時下載。",
+            "ja": "プレーヤーの「高画質化」でアップスケーラーを選べます：オフ、Apple、Anime4K、Waifu2x。Anime4K と Waifu2x はアニメやイラスト向けです。マンガリーダーでは「ページを高画質化」で画面より小さいページをくっきり表示します。各モデルは初めて選んだときにダウンロードされます。",
+            "ko": "플레이어의 '선명한 화질'에서 업스케일러를 고를 수 있습니다: 끔, Apple, Anime4K, Waifu2x. Anime4K와 Waifu2x는 애니메이션과 만화에 맞춰져 있습니다. 만화 리더에서는 '페이지 업스케일'이 화면보다 작은 페이지를 선명하게 보여 줍니다. 각 모델은 처음 선택할 때 다운로드됩니다."
+          }
+        },
+        {
+          "symbol": "rectangle.3.group",
+          "title": {
+            "en": "Widgets and Top Shelf",
+            "zh-Hans": "小组件和 Apple TV 顶部推荐",
+            "zh-Hant": "小工具和 Apple TV 頂部推薦",
+            "ja": "ウィジェットとトップシェルフ",
+            "ko": "위젯과 Apple TV 상단 추천"
+          },
+          "detail": {
+            "en": "Add Yingxia widgets to your Home Screen on iPhone and iPad: Continue Watching, Continue Reading, Favorites, Live TV, Airing Today and more. On Apple TV, put Yingxia in the top row and the Top Shelf shows your Continue Watching and Favorites.",
+            "zh-Hans": "在 iPhone 和 iPad 的主屏幕上添加映匣小组件：继续观看、继续阅读、收藏、直播、今日播出等。在 Apple TV 上，把映匣放在第一排，顶部就会显示你的继续观看和收藏。",
+            "zh-Hant": "在 iPhone 和 iPad 的主畫面上加入映匣小工具：繼續觀看、繼續閱讀、收藏、直播、今日播出等。在 Apple TV 上，把映匣放在第一排，頂部就會顯示你的繼續觀看和收藏。",
+            "ja": "iPhone と iPad のホーム画面に映匣のウィジェットを追加できます：視聴を続ける、続きを読む、お気に入り、ライブ TV、今日の放送など。Apple TV では映匣を一番上の列に置くと、トップシェルフに「視聴を続ける」とお気に入りが表示されます。",
+            "ko": "iPhone과 iPad 홈 화면에 映匣 위젯을 추가할 수 있습니다: 이어서 보기, 이어서 읽기, 즐겨찾기, 라이브 TV, 오늘 방송 등. Apple TV에서는 映匣을 맨 윗줄에 두면 상단에 이어서 보기와 즐겨찾기가 표시됩니다."
+          },
+          "platforms": [
+            "ios",
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "book.pages",
+          "title": {
+            "en": "Comics: Offline Reading and More",
+            "zh-Hans": "漫画：离线阅读与更多",
+            "zh-Hant": "漫畫：離線閱讀與更多",
+            "ja": "マンガ：オフライン閲覧ほか",
+            "ko": "만화: 오프라인 읽기 외"
+          },
+          "detail": {
+            "en": "Long-press a chapter and choose Cache Chapter to read it offline, or cache many at once from the Chapters header; they wait in Downloads. The reader can split wide pages and trim margins, Mark as Read Up to Here catches up a series in one tap, and ZIP/CBZ, RAR/CBR and 7z comic archives open straight from Cloud Files.",
+            "zh-Hans": "长按章节并选择“缓存本章”即可离线阅读，也可以在章节标题栏一次缓存多章，它们都在“下载”里。阅读器可以拆分跨页、裁剪白边，“标为已读到此处”一下就能跟上进度，网盘文件里的 ZIP/CBZ、RAR/CBR 和 7z 漫画压缩包也能直接打开。",
+            "zh-Hant": "長按章節並選擇「快取本章」即可離線閱讀，也可以在章節標題列一次快取多章，它們都在「下載」裡。閱讀器可以拆分跨頁、裁切白邊，「標為已讀到此處」一下就能跟上進度，網盤檔案裡的 ZIP/CBZ、RAR/CBR 和 7z 漫畫壓縮檔也能直接開啟。",
+            "ja": "話を長押しして「この話をキャッシュ」を選ぶとオフラインで読めます。章の見出しからまとめてキャッシュすることもでき、どれも「ダウンロード」に入ります。リーダーは見開きの分割と余白のカットに対応し、「ここまで既読にする」でワンタップで追いつけます。クラウドファイルの ZIP/CBZ、RAR/CBR、7z のマンガアーカイブもそのまま開けます。",
+            "ko": "챕터를 길게 누르고 '챕터 캐시'를 선택하면 오프라인으로 읽을 수 있고, 챕터 머리글에서 여러 챕터를 한 번에 캐시할 수도 있습니다. 모두 '다운로드'에 모입니다. 리더는 펼침 페이지 나누기와 여백 자르기를 지원하고, '여기까지 읽음으로 표시'로 한 번에 따라잡을 수 있으며, 클라우드 파일의 ZIP/CBZ, RAR/CBR, 7z 만화 압축 파일도 바로 열립니다."
+          }
+        },
+        {
+          "symbol": "translate",
+          "title": {
+            "en": "Translate Subtitles on Your Device",
+            "zh-Hans": "本机翻译字幕",
+            "zh-Hant": "本機翻譯字幕",
+            "ja": "字幕をデバイス上で翻訳",
+            "ko": "기기에서 자막 번역"
+          },
+          "detail": {
+            "en": "Subtitles can now be translated with Apple's on-device translation: free, no account needed, and nothing leaves your device. Choose Translate on Device under Translation Engine in the player's Subtitles menu; the Assistant is still there if you prefer it.",
+            "zh-Hans": "现在可以用 Apple 的本机翻译来翻译字幕：免费、无需账户，内容也不会离开你的设备。在播放器“字幕”菜单的“翻译引擎”中选择“本机翻译”即可；想用助手翻译也依然可以。",
+            "zh-Hant": "現在可以用 Apple 的本機翻譯來翻譯字幕：免費、不需帳號，內容也不會離開你的裝置。在播放器「字幕」選單的「翻譯引擎」中選擇「本機翻譯」即可；想用助理翻譯也依然可以。",
+            "ja": "Apple のデバイス上の翻訳で字幕を翻訳できるようになりました。無料でアカウントも不要、データが端末の外に出ることもありません。プレーヤーの「字幕」メニューの「翻訳エンジン」で「デバイス上で翻訳」を選んでください。これまでどおりアシスタントも使えます。",
+            "ko": "이제 Apple의 기기 내 번역으로 자막을 번역할 수 있습니다. 무료이고 계정이 필요 없으며, 내용이 기기 밖으로 나가지 않습니다. 플레이어 자막 메뉴의 '번역 엔진'에서 '기기에서 번역'을 선택하세요. 원하면 어시스턴트도 계속 쓸 수 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "server.rack",
+          "title": {
+            "en": "Plex Sign-In and Synced Progress",
+            "zh-Hans": "Plex 登录与进度同步",
+            "zh-Hant": "Plex 登入與進度同步",
+            "ja": "Plex サインインと再生位置の同期",
+            "ko": "Plex 로그인과 진행 상황 동기화"
+          },
+          "detail": {
+            "en": "In Cloud Files, choose Sign In with Plex, enter the code at plex.tv/link and pick your server. Where you stop watching now syncs with Plex, Emby and Jellyfin, so you can pick up on either side.",
+            "zh-Hans": "在网盘文件中选择“用 Plex 登录”，到 plex.tv/link 输入代码，再选择你的服务器。观看进度现在会与 Plex、Emby 和 Jellyfin 同步，在哪一边都能接着看。",
+            "zh-Hant": "在網盤檔案中選擇「以 Plex 登入」，到 plex.tv/link 輸入代碼，再選擇你的伺服器。觀看進度現在會與 Plex、Emby 和 Jellyfin 同步，在哪一邊都能接著看。",
+            "ja": "クラウドファイルで「Plex でサインイン」を選び、plex.tv/link でコードを入力してサーバーを選びます。視聴を止めた位置は Plex、Emby、Jellyfin と同期されるので、どちらでも続きから観られます。",
+            "ko": "클라우드 파일에서 'Plex로 로그인'을 선택하고 plex.tv/link에서 코드를 입력한 뒤 서버를 고르세요. 이제 시청을 멈춘 위치가 Plex, Emby, Jellyfin과 동기화되어 어느 쪽에서든 이어서 볼 수 있습니다."
+          }
+        },
+        {
+          "symbol": "qrcode",
+          "title": {
+            "en": "Add from Another Device",
+            "zh-Hans": "从其他设备添加",
+            "zh-Hant": "從其他裝置加入",
+            "ja": "ほかのデバイスから追加",
+            "ko": "다른 기기에서 추가"
+          },
+          "detail": {
+            "en": "No more typing long addresses with the remote. In Add a Source or Add Subscription, choose Add from Another Device, scan the code with your phone and paste the subscription or live playlist link into the page it opens. It works on the same network, and nothing is added until you confirm.",
+            "zh-Hans": "不用再拿遥控器输入长地址了。在“添加来源”或“添加订阅”中选择“从其他设备添加”，用手机扫码，在打开的网页里粘贴订阅或直播列表链接即可。需要在同一网络下，确认之前不会添加任何内容。",
+            "zh-Hant": "不用再拿遙控器輸入長網址了。在「加入來源」或「新增訂閱」中選擇「從其他裝置加入」，用手機掃碼，在開啟的網頁裡貼上訂閱或直播列表連結即可。需要在同一網路下，確認之前不會加入任何內容。",
+            "ja": "もうリモコンで長いアドレスを入力する必要はありません。「ソースを追加」または「配信設定を追加」で「ほかのデバイスから追加」を選び、スマートフォンでコードを読み取って、開いたページに配信設定やライブプレイリストのリンクを貼り付けるだけです。同じネットワーク上で使え、確認するまで何も追加されません。",
+            "ko": "이제 리모컨으로 긴 주소를 입력할 필요가 없습니다. '소스 추가'나 '구독 추가'에서 '다른 기기에서 추가'를 선택하고, 휴대폰으로 코드를 스캔한 뒤 열린 페이지에 구독 또는 라이브 재생 목록 링크를 붙여 넣으세요. 같은 네트워크에서 작동하며, 확인하기 전에는 아무것도 추가되지 않습니다."
+          }
+        },
+        {
+          "symbol": "rectangle.stack",
+          "title": {
+            "en": "Watch Now Your Way",
+            "zh-Hans": "按你的方式安排“现在观看”",
+            "zh-Hant": "依你的方式安排「立即觀看」",
+            "ja": "「今すぐ観る」を自分好みに",
+            "ko": "나만의 '지금 보기'"
+          },
+          "detail": {
+            "en": "Edit Watch Now to choose and order its rows. Continue Watching covers show a progress ring, and Mark as Watched takes a title off the list.",
+            "zh-Hans": "用“编辑‘现在观看’”选择并排列各行。继续观看的封面会显示进度环，“标记为已播放”可以把作品移出列表。",
+            "zh-Hant": "用「編輯『立即觀看』」選擇並排列各列。繼續觀看的封面會顯示進度環，「標記為已播放」可以把作品移出列表。",
+            "ja": "「『今すぐ観る』を編集」で表示する列と順番を選べます。「視聴を続ける」のカバーには進行状況のリングが表示され、「視聴済みにする」で作品をリストから外せます。",
+            "ko": "'‘지금 보기’ 편집'에서 표시할 줄과 순서를 고를 수 있습니다. 이어서 보기 커버에는 진행 링이 표시되고, '시청함으로 표시'로 작품을 목록에서 뺄 수 있습니다."
+          }
+        },
+        {
+          "symbol": "checkmark.circle",
+          "title": {
+            "en": "Check and Tidy Your Sources",
+            "zh-Hans": "检测并整理点播源",
+            "zh-Hant": "檢測並整理隨選來源",
+            "ja": "ソースをチェックして整理",
+            "ko": "소스 검사와 정리"
+          },
+          "detail": {
+            "en": "Check Sources tests every source and shows which ones respond and how fast. Make your own groups, hide duplicate sources in one tap, and turn several subscriptions off or on at once. China Mobile Cloud joins Cloud Files.",
+            "zh-Hans": "“检测源”会测试每个点播源，显示哪些有响应以及速度。可以建立自己的分组、一键隐藏重复的源，也能一次开关多个订阅。网盘文件新增移动云盘。",
+            "zh-Hant": "「檢測來源」會測試每個隨選來源，顯示哪些有回應以及速度。可以建立自己的分組、一鍵隱藏重複的來源，也能一次開關多個訂閱。網盤檔案新增移動雲盤。",
+            "ja": "「ソースをチェック」ですべてのソースをテストし、応答があるものと速さを表示します。自分だけのグループを作ったり、重複するソースをワンタップで隠したり、複数の配信設定をまとめてオン・オフしたりできます。クラウドファイルに China Mobile Cloud が加わりました。",
+            "ko": "'소스 검사'가 모든 소스를 테스트해 응답하는 소스와 속도를 보여 줍니다. 나만의 그룹을 만들고, 중복 소스를 한 번에 숨기고, 여러 구독을 한꺼번에 켜거나 끌 수 있습니다. 클라우드 파일에 China Mobile Cloud가 추가되었습니다."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "More Improvements",
+            "zh-Hans": "更多改进",
+            "zh-Hant": "更多改進",
+            "ja": "その他の改善",
+            "ko": "기타 개선"
+          },
+          "detail": {
+            "en": "Live TV's channel panel in the player is see-through, with channel previews. The player remembers each show's speed and offers optional 0.1× steps. On iPhone and iPad you can speak to the Assistant instead of typing. Music adds Repeat in Now Playing and a photo for each playlist. Plus many fixes.",
+            "zh-Hans": "播放器里的直播频道面板变成半透明，并带有频道预览。播放器会记住每部剧的倍速，还可选择 0.1× 的倍速档位。在 iPhone 和 iPad 上可以直接对助手说话，不用打字。音乐的“正在播放”新增重复播放，每个歌单也能设置封面照片。另有许多修复。",
+            "zh-Hant": "播放器裡的直播頻道面板變成半透明，並附有頻道預覽。播放器會記住每部劇的倍速，還可選擇 0.1× 的倍速檔位。在 iPhone 和 iPad 上可以直接對助理說話，不用打字。音樂的「正在播放」新增重複播放，每個播放列表也能設定封面照片。另有許多修正。",
+            "ja": "プレーヤーのライブ TV チャンネルパネルが半透明になり、チャンネルのプレビューも表示されます。プレーヤーは作品ごとの再生速度を覚え、0.1× 刻みの速度も選べます。iPhone と iPad では入力せずにアシスタントに話しかけられます。音楽は「再生中」にリピートが加わり、プレイリストごとに写真を設定できます。そのほか多数の修正。",
+            "ko": "플레이어의 라이브 TV 채널 패널이 반투명해지고 채널 미리보기가 표시됩니다. 플레이어가 작품별 배속을 기억하고, 0.1× 단위 배속도 선택할 수 있습니다. iPhone과 iPad에서는 입력하는 대신 어시스턴트에게 말할 수 있습니다. 음악의 '지금 재생 중'에 반복이 추가되고 재생 목록마다 사진을 지정할 수 있습니다. 그 밖에 여러 수정이 있습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.39",
       "build": 78,
       "date": "2026-12-03",
@@ -6961,11 +7135,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 78,
+      "build": 79,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 78,
+      "build": 79,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

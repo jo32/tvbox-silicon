@@ -3376,6 +3376,7 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "再生中の曲に合うものを選んでください。この曲ではそれが使われ続けます。";
 "No lyrics in this entry." = "この項目には歌詞がありません。";
 "Lyrics Timing" = "歌詞のタイミング";
+"Lyrics Timing…" = "歌詞のタイミング…";
 "Fine Playback Speed" = "細かな再生速度";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "プレーヤーとここで 0.5×〜2× の 0.1× 刻みを提供します。";
 "Dark Theme" = "ダークテーマ";

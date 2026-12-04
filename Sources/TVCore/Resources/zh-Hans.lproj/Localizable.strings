@@ -3376,6 +3376,7 @@
 "Pick the entry that matches the song playing. It is kept for this song." = "选择与正在播放的歌曲相符的条目，这首歌会一直使用它。";
 "No lyrics in this entry." = "这个条目没有歌词。";
 "Lyrics Timing" = "歌词时间";
+"Lyrics Timing…" = "歌词时间…";
 "Fine Playback Speed" = "精细倍速";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和这里提供 0.5× 至 2× 的 0.1× 步进。";
 "Dark Theme" = "深色主题";
