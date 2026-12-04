@@ -102,3 +102,15 @@ import Testing
         #expect(channels.map(\.name) == ["CCTV-1"] && channels.first?.group == "央视", "\(ext)")
     }
 }
+
+// #4408: several scripts picked at once are each added as a spider; a JSON picked with its scripts is still the one
+// subscription, and the scripts sit beside it (#2902).
+@Test func pickedScriptsEachBecomeASubscription() {
+    let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
+    let scripts = [file("a.py"), file("b.PY"), file("c.js")]
+    #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
+    #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
+    #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])
+    #expect(ImportedFiles.subscriptions(among: [file("list.txt")]) == [file("list.txt")])
+    #expect(ImportedFiles.subscriptions(among: []).isEmpty)
+}

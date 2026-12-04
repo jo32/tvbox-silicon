@@ -818,7 +818,8 @@ import TVCore
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
     /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
-    /// A script picked on its own still imports as a spider, as before. Files that add nothing leave no copy behind.
+    /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
+    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
     func importSubscriptionFiles(_ files: [URL]) async {
         guard !files.isEmpty else { return }
         var copied: [URL] = []
@@ -836,13 +837,25 @@ import TVCore
             }
             copied.append(url)
         }
-        let scripts = ["js", "py"]
-        let imported = copied.first { !scripts.contains($0.pathExtension.lowercased()) } ?? copied[0]
-        let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-        await importSubscription(address: address)
-        if !known, !subscriptions.contains(where: { $0.address == address }) {
-            for url in copied { removeImportedFile(url.absoluteString) }
+        let targets = ImportedFiles.subscriptions(among: copied)
+        var failure: String?
+        var added = 0
+        for imported in targets {
+            let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
+            await importSubscription(address: address)
+            if let error = importError {
+                failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
+            } else {
+                added += 1
+            }
+            if !known, !subscriptions.contains(where: { $0.address == address }) {
+                // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
+                for url in targets.count == 1 ? copied : [imported] { removeImportedFile(url.absoluteString) }
+            }
         }
+        importError = failure
+        // Each spider is one source; the last import's notice only counted its own.
+        if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
     func refreshSubscriptions() async {
