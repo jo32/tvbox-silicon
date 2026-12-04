@@ -796,8 +796,16 @@ private struct DiscoverHeroTheme: ViewModifier {
         // Discover page while every other tab stayed light (#4291). With it on, keep the hero's own
         // light/dark choice so the white ink still reads over the poster.
         let light = hero ? (state.paint?.isDark == false) : (systemScheme == .light)
+        // #3850 pinned the tab bar's tint at the TabView, but each tab's root page also carries a
+        // dynamic Brand.accent. Resolving it under the hero's overridden scheme made the selected tab
+        // black over a light poster and white over a dark one (iOS 26/27 glass reads the page's tint).
+        // Resolve the accent once against the system appearance, before the override below, so the
+        // selected tab keeps the same colour as every other tab while the page's ink still reads.
+        let palette = ColorThemes.shared.current.palette
+        let fixedAccent = systemScheme == .dark ? palette.accentDark : palette.accentLight
         content.foregroundStyle(light ? Color.black : Color.white)
             .environment(\.colorScheme, light ? .light : .dark)
+            .tint(fixedAccent)
         #endif
     }
 }
