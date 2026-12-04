@@ -438,6 +438,9 @@ struct MusicVolumeSlider: View {
         let system: SystemSlider
         func makeUIView(context: Context) -> MPVolumeView {
             let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            // Since iOS 26 the slider's knob is Liquid Glass, which shows through the near-zero opacity as a faint
+            // capsule while the volume changes: in the middle of the player on every slide up or down. No knob, no capsule.
+            view.setVolumeThumbImage(UIImage(), for: .normal)
             system.slider = view.subviews.compactMap { $0 as? UISlider }.first
             return view
         }
