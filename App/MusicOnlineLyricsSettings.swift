@@ -44,7 +44,11 @@ struct MusicOnlineLyricsSection: View {
             }
             #endif
         }
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $editingMirror) { MusicLyricsMirrorEditor() }
+        #else
         .sheet(isPresented: $editingMirror) { MusicLyricsMirrorEditor() }
+        #endif
     }
 }
 
