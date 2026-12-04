@@ -2151,6 +2151,22 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         volumeHUD.show(level: next.muted ? 0 : next.volume, muted: next.muted)
     }
 
+    #if DEBUG
+    /// `-qaVolumeKeys <count>`: 18 s after the player opens (its controls hidden by then), Down that many times half a
+    /// second apart, so a `-qaWindowSnapshot` at 20 s shows the volume capsule.
+    func pressVolumeKeysForQA() {
+        let count = UserDefaults.standard.integer(forKey: "qaVolumeKeys")
+        guard count > 0 else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(18))
+            for _ in 0..<count {
+                self?.adjustVolume(by: -0.05)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+    #endif
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Preserve system commands and text/slider editing inside native controls.
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
@@ -2311,6 +2327,12 @@ private struct DesktopBoostLabel: View {
 private struct DesktopVolumeLabel: View {
     let hud: DesktopVolumeHUD
     let session: PlaybackSession
+    let saver: FrameSaver
+
+    /// Under the speed-boost capsule and the Save Frame notice when they show, so the three never cover each other.
+    private var top: CGFloat {
+        (session.boost == nil ? 56 : 104) + (saver.outcome == nil ? 0 : 72)
+    }
 
     var body: some View {
         ZStack {
@@ -2338,7 +2360,7 @@ private struct DesktopVolumeLabel: View {
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .glassSurface(.regular, in: Capsule())
                 .environment(\.colorScheme, .dark)
-                .padding(.top, session.boost == nil ? 56 : 104)
+                .padding(.top, top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(false)
                 .transition(.opacity)
@@ -2465,7 +2487,7 @@ private struct DesktopPlaybackView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
-                DesktopVolumeLabel(hud: window.volumeHUD, session: session)
+                DesktopVolumeLabel(hud: window.volumeHUD, session: session, saver: frames)
                 FrameSaverNotice(saver: frames, top: 60)
                 // Under the top row of buttons, and with them: it goes when they do, so the picture is the viewer's
                 // again (#1446).
@@ -2536,6 +2558,7 @@ private struct DesktopPlaybackView: View {
             #if DEBUG
             // `-qaPlayerFullScreen 1`: drawn as in full screen without taking over the screen, for window snapshots.
             if UserDefaults.standard.bool(forKey: "qaPlayerFullScreen") { fullScreen = true }
+            window.pressVolumeKeysForQA()
             #endif
             clock.attach(session.player)
             pip.subtitles = session.subtitles
