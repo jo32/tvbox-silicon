@@ -1827,25 +1827,33 @@ import TVCore
             } catch {
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "episode \(catalog.client.reportContext) flag=\(episode.flag)", error)
-                // The line went stale while the device slept — expired links and dead plugin loopback ports
-                // (#1642) — and Next/Prev dead-ended on it, even though another line of the same episode
-                // may play (#4131, #4081). Mirror resume's fallback (#3513): try each other line in turn,
-                // and only surface the first error when none of them plays.
+                // The plugin's line data for this title expired while the device slept (#4131, #4081), so every
+                // line of it failed and Next/Previous dead-ended, though Continue Watching played: resume asks for
+                // the details again. Do the same here, then try the episode's other lines, and only surface the
+                // first error when none of them plays (#3513).
                 let firstError = error
                 let context = PlaybackHistoryContext(origin: catalog.client.origin, site: catalog.client.site, video: catalog.video, episode: episode)
-                var resolved: Channel?
-                var resolvedEpisode = episode
-                for alternate in EpisodePlaylist(catalog.video.episodes).alternates(for: context) {
-                    guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
-                    if let next = try? await catalog.client.playback(alternate) { resolved = next; resolvedEpisode = alternate; break }
-                }
-                guard let resolved else {
+                // Next, Previous or another episode of the same line may go on to another line as automatic line
+                // fallback does: never to a drive line that would ask to sign in. A line the viewer (or that fallback)
+                // chose is only asked for again.
+                let sameLine = episode.flag == channel.historyContext?.episodeFlag
+                let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+                let recovered = try? await EpisodeRecovery.recover(context, in: catalog.video,
+                                                                   otherLine: { sameLine && CloudDrive.canAutoPlay($0.flag, accounts: accounts) },
+                                                                   details: { try await catalog.client.detail(catalog.video.id) },
+                                                                   play: { await self.precached(try await catalog.client.playback($0)) })
+                guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
+                guard let recovered else {
                     let reason = ErrorPresentation.reason(for: firstError)
                     self.episodeError = reason
                     failed?(reason)
                     return
                 }
-                self.playing = self.catalogChannel(resolved, video: catalog.video, episode: resolvedEpisode, client: catalog.client, resumePosition: resume)
+                Diagnostics.shared.record(.info, "catalog", "episode \(catalog.client.reportContext) recovered"
+                                          + (recovered.episode.flag == episode.flag ? " on its line" : " on another line"))
+                // The fresh details go on to the player, so its later Next/Previous use the new list.
+                self.playing = self.catalogChannel(recovered.played, video: recovered.video, episode: recovered.episode,
+                                                   client: catalog.client, resumePosition: resume)
             }
         }
     }
