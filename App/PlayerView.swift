@@ -320,6 +320,7 @@ struct PlaybackView: View {
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
         #if os(macOS)
         .onChange(of: session.paused) { _, _ in macRemote.refresh(session, title: nil) }
+        .onChange(of: channel) { _, channel in macRemote.refresh(session, title: channel.name) }
         #endif
         .onDisappear {
             #if os(macOS)
@@ -3868,6 +3869,7 @@ private extension View {
 /// long as the player screen does.
 @MainActor final class MacNowPlaying {
     private var targets: [(MPRemoteCommand, Any)] = []
+    private var jumps: NSObjectProtocol?
 
     func start(_ session: PlaybackSession, title: String) {
         guard targets.isEmpty else { return }
@@ -3891,6 +3893,13 @@ private extension View {
         commands.skipBackwardCommand.preferredIntervals = [10]
         on(commands.skipForwardCommand) { $0.skip(10) }
         on(commands.skipBackwardCommand) { $0.skip(-10) }
+        // A seek from the scrubber or the keyboard moves the clock the system extrapolates from the last rate.
+        jumps = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self, weak session] note in
+            MainActor.assumeIsolated {
+                guard let session, let item = note.object as? AVPlayerItem, item === session.player.currentItem else { return }
+                self?.refresh(session, title: nil)
+            }
+        }
         refresh(session, title: title)
     }
 
@@ -3901,7 +3910,8 @@ private extension View {
         var info = center.nowPlayingInfo ?? [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
         info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.player.rate)
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = session.player.currentTime().seconds
+        let elapsed = session.player.currentTime().seconds
+        if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
         if session.hasTimeline, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
@@ -3912,6 +3922,8 @@ private extension View {
     func stop() {
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
+        if let jumps { NotificationCenter.default.removeObserver(jumps) }
+        jumps = nil
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
         if #available(macOS 10.15, *) { center.playbackState = .stopped }
