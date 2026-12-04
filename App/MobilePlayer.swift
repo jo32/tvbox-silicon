@@ -240,10 +240,10 @@ struct MobilePlayerView: View {
             // it, so the controls never came back and there was no way out but leaving the app (#729, #766, #767).
             .transaction { $0.animation = nil }
             .accessibilityHidden(true)
-            if mountsVolume {
-                MusicVolumeSlider.HiddenVolumeView(system: systemVolume).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
-                    .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
-            }
+            // Keep the hidden MPVolumeView mounted at all times: while it is on screen iOS does not draw its own
+            // volume HUD over the picture. Mounting it only during a swipe let that system capsule pop up (#4411).
+            MusicVolumeSlider.HiddenVolumeView(system: systemVolume).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
+                .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
             boostLabel
             skippedLabel
             swipeLabel
