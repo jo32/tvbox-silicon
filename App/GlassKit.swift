@@ -143,6 +143,12 @@ extension View {
         #endif
     }
 
+    /// The frosted material `glassSurface` draws before OS 26, on every OS: for a surface drawn in pieces, such as the
+    /// rows of a Settings card, where real glass would light the edge of every piece (#4506).
+    func frostedSurface(in shape: some Shape) -> some View {
+        background { shape.fill(.ultraThinMaterial) }
+    }
+
     @ViewBuilder fileprivate func liveGlassSurface(_ style: GlassStyle, in shape: some Shape) -> some View {
         if #available(macOS 26, iOS 26, tvOS 26, *), LiquidGlassSupport.current {
             glassEffect(style.glass, in: shape)
@@ -1250,7 +1256,12 @@ enum PosterPalette {
 
 private final class PosterBitmap: @unchecked Sendable {
     let image: CGImage
-    init(_ image: CGImage) { self.image = image }
+    /// The cover's own width over height: `image`'s, unless that is the cover fitted whole to a frame's shape.
+    let aspect: CGFloat
+    init(_ image: CGImage, aspect: CGFloat? = nil) {
+        self.image = image
+        self.aspect = aspect ?? CGFloat(image.width) / CGFloat(max(image.height, 1))
+    }
 }
 
 private actor PosterLoader {
@@ -1283,7 +1294,9 @@ private actor PosterLoader {
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels)
         guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
-        let bitmap = PosterBitmap(whole)
+        // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
+        // wide one as wide, not as the poster frame it was fitted into.
+        let bitmap = PosterBitmap(whole, aspect: plain.aspect)
         cache.setObject(bitmap, forKey: key, cost: whole.bytesPerRow * whole.height)
         return bitmap
     }
@@ -1301,16 +1314,24 @@ private actor PosterLoader {
         let task = Task {
             let disk = MediaCache.shared
             let ticket = disk.ticket()
-            let scope = PosterResource.artworkScope(resource.url)
-            let cached = disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
+            // An inline cover (`data:`) is its own data: it stays out of the disk cache, whose index would keep all of it
+            // as the entry's scope (#4449).
+            let inline = PosterResource.isInline(resource.url)
+            let scope = inline ? "" : PosterResource.artworkScope(resource.url)
+            let cached = inline ? nil : disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
             let data: Data
             if let cached { data = cached }
+            else if inline { data = try await HTTPClient().get(resource.url).0 }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
             else {
                 // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
                 let token = await MediaServerArtwork.headers(for: resource.url)
-                data = try await HTTPClient().get(resource.url, headers: resource.headers.merging(token) { own, _ in own }).0
+                let headers = resource.headers.merging(token) { own, _ in own }
+                // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
+                let routed = MetadataProxy.route(resource.url)
+                if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }
+                else { data = try await HTTPClient().get(resource.url, headers: headers).0 }
             }
             guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -1321,7 +1342,7 @@ private actor PosterLoader {
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
             }
-            if cached == nil {
+            if cached == nil, !inline {
                 disk.store(data, for: resource.cacheKey, kind: .artwork, scope: scope, ttl: 30 * 86400, ticket: ticket)
             }
             return PosterBitmap(image)
@@ -1341,12 +1362,14 @@ struct PosterImage: View {
     var headers: [String: String] = [:]
     /// Shown until the image loads, and when there is none.
     var symbol = "film"
-    /// Receives the loaded image's width over height, for a frame that shows the whole cover.
+    /// Receives the loaded cover's own width over height (not the frame's when fitted to `shape`), for a frame that shows
+    /// the whole cover and for a list working out its covers' shape.
     var aspect: Binding<CGFloat?>? = nil
     /// The longest side to decode, for an image drawn larger than posters are (`PosterLoader.standardPixels`).
     var pixels = PosterLoader.standardPixels
     /// The frame's width over height, for a cover that may not fit it: one much narrower (a portrait poster on a
-    /// landscape card) stands whole over a blurred, dimmed fill of itself instead of being cropped to its middle band.
+    /// landscape card) or much wider (a wide logo on a poster card, #4150) stands whole over a blurred, dimmed fill
+    /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
     @State private var bitmap: PosterBitmap?
     #if os(tvOS)
@@ -1377,7 +1400,7 @@ struct PosterImage: View {
                 }
                 guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape), !Task.isCancelled else { continue }
                 bitmap = image
-                aspect?.wrappedValue = CGFloat(image.image.width) / CGFloat(max(image.image.height, 1))
+                aspect?.wrappedValue = image.aspect
                 return
             }
         }
@@ -1385,14 +1408,33 @@ struct PosterImage: View {
 
     /// A cover much narrower than the frame (`shape`, width over height) drawn whole in the middle of a frame-shaped
     /// image, over a blurred and dimmed fill of itself. Nil when the cover is near enough the shape to be cropped.
+    /// A cover much wider than the frame (a wide logo on a square canvas, an IPTV channel lockup at ~1.0 in a 2:3
+    /// poster frame, #4150) is treated the same way, so its sides survive instead of being cropped to a middle strip.
     nonisolated static func whole(_ image: CGImage, shape: CGFloat) -> CGImage? {
         let width = CGFloat(image.width), height = CGFloat(image.height)
-        guard width > 0, height > 0, shape > 0, width / height < shape * 0.8,
+        guard width > 0, height > 0, shape > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        // The fill: the cover's middle band at the frame's shape, blurred as Discover's backdrops are (no Core Image).
-        let band = CGRect(x: 0, y: ((height - width / shape) / 2).rounded(), width: width, height: (width / shape).rounded())
+        if width / height < shape * 0.8 {
+            // The fill: the cover's middle band at the frame's shape, blurred as Discover's backdrops are (no Core Image).
+            let band = CGRect(x: 0, y: ((height - width / shape) / 2).rounded(), width: width, height: (width / shape).rounded())
+            guard let middle = image.cropping(to: band), let blur = DiscoverPainter.blurred(middle, sigma: 0.06, space: space) else { return nil }
+            let outWidth = Int((height * shape).rounded()), outHeight = Int(height)
+            guard let output = CGContext(data: nil, width: outWidth, height: outHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            output.interpolationQuality = .high
+            let frame = CGRect(x: 0, y: 0, width: outWidth, height: outHeight)
+            output.draw(blur, in: frame)
+            output.setFillColor(CGColor(gray: 0, alpha: 0.3))
+            output.fill(frame)
+            output.draw(image, in: CGRect(x: (CGFloat(outWidth) - width) / 2, y: 0, width: width, height: height))
+            return output.makeImage()
+        }
+        // The wide mirror: the fill is the cover's middle band at the frame's shape, blurred the same way, and the
+        // whole cover sits centred over it. The 1.25 threshold mirrors the narrow side's 0.8 (1 / 0.8).
+        guard width / height > shape * 1.25 else { return nil }
+        let band = CGRect(x: ((width - height * shape) / 2).rounded(), y: 0, width: (height * shape).rounded(), height: height)
         guard let middle = image.cropping(to: band), let blur = DiscoverPainter.blurred(middle, sigma: 0.06, space: space) else { return nil }
-        let outWidth = Int((height * shape).rounded()), outHeight = Int(height)
+        let outWidth = Int(width), outHeight = Int((width / shape).rounded())
         guard let output = CGContext(data: nil, width: outWidth, height: outHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         output.interpolationQuality = .high
@@ -1400,7 +1442,7 @@ struct PosterImage: View {
         output.draw(blur, in: frame)
         output.setFillColor(CGColor(gray: 0, alpha: 0.3))
         output.fill(frame)
-        output.draw(image, in: CGRect(x: (CGFloat(outWidth) - width) / 2, y: 0, width: width, height: height))
+        output.draw(image, in: CGRect(x: 0, y: (CGFloat(outHeight) - height) / 2, width: width, height: height))
         return output.makeImage()
     }
 
@@ -1488,7 +1530,7 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect) }
+                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {

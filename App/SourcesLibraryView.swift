@@ -107,6 +107,10 @@ struct SourcesLibraryView: View {
             .frame(maxWidth: 1000)
             #endif
             .pageContainer()
+            #if os(iOS)
+            // Scrolled to the end, the last tile ("Turn Subscriptions On or Off") could stay half under the tab bar (#4410).
+            .tabBarClearance()
+            #endif
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
         #if !os(tvOS)
@@ -1475,7 +1479,8 @@ private struct SubscriptionCard: View {
                     .font(LibraryFont.caption)
                     .lineLimit(1)
                 }
-                // The refresh time gets its own line: beside the counts a long name squeezes it out (#3576).
+                // One line, as before: what's wrong first, then when the list was last fetched, so a problem never hides
+                // the time (and a long time is what gets cut, not the problem).
                 status(copy: copy, ink: ink)
                     .font(LibraryFont.caption)
                     .lineLimit(1)
@@ -1522,23 +1527,32 @@ private struct SubscriptionCard: View {
             .foregroundStyle(ink.primary.opacity(0.8))
     }
 
-    /// A coloured dot and a few words: when it was refreshed, or what's wrong.
+    /// A coloured dot and a few words: what's wrong, if anything, then when the list was last fetched. The time is the
+    /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
+    /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
         let failing = sites.filter { store.health(of: $0) == .failing }.count
-        let (color, text): (Color, String) = if store.subscriptionErrors[entry.address] != nil {
+        let date = copy?.importedAt
+        let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
             (Brand.amber, L10n.text("Couldn't refresh"))
         } else if !entry.enabled {
             (.gray, L10n.text("Off"))
         } else if failing > 0 {
             (Brand.amber, L10n.text("%lld not responding", failing))
-        } else if let date = copy?.importedAt {
-            (.green, L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
         } else {
-            (.gray, L10n.text("Not loaded yet"))
+            nil
+        }
+        // After a problem the time is the short form ("3 hr. ago"), so the line still fits a phone's card.
+        let (color, text): (Color, String) = switch (issue, date) {
+        case let (issue?, date?):
+            (issue.0, issue.1 + " \u{00B7} " + L10n.text("updated %@", date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))))
+        case let (issue?, nil): issue
+        case let (nil, date?): (.green, L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
+        case (nil, nil): (.gray, L10n.text("Not loaded yet"))
         }
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).foregroundStyle(ink.secondary)
+            Text(text).foregroundStyle(ink.secondary).truncationMode(.tail)
         }
     }
 }
@@ -2200,7 +2214,7 @@ struct AddSourceSheet: View {
         FlowLayout(spacing: 18) {
             Button { choosesFile = true } label: { Label(L10n.text("Add from File…"), systemImage: "doc.badge.plus") }
                 .disabled(adding || store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
+                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
                 .accessibilityIdentifier("sources.add.file")
             // A phone on the same network pastes the address into a page this device serves (#3719).
             NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
@@ -2388,6 +2402,72 @@ extension SubscriptionExtra {
 
 /// Keeps a scroll view where it was scrolled to while its content reloads (#3638). `ScrollPosition` is iOS 18, tvOS 18
 /// and macOS 15; on iOS and tvOS 17 the page rebuilds at the top, as before.
+#if os(iOS)
+private extension View {
+    func tabBarClearance() -> some View { modifier(TabBarClearance()) }
+}
+
+/// Room below a page's scrolled content for the part of the tab bar its scroll view leaves the content under (#4410). On
+/// an iPhone on iOS 18 the last tile of Sources, pushed in More, stayed about 48 points under the classic tab bar however
+/// far it was scrolled: the scroll view's bottom inset held the home indicator but not the bar. Measured, not a fixed
+/// height, so where the scroll view already clears the bar (every case seen on the simulators) nothing changes. iOS 26's
+/// floating bar is left to the system: it shrinks while scrolling, and its pages are inset for it.
+private struct TabBarClearance: ViewModifier {
+    @State private var missing: CGFloat = 0
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content
+        } else {
+            content.background { TabBarOverlap(missing: $missing) }.padding(.bottom, missing)
+        }
+    }
+}
+
+/// Measures, from inside a scroll view's content, how far the end of the content would still sit under a shown tab bar
+/// once scrolled all the way: the scroll view's own bottom inset (safe area, keyboard), not counting margins it was
+/// given, against the bar's top edge.
+private struct TabBarOverlap: UIViewRepresentable {
+    @Binding var missing: CGFloat
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.report = { value in if abs(value - missing) > 0.5 { missing = value } }
+        probe.setNeedsLayout()
+    }
+
+    final class Probe: UIView {
+        var report: (CGFloat) -> Void = { _ in }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() { super.layoutSubviews(); measure() }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); measure() }
+        override func didMoveToWindow() { super.didMoveToWindow(); measure() }
+
+        private func measure() {
+            guard let window else { return }
+            let value = Self.overlap(of: self, in: window)
+            // Not while SwiftUI is updating the view this reports to.
+            DispatchQueue.main.async { [weak self] in self?.report(value) }
+        }
+
+        private static func overlap(of probe: UIView, in window: UIWindow) -> CGFloat {
+            guard let scroll = sequence(first: probe, next: \.superview).dropFirst().first(where: { $0 is UIScrollView }) as? UIScrollView,
+                  let bar = sequence(first: probe as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }).first?.tabBarController?.tabBar,
+                  !bar.isHidden, bar.alpha > 0.01, bar.window === window else { return 0 }
+            let barTop = bar.convert(bar.bounds, to: window).minY
+            let shownBottom = scroll.convert(scroll.bounds, to: window).maxY - (scroll.adjustedContentInset.bottom - scroll.contentInset.bottom)
+            return max(0, (shownBottom - barTop).rounded())
+        }
+    }
+}
+#endif
+
 private struct KeepsScrollPosition: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }

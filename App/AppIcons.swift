@@ -330,7 +330,7 @@ struct AppIconSettingsView: View {
             }
             }
             #else
-            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge") {
+            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge", glassCards: true) {
             SettingsGroup(footer: icons.failure ?? note) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: AppIconTile.width), spacing: 12, alignment: .top)], spacing: 18) {
                     ForEach(AppIconChoice.allCases) { choice in

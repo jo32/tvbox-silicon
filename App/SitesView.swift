@@ -1382,7 +1382,7 @@ struct SourceOrderCard: View {
         Binding { store.sourceOrder.enabled } set: { on in withAnimation(.smooth) { store.setCustomSourceOrder(on) } }
     }
     private var detail: String {
-        L10n.text(store.sourceOrder.enabled ? "Sources at the top are searched first, and their results are listed first."
+        L10n.text(store.sourceOrder.enabled ? "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."
                                             : "Yingxia searches quick, reliable sources first.")
     }
     var body: some View {
@@ -1551,7 +1551,7 @@ struct SourceOrderEditor: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text("Choose a source to move it. Sources at the top are searched first, and their results are listed first."))
+                    Text(L10n.text("Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
                         .font(.system(size: 24)).foregroundStyle(.secondary).padding(.bottom, 12)
                     ForEach(Array(sites.enumerated()), id: \.element.id) { index, site in
                         Button { moving = site } label: { SourceOrderRow(site: site, rank: index + 1).frame(maxWidth: .infinity) }
@@ -1628,7 +1628,7 @@ struct SourceOrderEditor: View {
                         }
                         .onMove { sites.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
-                        Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first."))
+                        Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
                     }
                 }
             }
