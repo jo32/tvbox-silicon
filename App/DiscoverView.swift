@@ -87,6 +87,7 @@ import TVCore
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var systemScheme
     @State private var model = DiscoverModel()
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
@@ -125,7 +126,7 @@ struct DiscoverView: View {
                                            // The search's cover is see-through (#2610): the trailer stops under it.
                                            active: onScreen && scenePhase == .active && !searchShown)
                 } else {
-                    DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false)
+                    DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
@@ -171,7 +172,7 @@ struct DiscoverView: View {
                             HStack(spacing: 8) {
                                 TMDBBadge()
                                 Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                    .font(.caption2).foregroundStyle(.white.opacity(0.5))
+                                    .font(.caption2).foregroundStyle(.secondary)
                             }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
                         }
                     }
@@ -210,7 +211,7 @@ struct DiscoverView: View {
             .ignoresSafeArea(edges: heroShown ? .top : [])
             #endif
         }
-        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown))
+        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown, systemScheme: systemScheme))
         .navigationTitle("")
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
@@ -218,7 +219,7 @@ struct DiscoverView: View {
         #if os(tvOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #else
-        .toolbarColorScheme(heroShown && heroState.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(heroShown ? (heroState.paint?.isDark == false ? .light : .dark) : (systemScheme == .light ? .light : .dark), for: .navigationBar)
         #endif
         #endif
         #if os(tvOS)
@@ -680,7 +681,8 @@ struct DiscoverView: View {
                             LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                                 ForEach(items) { item in
                                     RouteLink { DoubanTitleView(item: item) } label: {
-                                        DoubanTile(item: item).frame(width: DiscoverLayout.posterWidth)
+                                        // A light page with Featured Titles off (#4291): the captions' white would vanish.
+                                        DoubanTile(item: item, light: !visible(.hero) && systemScheme == .light).frame(width: DiscoverLayout.posterWidth)
                                     }
                                     .tmdbCardButton()
                                     .accessibilityIdentifier("discover.douban.\(feed.rawValue).\(item.id)")
@@ -774,13 +776,17 @@ struct DiscoverView: View {
 
 private struct DiscoverHeroTheme: ViewModifier {
     let state: DiscoverHeroState
-    /// Off: Featured Titles is hidden, and the page keeps the plain dark backdrop's colours.
+    /// Off: Featured Titles is hidden, so there is no dark poster behind the shelves.
     let hero: Bool
+    let systemScheme: ColorScheme
     func body(content: Content) -> some View {
         #if os(tvOS)
         content.foregroundStyle(.white).environment(\.colorScheme, .dark)
         #else
-        let light = hero && state.paint?.isDark == false
+        // With the hero off, follow the chosen appearance: a light-mode viewer otherwise got a black
+        // Discover page while every other tab stayed light (#4291). With it on, keep the hero's own
+        // light/dark choice so the white ink still reads over the poster.
+        let light = hero ? (state.paint?.isDark == false) : (systemScheme == .light)
         content.foregroundStyle(light ? Color.black : Color.white)
             .environment(\.colorScheme, light ? .light : .dark)
         #endif
@@ -1914,6 +1920,8 @@ private struct DoubanCaption: View {
 /// A Douban title as Discover draws its covers, with the year and Douban's score under it.
 private struct DoubanTile: View {
     let item: DoubanCatalog.Item
+    /// On Discover's own light page (Featured Titles off, light appearance), not on a dark cover.
+    var light = false
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -1931,7 +1939,10 @@ private struct DoubanTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
-                DoubanCaption(item: item).frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
+                Group {
+                    if light { DoubanCaption(item: item, factsColor: .black.opacity(0.5), badgeColor: .black.opacity(0.7)) }
+                    else { DoubanCaption(item: item) }
+                }.frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
