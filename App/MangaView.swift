@@ -372,7 +372,7 @@ struct MangaCategoriesView: View {
         }
         .background { Backdrop() }
         .screenTitle(info.map { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"))
-        .task { info = try? await MangaRuntime.shared.info(source) }
+        .task { if info == nil { info = try? await MangaRuntime.shared.info(source) } }
     }
 }
 
@@ -443,7 +443,7 @@ struct MangaCategoryComicsView: View {
         .background { Backdrop() }
         .screenTitle(title)
         .task {
-            info = try? await MangaRuntime.shared.info(source)
+            if info == nil { info = try? await MangaRuntime.shared.info(source) }
             if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
         }
     }
@@ -498,7 +498,7 @@ struct MangaRankingView: View {
         .background { Backdrop() }
         .screenTitle(L10n.text("Ranking"))
         .task {
-            info = try? await MangaRuntime.shared.info(source)
+            if info == nil { info = try? await MangaRuntime.shared.info(source) }
             if option.isEmpty, let info { option = orderedOptions(info).first?.value ?? "" }
         }
     }
@@ -636,7 +636,7 @@ struct MangaSourceResults: View {
         .background { Backdrop() }
         .screenTitle(keyword)
         .task {
-            info = try? await MangaRuntime.shared.info(source)
+            if info == nil { info = try? await MangaRuntime.shared.info(source) }
             if values.isEmpty, let info {
                 values = MangaOptionRows.defaults(info.searchOptions.filter { $0.type != "multi-select" })
             }
