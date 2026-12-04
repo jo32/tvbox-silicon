@@ -11,7 +11,8 @@ struct PhoneTabs: Equatable {
     static let labelsKey = "phoneTabLabels"
     /// Whether the tab bar shrinks to the current tab while scrolling down (iOS 26). On unless switched off (#1098).
     static let collapsesKey = "phoneTabBarCollapses"
-    /// iPad (iOS 18+): whether the adaptable tab view opens as the top bar rather than the sidebar (#4117).
+    /// iPad (iOS 18+): whether the viewer last left the adaptable tab view as the top bar rather than the sidebar, so the
+    /// next launch opens the same way (#4117). Recorded by RootView whenever the app leaves the foreground.
     static let ipadTopBarKey = "ipadStartsInTopBar"
     static let barSlots = 4
     /// iPhone Duo's inner display (regular both ways): its side tab bar has room for seven before More.
@@ -438,7 +439,6 @@ struct EditTabBarRow: View {
 /// For the iPad's sidebar there is no More section: every section is listed in one SwiftUI list.
 private struct TabBarEditor: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
     @State private var tabs: PhoneTabs
     @State private var done = false
     private let slots: Int
@@ -474,17 +474,6 @@ private struct TabBarEditor: View {
         Group {
             if sidebar {
                 List {
-                    Section {
-                        // iPadOS shows the sidebar or the top bar according to the system's adaptable placement,
-                        // and has no public API to read or restore which one the viewer picked. Give them a say
-                        // in the launch layout instead (#4117).
-                        Toggle(isOn: $startsInTopBar) {
-                            Text(L10n.text("Start in Top Bar"))
-                        }
-                        .deleteDisabled(true).moveDisabled(true)
-                    } footer: {
-                        Text(L10n.text("The iPad opens with the top bar instead of the sidebar until you switch it back."))
-                    }
                     Section {
                         ForEach(tabs.bar + tabs.more) { section in
                             HStack(spacing: 12) {

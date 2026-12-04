@@ -64,9 +64,9 @@ struct RootView: View {
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
-    /// iPad: launch the adaptable tab view as the top bar rather than the sidebar (#4117). iPadOS has no public
-    /// API to read which one the viewer last used, so this is a preference they set in Edit Tab Bar.
+    /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
+    @Environment(\.scenePhase) private var scenePhase
     /// The size classes the tab set is built for, a moment behind the window's: see `followsSizeClasses`.
     @State private var tabSizeClasses: TabSizeClasses?
     /// Now Playing zooms out of the mini player on an iPhone (`musicNowPlaying`).
@@ -373,9 +373,13 @@ struct RootView: View {
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
             .modifier(TabBarTint())
-            // iPadOS switches the sidebar and top bar itself and keeps no public record of the choice, so apply
-            // the viewer's launch preference here; the system ignores this on phones (#4117).
+            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
+            // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
+            // open the same way next time. Phones ignore the placement and have no sidebar to record.
             .defaultAdaptableTabBarPlacement(startsInTopBar ? .tabBar : .automatic)
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active, let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
             #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
@@ -837,6 +841,32 @@ private struct TabBarTint: ViewModifier {
     func body(content: Content) -> some View {
         let palette = ColorThemes.shared.current.palette
         content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
+    }
+}
+#endif
+
+#if os(iOS)
+/// Which way an iPad's adaptable tab view is showing (#4117).
+@MainActor enum AdaptableTabPlacement {
+    /// True for the top bar, false for the sidebar, nil where there's no choice to record: a phone, iOS 17, or a
+    /// compact-width window (Split View), where neither is shown.
+    static func showsTopBar() -> Bool? {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                guard let tabs = tabBarController(in: window.rootViewController),
+                      tabs.traitCollection.horizontalSizeClass == .regular, tabs.mode != .tabBar else { continue }
+                return tabs.sidebar.isHidden
+            }
+        }
+        return nil
+    }
+
+    private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {
+        guard let controller else { return nil }
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children { if let tabs = tabBarController(in: child) { return tabs } }
+        return nil
     }
 }
 #endif
