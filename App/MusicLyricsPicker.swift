@@ -40,7 +40,7 @@ struct MusicLyricsPicker: View {
                 Section {
                     Button { music.useFoundLyrics(); dismiss() } label: {
                         row(title: L10n.text("Automatic"), detail: L10n.text("The lyrics found for this song"), trailing: nil,
-                            checked: music.lyricsChoice == nil && music.lyrics?.sourceName == nil)
+                            checked: music.lyricsChoice == nil && !music.usesImportedLyrics)
                     }
                     .buttonStyle(.plain)
                     Button {
@@ -48,8 +48,8 @@ struct MusicLyricsPicker: View {
                         importing = true
                     } label: {
                         row(title: L10n.text("Import TTML…"),
-                            detail: music.lyrics?.sourceName ?? L10n.text("Word timing from a local lyrics file"),
-                            trailing: nil, checked: music.lyrics?.sourceName != nil)
+                            detail: (music.usesImportedLyrics ? music.lyrics?.sourceName : nil) ?? L10n.text("Word timing from a local lyrics file"),
+                            trailing: nil, checked: music.usesImportedLyrics)
                     }
                     .buttonStyle(.plain)
                     .disabled(music.track == nil || loading != nil)

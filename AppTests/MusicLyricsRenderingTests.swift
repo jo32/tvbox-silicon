@@ -15,7 +15,8 @@ final class MusicLyricsRenderingTests: XCTestCase {
         return try XCTUnwrap(MusicLyrics.parse(xml, platform: .qq)?.lines.first)
     }
 
-    private func render(_ drawing: MusicLyricDrawing, at time: Double, reduceMotion: Bool = true) throws -> (CGImage, [UInt8]) {
+    private func render(_ drawing: MusicLyricDrawing, at time: Double, reduceMotion: Bool = true,
+                        active: Bool = true) throws -> (CGImage, [UInt8]) {
         let context = try XCTUnwrap(CGContext(data: nil, width: Int(drawing.width), height: Int(ceil(drawing.height)),
             bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -24,7 +25,7 @@ final class MusicLyricsRenderingTests: XCTestCase {
         // Match Canvas's top-left origin before calling the production renderer.
         context.translateBy(x: 0, y: CGFloat(context.height))
         context.scaleBy(x: 1, y: -1)
-        drawing.draw(in: context, time: time, active: true, color: CGColor(gray: 1, alpha: 1), reduceMotion: reduceMotion)
+        drawing.draw(in: context, time: time, active: active, color: CGColor(gray: 1, alpha: 1), reduceMotion: reduceMotion)
         let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         return (try XCTUnwrap(context.makeImage()), Array(UnsafeBufferPointer(start: bytes, count: context.bytesPerRow * context.height)))
     }
@@ -85,6 +86,19 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertEqual(try render(drawing, at: 3).1, middle.1, "Seeking back must reproduce the same feathered highlight.")
     }
 
+    func testActivatingAnUnsungLinePreservesOverhangsAndCombiningMarks() throws {
+        // Advance widths are not ink bounds: f/j and combining marks can paint outside them.
+        // The complete-line inactive rendering is our reference, including font fallback runs.
+        for text in ["Af", "Aj", "Af\u{0301}j\u{0323}", "Afj\u{0308} 世界 שָׁלוֹם"] {
+            let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">\(text)</span></p>")
+            let drawing = MusicLyricDrawing(line: line, fontSize: 80, width: 800)
+            let inactive = try render(drawing, at: 0, active: false)
+            let active = try render(drawing, at: 0)
+            XCTAssertGreaterThan(brightness(inactive.1), 0)
+            XCTAssertTrue(active.1 == inactive.1, "Activating unsung \(text) must not crop or repaint any glyph.")
+        }
+    }
+
     func testLongWordLiftsItsDimTailWithoutLeavingAStationaryCopy() throws {
         let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">MMMMMMMM</span></p>")
         let drawing = MusicLyricDrawing(line: line, fontSize: 80, width: 1000)
@@ -116,6 +130,10 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertGreaterThan(vacatedPixels, 10,
                              "The dim part must move with its word instead of remaining as a stationary copy.")
         XCTAssertFalse(reducedTailChanged, "Reduce Motion must keep unsung glyphs at their original baseline.")
+        XCTAssertEqual(try render(drawing, at: 1, reduceMotion: false).1, before.1,
+                       "Word motion must start at the original baseline.")
+        XCTAssertEqual(try render(drawing, at: 5, reduceMotion: false).1, complete.1,
+                       "The completed word must settle at its original baseline.")
         XCTAssertEqual(try render(drawing, at: 3, reduceMotion: false).1, lifted.1,
                        "Word motion must be reproducible after a seek.")
     }

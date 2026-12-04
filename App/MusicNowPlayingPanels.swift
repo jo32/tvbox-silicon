@@ -37,7 +37,8 @@ struct MusicNowPlayingLyrics: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: faded)
+                        .scaleEffect(faded && !reduceMotion ? 0.97 : 1, anchor: .leading)
+                        .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.86), value: faded)
                         .contentShape(.rect)
                         .onTapGesture { if lyrics.synced { music.seek(toLyric: line) } }
                         .id(index)
@@ -57,7 +58,7 @@ struct MusicNowPlayingLyrics: View {
             .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = music.currentLyric }
             .onChange(of: music.currentLyric) { _, index in
                 guard let index else { return }
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { scrolled = index }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.9)) { scrolled = index }
             }
         } else if music.lyricsLoading || music.busy {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
