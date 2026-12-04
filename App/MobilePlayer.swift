@@ -69,6 +69,8 @@ struct MobilePlayerView: View {
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
     @State private var showsChannels = false
+    /// The live channel's program guide (#4170).
+    @State private var showsGuide = false
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -367,6 +369,16 @@ struct MobilePlayerView: View {
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
+        #if DEBUG
+        // `-qaPlayerGuide <seconds>` opens the program guide that long after each channel starts, for screenshots (#4170).
+        .task(id: channel.id) {
+            let delay = UserDefaults.standard.double(forKey: "qaPlayerGuide")
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { showsGuide = true }
+        }
+        #endif
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation().environment(store)
@@ -384,7 +396,7 @@ struct MobilePlayerView: View {
 
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
-            && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels
+            && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
             && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip
     }
 
@@ -393,7 +405,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels
+        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
     }
 
@@ -1293,8 +1305,14 @@ struct MobilePlayerView: View {
         // On a watch page the episodes are on the page itself.
         let episodes = !inline && PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = !inline && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
+        let guide = !inline && PlayerGuideSheet.offered(for: channel, in: store)
+        let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         let speeds = session.hasTimeline && !session.isLive
-        let grouped = speeds || previous != nil || next != nil || episodes || channels
+        let grouped = speeds || previous != nil || next != nil || episodes || channels || guide || backToLive
+        // A replay upright has the time, Speed and Back to Live in the row as well: the list buttons keep only their
+        // symbols there, or the group ran over the time (#4170). Not waiting for the timeline: the row drawn before it
+        // arrived faded out with its labels over the seek bar.
+        let tight = upright && backToLive
         if grouped || toggleFullScreen != nil {
             HStack(spacing: 12) {
                 if grouped {
@@ -1324,7 +1342,31 @@ struct MobilePlayerView: View {
                             PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerChannelsSheet.symbol)
-                                    Text(L10n.text("Channel List"))
+                                    if !tight { Text(L10n.text("Channel List")) }
+                                }
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).frame(height: 36)
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if guide {
+                            PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: PlayerGuideSheet.symbol)
+                                    if !tight { Text(L10n.text("Program Guide")) }
+                                }
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).frame(height: 36)
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if backToLive {
+                            PlayerBackToLiveButton(channel: channel) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "dot.radiowaves.left.and.right")
+                                    Text(L10n.text("Back to Live"))
                                 }
                                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 12).frame(height: 36)
