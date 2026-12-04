@@ -190,11 +190,7 @@ public enum LivePluginCatalog {
     /// The room's stream (the quality its address asks for, else the first, which plugins list best first).
     static func resolve(_ channel: Channel, platform: LivePlatform, room: String) async throws -> (channel: Channel, qualities: [StreamQuality], current: Int?) {
         guard let plugin = platform.plugin else { return (channel, [], nil) }
-        let query = URLComponents(url: channel.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let user = query.first { $0.name == "u" }?.value ?? ""
-        let asked = query.first { $0.name == "q" }?.value.flatMap(Int.init)
-        var payload: [String: JSONValue] = ["roomId": .string(room)]
-        if !user.isEmpty { payload["userId"] = .string(user) }
+        let (payload, user, asked) = playbackRequest(channel, room: room)
         let reply = try await LivePluginRuntime.shared.call(plugin, "getPlayback", payload, timeout: 40)
         let options = options(reply)
         guard var chosen = options.first(where: { $0.id == asked && ($0.url != nil || $0.refreshes) }) ?? options.first(where: { $0.url != nil }) else {
@@ -232,6 +228,23 @@ public enum LivePluginCatalog {
         let name = channel.name.isEmpty ? platform.name : channel.name
         return (Channel(name: name, group: channel.group.isEmpty ? platform.name : channel.group, url: address, logo: channel.logo,
                         headers: chosen.flv || chosen.key != nil ? [:] : chosen.headers), qualities, chosen.id)
+    }
+
+    /// `getPlayback`'s payload for a room channel, with the user and quality its address carries.
+    private static func playbackRequest(_ channel: Channel, room: String) -> (payload: [String: JSONValue], user: String, asked: Int?) {
+        let query = URLComponents(url: channel.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let user = query.first { $0.name == "u" }?.value ?? ""
+        var payload: [String: JSONValue] = ["roomId": .string(room)]
+        if !user.isEmpty { payload["userId"] = .string(user) }
+        return (payload, user, query.first { $0.name == "q" }?.value.flatMap(Int.init))
+    }
+
+    /// Whether the plugin has a stream for the room now (`LiveCatalog.checkStream`): its `getPlayback`, without
+    /// opening any line. Throws what the plugin threw, or when it listed nothing playable.
+    static func checkStream(_ channel: Channel, platform: LivePlatform, room: String) async throws {
+        guard let plugin = platform.plugin else { return }
+        let reply = try await LivePluginRuntime.shared.call(plugin, "getPlayback", playbackRequest(channel, room: room).payload, timeout: 40)
+        guard !options(reply).isEmpty else { throw TVError.unsupported(L10n.text("This live room has no stream this device can play.")) }
     }
 
     /// One quality of one line from `getPlayback`, as the quality menu lists it.

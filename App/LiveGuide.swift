@@ -293,27 +293,31 @@ struct ChannelResponseBadge: View {
     }
 }
 
-/// Whether a favorited channel is on the air, as a dot and a word: green and On Air while its room's stream
-/// resolves (or its address answers), grey and Off Air when it doesn't. Asked a moment after the card shows,
-/// so cards passed in a fast scroll ask nothing (`LiveStatusProbe`).
+/// Whether a favorited live room is on the air, as a dot and a word: green and On Air while its platform gives it a
+/// stream, grey and Off Air when the platform says it isn't broadcasting, nothing when the platform didn't say or for
+/// a playlist channel. Asked a moment after the card shows, so cards passed in a fast scroll ask nothing, and never
+/// with On-Air Badges off (`LiveStatusProbe`).
 struct LiveStatusBadge: View {
     let channel: Channel
+    @StoredSetting(LiveStatusProbe.enabledKey) private var shows = true
     @State private var status: LiveStatusProbe.Status?
 
     var body: some View {
         // Always a view, so the task runs: an empty Group never appears.
-        content.task(id: LiveStatusProbe.probes(channel) ? channel.url : nil) {
-            guard LiveStatusProbe.probes(channel) else { status = nil; return }
+        content.task(id: shows && LiveStatusProbe.probes(channel) ? channel.url : nil) {
+            guard shows, LiveStatusProbe.probes(channel) else { status = nil; return }
             let probe = LiveStatusProbe.shared
             if let kept = await probe.cached(channel) { status = kept; return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            if let answer = await probe.probe(channel) { status = answer }
+            let answer = await probe.probe(channel)
+            if !Task.isCancelled { status = answer }
         }
     }
 
     @ViewBuilder private var content: some View {
-        if let status { label(status) } else { Color.clear.frame(width: 0, height: 0) }
+        // Its own gap after it, so a card without a badge has none.
+        if shows, let status { label(status).padding(.trailing, 8) } else { Color.clear.frame(width: 0, height: 0) }
     }
 
     private func label(_ status: LiveStatusProbe.Status) -> some View {

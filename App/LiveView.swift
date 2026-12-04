@@ -1053,9 +1053,9 @@ struct ChannelCard: View {
                             // How quickly it answers, with Response Times on (#3843).
                             ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
                         }
-                        HStack(spacing: 8) {
-                            // On the air or not, on the Favorites page.
-                            if showsStatus { LiveStatusBadge(channel: channel) }
+                        HStack(spacing: 0) {
+                            // On the air or not, for a live room on the Favorites page.
+                            if showsStatus, LiveStatusProbe.probes(channel) { LiveStatusBadge(channel: channel) }
                             // What's on now, when the playlist has a guide (#802).
                             NowOnText(channel: channel, otherwise: channel.displayGroup).lineLimit(1)
                         }
