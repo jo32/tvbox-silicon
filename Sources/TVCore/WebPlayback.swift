@@ -103,7 +103,7 @@ enum WebPlayback {
         guard let address = payload["url"] as? String, address.lowercased().hasPrefix("http"),
               let url = try? WebAddress.resolve(address), url.absoluteString != page,
               CatalogClient.isDirectMedia(address) || address.contains(".m3u8") || address.contains(".mp4") else { return nil }
-        var headers = (payload["header"] as? [String: String]) ?? (payload["headers"] as? [String: String]) ?? [:]
+        var headers = ((payload["header"] ?? payload["headers"]) as? [String: Any])?.mapValues { "\($0)" } ?? [:]
         if let agent = (payload["user-agent"] ?? payload["User-Agent"] ?? payload["ua"]) as? String, !agent.isEmpty { headers["User-Agent"] = agent }
         return (url, headers)
     }
