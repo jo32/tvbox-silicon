@@ -1408,7 +1408,8 @@ import TVCore
 
     /// The Watch Now source row: pinned, then built-in, then the Telegram group, then the sources
     /// page's subscription order. Telegram channels ride with their group rather than the built-ins,
-    /// so the row reads the way the sources page does.
+    /// so the row reads the way the sources page does. With the viewer's own order on (Arrange Sources), that order
+    /// wins for the whole row (#4255).
     func recommendationSites(_ config: Subscription) -> [Site] {
         let stamp = currentSiteListStamp()
         if stamp == siteListStamp, let cached = recommendationCache { return cached }
@@ -1416,7 +1417,9 @@ import TVCore
         let pinned = leading.filter { pinnedSources.contains($0, origin: config.origin) }
         let builtIn = leading.filter { $0.isBuiltIn && !$0.isTelegram && !pinnedSources.contains($0, origin: config.origin) }
         let groups = sourceGroups(includeHidden: false)
-        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups)
+        let order = sourceOrder, origin = config.origin
+        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups,
+                                          arrange: order.enabled ? { order.arrange($0, origin: origin) } : nil)
         rememberSiteLists(stamp)
         recommendationCache = result
         return result

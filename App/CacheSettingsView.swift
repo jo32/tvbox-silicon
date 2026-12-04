@@ -52,7 +52,7 @@ struct CacheSettingsView: View {
     private func clearCache() {
         clearing = true
         Task {
-            await Task.detached { MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses() }.value
+            await Task.detached { MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies() }.value
             summary = MediaCache.shared.summary(); clearing = false
         }
     }

@@ -3424,3 +3424,9 @@
 "Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
 "updated %@" = "更新：%@";
+"Check These Again" = "これらをもう一度チェック";
+"Checking again %lld of %lld" = "再チェック中 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "再チェック：%lld 件が応答あり・%lld 件はまだ応答なし";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
