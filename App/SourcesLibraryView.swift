@@ -2395,7 +2395,10 @@ private struct KeepsScrollPosition: ViewModifier {
 
     @available(iOS 18, macOS 15, tvOS 18, *)
     private struct Kept: ViewModifier {
-        @State private var position = ScrollPosition()
-        func body(content: Content) -> some View { content.scrollPosition($position) }
+        // Returning from a secondary page (DNS over HTTPS, Manage) rebuilds this view; the id inside a plain
+        // @State ScrollPosition is dropped and the list comes back at the top (#4297). Bind the section id
+        // itself and keep it in scene storage so the anchor survives that rebuild.
+        @SceneStorage("sources.library.scroll.anchor") private var anchorID: String?
+        func body(content: Content) -> some View { content.scrollPosition(id: $anchorID, anchor: .top) }
     }
 }
