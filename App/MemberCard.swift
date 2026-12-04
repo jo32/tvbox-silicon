@@ -18,6 +18,19 @@ struct MemberCard: View {
     let tier: Tier
     var memberSince: Date? = nil
     var avatarURL: URL? = nil
+    /// The viewer's own picture (#4038), shown in place of the Telegram one.
+    var customAvatar: CGImage? = nil
+    /// What a long press on the picture (a right click on Mac) offers: choosing the viewer's own picture, and taking
+    /// it away again.
+    var avatarActions: AvatarActions? = nil
+
+    struct AvatarActions {
+        let choose: () -> Void
+        /// nil while the viewer has no picture of their own.
+        let remove: (() -> Void)?
+
+        var title: String { L10n.text(remove == nil ? "Choose Image…" : "Change Image…") }
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheen: CGFloat = -0.7
@@ -45,6 +58,15 @@ struct MemberCard: View {
         .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
+        // The card reads as one element, so the picture's menu is offered as its actions.
+        .accessibilityActions {
+            #if !os(tvOS)
+            if let avatarActions {
+                Button(avatarActions.title, action: avatarActions.choose)
+                if let remove = avatarActions.remove { Button(L10n.text("Remove"), action: remove) }
+            }
+            #endif
+        }
         .onAppear {
             guard !reduceMotion else { return }
             sheen = -0.7
@@ -132,7 +154,26 @@ struct MemberCard: View {
         }
     }
 
-    private var avatar: some View {
+    @ViewBuilder private var avatar: some View {
+        #if os(tvOS)
+        picture
+        #else
+        if let avatarActions {
+            picture
+                .circularMenuPreview()
+                .contextMenu {
+                    Button(action: avatarActions.choose) { Label(avatarActions.title, systemImage: "photo") }
+                    if let remove = avatarActions.remove {
+                        Button(role: .destructive, action: remove) { Label(L10n.text("Remove"), systemImage: "trash") }
+                    }
+                }
+        } else {
+            picture
+        }
+        #endif
+    }
+
+    private var picture: some View {
         AccountAvatar(name: name, url: avatarURL, size: Metrics.avatar,
                       initialFont: .system(size: Metrics.avatar * 0.44, weight: .semibold, design: .rounded),
                       foreground: isPro ? MemberCard.ink : .white,
@@ -140,7 +181,7 @@ struct MemberCard: View {
                                         : LinearGradient(colors: [Color(red: 0.42, green: 0.55, blue: 1),
                                                                   Color(red: 0.25, green: 0.78, blue: 0.95)],
                                                          startPoint: .topLeading, endPoint: .bottomTrailing),
-                      border: .white.opacity(0.35))
+                      border: .white.opacity(0.35), picture: customAvatar)
     }
 
     // MARK: Surface
@@ -207,6 +248,17 @@ struct MemberCard: View {
     }
 }
 
+private extension View {
+    /// On iPhone and iPad the long-pressed picture lifts as a circle, not a square; a Mac menu has no preview.
+    @ViewBuilder func circularMenuPreview() -> some View {
+        #if os(iOS)
+        contentShape(.contextMenuPreview, Circle())
+        #else
+        self
+        #endif
+    }
+}
+
 /// A person's picture, with their initial underneath it while it loads or when Telegram has no public picture.
 struct AccountAvatar: View {
     let name: String
@@ -216,6 +268,8 @@ struct AccountAvatar: View {
     let foreground: Color
     let background: LinearGradient
     var border: Color = .clear
+    /// A picture already at hand (the viewer's own, #4038), shown instead of the one at `url`.
+    var picture: CGImage? = nil
 
     @State private var image: CGImage?
 
@@ -225,7 +279,7 @@ struct AccountAvatar: View {
 
     /// A picture loaded by this view or already decoded by the shared poster cache.
     private var shown: CGImage? {
-        image ?? url.flatMap { PosterPalette.cachedImage($0) }
+        picture ?? image ?? url.flatMap { PosterPalette.cachedImage($0) }
     }
 
     var body: some View {
