@@ -118,8 +118,12 @@ public enum TopShelfLink: Hashable, Sendable {
 
 /// The Top Shelf's folder in the App Group container:
 ///
-///     TopShelf/snapshot.json     TopShelfSnapshot
-///     TopShelf/images/<sha256>   posters, JPEG
+///     Library/Caches/TopShelf/snapshot.json     TopShelfSnapshot
+///     Library/Caches/TopShelf/images/<sha256>   posters, JPEG
+///
+/// On an Apple TV the container's top level is read-only, so the folder lives in its Library/Caches: one at the top
+/// level failed with NSCocoaErrorDomain 513 on every Apple TV (build 79; the Simulator doesn't enforce it). The system
+/// may empty Caches; the app writes the rows again each time it leaves the screen.
 public struct TopShelfStorage: Sendable {
     public let root: URL
 
@@ -132,7 +136,12 @@ public struct TopShelfStorage: Sendable {
     public static func appGroup(bundle: Bundle = .main) -> TopShelfStorage? {
         guard let group = bundle.object(forInfoDictionaryKey: groupKey) as? String, !group.isEmpty, !group.contains("$("),
               let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
-        return TopShelfStorage(root: url.appendingPathComponent("TopShelf", isDirectory: true))
+        return TopShelfStorage(container: url)
+    }
+
+    /// The Top Shelf's folder in the App Group `container`.
+    public init(container: URL) {
+        self.init(root: container.appendingPathComponent("Library/Caches/TopShelf", isDirectory: true))
     }
 
     public var snapshotFile: URL { root.appendingPathComponent("snapshot.json") }
