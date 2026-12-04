@@ -50,7 +50,7 @@ extension SettingsStyle {
     }
     /// A row of a frosted card: plain glass edge to edge. The list clips a section's rows to its rounded shape, so
     /// they read as one card while each stays a row (#4506).
-    static var glassRow: some View {
+    @MainActor static var glassRow: some View {
         Rectangle().fill(.white.opacity(0.035)).glassSurface(.regular, in: Rectangle())
     }
 }
