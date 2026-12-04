@@ -55,3 +55,23 @@ private let phone = CGSize(width: 852, height: 393)
     #expect(PictureZoom(scale: 1.6).rest(after: PictureZoom(scale: 3), fill: fill) == .fill)
     #expect(PictureZoom(scale: 1.2).rest(after: PictureZoom(scale: 3), fill: fill) == .fit)
 }
+
+@Test func theZoomedRectIsWhereThePictureIsOnScreen() {
+    let fit = CGRect(x: 0, y: 18, width: 852, height: 357)
+    let rect = PictureZoom(scale: 2, offset: CGSize(width: 100, height: -50)).rect(of: fit, in: phone)
+    #expect(rect == CGRect(x: 426 + 100 - 852, y: 196.5 - 50 - 357, width: 1704, height: 714))
+    #expect(PictureZoom().rect(of: fit, in: phone) == fit)
+}
+
+@Test func aSubtitleKeepsItsPlaceOnThePartOnScreen() {
+    // Fitted on an upright phone, the picture is a band in the middle; filled, the whole screen shows it (#4187).
+    let fit = CGRect(x: 0, y: 315, width: 393, height: 221), screen = CGRect(x: 0, y: 0, width: 393, height: 852)
+    let bottom = CGRect(x: 96.5, y: 506, width: 200, height: 30)
+    #expect(StyledSubtitleFrame.move(bottom, from: fit, to: screen) == CGRect(x: 96.5, y: 822, width: 200, height: 30))
+    let top = CGRect(x: 96.5, y: 315, width: 200, height: 30)
+    #expect(StyledSubtitleFrame.move(top, from: fit, to: screen).minY == 0)
+    // Halfway between stays halfway; at Fit nothing moves.
+    let middle = CGRect(x: 96.5, y: 315 + 95.5, width: 200, height: 30)
+    #expect(StyledSubtitleFrame.move(middle, from: fit, to: screen).midY == 426)
+    #expect(StyledSubtitleFrame.move(bottom, from: fit, to: fit) == bottom)
+}
