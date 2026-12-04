@@ -38,12 +38,13 @@ struct WatchNowPhonePage: View {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         if !entries.isEmpty {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
-                                .modifier(WatchNowPhoneTheme(state: hero))
                         }
                         rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                     }
                     .padding(.top, entries.isEmpty ? 8 : 0)
                     .padding(.bottom, 28)
+                    // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
+                    .modifier(WatchNowPhoneTheme(state: hero, on: !entries.isEmpty))
                     .background {
                         GeometryReader { geometry in
                             Color.clear.preference(key: DiscoverScrollKey.self, value: -geometry.frame(in: .named("watchNowScroll")).minY)
@@ -78,7 +79,7 @@ struct WatchNowPhonePage: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(tabBarBackground, for: .tabBar)
-        .toolbarColorScheme(entries.isEmpty || pastHero || hero.paint == nil ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
         .toolbar {
@@ -192,73 +193,44 @@ struct WatchNowPhonePage: View {
     }
 }
 
-/// Dark text over a light cover and light text over a dark one, for the hero only: the rows below are on the app's own
-/// background.
+/// Dark text over a light cover and light text over a dark one, across the page, which is all on the cover's colour.
+/// Off without a hero: the page is on the app's own background then.
 private struct WatchNowPhoneTheme: ViewModifier {
     let state: WatchNowHeroState
-    func body(content: Content) -> some View {
-        content.foregroundStyle(state.paint?.isDark == false ? Color.black : Color.white)
-            .environment(\.colorScheme, state.paint?.isDark == false ? .light : .dark)
+    var on = true
+    @ViewBuilder func body(content: Content) -> some View {
+        if on {
+            content.foregroundStyle(state.paint?.isDark == false ? Color.black : Color.white)
+                .environment(\.colorScheme, state.paint?.isDark == false ? .light : .dark)
+        } else {
+            content
+        }
     }
 }
 
-/// The shown title's cover behind the hero, in the cover's own colour, fading into the app's background below it as on
-/// Discover on Apple TV: the rows under it are not tinted. It moves up with the page and stretches when pulled down.
+/// Discover's backdrop (`DiscoverBackdrop`): the shown title's cover behind the hero, and its colour across the whole page,
+/// the rows under it too, changing with the title. It moves up with the page and stretches when pulled down.
 private struct WatchNowPhoneBackdrop: View {
     let state: WatchNowHeroState
     let width: CGFloat
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How far below the hero's foot the colour fades out.
-    private static let fade: CGFloat = 90
 
     var body: some View {
         ZStack(alignment: .top) {
-            Backdrop()
-            ZStack(alignment: .top) {
-                if let paint = state.paint {
-                    layer(paint).id(state.selected).transition(.opacity)
-                }
+            if state.selected == nil {
+                Backdrop()
+            } else {
+                // Extends under the bars itself (`discoverFullBleed`), as on Discover.
+                DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
+                                 trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed)
+                    .id(state.selected).transition(.opacity)
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.selected)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.paint == nil)
         }
-        // Under the bar only, as Discover's: on the Mac the split view's sidebar is a leading safe area, and spreading
-        // under it shifted the cover left by the sidebar's width, leaving the right side bare.
-        .discoverFullBleed()
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.selected)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.paint == nil)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
-    }
-
-    private func layer(_ paint: DiscoverPaint) -> some View {
-        let total = height + Self.fade
-        let pull = max(0, -state.scrollY)
-        // Laid out at its resting height and only drawn taller while pulled: a frame that grew with the pull outgrew the
-        // page once the pull passed the space under the hero, and the page jumped back and forth while held (#3487).
-        return Color.clear.frame(width: width, height: total).overlay(alignment: .top) {
-            ZStack(alignment: .top) {
-                paint.color
-                Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
-                    .frame(width: width, height: height)
-                    .scaleEffect(1 + pull / max(height, 1), anchor: .top)
-                    .frame(width: width, height: height, alignment: .top).clipped()
-                    .mask {
-                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                               .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                    }
-            }
-            .frame(width: width, height: total + pull, alignment: .top)
-            .mask {
-                // An eased fade, so the colour leaves gradually rather than at a line.
-                let start = (height * 0.7 + pull) / (total + pull)
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: start),
-                                       .init(color: .black.opacity(0.75), location: start + (1 - start) * 0.3),
-                                       .init(color: .black.opacity(0.35), location: start + (1 - start) * 0.62),
-                                       .init(color: .black.opacity(0.1), location: start + (1 - start) * 0.85),
-                                       .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .offset(y: -max(0, state.scrollY))
     }
 }
 
