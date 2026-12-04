@@ -692,6 +692,9 @@
 		FF931676C5626AB647CDCF03 /* MangaSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */; };
 		FFB2B7382878D6672C5CF8DF /* AssistantSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */; };
 		FFE8085D174DC6F8A20E5CD6 /* CatalogDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C093554D3863FDB5D2E832B5 /* CatalogDanmakuView.swift */; };
+		6806195AEFF4488F99266003 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6806195AEFF4488F99266001 /* MusicOnlineLyricsSettings.swift */; };
+		6806195AEFF4488F99266004 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6806195AEFF4488F99266001 /* MusicOnlineLyricsSettings.swift */; };
+		6806195AEFF4488F99266002 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6806195AEFF4488F99266001 /* MusicOnlineLyricsSettings.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1000,6 +1003,7 @@
 		FF3C217F359440F4177B20FD /* PhotosVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosVideo.swift; sourceTree = "<group>"; };
 		FFD974470966508B92F762BF /* BackupViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupViews.swift; sourceTree = "<group>"; };
 		FFE4BA19E4F4F2797D929A6F /* AppleRuntime.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppleRuntime.m; sourceTree = "<group>"; };
+		6806195AEFF4488F99266001 /* MusicOnlineLyricsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicOnlineLyricsSettings.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1197,6 +1201,7 @@
 				065240AFF8C67E1C752C2490 /* MusicVideoViews.swift */,
 				235375CC2420B76124FCEBC2 /* MusicView.swift */,
 				46A6D84CAB907E18DD6DE5E0 /* MusicWordLyrics.swift */,
+				6806195AEFF4488F99266001 /* MusicOnlineLyricsSettings.swift */,
 				0C0D362A48D8B9F9A3B8A537 /* NovelChapterList.swift */,
 				3D31855DC36A1B684385C847 /* NovelCurlPager.swift */,
 				D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */,
@@ -2093,6 +2098,7 @@
 				2F44036052CD8BFEC0255F91 /* MusicVideoViews.swift in Sources */,
 				B85FBE9366F3D7487A517779 /* MusicView.swift in Sources */,
 				D1F876B93DE927A38563F7E6 /* MusicWordLyrics.swift in Sources */,
+				6806195AEFF4488F99266003 /* MusicOnlineLyricsSettings.swift in Sources */,
 				3723B970A266B1CA72C8B634 /* NovelChapterList.swift in Sources */,
 				702A98ADFF112DDE2E511770 /* NovelCurlPager.swift in Sources */,
 				FE1F5B1F52195DD4555479BE /* NovelDetailView.swift in Sources */,
@@ -2326,6 +2332,7 @@
 				7F6511B653B51882DA3C1C0C /* MusicVideoViews.swift in Sources */,
 				82933DAB592E786763C7D05B /* MusicView.swift in Sources */,
 				A9DB188E72CE64E9477E841D /* MusicWordLyrics.swift in Sources */,
+				6806195AEFF4488F99266002 /* MusicOnlineLyricsSettings.swift in Sources */,
 				0F4EBFBF5C0C210639242A86 /* NovelChapterList.swift in Sources */,
 				975A50B5AB0C263051ECCF82 /* NovelCurlPager.swift in Sources */,
 				88369D34534D9AF1BC424875 /* NovelDetailView.swift in Sources */,
@@ -2522,6 +2529,7 @@
 				6D33BB2EFF2875114E64A271 /* MusicVideoViews.swift in Sources */,
 				8DC762240D57D529EF917F2E /* MusicView.swift in Sources */,
 				DE3BA5B16382CB8535D7767D /* MusicWordLyrics.swift in Sources */,
+				6806195AEFF4488F99266004 /* MusicOnlineLyricsSettings.swift in Sources */,
 				2A1BE1BF0F10B82679B38DF0 /* NovelChapterList.swift in Sources */,
 				15D48D9954A60C37F7E0B4A9 /* NovelCurlPager.swift in Sources */,
 				0C0C1635A470DA8991B733D8 /* NovelDetailView.swift in Sources */,
