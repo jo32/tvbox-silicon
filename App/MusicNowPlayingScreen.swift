@@ -47,7 +47,8 @@ struct MusicNowPlayingScreen: View {
             }
         }
         .overlay { artwork(music) }
-        .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 6)
+        // Sideways the cover reaches the top, so it starts under the close button's row there.
+        .padding(.horizontal, 28).padding(.top, sideways && Self.coversScreen ? 56 : 30).padding(.bottom, 6)
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) {
@@ -93,9 +94,8 @@ struct MusicNowPlayingScreen: View {
         #if DEBUG
         .onAppear {
             // `-qaNowPlayingLandscape 1` turns the simulator's iPhone sideways, for the two-column layout (#4228).
-            if UserDefaults.standard.bool(forKey: "qaNowPlayingLandscape"),
-               let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene {
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { error in print("QA landscape: \(error)") }
+            if UserDefaults.standard.bool(forKey: "qaNowPlayingLandscape") {
+                Task { try? await Task.sleep(for: .seconds(1)); PlayerOrientation.set(landscape: true) }
             }
             switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
             case "lyrics": panel = .lyrics
