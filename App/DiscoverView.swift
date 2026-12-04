@@ -87,6 +87,7 @@ import TVCore
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var systemScheme
     @State private var model = DiscoverModel()
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
@@ -125,7 +126,7 @@ struct DiscoverView: View {
                                            // The search's cover is see-through (#2610): the trailer stops under it.
                                            active: onScreen && scenePhase == .active && !searchShown)
                 } else {
-                    DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false)
+                    DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
@@ -210,7 +211,7 @@ struct DiscoverView: View {
             .ignoresSafeArea(edges: heroShown ? .top : [])
             #endif
         }
-        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown))
+        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown, systemScheme: systemScheme))
         .navigationTitle("")
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
@@ -218,7 +219,7 @@ struct DiscoverView: View {
         #if os(tvOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #else
-        .toolbarColorScheme(heroShown && heroState.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(heroShown ? (heroState.paint?.isDark == false ? .light : .dark) : (systemScheme == .light ? .light : .dark), for: .navigationBar)
         #endif
         #endif
         #if os(tvOS)
@@ -774,13 +775,17 @@ struct DiscoverView: View {
 
 private struct DiscoverHeroTheme: ViewModifier {
     let state: DiscoverHeroState
-    /// Off: Featured Titles is hidden, and the page keeps the plain dark backdrop's colours.
+    /// Off: Featured Titles is hidden, so there is no dark poster behind the shelves.
     let hero: Bool
+    let systemScheme: ColorScheme
     func body(content: Content) -> some View {
         #if os(tvOS)
         content.foregroundStyle(.white).environment(\.colorScheme, .dark)
         #else
-        let light = hero && state.paint?.isDark == false
+        // With the hero off, follow the chosen appearance: a light-mode viewer otherwise got a black
+        // Discover page while every other tab stayed light (#4291). With it on, keep the hero's own
+        // light/dark choice so the white ink still reads over the poster.
+        let light = hero ? (state.paint?.isDark == false) : (systemScheme == .light)
         content.foregroundStyle(light ? Color.black : Color.white)
             .environment(\.colorScheme, light ? .light : .dark)
         #endif

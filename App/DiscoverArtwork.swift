@@ -188,6 +188,9 @@ struct DiscoverBackdrop: View {
     let scrollY: CGFloat
     let trailer: TMDBMatch.Trailer?
     let playsTrailer: Bool
+    /// With no hero poster, follow the page's appearance instead of the plain near-black canvas (#4291).
+    var plainFollowsScheme = false
+    @Environment(\.colorScheme) private var scheme
     @State private var videoReady = false
     /// Mac: the floating sidebar's width, which the split view reports as a leading inset.
     @State private var leadingInset: CGFloat = 0
@@ -217,7 +220,7 @@ struct DiscoverBackdrop: View {
         #else
         let artWidth = max(width, bleedWidth)
         ZStack(alignment: .top) {
-            (paint?.color ?? Color(white: 0.06))
+            (paint?.color ?? (plainFollowsScheme && scheme == .light ? Color.white : Color(white: 0.06)))
             if let paint {
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
