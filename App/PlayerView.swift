@@ -2271,7 +2271,7 @@ private struct DesktopPlaybackView: View {
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
-    @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
+    @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
@@ -2801,7 +2801,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
-    @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
+    @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
 
