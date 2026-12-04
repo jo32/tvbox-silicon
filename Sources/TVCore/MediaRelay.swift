@@ -646,13 +646,18 @@ final class RelaySpool: @unchecked Sendable {
         let cap = declared == nil ? Self.unknownLimit : Self.limit
         let deadline: ContinuousClock.Instant? = declared == nil ? .now + Self.unknownTime : nil
         file = FileManager.default.temporaryDirectory.appending(path: "\(Self.prefix)\(getpid())-\(UUID().uuidString).bin")
-        guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw TVError.unsupported("no room for a copy") }
+        // Known as open before it exists, so a sweep (Clear Local Cache) never takes a copy being made.
+        let name = file.lastPathComponent
+        Self.registry.withLock { _ = Self.open.insert(name) }
         let writer: FileHandle
-        do { writer = try FileHandle(forWritingTo: file) } catch {
+        do {
+            guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw TVError.unsupported("no room for a copy") }
+            writer = try FileHandle(forWritingTo: file)
+        } catch {
             try? FileManager.default.removeItem(at: file)
+            Self.registry.withLock { _ = Self.open.remove(name) }
             throw error
         }
-        Self.registry.withLock { _ = Self.open.insert(file.lastPathComponent) }
         drain = Task.detached(priority: .userInitiated) { [weak self, upstream] in
             var failure: Error?
             do {
@@ -681,22 +686,46 @@ final class RelaySpool: @unchecked Sendable {
 
     /// Deletes the copies nothing uses any more. A copy is deleted when its session closes, but one open when the app
     /// quit or was killed stays in tmp for good: gigabytes the Settings storage card counts as cache, which clearing
-    /// the cache left alone. Kept: this process's open copies, and those of another running process (a second copy
-    /// of the app on a Mac shares its tmp folder). Returns how many bytes it freed.
+    /// the cache left alone. Only names this class makes are touched (`rescue-<pid>-<UUID>.bin`, and the older
+    /// `rescue-<UUID>.bin`): on a Mac, tmp is shared with every other app of the user. Kept: this process's open
+    /// copies, those of another running process (a second copy of the app on a Mac), and older-style copies used in
+    /// the last day, which a running older version may still be reading. Returns how many bytes it freed.
     @discardableResult
-    static func removeLeftovers(in folder: URL = FileManager.default.temporaryDirectory, keeping: Set<String>? = nil) -> Int64 {
-        let keeping = keeping ?? registry.withLock { open }
+    static func removeLeftovers(in folder: URL = FileManager.default.temporaryDirectory, keeping: Set<String> = [],
+                                now: Date = Date()) -> Int64 {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         var freed: Int64 = 0
-        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".bin") && !keeping.contains(name) {
-            // Copies made before the name carried a process ID (rescue-<uuid>.bin) are all leftovers.
-            if let field = name.dropFirst(prefix.count).split(separator: "-").first, let pid = Int32(field), pid > 0,
-               pid != getpid(), kill(pid, 0) == 0 || errno == EPERM { continue }
+        for name in names where !keeping.contains(name) {
+            guard let owner = leftoverOwner(name) else { continue }
             let url = folder.appending(path: name)
-            let size = (try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0
-            if (try? FileManager.default.removeItem(at: url)) != nil { freed += Int64(size) }
+            let values = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .contentModificationDateKey])
+            switch owner {
+            case .process(let pid):
+                if pid != getpid(), kill(pid, 0) == 0 || errno == EPERM { continue }
+            case .unknown:
+                if let modified = values?.contentModificationDate, now.timeIntervalSince(modified) < 86400 { continue }
+            }
+            // Checked and deleted under the lock a new copy registers its name with, before it creates the file.
+            let removed = registry.withLock { () -> Bool in
+                guard !open.contains(name) else { return false }
+                return (try? FileManager.default.removeItem(at: url)) != nil
+            }
+            if removed { freed += Int64(values?.totalFileAllocatedSize ?? 0) }
         }
         return freed
+    }
+
+    private enum Owner: Equatable { case process(Int32), unknown }
+
+    /// Whose copy `name` is, when it is one: the process in `rescue-<pid>-<UUID>.bin`, or unknown for the older
+    /// `rescue-<UUID>.bin`. Nil for any other name.
+    private static func leftoverOwner(_ name: String) -> Owner? {
+        guard name.hasPrefix(prefix), name.hasSuffix(".bin") else { return nil }
+        let body = name.dropFirst(prefix.count).dropLast(4)
+        if UUID(uuidString: String(body)) != nil { return .unknown }
+        guard let dash = body.firstIndex(of: "-"), let pid = Int32(body[..<dash]), pid > 0,
+              UUID(uuidString: String(body[body.index(after: dash)...])) != nil else { return nil }
+        return .process(pid)
     }
 
     /// The free space where the copy goes.

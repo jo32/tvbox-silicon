@@ -44,13 +44,21 @@ struct PlaybackRescueTests {
             "mineOpen": "rescue-\(me)-7C6A2E10-41D2-4C55-8E0F-6A4B3C2D1E0F.bin",
             "running": "rescue-1-2F4E6A8C-1B3D-4F5A-9C7E-0A2B4C6D8E0F.bin",
             "unrelated": "rescue-notes.txt",
+            // Another app's files in a Mac's shared tmp, named much like ours.
+            "otherApp": "rescue-notes.bin",
+            "otherAppNumbered": "rescue-42-backup.bin",
         ]
         for name in names.values { try Data(repeating: 1, count: 4096).write(to: folder.appending(path: name)) }
-        let freed = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!])
+        let others: Set<String> = [names["mineOpen"]!, names["running"]!, names["unrelated"]!, names["otherApp"]!, names["otherAppNumbered"]!]
+        // Older-style copies used within the day may belong to an older version still playing them.
+        let early = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!])
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == others.union([names["oldFormat"]!, names["digitsOnly"]!]))
+        #expect(early >= 4096)
+        let freed = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!], now: Date().addingTimeInterval(2 * 86400))
         let left = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
-        // Gone: copies from before names carried a process, and this process's closed ones.
-        #expect(left == [names["mineOpen"]!, names["running"]!, names["unrelated"]!])
-        #expect(freed >= 3 * 4096)
+        // Gone: copies from before names carried a process, and this process's closed ones. Never another app's.
+        #expect(left == others)
+        #expect(freed >= 2 * 4096)
     }
 
     // MARK: What a link sends
