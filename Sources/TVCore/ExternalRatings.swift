@@ -39,8 +39,12 @@ public struct ExternalRatings: Codable, Hashable, Sendable {
     /// 0–100.
     public var metascore: Int?
     public var rottenTomatoes: RottenTomatoes?
+    /// Douban's score, out of 10, which the Worker reads only for titles none of the others score.
+    public var douban: Score?
 
-    public init(trakt: Score? = nil, imdb: Score? = nil, letterboxd: Score? = nil, metascore: Int? = nil, rottenTomatoes: RottenTomatoes? = nil) {
+    public init(trakt: Score? = nil, imdb: Score? = nil, letterboxd: Score? = nil, metascore: Int? = nil, rottenTomatoes: RottenTomatoes? = nil,
+                douban: Score? = nil) {
         self.trakt = trakt; self.imdb = imdb; self.letterboxd = letterboxd; self.metascore = metascore; self.rottenTomatoes = rottenTomatoes
+        self.douban = douban
     }
 }
