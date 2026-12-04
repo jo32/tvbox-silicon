@@ -131,7 +131,8 @@ private struct WatchNowTVBackdrop: View {
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY, trailer: nil, playsTrailer: false)
+        DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY, trailer: nil, playsTrailer: false,
+                         heroCover: true, coverFailed: state.coverFailed)
             .id(state.selected)
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: state.selected)
@@ -584,6 +585,9 @@ struct WatchNowTVCategoryRail: View {
     var paints: [String: DiscoverPaint] = [:]
     var details: [String: TMDBMatch.Details] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }
+    /// Titles whose cover could not be loaded.
+    var failed: Set<String> = []
+    var coverFailed: Bool { paint == nil && selected.map(failed.contains) == true }
 
     /// Artwork for each title, two at a time, the shown one first: on Apple TV the TMDB backdrop this device already has
     /// for it (from its page), else its own poster, blurred; on iPhone the TMDB cover, else its own. Never a new TMDB lookup.
@@ -616,7 +620,7 @@ struct WatchNowTVCategoryRail: View {
             for await (id, details, paint) in group {
                 guard !Task.isCancelled else { group.cancelAll(); break }
                 if let details { self.details[id] = details }
-                if let paint { paints[id] = paint }
+                if let paint { paints[id] = paint } else { failed.insert(id) }
                 if let entry = remaining.next() { enqueue(entry) }
             }
         }

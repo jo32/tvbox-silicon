@@ -31,7 +31,14 @@ actor DiscoverPainter {
         // The rails use w500; the full-width cover needs enough pixels for the phone's display.
         let url = ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "")
             ? URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source : source
-        let task = Task { await self.render(url, headers: headers, soft: soft) }
+        let task = Task {
+            #if DEBUG
+            // QA: hold covers back to see the heroes' loading dots (-qaHeroCoverDelay <seconds>).
+            let qaDelay = UserDefaults.standard.double(forKey: "qaHeroCoverDelay")
+            if qaDelay > 0 { try? await Task.sleep(for: .seconds(qaDelay)) }
+            #endif
+            return await self.render(url, headers: headers, soft: soft)
+        }
         pending[key] = task
         let result = await task.value
         pending[key] = nil
@@ -192,6 +199,9 @@ struct DiscoverBackdrop: View {
     /// near-black one (#4291).
     var plainFollowsScheme = false
     @Environment(\.colorScheme) private var scheme
+    /// The hero's own cover on Watch Now and Discover: dots while it loads and Halftone grow as it comes (HeroCover.swift).
+    var heroCover = false
+    var coverFailed = false
     @State private var videoReady = false
     /// Mac: the floating sidebar's width, which the split view reports as a leading inset.
     @State private var leadingInset: CGFloat = 0
@@ -204,7 +214,8 @@ struct DiscoverBackdrop: View {
         ZStack(alignment: .top) {
             Color(red: 0.018, green: 0.028, blue: 0.035)
             ZStack {
-                if let paint {
+                HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
+                               visible: scrollY < heroHeight, ground: Color(red: 0.018, green: 0.028, blue: 0.035), enabled: heroCover) { paint in
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
                         .frame(width: width, height: heroHeight).clipped()
                 }
@@ -226,7 +237,8 @@ struct DiscoverBackdrop: View {
                 else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
                 else { Color(white: 0.06) }
             }
-            if let paint {
+            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
+                           visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
                 Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {

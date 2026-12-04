@@ -1757,6 +1757,8 @@ struct LoadingCard: View {
     /// Hides the card for waits shorter than this, such as the brief stall after every seek.
     var appearAfter: TimeInterval = 0
     var maxWidth: CGFloat = .infinity
+    /// The player's card: breathing dots (`BreathingDots`) in place of the spinners.
+    var breathing = false
     let progress: () -> LoadingProgress
     @State private var started = Date()
 
@@ -1768,7 +1770,8 @@ struct LoadingCard: View {
                 if speaks {
                     card(progress(), elapsed: Int(elapsed)).transition(.opacity)
                 } else if elapsed >= appearAfter {
-                    ProgressView().frame(maxWidth: maxWidth).padding(.vertical, 14).transition(.opacity)
+                    Group { if breathing && !LoadingStyle.isClassic { BreathingDots(size: 24) } else { ProgressView() } }
+                        .frame(maxWidth: maxWidth).padding(.vertical, 14).transition(.opacity)
                 }
             }
             .animation(.smooth(duration: 0.3), value: speaks)
@@ -1779,7 +1782,7 @@ struct LoadingCard: View {
         let explains = Double(elapsed) >= Self.patience && state.reason != nil
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                ProgressView().appControlSize(.small)
+                if breathing && !LoadingStyle.isClassic { BreathingDots(size: 18) } else { ProgressView().appControlSize(.small) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title).font(.callout.weight(.semibold)).lineLimit(1)
                     if let detail = state.detail {

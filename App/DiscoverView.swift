@@ -775,6 +775,12 @@ struct DiscoverView: View {
     var dragging = false
     var paint: DiscoverPaint? { paints[id ?? firstKey ?? ""] ?? paints[firstKey ?? ""] }
     var trailer: TMDBMatch.Trailer? { details[id ?? firstKey ?? ""]?.trailer }
+    /// Titles whose cover could not be loaded.
+    var failed: Set<String> = []
+    var coverFailed: Bool {
+        let keys = [id, firstKey].compactMap { $0 }
+        return paint == nil && !keys.isEmpty && keys.allSatisfy(failed.contains)
+    }
 }
 
 private struct DiscoverHeroTheme: ViewModifier {
@@ -818,7 +824,8 @@ private struct DiscoverHeroBackground: View {
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35)
+                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
+                                 heroCover: true, coverFailed: state.coverFailed)
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -848,7 +855,7 @@ private struct DiscoverHeroBackground: View {
                     for await (key, details, paint) in group {
                         guard !Task.isCancelled else { group.cancelAll(); break }
                         if let details { state.details[key] = details }
-                        if let paint { state.paints[key] = paint }
+                        if let paint { state.paints[key] = paint } else { state.failed.insert(key) }
                         if let item = remaining.next() { enqueue(item) }
                     }
                 }
