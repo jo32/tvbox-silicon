@@ -990,6 +990,9 @@ struct NovelReaderView: View {
             }
             .scrollIndicators(.hidden)
             .scrollPosition(id: $model.anchor, anchor: .top)
+            // Showing/hiding the control panel animates a layer over the text. Keep that animation
+            // off the scroll position: closing the Theme panel must not spring the top line away.
+            .animation(nil, value: panel)
             .onChange(of: model.anchor) { _, _ in model.moved() }
             .onAppear { viewport = geometry.size.height }
             .onChange(of: geometry.size.height) { _, height in viewport = height }
@@ -1163,7 +1166,6 @@ struct NovelReaderView: View {
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
-        .animation(.smooth(duration: 0.25), value: panel)
     }
 
     #if os(tvOS)
