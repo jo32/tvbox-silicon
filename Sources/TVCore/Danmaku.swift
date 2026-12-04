@@ -38,7 +38,8 @@ public enum DanmakuSource {
     /// The Bilibili comment track a play result's `danmaku` feed names
     /// (`https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=<cid>`), or nil for any other feed.
     public static func bilibiliCID(_ feed: String) -> String? {
-        guard let components = URLComponents(string: feed), components.host?.hasSuffix("bilibili.com") == true,
+        guard let components = URLComponents(string: feed),
+              let host = components.host?.lowercased(), host == "bilibili.com" || host.hasSuffix(".bilibili.com"),
               let oid = components.queryItems?.first(where: { $0.name == "oid" })?.value, let cid = UInt64(oid), cid > 0 else { return nil }
         return String(cid)
     }
