@@ -6,6 +6,9 @@ import QuartzCore
 #if os(iOS)
 import Photos
 #endif
+#if os(macOS)
+import MediaPlayer
+#endif
 import TVCore
 
 struct PlaybackView: View {
@@ -32,6 +35,9 @@ struct PlaybackView: View {
     }
     #else
     @State private var session = PlaybackSession()
+    #if os(macOS)
+    @State private var macRemote = MacNowPlaying()
+    #endif
     #endif
     @State private var showsChrome = true
     @State private var hideTask: Task<Void, Never>?
@@ -227,6 +233,9 @@ struct PlaybackView: View {
         #endif
         #endif
         .onAppear {
+            #if os(macOS)
+            macRemote.start(session, title: channel.name)
+            #endif
             #if os(iOS)
             if watch == nil {
                 store.fullScreenPlayers += 1
@@ -310,7 +319,14 @@ struct PlaybackView: View {
         #endif
         .onChange(of: showsDanmaku) { _, value in session.catalogDanmaku.enabled = value }
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
+        #if os(macOS)
+        .onChange(of: session.paused) { _, _ in macRemote.refresh(session, title: nil) }
+        .onChange(of: channel) { _, channel in macRemote.refresh(session, title: channel.name) }
+        #endif
         .onDisappear {
+            #if os(macOS)
+            macRemote.stop()
+            #endif
             hideTask?.cancel(); store.cancelEpisodeSelection()
             #if os(iOS)
             if watch == nil {
@@ -3853,6 +3869,77 @@ private extension View {
         font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.72))
             .padding(.horizontal, 14).padding(.vertical, 8)
             .glassSurface(.regular.interactive(), in: Capsule()).contentShape(Capsule())
+    }
+}
+#endif
+
+
+#if os(macOS)
+/// The video on the Mac's Now Playing surface: the Control Centre module and the keyboard's play/pause key
+/// (#4310). iOS has `VideoNowPlaying`; macOS never registered any remote targets, so those keys did nothing.
+/// Only the transport commands are handled — artwork is left to the system — and the targets live exactly as
+/// long as the player screen does.
+@MainActor final class MacNowPlaying {
+    private var targets: [(MPRemoteCommand, Any)] = []
+    private var jumps: NSObjectProtocol?
+
+    func start(_ session: PlaybackSession, title: String) {
+        guard targets.isEmpty else { return }
+        let commands = MPRemoteCommandCenter.shared()
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self, weak session] _ in
+                MainActor.assumeIsolated {
+                    guard let session else { return .noActionableNowPlayingItem }
+                    action(session)
+                    self?.refresh(session, title: nil)
+                    return .success
+                }
+            }
+            targets.append((command, target))
+        }
+        on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
+        on(commands.pauseCommand) { $0.player.pause() }
+        on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
+        commands.skipForwardCommand.preferredIntervals = [10]
+        commands.skipBackwardCommand.preferredIntervals = [10]
+        on(commands.skipForwardCommand) { $0.skip(10) }
+        on(commands.skipBackwardCommand) { $0.skip(-10) }
+        // A seek from the scrubber or the keyboard moves the clock the system extrapolates from the last rate.
+        jumps = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self, weak session] note in
+            let jumped = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let session, let item = session.player.currentItem, jumped == ObjectIdentifier(item) else { return }
+                self?.refresh(session, title: nil)
+            }
+        }
+        refresh(session, title: title)
+    }
+
+    /// `title` nil keeps the one shown, as on iOS.
+    func refresh(_ session: PlaybackSession, title: String?) {
+        guard !targets.isEmpty else { return }
+        let center = MPNowPlayingInfoCenter.default()
+        var info = center.nowPlayingInfo ?? [:]
+        if let title { info[MPMediaItemPropertyTitle] = title }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.player.rate)
+        let elapsed = session.player.currentTime().seconds
+        if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
+        if session.hasTimeline, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        center.nowPlayingInfo = info
+        if #available(macOS 10.15, *) { center.playbackState = session.paused ? .paused : .playing }
+    }
+
+    func stop() {
+        for (command, target) in targets { command.removeTarget(target) }
+        targets = []
+        if let jumps { NotificationCenter.default.removeObserver(jumps) }
+        jumps = nil
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = nil
+        if #available(macOS 10.15, *) { center.playbackState = .stopped }
     }
 }
 #endif
