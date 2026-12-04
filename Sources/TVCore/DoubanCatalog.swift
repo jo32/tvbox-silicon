@@ -38,7 +38,7 @@ public enum DoubanCatalog {
         parts.queryItems = [URLQueryItem(name: "start", value: String(start)), URLQueryItem(name: "count", value: String(count))]
         var request = URLRequest(url: parts.url!, timeoutInterval: 20)
         request.setValue(referer, forHTTPHeaderField: "Referer")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await MetadataProxy.data(for: request, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw TVError.http(status) }
         return try parse(data)

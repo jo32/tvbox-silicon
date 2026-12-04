@@ -594,7 +594,7 @@ struct DiscoverDetailView: View {
 
     private func studioCard(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 10) {
-            AsyncImage(url: studio.logo) { phase in
+            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
                 if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack") }
             }.frame(width: 100, height: 44)
             Text(studio.name).font(.system(size: 11)).lineLimit(1)

@@ -3406,3 +3406,5 @@
 "Downloading the %@ model… %@" = "正在下載 %@ 模型… %@";
 "Couldn't download the %@ model" = "%@ 模型下載失敗";
 "Upscaling pages with %@" = "正在用 %@ 超解析頁面";
+"Load Pictures and Info Through Yingxia" = "透過映匣伺服器載入圖片和資料";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "透過映匣在 Cloudflare 上的伺服器取得 TMDB 和豆瓣的圖片，以及豆瓣和 IMDb 的資料，在封鎖這些網站的網路下也能載入。伺服器連不上時會直接載入。影片一律直接播放。";
