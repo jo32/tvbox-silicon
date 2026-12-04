@@ -82,7 +82,7 @@ struct AccountView: View {
         } message: {
             Text(L10n.text("Your feedback points and Pro time are deleted with it, and can't be brought back."))
         }
-        .task {
+        .task(id: Profiles.shared.current.id) {
             let id = Profiles.shared.current.id
             avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
         }
@@ -92,7 +92,6 @@ struct AccountView: View {
             guard let item else { return }
             Task {
                 setAvatar(try? await item.loadTransferable(type: Data.self))
-                pickedPhoto = nil
             }
         }
         #elseif os(macOS)
@@ -134,15 +133,19 @@ struct AccountView: View {
                 if let avatar {
                     Image(decorative: avatar, scale: 1).resizable().scaledToFill()
                         .frame(width: 44, height: 44).clipShape(Circle())
+                        .contentShape(Circle())
+                        .onTapGesture { choosingPhoto = true }
                         .accessibilityHidden(true)
                 } else {
                     Image(systemName: "person.crop.circle").resizable().scaledToFit()
                         .foregroundStyle(.secondary).frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .onTapGesture { choosingPhoto = true }
                         .accessibilityHidden(true)
                 }
                 Spacer(minLength: 0)
                 Button { choosingPhoto = true } label: {
-                    Text(L10n.text(ProfileAvatar.exists(profileID: Profiles.shared.current.id) ? "Change Image…" : "Choose Image…"))
+                    Text(L10n.text(avatar != nil ? "Change Image…" : "Choose Image…"))
                 }.settingsButton()
                 if avatar != nil {
                     Button(role: .destructive) {
