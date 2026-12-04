@@ -250,6 +250,19 @@ static void name_bytevc2(AVFormatContext *format) {
     }
 }
 
+/// Back to the first packet. MPEG-TS and MPEG-PS have no index: FFmpeg finds a time by the decode times of whatever
+/// packets it meets, keyframes or not, so a seek to the start time (the sound's first, later than the picture's first
+/// decode times when it reorders) landed on the second picture of an HLS segment, after its keyframe. Every packet
+/// until the next keyframe was dropped, and the picture stood still for most of each segment while the sound played
+/// on (#3198, #4108). Their first byte is where they begin; others go back by time, which also reads Matroska's Cues.
+static void rewind_input(AVFormatContext *format, int64_t first) {
+    const char *name = format->iformat->name;
+    if (!strcmp(name, "mpegts") || !strcmp(name, "mpeg")) {
+        if (av_seek_frame(format, -1, 0, AVSEEK_FLAG_BYTE) >= 0) return;
+    }
+    av_seek_frame(format, -1, first, AVSEEK_FLAG_BACKWARD);
+}
+
 static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size, int prepare,
                             char *error, int errorSize) {
     TVMInput *input = av_mallocz(sizeof(TVMInput));
@@ -283,11 +296,11 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     if (size >= 0) probe_end(input);
     // Matroska reads its Cues (the keyframe index) at the first seek; back to the start does it now.
     int64_t first = format->start_time == AV_NOPTS_VALUE ? 0 : format->start_time;
-    if (size >= 0) av_seek_frame(format, -1, first, AVSEEK_FLAG_BACKWARD);
+    if (size >= 0) rewind_input(format, first);
     int intraRefresh = size >= 0 ? probe_intra_refresh(format) : -2;
     if (intraRefresh != -2) {
         input->intraRefresh = intraRefresh;
-        av_seek_frame(format, -1, first, AVSEEK_FLAG_BACKWARD);
+        rewind_input(format, first);
     }
     return input;
 }
