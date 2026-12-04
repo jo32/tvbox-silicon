@@ -1,6 +1,30 @@
 import SwiftUI
 import TVCore
 
+/// The dedicated Bilibili entry in More. It reuses the native source page when the active subscription provides
+/// Bilibili, and keeps a useful way forward when the viewer has not added that subscription yet.
+struct BilibiliView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let source = BilibiliSource.current(in: store) {
+            SiteView(site: source.site, origin: source.origin, jarURL: source.jarURL)
+        } else {
+            EmptyPage(
+                symbol: AppSection.bilibili.icon,
+                title: L10n.text("Bilibili"),
+                message: L10n.text("Add a TVBox subscription from the + on the Sources tab."),
+                action: AppSection.sites.title,
+                actionSymbol: AppSection.sites.icon
+            ) {
+                store.section = .sites
+            }
+            .screenBackdrop()
+            .screenTitle(L10n.text("Bilibili"))
+        }
+    }
+}
+
 /// The Bilibili account: sign in, or sign out. Signing in unlocks 1080P+ and the account's PGC rights.
 /// Apple TV and the Mac show a code to scan with the Bilibili phone app (there is no browser on
 /// Apple TV); iPhone and iPad, which can't scan their own screen, open Bilibili's sign-in page.

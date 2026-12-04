@@ -35,7 +35,7 @@ private struct AgentPageFollower: ViewModifier {
     /// The sections in the order the sidebar lists them, by the names the tools use.
     static let names: [(AppSection, String)] = [
         (.home, "watch_now"), (.discover, "discover"), (.live, "live_tv"), (.music, "music"), (.manga, "manga"),
-        (.novels, "novels"), (.search, "global_search"), (.sites, "sources"), (.files, "cloud_files"),
+        (.novels, "novels"), (.search, "global_search"), (.bilibili, "bilibili"), (.sites, "sources"), (.files, "cloud_files"),
         (.history, "history"), (.favorites, "favorites"), (.downloads, "downloads"), (.settings, "settings"),
     ]
 

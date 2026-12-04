@@ -29,9 +29,9 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .bilibili, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
     /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
-    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .bilibili, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -95,6 +95,7 @@ extension AppSection {
         case .music, .nowPlaying: Color(red: 1.0, green: 0.34, blue: 0.56)
         case .manga: Color(red: 1.0, green: 0.58, blue: 0.0)
         case .novels: Color(red: 0.20, green: 0.70, blue: 0.48)
+        case .bilibili: BilibiliMark.blue
         case .search: Color(red: 0.36, green: 0.60, blue: 1.0)
         case .sites: Color(red: 0.60, green: 0.46, blue: 1.0)
         case .history: Brand.amber
@@ -118,6 +119,7 @@ extension AppSection {
         case .music, .nowPlaying: "k-music-pink"
         case .manga: "k-book-open-orange"
         case .novels: "k-book-green"
+        case .bilibili: "k-play-cyan"
         case .search: "k-search-blue"
         case .sites: "k-grid-violet"
         case .history: "k-history-amber"
@@ -264,7 +266,9 @@ struct MoreView: View {
 
         private func row(on: Bool?) -> some View {
             HStack(spacing: 12) {
-                if iconStyle == .kubai {
+                if section == .bilibili {
+                    BilibiliMark(size: 30)
+                } else if iconStyle == .kubai {
                     GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 30)
                 } else {
                     SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
@@ -342,7 +346,9 @@ private struct MoreTile: View {
             HStack(alignment: .top, spacing: 8) {
                 // Kubai artwork, which moves while the tile is pressed (`GlyphTile`); with Icon Style › System Symbols
                 // the section's symbol on its colour, as before the artwork (#3698).
-                if iconStyle == .kubai {
+                if section == .bilibili {
+                    BilibiliMark(size: 42)
+                } else if iconStyle == .kubai {
                     GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: 42)
                 } else {
                     SectionGlyph(section: section, size: 38).frame(width: 42, height: 42, alignment: .topLeading)
