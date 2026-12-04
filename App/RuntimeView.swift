@@ -17,12 +17,13 @@ struct RuntimeView: View {
     @State private var error: String?
     private let runtime = JarRuntime()
     var body: some View {
-        SettingsPage(title: L10n.text("JAR Runtime"), symbol: "cpu") {
+        SettingsPage(title: L10n.text("JAR Runtime"), symbol: "cpu", glassCards: true) {
             #if os(iOS) || os(tvOS)
             SettingsGroup(title: L10n.text("On-device Plugin Runtime"),
                           footer: L10n.text("Plugin sources run on this device without a server. First use prepares and caches the required classes. Some Android features are not supported.") + supportNote) {
                 SettingsRow(symbol: "cpu.fill", tint: Brand.indigo, title: L10n.text("Java Plugin Support"),
                             subtitle: EmbeddedJarHost.available ? L10n.text("Installed · Experimental") : L10n.text("Not installed in this build"))
+                    .settingsCardRow()
             }
             #endif
             SettingsGroup(title: L10n.text("Built-in Runtime · Experimental"),
@@ -30,28 +31,42 @@ struct RuntimeView: View {
                 SettingsRow(symbol: "cpu.fill", tint: Brand.indigo, title: L10n.text("Run Built-in Test JAR"), subtitle: probeSummary) {
                     Button(L10n.text("Run Test")) { Task { await runProbe() } }.settingsButton().disabled(busy)
                 }
+                .settingsCardRow()
             }
             SettingsGroup(title: L10n.text("Current Subscription Plugin"), footer: reportFootnote) {
                 if let config = store.subscription, let url = config.spiderURL {
                     SettingsRow(symbol: "shippingbox.fill", tint: .orange, title: url.lastPathComponent, subtitle: reportSummary) {
                         Button(L10n.text("Check")) { Task { await inspect(config) } }.settingsButton().disabled(busy)
                     }
+                    .settingsCardRow()
                     if let report, report.status != 0 || report.needsAndroidNativeRuntime {
+                        SettingsCardDivider()
                         Label(report.status != 0 ? report.message : L10n.text("This plugin requires Android native libraries"),
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.callout).foregroundStyle(Brand.amber)
+                            .settingsCardRow()
                     }
                 } else {
                     SettingsRow(symbol: "shippingbox.fill", tint: .gray, title: L10n.text("Import a subscription with a spider field first."))
+                        .settingsCardRow()
                 }
             }
             SettingsGroup {
                 SettingsLinkRow(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
+                    .settingsCardRow()
             }
             if busy {
-                HStack(spacing: 8) { ProgressView().appControlSize(.small); Text(L10n.text("Working…")).foregroundStyle(.secondary); ElapsedTime() }
+                SettingsGroup {
+                    HStack(spacing: 8) { ProgressView().appControlSize(.small); Text(L10n.text("Working…")).foregroundStyle(.secondary); ElapsedTime() }
+                        .settingsCardRow()
+                }
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber) }
+            if let error {
+                SettingsGroup {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber)
+                        .settingsCardRow()
+                }
+            }
         }
     }
     private var probeSummary: String? {

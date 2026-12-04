@@ -114,7 +114,8 @@ struct AccountView: View {
         }
         #else
         SettingsPage(title: L10n.text("Account"), symbol: "person.crop.circle",
-                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"), content: content)
+                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"),
+                     glassCards: true, content: content)
         #endif
     }
 
@@ -145,6 +146,7 @@ struct AccountView: View {
             TVSettingsAction(title: L10n.text("Sign in with Telegram"), busy: accounts.busy) { startTelegram() }
             #else
             signInButtons(apple: AppleSignInSupport.available, telegram: true)
+                .settingsCardRow()
             #endif
         }
     }
@@ -224,10 +226,15 @@ struct AccountView: View {
                 #else
                 .padding(.vertical, 8)
                 #endif
+                .settingsCardRow()
                 #if !os(tvOS)
+                SettingsCardDivider()
                 Button { openURL(login.url) } label: { FormActionLabel(symbol: "paperplane.fill", title: L10n.text("Open Telegram")) }.formRowButton()
+                    .settingsCardRow()
+                SettingsCardDivider()
                 #endif
                 SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { accounts.cancelTelegram() }
+                    .settingsCardRow()
             }
         }
     }
@@ -318,6 +325,7 @@ struct AccountView: View {
                     .disabled(code.trimmingCharacters(in: .whitespaces).count < 6 || accounts.busy)
             }
             .padding(.vertical, 2)
+            .settingsCardRow()
             #endif
         }
     }
@@ -359,6 +367,7 @@ struct AccountView: View {
         SettingsGroup {
             SettingsLinkRow(symbol: "airplane", tint: MemberCard.goldGlow, title: L10n.text("Join Yingxia Pro on TestFlight"),
                             subtitle: L10n.text("The Pro edition, invited by email")) { ProTestFlightView() }
+                .settingsCardRow()
         }
     }
     #endif
@@ -375,6 +384,7 @@ struct AccountView: View {
                 Label { Text(L10n.text("Show Me in Supporters")) } icon: { SettingsIcon(symbol: "heart.fill", tint: MemberCard.goldGlow) }
             }
             .disabled(accounts.busy)
+            .settingsCardRow()
             #endif
         }
     }
@@ -394,9 +404,11 @@ struct AccountView: View {
         SettingsGroup {
             #if os(tvOS)
             SettingsLinkRow(symbol: "star.circle.fill", tint: Brand.amber, title: L10n.text("How Points Work")) { PointsGuideView(offersSignIn: false) }
+                .settingsCardRow()
             #else
             SettingsLinkRow(symbol: "star.circle.fill", tint: Brand.amber, title: L10n.text("How Points Work"),
                             subtitle: pointsSummary()) { PointsGuideView(offersSignIn: false) }
+                .settingsCardRow()
             #endif
         }
     }
@@ -455,6 +467,7 @@ struct AccountView: View {
             if points.adjusted != 0 {
                 SettingsGroup {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
+                        .settingsCardRow()
                 }
             }
         }
@@ -496,19 +509,24 @@ struct AccountView: View {
         if !account.feedback.issues.isEmpty {
             // One summary row: the list of messages opens on its own page, so a member with many
             // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
-            SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
-                            subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
-                feedbackPage(account.feedback)
+            SettingsGroup {
+                SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
+                                subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
+                    feedbackPage(account.feedback)
+                }
+                .settingsCardRow()
             }
         }
     }
 
     private func feedbackPage(_ feedback: Account.Feedback) -> some View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
-                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used)) {
+                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
             SettingsGroup {
-                ForEach(feedback.issues) { issue in
+                ForEach(Array(feedback.issues.enumerated()), id: \.element.id) { index, issue in
+                    if index > 0 { SettingsCardDivider() }
                     issueRow(issue)
+                        .settingsCardRow()
                 }
             }
         }
@@ -519,9 +537,12 @@ struct AccountView: View {
         SettingsGroup(title: L10n.text("Contribute Code"),
                       footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points.",
                                         account.id, account.points?.rules.pullRequest ?? 500)) {
-            ForEach(account.pullRequests ?? []) { pull in
+            ForEach(Array((account.pullRequests ?? []).enumerated()), id: \.element.id) { index, pull in
+                if index > 0 { SettingsCardDivider() }
                 pullRequestRow(pull, points: account.points?.rules.pullRequest ?? 500)
+                    .settingsCardRow()
             }
+            if !(account.pullRequests ?? []).isEmpty { SettingsCardDivider() }
             SettingsRow(symbol: "number.circle.fill", tint: .gray, title: L10n.text("Account ID")) {
                 HStack(spacing: 10) {
                     Text(verbatim: account.id).font(.footnote.monospaced()).foregroundStyle(.secondary)
@@ -532,6 +553,7 @@ struct AccountView: View {
                     #endif
                 }
             }
+            .settingsCardRow()
         }
     }
 
@@ -618,19 +640,23 @@ struct AccountView: View {
         let addsTelegram = !account.has("telegram")
         SettingsGroup(title: L10n.text("Sign-in Methods"),
                       footer: addsApple || addsTelegram ? L10n.text("Add another way to sign in, so the same account works on every device.") : nil) {
-            ForEach(account.identities) { identity in
+            ForEach(Array(account.identities.enumerated()), id: \.element.id) { index, identity in
+                if index > 0 { SettingsCardDivider() }
                 SettingsRow(symbol: identity.provider == "apple" ? "apple.logo" : "paperplane.fill",
                             tint: identity.provider == "apple" ? .gray : AccountColors.telegram,
                             title: identityText(identity), subtitle: identityDetail(identity)) {
                     Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
+                .settingsCardRow()
             }
             if addsApple || addsTelegram {
+                if !account.identities.isEmpty { SettingsCardDivider() }
                 #if os(tvOS)
                 if addsApple { TVSettingsAction(title: L10n.text("Add Sign in with Apple"), busy: accounts.busy) { signInWithApple() } }
                 if addsTelegram { TVSettingsAction(title: L10n.text("Add Telegram"), busy: accounts.busy) { startTelegram() } }
                 #else
                 signInButtons(apple: addsApple, telegram: addsTelegram)
+                    .settingsCardRow()
                 #endif
             }
         }
@@ -641,9 +667,12 @@ struct AccountView: View {
             SettingsGroup {
                 if let error {
                     SettingsRow(symbol: "exclamationmark.triangle.fill", tint: .orange, title: error)
+                        .settingsCardRow()
                 }
+                if error != nil && notice != nil { SettingsCardDivider() }
                 if let notice {
                     SettingsRow(symbol: "checkmark.circle.fill", tint: .green, title: notice)
+                        .settingsCardRow()
                 }
             }
         }
@@ -654,6 +683,8 @@ struct AccountView: View {
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out")) {
                 Task { await accounts.signOut() }
             }
+            .settingsCardRow()
+            SettingsCardDivider()
             #if os(tvOS)
             // A second press confirms: dialogs on pushed tvOS pages can hang (#272).
             TVSettingsAction(title: L10n.text(confirmsDeletion ? "Press Again to Delete Account" : "Delete Account"),
@@ -662,6 +693,7 @@ struct AccountView: View {
             }
             #else
             SettingsActionRow(symbol: "person.crop.circle.badge.xmark", title: L10n.text("Delete Account"), destructive: true) { confirmsDeletion = true }
+                .settingsCardRow()
             #endif
         }
     }

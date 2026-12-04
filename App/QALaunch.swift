@@ -462,7 +462,7 @@ enum QALaunch {
             CacheSettingsView()
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
-            SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
+            SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill", glassCards: true) { AppLockSettingsSection() }
         } else if section == self.section, let page, page.hasPrefix("backup") || page.hasPrefix("subscriptions-") {
             // `-qaPage backup`, `backup-webdav`, `backup-restore`, `backup-file:<path>`, `subscriptions-export|import`:
             // Settings › Backup & Restore and its pages (App/BackupViews.swift).

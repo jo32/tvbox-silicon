@@ -330,7 +330,7 @@ struct AppIconSettingsView: View {
             }
             }
             #else
-            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge") {
+            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge", glassCards: true) {
             SettingsGroup(footer: icons.failure ?? note) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: AppIconTile.width), spacing: 12, alignment: .top)], spacing: 18) {
                     ForEach(AppIconChoice.allCases) { choice in
@@ -352,6 +352,7 @@ struct AppIconSettingsView: View {
                     #endif
                 }
                 .padding(.vertical, 10)
+                .settingsCardRow()
             }
             #if os(macOS)
             SettingsGroup(footer: L10n.text("A square picture works best. One with see-through corners, such as an icon made for the Mac, shows as it is.")) {
@@ -361,12 +362,15 @@ struct AppIconSettingsView: View {
                 }
                 .formRowButton()
                 .accessibilityIdentifier("appIcon.choosePicture")
+                .settingsCardRow()
                 if icons.custom != nil {
+                    SettingsCardDivider()
                     Button { icons.removeCustom() } label: {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Custom Picture"))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .formRowButton()
+                    .settingsCardRow()
                 }
             }
             .fileImporter(isPresented: $choosesPicture, allowedContentTypes: [.image]) { result in

@@ -338,7 +338,11 @@ struct EarnTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if os(iOS)
+        .background { SettingsStyle.glassPlate(radius: 18) }
+        #else
         .background(SettingsStyle.rowFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        #endif
         .accessibilityElement(children: .combine)
     }
 }
