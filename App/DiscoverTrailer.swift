@@ -41,7 +41,7 @@ actor DiscoverTrailerResolver {
         // every trailer lookup, leaving "Trailer Unavailable" on the detail page.
         request.setValue("imdb-web-next", forHTTPHeaderField: "x-imdb-client-name")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["query": query])
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        guard let (data, response) = try? await MetadataProxy.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let body = try? JSONDecoder().decode(Catalog.self, from: data) else { return nil }
         let videos = body.data?.title?.primaryVideos.edges.map(\.node) ?? []

@@ -413,6 +413,7 @@ struct MusicLyricsScriptPicker: View {
 /// own position binding; scrolling by hand works, and the next line brings the view back.
 struct MusicLyricLines: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let lyrics: MusicLyrics
     let current: Int?
     let size: CGFloat
@@ -427,31 +428,34 @@ struct MusicLyricLines: View {
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: size, weight: .bold))
-                            .foregroundStyle(.white.opacity(active || !lyrics.synced ? 1 : 0.32))
+                        MusicLyricText(line: line, fontSize: size, active: active, synced: lyrics.synced, color: .white, music: store.music)
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize, weight: .semibold)).foregroundStyle(.white.opacity(active ? 0.7 : 0.25))
                         }
                         #else
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: size, weight: active ? .bold : .semibold))
-                            .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                        if active, line.words?.isEmpty == false {
+                            // Only the line being sung lights up word by word; every other line looks as LRC lines do.
+                            MusicLyricText(line: line, fontSize: size, active: true, synced: true, color: .primary, music: store.music)
+                        } else {
+                            Text(line.text.isEmpty ? "♪" : line.text)
+                                .font(.system(size: size, weight: active ? .bold : .semibold))
+                                .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                        }
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize)).foregroundStyle(active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         }
                         #endif
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(active ? 1.03 : 1, anchor: .leading)
-                    .animation(.easeOut(duration: 0.25), value: active)
+                    .scaleEffect(active && !reduceMotion ? 1.03 : 1, anchor: .leading)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
                     #endif
                     .id(index)
                 }
-                Text(L10n.text("Lyrics from %@", lyrics.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
+                Text(L10n.text("Lyrics from %@", lyrics.sourceName ?? lyrics.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
             }
             .scrollTargetLayout()
             .padding(.horizontal, Layout.gutter * 1.5).padding(.vertical, 40)
@@ -462,7 +466,7 @@ struct MusicLyricLines: View {
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
         .onChange(of: current) { _, index in
             guard let index else { return }
-            withAnimation(.smooth(duration: 0.45)) { scrolled = index }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { scrolled = index }
         }
     }
 }

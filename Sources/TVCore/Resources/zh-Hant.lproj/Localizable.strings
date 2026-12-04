@@ -902,7 +902,7 @@
 "Choose your tabs and their order." = "選擇要顯示的標籤及其順序。";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "拖移即可調整順序。標籤列最多放四項，其餘的留在「更多」中。";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "拖移即可調整順序。這裡的標籤列最多放七項，闔上時放四項，其餘的留在「更多」中。";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "拖移即可調整順序。標籤列和側邊欄會按這個順序顯示。";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "拖移即可調整順序。側邊欄按這個順序列出所有項目，頂部標籤列顯示放得下的前幾項。";
 "Add" = "新增";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "貼上 TVBox JSON 訂閱網址、M3U / TXT 直播清單網址，或 AList 伺服器網址。";
 "Up to Date" = "已是最新";
@@ -1914,6 +1914,7 @@
 "Turn Off" = "關閉";
 "Turn On" = "開啟";
 "Douban" = "豆瓣";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣第%@季";
 "System Language" = "系統語言";
 "Restart Now" = "立即重新啟動";
@@ -3370,6 +3371,12 @@
 "No other source has this title." = "沒有其他來源有這部作品。";
 "This source doesn't have this episode yet." = "這個來源還沒有這一集。";
 "Choose Lyrics" = "選擇歌詞";
+
+// Word-timed lyrics import.
+"Import TTML…" = "匯入 TTML…";
+"Word timing from a local lyrics file" = "使用本機歌詞檔案中的逐字時間";
+"Unable to Import Lyrics" = "無法匯入歌詞";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
 "The lyrics found for this song" = "為這首歌自動找到的歌詞";
@@ -3402,3 +3409,5 @@
 "Downloading the %@ model… %@" = "正在下載 %@ 模型… %@";
 "Couldn't download the %@ model" = "%@ 模型下載失敗";
 "Upscaling pages with %@" = "正在用 %@ 超解析頁面";
+"Load Pictures and Info Through Yingxia" = "透過映匣伺服器載入圖片和資料";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "透過映匣在 Cloudflare 上的伺服器取得 TMDB 和豆瓣的圖片，以及豆瓣和 IMDb 的資料，在封鎖這些網站的網路下也能載入。伺服器連不上時會直接載入。影片一律直接播放。";
