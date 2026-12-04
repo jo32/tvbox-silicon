@@ -48,8 +48,10 @@ public enum MusicSourceSong {
     /// Lyrics for a source's song of `duration` seconds. Each reading is identified in Apple Music's catalog (which
     /// also corrects an artist read from an album's name); a reading Apple Music doesn't know is looked up as it is.
     /// QQ Music and NetEase then match it by title, artist and length, as they match any song.
+    /// The optional callback shows catalog lyrics while an online TTML lookup for the recording is still pending.
     public static func lyrics(for track: MusicTrack, duration: Double, catalog: AppleMusicCatalog = .shared,
-                              loader: MusicLyricsLoader = MusicLyricsLoader()) async -> MusicLyrics? {
+                              loader: MusicLyricsLoader = MusicLyricsLoader(),
+                              onCatalogLyrics: (@Sendable (MusicLyrics) async -> Void)? = nil) async -> MusicLyrics? {
         for guess in guesses(for: track).prefix(2) {
             if Task.isCancelled { return nil }
             let song = await catalog.identify(title: guess.title, artists: guess.artists, duration: duration)
@@ -57,7 +59,7 @@ public enum MusicSourceSong {
                                     artists: song.map { $0.artists.isEmpty ? [$0.artist] : $0.artists } ?? guess.artists,
                                     album: song?.album, duration: song?.duration ?? duration)
             lookup.ids = [:]
-            if let found = await loader.lyrics(for: lookup, playing: nil) {
+            if let found = await loader.lyrics(for: lookup, playing: nil, onCatalogLyrics: onCatalogLyrics) {
                 Diagnostics.shared.record(.info, "music", "source lyrics found\(song == nil ? "" : " via Apple Music")")
                 return found
             }
