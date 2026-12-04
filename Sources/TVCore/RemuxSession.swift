@@ -161,7 +161,13 @@ final class RemuxSession: @unchecked Sendable {
     private var segments: [Key: RemuxSegment] = [:]
     /// When AVPlayer last asked for each audio track: the one it plays is produced along with the picture.
     private var asked: [Int: Date] = [:]
+    /// The segment the viewer is at. A request further ahead does not move it: following one repackaged the
+    /// rest of the file immediately, and seeking back to the picture dropped the frames still queued in the
+    /// audio encoder, so the sound ran ahead of the picture (#4332).
     private var latest = 0
+    /// Set once the player has reported a position. Until then the video segment it asks for is where it is
+    /// (a test, or a player that has not started).
+    private var positioned = false
     private var producing: Int?
     private var abandon = false
     private var closed = false
@@ -264,6 +270,17 @@ final class RemuxSession: @unchecked Sendable {
         }
         let key = Key(track: track, segment: index)
         if let translation = translations[track] { return translatedSegment(key, translation) }
+        // A bitmap rendition is empty WebVTT; the pictures are decoded while the picture is made. One far ahead of
+        // the viewer used to be made anyway, and making it seeks the one cursor off the sound it is encoding (#4332).
+        if plan.tracks[track].kind == .subtitle, RemuxPlan.bitmapCodecs.contains(plan.tracks[track].stream.codec),
+           positioned, !Self.nearPlayhead(index, playhead: latest, bounds: plan.bounds) {
+            subtitlesAsked = Date()
+            let segment = RemuxSegment()
+            segment.join()
+            segment.append(Data(RemuxPlan.webVTT([], offset: Self.offset).utf8))
+            segment.finish()
+            return segment
+        }
         let segment: RemuxSegment
         if let existing = segments[key], existing.state != .failed { segment = existing }
         else { segment = RemuxSegment(); segments[key] = segment }
@@ -271,8 +288,9 @@ final class RemuxSession: @unchecked Sendable {
         if plan.tracks[track].kind == .audio { asked[track] = Date() }
         if plan.tracks[track].kind == .subtitle { subtitlesAsked = Date() }
         // Where AVPlayer plays: its picture and sound. It reads subtitle renditions far ahead (#1383), which would
-        // send the segments made ahead, and those kept, there instead.
-        else { latest = index }
+        // send the segments made ahead, and those kept, there instead. A video request ahead of the minute already
+        // being made is prefetch, not a seek, and does not move this once the player has reported where it is.
+        else if !positioned || Self.sought(index, from: latest, bounds: plan.bounds) { latest = index }
         // A segment no one waits for gives way to this one, unless this one is made already: AVPlayer catching up
         // with the segments made ahead doesn't throw away the one being made.
         if let producing, producing != index, segment.state != .done, !segments.contains(where: { $0.key.segment == producing && $0.value.readers > 0 }) { abandon = true }
@@ -481,7 +499,9 @@ final class RemuxSession: @unchecked Sendable {
         while true {
             if closed { return nil }
             abandon = false
-            let waited = segments.filter { $0.value.state == .waiting && $0.value.readers > 0 }.min { $0.value.created < $1.value.created }?.key.segment
+            let waited = segments.filter {
+                $0.value.state == .waiting && $0.value.readers > 0 && Self.nearPlayhead($0.key.segment, playhead: latest, bounds: plan.bounds)
+            }.min { $0.value.created < $1.value.created }?.key.segment
             var index = waited
             if index == nil, let produced, produced + 1 < plan.segments, makesAhead(produced + 1), storedBytes < budget { index = produced + 1 }
             if let index {
@@ -505,6 +525,36 @@ final class RemuxSession: @unchecked Sendable {
     /// it always does.
     static func makesAhead(_ next: Int, latest: Int, bounds: [Int64]) -> Bool {
         next <= latest + 1 || bounds[next] < bounds[min(latest + 1, bounds.count - 1)] + ahead
+    }
+
+    /// Whether segment `index` is the one being watched or part of the minute made ahead of it. One further
+    /// ahead waits, instead of seeking the cursor there and leaving the audio encoder's frames unwritten (#4332).
+    static func nearPlayhead(_ index: Int, playhead: Int, bounds: [Int64]) -> Bool {
+        index + 2 >= playhead && makesAhead(index, latest: playhead, bounds: bounds)
+    }
+
+    /// A request far enough from the segment being watched to be a seek, rather than the buffer filling.
+    /// Twice `ahead`: the minute already being made, and another minute a fast buffer may ask for before the
+    /// clock catches up. Anything nearer waits for the clock, so the window cannot chase the requests.
+    static func sought(_ index: Int, from playhead: Int, bounds: [Int64]) -> Bool {
+        guard index > playhead + 1, index < bounds.count else { return false }
+        let origin = min(playhead + 1, bounds.count - 1)
+        return bounds[index] >= bounds[origin] + ahead * 2
+    }
+
+    /// The viewer's position, in seconds of the item. The segments made ahead stay a minute past it.
+    func notePosition(_ seconds: Double) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        condition.lock()
+        defer { condition.unlock() }
+        guard let plan else { return }
+        positioned = true
+        let time = plan.bounds[0] + Int64((seconds * 1_000_000).rounded())
+        var index = 0
+        while index + 1 < plan.segments, plan.bounds[index + 1] <= time { index += 1 }
+        guard index != latest else { return }
+        latest = index
+        condition.broadcast()
     }
 
     /// The tracks a segment is made for: those asked for, the picture, the audio AVPlayer plays, the subtitles

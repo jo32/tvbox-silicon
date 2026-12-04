@@ -685,6 +685,16 @@ import VideoToolbox
         #expect(!RemuxSession.makesAhead(11, latest: 0, bounds: bounds))
         #expect(RemuxSession.makesAhead(110, latest: 100, bounds: bounds) && !RemuxSession.makesAhead(111, latest: 100, bounds: bounds))
         #expect(RemuxSession.makesAhead(600, latest: 599, bounds: bounds))
+        // A minute ahead of the picture is made; a request further on waits, and only a jump of two minutes
+        // counts as a seek. Following every request repackaged the rest of the file (#4332).
+        #expect(RemuxSession.nearPlayhead(0, playhead: 0, bounds: bounds))
+        #expect(RemuxSession.nearPlayhead(10, playhead: 0, bounds: bounds))
+        #expect(!RemuxSession.nearPlayhead(11, playhead: 0, bounds: bounds))
+        #expect(RemuxSession.nearPlayhead(98, playhead: 100, bounds: bounds))
+        #expect(!RemuxSession.nearPlayhead(0, playhead: 100, bounds: bounds))
+        #expect(!RemuxSession.sought(10, from: 0, bounds: bounds))
+        #expect(!RemuxSession.sought(20, from: 0, bounds: bounds))
+        #expect(RemuxSession.sought(30, from: 0, bounds: bounds))
     }
 
     /// The segments a track's playlist lists, and how long they run together.

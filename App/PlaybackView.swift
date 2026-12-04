@@ -1602,6 +1602,7 @@ import CoreAudio
                 let seconds = self.player.currentTime().seconds
                 if self.clockMark?.jumped(to: seconds, at: ProcessInfo.processInfo.systemUptime) == true { self.resumeAfterJump() }
                 self.markClock()
+                self.noteRemuxPosition(seconds)
             }
         }
         #if !os(macOS)
@@ -2062,6 +2063,8 @@ import CoreAudio
         #else
         let relayed: URL? = nil
         #endif
+        // Before the item loads, so the first segments stay by the resume point instead of the start of the file.
+        if Remux.isRemuxed(url) { Remux.notePosition(url, seconds: max(0, pendingResume ?? 0)) }
         let item = makeItem(channel, url: url, fetchingFrom: relayed)
         watch(item, channel: channel, url: url, generation: activeGeneration)
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
@@ -2175,6 +2178,9 @@ import CoreAudio
             Task { if let seconds = try? await asset.load(.duration).seconds { CloudStreams.setDuration(seconds, for: url) } }
         }
         if url.scheme == CENCStreams.scheme { item.preferredForwardBufferDuration = CENCStreams.forwardBufferDuration }
+        // A repackaged file is made a minute ahead of the picture. A longer buffer asks for the rest of the
+        // film, and making that seeks off the sound being encoded (#4332).
+        if Remux.isRemuxed(url) { item.preferredForwardBufferDuration = 30 }
         item.textStyleRules = Self.subtitleRules()
         subtitles.attach(item)
         #if DEBUG
@@ -2792,6 +2798,16 @@ import CoreAudio
             }
         }
     }
+    /// Keeps a repackaged file's read a minute ahead of the picture. `seconds` is a seek the clock has not
+    /// caught yet; nil reads the clock, or the resume still waiting to be applied.
+    private func noteRemuxPosition(_ seconds: Double?) {
+        guard let url = automatic, Remux.isRemuxed(url) else { return }
+        let now = player.currentTime().seconds
+        let position = seconds ?? pendingResume ?? (now.isFinite ? now : 0)
+        guard position.isFinite else { return }
+        Remux.notePosition(url, seconds: max(0, position))
+    }
+
     private func sample(_ history: inout [(date: Date, bytes: Int64)], tick: Int, channel: Channel, url: URL, generation activeGeneration: UUID) -> Bool {
         guard generation == activeGeneration else { return false }
         let origin = channel.url.host()
@@ -2807,6 +2823,7 @@ import CoreAudio
         catchUpLive(item)
         queueUpcomingIfDue(item)
         if let url = playing?.url { CENCStreams.updatePosition(for: url, seconds: pendingResume ?? player.currentTime().seconds) }
+        noteRemuxPosition(nil)
         if tick % 5 == 0 { saveHistory() }
         if player.timeControlStatus == .playing { reportToServer(.tick) }
         let events = item.accessLog()?.events ?? []

@@ -261,6 +261,12 @@ public enum Remux {
         return parts.count == 3 ? String(parts[1]) : nil
     }
     static func session(_ url: URL) -> RemuxSession? { identifier(url).flatMap(RemuxStore.shared.session) }
+
+    /// Where the viewer is in a repackaged file, so the minute made ahead follows the picture instead of whatever
+    /// segment was asked for last (#4332).
+    public static func notePosition(_ url: URL, seconds: Double) {
+        session(url)?.notePosition(seconds)
+    }
 }
 
 struct CloudRemuxSource: RemuxSource {
