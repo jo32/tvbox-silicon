@@ -44,6 +44,8 @@ actor PluginDownloads {
 
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
         if let data = try ImportedFiles.data(at: url) { return data }
+        // `yingxia serve` (DeveloperServer): the developer's files change at any moment, so they are never reused.
+        if DeveloperServer.shared.reports(url) { return try await download(url, http: http, key: nil, stored: nil, declared: nil) }
         progress?(.checking, 0, nil)
         let declared = DeclaredChecksums.shared.md5(for: url)
         if var hit = cached[url], hit.expires > Date(), current(hit.md5, of: url, declared: declared) {

@@ -1,7 +1,7 @@
 import { SFSymbol } from "./SFSymbol";
 import { useI18n } from "../i18n/I18nProvider";
 import { LANGS, LOCALES, type Lang } from "../i18n/strings";
-import { LANG_PATH } from "../site";
+import { LANG_PATH, SITE_URL } from "../site";
 
 /** The "Coming soon" pill that stands in for a download button until launch. */
 export function SoonPill({ small = false }: { small?: boolean }) {
@@ -15,14 +15,14 @@ export function SoonPill({ small = false }: { small?: boolean }) {
 }
 
 /** The current Mac release on download.getmegaportal.com (R2 bucket megaportal-downloads): Apple silicon, and Intel. */
-export const MAC_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-macos-arm64.dmg";
-export const MAC_INTEL_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-macos-x86_64.dmg";
+export const MAC_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-arm64.dmg";
+export const MAC_INTEL_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-x86_64.dmg";
 
 /** iPhone/iPad and Apple TV IPAs for sideloading, next to the Mac release. */
 export const DOWNLOADS = {
   mac: MAC_DOWNLOAD,
-  ios: "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-ios.ipa",
-  tv: "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-tvos.ipa",
+  ios: "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-ios.ipa",
+  tv: "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-tvos.ipa",
 } as const;
 
 /** Public TestFlight invites (external testing), the recommended install for iPhone, iPad and Apple TV.
@@ -72,6 +72,16 @@ export const INSTALL_GUIDE = `${REPO}/blob/main/Docs/INSTALL.md`;
 
 /** The agent skill the "copy prompt" points AI agents at (raw, so agents read plain Markdown). */
 export const INSTALL_SKILL = `${REPO.replace("https://github.com/", "https://raw.githubusercontent.com/")}/main/.agents/skills/install-yingxia/SKILL.md`;
+
+/** The Yingxia CLI for source developers (Tools/yingxia-cli): releases are the cli-v* tags. */
+export const CLI_SKILL = `${SITE_URL}/cli-skill.md`; // public/_redirects → .agents/skills/yingxia-cli/SKILL.md
+export const CLI_GUIDE = `${REPO}/blob/main/Tools/yingxia-cli/README.md`;
+export const CLI_RELEASES = `${REPO}/releases?q=cli-v&expanded=true`;
+// Short addresses on this site (public/_redirects) for the installers in Tools/yingxia-cli, so each command fits one line.
+export const CLI_INSTALL = {
+  unix: `curl -fsSL ${SITE_URL}/cli.sh | sh`,
+  windows: `irm ${SITE_URL}/cli.ps1 | iex`,
+};
 
 /** Goes to the install section, which offers the Mac download and the iPhone, iPad and Apple TV IPAs. */
 export function DownloadButton({ small = false }: { small?: boolean }) {

@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.40",
+          "buildVersion": "79",
+          "date": "2026-12-04",
+          "localizedDescription": "• Anime4K 与 Waifu2x 超分\n• 小组件和 Apple TV 顶部推荐\n• 漫画：离线阅读与更多\n• 本机翻译字幕\n• Plex 登录与进度同步\n• 从其他设备添加\n• 按你的方式安排“现在观看”\n• 检测并整理点播源\n• 更多改进\n\n• Anime4K and Waifu2x Upscaling\n• Widgets and Top Shelf\n• Comics: Offline Reading and More\n• Translate Subtitles on Your Device\n• Plex Sign-In and Synced Progress\n• Add from Another Device\n• Watch Now Your Way\n• Check and Tidy Your Sources\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-ios.ipa",
+          "size": 199924893,
+          "sha256": "c0df3e068826bf00daef74834a0ae91c11edc12dde644a4e7bfbfa7b9552ff27",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.39",
           "buildVersion": "78",
           "date": "2026-12-03",
@@ -57,24 +67,16 @@
           "size": 190102249,
           "sha256": "902ab4501801178bf8427ee5e92fd001a4d35214a5a4deb6dd216a140c93b85a",
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.35",
-          "buildVersion": "73",
-          "date": "2026-11-30",
-          "localizedDescription": "• 应用锁和用户锁\n• 无痕模式\n• 备份与恢复，支持 WebDAV\n• iCloud 同步更多内容\n• 同时显示两种字幕\n• 带标志的评分\n• Trakt\n• 加入映匣 Pro 的 TestFlight\n• 其他修复\n\n• App Lock and Profile Lock\n• Incognito\n• Backup & Restore, with WebDAV\n• iCloud Sync carries more\n• Two subtitles at once\n• Ratings with their logos\n• Trakt\n• Join Yingxia Pro on TestFlight\n• Other fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.35/Yingxia-1.8.35-ios.ipa",
-          "size": 189973734,
-          "sha256": "98d4906946e9698a1494e53c01f3af674b3b640e0d458d274116329c95e2ed57",
-          "minOSVersion": "17.0"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
           "NSFaceIDUsageDescription": "Unlocks Yingxia and its locked profiles.",
-          "NSLocalNetworkUsageDescription": "Connect to the local media and subscription services you configure, and find Yingxia on your other devices.",
-          "NSPhotoLibraryAddUsageDescription": "Adds frames you save from videos, and sign-in codes, to Photos."
+          "NSLocalNetworkUsageDescription": "Connect to the local media and subscription services you configure, find Yingxia on your other devices, and receive links you send from a phone.",
+          "NSMicrophoneUsageDescription": "Lets you speak to the assistant instead of typing.",
+          "NSPhotoLibraryAddUsageDescription": "Adds frames you save from videos, and sign-in codes, to Photos.",
+          "NSSpeechRecognitionUsageDescription": "Turns what you say to the assistant into text."
         }
       }
     }
