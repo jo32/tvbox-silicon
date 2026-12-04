@@ -107,6 +107,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
         switch self {
         case .string(let v): v
         case .number(let v): v.rounded() == v ? String(format: "%.0f", v) : String(v)
+        case .bool(let v): v ? "1" : "0"
         default: nil
         }
     }
