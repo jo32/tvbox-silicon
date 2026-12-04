@@ -1532,7 +1532,7 @@ private struct SubscriptionCard: View {
     /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
         let failing = sites.filter { store.health(of: $0) == .failing }.count
-        let updated = copy.map { $0.importedAt.formatted(.relative(presentation: .named)) }
+        let date = copy?.importedAt
         let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
             (Brand.amber, L10n.text("Couldn't refresh"))
         } else if !entry.enabled {
@@ -1542,10 +1542,12 @@ private struct SubscriptionCard: View {
         } else {
             nil
         }
-        let (color, text): (Color, String) = switch (issue, updated) {
-        case let (issue?, date?): (issue.0, issue.1 + " \u{00B7} " + L10n.text("last updated %@", date))
+        // After a problem the time is the short form ("3 hr. ago"), so the line still fits a phone's card.
+        let (color, text): (Color, String) = switch (issue, date) {
+        case let (issue?, date?):
+            (issue.0, issue.1 + " \u{00B7} " + L10n.text("updated %@", date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))))
         case let (issue?, nil): issue
-        case let (nil, date?): (.green, L10n.text("Updated %@", date))
+        case let (nil, date?): (.green, L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
         case (nil, nil): (.gray, L10n.text("Not loaded yet"))
         }
         HStack(spacing: 5) {
