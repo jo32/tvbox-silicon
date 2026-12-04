@@ -129,6 +129,8 @@ public enum EpisodeLabels {
     private static let episodeRange = regex(#"^(\d{1,3})-(\d{1,3})(?!\d)"#)
     /// A single name's own last word as a plain number: "Show.4K.01", "01".
     private static let trailingNumber = regex(#"(?:^|[ ._-])(\d{1,3})$"#)
+    /// A name's own first word as a plain number: "14_4K-1", "04 Show".
+    private static let leadingNumber = regex(#"^(\d{1,3})(?=[ ._~-])"#)
     /// A version at the end, "AAC2.0" or "DDP5.1", not an episode.
     private static let versionNumber = regex(#"[0-9]\.[0-9]$"#)
     /// A date at the end, "2026.01.02", not an episode.
@@ -162,10 +164,13 @@ public enum EpisodeLabels {
     }
 
     /// The number one name carries itself. With no other names to compare, only its own last word counts:
-    /// "Show.4K.01" gives 1, while a year, a date and a codec's version are not trusted.
+    /// "Show.4K.01" gives 1, while a year, a date and a codec's version are not trusted. A name that opens with another
+    /// number ("14_4K-1") has two to choose from, so neither is trusted (#4235): Continue
+    /// Watching read 第1集 for episode 14.
     private static func trailingEpisode(_ name: String) -> Int? {
         guard groups(versionNumber, in: name) == nil, groups(dateStamp, in: name) == nil,
               let parts = groups(trailingNumber, in: name), let episode = Int(parts[0]), episode > 0 else { return nil }
+        if let first = groups(leadingNumber, in: name)?.first.flatMap({ Int($0) }), first != episode { return nil }
         return episode
     }
 

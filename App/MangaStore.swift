@@ -515,6 +515,9 @@ struct MangaComicGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
+    /// and loaded page 1, so the page jumped back to the top (#4276).
+    @State private var loadedID: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -528,7 +531,11 @@ struct MangaComicGrid: View {
             if comics.isEmpty, loading, failure == nil { ProgressView().padding(.top, 60) }
             footer
         }
-        .task(id: id) { await reset() }
+        .task(id: id) {
+            if loadedID == id, !comics.isEmpty || finished { return }
+            loadedID = id
+            await reset()
+        }
     }
 
     @ViewBuilder private var footer: some View {

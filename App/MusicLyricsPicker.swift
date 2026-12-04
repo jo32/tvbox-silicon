@@ -141,40 +141,61 @@ struct MusicLyricsPicker: View {
 }
 
 #if os(iOS)
-/// Under the lyrics on the iPhone's Now Playing (#3995): the lines earlier or later by half a second, kept for the song
-/// (tapping the amount puts it back), and Choose Lyrics. Without timed lyrics only Choose Lyrics is there.
-struct MusicLyricsTools: View {
+/// The lyrics' timing on the iPhone's Now Playing (#3995), opened from its menu and gone again by itself, so it never
+/// sits over the lines: the lines earlier or later by half a second, kept for the song, and Reset once they moved.
+/// It goes after four seconds without a press, or as soon as the lyrics are scrolled or tapped.
+struct MusicLyricsTimingBar: View {
     let music: MusicPlaybackSession
-    let choose: () -> Void
+    @Binding var isPresented: Bool
+    /// Counts presses, so each one starts the four seconds again.
+    @State private var presses = 0
 
     var body: some View {
         HStack(spacing: 2) {
-            if music.lyrics?.synced == true {
-                button("minus", label: "Lyrics Later") { music.adjustLyrics(by: -0.5) }
-                Button { music.resetLyricsOffset() } label: {
-                    Text(music.lyricsOffset == 0 ? L10n.text("Lyrics Timing") : String(format: "%+.1f s", music.lyricsOffset))
-                        .font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1)
-                        .frame(minWidth: 58)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : String(format: "%+.1f s", music.lyricsOffset))
-                .accessibilityHint(L10n.text("Reset"))
-                button("plus", label: "Lyrics Earlier") { music.adjustLyrics(by: 0.5) }
-                Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 18).padding(.horizontal, 4)
+            step("minus", label: "Lyrics Later", by: -0.5)
+            VStack(spacing: 1) {
+                Text(L10n.text("Lyrics Timing")).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.6))
+                Text(offset).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText(value: music.lyricsOffset))
             }
-            button("text.magnifyingglass", label: "Choose Lyrics…", action: choose)
+            .lineLimit(1)
+            .frame(minWidth: 86)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : offset)
+            step("plus", label: "Lyrics Earlier", by: 0.5)
+            if music.lyricsOffset != 0 {
+                Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 22).padding(.horizontal, 2)
+                button("arrow.counterclockwise", label: "Reset") { music.resetLyricsOffset() }
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            }
         }
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 4)
-        .frame(height: 40)
-        .background(.white.opacity(0.14), in: Capsule())
-        .animation(.smooth, value: music.lyricsOffset)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .frame(height: 52)
+        .glassSurface(.regular, in: Capsule())
+        .animation(.smooth(duration: 0.25), value: music.lyricsOffset)
+        .task(id: presses) {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth) { isPresented = false }
+        }
+    }
+
+    private var offset: String {
+        music.lyricsOffset == 0 ? "0.0 s" : String(format: "%+.1f s", music.lyricsOffset)
+    }
+
+    private func step(_ symbol: String, label: String, by seconds: Double) -> some View {
+        button(symbol, label: label) { music.adjustLyrics(by: seconds) }
     }
 
     private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                .frame(width: 36, height: 36).contentShape(Circle())
+        Button {
+            presses += 1
+            action()
+        } label: {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                .frame(width: 42, height: 42).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
