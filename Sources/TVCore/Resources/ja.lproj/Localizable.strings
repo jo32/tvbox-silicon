@@ -3400,5 +3400,3 @@
 "Downloading the %@ model… %@" = "%@ モデルをダウンロード中… %@";
 "Couldn't download the %@ model" = "%@ モデルをダウンロードできませんでした";
 "Upscaling pages with %@" = "%@ でページを高画質化しています";
-"Start in Top Bar" = "トップバーで起動";
-"The iPad opens with the top bar instead of the sidebar until you switch it back." = "切り替えるまで、iPad はサイドバーではなくトップバーで開きます。";

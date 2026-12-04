@@ -3400,5 +3400,3 @@
 "Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
 "Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
 "Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
-"Start in Top Bar" = "상단 막대로 시작";
-"The iPad opens with the top bar instead of the sidebar until you switch it back." = "다시 전환할 때까지 iPad가 사이드바 대신 상단 막대로 열립니다.";
