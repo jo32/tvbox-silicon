@@ -2540,6 +2540,11 @@
 "Date" = "Date";
 "No programs to replay on this date." = "No programs to replay on this date.";
 "This program can no longer be replayed." = "This program can no longer be replayed.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "Replaying";
+"No Programs" = "No Programs";
+"The program guide has nothing for this channel on this date." = "The program guide has nothing for this channel on this date.";
+"Choose a program that has ended to replay it." = "Choose a program that has ended to replay it.";
 
 "Search results reached the memory limit. Try a more specific search." = "Search results reached the memory limit. Try a more specific search.";
 

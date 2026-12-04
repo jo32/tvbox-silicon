@@ -52,6 +52,8 @@ struct PlaybackView: View {
     @State private var showsSubtitleSettings = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
+    /// The live channel's program guide (#4170).
+    @State private var showsGuide = false
     #if os(iOS)
     @State private var showsErrorDetails = false
     #endif
@@ -454,6 +456,7 @@ struct PlaybackView: View {
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
@@ -494,6 +497,14 @@ struct PlaybackView: View {
             .chromeButton()
             PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
                 Image(systemName: PlayerChannelsSheet.symbol).font(.headline).frame(width: 22, height: 22)
+            }
+            .chromeButton()
+            PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
+                Image(systemName: PlayerGuideSheet.symbol).font(.headline).frame(width: 22, height: 22)
+            }
+            .chromeButton()
+            PlayerBackToLiveButton(channel: channel) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             CatalogPlaybackActions(channel: channel, session: session, offersSkip: true)
@@ -2283,6 +2294,8 @@ private struct DesktopPlaybackView: View {
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
+    /// The live channel's program guide (#4170).
+    @State private var showsGuide = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
@@ -2435,6 +2448,7 @@ private struct DesktopPlaybackView: View {
         }
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
@@ -2597,9 +2611,11 @@ private struct DesktopPlaybackView: View {
         let next = store.step(back: false, from: channel, session: session)
         let episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
+        let guide = PlayerGuideSheet.offered(for: channel, in: store)
+        let backToLive = PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         return HStack(spacing: 12) {
             volumeControl
-            if seekable || previous != nil || next != nil || episodes || channels {
+            if seekable || previous != nil || next != nil || episodes || channels || guide || backToLive {
                 HStack(spacing: 0) {
                     if let previous {
                         Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
@@ -2618,6 +2634,18 @@ private struct DesktopPlaybackView: View {
                     if channels {
                         PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
                             labeled(PlayerChannelsSheet.symbol, L10n.text("Channel List"))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if guide {
+                        PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
+                            labeled(PlayerGuideSheet.symbol, L10n.text("Program Guide"))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if backToLive {
+                        PlayerBackToLiveButton(channel: channel) {
+                            labeled("dot.radiowaves.left.and.right", L10n.text("Back to Live"))
                         }
                         .buttonStyle(.plain)
                     }
