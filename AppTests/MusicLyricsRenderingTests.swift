@@ -15,7 +15,7 @@ final class MusicLyricsRenderingTests: XCTestCase {
         return try XCTUnwrap(MusicLyrics.parse(xml, platform: .qq)?.lines.first)
     }
 
-    private func render(_ drawing: MusicLyricDrawing, at time: Double) throws -> (CGImage, [UInt8]) {
+    private func render(_ drawing: MusicLyricDrawing, at time: Double, reduceMotion: Bool = true) throws -> (CGImage, [UInt8]) {
         let context = try XCTUnwrap(CGContext(data: nil, width: Int(drawing.width), height: Int(ceil(drawing.height)),
             bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -24,13 +24,26 @@ final class MusicLyricsRenderingTests: XCTestCase {
         // Match Canvas's top-left origin before calling the production renderer.
         context.translateBy(x: 0, y: CGFloat(context.height))
         context.scaleBy(x: 1, y: -1)
-        drawing.draw(in: context, time: time, active: true, color: CGColor(gray: 1, alpha: 1), reduceMotion: true)
+        drawing.draw(in: context, time: time, active: true, color: CGColor(gray: 1, alpha: 1), reduceMotion: reduceMotion)
         let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         return (try XCTUnwrap(context.makeImage()), Array(UnsafeBufferPointer(start: bytes, count: context.bytesPerRow * context.height)))
     }
 
     private func brightness(_ bytes: [UInt8]) -> Int {
         stride(from: 0, to: bytes.count, by: 4).reduce(0) { $0 + Int(bytes[$1]) + Int(bytes[$1 + 1]) + Int(bytes[$1 + 2]) }
+    }
+
+    private func attach(_ frames: [(String, CGImage)]) {
+        for (name, image) in frames {
+            #if os(macOS)
+            let attachment = XCTAttachment(image: NSImage(cgImage: image, size: .zero))
+            #else
+            let attachment = XCTAttachment(image: UIImage(cgImage: image))
+            #endif
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
     }
 
     func testWordSweepRendersProgressAndRewindsExactly() throws {
@@ -44,16 +57,67 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertLessThan(brightness(before.1), brightness(middle.1))
         XCTAssertLessThan(brightness(middle.1), brightness(after.1))
         XCTAssertEqual(try render(drawing, at: 0).1, before.1)
-        for (name, image) in [("lyrics-before", before.0), ("lyrics-sweeping", middle.0), ("lyrics-complete", after.0)] {
-            #if os(macOS)
-            let attachment = XCTAttachment(image: NSImage(cgImage: image, size: .zero))
-            #else
-            let attachment = XCTAttachment(image: UIImage(cgImage: image))
-            #endif
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
+        attach([("lyrics-before", before.0), ("lyrics-sweeping", middle.0), ("lyrics-complete", after.0)])
+    }
+
+    func testWordSweepHasASoftEdgeInsideTheGlyph() throws {
+        // The crossbar spans the middle of H. Compare its opaque pixels with the same glyph
+        // before/after singing, so font antialiasing cannot masquerade as a soft sweep edge.
+        let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">H</span></p>")
+        let drawing = MusicLyricDrawing(line: line, fontSize: 160, width: 260)
+        let before = try render(drawing, at: 1)
+        let middle = try render(drawing, at: 3)
+        let complete = try render(drawing, at: 5)
+        var softlyLitColumns = Set<Int>()
+        for y in 0..<complete.0.height {
+            for x in 0..<complete.0.width {
+                let offset = y * complete.0.bytesPerRow + x * 4
+                let dark = Int(before.1[offset]), bright = Int(complete.1[offset])
+                guard bright >= 245, (60...100).contains(dark) else { continue }
+                let fraction = Double(Int(middle.1[offset]) - dark) / Double(bright - dark)
+                if (0.12...0.88).contains(fraction) { softlyLitColumns.insert(x) }
+            }
         }
+        attach([("lyrics-soft-edge-before", before.0), ("lyrics-soft-edge-middle", middle.0),
+                ("lyrics-soft-edge-complete", complete.0)])
+        XCTAssertGreaterThan(softlyLitColumns.count, 3,
+                             "The sweep needs a visible gradient across several columns, not one clipped edge.")
+        XCTAssertEqual(try render(drawing, at: 3).1, middle.1, "Seeking back must reproduce the same feathered highlight.")
+    }
+
+    func testLongWordLiftsItsDimTailWithoutLeavingAStationaryCopy() throws {
+        let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">MMMMMMMM</span></p>")
+        let drawing = MusicLyricDrawing(line: line, fontSize: 80, width: 1000)
+        let before = try render(drawing, at: 1)
+        let lifted = try render(drawing, at: 3, reduceMotion: false)
+        let reduced = try render(drawing, at: 3)
+        let complete = try render(drawing, at: 5)
+        var inkColumns = Set<Int>()
+        for y in 0..<complete.0.height {
+            for x in 0..<complete.0.width where complete.1[y * complete.0.bytesPerRow + x * 4] > 200 {
+                inkColumns.insert(x)
+            }
+        }
+        let first = try XCTUnwrap(inkColumns.min()), last = try XCTUnwrap(inkColumns.max())
+        // Sample the unsung tail, well beyond the half-complete sweep and its feather.
+        let tail = first + (last - first) * 3 / 4
+        var vacatedPixels = 0
+        var reducedTailChanged = false
+        for y in 0..<complete.0.height {
+            for x in tail...last {
+                let offset = y * complete.0.bytesPerRow + x * 4
+                let original = Int(before.1[offset])
+                if original >= 30, Int(lifted.1[offset]) < original - 20 { vacatedPixels += 1 }
+                if reduced.1[offset] != before.1[offset] { reducedTailChanged = true }
+            }
+        }
+        attach([("lyrics-long-word-before", before.0), ("lyrics-long-word-lifted", lifted.0),
+                ("lyrics-long-word-reduced-motion", reduced.0), ("lyrics-long-word-complete", complete.0)])
+        XCTAssertGreaterThan(vacatedPixels, 10,
+                             "The dim part must move with its word instead of remaining as a stationary copy.")
+        XCTAssertFalse(reducedTailChanged, "Reduce Motion must keep unsung glyphs at their original baseline.")
+        XCTAssertEqual(try render(drawing, at: 3, reduceMotion: false).1, lifted.1,
+                       "Word motion must be reproducible after a seek.")
     }
 
     func testWordTimingWaitsThroughAnInstrumentalGap() throws {
