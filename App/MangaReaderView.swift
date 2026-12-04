@@ -464,6 +464,10 @@ struct MangaVerticalReader: View {
     @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
+    /// The page the last tap-to-turn asked for. Consecutive taps advance from this rather than from
+    /// `model.position`, which the pages entering the view rewrite through `seen()` while a scroll
+    /// settles; reading that mid-scroll value skipped a page or repeated one (#4458).
+    @State private var turnBase: MangaReaderModel.Position?
     #if os(iOS)
     @State private var zoomer = MangaZoomController()
     #endif
@@ -513,13 +517,20 @@ struct MangaVerticalReader: View {
     private func turn(_ direction: Int) {
         let pages = model.currentPages
         guard !pages.isEmpty else { return }
-        let next = model.position.page + direction
+        // Advance from the last page a tap asked for, not from `model.position`. Scrolling to a page fires
+        // `seen()` for every page that enters the view, so a tap landing mid-scroll advanced from whichever
+        // page happened to appear last — that skipped a page or repeated one (#4458). `turnBase` is cleared
+        // as soon as the scroll settles (see `column`), so a manual swipe still turns from the real position.
+        let from = turnBase ?? model.position
+        let next = from.page + direction
         if next < 0 {
             if model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
         } else if next >= pages.count {
             if model.hasNext { Task { await model.open(model.position.chapter + 1) } }
         } else {
-            model.target = .init(chapter: model.position.chapter, page: next)
+            let target = MangaReaderModel.Position(chapter: model.position.chapter, page: next)
+            turnBase = target
+            model.target = target
         }
     }
 
@@ -561,6 +572,11 @@ struct MangaVerticalReader: View {
                 guard let target else { return }
                 reader.scrollTo(target, anchor: .top)
                 model.target = nil
+            }
+            // Once the scroll reaches the page a tap asked for, `position` is trustworthy again and a
+            // turn can start from it. Drop the accumulated tap base so a later swipe/turn isn't offset (#4458).
+            .onChange(of: model.position) { _, position in
+                if let base = turnBase, base == position { turnBase = nil }
             }
             .onAppear {
                 if let target = model.target { reader.scrollTo(target, anchor: .top); model.target = nil }
