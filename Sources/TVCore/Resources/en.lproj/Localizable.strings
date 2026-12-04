@@ -3423,7 +3423,6 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
 "Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";
-"updated %@" = "updated %@";
 
 "Test Server" = "Test Server";
 "Server responded to the test." = "Server responded to the test.";
