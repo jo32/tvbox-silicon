@@ -638,14 +638,21 @@ final class RelaySpool: @unchecked Sendable {
 
     init(_ upstream: RelayUpstream, prefix: Int64? = nil) throws {
         guard upstream.length <= Self.limit else { throw TVError.unsupported("file too large to copy") }
+        // Before the room is measured: leftovers may be what fills the disk.
+        _ = Self.sweptLeftovers
         if let room = Self.room(), max(upstream.length, Self.unknownLimit) + Self.margin > room { throw TVError.unsupported("no room for a copy") }
         self.upstream = upstream
         declared = upstream.length > 0 ? upstream.length : nil
         let cap = declared == nil ? Self.unknownLimit : Self.limit
         let deadline: ContinuousClock.Instant? = declared == nil ? .now + Self.unknownTime : nil
-        file = FileManager.default.temporaryDirectory.appending(path: "rescue-\(UUID().uuidString).bin")
+        file = FileManager.default.temporaryDirectory.appending(path: "\(Self.prefix)\(getpid())-\(UUID().uuidString).bin")
         guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw TVError.unsupported("no room for a copy") }
-        let writer = try FileHandle(forWritingTo: file)
+        let writer: FileHandle
+        do { writer = try FileHandle(forWritingTo: file) } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        Self.registry.withLock { _ = Self.open.insert(file.lastPathComponent) }
         drain = Task.detached(priority: .userInitiated) { [weak self, upstream] in
             var failure: Error?
             do {
@@ -663,6 +670,33 @@ final class RelaySpool: @unchecked Sendable {
             upstream.close()
             self?.finish(failure)
         }
+    }
+
+    /// Copies are named `rescue-<pid>-<uuid>.bin`; the names of this process's copies still open.
+    private static let prefix = "rescue-"
+    private static let registry = NSLock()
+    nonisolated(unsafe) private static var open = Set<String>()
+    /// Leftovers are cleared once per launch, before its first copy.
+    private static let sweptLeftovers: Void = { removeLeftovers() }()
+
+    /// Deletes the copies nothing uses any more. A copy is deleted when its session closes, but one open when the app
+    /// quit or was killed stays in tmp for good: gigabytes the Settings storage card counts as cache, which clearing
+    /// the cache left alone. Kept: this process's open copies, and those of another running process (a second copy
+    /// of the app on a Mac shares its tmp folder). Returns how many bytes it freed.
+    @discardableResult
+    static func removeLeftovers(in folder: URL = FileManager.default.temporaryDirectory, keeping: Set<String>? = nil) -> Int64 {
+        let keeping = keeping ?? registry.withLock { open }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        var freed: Int64 = 0
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".bin") && !keeping.contains(name) {
+            // Copies made before the name carried a process ID (rescue-<uuid>.bin) are all leftovers.
+            if let field = name.dropFirst(prefix.count).split(separator: "-").first, let pid = Int32(field), pid > 0,
+               pid != getpid(), kill(pid, 0) == 0 || errno == EPERM { continue }
+            let url = folder.appending(path: name)
+            let size = (try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0
+            if (try? FileManager.default.removeItem(at: url)) != nil { freed += Int64(size) }
+        }
+        return freed
     }
 
     /// The free space where the copy goes.
@@ -750,5 +784,6 @@ final class RelaySpool: @unchecked Sendable {
         drain?.cancel()
         upstream.close()
         try? FileManager.default.removeItem(at: file)
+        Self.registry.withLock { _ = Self.open.remove(file.lastPathComponent) }
     }
 }
