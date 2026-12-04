@@ -4527,8 +4527,10 @@ private struct TVPlayURLPage: View {
     static let shared = ContributorList()
     /// At most this many rows; the list is ranked, so the rest have the fewest commits.
     static let shown = 20
-    /// Rows shown before the reader asks for the rest; the remainder folds behind a Show All row.
+    /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
+    /// Grid cards shown on iOS and macOS before the reader expands the section.
+    static let gridPreview = 5
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -4608,43 +4610,52 @@ struct ContributorsSection: View {
 struct ContributorsSection: View {
     @State private var expanded = false
     private var list: ContributorList { .shared }
+
     var body: some View {
         if !list.people.isEmpty {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)
+                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.gridPreview)
                     )
-                    ForEach(visible) { person in
-                        if person.id != visible.first?.id { SettingsCardDivider() }
-                        if let profile = person.profile {
-                            Link(destination: profile) {
-                                contributorRow(person)
+                    VStack(spacing: 0) {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            spacing: 16
+                        ) {
+                            ForEach(visible) { person in
+                                if let profile = person.profile {
+                                    Link(destination: profile) {
+                                        contributorCell(person)
+                                    }
+                                    .tint(.primary)
+                                    .buttonStyle(.plain)
+                                } else {
+                                    contributorCell(person)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+
+                        if list.people.count > ContributorList.gridPreview {
+                            Divider().padding(.horizontal, 16)
+                            Button { expanded.toggle() } label: {
+                                HStack {
+                                    Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
                             }
                             .tint(.primary)
                             .buttonStyle(.plain)
-                            .settingsCardRow()
-                        } else {
-                            contributorRow(person)
-                                .settingsCardRow()
                         }
                     }
-                    if list.people.count > ContributorList.collapsed {
-                        SettingsCardDivider()
-                        Button { expanded.toggle() } label: {
-                            // Text in the row's own colour with a quiet chevron, not the form's tint.
-                            HStack {
-                                Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                                Spacer(minLength: 8)
-                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .tint(.primary)
-                        .buttonStyle(.plain)
-                        .settingsCardRow()
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } header: {
                 Text(L10n.text("Contributors"))
@@ -4654,15 +4665,19 @@ struct ContributorsSection: View {
         }
     }
 
-    private func contributorRow(_ person: Contributor) -> some View {
-        HStack(spacing: 8) {
-            Label { Text(person.login).lineLimit(1) } icon: {
-                ContributorAvatar(person: person, size: FormMetrics.icon)
-            }
-            .foregroundStyle(.primary).layoutPriority(1)
-            Spacer(minLength: 0)
-            Text(ContributorList.commits(person.commits)).foregroundStyle(.secondary).lineLimit(1)
+    private func contributorCell(_ person: Contributor) -> some View {
+        VStack(spacing: 6) {
+            ContributorAvatar(person: person, size: 48)
+            Text(person.login).font(.caption).lineLimit(1)
+            Text(ContributorList.commits(person.commits))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 #endif
@@ -4675,7 +4690,10 @@ struct ContributorsSection: View {
     static let shared = SupporterList()
     /// At most this many rows; like Contributors, the rest fold behind a Show All row (#3241).
     static let shown = 20
+    /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
+    /// Grid cards shown on iOS and macOS before the reader expands the section.
+    static let gridPreview = 5
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
@@ -4755,41 +4773,44 @@ struct SupportersSection: View {
 struct SupportersSection: View {
     @State private var expanded = false
     private var list: SupporterList { .shared }
+
     var body: some View {
         if !list.people.isEmpty {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)
+                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.gridPreview)
                     )
-                    ForEach(visible) { person in
-                        if person.id != visible.first?.id { SettingsCardDivider() }
-                        HStack(spacing: 8) {
-                            Label { Text(person.name).lineLimit(1) } icon: {
-                                SupporterAvatar(person: person, size: FormMetrics.icon)
+                    VStack(spacing: 0) {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            spacing: 16
+                        ) {
+                            ForEach(visible) { person in
+                                supporterCell(person)
                             }
-                            .layoutPriority(1)
-                            Spacer(minLength: 0)
                         }
-                        .accessibilityElement(children: .combine)
-                        .settingsCardRow()
-                    }
-                    if list.people.count > SupporterList.collapsed {
-                        SettingsCardDivider()
-                        Button { expanded.toggle() } label: {
-                            // Text in the row's own colour with a quiet chevron, not the form's tint.
-                            HStack {
-                                Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                                Spacer(minLength: 8)
-                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+
+                        if list.people.count > SupporterList.gridPreview {
+                            Divider().padding(.horizontal, 16)
+                            Button { expanded.toggle() } label: {
+                                HStack {
+                                    Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .tint(.primary)
+                            .buttonStyle(.plain)
                         }
-                        .tint(.primary)
-                        .buttonStyle(.plain)
-                        .settingsCardRow()
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } header: {
                 Text(L10n.text("Supporters"))
@@ -4797,6 +4818,17 @@ struct SupportersSection: View {
                 Text(L10n.text("The latest people to buy Yingxia Pro. Thank you for keeping it going."))
             }
         }
+    }
+
+    private func supporterCell(_ person: Supporter) -> some View {
+        VStack(spacing: 6) {
+            SupporterAvatar(person: person, size: 48)
+            Text(person.name).font(.caption).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 #endif
