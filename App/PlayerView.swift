@@ -1171,6 +1171,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
         var host: UIHostingController<AnyView>?; var listed = ""; var criteria: DisplayCriteriaKeeper?
+        /// The info panel's Danmaku tab, kept so new comments only refresh its list (#4350).
+        var danmakuList: UIHostingController<AnyView>?; var danmakuListed = -1
         var exit: (() -> Void)?
         var subtitles: SubtitleCues?
         var transportBar: TransportBarVisibility?
@@ -1264,9 +1266,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
+        // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
+        // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
         let listed = "\(revision):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
         if context.coordinator.listed != listed {
             context.coordinator.listed = listed
+            context.coordinator.danmakuList = nil
             var tabs: [UIViewController] = []
             if let channels {
                 let panel = UIHostingController(rootView: channels.panel())
@@ -1298,10 +1303,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 // Capped in the view as well: AVKit can size a tab by its content, and a scroll view's content is all of its
                 // rows, so the panel ran thousands of points past the top of the screen, its tabs and the focused row out of
                 // sight, and the remote seemed to do nothing (#1836).
-                let list = UIHostingController(rootView: DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
+                let list = UIHostingController(rootView: AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480)))
                 list.title = L10n.text("Danmaku")
                 list.preferredContentSize = CGSize(width: 0, height: 480)
                 tabs.append(list)
+                context.coordinator.danmakuList = list; context.coordinator.danmakuListed = comments.count
             }
             if let findDanmaku, !live {
                 // Finding danmaku by hand used to open as a fullscreen modal over the player, which covered the video and,
@@ -1314,6 +1320,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 tabs.append(finder)
             }
             controller.customInfoViewControllers = tabs
+        } else if let list = context.coordinator.danmakuList, context.coordinator.danmakuListed != comments.count {
+            // Same tabs, more comments: a new root view of the same type keeps the list's state and focus.
+            list.rootView = AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
+            context.coordinator.danmakuListed = comments.count
         }
         let binding = $showsDanmaku
         var items: [UIMenuElement] = []
