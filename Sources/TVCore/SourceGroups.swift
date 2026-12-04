@@ -59,7 +59,9 @@ public enum SourceGroups {
         let pinnedSites = pinOrder.filter(eligible)
         if !pinnedSites.isEmpty { groups.append(SourceGroup(kind: .pinned, title: "Pinned Group", sites: pinnedSites)) }
         let telegramSites = builtIns.filter { $0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
-        let builtInSites = builtIns.filter { !$0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
+        // Drives and media servers are already on the Sources page under Cloud Drives, and stay searchable as sources;
+        // they must not also land in Recommended as sources included with Yingxia.
+        let builtInSites = builtIns.filter { !$0.isTelegram && !$0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
         if !builtInSites.isEmpty { groups.append(SourceGroup(kind: .builtIn, title: "Recommended", sites: builtInSites)) }
         if !telegramSites.isEmpty { groups.append(SourceGroup(kind: .telegram, title: "Telegram", sites: telegramSites)) }
         if !filing.isEmpty {
