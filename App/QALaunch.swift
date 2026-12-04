@@ -161,6 +161,11 @@ enum QALaunch {
                 await store.importSubscription(address: address)
             }
         }
+        // `-qaSubscriptionOff <url>` switches that subscription off, for its card's "Off" line.
+        if let off = UserDefaults.standard.string(forKey: "qaSubscriptionOff"),
+           let entry = store.subscriptions.first(where: { $0.address == off && $0.enabled }) {
+            await store.setSubscription(entry, enabled: false)
+        }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
