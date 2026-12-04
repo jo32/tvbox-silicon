@@ -192,20 +192,24 @@ struct CatalogRatings: View {
     var facts: [String]? = nil
     var firstFactOnly = false
     var factsColor = Color.primary.opacity(0.56)
+    /// The facts are cut short rather than given up for a badge (`CardFactsLine.keepsFacts`).
+    var keepsFacts = false
+    /// Bangumi's score, for the airing calendar's anime.
+    var bangumi: Double? = nil
     @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
 
     var body: some View {
         let title = CatalogRatingTitle(item)
         let douban = result?.0 == title ? result?.1 : nil
-        let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
-            : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
+        let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
+            : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
         // The clear spot is there when no score is yet, so the task below still runs and finds Douban's.
         ZStack(alignment: .leading) {
             Color.clear.frame(width: 0, height: 0)
             Group {
                 if let facts {
                     CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                                  factsColor: factsColor)
+                                  factsColor: factsColor, keepsFacts: keepsFacts)
                 } else {
                     RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
                 }
