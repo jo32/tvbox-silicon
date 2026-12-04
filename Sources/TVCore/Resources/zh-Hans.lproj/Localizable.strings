@@ -3370,16 +3370,6 @@
 "Choose Lyrics" = "选择歌词";
 
 // Word-timed lyrics import.
-"TTML Lyrics" = "TTML 歌词";
-"Online TTML Lyrics" = "在线 TTML 歌词";
-"AMLL TTML DB Address" = "AMLL TTML DB 地址";
-"Official AMLL Service" = "AMLL 官方服务";
-"Custom Mirror" = "自定义镜像";
-"Mirror Address" = "镜像地址";
-"Use Official Service" = "使用官方服务";
-"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "自动从 AMLL TTML DB 获取逐字歌词，未找到匹配时使用原有歌词。手动导入和选择的歌词优先。";
-"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服务。镜像须填写 HTTPS 地址，用 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。镜像仅按歌曲 ID 查找。";
-"Enter an HTTPS address containing %s, or leave it empty." = "请输入包含 %s 的 HTTPS 地址，或留空。";
 "Import TTML…" = "导入 TTML…";
 "Word timing from a local lyrics file" = "使用本地歌词文件中的逐字时间";
 "Unable to Import Lyrics" = "无法导入歌词";

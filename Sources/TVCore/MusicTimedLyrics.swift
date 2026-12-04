@@ -31,8 +31,10 @@ extension MusicLyrics {
             let ns = row as NSString
             guard let header = yrcLine.firstMatch(in: row, range: NSRange(location: 0, length: ns.length)),
                   let start = Double(ns.substring(with: header.range(at: 1))),
-                  let duration = Double(ns.substring(with: header.range(at: 2))), duration > 0,
+                  let duration = Double(ns.substring(with: header.range(at: 2))),
                   start.isFinite, duration.isFinite, (start + duration).isFinite else { return nil }
+            // Credits can come untimed, as `[0,0](0,0,0) 作词 : …`: nothing to sing along to.
+            if duration == 0 { continue }
             let range = NSRange(location: header.range.length, length: ns.length - header.range.length)
             let matches = yrcWord.matches(in: row, range: range)
             guard let first = matches.first, first.range.location == range.location else { return nil }
@@ -54,6 +56,10 @@ extension MusicLyrics {
             }
             guard !words.isEmpty else { return nil }
             words[words.count - 1].text += punctuation
+            // NetEase pads credits as ` 作词 : …`; the line starts at its first letter, as a TTML line does.
+            words[0].text = words[0].text.replacingOccurrences(of: "^\\s+", with: "", options: .regularExpression)
+            words[words.count - 1].text = words[words.count - 1].text.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+            words.removeAll { $0.text.isEmpty }
             let line = words.map(\.text).joined()
             guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             result.append(MusicLyricLine(time: start / 1000, text: line, endTime: (start + duration) / 1000, words: words))

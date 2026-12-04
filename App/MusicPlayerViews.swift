@@ -148,9 +148,8 @@ struct MusicNowPlaying: View {
     @ViewBuilder private func lyricLine(_ music: MusicPlaybackSession) -> some View {
         if let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, !lyrics.lines[index].text.isEmpty {
             Button { showsLyrics = true } label: {
-                MusicLyricText(line: lyrics.lines[index], fontSize: 15, active: true,
-                               synced: true, color: .primary, music: music)
-                    .frame(maxHeight: 24, alignment: .top).clipped()
+                Text(lyrics.lines[index].text)
+                    .font(.subheadline.weight(.medium)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(index)
                     .transition(.opacity)
@@ -434,15 +433,22 @@ struct MusicLyricLines: View {
                             Text(translation).font(.system(size: translationSize, weight: .semibold)).foregroundStyle(.white.opacity(active ? 0.7 : 0.25))
                         }
                         #else
-                        MusicLyricText(line: line, fontSize: size, active: active, synced: lyrics.synced, color: .primary, music: store.music)
+                        if active, line.words?.isEmpty == false {
+                            // Only the line being sung lights up word by word; every other line looks as LRC lines do.
+                            MusicLyricText(line: line, fontSize: size, active: true, synced: true, color: .primary, music: store.music)
+                        } else {
+                            Text(line.text.isEmpty ? "♪" : line.text)
+                                .font(.system(size: size, weight: active ? .bold : .semibold))
+                                .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                        }
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize)).foregroundStyle(active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         }
                         #endif
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(lyrics.synced && !active && !reduceMotion ? 0.97 : 1, anchor: .leading)
-                    .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.86), value: active)
+                    .scaleEffect(active && !reduceMotion ? 1.03 : 1, anchor: .leading)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
@@ -460,7 +466,7 @@ struct MusicLyricLines: View {
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
         .onChange(of: current) { _, index in
             guard let index else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.9)) { scrolled = index }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { scrolled = index }
         }
     }
 }
@@ -567,7 +573,6 @@ struct MusicSettingsView: View {
                     }
                 }
             }
-            MusicOnlineLyricsSection()
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
@@ -607,7 +612,6 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
-                MusicOnlineLyricsSection()
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }
