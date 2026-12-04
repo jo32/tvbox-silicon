@@ -60,3 +60,28 @@ import Testing
         #expect(PlaybackKeyboard.wakesMacChrome(keyCode: keyCode))
     }
 }
+
+@Test func macVolumeStepsClampUnmuteAndReachBoundsCleanly() {
+    var volume: Float = 1
+    for _ in 0..<20 {
+        let next = PlaybackKeyboard.adjustedVolume(current: volume, muted: false, delta: -0.05)
+        volume = next.volume
+        #expect(!next.muted)
+    }
+    #expect(volume == 0)
+    #expect(PlaybackKeyboard.adjustedVolume(current: 0, muted: false, delta: -0.05) == (0, false))
+
+    for _ in 0..<20 {
+        let next = PlaybackKeyboard.adjustedVolume(current: volume, muted: false, delta: 0.05)
+        volume = next.volume
+        #expect(!next.muted)
+    }
+    #expect(volume == 1)
+    #expect(PlaybackKeyboard.adjustedVolume(current: 1, muted: false, delta: 0.05) == (1, false))
+
+    // Raising volume while muted unmutes; lowering keeps the player muted and preserves the stored level.
+    let raised = PlaybackKeyboard.adjustedVolume(current: 0.4, muted: true, delta: 0.05)
+    #expect(raised.volume == 0.45 && !raised.muted)
+    let lowered = PlaybackKeyboard.adjustedVolume(current: 0.4, muted: true, delta: -0.05)
+    #expect(lowered.volume == 0.4 && lowered.muted)
+}
