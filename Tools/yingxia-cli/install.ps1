@@ -6,15 +6,24 @@ $Repo = 'jo32/tvbox-silicon'
 $Root = if ($env:YINGXIA_INSTALL) { $env:YINGXIA_INSTALL } else { Join-Path $env:LOCALAPPDATA 'Yingxia\cli' }
 if ($env:PROCESSOR_ARCHITECTURE -notin @('AMD64', 'ARM64')) { throw "Unsupported CPU $env:PROCESSOR_ARCHITECTURE" }
 # Windows on ARM runs the x64 build under emulation.
+$Downloads = "https://github.com/$Repo/releases/download"
 $Version = $env:YINGXIA_VERSION
 if (-not $Version) {
-    $releases = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=50"
+    # The version on main, once its release is out, so GitHub's API (60 calls an hour per address) is rarely needed.
+    try {
+        $package = (Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$Repo/main/Tools/yingxia-cli/package.json").Content | ConvertFrom-Json
+        Invoke-WebRequest -UseBasicParsing -Method Head "$Downloads/cli-v$($package.version)/SHA256SUMS.txt" | Out-Null
+        $Version = $package.version
+    } catch { }
+}
+if (-not $Version) {
+    $releases = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=100"
     $tag = ($releases | Where-Object { $_.tag_name -like 'cli-v*' -and -not $_.draft -and -not $_.prerelease } | Select-Object -First 1).tag_name
-    if (-not $tag) { throw 'Could not find a Yingxia CLI release.' }
+    if (-not $tag) { throw 'Could not find a Yingxia CLI release. Try again later, or set $env:YINGXIA_VERSION.' }
     $Version = $tag.Substring(5)
 }
 $Name = "yingxia-$Version-windows-x64.zip"
-$Base = "https://github.com/$Repo/releases/download/cli-v$Version"
+$Base = "$Downloads/cli-v$Version"
 $Temp = Join-Path ([IO.Path]::GetTempPath()) ("yingxia-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $Temp | Out-Null
 try {
