@@ -3424,6 +3424,5 @@
 "Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
 "Check These Again" = "이 소스들 다시 검사";
-"Check All Again" = "모두 다시 검사";
 "Checking again %lld of %lld" = "다시 검사 중 %lld/%lld";
 "Checked again: %lld responding · %lld still not responding" = "다시 검사: %lld개 응답 · %lld개 여전히 응답 없음";

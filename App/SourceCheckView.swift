@@ -83,12 +83,10 @@ struct SourceCheckView: View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "checkmark.circle", title: L10n.text("Check Sources")) {
             TVSettingsSection(footer: Self.note) {
-                // Rows that can't be focused take the focusable rows' inset, so every title lines up.
                 TVSettingsRowLabel(title: status(check), value: counts(check), busy: check.running)
-                    .padding(.horizontal, 28)
                 if let summary = recheckSummary(check) {
                     Text(summary).font(.system(size: 24, weight: .medium)).foregroundStyle(.secondary)
-                        .lineLimit(2).padding(.horizontal, 28).padding(.bottom, 6)
+                        .lineLimit(2).padding(.bottom, 6)
                 }
                 TVSettingsAction(title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
@@ -116,18 +114,7 @@ struct SourceCheckView: View {
             if !check.responding.isEmpty {
                 TVSettingsSection(title: L10n.text("Response Times")) {
                     ForEach(check.responding) { response in
-                        if isHidden(response.site) {
-                            // Hidden, yet answering again: it can come back from here.
-                            Button { setHidden([response.site], false) } label: {
-                                TVSettingsRowLabel(title: response.site.name,
-                                                   detail: responseTime(response.seconds) + " · " + L10n.text("Hidden"),
-                                                   value: L10n.text("Unhide"))
-                            }
-                            .glassRow()
-                        } else {
-                            TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
-                                .padding(.horizontal, 28)
-                        }
+                        TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
                     }
                 }
             }
@@ -142,14 +129,25 @@ struct SourceCheckView: View {
             } footer: { Text(Self.note) }
             if !failing.isEmpty {
                 Section {
-                    NotRespondingActions(checking: againRunning, busy: check.running, hideCount: shown.count,
-                                         recheck: { store.recheckFailingSources() }, hide: { confirmsHiding = true })
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text(againRunning ? "Checking…" : "Check These Again"),
+                                      busy: againRunning) { store.recheckFailingSources() }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.recheck")
+                    SettingsActionRow(symbol: "eye.slash", tint: Brand.rose, title: L10n.text("Hide These (%lld)", shown.count)) { confirmsHiding = true }
+                        .disabled(check.running || shown.isEmpty)
+                        .accessibilityIdentifier("sourceCheck.hideAll")
                     ForEach(failing) { site in row(site, asking: check.isAsking(site)) }
                 } header: { Text(L10n.text("Not Responding")) }
             }
             if !check.responding.isEmpty {
                 Section {
-                    ForEach(check.responding) { response in responseRow(response) }
+                    ForEach(check.responding) { response in
+                        HStack(spacing: 12) {
+                            Text(response.site.name).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(responseTime(response.seconds)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
                 } header: { Text(L10n.text("Response Times")) }
             }
         }.settingsRows() }
@@ -179,22 +177,6 @@ struct SourceCheckView: View {
                     .disabled(asking)
                     .accessibilityIdentifier("sourceCheck.hide." + site.key)
                 if asking { ProgressView().controlSize(.small) }
-            }
-        }
-    }
-
-    /// A source that answered, and how long it took. One that is hidden but answers again can be shown from here.
-    private func responseRow(_ response: SourceCheck.Response) -> some View {
-        let hidden = isHidden(response.site)
-        return HStack(spacing: 12) {
-            Text(response.site.name).lineLimit(1).foregroundStyle(hidden ? .secondary : .primary)
-            Spacer(minLength: 8)
-            Text(responseTime(response.seconds)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            if hidden {
-                Button(L10n.text("Unhide")) { setHidden([response.site], false) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("sourceCheck.unhide." + response.site.key)
             }
         }
     }
@@ -235,10 +217,9 @@ struct SourceCheckView: View {
         return entry.title + " · " + why
     }
 
-    /// The page's main button: it starts a check of every source, also after one ran, so it says so beside Check These
-    /// Again.
+    /// The page's main button: it checks every source.
     private func runTitle(_ check: SourceCheck) -> String {
-        L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check All Again")
+        L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check Again")
     }
 
     /// What asking the not-responding sources again found, once it finished.
@@ -288,68 +269,6 @@ private struct SourceCheckProgress: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-    }
-}
-#endif
-
-#if !os(tvOS)
-/// Check These Again and Hide These, side by side as two equal buttons at the top of the not-responding list, or one
-/// above the other when they don't fit (a narrow window, a long translation).
-private struct NotRespondingActions: View {
-    /// Asking them again right now.
-    let checking: Bool
-    /// Any check running: the list is changing, so neither action makes sense yet.
-    let busy: Bool
-    let hideCount: Int
-    let recheck: () -> Void
-    let hide: () -> Void
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { again; hideAll }
-            VStack(spacing: 10) { again; hideAll }
-        }
-        .padding(.vertical, 6)
-        // The line below runs from the row's edge, not from the buttons' titles.
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-    }
-
-    private var again: some View {
-        Button(action: recheck) {
-            // Sized for the longer title either way, so the buttons don't jump between side by side and stacked when
-            // "Checking…" takes its place.
-            ZStack {
-                HStack(spacing: 7) { Image(systemName: "arrow.clockwise"); Text(L10n.text("Check These Again")) }.hidden()
-                HStack(spacing: 7) {
-                    if checking { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
-                    Text(L10n.text(checking ? "Checking…" : "Check These Again"))
-                }
-            }
-            .lineLimit(1)
-            .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 22)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(.accentColor)
-        .disabled(busy)
-        .accessibilityIdentifier("sourceCheck.recheck")
-    }
-
-    private var hideAll: some View {
-        Button(action: hide) {
-            HStack(spacing: 7) {
-                Image(systemName: "eye.slash")
-                Text(L10n.text("Hide These (%lld)", hideCount)).lineLimit(1).monospacedDigit()
-            }
-            .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 22)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(Brand.rose)
-        .disabled(busy || hideCount == 0)
-        .accessibilityIdentifier("sourceCheck.hideAll")
     }
 }
 #endif
