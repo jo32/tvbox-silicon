@@ -902,7 +902,7 @@
 "Choose your tabs and their order." = "表示するタブとその順番を選べます。";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "ドラッグして並べ替えます。タブバーには4つまで置けて、残りは「その他」に入ります。";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "ドラッグして並べ替えます。ここではタブバーに7つまで、閉じたときは4つまで置けて、残りは「その他」に入ります。";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "ドラッグして並べ替えます。タブバーとサイドバーはこの順番で表示されます。";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "ドラッグして並べ替えます。サイドバーにはすべてがこの順番で並び、上部のタブバーには先頭から入るだけ表示されます。";
 "Add" = "追加";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または AList サーバのアドレスを貼り付けます。";
 "Up to Date" = "最新";
@@ -1914,6 +1914,7 @@
 "Turn Off" = "オフにする";
 "Turn On" = "オンにする";
 "Douban" = "豆瓣";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣 シーズン%@";
 "System Language" = "システム言語";
 "Restart Now" = "今すぐ再起動";
@@ -3370,6 +3371,12 @@
 "No other source has this title." = "この作品があるほかのソースはありません。";
 "This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
 "Choose Lyrics" = "歌詞を選ぶ";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTMLを読み込む…";
+"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Unable to Import Lyrics" = "歌詞を読み込めません";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "The lyrics found for this song" = "この曲に自動で見つかった歌詞";
@@ -3402,3 +3409,5 @@
 "Downloading the %@ model… %@" = "%@ モデルをダウンロード中… %@";
 "Couldn't download the %@ model" = "%@ モデルをダウンロードできませんでした";
 "Upscaling pages with %@" = "%@ でページを高画質化しています";
+"Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";

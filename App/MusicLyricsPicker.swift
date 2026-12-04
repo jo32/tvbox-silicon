@@ -1,6 +1,7 @@
 #if !os(tvOS)
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 
 /// Other lyrics for the song playing (#3995): QQ Music's and NetEase's entries for a search, the closest to the song
 /// first. Picking one shows its lyrics for this song from then on; Automatic goes back to the lyrics found by themselves.
@@ -16,6 +17,9 @@ struct MusicLyricsPicker: View {
     /// The entry whose lyrics are loading, and the one that turned out to have none.
     @State private var loading: String?
     @State private var failed: String?
+    @State private var importing = false
+    @State private var importSongID: String?
+    @State private var importFailed = false
 
     var body: some View {
         let music = store.music
@@ -36,9 +40,19 @@ struct MusicLyricsPicker: View {
                 Section {
                     Button { music.useFoundLyrics(); dismiss() } label: {
                         row(title: L10n.text("Automatic"), detail: L10n.text("The lyrics found for this song"), trailing: nil,
-                            checked: music.lyricsChoice == nil)
+                            checked: music.lyricsChoice == nil && !music.usesImportedLyrics)
                     }
                     .buttonStyle(.plain)
+                    Button {
+                        importSongID = music.track?.id
+                        importing = true
+                    } label: {
+                        row(title: L10n.text("Import TTML…"),
+                            detail: (music.usesImportedLyrics ? music.lyrics?.sourceName : nil) ?? L10n.text("Word timing from a local lyrics file"),
+                            trailing: nil, checked: music.usesImportedLyrics)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(music.track == nil || loading != nil)
                 }
                 Section {
                     if searched, results.isEmpty, !searching {
@@ -59,6 +73,35 @@ struct MusicLyricsPicker: View {
             #if os(macOS)
             .frame(minWidth: 520, minHeight: 520)
             #endif
+        }
+        .fileImporter(isPresented: $importing,
+                      allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml]) { result in
+            if case .failure(let error) = result {
+                if (error as? CocoaError)?.code != .userCancelled { importFailed = true }
+                return
+            }
+            guard case .success(let url) = result, let songID = importSongID else { return }
+            loading = "import"
+            Task {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() }; loading = nil }
+                do {
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    let data = try file.read(upToCount: 1_048_577) ?? Data()
+                    guard data.count <= 1_048_576, let text = String(data: data, encoding: .utf8),
+                          await music.importLyrics(text, name: url.lastPathComponent, for: songID) else {
+                        importFailed = true
+                        return
+                    }
+                    dismiss()
+                } catch { importFailed = true }
+            }
+        }
+        .alert(L10n.text("Unable to Import Lyrics"), isPresented: $importFailed) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing."))
         }
         .task {
             guard query.isEmpty, let track = music.track else { return }

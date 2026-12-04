@@ -14,7 +14,9 @@ import { catalogSearch, readCatalogSearch } from "./catalog-search.ts";
 import { catalog, catalogCollections, isCatalogFeed } from "./catalog.ts";
 import { featured } from "./featured.ts";
 import { modelConfig } from "./provider.ts";
-import { d1RatingStore, type RatingSource, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
+import { d1RatingStore, type RatingSource, readLibraryTitles, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
+import type { DoubanTitle } from "./douban.ts";
+import { forward, relayTarget } from "./proxy.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
 interface Env {
@@ -60,9 +62,21 @@ interface Row {
 
 function ratingSource(env: Env, ctx: ExecutionContext): RatingSource {
   return { store: rememberingStore(d1RatingStore(env.DB)), trakt: env.TRAKT_CLIENT_ID ? new Trakt(env.TRAKT_CLIENT_ID, traktRelay(env)) : null, now: Math.floor(Date.now() / 1000),
-    wait: (job) => ctx.waitUntil(job) };
+    wait: (job) => ctx.waitUntil(job), douban: (input, init) => fetch(input, init) };
 }
 const catalogKey = (item: any) => titleKey(item?.mediaType, item?.id);
+const names = (...values: unknown[]) => values.filter((value): value is string => typeof value === "string" && value.trim() !== "");
+// A list title Douban should score: one whose own TMDB score doesn't show (no score, or under 10 votes, as the app
+// hides those).
+const catalogTitle = (item: any): DoubanTitle | null => {
+  if (!catalogKey(item) || (typeof item.rating === "number" && item.rating > 0 && (item.votes ?? 10) >= 10)) return null;
+  return { type: item.mediaType, id: item.id, names: names(item.name, item.originalName), year: Number.isInteger(item.year) ? item.year : undefined };
+};
+// A calendar title with no score of its own (TMDB's for series, Bangumi's for anime).
+const calendarTitle = (item: any): DoubanTitle | null => {
+  if (!titleKey(item?.tmdb?.type, item?.tmdb?.id) || (typeof item.rating === "number" && item.rating > 0)) return null;
+  return { type: item.tmdb.type, id: item.tmdb.id, names: names(item.title, item.originalTitle) };
+};
 async function rated<T extends object | null>(value: T, source?: RatingSource): Promise<T> {
   return value && source ? (await withRatings([value], catalogKey, source))[0] : value;
 }
@@ -450,7 +464,9 @@ export default {
     if (pathname === "/v1/sources" && request.method === "GET") return sources(request, env);
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
     if (pathname === "/v1/calendar" && request.method === "GET") return airing(request, env, ctx);
+    if (pathname === "/v1/ratings" && request.method === "POST") return libraryRatings(request, env, ctx);
     if (pathname.startsWith("/v1/cover/") && request.method === "GET") return cover(request, ctx);
+    if (pathname.startsWith("/v1/proxy/")) return proxied(request);
     return new Response(null, { status: 404 });
   },
 
@@ -467,6 +483,22 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+// The scores of the viewer's own titles (followed series, favorited movies), which the app keeps without any: read
+// as the lists' are (src/ratings.ts), Douban's too for titles none of the others score. A few more are asked of
+// Trakt and Douban on each request, so the app asks again for those still without.
+async function libraryRatings(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (Number(request.headers.get("content-length") ?? "0") > 32_768) return new Response(null, { status: 413 });
+  if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
+  let titles: ReturnType<typeof readLibraryTitles>;
+  try { titles = readLibraryTitles(await request.json()); } catch { return new Response(null, { status: 400 }); }
+  const key = (title: { type: string; id: number }) => titleKey(title.type, title.id);
+  const rated = await withRatings(titles, key, ratingSource(env, ctx),
+    (title) => ({ type: title.type, id: title.id, names: names(title.name, title.originalName), year: title.year }));
+  const ratings: Record<string, unknown> = {};
+  for (const title of rated) ratings[key(title)!] = (title as { ratings?: unknown }).ratings ?? null;
+  return Response.json({ ratings }, { headers: { "cache-control": "private, no-store" } });
+}
+
 async function browse(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const feed = url.searchParams.get("feed") ?? "trending";
@@ -477,7 +509,7 @@ async function browse(request: Request, env: Env, ctx: ExecutionContext): Promis
   if (feed === "featured") return browseFeatured(env, ctx, language);
   try {
     const value = await catalog(new TMDB(env.TMDB_TOKEN), feed, language, page);
-    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx)) }, { headers: { "cache-control": "public, max-age=3600" } });
+    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers: { "cache-control": "public, max-age=3600" } });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
@@ -492,7 +524,7 @@ async function browseFeatured(env: Env, ctx: ExecutionContext, language: string)
   // The kept list has no ratings: they are read for each request, so new ones show without waiting for a rebuild.
   if (kept) {
     const value = (await kept.json()) as { items?: unknown[] };
-    return Response.json({ ...value, items: await withRatings(value.items ?? [], catalogKey, ratingSource(env, ctx)) }, { headers });
+    return Response.json({ ...value, items: await withRatings(value.items ?? [], catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers });
   }
   try {
     const { complete, ...value } = await featured(new TMDB(env.TMDB_TOKEN), language);
@@ -501,7 +533,7 @@ async function browseFeatured(env: Env, ctx: ExecutionContext, language: string)
       const keep = new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${complete ? 3 * 3600 : 900}` } });
       ctx.waitUntil(caches.default.put(key, keep).catch(() => undefined));
     }
-    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx)) }, { headers });
+    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
@@ -527,7 +559,7 @@ async function searchCatalog(request: Request, env: Env, ctx: ExecutionContext):
   if (!(await env.CATALOG_SEARCH_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   try {
     const value: any = await (input.mode === "profile" ? catalogPerson(new TMDB(env.TMDB_TOKEN), input.personID!, language) : catalogSearch(new TMDB(env.TMDB_TOKEN), input, language));
-    if (Array.isArray(value?.items)) value.items = await withRatings(value.items, catalogKey, ratingSource(env, ctx));
+    if (Array.isArray(value?.items)) value.items = await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle);
     return Response.json(value, { headers: { "cache-control": "private, max-age=300" } });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
@@ -570,9 +602,21 @@ async function rateCalendar(calendar: Calendar, source: RatingSource): Promise<C
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: calendar.timeZone || "Asia/Shanghai" }).format(new Date());
   const order = [...calendar.days].sort((a, b) => Number(b.date === today) - Number(a.date === today) || Number(b.date > today) - Number(a.date > today));
   const items = order.flatMap((day) => day.items);
-  const scored = await withRatings(items, (item) => titleKey(item.tmdb?.type, item.tmdb?.id), source);
+  const scored = await withRatings(items, (item) => titleKey(item.tmdb?.type, item.tmdb?.id), source, calendarTitle);
   const byItem = new Map(items.map((item, index) => [item, scored[index]]));
   return { ...calendar, days: calendar.days.map((day) => ({ ...day, items: day.items.map((item) => byItem.get(item) ?? item) })) };
+}
+
+// A picture or lookup the app relays through here when asked to (src/proxy.ts); anything else is a 404.
+async function proxied(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const target = relayTarget(url.pathname.slice("/v1/proxy/".length), url.search);
+  if (!target) return new Response(null, { status: 404 });
+  try {
+    return await forward(request, target.url, target.relay);
+  } catch {
+    return new Response(null, { status: 502 });
+  }
 }
 
 // A calendar cover from Bangumi's image host (see servingCovers), cached at the edge: covers never change.

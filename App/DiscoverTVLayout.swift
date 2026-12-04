@@ -151,6 +151,8 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
         var ratingItem: TMDBCatalog.Item?
         /// Scores as badges after the detail, for titles that aren't TMDB's (Douban's lists).
         var ratings: [RatingValue] = []
+        /// Bangumi's score beside a TMDB title's (the airing calendar's anime).
+        var bangumi: Double? = nil
     }
     let entries: [Entry]
     let identifier: String
@@ -363,7 +365,8 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
             var ratings = entry.ratings
             if let item = entry.ratingItem {
                 // A shelf shows the device's scores only, like the cards (`CatalogRatingTitle.cachedDoubanScore`).
-                ratings = RatingValue.compact(tmdb: item.tmdbScore, douban: CatalogRatingTitle(item).cachedDoubanScore(), external: item.ratings)
+                ratings = RatingValue.compact(tmdb: item.tmdbScore, douban: CatalogRatingTitle(item).cachedDoubanScore(), external: item.ratings,
+                                              bangumi: entry.bangumi)
             }
             detail.isHidden = !ratings.isEmpty
             badges.isHidden = ratings.isEmpty
