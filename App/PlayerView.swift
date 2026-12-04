@@ -3895,8 +3895,9 @@ private extension View {
         on(commands.skipBackwardCommand) { $0.skip(-10) }
         // A seek from the scrubber or the keyboard moves the clock the system extrapolates from the last rate.
         jumps = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self, weak session] note in
+            let jumped = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
-                guard let session, let item = note.object as? AVPlayerItem, item === session.player.currentItem else { return }
+                guard let session, let item = session.player.currentItem, jumped == ObjectIdentifier(item) else { return }
                 self?.refresh(session, title: nil)
             }
         }
