@@ -903,7 +903,7 @@
 "Choose your tabs and their order." = "탭과 순서를 선택하세요.";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "드래그하여 순서를 변경합니다. 탭 막대에는 최대 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "드래그하여 순서를 변경합니다. 여기에서는 탭 막대에 최대 7개, 휴대폰을 접었을 때는 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "드래그하여 순서를 변경합니다. 탭 막대와 사이드바에 이 순서대로 섹션이 표시됩니다.";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "드래그하여 순서를 변경합니다. 사이드바에는 모든 섹션이 이 순서대로 표시되고, 상단 탭 막대에는 앞에서부터 들어가는 만큼 표시됩니다.";
 "Add" = "추가";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, AList 서버의 주소를 붙여넣으세요.";
 "Up to Date" = "최신 상태";
