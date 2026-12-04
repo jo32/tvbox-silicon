@@ -33,9 +33,9 @@ enum DiscoverFollowing {
     }
 
     #if os(tvOS)
-    static func entry(_ entry: AirSchedule.Upcoming) -> DiscoverTVNativeShelf.Entry {
+    @MainActor static func entry(_ entry: AirSchedule.Upcoming) -> DiscoverTVNativeShelf.Entry {
         DiscoverTVNativeShelf.Entry(key: String(entry.show.id), title: entry.show.name, detail: caption(entry), image: entry.show.poster,
-                                    highlight: entry.day?.date == today)
+                                    highlight: entry.day?.date == today, ratingItem: entry.show.ratedItem)
     }
     #endif
 }
@@ -652,7 +652,7 @@ struct DiscoverFollowingTile: View {
                 .coverOverlay(alignment: .topLeading) { badge.padding(12) }
             VStack(spacing: 0) {
                 Text(show.name).font(.system(size: DiscoverLayout.caption))
-                Text(caption).font(.system(size: DiscoverLayout.secondary, weight: .medium))
+                scores.font(.system(size: DiscoverLayout.secondary, weight: .medium))
                     .foregroundStyle(highlight ? Brand.accent : .white.opacity(0.5))
             }.lineLimit(1).cardCaption()
         }.frame(width: width)
@@ -665,13 +665,18 @@ struct DiscoverFollowingTile: View {
                 .overlay(alignment: .topLeading) { badge.padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(show.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
-                Text(caption).lineLimit(1)
+                scores.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(highlight ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
         #endif
+    }
+
+    /// When the next episodes air, then the series' scores (`LibraryRatings`), as the calendar's cards have them.
+    private var scores: some View {
+        LibraryScoresLine(item: show.ratedItem, facts: [caption], factsColor: highlight ? Brand.accent : .primary.opacity(0.56), keepsFacts: true)
     }
 
     @ViewBuilder private var badge: some View {
@@ -697,7 +702,7 @@ struct DiscoverFavoriteTile: View {
             PosterImage(url: title.poster).frame(width: width, height: width * 1.5)
             VStack(spacing: 0) {
                 Text(title.name).font(.system(size: DiscoverLayout.caption))
-                Text(title.year.map(String.init) ?? " ").font(.system(size: DiscoverLayout.secondary, weight: .medium))
+                scores.font(.system(size: DiscoverLayout.secondary, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
             }.lineLimit(1).cardCaption()
         }.frame(width: width)
@@ -711,7 +716,7 @@ struct DiscoverFavoriteTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
-                Text(title.year.map(String.init) ?? " ").lineLimit(1)
+                scores.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.primary.opacity(0.56))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
@@ -720,6 +725,39 @@ struct DiscoverFavoriteTile: View {
         .accessibilityElement(children: .combine)
         #endif
     }
+
+    /// The year, then the movie's scores (`LibraryRatings`).
+    private var scores: some View {
+        LibraryScoresLine(item: title.ratedItem, facts: [title.year.map(String.init) ?? ""], factsColor: .primary.opacity(0.56))
+    }
+}
+
+/// A library card's second line: its facts, then the title's scores, on one line as Discover's other cards have them.
+struct LibraryScoresLine: View {
+    let item: TMDBCatalog.Item
+    let facts: [String]
+    var factsColor = Color.primary.opacity(0.56)
+    /// When the next episodes air stays, cut short, beside the score (`CardFactsLine.keepsFacts`).
+    var keepsFacts = false
+    var body: some View {
+        CatalogRatings(item: item, size: DiscoverLayout.secondary, compact: true,
+                       facts: facts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }, factsColor: factsColor,
+                       keepsFacts: keepsFacts)
+            #if os(tvOS)
+            .frame(minHeight: DiscoverLayout.secondary + 4)
+            #else
+            .frame(height: DiscoverLayout.secondary + 4)
+            #endif
+    }
+}
+
+extension FollowedShow {
+    /// The Discover item with the scores `LibraryRatings` has for it.
+    @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(.tv, id)) }
+}
+
+extension FollowedTitle {
+    @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(.movie, id)) }
 }
 
 /// Opens a favorited movie's Discover page; its menu unfavorites it.
