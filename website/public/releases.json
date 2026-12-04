@@ -5,6 +5,8 @@
       "build": 79,
       "date": "2026-12-04",
       "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-macos-x86_64.dmg",
         "ios": "https://yingxia.getmegaportal.com/#install-ios",
         "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
@@ -7133,11 +7135,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 78,
+      "build": 79,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 78,
+      "build": 79,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
