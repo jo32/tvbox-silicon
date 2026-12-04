@@ -3458,7 +3458,6 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
 "Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
-"updated %@" = "更新：%@";
 
 "Test Server" = "サーバーをテスト";
 "Server responded to the test." = "テストに応答しました。";
