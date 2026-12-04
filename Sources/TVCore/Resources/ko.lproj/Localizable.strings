@@ -2517,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";
 "Battery Percentage" = "배터리 퍼센트";
+"Always Show" = "항상 표시";
+"Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
 "Select episodes to delete" = "삭제할 회차 선택";
