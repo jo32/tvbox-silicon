@@ -1542,14 +1542,11 @@ struct FormSettingsView: View {
             } header: {
                 Text(L10n.text("About"))
             } footer: {
-                VStack(alignment: .leading, spacing: 0) {
-                    if Updates.channel != .none {
-                        if let title = updates.availableTitle { Text(title) }
-                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(date: .abbreviated, time: .shortened))) }
+                if Updates.channel != .none {
+                    if let title = updates.availableTitle { Text(title) }
+                    else if let checked = updates.lastChecked {
+                        Text(L10n.text("Last checked %@", checked.formatted(date: .abbreviated, time: .shortened)))
                     }
-                    // The page ends on the copyright, centred, as the hero no longer carries it.
-                    Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity).padding(.top, 28)
                 }
             }
             #else
