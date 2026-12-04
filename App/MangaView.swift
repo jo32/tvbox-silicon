@@ -1,6 +1,20 @@
 import SwiftUI
 import TVCore
 
+/// Keeps a comic list where it was when the reader is opened and then closed (#4276). The list is pushed
+/// under the reader; its body rebuilds on the way back and, without a bound position, starts at the top.
+private struct KeepsMangaScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }
+    }
+
+    @available(iOS 18, macOS 15, tvOS 18, *)
+    private struct Kept: ViewModifier {
+        @State private var position = ScrollPosition()
+        func body(content: Content) -> some View { content.scrollPosition($position) }
+    }
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
@@ -442,6 +456,7 @@ struct MangaCategoryComicsView: View {
         }
         .background { Backdrop() }
         .screenTitle(title)
+        .modifier(KeepsMangaScroll())
         .task {
             info = try? await MangaRuntime.shared.info(source)
             if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
@@ -635,6 +650,7 @@ struct MangaSourceResults: View {
         }
         .background { Backdrop() }
         .screenTitle(keyword)
+        .modifier(KeepsMangaScroll())
         .task {
             info = try? await MangaRuntime.shared.info(source)
             if values.isEmpty, let info {
