@@ -2520,6 +2520,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "视频标签是全屏时进度条上方的简短标签，例如 4K 和 H265。";
 "Show Video Tags" = "显示视频标签";
 "Battery Percentage" = "电量百分比";
+"Always Show" = "始终显示";
+"Show Time and Battery in Full Screen" = "全屏时显示时间和电量";
 "Cache More" = "缓存更多";
 "Watched to %@" = "看到 %@";
 "Select episodes to delete" = "选择要删除的剧集";
@@ -2538,6 +2540,11 @@
 "Date" = "日期";
 "No programs to replay on this date." = "这一天没有可以回看的节目。";
 "This program can no longer be replayed." = "这个节目已过了回看期限。";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "正在回看";
+"No Programs" = "没有节目";
+"The program guide has nothing for this channel on this date." = "节目单里没有这个频道这一天的节目。";
+"Choose a program that has ended to replay it." = "点一个已播完的节目即可回看。";
 
 "Search results reached the memory limit. Try a more specific search." = "搜索结果已达到内存上限，请尝试更具体的关键词。";
 
@@ -3414,3 +3421,5 @@
 "Load Pictures and Info Through Yingxia" = "通过映匣服务器加载图片和资料";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "通过映匣在 Cloudflare 上的服务器获取 TMDB 和豆瓣的图片，以及豆瓣和 IMDb 的资料，在屏蔽这些网站的网络下也能加载。服务器连不上时会直接加载。视频始终直接播放。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表，或 Python（.py）、JavaScript（.js）爬虫，可以一次选多个。";
+"Scrub Preview Thumbnails" = "进度预览缩略图";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";

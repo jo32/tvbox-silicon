@@ -2309,6 +2309,8 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("scrubThumbnails"), title: L10n.text("Scrub Preview Thumbnails"), section: secPlayback,
+            keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["start", "speed", "默认", "倍速"])
         add(.playbackRow("videoQuality"), title: L10n.text("Default Quality"), section: secPlayback,
@@ -2555,6 +2557,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -2657,6 +2660,16 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("brightness"))
+                .settingsCardRow()
+                SettingsCardDivider()
+                // Off, sliding across the video or dragging the seek bar shows only the bar and the time (#4280).
+                Toggle(isOn: $scrubThumbnails) {
+                    FormLabel(symbol: "photo.on.rectangle", tint: .indigo, title: L10n.text("Scrub Preview Thumbnails"),
+                              subtitle: L10n.text("Show a frame above the progress bar while you slide across the video or drag the bar."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.scrubThumbnails")
+                .settingsAnchor(.playbackRow("scrubThumbnails"))
                 .settingsCardRow()
             }
             // The speed every video starts at, chosen here so it sticks across relaunches.

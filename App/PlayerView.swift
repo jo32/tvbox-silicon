@@ -52,6 +52,8 @@ struct PlaybackView: View {
     @State private var showsSubtitleSettings = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
+    /// The live channel's program guide (#4170).
+    @State private var showsGuide = false
     #if os(iOS)
     @State private var showsErrorDetails = false
     #endif
@@ -454,6 +456,7 @@ struct PlaybackView: View {
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
@@ -494,6 +497,14 @@ struct PlaybackView: View {
             .chromeButton()
             PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
                 Image(systemName: PlayerChannelsSheet.symbol).font(.headline).frame(width: 22, height: 22)
+            }
+            .chromeButton()
+            PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
+                Image(systemName: PlayerGuideSheet.symbol).font(.headline).frame(width: 22, height: 22)
+            }
+            .chromeButton()
+            PlayerBackToLiveButton(channel: channel) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             CatalogPlaybackActions(channel: channel, session: session, offersSkip: true)
@@ -2270,6 +2281,10 @@ private struct DesktopPlaybackView: View {
     private var speed: Float { session.chosenSpeed }
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
+    @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
+    @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @State private var fullScreen = false
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
@@ -2279,6 +2294,8 @@ private struct DesktopPlaybackView: View {
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
+    /// The live channel's program guide (#4170).
+    @State private var showsGuide = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
@@ -2340,6 +2357,18 @@ private struct DesktopPlaybackView: View {
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                     .animation(.smooth(duration: 0.25), value: showsChrome)
                 DesktopBoostLabel(session: session)
+                // With Always Show on, the time and battery stay in the corner while the controls are hidden; while they
+                // show, the top row has them (#3327, #3061).
+                Group {
+                    if fullScreen && showsStatus && alwaysShowsStatus && !showsChrome && !pip.active && playingOn == nil {
+                        PlayerStatusCorner()
+                            .padding(.top, 14).padding(.trailing, 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: showsChrome)
                 FrameSaverNotice(saver: frames, top: 60)
                 // Under the top row of buttons, and with them: it goes when they do, so the picture is the viewer's
                 // again (#1446).
@@ -2396,10 +2425,17 @@ private struct DesktopPlaybackView: View {
             }
         }
         .onChange(of: showsChrome) { _, value in setTrafficLights(visible: value) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification, object: window)) { _ in fullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification, object: window)) { _ in fullScreen = false }
         // Fast-forwarding with the right arrow: keep the controls out of the way, as on iPad (#2557).
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
         .onAppear {
             floats = window.level == .floating; idle.attach(window); tvBrowser.start(); CastController.shared.refresh()
+            fullScreen = window.styleMask.contains(.fullScreen)
+            #if DEBUG
+            // `-qaPlayerFullScreen 1`: drawn as in full screen without taking over the screen, for window snapshots.
+            if UserDefaults.standard.bool(forKey: "qaPlayerFullScreen") { fullScreen = true }
+            #endif
             clock.attach(session.player)
             pip.subtitles = session.subtitles
             pip.enhancer = session.enhancer
@@ -2412,6 +2448,7 @@ private struct DesktopPlaybackView: View {
         }
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
@@ -2471,6 +2508,10 @@ private struct DesktopPlaybackView: View {
                 .padding(.leading, 86)
                 .allowsHitTesting(false)
             Spacer(minLength: 12)
+            // Full screen hides the menu bar and its clock and battery: the player shows its own, as on iPhone (#3327).
+            if fullScreen && showsStatus {
+                PlayerStatusBadge(grouped: false).shadow(color: .black.opacity(0.6), radius: 4)
+            }
             HStack(spacing: 2) {
                 // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay.
                 if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {
@@ -2552,7 +2593,9 @@ private struct DesktopPlaybackView: View {
         } else if session.hasTimeline {
             // Held, the bar keeps the controls up (`ChromeIdle.hold`).
             SeekBar(clock: clock, moving: showsChrome && !session.paused, hold: { scrubbing = $0; idle.hold($0) }, sought: { idle.poke() },
-                    marks: session.chapters.map(\.start)) { accessory }
+                    marks: session.chapters.map(\.start),
+                    // Where the intro ends and the outro starts while skipping is on (#4420).
+                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) { accessory }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbing = false; idle.hold(false) }
         } else {
@@ -2570,9 +2613,11 @@ private struct DesktopPlaybackView: View {
         let next = store.step(back: false, from: channel, session: session)
         let episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
+        let guide = PlayerGuideSheet.offered(for: channel, in: store)
+        let backToLive = PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         return HStack(spacing: 12) {
             volumeControl
-            if seekable || previous != nil || next != nil || episodes || channels {
+            if seekable || previous != nil || next != nil || episodes || channels || guide || backToLive {
                 HStack(spacing: 0) {
                     if let previous {
                         Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
@@ -2591,6 +2636,18 @@ private struct DesktopPlaybackView: View {
                     if channels {
                         PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
                             labeled(PlayerChannelsSheet.symbol, L10n.text("Channel List"))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if guide {
+                        PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
+                            labeled(PlayerGuideSheet.symbol, L10n.text("Program Guide"))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if backToLive {
+                        PlayerBackToLiveButton(channel: channel) {
+                            labeled("dot.radiowaves.left.and.right", L10n.text("Back to Live"))
                         }
                         .buttonStyle(.plain)
                     }
@@ -2774,6 +2831,9 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
+    @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -2795,6 +2855,12 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Float on Top"), isOn: $floats)
             Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
             Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+            // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
+            Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
+            if showsStatus {
+                Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
+                Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+            }
             if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
             if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
             if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }

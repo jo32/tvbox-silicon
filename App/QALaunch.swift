@@ -457,6 +457,10 @@ enum QALaunch {
             ColorThemeSettingsView()
         } else if section == self.section, page == "appearance" {
             appearancePage
+        } else if section == self.section, let page, page.hasPrefix("downloads-show:") {
+            // `-qaPage downloads-show:<site key>:<video id>`: that cached show's page, its Continue and progress (#4484).
+            let parts = page.dropFirst("downloads-show:".count).split(separator: ":", maxSplits: 1).map(String.init)
+            DownloadShowPage(id: parts.joined(separator: "\u{1F}"))
         } else if section == self.section, page == "cache" {
             // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
             CacheSettingsView()
@@ -670,6 +674,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
+        if page.hasPrefix("downloads-show:") { return true }
         return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
