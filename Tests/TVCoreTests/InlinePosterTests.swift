@@ -11,6 +11,10 @@ private let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP
     let poster = try #require(PosterResource(address: "data:image/png;base64," + pixel, origin: origin))
     #expect(PosterResource.isInline(poster.url))
     #expect(poster.headers.isEmpty)
+    // Named by a digest in the image cache, not by hundreds of KB of address.
+    #expect(poster.cacheKey.hasPrefix("data:sha256:") && poster.cacheKey.count == 76)
+    #expect(PosterResource(address: "data:image/png;base64," + pixel, origin: origin)?.cacheKey == poster.cacheKey)
+    #expect(PosterResource.withoutWhitespace("ab c\r\nd\te") == "abcde" && PosterResource.withoutWhitespace(pixel) == pixel)
     // Base64 wrapped over lines, and space around the address, are read too.
     let wrapped = "  data:image/png;base64," + pixel.prefix(40) + "\n" + pixel.dropFirst(40) + "\n"
     #expect(PosterResource(address: wrapped, origin: origin)?.url == poster.url)
