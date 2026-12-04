@@ -154,4 +154,304 @@ struct PlayerChannelsSheet: View {
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
+
+/// The program guide in the player (#4170): the playing channel's programs a day at a time, the one on now marked with
+/// how far in it is and scrolled to, over the picture as the channel list is. The player only said what's on now.
+/// Past programs replay only where the playlist declares a catchup template for the channel, as Replay Programs does:
+/// a guide alone never offers it. No button without a guide that has the channel.
+struct PlayerGuideButton<Label: View>: View {
+    let channel: Channel
+    @Binding var isPresented: Bool
+    @ViewBuilder let label: () -> Label
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if PlayerGuideSheet.offered(for: channel, in: store) {
+            Button(action: { isPresented = true }, label: label)
+                .help(L10n.text("Program Guide"))
+                .accessibilityLabel(L10n.text("Program Guide"))
+                .accessibilityIdentifier("player.guide")
+        }
+    }
+}
+
+/// Back to the channel's live picture while one of its past programs replays (#4170), in the player's own controls:
+/// the way back was only in the channel list.
+struct PlayerBackToLiveButton<Label: View>: View {
+    let channel: Channel
+    @ViewBuilder let label: () -> Label
+    @Environment(Store.self) private var store
+
+    @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
+        channel.replay != nil && store.liveChannel(for: channel) != nil
+    }
+
+    var body: some View {
+        if channel.replay != nil, let live = store.liveChannel(for: channel) {
+            Button(action: { store.playing = live }, label: label)
+                .help(L10n.text("Back to Live"))
+                .accessibilityLabel(L10n.text("Back to Live"))
+                .accessibilityIdentifier("player.backToLive")
+        }
+    }
+}
+
+extension View {
+    /// The program guide, on a view that stays while the player's controls come and go, as the channel list is.
+    func playerGuideSheet(isPresented: Binding<Bool>, channel: Channel, session: PlaybackSession) -> some View {
+        modifier(PlayerSheetPresentation(isPresented: isPresented) { PlayerGuideSheet(channel: channel, session: session).playerSheet() })
+    }
+}
+
+/// Half the screen on a phone, so the picture stays in view.
+struct PlayerGuideSheet: View {
+    let channel: Channel
+    let session: PlaybackSession
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    static let symbol = "calendar"
+
+    /// A channel whose playlist's guide has its programs (a per-channel address may: it's asked when the guide opens),
+    /// or one of its programs replaying.
+    @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
+        guard let guide = store.guide(for: channel), let live = store.liveChannel(for: channel) else { return false }
+        if case .perChannel = guide.address { return true }
+        return channel.replay != nil || guide.schedule(for: live)?.isEmpty == false
+    }
+
+    /// The channel playing now.
+    private var playing: Channel { store.playing ?? channel }
+
+    var body: some View {
+        let playing = playing
+        let live = store.liveChannel(for: playing)
+        NavigationStack {
+            Group {
+                if let guide = store.guide(for: playing), let live {
+                    PlayerGuideList(guide: guide, live: live, playing: playing, line: session.line)
+                } else {
+                    EmptyResults(symbol: Self.symbol, title: L10n.text("No Programs"), fills: true)
+                }
+            }
+            .navigationTitle(live?.name ?? playing.name)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+        }
+        .environment(\.glassControls, true)
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #else
+        .frame(minWidth: 520, idealWidth: 620, minHeight: 460, idealHeight: 560)
+        #endif
+        // A program picked here, or live again: the sheet makes way for the picture.
+        .onChange(of: store.playing) { _, _ in dismiss() }
+    }
+}
+
+/// One channel's guide: the days it has, then the picked day's programs.
+private struct PlayerGuideList: View {
+    let guide: LiveGuide
+    let live: Channel
+    let playing: Channel
+    /// The line playing, whose catchup template replays when it has one.
+    let line: Int
+    @Environment(Store.self) private var store
+    @State private var day: Date?
+    /// A per-channel address's answer for the day shown; an XMLTV guide's schedule is read as it loads.
+    @State private var fetched: [Programme]?
+    /// The program picked had left the provider's replay window.
+    @State private var expired = false
+
+    private var calendar: Calendar { ProgrammeCatchupModel.calendar(for: guide) }
+
+    /// An XMLTV guide's days for the channel (it keeps the past days its catchup declares), today among them; a
+    /// per-channel address's days are those Replay Programs asks it for. Oldest first, as a day strip reads.
+    private var days: [Date] {
+        let today = calendar.startOfDay(for: Date())
+        guard case .xmltv = guide.address else { return ProgrammeCatchupModel.days(for: live, guide: guide).reversed() }
+        var days = Set((guide.schedule(for: live) ?? []).map { calendar.startOfDay(for: $0.start) })
+        days.insert(today)
+        return days.sorted()
+    }
+
+    /// The day picked, else the replaying program's, else today.
+    private var shown: Date {
+        day ?? playing.replay.map { calendar.startOfDay(for: $0.start) } ?? calendar.startOfDay(for: Date())
+    }
+
+    /// The day's programs in order (one that runs past midnight is on both days); nil while asked for.
+    private var programmes: [Programme]? {
+        let schedule: [Programme]?
+        if case .xmltv = guide.address { schedule = guide.schedule(for: live) ?? [] } else { schedule = fetched }
+        guard let schedule, let end = calendar.date(byAdding: .day, value: 1, to: shown) else { return schedule }
+        return schedule.filter { $0.start < end && $0.end > shown }.sorted { $0.start < $1.start }
+    }
+
+    /// The line to replay from: the one playing when it declares catchup, else the first that does.
+    private var replayLine: Int {
+        let lines = live.lines.indices.filter { ProgramCatchup.supports(live, line: $0) }
+        let current = playing.replay == nil ? line : 0
+        return lines.contains(current) ? current : lines.first ?? 0
+    }
+
+    var body: some View {
+        let days = days, shown = shown
+        VStack(spacing: 0) {
+            header
+            if days.count > 1 {
+                SourceStrip(items: days.map { .init(id: Self.key($0), name: ProgrammeCatchupModel.title(of: $0, in: calendar)) },
+                            selection: Self.key(shown)) { id in
+                    day = days.first { Self.key($0) == id }; expired = false
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                .padding(.top, 12).padding(.bottom, 4)
+            }
+            TimelineView(.everyMinute) { context in list(at: context.date) }
+                .frame(maxHeight: .infinity)
+        }
+        .task(id: shown) {
+            guard case .perChannel = guide.address else { return }
+            fetched = nil
+            let answer = await guide.programmes(for: live, on: shown)
+            if !Task.isCancelled { fetched = answer }
+        }
+        #if DEBUG
+        // `-qaGuideReplay <hours>` replays, once, the program on that many hours ago, as a tap on its row does (#4170).
+        .task {
+            let hours = UserDefaults.standard.double(forKey: "qaGuideReplay")
+            guard hours > 0, !Self.qaReplayed, playing.replay == nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let programme = guide.schedule(for: live)?.now(at: Date().addingTimeInterval(-hours * 3600)) else { return }
+            Self.qaReplayed = true
+            pick(programme, goesLive: false)
+        }
+        #endif
+    }
+
+    /// Live again, or the program replayed when it still can be.
+    private func pick(_ programme: Programme, goesLive: Bool) {
+        if goesLive { store.playing = live }
+        else if let replay = ProgramCatchup.replay(live, programme: programme, line: replayLine) { store.playing = replay }
+        else { expired = true }
+    }
+
+    #if DEBUG
+    @MainActor private static var qaReplayed = false
+    #endif
+
+    private static func key(_ day: Date) -> String { "\(Int(day.timeIntervalSince1970))" }
+
+    /// What replays and the way back to live, or how to replay; nothing for a channel without catchup.
+    @ViewBuilder private var header: some View {
+        if let replay = playing.replay {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Replaying")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(replay.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button { store.playing = live } label: {
+                    Label(L10n.text("Back to Live"), systemImage: "dot.radiowaves.left.and.right")
+                }
+                .controlButton(prominent: true)
+                .accessibilityIdentifier("player.guide.backToLive")
+            }
+            .padding(.horizontal, 16).padding(.top, 14)
+        } else if ProgramCatchup.supports(live) {
+            Label(L10n.text("Choose a program that has ended to replay it."), systemImage: "clock.arrow.circlepath")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 14)
+        }
+        if expired {
+            Text(L10n.text("This program can no longer be replayed.")).font(.footnote).foregroundStyle(Brand.amber)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder private func list(at date: Date) -> some View {
+        if let programmes {
+            if programmes.isEmpty {
+                EmptyResults(symbol: PlayerGuideSheet.symbol, title: L10n.text("No Programs"),
+                             message: L10n.text("The program guide has nothing for this channel on this date."), fills: true)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        // A day is a few dozen rows: laid out at once, so the scroll lands where it's sent.
+                        VStack(spacing: 4) {
+                            ForEach(programmes, id: \.self) { row($0, at: date).id($0) }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                    }
+                    // After the sheet's first layout: sent on appear, the scroll was lost.
+                    .task(id: shown) {
+                        try? await Task.sleep(for: .milliseconds(80))
+                        scroll(proxy, programmes, at: date)
+                    }
+                }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// To the program replaying, else the one on now, else the day's first.
+    private func scroll(_ proxy: ScrollViewProxy, _ programmes: [Programme], at date: Date) {
+        let replay = playing.replay
+        if let target = programmes.first(where: { $0.start == replay?.start && $0.end == replay?.end })
+            ?? programmes.now(at: date) {
+            proxy.scrollTo(target, anchor: .center)
+        } else if let first = programmes.first {
+            proxy.scrollTo(first, anchor: .top)
+        }
+    }
+
+    @ViewBuilder private func row(_ programme: Programme, at date: Date) -> some View {
+        let onNow = programme.start <= date && date < programme.end
+        let replaying = playing.replay.map { $0.start == programme.start && $0.end == programme.end } ?? false
+        // Checked again when picked: the list can outlive the replay window.
+        let replayable = !onNow && !replaying && ProgramCatchup.replay(live, programme: programme, line: replayLine, now: date) != nil
+        // While a program replays, the one on now is the way back to live.
+        let goesLive = onNow && playing.replay != nil
+        let marked = replaying || onNow && playing.replay == nil
+        let label = HStack(spacing: 12) {
+            Text(programme.start, format: .dateTime.hour().minute()).monospacedDigit()
+                .foregroundStyle(.secondary).frame(minWidth: 46, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(programme.title).font(marked ? .body.weight(.semibold) : .body).lineLimit(2)
+                    .foregroundStyle(programme.end <= date && !replayable && !replaying ? HierarchicalShapeStyle.secondary : .primary)
+                if onNow {
+                    ProgressView(value: date.timeIntervalSince(programme.start), total: max(1, programme.end.timeIntervalSince(programme.start)))
+                        .tint(Brand.accent)
+                }
+            }
+            Spacer(minLength: 8)
+            if replaying {
+                Image(systemName: "play.fill").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replaying"))
+            } else if onNow {
+                Text(L10n.text("Now On")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+            } else if replayable {
+                Image(systemName: "clock.arrow.circlepath").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replay Programs"))
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(marked ? Brand.accent.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(marked ? .isSelected : [])
+        if goesLive || replayable {
+            Button { pick(programme, goesLive: goesLive) } label: { label }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("player.guide.programme")
+        } else {
+            label
+        }
+    }
+}
 #endif
