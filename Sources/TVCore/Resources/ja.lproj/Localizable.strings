@@ -3421,3 +3421,5 @@
 "Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";

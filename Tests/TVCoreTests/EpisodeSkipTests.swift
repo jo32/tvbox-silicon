@@ -173,3 +173,14 @@ import Testing
     let marked = EpisodeSkipSettings(introEnd: 224, introStart: 135).marking(intro: true, at: 100, duration: 1_420)
     #expect(marked?.introEnd == 100 && marked?.introStart == 0)
 }
+
+@Test func episodeSkipMarksTheProgressBar() {
+    // The intro's end and the outro's start (#4420), only while skipping is on.
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 90, outroLength: 120).barMarks(duration: 2700) == [90, 2580])
+    #expect(EpisodeSkipSettings(enabled: false, introEnd: 90, outroLength: 120).barMarks(duration: 2700).isEmpty)
+    #expect(EpisodeSkipSettings(enabled: true, outroLength: 120).barMarks(duration: 2700) == [2580])
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 90).barMarks(duration: 2700) == [90])
+    // No room for them, or no duration yet.
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 90, outroLength: 120).barMarks(duration: 60).isEmpty)
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 90).barMarks(duration: .nan).isEmpty)
+}
