@@ -295,6 +295,11 @@ struct MusicNowPlayingScreen: View {
                 if music.offersRepeat { MusicRepeatPicker(music: music) }
                 SleepTimerMenu(item: music.sleepItem)
                 Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+                // This menu has a dozen rows, so iOS 26/27 stacks it upward from the button: the last-declared row
+                // (Stop) lands at the visual top, where the system grabber sits. Without room it was clipped by the
+                // menu's rounded edge (#4534). An invisible last row reserves the grabber's space above Stop.
+                Color.clear.frame(height: 28)
+                    .accessibilityHidden(true)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
