@@ -51,6 +51,20 @@ import Testing
         #expect(ASSRenderer.isAvailable)
     }
 
+    /// On a frame larger than the picture (a filled picture's part on screen, #4187), the line keeps the picture's
+    /// size and goes down to the frame's bottom edge instead of the picture's.
+    @Test func dialogueGoesToTheFrameAroundThePicture() throws {
+        let plain = try #require(ASSRenderer(script: Self.script))
+        let fitted = try #require(plain.render(at: 2_000_000, size: Self.frame, video: Self.video))
+        let renderer = try #require(ASSRenderer(script: Self.script))
+        let tall = CGSize(width: Self.frame.width, height: Self.frame.height * 3)
+        let picture = CGRect(x: 0, y: Self.frame.height, width: Self.frame.width, height: Self.frame.height)
+        let hello = try #require(renderer.render(at: 2_000_000, size: tall, video: Self.video, picture: picture))
+        #expect(hello.size == tall)
+        #expect(hello.rect.maxY > tall.height - 40, "\(hello.rect)")
+        #expect(abs(hello.rect.height - fitted.rect.height) <= 2 && abs(hello.rect.width - fitted.rect.width) <= 2, "\(hello.rect) \(fitted.rect)")
+    }
+
     @Test func drawsStyledLinesWhereTheScriptPutsThem() throws {
         let renderer = try #require(ASSRenderer(script: Self.script))
         #expect(renderer.eventCount == 3)

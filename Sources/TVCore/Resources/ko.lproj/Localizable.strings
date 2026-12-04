@@ -2517,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";
 "Battery Percentage" = "배터리 퍼센트";
+"Always Show" = "항상 표시";
+"Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
 "Select episodes to delete" = "삭제할 회차 선택";
@@ -2535,6 +2537,11 @@
 "Date" = "날짜";
 "No programs to replay on this date." = "이 날짜에 다시 볼 수 있는 프로그램이 없습니다.";
 "This program can no longer be replayed." = "이 프로그램은 더 이상 다시 볼 수 없습니다.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "다시 보는 중";
+"No Programs" = "프로그램 없음";
+"The program guide has nothing for this channel on this date." = "편성표에 이 채널의 이 날짜 프로그램이 없습니다.";
+"Choose a program that has ended to replay it." = "방송이 끝난 프로그램을 선택하면 다시 볼 수 있습니다.";
 
 "Search results reached the memory limit. Try a more specific search." = "검색 결과가 메모리 한도에 도달했습니다. 검색어를 더 구체적으로 입력해 보세요.";
 
@@ -3414,3 +3421,5 @@
 "Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더(여러 개를 한 번에 선택 가능).";
+"Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";

@@ -131,11 +131,15 @@ public enum Remux {
         public let dolbyVision: Bool
     }
 
-    /// The picture behind `url` when it is served as HDR, not converted to SDR; nil otherwise.
+    /// The picture behind `url` when it is served as HDR, not converted to SDR; nil otherwise. Dolby Vision when the
+    /// master playlist names it: profile 5, or profile 8 (and 7 made 8.1) on its HDR10 base, which AVKit shows in
+    /// Dolby Vision too. Asked for as HDR10, the TV stayed in HDR10 with "Match Dynamic Range for HDR Only" (#4390).
     public static func hdrPicture(_ url: URL) -> HDRPicture? {
-        guard let plan = session(url)?.plan, let video = plan.tracks.first, video.kind == .video, plan.videoRange != "SDR" else { return nil }
+        guard let session = session(url), let plan = session.plan, let video = plan.tracks.first, video.kind == .video,
+              plan.videoRange != "SDR" else { return nil }
         return HDRPicture(width: video.stream.width, height: video.stream.height, frameRate: video.stream.frameRate,
-                          transfer: plan.videoRange == "HLG" ? 18 : 16, dolbyVision: plan.isDolbyVision)
+                          transfer: plan.videoRange == "HLG" ? 18 : 16,
+                          dolbyVision: plan.isDolbyVision || session.variant?.contains("dvh1.") == true)
     }
 
     /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile

@@ -24,21 +24,25 @@ import TVCore
     var supportedLines: [Int] { channel.lines.indices.filter { ProgramCatchup.supports(channel, line: $0) } }
 
     /// A DIYP guide answers by its China date; XMLTV times are absolute, so its days are the viewer's own.
-    var calendar: Calendar {
+    var calendar: Calendar { Self.calendar(for: guide) }
+    static func calendar(for guide: LiveGuide) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         if case .perChannel = guide.address, let china = TimeZone(identifier: "Asia/Shanghai") { calendar.timeZone = china }
         return calendar
     }
 
     /// Today, then each day back as far as the playlist keeps (a guide address without `{date}` has today only).
-    var days: [Date] {
-        let today = calendar.startOfDay(for: Date())
+    var days: [Date] { Self.days(for: channel, guide: guide) }
+    /// Also the days the player's guide asks a DIYP address for (#4170).
+    static func days(for channel: Channel, guide: LiveGuide) -> [Date] {
+        let calendar = Self.calendar(for: guide), today = calendar.startOfDay(for: Date())
         if case let .perChannel(template) = guide.address, !template.contains("{date}") { return [today] }
         let count = min(31, max(1, Int(ProgramCatchup.lookback(for: [channel]) / 86400)))
         return (0...count).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
     }
 
-    func title(of day: Date) -> String {
+    func title(of day: Date) -> String { Self.title(of: day, in: calendar) }
+    static func title(of day: Date, in calendar: Calendar) -> String {
         if calendar.isDate(day, inSameDayAs: Date()) { return L10n.text("Today") }
         var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month().day()
         style.timeZone = calendar.timeZone
