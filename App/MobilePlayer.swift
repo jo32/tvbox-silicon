@@ -52,6 +52,17 @@ struct MobilePlayerView: View {
     @State private var frames = FrameSaver()
     /// Fit, Fill or Stretch; kept for the next video, as other players do.
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
+    /// The picture pinched past Fill and moved (#4378), over Fit's gravity; nil shows it at the Picture Size. This
+    /// video's alone, at this player size: never kept.
+    @State private var zoom: PictureZoom?
+    /// The pinch under way: the zoom it began at and where the fingers were.
+    @State private var pinchStart: (zoom: PictureZoom, at: CGPoint)?
+    /// One finger moving the zoomed picture: where it was.
+    @State private var moveStart: CGSize?
+    /// When the first tap of a possible double tap landed on the zoomed picture.
+    @State private var zoomTapAt: Double?
+    /// The picture's area, as the gestures see it: what the zoom scales and moves within.
+    @State private var pictureArea: CGSize = .zero
     /// The time and battery in the full-screen controls (#996).
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -196,7 +207,8 @@ struct MobilePlayerView: View {
         // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
         // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
         AnyView(ZStack {
-            PlayerLayerView(player: session.player, gravity: videoFill.gravity, pip: pip) { session.setDisplayReady($0) }.playerBleed(!inline)
+            PlayerLayerView(player: session.player, gravity: zoom == nil ? videoFill.gravity : .resizeAspect, pip: pip) { session.setDisplayReady($0) }
+                .pictureZoom(zoom).playerBleed(!inline)
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
                 // ML enhancer steps aside while PiP runs.
                 .onChange(of: pip.active) { _, active in session.subtitles.native = active }
@@ -214,13 +226,17 @@ struct MobilePlayerView: View {
                 // shape, as asked in #1151.
                 .onChange(of: videoFill, initial: true) { _, fill in ExternalDisplay.shared.gravity = fill.gravity }
             // The enhanced picture covers the layer's own, under everything else.
-            EnhancedVideoSurface(enhancer: session.enhancer, fills: videoFill == .fill, stretches: videoFill == .stretch, bleeds: !inline)
+            // Bled outside the zoom's clip, as the layer is, so the clip is the whole screen's and not the safe area's.
+            EnhancedVideoSurface(enhancer: session.enhancer, fills: zoom == nil && videoFill == .fill, stretches: zoom == nil && videoFill == .stretch, bleeds: false)
+                .pictureZoom(zoom).playerBleed(!inline)
             if showsDanmaku && !session.danmaku.isEmpty {
                 DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
                     // Across the whole width, but below the Dynamic Island and above the home indicator when upright.
                     .playerBleed(!inline, edges: .horizontal)
             }
-            SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: videoFill == .stretch).playerBleed(!inline)
+            // Where the whole picture fits, whatever the Picture Size or zoom (#4187): Fill, Stretch or a zoomed picture
+            // moved the subtitles with the picture, and cropped them off the screen.
+            SubtitleOverlay(cues: session.subtitles).playerBleed(!inline)
             // The artwork dissolves into the first frame.
             if let waiting {
                 if inline {
@@ -239,12 +255,14 @@ struct MobilePlayerView: View {
             if playingOn != nil { Color.black.playerBleed(!inline) }
             // A tap on the picture shows or hides the controls; a tap on a control keeps them up (see `rows`).
             // Two taps on a side skip, touching and holding plays faster, and sliding sideways seeks.
-            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels) { wider in
-                guard !locked else { return }
-                cancelPendingTap()
-                withAnimation(.easeInOut(duration: 0.25)) { videoFill = wider ? .fill : .fit }
-            }
+            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, moves: zoom != nil, pinch: pinched)
             .playerBleed(!inline)
+            // A zoom is for one shape of the player: turned, or resized in Split View, it goes back to the Picture Size.
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                if abs(size.width - pictureArea.width) > 1 || abs(size.height - pictureArea.height) > 1 { zoom = nil; pinchStart = nil; moveStart = nil }
+                pictureArea = size
+                applyQAZoom()
+            }
             // Moved to its new frame at once, not animated with a watch page going full screen: on iOS 26 the animated
             // move left the UIKit view's host with a shifted bounds origin, and no tap reached the recognizers after
             // it, so the controls never came back and there was no way out but leaving the app (#729, #766, #767).
@@ -311,6 +329,7 @@ struct MobilePlayerView: View {
             if let chosen = PlayerBrightness.chosen, let screen, brightnessBefore == nil {
                 brightnessBefore = screen.brightness; screen.brightness = chosen
             }
+            turnForQA()
         }
         .onDisappear {
             cancelPendingTap()
@@ -329,6 +348,7 @@ struct MobilePlayerView: View {
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
         .onChange(of: session.boost == nil) { _, ended in if ended { boost = nil; keyboardBoost = false } }
         .onChange(of: clock.item) { endBoost() }
+        .onChange(of: zoomOwner) { old, new in zoomOwnerChanged(from: old, to: new) }
         .onChange(of: store.resolvingEpisode?.name) { _, name in
             if let name { askedEpisode = name; showEpisodeFailure(nil) }
         }
@@ -476,6 +496,28 @@ struct MobilePlayerView: View {
             return
         }
         tapTask?.cancel(); tapTask = nil
+        // Zoomed (#4378), two taps anywhere put the picture back, whatever two taps do otherwise; one waits for a
+        // second before showing or hiding the controls.
+        if zoom != nil {
+            taps.cancel()
+            let now = ProcessInfo.processInfo.systemUptime
+            if let zoomTapAt, now - zoomTapAt <= PictureTaps.interval {
+                self.zoomTapAt = nil
+                unzoom()
+                return
+            }
+            zoomTapAt = now
+            tapTask = Task {
+                try? await Task.sleep(for: .seconds(PictureTaps.interval))
+                guard !Task.isCancelled else { return }
+                tapTask = nil; zoomTapAt = nil
+                let showing = !chromeVisible
+                toggleChrome()
+                if showing { clearLabels() }
+            }
+            return
+        }
+        zoomTapAt = nil
         // No double tap to wait for: the controls come and go on the first tap.
         if doubleTap == .off {
             taps.cancel()
@@ -511,8 +553,106 @@ struct MobilePlayerView: View {
         }
     }
 
+    // MARK: Zoom (#4378)
+
+    /// Fill's scale over Fit for this picture in this player.
+    private var fillScale: CGFloat { PictureZoom.fillScale(picture: session.subtitles.pictureSize, in: pictureArea) }
+
+    /// A pinch zooms the picture as the fingers move, about the point between them, and comes to rest on Fit or Fill
+    /// unless it ends well past Fill (`PictureZoom.rest`), so the quick pinch to Fill and back still works.
+    private func pinched(_ phase: PictureGestures.Pinch) {
+        guard !locked else { return }
+        switch phase {
+        case .began(let at, let area):
+            cancelPendingTap()
+            moveStart = nil
+            if area.width > 0, area.height > 0 { pictureArea = area }
+            let picture = session.subtitles.pictureSize
+            // Stretched, before the picture's size is known, floating or on another device, a pinch only switches
+            // between Fit and Fill, as before.
+            guard videoFill != .stretch, picture.width > 0, picture.height > 0, !pip.active, playingOn == nil else { pinchStart = nil; return }
+            // From Fill, the same picture over Fit's gravity, so the pinch can take it either way.
+            let start = zoom ?? PictureZoom(scale: videoFill == .fill ? fillScale : 1)
+            zoom = start
+            pinchStart = (start, at)
+        case .changed(let scale, let at):
+            guard let pinchStart else { return }
+            zoom = pinchStart.zoom.pinched(by: scale, from: pinchStart.at, to: at, picture: session.subtitles.pictureSize, in: pictureArea)
+        case .ended(let scale):
+            guard let start = pinchStart?.zoom, let zoom else {
+                guard abs(scale - 1) > 0.1 else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { videoFill = scale > 1 ? .fill : .fit }
+                return
+            }
+            pinchStart = nil
+            switch zoom.rest(after: start, fill: fillScale) {
+            case .zoomed: break
+            // Back to where it began: Fill's scale, or Fit's at the Picture Size it has.
+            case .unchanged: unzoom(to: start.scale > 1.001 ? .fill : nil)
+            case .fit: unzoom(to: .fit)
+            case .fill: unzoom(to: .fill)
+            }
+        }
+    }
+
+    /// Eases the zoomed picture to `fill`'s (the Picture Size's when nil), then hands it back to the layer's gravity.
+    private func unzoom(to fill: VideoFill? = nil) {
+        let target = fill ?? videoFill
+        let end = PictureZoom(scale: target == .fill ? fillScale : 1)
+        withAnimation(.snappy(duration: 0.25)) { zoom = end } completion: {
+            // Unless another pinch took it meanwhile.
+            guard zoom == end, pinchStart == nil else { return }
+            zoom = nil
+            if let fill { videoFill = fill }
+        }
+    }
+
+    /// What a zoomed picture belongs to: another video, another Picture Size or Picture in Picture puts it back.
+    private struct ZoomOwner: Equatable {
+        var item: ObjectIdentifier?
+        var fill: VideoFill
+        var floating: Bool
+        var picture: CGSize
+    }
+
+    private var zoomOwner: ZoomOwner {
+        ZoomOwner(item: clock.item.map(ObjectIdentifier.init), fill: videoFill, floating: pip.active, picture: session.subtitles.pictureSize)
+    }
+
+    private func zoomOwnerChanged(from old: ZoomOwner, to new: ZoomOwner) {
+        if old.item != new.item || old.fill != new.fill || new.floating && !old.floating { zoom = nil }
+        applyQAZoom()
+    }
+
+    /// `-qaPictureZoom <scale>,<x>,<y>` (DEBUG) zooms the picture `scale` times Fill once its size is known, moved
+    /// `x` and `y` of the way (-1...1) to its edges: the state a pinch and a slide reach, for screenshots.
+    private func applyQAZoom() {
+        #if DEBUG
+        guard zoom == nil, let value = UserDefaults.standard.string(forKey: "qaPictureZoom"), QAZoomApplied.area != pictureArea else { return }
+        let picture = session.subtitles.pictureSize
+        let parts = value.split(separator: ",").compactMap { Double($0) }
+        guard picture.width > 0, pictureArea.width > 0, let scale = parts.first else { return }
+        QAZoomApplied.area = pictureArea
+        let fit = PictureZoom.fitted(picture, in: pictureArea), zoomed = fillScale * scale
+        let spare = CGSize(width: max(0, fit.width * zoomed - pictureArea.width) / 2, height: max(0, fit.height * zoomed - pictureArea.height) / 2)
+        let x = parts.count > 1 ? parts[1] : 0, y = parts.count > 2 ? parts[2] : 0
+        zoom = PictureZoom(scale: zoomed, offset: CGSize(width: spare.width * x, height: spare.height * y)).clamped(picture: picture, in: pictureArea)
+        #endif
+    }
+
+    /// `-qaPlayerLandscape 1` (DEBUG) turns the simulator's iPhone sideways, for screenshots of a zoomed picture.
+    private func turnForQA() {
+        #if DEBUG
+        guard UserDefaults.standard.bool(forKey: "qaPlayerLandscape") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            PlayerOrientation.set(landscape: true)
+        }
+        #endif
+    }
+
     private func cancelPendingTap() {
-        tapTask?.cancel(); tapTask = nil
+        tapTask?.cancel(); tapTask = nil; zoomTapAt = nil
         taps.cancel()
     }
 
@@ -538,6 +678,15 @@ struct MobilePlayerView: View {
     private func swiped(_ phase: PictureGestures.Swipe) {
         if locked, case .began = phase { return }
         switch phase {
+        case .began(.move):
+            cancelPendingTap()
+            moveStart = zoom?.offset
+        case .moved(let moved, _, _) where moveStart != nil:
+            guard let moveStart, var zoom else { return }
+            zoom.offset = CGSize(width: moveStart.width + moved.width, height: moveStart.height + moved.height)
+            self.zoom = zoom.clamped(picture: session.subtitles.pictureSize, in: pictureArea)
+        case .ended where moveStart != nil:
+            moveStart = nil
         case .began(.seek):
             cancelPendingTap()
             guard showsTransport, seekable, clock.duration > 0, playingOn == nil, !pip.active else { return }
@@ -1636,6 +1785,12 @@ extension View {
     func playerBleed(_ bleeds: Bool, edges: Edge.Set = .all) -> some View {
         ignoresSafeArea(edges: bleeds ? edges : [])
     }
+
+    /// The picture pinched larger and moved (#4378), kept inside the player's frame (a watch page's, too). Always
+    /// applied, at 1 when not zoomed, so the picture's layer is never built anew (#652).
+    func pictureZoom(_ zoom: PictureZoom?) -> some View {
+        scaleEffect(zoom?.scale ?? 1).offset(zoom?.offset ?? .zero).clipped()
+    }
 }
 
 #endif
@@ -1967,12 +2122,20 @@ private final class AirPlayMarkView: UIView {
     }
 }
 
+#if DEBUG
+/// `-qaPictureZoom` zooms the picture once for each size of the player (turning it puts the zoom back).
+@MainActor private enum QAZoomApplied { static var area: CGSize? }
+#endif
+
 /// The picture's own gestures, in UIKit: taps, a touch and hold followed while the finger moves, slides and a pinch.
 /// SwiftUI's long press ends where a drag would begin, and a tap beside it can fire as the held finger lifts.
 private struct PictureGestures: UIViewRepresentable {
     enum Hold { case began, moved(CGSize), ended }
-    /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right.
-    enum Slide { case seek, brightness, volume }
+    /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right. On a zoomed
+    /// picture, any slide moves it (#4378).
+    enum Slide { case seek, brightness, volume, move }
+    /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
+    enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
     enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended }
     /// Where the tap landed across the picture, and the picture's width.
     let tap: (CGFloat, CGFloat) -> Void
@@ -1980,8 +2143,10 @@ private struct PictureGestures: UIViewRepresentable {
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
-    /// Pinched out (true) or in, as in YouTube: fill the screen or fit the picture.
-    let pinch: (Bool) -> Void
+    /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
+    var moves = false
+    /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
+    let pinch: (Pinch) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -2007,6 +2172,7 @@ private struct PictureGestures: UIViewRepresentable {
         var parent: PictureGestures?
         private var start = CGPoint.zero
         private var slide = Slide.seek
+        private var pinchedAt = CGPoint.zero
 
         @objc func tapped(_ tap: UITapGestureRecognizer) {
             guard let view = tap.view else { return }
@@ -2036,14 +2202,22 @@ private struct PictureGestures: UIViewRepresentable {
         }
 
         @objc func pinched(_ pinch: UIPinchGestureRecognizer) {
-            guard pinch.state == .ended, abs(pinch.scale - 1) > 0.1 else { return }
-            parent?.pinch(pinch.scale > 1)
+            guard let view = pinch.view else { return }
+            // With one finger lifted the centre jumps to the other: the last point between two stays.
+            if pinch.numberOfTouches >= 2 { pinchedAt = pinch.location(in: view) }
+            switch pinch.state {
+            case .began: parent?.pinch(.began(at: pinchedAt, in: view.bounds.size))
+            case .changed: parent?.pinch(.changed(scale: pinch.scale, at: pinchedAt))
+            case .ended, .cancelled, .failed: parent?.pinch(.ended(scale: pinch.scale))
+            default: break
+            }
         }
 
         /// Sideways anywhere; up or down only away from the edges that Notification Center, Control Center and the
         /// Home indicator use.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
+            if parent?.moves == true { slide = .move; return true }
             let velocity = pan.velocity(in: view)
             if abs(velocity.x) > abs(velocity.y) { slide = .seek; return true }
             let location = pan.location(in: view)
