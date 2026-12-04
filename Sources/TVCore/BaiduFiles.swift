@@ -90,8 +90,9 @@ actor BaiduFiles {
                 let source = try await original(path, name: name)
                 Diagnostics.shared.record(.info, "files", "baidu SVIP: playing the original")
                 return CloudStreams.register(source) { [self] in try? await original(path, name: name) }
-            } catch let error as CloudFilesError {
-                throw error
+            } catch CloudFilesError.signInRequired(let drive) {
+                // The copy would ask with the same sign-in: say so rather than fail twice.
+                throw CloudFilesError.signInRequired(drive)
             } catch {
                 Diagnostics.shared.record(.info, "files", "baidu SVIP original failed, trying the HLS copy: \(error.localizedDescription)")
                 return CloudStreams.registerPlaylist(try await playlist(path), headers: headers)
@@ -153,15 +154,17 @@ actor BaiduFiles {
         throw last
     }
 
-    /// Whether the signed-in account is an SVIP (`/api/loginStatus`, `login_info.is_svip`), asked once an hour per
-    /// sign-in. An answer that can't be had counts as no: the copy plays, as it always did.
+    /// Whether the signed-in account is an SVIP (`/api/loginStatus`: `login_info.is_svip` 1, or `vip_type` 2 as Baidu's
+    /// open API names SVIP), asked once an hour per sign-in. An answer that can't be had counts as no: the copy plays,
+    /// as it always did.
     func isSVIP() async -> Bool {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         if let membership, membership.cookie == saved, -membership.asked.timeIntervalSinceNow < Self.membershipLifetime {
             return membership.svip
         }
         guard let answer = try? await json("/loginStatus", []) else { return false }
-        let svip = Self.number((answer["login_info"] as? [String: Any])?["is_svip"]) == 1
+        let info = answer["login_info"] as? [String: Any]
+        let svip = Self.number(info?["is_svip"]) == 1 || Self.number(info?["vip_type"]) == 2
         membership = (saved, svip, Date())
         Diagnostics.shared.record(.info, "files", "baidu membership svip=\(svip)")
         return svip
