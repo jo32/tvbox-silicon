@@ -3424,3 +3424,9 @@
 "Scrub Preview Thumbnails" = "进度预览缩略图";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";
 "updated %@" = "更新于 %@";
+"Check These Again" = "重新检测这些源";
+"Checking again %lld of %lld" = "正在重新检测 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "重新检测：%lld 个恢复响应 · %lld 个仍无响应";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";

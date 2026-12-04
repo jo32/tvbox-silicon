@@ -92,10 +92,14 @@ public enum SourceGroups {
     /// Telegram channels follow the sources page's Telegram group, and every other source follows
     /// the sources page: one subscription after another, in that page's order.
     /// Hidden sources stay in their group on the sources page and do not join this row.
-    public static func homeRow(pinned: [Site], builtIn: [Site], groups: [SourceGroup]) -> [Site] {
+    /// `arrange` is the viewer's own order (Arrange Sources) while it is on: then it orders the whole row, pinned and
+    /// built-in sources too, as it does the sources page and search (#4255). Sources it hasn't seen keep their places
+    /// after the ones it has.
+    public static func homeRow(pinned: [Site], builtIn: [Site], groups: [SourceGroup], arrange: (([Site]) -> [Site])? = nil) -> [Site] {
         let placed = Set((pinned + builtIn).map(\.id))
         let directory = groups.filter { $0.kind != .hidden }.flatMap(\.sites)
-        return pinned + builtIn + directory.filter { !placed.contains($0.id) }
+        let row = pinned + builtIn + directory.filter { !placed.contains($0.id) }
+        return arrange?(row) ?? row
     }
 }
 

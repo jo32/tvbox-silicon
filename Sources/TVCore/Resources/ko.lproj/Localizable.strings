@@ -3424,3 +3424,9 @@
 "Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
 "updated %@" = "%@ 업데이트됨";
+"Check These Again" = "이 소스들 다시 검사";
+"Checking again %lld of %lld" = "다시 검사 중 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "다시 검사: %lld개 응답 · %lld개 여전히 응답 없음";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
