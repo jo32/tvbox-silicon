@@ -3261,6 +3261,8 @@
 "No Response" = "無回應";
 "On Air" = "直播中";
 "Off Air" = "未開播";
+"On-Air Badges" = "開播標記";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "開啟開播標記後，收藏的直播間會顯示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播沒有可跳過的進度，雙擊設為「快轉倒轉」時不起作用。";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在其他地方雙擊不起作用。";
 "Low" = "低";

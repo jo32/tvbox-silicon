@@ -3,8 +3,9 @@ import os
 import Testing
 @testable import TVCore
 
-/// The on-air badges of the Favorites page's live channels: a room follows its platform's resolution, a playlist's
-/// web stream its reachability; each answer is kept a while and only a few probes run at a time.
+/// The on-air badges of the Favorites page's live rooms: On Air when the platform gives the room a stream, Off Air only
+/// when it says the room isn't broadcasting, nothing otherwise; playlist channels are never asked. Each answer is kept a
+/// while and only a few probes run at a time.
 @Suite(.serialized) struct LiveStatusProbeTests {
     /// A subscription with one live platform, so `douyu-live://room/<id>` is a room this copy knows.
     private static func withDouyuPlatform<R>(_ body: () async throws -> R) async throws -> R {
@@ -45,23 +46,82 @@ import Testing
 
     @Test func aRoomFollowsItsResolution() async throws {
         try await Self.withDouyuPlatform {
-            #expect(await LiveStatusProbe(resolve: Rooms().resolve).probe(room) == .live)
-            let closed = Rooms(error: TVError.unsupported("no stream"))
-            #expect(await LiveStatusProbe(resolve: closed.resolve).probe(room) == .offline)
+            #expect(await LiveStatusProbe(enabled: { true }, resolve: Rooms().resolve).probe(room) == .live)
+            // Only the platform saying the room isn't broadcasting is Off Air.
+            let closed = Rooms(error: LivePluginError(code: "NOT_LIVE", message: "offline"))
+            #expect(await LiveStatusProbe(enabled: { true }, resolve: closed.resolve).probe(room) == .offline)
         }
     }
 
-    @Test func aWebStreamFollowsItsReachability() async {
-        let answering = ChannelProbe(fetch: { _ in 200 })
-        #expect(await LiveStatusProbe(streams: answering).probe(stream) == .live)
-        let refusing = ChannelProbe(fetch: { _ in 404 })
-        #expect(await LiveStatusProbe(streams: refusing).probe(stream) == .offline)
+    /// A plugin's "not broadcasting" error, by any of the codes plugins throw, is the platform saying so; a script's
+    /// plain error, whatever its words, is not.
+    @Test func offAirIsThePlatformSayingSo() {
+        for code in ["NOT_LIVE", "OFFLINE", "STREAM_UNAVAILABLE"] {
+            let thrown = LivePluginError.parse(#"LP_PLUGIN_ERROR:{"code":"\#(code)","message":""}"#)
+            #expect(LiveStatusProbe.isOffAir(thrown))
+        }
+        #expect(!LiveStatusProbe.isOffAir(LivePluginError.parse("Error: the room is offline")))
+        #expect(!LiveStatusProbe.isOffAir(TVError.unsupported("This live room is not broadcasting right now.")))
+        #expect(!LiveStatusProbe.isOffAir(URLError(.timedOut)))
     }
 
-    @Test func onlyRoomsAndWebStreamsAreAsked() async throws {
+    @Test func anErrorShowsNoBadge() async throws {
+        try await Self.withDouyuPlatform {
+            for error: any Error in [TVError.unsupported("no stream"), URLError(.timedOut), URLError(.notConnectedToInternet),
+                                     LivePluginError(code: "AUTH_REQUIRED", message: ""), LivePluginError(code: "TIMEOUT", message: ""),
+                                     LivePluginError(code: "UNKNOWN", message: "boom")] {
+                let rooms = Rooms(error: error)
+                let probe = LiveStatusProbe(enabled: { true }, resolve: rooms.resolve)
+                #expect(await probe.probe(room) == nil)
+                #expect(await probe.cached(room) == nil)
+            }
+        }
+    }
+
+    @Test func noAnswerIsAskedAgainSoon() async throws {
+        try await Self.withDouyuPlatform {
+            let clock = Clock(), rooms = Rooms(error: URLError(.timedOut))
+            let probe = LiveStatusProbe(lifetime: 300, retry: 30, now: { clock.now }, enabled: { true }, resolve: rooms.resolve)
+            #expect(await probe.probe(room) == nil)
+            clock.advance(29)
+            #expect(await probe.probe(room) == nil)
+            #expect(rooms.asked.count == 1)
+            clock.advance(2)
+            #expect(await probe.probe(room) == nil)
+            #expect(rooms.asked.count == 2)
+        }
+    }
+
+    @Test func aPlaylistChannelIsNeverAsked() async throws {
         try await Self.withDouyuPlatform {
             let rooms = Rooms()
-            let probe = LiveStatusProbe(resolve: rooms.resolve)
+            let probe = LiveStatusProbe(enabled: { true }, resolve: rooms.resolve)
+            #expect(!LiveStatusProbe.probes(stream))
+            #expect(await probe.probe(stream) == nil)
+            #expect(rooms.asked.isEmpty)
+        }
+    }
+
+    @Test func withBadgesOffNothingIsAsked() async throws {
+        try await Self.withDouyuPlatform {
+            let rooms = Rooms()
+            let probe = LiveStatusProbe(enabled: { false }, resolve: rooms.resolve)
+            #expect(await probe.probe(room) == nil)
+            #expect(rooms.asked.isEmpty)
+        }
+    }
+
+    @Test func badgesAreOnUnlessTurnedOff() {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        #expect(LiveStatusProbe.isEnabled(defaults))
+        defaults.set(false, forKey: LiveStatusProbe.enabledKey)
+        #expect(!LiveStatusProbe.isEnabled(defaults))
+    }
+
+    @Test func onlyRoomsOfKnownPlatformsAreAsked() async throws {
+        try await Self.withDouyuPlatform {
+            let rooms = Rooms()
+            let probe = LiveStatusProbe(enabled: { true }, resolve: rooms.resolve)
             // A room of a platform this copy doesn't know can't be resolved, so it shows no badge.
             #expect(await probe.probe(Channel(name: "x", url: URL(string: "huya-live://room/1")!)) == nil)
             #expect(await probe.probe(Channel(name: "x", url: URL(string: "rtmp://example/live/1")!)) == nil)
@@ -72,7 +132,7 @@ import Testing
     @Test func asksOnceWhileTheAnswerIsFresh() async throws {
         try await Self.withDouyuPlatform {
             let clock = Clock(), rooms = Rooms()
-            let probe = LiveStatusProbe(lifetime: 300, now: { clock.now }, resolve: rooms.resolve)
+            let probe = LiveStatusProbe(lifetime: 300, now: { clock.now }, enabled: { true }, resolve: rooms.resolve)
             #expect(await probe.probe(room) == .live)
             clock.advance(299)
             #expect(await probe.cached(room) == .live)
@@ -88,7 +148,7 @@ import Testing
     @Test func aFewAtATime() async throws {
         try await Self.withDouyuPlatform {
             let rooms = Rooms(delay: .milliseconds(150))
-            let probe = LiveStatusProbe(limit: 2, resolve: rooms.resolve)
+            let probe = LiveStatusProbe(limit: 2, enabled: { true }, resolve: rooms.resolve)
             await withTaskGroup(of: Void.self) { group in
                 for index in 0..<6 {
                     group.addTask {
@@ -104,7 +164,7 @@ import Testing
     @Test func aCardThatLeftGivesUpItsTurn() async throws {
         try await Self.withDouyuPlatform {
             let rooms = Rooms(delay: .milliseconds(400))
-            let probe = LiveStatusProbe(limit: 1, resolve: rooms.resolve)
+            let probe = LiveStatusProbe(limit: 1, enabled: { true }, resolve: rooms.resolve)
             let busy = Task { await probe.probe(Channel(name: "busy", url: URL(string: "douyu-live://room/1")!)) }
             try? await Task.sleep(for: .milliseconds(50))
             let waiting = Task { await probe.probe(room) }
@@ -114,6 +174,8 @@ import Testing
             _ = await busy.value
             #expect(rooms.asked.count == 1)
             #expect(await probe.cached(room) == nil)
+            // The turn it gave up isn't lost: the next probe still runs.
+            #expect(await probe.probe(room) == .live)
         }
     }
 }

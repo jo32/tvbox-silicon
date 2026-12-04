@@ -3261,6 +3261,8 @@
 "No Response" = "No Response";
 "On Air" = "On Air";
 "Off Air" = "Off Air";
+"On-Air Badges" = "On-Air Badges";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "With On-Air Badges on, favorited live rooms show whether they are broadcasting.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
 "Low" = "Low";
