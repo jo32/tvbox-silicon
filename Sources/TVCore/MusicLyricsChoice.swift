@@ -152,6 +152,11 @@ public struct MusicLyricsPreferences: @unchecked Sendable {
         return try? JSONDecoder().decode(MusicLyrics.self, from: data)
     }
 
+    /// Attribution can also name an online source; only a saved per-song import selects the import row.
+    public func hasImportedLyrics(for songID: String) -> Bool {
+        (defaults.dictionary(forKey: Self.importsKey) as? [String: Data])?[songID] != nil
+    }
+
     public func setImportedLyrics(_ lyrics: MusicLyrics?, for songID: String) {
         var imports = defaults.dictionary(forKey: Self.importsKey) as? [String: Data] ?? [:]
         imports[songID] = lyrics.flatMap { try? JSONEncoder().encode($0) }

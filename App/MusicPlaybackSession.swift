@@ -63,6 +63,13 @@ typealias MusicTrack = TVCore.MusicTrack
             rescriptLyrics()
         }
     }
+    var onlineLyricsSettings = MusicOnlineTTMLSettings.load() {
+        didSet {
+            guard onlineLyricsSettings != oldValue else { return }
+            onlineLyricsSettings.save()
+            reloadAutomaticLyrics()
+        }
+    }
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
     var presentsPlayer = false
@@ -273,6 +280,22 @@ typealias MusicTrack = TVCore.MusicTrack
     private(set) var lyricsChoice: MusicLyricsCandidate?
     @ObservationIgnored private let lyricsPreferences = MusicLyricsPreferences()
     @ObservationIgnored private var lyricsChoiceRevision = 0
+    var usesImportedLyrics: Bool {
+        track.map { lyricsPreferences.hasImportedLyrics(for: $0.id) } ?? false
+    }
+
+    /// Changing the online source refreshes automatic lyrics without forgetting a listener's explicit choice.
+    private func reloadAutomaticLyrics() {
+        guard let track else { return }
+        // A saved choice may have failed, leaving an automatic request in flight. Invalidate it too;
+        // the fresh load still tries the listener's choice first and keeps current lyrics on screen.
+        lyricsChoiceRevision += 1
+        lyricsTask?.cancel()
+        lyricsScriptTask?.cancel()
+        lyricsFor = nil
+        if let selection { loadLyrics(for: selection) }
+        else if sourceStream != nil, let duration { loadSourceLyrics(for: track, duration: duration) }
+    }
 
     private func refreshLyricBoundaries() {
         if let lyricBoundaryObserver { lyricBoundaryPlayer?.removeTimeObserver(lyricBoundaryObserver) }
@@ -309,7 +332,10 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let songID = track?.id else { return false }
         lyricsChoiceRevision += 1
         let revision = lyricsChoiceRevision
-        guard let found = await MusicLyricsSearch().lyrics(for: candidate) else { return false }
+        guard let found = await MusicLyricsSearch().lyrics(for: candidate) else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         let shown = await inAppScript(found, songID: songID)
         guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
@@ -348,7 +374,10 @@ typealias MusicTrack = TVCore.MusicTrack
         let revision = lyricsChoiceRevision
         guard var found = await Task.detached(priority: .userInitiated, operation: {
             MusicLyrics.parseTTML(text, platform: .ext)
-        }).value else { return false }
+        }).value else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
         found.sourceName = name
         let shown = await inAppScript(found, songID: songID)
@@ -878,15 +907,51 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask?.cancel()
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
-        let loader = MusicLyricsLoader(), track = selection.track, platform = selection.candidate.platform
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
+        let track = selection.track, platform = selection.candidate.platform, revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
-            var found = await self.chosenLyrics(for: songID) ?? saved
-            if found == nil { found = await loader.lyrics(for: track, playing: platform) }
-            let shown = await self.inAppScript(found, songID: songID)
-            guard !Task.isCancelled, self.track?.id == songID || self.selection?.track.id == songID else { return }
-            self.applyLyrics(shown, songID: songID)
+            if let chosen = await self.chosenLyrics(for: songID) {
+                _ = await self.showLoadedLyrics(chosen, songID: songID, revision: revision)
+                return
+            }
+            guard !Task.isCancelled, self.lyricsChoiceRevision == revision else { return }
+            // Show saved/catalog lyrics as soon as they arrive. A slow TTML server never holds them up.
+            await withTaskGroup(of: (online: Bool, lyrics: MusicLyrics?).self) { group in
+                group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform)) }
+                group.addTask {
+                    if let saved { return (false, saved) }
+                    return (false, await loader.catalogLyrics(for: track, playing: platform))
+                }
+                var showedLyrics = false
+                for await result in group {
+                    guard !Task.isCancelled, self.lyricsChoiceRevision == revision, self.lyricsFor == songID else {
+                        group.cancelAll()
+                        return
+                    }
+                    guard let found = result.lyrics else { continue }
+                    guard await self.showLoadedLyrics(found, songID: songID, revision: revision) else {
+                        group.cancelAll()
+                        return
+                    }
+                    showedLyrics = true
+                    if result.online { group.cancelAll(); break }
+                }
+                if !showedLyrics { _ = await self.showLoadedLyrics(nil, songID: songID, revision: revision) }
+            }
         }
+    }
+
+    /// Both the lookup and script conversion can finish after a song, choice or source changes.
+    private func showLoadedLyrics(_ found: MusicLyrics?, songID: String, revision: Int) async -> Bool {
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, lyricsFor == songID else { return false }
+        lyricsScriptTask?.cancel()
+        let shown = await inAppScript(found, songID: songID)
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, lyricsFor == songID,
+              track?.id == songID || selection?.track.id == songID else { return false }
+        lyricsScriptTask?.cancel()
+        applyLyrics(shown, songID: songID)
+        return true
     }
 
     /// Lyrics as last shown, by song, with the script they were shown in: replaying a song converts nothing again,
@@ -917,9 +982,14 @@ typealias MusicTrack = TVCore.MusicTrack
     private func rescriptLyrics() {
         guard let songID = lyricsFor, lyrics != nil, let original = scriptedLyrics[songID]?.original else { return }
         lyricsScriptTask?.cancel()
+        let revision = lyricsChoiceRevision, script = shownScript
         lyricsScriptTask = Task {
-            let shown = await self.inAppScript(original, songID: songID)
-            guard !Task.isCancelled, self.lyricsFor == songID, self.lyrics != nil else { return }
+            let shown = script == .original ? original : await Task.detached(priority: .userInitiated) {
+                original.written(in: script)
+            }.value
+            guard !Task.isCancelled, self.lyricsChoiceRevision == revision, self.lyricsFor == songID,
+                  self.lyrics != nil, self.scriptedLyrics[songID]?.original == original else { return }
+            self.scriptedLyrics[songID] = (original, script, shown)
             self.lyrics = shown
         }
     }
@@ -936,15 +1006,17 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsFor = track.id
         lyricsTask?.cancel()
         lyricsLoading = true
-        let songID = track.id
+        let songID = track.id, revision = lyricsChoiceRevision
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
         lyricsTask = Task {
             var lyrics = await self.chosenLyrics(for: songID)
             if lyrics == nil, !MusicSourceSong.guesses(for: track).isEmpty {
-                lyrics = await MusicSourceSong.lyrics(for: track, duration: duration)
+                lyrics = await MusicSourceSong.lyrics(for: track, duration: duration, loader: loader,
+                    onCatalogLyrics: { [weak self] baseline in
+                        _ = await self?.showLoadedLyrics(baseline, songID: songID, revision: revision)
+                    })
             }
-            let found = await self.inAppScript(lyrics, songID: songID)
-            guard !Task.isCancelled, self.track?.id == songID else { return }
-            self.applyLyrics(found, songID: songID)
+            _ = await self.showLoadedLyrics(lyrics, songID: songID, revision: revision)
         }
     }
 
