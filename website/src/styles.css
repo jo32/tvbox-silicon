@@ -405,3 +405,13 @@ button.btn-blue:disabled { background: #d2d2d7; cursor: default; }
 /* SF Symbols (SFSymbol.tsx): sized in em from each symbol's box, centred on the text line. */
 .sf { display: inline-block; flex: none; vertical-align: middle; fill: currentColor; }
 .link .sf { font-size: .78em; margin-left: 2px; }
+
+/* Yingxia CLI (after the FAQ): the install section's split layout, with a command under each step. */
+.cli .how-grid { margin-top: 56px; }
+.cli .step code.cli-cmd { grid-column: 2; justify-self: start; max-width: 100%; margin-top: 12px; padding: 7px 12px; border-radius: 10px; background: var(--card); color: var(--ink); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cli-inline { font: .92em ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.cli-run { gap: 24px; }
+.cli-os { align-self: flex-start; margin-top: 18px; background: #fff; }
+.cli-os .mode { padding: 7px 14px; font-size: 14px; }
+.cli-os .mode.on { background: var(--card); box-shadow: none; color: var(--ink); }
+.code.cli-install { flex: none; margin-top: 14px; white-space: pre-wrap; overflow-wrap: normal; overflow-x: auto; }
