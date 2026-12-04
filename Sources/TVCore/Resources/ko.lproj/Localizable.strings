@@ -3427,3 +3427,4 @@
 "Test Server" = "서버 테스트";
 "Server responded to the test." = "서버가 테스트에 응답했습니다.";
 "Test when the server is ready; a slow first reply won't stop it being saved." = "서버가 준비되면 테스트하세요. 첫 응답이 느려도 저장에는 영향이 없습니다.";
+"Test" = "테스트";

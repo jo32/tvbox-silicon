@@ -196,9 +196,10 @@ func aRealDanmuAPIServerFindsCommentsByTitleAndByPage() async throws {
     let down = "https://down.example/api/v2"
     let normalized = try DanmakuService.normalized(down)
     #expect(normalized == "https://down.example")
-    let suite = try #require(UserDefaults(suiteName: "danmaku.servers.test.\(UUID().uuidString)"))
-    defer { suite.removePersistentDomain(forName: suite.bundleIdentifier) }
+    let name = "danmaku.servers.test.\(UUID().uuidString)"
+    let suite = try #require(UserDefaults(suiteName: name))
+    defer { suite.removePersistentDomain(forName: name) }
     try DanmakuService.save(servers: [normalized], defaults: suite)
     // The saved list doesn't consult the server; a slow host would fail a check but is still addable.
-    #expect(DanmakuService.servers(defaults: defaults) == [normalized])
+    #expect(DanmakuService.servers(defaults: suite) == [normalized])
 }
