@@ -235,6 +235,46 @@ enum SettingsStyle {
     static var rowFill: Color { ColorThemes.shared.current.palette.rowFill }
 }
 
+struct SettingsCardContainer<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(iOS)
+        VStack(spacing: 0) { content }
+            .settingsCard()
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    @ViewBuilder func settingsCardRow() -> some View {
+        #if os(iOS)
+        padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        #else
+        self
+        #endif
+    }
+}
+
+struct SettingsCardDivider: View {
+    @ViewBuilder var body: some View {
+        #if os(iOS)
+        Divider()
+            .padding(.leading, 58)
+            .padding(.trailing, 16)
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
 // MARK: Settings
 
 struct SettingsView: View {
@@ -846,10 +886,14 @@ extension View {
         .screenTitle(title, width: Layout.settingsWidth)
     }
     /// Rows in the app's fill on iPhone and iPad; the Mac keeps System Settings' own.
-    /// `glass`: a little see-through, over the glow of the main Settings page.
+    /// `glass`: frosted cards over the glow on the main Settings page.
     @ViewBuilder func settingsRows(glass: Bool = false) -> some View {
         #if os(iOS)
-        listRowBackground(glass ? SettingsStyle.glassFill : SettingsStyle.rowFill)
+        if glass {
+            listRowBackground(SettingsStyle.glassPlate(radius: 18))
+        } else {
+            listRowBackground(SettingsStyle.rowFill)
+        }
         #else
         self
         #endif
@@ -982,31 +1026,46 @@ struct FormSettingsView: View {
             #endif
 
             #if os(iOS)
-            // The library and where it lives, one line each with its state on the right, as in the Settings app.
+            // These three destinations are one card, with their state at the trailing edge like the Settings app.
             Section {
-                Button { openSection(.sites) } label: {
-                    HStack(spacing: 8) {
-                        FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"))
-                            .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: 8)
-                        // The count alone, as the Settings app's values are: the row's name says what it counts.
-                        if !store.subscriptions.isEmpty {
-                            Text(store.subscriptions.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
+                VStack(spacing: 0) {
+                    Button { openSection(.sites) } label: {
+                        HStack(spacing: 8) {
+                            FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo,
+                                      title: L10n.text("Sources & Accounts"))
+                                .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
+                            Spacer(minLength: 8)
+                            // The count alone, as the Settings app's values are: the row's name says what it counts.
+                            if !store.subscriptions.isEmpty {
+                                Text(store.subscriptions.count, format: .number)
+                                    .foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
-                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .formRowButton()
+                    .accessibilityIdentifier("settings.sources")
+                    .settingsAnchor(.sources)
+                    .settingsCardRow()
+                    SettingsCardDivider()
+                    FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"),
+                             value: store.profile.title) { ProfilesView() }
+                        .settingsAnchor(.profiles)
+                        .settingsCardRow()
+                    SettingsCardDivider()
+                    FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo,
+                             title: L10n.text("Backup & Restore"),
+                             value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                        .accessibilityIdentifier("settings.backup")
+                        .settingsAnchor(.backup)
+                        .settingsCardRow()
                 }
-                .formRowButton()
                 .tint(.primary)
-                .accessibilityIdentifier("settings.sources")
-                .settingsAnchor(.sources)
-                FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
-                    .settingsAnchor(.profiles)
-                FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
-                         value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
-                    .accessibilityIdentifier("settings.backup")
-                    .settingsAnchor(.backup)
+                .settingsCard()
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             } header: {
                 Text(L10n.text("Library"))
             }
@@ -1302,24 +1361,39 @@ struct FormSettingsView: View {
 
             Section {
                 #if os(iOS)
-                // Local Cache is the storage card at the top.
-                FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
-                    .settingsAnchor(.playURL)
+                VStack(spacing: 0) {
+                    FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
+                        .settingsAnchor(.playURL)
+                        .settingsCardRow()
+                    if store.extrasUnlocked {
+                        SettingsCardDivider()
+                        FormLink(symbol: "cpu.fill", tint: .orange,
+                                 title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
+                            .settingsAnchor(.jarRuntime)
+                            .settingsCardRow()
+                    }
+                    SettingsCardDivider()
+                    FormLink(symbol: "doc.text.magnifyingglass", tint: .gray,
+                             title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
+                        .settingsAnchor(.diagnostics)
+                        .settingsCardRow()
+                    SettingsCardDivider()
+                    FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
+                        .settingsAnchor(.privacy)
+                        .settingsCardRow()
+                }
+                .settingsCard()
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
                 #else
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                     .settingsAnchor(.localCache)
-                #endif
                 if store.extrasUnlocked {
                     FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
                         .settingsAnchor(.jarRuntime)
                 }
                 FormLink(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
                     .settingsAnchor(.diagnostics)
-                #if os(iOS)
-                // The two switches that send something off the device, with their notes, on a page of their own.
-                FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
-                    .settingsAnchor(.privacy)
-                #else
                 Toggle(isOn: $sendsErrorReports) {
                     FormLabel(symbol: "ladybug.fill", tint: .red, title: L10n.text("Send Error Reports"), subtitle: errorReportsNote)
                 }
@@ -1350,33 +1424,46 @@ struct FormSettingsView: View {
             // As in the Settings app: one-line rows with their state on the right, and the notes under
             // each group instead of a second line and a small link inside the row.
             Section {
-                // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
-                // update, or shows the one that's waiting. Builds without an update channel show the app alone.
-                if Updates.channel != .none {
-                    Button {
-                        if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
-                    } label: { appRow(status: true) }
-                    // Rows that act in place still read like the rows around them, not like links.
-                    .tint(.primary)
-                    .disabled(updates.checking)
-                    .settingsAnchor(.softwareUpdate)
-                } else {
-                    appRow(status: false)
-                }
-                if !updates.currentNotes.isEmpty {
-                    Button(action: updates.showCurrentNotes) {
-                        HStack(spacing: 8) {
-                            FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                                .foregroundStyle(.primary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                SettingsCardContainer {
+                    // The app itself: its icon, name and version, and the update state on the right.
+                    if Updates.channel != .none {
+                        Button {
+                            if updates.available.isEmpty { Task { await updates.check(manual: true) } } else {
+                                updates.show()
+                            }
+                        } label: {
+                            appRow(status: true)
                         }
+                        .tint(.primary)
+                        .disabled(updates.checking)
+                        .settingsAnchor(.softwareUpdate)
+                        .settingsCardRow()
+                    } else {
+                        appRow(status: false)
+                            .settingsCardRow()
                     }
-                    .tint(.primary)
-                    .settingsAnchor(.releaseNotes)
+                    SettingsCardDivider()
+                    if !updates.currentNotes.isEmpty {
+                        Button(action: updates.showCurrentNotes) {
+                            HStack(spacing: 8) {
+                                FormLabel(symbol: "sparkles", tint: .purple,
+                                          title: L10n.text("What's New in Version %@", updates.displayVersion))
+                                    .foregroundStyle(.primary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .tint(.primary)
+                        .settingsAnchor(.releaseNotes)
+                        .settingsCardRow()
+                        SettingsCardDivider()
+                    }
+                    FormLink(symbol: "doc.plaintext.fill", tint: .gray,
+                             title: L10n.text("Open Source Licenses")) { LicensesView() }
+                        .settingsAnchor(.licenses)
+                        .settingsCardRow()
                 }
-                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                    .settingsAnchor(.licenses)
             } header: {
                 Text(L10n.text("About"))
             } footer: {
@@ -1545,6 +1632,8 @@ struct FormSettingsView: View {
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
                 .tint(.primary)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
                 .accessibilityIdentifier("settings.storage")
                 .settingsAnchor(.localCache)
         }
@@ -4352,31 +4441,44 @@ struct ContributorsSection: View {
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)) { person in
-                    Button { if let profile = person.profile { openURL(profile) } } label: {
-                        HStack(spacing: 8) {
-                            Label { Text(person.login).lineLimit(1) } icon: { ContributorAvatar(person: person, size: FormMetrics.icon) }
+                SettingsCardContainer {
+                    let visible = Array(
+                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)
+                    )
+                    ForEach(visible) { person in
+                        if person.id != visible.first?.id { SettingsCardDivider() }
+                        Button {
+                            if let profile = person.profile { openURL(profile) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Label { Text(person.login).lineLimit(1) } icon: {
+                                    ContributorAvatar(person: person, size: FormMetrics.icon)
+                                }
                                 .foregroundStyle(.primary).layoutPriority(1)
-                            Spacer(minLength: 0)
-                            Text(ContributorList.commits(person.commits)).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(ContributorList.commits(person.commits)).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
+                        .tint(.primary)
+                        .formRowButton()
+                        .settingsCardRow()
                     }
-                    .tint(.primary)
-                    .formRowButton()
-                }
-                if list.people.count > ContributorList.collapsed {
-                    Button { withAnimation { expanded.toggle() } } label: {
-                        // Text in the row's own colour with a quiet chevron, not the form's tint.
-                        HStack {
-                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                            Spacer(minLength: 8)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    if list.people.count > ContributorList.collapsed {
+                        SettingsCardDivider()
+                        Button { withAnimation { expanded.toggle() } } label: {
+                            // Text in the row's own colour with a quiet chevron, not the form's tint.
+                            HStack {
+                                Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                Spacer(minLength: 8)
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .tint(.primary)
+                        .formRowButton()
+                        .settingsCardRow()
                     }
-                    .tint(.primary)
-                    .formRowButton()
                 }
             } header: {
                 Text(L10n.text("Contributors"))
@@ -4387,7 +4489,6 @@ struct ContributorsSection: View {
     }
 }
 #endif
-
 
 // MARK: Supporters
 
@@ -4480,27 +4581,38 @@ struct SupportersSection: View {
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)) { person in
-                    HStack(spacing: 8) {
-                        Label { Text(person.name).lineLimit(1) } icon: { SupporterAvatar(person: person, size: FormMetrics.icon) }
+                SettingsCardContainer {
+                    let visible = Array(
+                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)
+                    )
+                    ForEach(visible) { person in
+                        if person.id != visible.first?.id { SettingsCardDivider() }
+                        HStack(spacing: 8) {
+                            Label { Text(person.name).lineLimit(1) } icon: {
+                                SupporterAvatar(person: person, size: FormMetrics.icon)
+                            }
                             .layoutPriority(1)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if list.people.count > SupporterList.collapsed {
-                    Button { withAnimation { expanded.toggle() } } label: {
-                        // Text in the row's own colour with a quiet chevron, not the form's tint.
-                        HStack {
-                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                            Spacer(minLength: 8)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            Spacer(minLength: 0)
                         }
-                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .combine)
+                        .settingsCardRow()
                     }
-                    .tint(.primary)
-                    .formRowButton()
+                    if list.people.count > SupporterList.collapsed {
+                        SettingsCardDivider()
+                        Button { withAnimation { expanded.toggle() } } label: {
+                            // Text in the row's own colour with a quiet chevron, not the form's tint.
+                            HStack {
+                                Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                Spacer(minLength: 8)
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .tint(.primary)
+                        .formRowButton()
+                        .settingsCardRow()
+                    }
                 }
             } header: {
                 Text(L10n.text("Supporters"))
