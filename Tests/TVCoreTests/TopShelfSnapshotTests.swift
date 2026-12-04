@@ -39,6 +39,22 @@ struct TopShelfSnapshotTests {
         #expect(!later.sameContent(as: nil))
     }
 
+    @Test func rowsLiveInTheContainersCaches() throws {
+        // An Apple TV refuses a folder at the App Group container's top level (NSCocoaErrorDomain 513); Caches is writable.
+        let container = URL(fileURLWithPath: "/private/var/mobile/Containers/Shared/AppGroup/ABC", isDirectory: true)
+        let storage = TopShelfStorage(container: container)
+        #expect(storage.root.path == "/private/var/mobile/Containers/Shared/AppGroup/ABC/Library/Caches/TopShelf")
+        #expect(storage.snapshotFile.path.hasSuffix("/Library/Caches/TopShelf/snapshot.json"))
+        // The folders are made on the first write.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("topshelf-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fresh = TopShelfStorage(container: folder)
+        try fresh.write(TopShelfSnapshot(profile: "main", sections: []))
+        try fresh.saveImage(Data([1]), name: "poster")
+        #expect(fresh.read()?.profile == "main")
+        #expect(fresh.hasImage("poster"))
+    }
+
     @Test func onlyNamedPostersStay() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("topshelf-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
