@@ -2520,6 +2520,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
+"Always Show" = "Always Show";
+"Show Time and Battery in Full Screen" = "Show Time and Battery in Full Screen";
 "Cache More" = "Cache More";
 "Watched to %@" = "Watched to %@";
 "Select episodes to delete" = "Select episodes to delete";
@@ -2538,6 +2540,11 @@
 "Date" = "Date";
 "No programs to replay on this date." = "No programs to replay on this date.";
 "This program can no longer be replayed." = "This program can no longer be replayed.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "Replaying";
+"No Programs" = "No Programs";
+"The program guide has nothing for this channel on this date." = "The program guide has nothing for this channel on this date.";
+"Choose a program that has ended to replay it." = "Choose a program that has ended to replay it.";
 
 "Search results reached the memory limit. Try a more specific search." = "Search results reached the memory limit. Try a more specific search.";
 
@@ -3414,3 +3421,5 @@
 "Load Pictures and Info Through Yingxia" = "Load Pictures and Info Through Yingxia";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
+"Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";

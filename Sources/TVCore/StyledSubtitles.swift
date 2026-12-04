@@ -18,6 +18,20 @@ public struct StyledSubtitleFrame: @unchecked Sendable, Equatable {
         self.image = image; self.rect = rect; self.size = size; self.fitsCanvas = fitsCanvas
     }
 
+    /// `rect`, placed within `from`, moved to the same place within `to` (#4187): its gap to each edge keeps its share
+    /// of the room around it, so a subtitle at the bottom of the fitted picture goes to the bottom of the part on
+    /// screen, one at the top to the top, and one placed between them as far between. Its size stays.
+    public static func move(_ rect: CGRect, from: CGRect, to: CGRect) -> CGRect {
+        func place(_ start: CGFloat, _ length: CGFloat, _ fromStart: CGFloat, _ fromLength: CGFloat, _ toStart: CGFloat, _ toLength: CGFloat) -> CGFloat {
+            let room = fromLength - length
+            let share = room > 0.5 ? min(1, max(0, (start - fromStart) / room)) : 0.5
+            return toStart + max(0, toLength - length) * share
+        }
+        return CGRect(x: place(rect.minX, rect.width, from.minX, from.width, to.minX, to.width),
+                      y: place(rect.minY, rect.height, from.minY, from.height, to.minY, to.height),
+                      width: rect.width, height: rect.height)
+    }
+
     /// The layer for the whole subtitle canvas. Keep the entire PGS canvas inside the visible video, even in zoom.
     public func canvasRect(in picture: CGRect, visible: CGRect) -> CGRect {
         guard fitsCanvas, size.width > 0, size.height > 0 else { return picture }
@@ -63,6 +77,18 @@ public protocol StyledSubtitleSource: AnyObject, Sendable {
     /// What shows at `time` (microseconds of the subtitle's clock) on a frame `size` pixels big that shows a picture
     /// `video` pixels big. Nil when it is the same as what the last call returned, so nothing needs drawing again.
     func render(at time: Int64, size: CGSize, video: CGSize) -> StyledSubtitleFrame?
+    /// Whether it draws on a frame larger than the picture (`render(at:size:video:picture:)`), putting its dialogue
+    /// in the space around the picture; bitmap subtitles can't, and are moved as a whole instead.
+    var drawsAroundPicture: Bool { get }
+    /// As `render(at:size:video:)`, with the picture at `picture` (pixels) inside the frame (#4187).
+    func render(at time: Int64, size: CGSize, video: CGSize, picture: CGRect) -> StyledSubtitleFrame?
+}
+
+public extension StyledSubtitleSource {
+    var drawsAroundPicture: Bool { false }
+    func render(at time: Int64, size: CGSize, video: CGSize, picture: CGRect) -> StyledSubtitleFrame? {
+        render(at: time, size: size, video: video)
+    }
 }
 
 /// A font a Matroska file carries for its subtitles.
@@ -178,7 +204,14 @@ public final class ASSRenderer: StyledSubtitleSource, @unchecked Sendable {
     /// The events it has, for tests and diagnostics.
     public var eventCount: Int { lock.withLock { Int(tvs_ass_event_count(renderer)) } }
 
+    public var drawsAroundPicture: Bool { true }
+
     public func render(at time: Int64, size: CGSize, video: CGSize) -> StyledSubtitleFrame? {
+        render(at: time, size: size, video: video, picture: CGRect(origin: .zero, size: size))
+    }
+
+    /// libass places the script on `picture` and its dialogue as far out as the frame's edges (#4187).
+    public func render(at time: Int64, size: CGSize, video: CGSize, picture: CGRect) -> StyledSubtitleFrame? {
         lock.withLock {
             if let track {
                 let events = track.events(from: consumed)
@@ -192,7 +225,10 @@ public final class ASSRenderer: StyledSubtitleSource, @unchecked Sendable {
             }
             var image = TVSImage()
             let width = Int32(size.width.rounded()), height = Int32(size.height.rounded())
-            let status = tvs_ass_render(renderer, time / 1_000, width, height, Int32(video.width.rounded()), Int32(video.height.rounded()), &image)
+            let top = Int32(picture.minY.rounded()), left = Int32(picture.minX.rounded())
+            let bottom = height - Int32(picture.maxY.rounded()), right = width - Int32(picture.maxX.rounded())
+            let status = tvs_ass_render_inset(renderer, time / 1_000, width, height, Int32(video.width.rounded()), Int32(video.height.rounded()),
+                                              top, bottom, left, right, &image)
             guard status == 1 else { return nil }
             let frame = CGSize(width: Int(width), height: Int(height))
             guard image.width > 0, image.height > 0, let pixels = image.pixels else { return StyledSubtitleFrame(image: nil, rect: .zero, size: frame) }

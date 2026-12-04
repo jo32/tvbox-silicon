@@ -3089,6 +3089,13 @@ import CoreAudio
         subtitleScope = Self.subtitleScope(for: channel)
         skipScope = channel.skipScope
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
+        #if DEBUG
+        // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
+        if skipScope != nil, let times = UserDefaults.standard.string(forKey: "qaSkipTimes")?.split(separator: ",").compactMap({ Double($0) }),
+           times.count == 2 {
+            skipSettings = EpisodeSkipSettings(enabled: true, introEnd: times[0], outroLength: times[1])
+        }
+        #endif
         // A new title starts at the speed last picked for it, else at the one set in Settings › Playback (#3813).
         // Its next episodes and other lines keep the speed picked in the player (#1015, #1076). Channels without a
         // title (live playlists, a pasted address) keep the speed as before; live rooms play at 1×.

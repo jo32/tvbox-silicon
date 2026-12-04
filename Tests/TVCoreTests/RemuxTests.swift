@@ -468,6 +468,7 @@ import VideoToolbox
             let initialization = try await fetch(url.deletingLastPathComponent().appending(path: "0.mp4"))
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
+            #expect(Remux.hdrPicture(url)?.dolbyVision == true, "\(name)")
         }
     }
 
@@ -483,6 +484,8 @@ import VideoToolbox
         let dovi = try #require(RemuxPlan.box("dvvC", in: initialization))   // FFmpeg names a profile 8 configuration dvvC
         #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && dovi[4] >> 4 == 1 && dovi[3] & 0b111 == 0b101)
         #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        // The TV is asked for Dolby Vision, not HDR10, before AVPlayer opens it (#4390).
+        #expect(Remux.hdrPicture(url)?.dolbyVision == true)
         let video = String(decoding: try await fetch(url.deletingLastPathComponent().appending(path: "0.m3u8")), as: UTF8.self)
         var pictures = Data()
         for name in video.split(separator: "\n").filter({ !$0.hasPrefix("#") }) {
