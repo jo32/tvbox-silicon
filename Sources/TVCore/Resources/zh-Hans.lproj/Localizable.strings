@@ -2540,6 +2540,11 @@
 "Date" = "日期";
 "No programs to replay on this date." = "这一天没有可以回看的节目。";
 "This program can no longer be replayed." = "这个节目已过了回看期限。";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "正在回看";
+"No Programs" = "没有节目";
+"The program guide has nothing for this channel on this date." = "节目单里没有这个频道这一天的节目。";
+"Choose a program that has ended to replay it." = "点一个已播完的节目即可回看。";
 
 "Search results reached the memory limit. Try a more specific search." = "搜索结果已达到内存上限，请尝试更具体的关键词。";
 
