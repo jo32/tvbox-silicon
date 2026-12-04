@@ -48,10 +48,18 @@ extension SettingsStyle {
     static func glassPlate(radius: CGFloat, interactive: Bool = true) -> some View {
         SettingsGlassPlate(radius: radius, interactive: interactive)
     }
-    /// A row of a frosted card: plain glass edge to edge. The list clips a section's rows to its rounded shape, so
-    /// they read as one card while each stays a row (#4506).
-    @MainActor static var glassRow: some View {
-        Rectangle().fill(.white.opacity(0.035)).glassSurface(.regular, in: Rectangle())
+    /// A row of a frosted card, edge to edge: the list clips a section's rows to its rounded shape, so they read as
+    /// one card while each stays a row (#4506). Material rather than glass, which would light every row's edge.
+    static var glassRow: some View { SettingsGlassRow() }
+}
+
+private struct SettingsGlassRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // Light: near-white frost, so a card stands off the light canvas as the rows on other pages do; the bare
+        // material went grey there.
+        Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.05 : 0.75)).frostedSurface(in: Rectangle())
     }
 }
 
