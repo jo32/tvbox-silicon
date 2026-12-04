@@ -66,6 +66,10 @@ struct RootView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
+    /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
+    @AppStorage(IPadTopBar.storageKey) private var storedTopBar = ""
+    /// The window's width, for how many tabs the iPad's top bar has room for.
+    @State private var tabsWidth: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     /// The size classes the tab set is built for, a moment behind the window's: see `followsSizeClasses`.
     @State private var tabSizeClasses: TabSizeClasses?
@@ -85,13 +89,7 @@ struct RootView: View {
     #endif
     private var tabs: [AppSection] {
         #if os(iOS)
-        // The phone's tab bar and the iPad's top bar both show the arranged bar, then More with the rest.
-        // The iPad used to show every section in its top bar, with an overflow chevron past the seventh
-        // (#4116): the bar has seven places, and the rest already sit in More — MoreView lists exactly
-        // `arranged(slots: 7).more` on iPad. The sidebar shows the same tabs, as on the phone. Which
-        // sections are in the bar is the sidebar order's first seven, so the editor still chooses them.
-        let arranged = PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections)
-        if phoneTabs || !arranged.more.isEmpty { return arranged.bar + [.more] }
+        if phoneTabs { return PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).bar + [.more] }
         #endif
         #if os(tvOS)
         if !tvMore.isEmpty { return Array(sections.prefix(Self.topBarSlots - 1)) + [.more] }
@@ -281,6 +279,7 @@ struct RootView: View {
             #endif
             #if os(iOS)
             .minimizesTabBarOnScroll(collapsesTabBar && !expandsTabBar)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsWidth = $0 }
             .background {
                 if #available(iOS 26, *), collapsesTabBar, phoneTabs {
                     TabBarScrollUpWatcher { expandTabBar() }
@@ -292,13 +291,13 @@ struct RootView: View {
                 // orientation there until a relaunch, with or without a player open. Ask it to re-evaluate (#3094).
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
-            .environment(\.sectionsInMore, inMore)
+            .environment(\.sectionsInMore, phoneTabs ? inMore : [])
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
-                if section != .incognito && inMore.contains(section) {
+                if phoneTabs && section != .incognito && inMore.contains(section) {
                     moreSection = section
                     if previous == .more {
                         // From a page of More's own (Search Sources on a Discover detail, say), the section
@@ -312,12 +311,12 @@ struct RootView: View {
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
-                if inMore.contains(store.section) {
+                if phoneTabs && inMore.contains(store.section) {
                     moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
             }
             .onChange(of: phoneTabs) { _, phone in
-                if !phone && store.section == .more && !tabs.contains(.more) { store.section = moreStack.path.isEmpty ? .settings : moreSection }
+                if !phone && store.section == .more { store.section = moreStack.path.isEmpty ? .settings : moreSection }
                 else if phone && inMore.contains(store.section) {
                     moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
                 }
@@ -365,6 +364,9 @@ struct RootView: View {
 
     @ViewBuilder private var tabView: some View {
         if #available(iOS 18, tvOS 26, *) {
+            #if os(iOS)
+            let topBar = phoneTabs ? tabs : self.topBar
+            #endif
             TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
@@ -373,11 +375,17 @@ struct RootView: View {
                     Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
                         #if os(iOS)
                         .badge(tabBadge(item))
+                        // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
+                        // which lists every section, and the viewer can drag them into the bar (#4116).
+                        .customizationID(item.rawValue)
+                        .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
+                        .customizationBehavior(.disabled, for: .sidebar)
                         #endif
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
+            .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
             // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
             // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
@@ -426,7 +434,7 @@ struct RootView: View {
     /// The sections the More tab shows, whose pages the assistant opens on its stack.
     private var inMoreTab: [AppSection] {
         #if os(iOS)
-        inMore
+        phoneTabs ? inMore : []
         #elseif os(tvOS)
         tvMore
         #else
@@ -461,9 +469,23 @@ struct RootView: View {
         return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
+    /// iPad, full width: the sections the top bar shows until the viewer changes it, the first of the sidebar's order
+    /// that fit. With every section it scrolled sideways (#4116).
+    private var topBar: [AppSection] { Array(sections.prefix(IPadTopBar.slots(sections, width: tabsWidth))) }
+
+    /// iPadOS's own changes to the top bar, kept across launches for the order they were made to: once Edit Tab Bar changes
+    /// the order, they go and the bar starts again from its first sections. A section shown or hidden keeps them.
+    @available(iOS 18, *)
+    private var topBarCustomization: Binding<TabViewCustomization>? {
+        guard !phoneTabs else { return nil }
+        let order = PhoneTabs.sidebar(stored: storedTabs).map(\.rawValue)
+        return Binding(get: { IPadTopBar.customization(storedTopBar, order: order) },
+                       set: { storedTopBar = IPadTopBar.stored($0, order: order) })
+    }
+
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
     private func showsUpdateBadge(_ item: AppSection) -> Bool {
-        item == .more ? inMore.contains(.settings) : item.showsUpdateBadge
+        item == .more ? phoneTabs && inMore.contains(.settings) : item.showsUpdateBadge
     }
     #endif
     #endif
@@ -852,6 +874,46 @@ private struct TabBarTint: ViewModifier {
 #endif
 
 #if os(iOS)
+/// The iPad's top bar (iOS 18 and later, full width). Given every section, it scrolled sideways (#4116): it starts with the
+/// first sections of the sidebar's order that fit, and iPadOS lets the viewer drag others in from the sidebar. Those
+/// changes are kept with the order they were made to, so a new order from Edit Tab Bar starts the bar afresh.
+enum IPadTopBar {
+    static let storageKey = "ipadTopBarCustomization"
+
+    /// How many of `sections`, in order, fit in the top bar of a window this wide. iPadOS 18.2 and 27.2 draw a tab as its
+    /// title in 17-point type plus 32 points, and the bar, its sidebar button included, grows to 402 points on windows up
+    /// to the 11-inch iPads' portrait width and to 543 on the 13-inch's; past that it scrolls. Wider windows are taken as
+    /// the 13-inch's, so they get no more than fit there.
+    @MainActor static func slots(_ sections: [AppSection], width: CGFloat) -> Int {
+        let room: CGFloat = width < 1000 ? 335 : 475
+        let font = UIFont.systemFont(ofSize: UIFontMetrics.default.scaledValue(for: 17), weight: .semibold)
+        var used: CGFloat = 0
+        for (index, section) in sections.enumerated() {
+            used += ceil((section.title as NSString).size(withAttributes: [.font: font]).width) + 32
+            if used > room { return max(index, 1) }
+        }
+        return sections.count
+    }
+
+    @available(iOS 18, *)
+    private struct Saved: Codable {
+        var order: [String]
+        var customization: TabViewCustomization
+    }
+
+    @available(iOS 18, *)
+    static func customization(_ stored: String, order: [String]) -> TabViewCustomization {
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)), saved.order == order else { return TabViewCustomization() }
+        return saved.customization
+    }
+
+    @available(iOS 18, *)
+    static func stored(_ customization: TabViewCustomization, order: [String]) -> String {
+        guard let data = try? JSONEncoder().encode(Saved(order: order, customization: customization)) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
 /// Which way an iPad's adaptable tab view is showing (#4117).
 @MainActor enum AdaptableTabPlacement {
     /// True for the top bar, false for the sidebar, nil where there's no choice to record: a phone, iOS 17, or a
