@@ -30,6 +30,9 @@ struct LiveView: View {
                                 RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }) { item in
                                     query = item; remember(item)
                                 }
+                                if !store.favorites.liveChannels.isEmpty {
+                                    FavoriteLiveChannels(title: L10n.text("Favorites"))
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
@@ -743,16 +746,7 @@ struct FavoritesView: View {
     }
 
     private var liveSection: some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Live TV"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(store.favorites.liveChannels) { channel in
-                    // The other favorite channels are the ones to switch through in the player (#1010).
-                    ChannelCard(channel: channel) { store.watchFavorite($0) }
-                }
-            }
-        }
-        .tvFocusSection()
+        FavoriteLiveChannels(title: L10n.text("Live TV"))
     }
 
     private var filmSection: some View {
@@ -808,6 +802,23 @@ struct FavoritesView: View {
             LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
                 ForEach(store.favorites.items(.cloud)) { item in
                     if case .cloud(let file) = item { FavoriteCloudRow(file: file) }
+                }
+            }
+        }
+        .tvFocusSection()
+    }
+}
+
+private struct FavoriteLiveChannels: View {
+    @Environment(Store.self) private var store
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: title)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+                ForEach(store.favorites.liveChannels) { channel in
+                    ChannelCard(channel: channel) { store.watchFavorite($0) }
                 }
             }
         }
