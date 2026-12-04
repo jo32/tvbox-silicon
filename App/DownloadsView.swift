@@ -1026,16 +1026,22 @@ private struct DownloadShowCard: View {
     var body: some View {
         let details = DownloadArtwork.shared.details(for: show)
         let shape = RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous)
+        let watched = watched
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay { DownloadShowArt(show: show, details: details) }
                 .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
+                #if !os(tvOS)
+                .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(8) } }
+                #endif
                 .clipShape(shape)
                 .overlay { shape.strokeBorder(Color.white.opacity(0.12)) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(details?.name ?? show.title).font(.headline).lineLimit(1)
-                if show.items.count == 1, let item = show.items.first, let progress = store.cachedProgress(item) {
-                    Text(progress.label).font(.caption).monospacedDigit()
+                if let watched {
+                    // A show's line names the episode, as Continue Watching does.
+                    Text(show.items.count > 1 ? EpisodeRow.title(watched.item.episode) + " · " + watched.progress.label : watched.progress.label)
+                        .font(.caption).monospacedDigit().lineLimit(1)
                 }
                 Text(caption(details)).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
@@ -1043,6 +1049,13 @@ private struct DownloadShowCard: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    /// Where the film was left, or for a show the episode its Play goes on with, when that one was started (#4484).
+    private var watched: (item: DownloadItem, progress: DownloadWatchProgress)? {
+        let item = show.items.count == 1 ? show.items.first : DownloadItem.continuation(in: show.items) { store.cachedProgress($0) }
+        guard let item, let progress = store.cachedProgress(item), show.items.count == 1 || !progress.completed else { return nil }
+        return (item, progress)
     }
 
     /// "2024 · 剧情 · 玩偶 · 4.2 GB": TMDB's year and genre, then the source and the space it takes.
@@ -1191,8 +1204,11 @@ struct DownloadShowPage: View {
     private func actions(_ show: DownloadShow) -> some View {
         HStack(spacing: 10) {
             if let first = show.items.first {
-                Button { store.playing = store.savedChannel(first) } label: {
-                    Label(L10n.text("Play"), systemImage: "play.fill").lineLimit(1).fixedSize()
+                // The episode watched last, or the one after it once that is finished, as Continue on a video's page
+                // (#4484); the first when none was watched.
+                let next = DownloadItem.continuation(in: show.items) { store.cachedProgress($0) }
+                Button { store.playing = store.savedChannel(next ?? first) } label: {
+                    Label(L10n.text(next == nil ? "Play" : "Continue"), systemImage: "play.fill").lineLimit(1).fixedSize()
                 }
                 .controlButton(prominent: true)
             }
@@ -1239,11 +1255,16 @@ struct DownloadShowPage: View {
     }
 
     private func tile(_ item: DownloadItem, info: TMDBMatch.EpisodeInfo?, backdrops: [URL]) -> some View {
-        let progress = store.cachedProgress(item)?.label
+        let watched = store.cachedProgress(item)
+        let progress = watched?.label
         let detail = [progress, item.quality, DownloadFormat.size(item.size)].compactMap { $0 }.joined(separator: " · ")
         return Button { store.playing = store.savedChannel(item) } label: {
             TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: EpisodeFileInfo.Detail(text: detail), width: nil,
                             backdrops: backdrops)
+                #if !os(tvOS)
+                // In the picture's top corner: its foot holds TMDB's running time.
+                .overlay(alignment: .topTrailing) { if let watched { watched.badge.padding(6) } }
+                #endif
         }
         .cardButton()
         .accessibilityLabel(L10n.text("Play %@", item.episode))
@@ -1266,6 +1287,13 @@ private extension DownloadWatchProgress {
         let time = EpisodeSkipSettings.formatTime(position)
         return L10n.text("Watched to %@", duration > 0 ? time + " / " + EpisodeSkipSettings.formatTime(duration) : time)
     }
+
+    #if !os(tvOS)
+    /// Continue Watching's ring and percentage, or its checkmark once finished (#4484); none without a length.
+    @ViewBuilder var badge: some View {
+        if duration > 0 { HistoryProgressBadge(progress: position / duration, finished: completed) }
+    }
+    #endif
 }
 
 private enum CachedShowAction: Identifiable {
