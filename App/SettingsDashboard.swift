@@ -44,15 +44,34 @@ struct SettingsGlow: View {
 }
 
 extension SettingsStyle {
-    /// Rows and cards on the glowing Settings page: the theme's row fill, a little see-through so the glow shows.
-    static var glassFill: Color { rowFill.opacity(0.7) }
+    /// A frosted surface on the Settings page, with a quiet edge on themes where the material needs definition.
+    static func glassPlate(radius: CGFloat, interactive: Bool = true) -> some View {
+        SettingsGlassPlate(radius: radius, interactive: interactive)
+    }
+}
+
+private struct SettingsGlassPlate: View {
+    let radius: CGFloat
+    let interactive: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let style = interactive ? GlassStyle.regular.interactive() : .regular
+        shape.fill(.white.opacity(0.035))
+            .glassSurface(style, in: shape)
+            .overlay {
+                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.1), lineWidth: 1)
+            }
+            .contentShape(shape)
+    }
 }
 
 extension View {
     /// A card on the glowing Settings page.
     func settingsCard(radius: CGFloat = 24) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(SettingsStyle.glassFill, in: shape).contentShape(shape)
+        return background { SettingsStyle.glassPlate(radius: radius) }.contentShape(shape)
     }
 }
 
@@ -135,7 +154,9 @@ struct StorageUsageCard: View {
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .settingsCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .task {
