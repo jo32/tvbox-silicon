@@ -2517,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Battery Percentage" = "バッテリー残量（%）";
+"Always Show" = "常に表示";
+"Show Time and Battery in Full Screen" = "フルスクリーンで時刻とバッテリーを表示";
 "Cache More" = "さらにキャッシュ";
 "Watched to %@" = "%@ まで視聴";
 "Select episodes to delete" = "削除するエピソードを選択";
