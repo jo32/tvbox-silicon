@@ -98,6 +98,12 @@ import Testing
         let freeIsSVIP = await free.isSVIP()
         #expect(copy.absoluteString.contains("/api/streaming") && !freeIsSVIP)
         #expect(!BaiduStub.calls.contains { $0.contains("/api/filemetas?") })
+
+        // An answer that gives only `vip_type` 2 counts as SVIP too.
+        BaiduStub.reset()
+        let typed = drive("BDUSS=ok; viptype=2")
+        let original = try await typed.stream("/电影/a.2160p.mkv", name: "a.2160p.mkv")
+        #expect(!original.absoluteString.contains("/api/streaming") && BaiduStub.calls.contains { $0.contains("/api/filemetas?") })
     }
 
     @Test func cloudFilesKnowsBaidu() throws {
@@ -197,7 +203,12 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
             case "/api/list": body = Self.json(["errno": 0, "guid_info": "", "list": Self.rows, "request_id": 1, "guid": 0])
             case "/api/loginStatus":
                 let svip = cookie.contains("svip=1") ? 1 : 0
-                body = Self.json(["errno": 0, "request_id": 1, "login_info": ["uk": 1, "username": "u", "is_vip": 0, "is_svip": svip, "vip_type": svip == 1 ? "21" : "0"]])
+                if cookie.contains("viptype=2") {
+                    // Only the membership type, as Baidu's open API names it: 2 is SVIP.
+                    body = Self.json(["errno": 0, "request_id": 1, "login_info": ["uk": 1, "username": "u", "vip_type": "2"]])
+                } else {
+                    body = Self.json(["errno": 0, "request_id": 1, "login_info": ["uk": 1, "username": "u", "is_vip": 0, "is_svip": svip, "vip_type": svip == 1 ? "21" : "0"]])
+                }
             case "/api/search": body = Self.json(["errno": 0, "request_id": 1, "list": Self.rows, "has_more": 1])
             case "/api/filemetas":
                 body = Self.json(["errno": 0, "request_id": 1, "info": [["category": 2, "fs_id": 9, "isdir": 0, "path": "/音乐/歌.flac",
