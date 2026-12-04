@@ -62,11 +62,16 @@ struct MusicLyricDrawing {
     private struct Fragment {
         var row: Int
         var word: Int
+        var run: CTRun
+        var glyphRange: CFRange
         var x: CGFloat
         var width: CGFloat
         var preceding: CGFloat
         var rightToLeft: Bool
         var stringIndex: Int
+        /// Only a glyph shared by two timed syllables needs clipping. Other glyphs retain their ink overhang.
+        var clipLeft: CGFloat?
+        var clipRight: CGFloat?
     }
     let width: CGFloat
     let height: CGFloat
@@ -114,17 +119,20 @@ struct MusicLyricDrawing {
                 CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
                 CTRunGetAdvances(run, CFRange(location: 0, length: 0), &advances)
                 let rtl = CTRunGetStatus(run).contains(.rightToLeft)
-                var clusters: [CFIndex: (left: CGFloat, right: CGFloat)] = [:]
+                var clusters: [CFIndex: (left: CGFloat, right: CGFloat, firstGlyph: Int, lastGlyph: Int)] = [:]
                 for glyph in indices.indices {
                     let left = positions[glyph].x, right = left + advances[glyph].width
                     if let bounds = clusters[indices[glyph]] {
-                        clusters[indices[glyph]] = (min(left, bounds.left), max(right, bounds.right))
-                    } else { clusters[indices[glyph]] = (left, right) }
+                        clusters[indices[glyph]] = (min(left, bounds.left), max(right, bounds.right),
+                                                   min(glyph, bounds.firstGlyph), max(glyph, bounds.lastGlyph))
+                    } else { clusters[indices[glyph]] = (left, right, glyph, glyph) }
                 }
                 let starts = clusters.keys.sorted()
                 let runRange = CTRunGetStringRange(run)
                 for (word, wordRange) in ranges.enumerated() {
                     var slices: [(left: CGFloat, right: CGFloat, index: Int)] = []
+                    var firstGlyph = count, lastGlyph = -1
+                    var clipLeft: CGFloat?, clipRight: CGFloat?
                     for (index, start) in starts.enumerated() {
                         let end = index + 1 < starts.count ? starts[index + 1] : runRange.location + runRange.length
                         let overlap = NSIntersectionRange(wordRange, NSRange(location: start, length: end - start))
@@ -134,12 +142,21 @@ struct MusicLyricDrawing {
                         let advance = bounds.right - bounds.left
                         let a = CGFloat(overlap.location - start) / CGFloat(end - start)
                         let b = CGFloat(NSMaxRange(overlap) - start) / CGFloat(end - start)
-                        slices.append((rtl ? bounds.right - advance * b : bounds.left + advance * a,
-                                       rtl ? bounds.right - advance * a : bounds.left + advance * b, overlap.location))
+                        let left = rtl ? bounds.right - advance * b : bounds.left + advance * a
+                        let right = rtl ? bounds.right - advance * a : bounds.left + advance * b
+                        slices.append((left, right, overlap.location))
+                        firstGlyph = min(firstGlyph, bounds.firstGlyph)
+                        lastGlyph = max(lastGlyph, bounds.lastGlyph)
+                        if rtl ? b < 1 : a > 0 { clipLeft = max(clipLeft ?? left, left) }
+                        if rtl ? a > 0 : b < 1 { clipRight = min(clipRight ?? right, right) }
                     }
-                    guard let left = slices.map(\.left).min(), let right = slices.map(\.right).max(), right > left else { continue }
-                    fragments.append(Fragment(row: row, word: word, x: left, width: right - left, preceding: 0,
-                                              rightToLeft: rtl, stringIndex: slices.map(\.index).min() ?? wordRange.location))
+                    guard let left = slices.map(\.left).min(), let right = slices.map(\.right).max(),
+                          lastGlyph >= firstGlyph else { continue }
+                    fragments.append(Fragment(row: row, word: word, run: run,
+                                              glyphRange: CFRange(location: firstGlyph, length: lastGlyph - firstGlyph + 1),
+                                              x: left, width: max(0, right - left), preceding: 0, rightToLeft: rtl,
+                                              stringIndex: slices.map(\.index).min() ?? wordRange.location,
+                                              clipLeft: clipLeft, clipRight: clipRight))
                 }
             }
             top += max(fontSize, ascent + descent + leading) + fontSize * 0.12
@@ -164,30 +181,70 @@ struct MusicLyricDrawing {
         context.translateBy(x: 0, y: height)
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity
-        context.setFillColor(color.copy(alpha: 0.32) ?? color)
-        for row in rows {
-            context.textPosition = CGPoint(x: 0, y: height - row.top - row.ascent)
-            CTLineDraw(row.line, context)
+        let dim = color.copy(alpha: color.alpha * 0.32) ?? color
+        context.setTextDrawingMode(.fill)
+        if !active {
+            context.setFillColor(dim)
+            for row in rows {
+                context.textPosition = CGPoint(x: 0, y: height - row.top - row.ascent)
+                CTLineDraw(row.line, context)
+            }
+            return
         }
-        guard active else { return }
+        // Text clipping keeps the gradient inside CoreText's shaped glyphs. No bitmap or
+        // reshaping is needed per frame, and the same two-stop gradient serves every word.
+        let gradient = CGGradient(colorsSpace: nil, colors: [color, color.copy(alpha: 0) ?? color] as CFArray,
+                                  locations: [0, 1])
         for fragment in fragments {
             let word = words[fragment.word]
             let progress = word.progress(at: time)
-            let filled = max(0, min(fragment.width, wordWidths[fragment.word] * progress - fragment.preceding))
-            guard filled > 0 else { continue }
             let row = rows[fragment.row]
             let baseline = height - row.top - row.ascent
-            let lift = reduceMotion ? 0 : CGFloat(sin(progress * .pi)) * fontSize * 0.045
+            // A short syllable rises and settles; a held note stays gently lifted. Both the
+            // dim and lit parts use this transform, so an unmoving copy never remains below.
+            let duration = word.endTime - word.time
+            let ramp = min(0.22, duration * 0.3)
+            let phase = ramp > 0 ? max(0, min(1, min(time - word.time, word.endTime - time) / ramp)) : 0
+            let emphasis = reduceMotion ? 0 : CGFloat(phase * phase * (3 - 2 * phase))
+            let lift = emphasis * fontSize * 0.045
             context.saveGState()
-            context.clip(to: CGRect(x: fragment.rightToLeft ? fragment.x + fragment.width - filled : fragment.x,
-                                   y: baseline - row.descent - fontSize * 0.12,
-                                   width: filled, height: row.ascent + row.descent + fontSize * 0.36))
-            context.setFillColor(color)
-            if !reduceMotion, progress > 0, progress < 1 {
-                context.setShadow(offset: .zero, blur: fontSize * 0.12, color: color.copy(alpha: 0.35))
+            if fragment.clipLeft != nil || fragment.clipRight != nil {
+                let left = fragment.clipLeft ?? -fontSize
+                let right = fragment.clipRight ?? width + fontSize
+                context.clip(to: CGRect(x: left, y: -fontSize, width: max(0, right - left), height: height + fontSize * 2))
             }
             context.textPosition = CGPoint(x: 0, y: baseline + lift)
-            CTLineDraw(row.line, context)
+            context.setFillColor(progress >= 1 ? color : dim)
+            if emphasis > 0 {
+                context.setShadow(offset: .zero, blur: fontSize * 0.1,
+                                  color: color.copy(alpha: color.alpha * 0.28 * emphasis))
+            }
+            CTRunDraw(fragment.run, context, fragment.glyphRange)
+            context.setShadow(offset: .zero, blur: 0, color: nil)
+            if progress > 0, progress < 1 {
+                let length = wordWidths[fragment.word]
+                let feather = min(fontSize * 0.5, length * 0.5)
+                // Travel slightly beyond each end: the first frame is completely dim and
+                // the last completely lit. Logical distance continues across wrapped rows.
+                let start = (length + feather) * progress - feather - fragment.preceding
+                let end = start + feather
+                if let gradient, length > 0 {
+                    context.setTextDrawingMode(.clip)
+                    context.textPosition = CGPoint(x: 0, y: baseline + lift)
+                    CTRunDraw(fragment.run, context, fragment.glyphRange)
+                    let origin = fragment.rightToLeft ? fragment.x + fragment.width : fragment.x
+                    let direction: CGFloat = fragment.rightToLeft ? -1 : 1
+                    context.drawLinearGradient(gradient,
+                        start: CGPoint(x: origin + direction * start, y: baseline),
+                        end: CGPoint(x: origin + direction * end, y: baseline),
+                        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                } else if length == 0 {
+                    // A standalone combining glyph can have ink but no advance to sweep through.
+                    context.setFillColor(color.copy(alpha: color.alpha * progress) ?? color)
+                    context.textPosition = CGPoint(x: 0, y: baseline + lift)
+                    CTRunDraw(fragment.run, context, fragment.glyphRange)
+                }
+            }
             context.restoreGState()
         }
     }

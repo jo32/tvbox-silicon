@@ -3370,6 +3370,16 @@
 "Choose Lyrics" = "歌詞を選ぶ";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML歌詞";
+"Online TTML Lyrics" = "オンラインTTML歌詞";
+"AMLL TTML DB Address" = "AMLL TTML DBのアドレス";
+"Official AMLL Service" = "AMLL公式サービス";
+"Custom Mirror" = "カスタムミラー";
+"Mirror Address" = "ミラーのアドレス";
+"Use Official Service" = "公式サービスを使用";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "AMLL TTML DBから単語ごとのタイミング付き歌詞を自動取得します。一致する歌詞がない場合は既存の歌詞を使用します。読み込んだ歌詞や手動で選んだ歌詞が優先されます。";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "空欄の場合はAMLL公式サービスを使用します。ミラーには曲IDを表す %s を含むHTTPSアドレスを指定してください。%p は ncm-lyrics または qq-lyrics に置換されます。ミラーでは曲IDのみで検索します。";
+"Enter an HTTPS address containing %s, or leave it empty." = "%s を含むHTTPSアドレスを入力するか、空欄にしてください。";
 "Import TTML…" = "TTMLを読み込む…";
 "Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
 "Unable to Import Lyrics" = "歌詞を読み込めません";
