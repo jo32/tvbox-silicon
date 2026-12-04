@@ -1,6 +1,9 @@
 import SwiftUI
 import AVKit
 import TVCore
+#if os(macOS)
+import IOKit.ps
+#endif
 #if os(iOS)
 import MediaPlayer
 
@@ -52,6 +55,8 @@ struct MobilePlayerView: View {
     /// The time and battery in the full-screen controls (#996).
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
+    @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
@@ -117,6 +122,9 @@ struct MobilePlayerView: View {
     }
     /// Touching and holding the picture plays faster while the finger is down, or after sliding down kept it.
     @State private var boost: SpeedBoost?
+    /// A kept speed's label fades a few seconds after it shows (#4328); see `revealBoostLabel`.
+    @State private var boostLabelFaded = false
+    @State private var boostFadeTask: Task<Void, Never>?
     @State private var keyboardBoost = false
     @State private var holding = false
     /// The seek bar's handle is held: the row above it, the middle buttons and the lock make way for the frame from
@@ -245,6 +253,7 @@ struct MobilePlayerView: View {
                     .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
             }
             boostLabel
+            statusCorner
             skippedLabel
             swipeLabel
             levelLabel
@@ -327,6 +336,22 @@ struct MobilePlayerView: View {
             guard let old else { return .impact(weight: .light) }
             return new.locked != old.locked ? .impact(weight: .medium) : new.rate != old.rate ? .selection : nil
         }
+        #if DEBUG
+        // `-qaLockedBoost <rate>`: four seconds in, plays at that speed kept, as sliding down during a hold does (#4328).
+        .task {
+            // `-qaPlayerLandscape 1`: turned to landscape, as the rotate button does, for screenshots.
+            if UserDefaults.standard.bool(forKey: "qaPlayerLandscape"), PlayerOrientation.available { PlayerOrientation.set(landscape: true) }
+            let rate = UserDefaults.standard.double(forKey: "qaLockedBoost")
+            guard rate > 0 else { return }
+            try? await Task.sleep(for: .seconds(4))
+            for _ in 0..<40 where !boosts { try? await Task.sleep(for: .milliseconds(500)) }
+            guard boosts else { return }
+            var kept = SpeedBoost(rate: rate)
+            kept.moved(x: 0, y: SpeedBoost.lockDistance)
+            boost = kept
+            session.setBoost(Float(kept.rate))
+        }
+        #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: locked)
         // Full screen, the status bar stays hidden, controls or not: with it came the Dynamic Island's Now Playing
         // activity over the picture each time the controls showed (#1149). The controls have the time and battery of
@@ -827,11 +852,44 @@ struct MobilePlayerView: View {
             }
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
+            // A kept speed fades about three seconds after it shows, so it doesn't sit over the picture (#4328). The
+            // controls bring it back while they show (a tap on it still goes back to normal speed), and so does a new
+            // speed or keeping it. While held it stays: the finger is still choosing.
+            .opacity(boost.locked && !holding && boostLabelFaded && !(chromeVisible && !locked) ? 0 : 1)
+            .animation(.easeOut(duration: 0.4), value: boostLabelFaded)
+            .onChange(of: boost.locked, initial: true) { revealBoostLabel() }
+            .onChange(of: holding) { revealBoostLabel() }
+            .onChange(of: rate) { revealBoostLabel() }
+            .onChange(of: session.boostWanted) { revealBoostLabel() }
             // Below the top row when the controls show.
             .padding(.top, inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .animation(.easeOut(duration: 0.2), value: chromeVisible)
             .transition(.opacity)
+        }
+    }
+
+    /// Shows a kept speed's label again, and fades it three seconds later (#4328).
+    private func revealBoostLabel() {
+        boostFadeTask?.cancel()
+        boostLabelFaded = false
+        guard boost?.locked == true, !holding else { return }
+        boostFadeTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            boostLabelFaded = true
+        }
+    }
+
+    /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089).
+    /// While the controls show, their own readout has it, so there are never two.
+    @ViewBuilder private var statusCorner: some View {
+        if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
+            PlayerStatusCorner()
+                .padding(.horizontal, 16).padding(.top, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .allowsHitTesting(false)
+                .transition(.opacity)
         }
     }
 
@@ -1130,6 +1188,7 @@ struct MobilePlayerView: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), systemImage: "tag") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), systemImage: "battery.75percent") }
                     if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), systemImage: "percent") } }
+                    if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), systemImage: "pin") } }
                 }
             }
             .menuActionDismissBehavior(.disabled)
@@ -2035,12 +2094,19 @@ extension VideoFill {
     }
 }
 
+#endif
+
+// Shared with the Mac player, which shows them in full screen (#3327).
+#if !os(tvOS)
+
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
 /// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
 /// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
 /// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
+    /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
+    static let alwaysKey = "player.timeAndBatteryAlways"
     /// In the buttons' glass capsule, or bare on the title's row.
     var grouped = true
     @State private var battery = PlayerBattery()
@@ -2119,17 +2185,41 @@ private struct BatteryGauge: View {
     }
 }
 
+/// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,
+/// #3327): small, on a light tint of its own so it reads over a bright picture.
+struct PlayerStatusCorner: View {
+    var body: some View {
+        PlayerStatusBadge(grouped: false)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(.black.opacity(0.3), in: Capsule())
+            .shadow(color: .black.opacity(0.35), radius: 3)
+            .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+    }
+}
+
+#if os(macOS)
+/// The poke from IOKit when a power source changes (plugged in, a percent used), passed on to the batteries showing.
+private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesChanged")
+#endif
+
 @MainActor @Observable final class PlayerBattery {
     /// 0 to 1; nil where the device has no battery to report.
     private(set) var level: Double?
     private(set) var charging = false
+    #if os(iOS)
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var enabledMonitoring = false
+    @ObservationIgnored private var watching = false
+    /// The controls' readout and the corner's (#3061) can show at once: the first one on turns the device's battery
+    /// monitoring on, and only the last one off turns it off again (if it was off before).
+    private static var watchers = 0
+    private static var enabledMonitoring = false
 
     func start() {
         guard observers.isEmpty else { return }
         let device = UIDevice.current
-        if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true; enabledMonitoring = true }
+        if Self.watchers == 0, !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true; Self.enabledMonitoring = true }
+        Self.watchers += 1; watching = true
         read()
         for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -2141,7 +2231,10 @@ private struct BatteryGauge: View {
     func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        if enabledMonitoring { UIDevice.current.isBatteryMonitoringEnabled = false; enabledMonitoring = false }
+        guard watching else { return }
+        watching = false
+        Self.watchers = max(0, Self.watchers - 1)
+        if Self.watchers == 0, Self.enabledMonitoring { UIDevice.current.isBatteryMonitoringEnabled = false; Self.enabledMonitoring = false }
     }
 
     private func read() {
@@ -2158,7 +2251,59 @@ private struct BatteryGauge: View {
         level = value < 0 || device.batteryState == .unknown ? nil : Double(value)
         charging = device.batteryState == .charging || device.batteryState == .full
     }
+    #else
+    /// A Mac's internal battery from IOKit's power sources (#3327); a Mac without one shows the time alone.
+    @ObservationIgnored private var source: CFRunLoopSource?
+    @ObservationIgnored private var observer: NSObjectProtocol?
+
+    func start() {
+        guard source == nil else { return }
+        read()
+        observer = NotificationCenter.default.addObserver(forName: powerSourcesChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.read() }
+        }
+        // Called on the main run loop it is added to.
+        source = IOPSNotificationCreateRunLoopSource({ _ in
+            NotificationCenter.default.post(name: powerSourcesChanged, object: nil)
+        }, nil)?.takeRetainedValue()
+        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
+    }
+
+    func stop() {
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode) }
+        source = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+    }
+
+    private func read() {
+        #if DEBUG
+        // `-qaBattery 0.62` (`-qaBatteryCharging 1`), as on iPhone, for a Mac without a battery.
+        if UserDefaults.standard.object(forKey: "qaBattery") != nil {
+            level = UserDefaults.standard.double(forKey: "qaBattery"); charging = UserDefaults.standard.bool(forKey: "qaBatteryCharging")
+            return
+        }
+        #endif
+        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
+        for source in sources {
+            guard let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+                  description[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                  let current = description[kIOPSCurrentCapacityKey] as? Int,
+                  let capacity = description[kIOPSMaxCapacityKey] as? Int, capacity > 0 else { continue }
+            level = min(1, Double(current) / Double(capacity))
+            // Plugged in counts as charging, as a full iPhone on its cable does: the bolt shows either way.
+            charging = description[kIOPSIsChargingKey] as? Bool == true || description[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
+            return
+        }
+        level = nil; charging = false
+    }
+    #endif
 }
+
+#endif
+
+#if os(iOS)
 
 /// Picture in Picture for the player layer: the button, and carrying on in a floating window when the app is left.
 @MainActor @Observable final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
