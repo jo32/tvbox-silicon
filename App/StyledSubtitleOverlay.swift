@@ -19,10 +19,14 @@ import UIKit
     /// The Matroska track's name, when the source is one (the item's own subtitle option shows it).
     private(set) var trackName: String?
     var isActive: Bool { source != nil }
+    /// The source puts its dialogue around the picture on a larger frame (ASS, #4187); bitmaps are moved whole.
+    var drawsAroundPicture: Bool { source?.drawsAroundPicture ?? false }
     /// The frame to draw in, in pixels: the picture's rect on screen. And the picture's own size, which a
     /// script's border and shadow sizes scale against.
     @ObservationIgnored private var canvas: CGSize = .zero
     @ObservationIgnored private var video: CGSize = .zero
+    /// Where the picture is in the frame, in pixels: the whole frame, or part of a larger one (#4187).
+    @ObservationIgnored private var picture: CGRect?
     @ObservationIgnored private var time: Int64?
     @ObservationIgnored private let queue = DispatchQueue(label: "tvbox.subtitles.styled", qos: .userInteractive)
     @ObservationIgnored private var busy = false
@@ -45,12 +49,15 @@ import UIKit
         schedule()
     }
 
-    /// The picture is `canvas` pixels on screen now, and `video` pixels itself.
-    func resize(canvas: CGSize, video: CGSize) {
+    /// The picture is `canvas` pixels on screen now, and `video` pixels itself; or, with `picture`, the frame is
+    /// `canvas` and the picture is that part of it (#4187).
+    func resize(canvas: CGSize, video: CGSize, picture: CGRect? = nil) {
         let canvas = CGSize(width: canvas.width.rounded(), height: canvas.height.rounded())
-        guard canvas != self.canvas || video != self.video else { return }
+        let picture = picture.map { CGRect(x: $0.minX.rounded(), y: $0.minY.rounded(), width: $0.width.rounded(), height: $0.height.rounded()) }
+        guard canvas != self.canvas || video != self.video || picture != self.picture else { return }
         self.canvas = canvas
         self.video = video
+        self.picture = picture
         if time != nil { schedule() }
     }
 
@@ -60,8 +67,9 @@ import UIKit
         if busy { again = true; return }
         busy = true
         let generation = generation, canvas = canvas, video = video.width > 0 && video.height > 0 ? video : canvas
+        let picture = picture ?? CGRect(origin: .zero, size: canvas)
         queue.async { [weak self] in
-            let drawn = source.render(at: time, size: canvas, video: video)
+            let drawn = source.render(at: time, size: canvas, video: video, picture: picture)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -85,36 +93,53 @@ struct StyledSubtitleCanvas: View {
     let video: CGSize
     /// A secondary subtitle uses the other reading band even when an ASS script authors its own position.
     var anchorsToStyle = false
+    /// The part of the picture on screen, when it is filled or zoomed past `picture` (#4187): the subtitles keep
+    /// `picture`'s size and go to the same place on this part, so they are neither cropped nor enlarged.
+    var shown: CGRect? = nil
     @Environment(\.displayScale) private var scale
 
+    /// ASS draws on the part on screen itself, its dialogue out to that part's edges; anything else is drawn as on
+    /// `picture` and moved there whole.
+    private var around: CGRect? { anchorsToStyle || !styled.drawsAroundPicture ? nil : shown }
+
     var body: some View {
+        let canvas = around ?? picture
         Group {
             if let frame = styled.frame, frame.fitsCanvas || anchorsToStyle {
-                PGSSubtitleImage(frame: frame, style: style, picture: picture, visible: visible)
-            } else if style.hdrEnabled, let frame = styled.frame, let image = frame.image, frame.size.width > 0, frame.size.height > 0 {
+                PGSSubtitleImage(frame: frame, style: style, picture: picture, visible: visible, shown: shown)
+            } else if style.hdrEnabled || (shown != nil && around == nil), let frame = styled.frame, let image = frame.image, frame.size.width > 0, frame.size.height > 0 {
                 // A native CALayer cannot be captured by drawingGroup; the HDR path uses the same authored rectangle.
-                let x = picture.width / frame.size.width, y = picture.height / frame.size.height
+                let x = canvas.width / frame.size.width, y = canvas.height / frame.size.height
+                let drawn = CGRect(x: canvas.minX + frame.rect.minX * x, y: canvas.minY + frame.rect.minY * y, width: frame.rect.width * x, height: frame.rect.height * y)
+                let rect = around == nil ? shown.map { StyledSubtitleFrame.move(drawn, from: picture, to: $0) } ?? drawn : drawn
                 Image(decorative: image, scale: 1)
                     .resizable()
-                    .frame(width: frame.rect.width * x, height: frame.rect.height * y)
+                    .frame(width: rect.width, height: rect.height)
                     .subtitleDynamicRange(style)
-                    .position(x: picture.minX + frame.rect.midX * x, y: picture.minY + frame.rect.midY * y)
+                    .position(x: rect.midX, y: rect.midY)
             } else {
                 StyledSubtitleLayer(frame: styled.frame)
-                    .frame(width: picture.width, height: picture.height)
-                    .position(x: picture.midX, y: picture.midY)
+                    .frame(width: canvas.width, height: canvas.height)
+                    .position(x: canvas.midX, y: canvas.midY)
             }
         }
         .opacity(style.clamped.opacity)
         .onAppear { resize() }
-        .onChange(of: picture.size) { resize() }
+        .onChange(of: picture) { resize() }
+        .onChange(of: around) { resize() }
         .onChange(of: scale) { resize() }
         .onChange(of: video) { resize() }
         .allowsHitTesting(false)
     }
 
     private func resize() {
-        styled.resize(canvas: CGSize(width: picture.width * scale, height: picture.height * scale), video: video)
+        guard let around else {
+            styled.resize(canvas: CGSize(width: picture.width * scale, height: picture.height * scale), video: video)
+            return
+        }
+        styled.resize(canvas: CGSize(width: around.width * scale, height: around.height * scale), video: video,
+                      picture: CGRect(x: (picture.minX - around.minX) * scale, y: (picture.minY - around.minY) * scale,
+                                      width: picture.width * scale, height: picture.height * scale))
     }
 }
 
@@ -124,10 +149,13 @@ struct PGSSubtitleImage: View {
     let style: SubtitleStyle
     let picture: CGRect
     let visible: CGRect
+    /// The part of the picture on screen (#4187): placed as on `picture`, then moved to the same place on it.
+    var shown: CGRect? = nil
 
     var body: some View {
         if let image = frame.image {
-            let rect = frame.pgsImageRect(in: picture, visible: visible, style: style)
+            let placed = frame.pgsImageRect(in: picture, visible: visible, style: style)
+            let rect = shown.map { StyledSubtitleFrame.move(placed, from: picture.intersection(visible), to: $0) } ?? placed
             Image(decorative: image, scale: 1)
                 .resizable()
                 .frame(width: rect.width, height: rect.height)

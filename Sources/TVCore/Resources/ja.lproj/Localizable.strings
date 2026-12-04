@@ -2517,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Battery Percentage" = "バッテリー残量（%）";
+"Always Show" = "常に表示";
+"Show Time and Battery in Full Screen" = "フルスクリーンで時刻とバッテリーを表示";
 "Cache More" = "さらにキャッシュ";
 "Watched to %@" = "%@ まで視聴";
 "Select episodes to delete" = "削除するエピソードを選択";
@@ -2535,6 +2537,11 @@
 "Date" = "日付";
 "No programs to replay on this date." = "この日に見逃し再生できる番組はありません。";
 "This program can no longer be replayed." = "この番組は見逃し再生の期間が終わりました。";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "見逃し再生中";
+"No Programs" = "番組がありません";
+"The program guide has nothing for this channel on this date." = "番組表にこのチャンネルのこの日の番組はありません。";
+"Choose a program that has ended to replay it." = "放送が終わった番組を選ぶと見逃し再生できます。";
 
 "Search results reached the memory limit. Try a more specific search." = "検索結果がメモリ上限に達しました。検索条件を絞り込んでください。";
 
@@ -3414,6 +3421,8 @@
 "Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
 
 "Test Server" = "サーバーをテスト";
 "Server responded to the test." = "テストに応答しました。";
