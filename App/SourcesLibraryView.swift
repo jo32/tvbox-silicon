@@ -329,8 +329,7 @@ struct SourcesLibraryView: View {
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         LibrarySection(id: "subscriptions", title: L10n.text("Subscriptions"), count: store.subscriptions.count,
                        refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
-                       refreshDisabled: store.importing,
-                       action: (L10n.text("Add"), openAdd)) {
+                       refreshDisabled: store.importing) {
             if store.subscriptions.isEmpty && collections.isEmpty {
                 LibraryEmptyCard(symbol: "k-rss-indigo",
                                  title: L10n.text("No Subscriptions Yet"),
