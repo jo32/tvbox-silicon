@@ -108,9 +108,8 @@ struct SourcesLibraryView: View {
             #endif
             .pageContainer()
             #if os(iOS)
-            // The floating tab bar covered the last tile when scrolled to the bottom, leaving "Turn Subscriptions
-            // On or Off" half hidden and hard to tap. Leave room below the content (#4410).
-            .padding(.bottom, 44)
+            // Scrolled to the end, the last tile ("Turn Subscriptions On or Off") could stay half under the tab bar (#4410).
+            .tabBarClearance()
             #endif
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
@@ -2393,6 +2392,72 @@ extension SubscriptionExtra {
 
 /// Keeps a scroll view where it was scrolled to while its content reloads (#3638). `ScrollPosition` is iOS 18, tvOS 18
 /// and macOS 15; on iOS and tvOS 17 the page rebuilds at the top, as before.
+#if os(iOS)
+private extension View {
+    func tabBarClearance() -> some View { modifier(TabBarClearance()) }
+}
+
+/// Room below a page's scrolled content for the part of the tab bar its scroll view leaves the content under (#4410). On
+/// an iPhone on iOS 18 the last tile of Sources, pushed in More, stayed about 48 points under the classic tab bar however
+/// far it was scrolled: the scroll view's bottom inset held the home indicator but not the bar. Measured, not a fixed
+/// height, so where the scroll view already clears the bar (every case seen on the simulators) nothing changes. iOS 26's
+/// floating bar is left to the system: it shrinks while scrolling, and its pages are inset for it.
+private struct TabBarClearance: ViewModifier {
+    @State private var missing: CGFloat = 0
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content
+        } else {
+            content.background { TabBarOverlap(missing: $missing) }.padding(.bottom, missing)
+        }
+    }
+}
+
+/// Measures, from inside a scroll view's content, how far the end of the content would still sit under a shown tab bar
+/// once scrolled all the way: the scroll view's own bottom inset (safe area, keyboard), not counting margins it was
+/// given, against the bar's top edge.
+private struct TabBarOverlap: UIViewRepresentable {
+    @Binding var missing: CGFloat
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.report = { value in if abs(value - missing) > 0.5 { missing = value } }
+        probe.setNeedsLayout()
+    }
+
+    final class Probe: UIView {
+        var report: (CGFloat) -> Void = { _ in }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() { super.layoutSubviews(); measure() }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); measure() }
+        override func didMoveToWindow() { super.didMoveToWindow(); measure() }
+
+        private func measure() {
+            guard let window else { return }
+            let value = Self.overlap(of: self, in: window)
+            // Not while SwiftUI is updating the view this reports to.
+            DispatchQueue.main.async { [weak self] in self?.report(value) }
+        }
+
+        private static func overlap(of probe: UIView, in window: UIWindow) -> CGFloat {
+            guard let scroll = sequence(first: probe, next: \.superview).dropFirst().first(where: { $0 is UIScrollView }) as? UIScrollView,
+                  let bar = sequence(first: probe as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }).first?.tabBarController?.tabBar,
+                  !bar.isHidden, bar.alpha > 0.01, bar.window === window else { return 0 }
+            let barTop = bar.convert(bar.bounds, to: window).minY
+            let shownBottom = scroll.convert(scroll.bounds, to: window).maxY - (scroll.adjustedContentInset.bottom - scroll.contentInset.bottom)
+            return max(0, (shownBottom - barTop).rounded())
+        }
+    }
+}
+#endif
+
 private struct KeepsScrollPosition: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }
