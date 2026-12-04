@@ -37,7 +37,8 @@ private func ttml(_ content: String) -> String {
     #expect(words.map(\.time) == [62.5, 63.5])
     #expect(words.map(\.endTime) == [63.5, 65])
     #expect(line.endTime == 65)
-    #expect(lyrics.index(at: 65) == nil)
+    // As with LRC, the last line stays current once it is sung.
+    #expect(lyrics.index(at: 65) == 0)
     #expect(words[0].progress(at: 62) == 0)
     #expect(words[0].progress(at: 63) == 0.5)
     #expect(words[0].progress(at: 70) == 1)
@@ -92,14 +93,15 @@ private func ttml(_ content: String) -> String {
     #expect(lyrics.lines[0].words == nil)
 }
 
-@Test func ttmlSortsLinesAndDoesNotHighlightInstrumentalGaps() throws {
+@Test func ttmlSortsLinesAndKeepsTheLastLineThroughInstrumentalGaps() throws {
     let lyrics = try #require(MusicLyrics.parse(ttml("""
     <p begin="8s" end="9s">Later</p><p begin="2s" end="4s">Earlier</p>
     """), platform: .qq))
     #expect(lyrics.lines.map(\.text) == ["Earlier", "Later"])
     #expect(lyrics.index(at: 2) == 0)
-    #expect(lyrics.index(at: 4) == nil)
-    #expect(lyrics.index(at: 7.99) == nil)
+    #expect(lyrics.index(at: 1.99) == nil)
+    #expect(lyrics.index(at: 4) == 0)
+    #expect(lyrics.index(at: 7.99) == 0)
     #expect(lyrics.index(at: 8) == 1)
     #expect(lyrics.index(at: .nan) == nil)
     #expect(lyrics.index(at: .infinity) == nil)
@@ -146,7 +148,7 @@ private func ttml(_ content: String) -> String {
     #expect(lyrics.lines[0].words?.map(\.time) == [2, 3])
     #expect(lyrics.lines[0].words?.map(\.endTime) == [3, 5])
     #expect(lyrics.lines[0].translation == "你好世界")
-    #expect(lyrics.index(at: 5) == nil)
+    #expect(lyrics.index(at: 5) == 0)
 }
 
 @Test func yrcMalformedTimingKeepsTheCatalogLRCFallback() throws {
@@ -159,9 +161,11 @@ private func ttml(_ content: String) -> String {
 private struct WordLyricsTransport: MusicTransport {
     func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
         let url = try #require(request.url)
-        #expect(url.path == "/api/song/lyric/v1")
+        #expect(url.path == "/api/song/lyric")
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-        #expect(query.contains(URLQueryItem(name: "yv", value: "-1")))
+        #expect(query.contains(URLQueryItem(name: "lv", value: "1")))
+        #expect(query.contains(URLQueryItem(name: "tv", value: "1")))
+        #expect(query.contains(URLQueryItem(name: "yv", value: "1")))
         #expect(query.contains(URLQueryItem(name: "id", value: "test-song")))
         return MusicHTTPResponse(status: 200, body: Data(#"{"code":200,"lrc":{"lyric":"[00:02.00]Hello"},"yrc":{"lyric":"[2000,1000](2000,1000,0)Hello"}}"#.utf8))
     }
@@ -175,11 +179,15 @@ private struct WordLyricsTransport: MusicTransport {
 @Test func importedTTMLIsKeptPerSongAndClearedByCatalogChoices() throws {
     let suite = "TTMLPreferencesTests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let preferences = MusicLyricsPreferences(defaults: defaults)
+    let folder = FileManager.default.temporaryDirectory.appending(path: suite, directoryHint: .isDirectory)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    let preferences = MusicLyricsPreferences(defaults: defaults, imports: MusicImportedLyricsStore(folder: folder))
     let lyrics = try #require(MusicLyrics.parse(ttml("<p begin=\"1s\" end=\"2s\">Imported</p>"), platform: .ext))
-    preferences.setImportedLyrics(lyrics, for: "qq:1")
-    let reloaded = MusicLyricsPreferences(defaults: defaults)
+    #expect(preferences.setImportedLyrics(lyrics, for: "qq:1"))
+    // In a file of its own, not in user defaults.
+    #expect(defaults.persistentDomain(forName: suite)?.keys.allSatisfy { $0 == MusicLyricsPreferences.choicesKey } ?? true)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
+    let reloaded = MusicLyricsPreferences(defaults: defaults, imports: MusicImportedLyricsStore(folder: folder))
     #expect(reloaded.importedLyrics(for: "qq:1") == lyrics)
     #expect(reloaded.importedLyrics(for: "qq:2") == nil)
     reloaded.setChoice(MusicLyricsCandidate(platform: .qq, songID: "1", title: "Song", artists: []), for: "qq:1")
@@ -188,6 +196,36 @@ private struct WordLyricsTransport: MusicTransport {
     #expect(reloaded.choice(for: "qq:1") == nil)
     reloaded.setImportedLyrics(nil, for: "qq:1")
     #expect(reloaded.importedLyrics(for: "qq:1") == nil)
+    #expect(!reloaded.hasImportedLyrics(for: "qq:1"))
+}
+
+@Test func importedLyricsFilesHaveASizeLimitAndTheOldestGoFirst() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "ImportedLyrics." + UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let line = MusicLyricLine(time: 1, text: String(repeating: "a", count: 3_000))
+    let lyrics = MusicLyrics(lines: [line], synced: true, platform: .ext)
+    let size = try JSONEncoder().encode(lyrics).count
+    // Room for two imports: saving a third removes the oldest, never the one just saved.
+    let store = MusicImportedLyricsStore(folder: folder, folderLimit: size * 2 + size / 2)
+    #expect(store.save(lyrics, for: "a"))
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: store.file(for: "a").path)
+    #expect(store.save(lyrics, for: "b"))
+    #expect(store.save(lyrics, for: "c"))
+    #expect(!store.contains("a") && store.contains("b") && store.contains("c"))
+    #expect(store.lyrics(for: "c") == lyrics)
+    // One song's lyrics past the file limit are refused, and what was kept stays.
+    let huge = MusicLyrics(lines: [MusicLyricLine(time: 1, text: String(repeating: "a", count: MusicImportedLyricsStore.fileLimit))],
+                           synced: true, platform: .ext)
+    #expect(!store.save(huge, for: "b"))
+    #expect(store.lyrics(for: "b") == lyrics)
+}
+
+@Test func yrcSkipsUntimedCreditsAndKeepsTheSungWords() throws {
+    // As NetEase sends credits for some songs: `[0,0](0,0,0)` rows, or timed ones padded with a space.
+    let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"code":200,"lrc":{"lyric":"[00:28.48]我带"},"yrc":{"lyric":"[0,0](0,0,0) 作词 : 某人\n[0,0](0,0,0) 作曲 : 某人\n[1000,900](1000,900,0) 编曲 : 某人\n[28480,1000](28480,500,0)我(28980,500,0)带"}}"#.utf8))
+    let lyrics = try #require(NeteaseMusicCatalog.parseLyrics(json))
+    #expect(lyrics.lines.map(\.text) == ["编曲 : 某人", "我带"])
+    #expect(lyrics.lines[1].words?.map(\.time) == [28.48, 28.98])
 }
 
 @Test func ttmlKeepsSpacesBeforeXMLLineBreaksButNotIndentationBetweenSyllables() throws {
@@ -200,7 +238,7 @@ private struct WordLyricsTransport: MusicTransport {
     let lyrics = try #require(MusicLyrics.parse(ttml("<p begin=\"1s\" end=\"8s\">Long voice</p><p begin=\"2s\" end=\"3s\">Short voice</p>"), platform: .qq))
     #expect(lyrics.index(at: 2.5) == 1)
     #expect(lyrics.index(at: 4) == 0)
-    #expect(lyrics.index(at: 8) == nil)
+    #expect(lyrics.index(at: 8) == 0)
 }
 
 @Test func yrcZeroDurationPunctuationKeepsTheSungWordTiming() throws {

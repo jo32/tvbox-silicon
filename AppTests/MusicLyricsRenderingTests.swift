@@ -212,19 +212,17 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertEqual(session.lyricsTime, 0.5, accuracy: 0.03)
     }
 
-    @MainActor func testImportedLyricsSurviveOnlineSettingsAndARejectedReplacement() async throws {
+    @MainActor func testImportedLyricsSurviveARejectedReplacement() async throws {
         let defaults = UserDefaults.standard
-        let savedDefaults = [MusicOnlineTTMLSettings.enabledKey, MusicOnlineTTMLSettings.mirrorTemplateKey,
-                             MusicLyricsPreferences.importsKey, MusicLyricsPreferences.choicesKey]
-            .map { ($0, defaults.object(forKey: $0)) }
+        let savedChoices = defaults.object(forKey: MusicLyricsPreferences.choicesKey)
         let audio = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         let session = MusicPlaybackSession(library: MusicLibrary(file: nil))
+        var songID: String?
         defer {
             session.stop()
-            for (key, value) in savedDefaults {
-                if let value { defaults.set(value, forKey: key) }
-                else { defaults.removeObject(forKey: key) }
-            }
+            if let savedChoices { defaults.set(savedChoices, forKey: MusicLyricsPreferences.choicesKey) }
+            else { defaults.removeObject(forKey: MusicLyricsPreferences.choicesKey) }
+            if let songID { MusicLyricsPreferences().setImportedLyrics(nil, for: songID) }
             try? FileManager.default.removeItem(at: audio)
         }
         try writeSilentAudio(to: audio)
@@ -239,8 +237,8 @@ final class MusicLyricsRenderingTests: XCTestCase {
         </div></body></tt>
         """, platform: .ext))
         imported.sourceName = "Listener.ttml"
-        MusicLyricsPreferences().setImportedLyrics(imported, for: track.id)
-        session.onlineLyricsSettings = MusicOnlineTTMLSettings()
+        songID = track.id
+        XCTAssertTrue(MusicLyricsPreferences().setImportedLyrics(imported, for: track.id))
         session.player.isMuted = true
         session.play(MusicQueue(tracks: [track]), stream: Channel(name: "Local audio", url: audio))
 
@@ -267,17 +265,8 @@ final class MusicLyricsRenderingTests: XCTestCase {
         try await waitForImportedLyrics()
         session.player.pause()
         assertImportedLyrics()
-        session.onlineLyricsSettings.enabled = true
-        try await waitForImportedLyrics()
-        assertImportedLyrics()
-        session.onlineLyricsSettings.mirrorTemplate = "https://mirror.invalid/%p/%s.ttml"
-        try await waitForImportedLyrics()
-        assertImportedLyrics()
 
-        // A settings reload is queued on the main actor. Rejecting an import before it runs
-        // invalidates that load's revision; the existing import must reload and clear the spinner.
-        session.onlineLyricsSettings.enabled = false
-        XCTAssertTrue(session.lyricsLoading)
+        // A rejected file reloads the song's lyrics: the existing import must come back and clear the spinner.
         let accepted = await session.importLyrics("not a TTML document", name: "Broken.ttml", for: track.id)
         XCTAssertFalse(accepted)
         try await waitForImportedLyrics()
