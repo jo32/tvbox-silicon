@@ -1250,7 +1250,12 @@ enum PosterPalette {
 
 private final class PosterBitmap: @unchecked Sendable {
     let image: CGImage
-    init(_ image: CGImage) { self.image = image }
+    /// The cover's own width over height: `image`'s, unless that is the cover fitted whole to a frame's shape.
+    let aspect: CGFloat
+    init(_ image: CGImage, aspect: CGFloat? = nil) {
+        self.image = image
+        self.aspect = aspect ?? CGFloat(image.width) / CGFloat(max(image.height, 1))
+    }
 }
 
 private actor PosterLoader {
@@ -1283,7 +1288,9 @@ private actor PosterLoader {
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels)
         guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
-        let bitmap = PosterBitmap(whole)
+        // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
+        // wide one as wide, not as the poster frame it was fitted into.
+        let bitmap = PosterBitmap(whole, aspect: plain.aspect)
         cache.setObject(bitmap, forKey: key, cost: whole.bytesPerRow * whole.height)
         return bitmap
     }
@@ -1341,7 +1348,8 @@ struct PosterImage: View {
     var headers: [String: String] = [:]
     /// Shown until the image loads, and when there is none.
     var symbol = "film"
-    /// Receives the loaded image's width over height, for a frame that shows the whole cover.
+    /// Receives the loaded cover's own width over height (not the frame's when fitted to `shape`), for a frame that shows
+    /// the whole cover and for a list working out its covers' shape.
     var aspect: Binding<CGFloat?>? = nil
     /// The longest side to decode, for an image drawn larger than posters are (`PosterLoader.standardPixels`).
     var pixels = PosterLoader.standardPixels
@@ -1378,7 +1386,7 @@ struct PosterImage: View {
                 }
                 guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape), !Task.isCancelled else { continue }
                 bitmap = image
-                aspect?.wrappedValue = CGFloat(image.image.width) / CGFloat(max(image.image.height, 1))
+                aspect?.wrappedValue = image.aspect
                 return
             }
         }
