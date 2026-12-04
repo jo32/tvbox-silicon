@@ -34,7 +34,7 @@ enum LiteSites {
         if params["play"] != nil {
             if let message = CatalogClient.providerError(json) { return message }
             let url = json["url"]
-            return url == nil || url?.string?.isEmpty == true || url?.array?.isEmpty == true ? "no playback URL" : nil
+            return url?.string?.isEmpty == false || url?.array?.isEmpty == false ? nil : "no playback URL"
         }
         if params["ids"] != nil { return empty("list") ? "no details" : nil }
         if params["wd"] != nil || params["filters"] != nil { return nil }
