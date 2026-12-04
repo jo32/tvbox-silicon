@@ -30,7 +30,10 @@ public enum DanmakuSource {
 
     static func register(_ url: URL, bilibiliCID cid: String, duration: Double?) {
         lock.withLock {
-            tracks[url.absoluteString] = Track(cid: cid, duration: duration); order.append(url.absoluteString)
+            let key = url.absoluteString
+            tracks[key] = Track(cid: cid, duration: duration)
+            order.removeAll { $0 == key }
+            order.append(key)
             while order.count > 8 { tracks[order.removeFirst()] = nil }
         }
     }
@@ -55,7 +58,10 @@ public enum DanmakuSource {
         }
         guard let feed, let feedURL = URL(string: feed), feedURL.scheme == "http" || feedURL.scheme == "https" else { return false }
         lock.withLock {
-            feeds[url.absoluteString] = Feed(feed: feed, duration: duration); feedOrder.append(url.absoluteString)
+            let key = url.absoluteString
+            feeds[key] = Feed(feed: feed, duration: duration)
+            feedOrder.removeAll { $0 == key }
+            feedOrder.append(key)
             while feedOrder.count > 8 { feeds[feedOrder.removeFirst()] = nil }
         }
         return true
