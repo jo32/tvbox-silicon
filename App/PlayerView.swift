@@ -2,8 +2,12 @@ import SwiftUI
 import AVKit
 import VideoToolbox
 import CoreImage
+import QuartzCore
 #if os(iOS)
 import Photos
+#endif
+#if os(macOS)
+import MediaPlayer
 #endif
 import TVCore
 
@@ -31,6 +35,9 @@ struct PlaybackView: View {
     }
     #else
     @State private var session = PlaybackSession()
+    #if os(macOS)
+    @State private var macRemote = MacNowPlaying()
+    #endif
     #endif
     @State private var showsChrome = true
     @State private var hideTask: Task<Void, Never>?
@@ -226,6 +233,9 @@ struct PlaybackView: View {
         #endif
         #endif
         .onAppear {
+            #if os(macOS)
+            macRemote.start(session, title: channel.name)
+            #endif
             #if os(iOS)
             if watch == nil {
                 store.fullScreenPlayers += 1
@@ -309,7 +319,14 @@ struct PlaybackView: View {
         #endif
         .onChange(of: showsDanmaku) { _, value in session.catalogDanmaku.enabled = value }
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
+        #if os(macOS)
+        .onChange(of: session.paused) { _, _ in macRemote.refresh(session, title: nil) }
+        .onChange(of: channel) { _, channel in macRemote.refresh(session, title: channel.name) }
+        #endif
         .onDisappear {
+            #if os(macOS)
+            macRemote.stop()
+            #endif
             hideTask?.cancel(); store.cancelEpisodeSelection()
             #if os(iOS)
             if watch == nil {
@@ -1171,6 +1188,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
         var host: UIHostingController<AnyView>?; var listed = ""; var criteria: DisplayCriteriaKeeper?
+        /// The info panel's Danmaku tab, kept so new comments only refresh its list (#4350).
+        var danmakuList: UIHostingController<AnyView>?; var danmakuListed = -1
         var exit: (() -> Void)?
         var subtitles: SubtitleCues?
         var transportBar: TransportBarVisibility?
@@ -1264,9 +1283,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
-        let listed = "\(revision):\(comments.count):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
+        // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
+        // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
+        let listed = "\(revision):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
         if context.coordinator.listed != listed {
             context.coordinator.listed = listed
+            context.coordinator.danmakuList = nil
             var tabs: [UIViewController] = []
             if let channels {
                 let panel = UIHostingController(rootView: channels.panel())
@@ -1298,10 +1320,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 // Capped in the view as well: AVKit can size a tab by its content, and a scroll view's content is all of its
                 // rows, so the panel ran thousands of points past the top of the screen, its tabs and the focused row out of
                 // sight, and the remote seemed to do nothing (#1836).
-                let list = UIHostingController(rootView: DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
+                let list = UIHostingController(rootView: AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480)))
                 list.title = L10n.text("Danmaku")
                 list.preferredContentSize = CGSize(width: 0, height: 480)
                 tabs.append(list)
+                context.coordinator.danmakuList = list; context.coordinator.danmakuListed = comments.count
             }
             if let findDanmaku, !live {
                 // Finding danmaku by hand used to open as a fullscreen modal over the player, which covered the video and,
@@ -1314,6 +1337,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 tabs.append(finder)
             }
             controller.customInfoViewControllers = tabs
+        } else if let list = context.coordinator.danmakuList, context.coordinator.danmakuListed != comments.count {
+            // Same tabs, more comments: a new root view of the same type keeps the list's state and focus.
+            list.rootView = AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
+            context.coordinator.danmakuListed = comments.count
         }
         let binding = $showsDanmaku
         var items: [UIMenuElement] = []
@@ -3710,8 +3737,19 @@ struct PlayerChaptersView: View {
         ])
         item.add(output)
         defer { item.remove(output) }
-        for attempt in 0..<20 {
+        // A freshly added output has nothing buffered yet, and item.currentTime() is the playhead, not a time
+        // the output can necessarily hand a frame back for — asking for it returns nil intermittently (#4195),
+        // especially while playing. Map the current host time onto the item's timeline instead, the way the
+        // enhancement renderer and the 27.x compatibility probe do, and only copy when a frame is ready.
+        for attempt in 0..<30 {
+            let mapped = output.itemTime(forHostTime: CACurrentMediaTime())
+            if mapped.isValid, output.hasNewPixelBuffer(forItemTime: mapped),
+               let buffer = output.copyPixelBuffer(forItemTime: mapped, itemTimeForDisplay: nil) { return buffer }
+            // The mapped time can run ahead of what a paused or just-seeked item has buffered. Fall back to
+            // the playhead, which is where that frame is timed, so neither timing loses the grab.
             if let buffer = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) { return buffer }
+            // A paused item decodes nothing new for a fresh output, so nudge the decoder once to make it
+            // produce the frame under the playhead.
             if attempt == 2, paused { await item.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero) }
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -3831,6 +3869,77 @@ private extension View {
         font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.72))
             .padding(.horizontal, 14).padding(.vertical, 8)
             .glassSurface(.regular.interactive(), in: Capsule()).contentShape(Capsule())
+    }
+}
+#endif
+
+
+#if os(macOS)
+/// The video on the Mac's Now Playing surface: the Control Centre module and the keyboard's play/pause key
+/// (#4310). iOS has `VideoNowPlaying`; macOS never registered any remote targets, so those keys did nothing.
+/// Only the transport commands are handled — artwork is left to the system — and the targets live exactly as
+/// long as the player screen does.
+@MainActor final class MacNowPlaying {
+    private var targets: [(MPRemoteCommand, Any)] = []
+    private var jumps: NSObjectProtocol?
+
+    func start(_ session: PlaybackSession, title: String) {
+        guard targets.isEmpty else { return }
+        let commands = MPRemoteCommandCenter.shared()
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self, weak session] _ in
+                MainActor.assumeIsolated {
+                    guard let session else { return .noActionableNowPlayingItem }
+                    action(session)
+                    self?.refresh(session, title: nil)
+                    return .success
+                }
+            }
+            targets.append((command, target))
+        }
+        on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
+        on(commands.pauseCommand) { $0.player.pause() }
+        on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
+        commands.skipForwardCommand.preferredIntervals = [10]
+        commands.skipBackwardCommand.preferredIntervals = [10]
+        on(commands.skipForwardCommand) { $0.skip(10) }
+        on(commands.skipBackwardCommand) { $0.skip(-10) }
+        // A seek from the scrubber or the keyboard moves the clock the system extrapolates from the last rate.
+        jumps = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self, weak session] note in
+            let jumped = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let session, let item = session.player.currentItem, jumped == ObjectIdentifier(item) else { return }
+                self?.refresh(session, title: nil)
+            }
+        }
+        refresh(session, title: title)
+    }
+
+    /// `title` nil keeps the one shown, as on iOS.
+    func refresh(_ session: PlaybackSession, title: String?) {
+        guard !targets.isEmpty else { return }
+        let center = MPNowPlayingInfoCenter.default()
+        var info = center.nowPlayingInfo ?? [:]
+        if let title { info[MPMediaItemPropertyTitle] = title }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.player.rate)
+        let elapsed = session.player.currentTime().seconds
+        if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
+        if session.hasTimeline, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        center.nowPlayingInfo = info
+        if #available(macOS 10.15, *) { center.playbackState = session.paused ? .paused : .playing }
+    }
+
+    func stop() {
+        for (command, target) in targets { command.removeTarget(target) }
+        targets = []
+        if let jumps { NotificationCenter.default.removeObserver(jumps) }
+        jumps = nil
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = nil
+        if #available(macOS 10.15, *) { center.playbackState = .stopped }
     }
 }
 #endif
