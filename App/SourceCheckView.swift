@@ -8,8 +8,20 @@ extension Store {
     func checkSources(_ only: [Site]? = nil) {
         guard let config = subscription else { return }
         let sites = (only ?? orderedSites(config)).filter { !$0.isCloudFiles }
+        sourceCheck.start(sites, probe: Self.sourceProbe(config))
+    }
+
+    /// Check These Again (#4418): asks only the sources the check listed as not responding, hidden ones too, since
+    /// many are only briefly down. The others keep their answers; a source that answers now moves to Response Times.
+    func recheckFailingSources() {
+        guard let config = subscription else { return }
+        sourceCheck.recheck(sourceCheck.failing, probe: Self.sourceProbe(config))
+    }
+
+    /// One source's home page against the check's deadline.
+    private static func sourceProbe(_ config: Subscription) -> @Sendable (Site) async -> SourceCheck.Outcome {
         let origin = config.origin, jarURL = config.spiderURL
-        sourceCheck.start(sites) { site in
+        return { site in
             let client = CatalogClient(site: site, origin: origin, jarURL: jarURL)
             let timeout = SourceCheck.timeout
             let outcome = await SourceCheck.probe(timeout: .seconds(timeout)) { try await client.check() }
@@ -54,34 +66,68 @@ struct SourceCheckView: View {
             .task(id: store.subscription == nil) {
                 if store.subscription != nil, !check.running, check.finishedAt == nil { store.checkSources() }
             }
+            #if DEBUG
+            // `-qaRecheckSources <seconds>`: once the first check is done, Check These Again that many seconds later (#4418).
+            .task(id: check.finishedAt == nil) {
+                let wait = UserDefaults.standard.integer(forKey: "qaRecheckSources")
+                guard wait > 0, check.finishedAt != nil, !check.rechecking else { return }
+                try? await Task.sleep(for: .seconds(wait))
+                store.recheckFailingSources()
+            }
+            #endif
     }
 
     @ViewBuilder
     private func page(check: SourceCheck, failing: [Site], shown: [Site]) -> some View {
+        let againRunning = check.running && check.rechecking
         #if os(tvOS)
         TVSettingsSubpage(symbol: "checkmark.circle", title: L10n.text("Check Sources")) {
             TVSettingsSection(footer: Self.note) {
+                // Rows that can't be focused take the focusable rows' inset, so every title lines up.
                 TVSettingsRowLabel(title: status(check), value: counts(check), busy: check.running)
-                TVSettingsAction(title: L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check Again"), action: toggle)
+                    .padding(.horizontal, 28)
+                if let summary = recheckSummary(check) {
+                    Text(summary).font(.system(size: 24, weight: .medium)).foregroundStyle(.secondary)
+                        .lineLimit(2).padding(.horizontal, 28).padding(.bottom, 6)
+                }
+                TVSettingsAction(title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
             }
             if !failing.isEmpty {
                 TVSettingsSection(title: L10n.text("Not Responding")) {
+                    TVSettingsAction(title: L10n.text(againRunning ? "Checking…" : "Check These Again"), value: "\(failing.count)",
+                                     busy: againRunning) { store.recheckFailingSources() }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.recheck")
                     TVSettingsAction(title: L10n.text("Hide These"), value: "\(shown.count)") { confirmsHiding = true }
-                        .disabled(shown.isEmpty)
+                        .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("sourceCheck.hideAll")
                     ForEach(failing) { site in
+                        let asking = check.isAsking(site)
                         Button { setHidden([site], !isHidden(site)) } label: {
-                            TVSettingsRowLabel(title: site.name, detail: reason(site), value: L10n.text(isHidden(site) ? "Hidden" : "Hide"))
+                            TVSettingsRowLabel(title: site.name, detail: asking ? L10n.text("Checking…") : reason(site),
+                                               value: asking ? nil : L10n.text(isHidden(site) ? "Hidden" : "Hide"), busy: asking)
                         }
                         .glassRow()
+                        .disabled(asking)
                     }
                 }
             }
             if !check.responding.isEmpty {
                 TVSettingsSection(title: L10n.text("Response Times")) {
                     ForEach(check.responding) { response in
-                        TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
+                        if isHidden(response.site) {
+                            // Hidden, yet answering again: it can come back from here.
+                            Button { setHidden([response.site], false) } label: {
+                                TVSettingsRowLabel(title: response.site.name,
+                                                   detail: responseTime(response.seconds) + " · " + L10n.text("Hidden"),
+                                                   value: L10n.text("Unhide"))
+                            }
+                            .glassRow()
+                        } else {
+                            TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
+                                .padding(.horizontal, 28)
+                        }
                     }
                 }
             }
@@ -89,48 +135,67 @@ struct SourceCheckView: View {
         #else
         Form { Group {
             Section {
-                SourceCheckProgress(title: status(check), counts: counts(check), done: check.done, total: check.total, running: check.running)
-                SettingsActionRow(symbol: check.running ? "stop.circle" : "arrow.clockwise", title: L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check Again"),
-                                  action: toggle)
+                SourceCheckProgress(title: status(check), counts: counts(check), summary: recheckSummary(check),
+                                    done: check.done, total: check.total, running: check.running)
+                SettingsActionRow(symbol: check.running ? "stop.circle" : "arrow.clockwise", title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
             } footer: { Text(Self.note) }
             if !failing.isEmpty {
                 Section {
-                    SettingsActionRow(symbol: "eye.slash", tint: Brand.rose, title: L10n.text("Hide These (%lld)", shown.count)) { confirmsHiding = true }
-                        .disabled(shown.isEmpty)
-                        .accessibilityIdentifier("sourceCheck.hideAll")
-                    ForEach(failing) { site in row(site) }
+                    NotRespondingActions(checking: againRunning, busy: check.running, hideCount: shown.count,
+                                         recheck: { store.recheckFailingSources() }, hide: { confirmsHiding = true })
+                    ForEach(failing) { site in row(site, asking: check.isAsking(site)) }
                 } header: { Text(L10n.text("Not Responding")) }
             }
             if !check.responding.isEmpty {
                 Section {
-                    ForEach(check.responding) { response in
-                        HStack(spacing: 12) {
-                            Text(response.site.name).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(responseTime(response.seconds)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
+                    ForEach(check.responding) { response in responseRow(response) }
                 } header: { Text(L10n.text("Response Times")) }
             }
         }.settingsRows() }
         .settingsForm(L10n.text("Check Sources"))
+        // A source that answers when asked again leaves the list for Response Times, smoothly.
+        .animation(.smooth, value: failing.map(\.id))
+        .animation(.smooth, value: check.waiting)
         #endif
     }
 
     #if !os(tvOS)
-    private func row(_ site: Site) -> some View {
+    /// A not-responding source: why, and Hide; while it's asked again a spinner stands where Hide was, so the row
+    /// keeps its size.
+    private func row(_ site: Site, asking: Bool) -> some View {
         let hidden = isHidden(site)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(site.name).lineLimit(1).foregroundStyle(hidden ? .secondary : .primary)
-                Text(reason(site)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(asking ? L10n.text("Checking…") : reason(site)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
-            Button(L10n.text(hidden ? "Unhide" : "Hide")) { setHidden([site], !hidden) }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("sourceCheck.hide." + site.key)
+            ZStack {
+                Button(L10n.text(hidden ? "Unhide" : "Hide")) { setHidden([site], !hidden) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .opacity(asking ? 0 : 1)
+                    .disabled(asking)
+                    .accessibilityIdentifier("sourceCheck.hide." + site.key)
+                if asking { ProgressView().controlSize(.small) }
+            }
+        }
+    }
+
+    /// A source that answered, and how long it took. One that is hidden but answers again can be shown from here.
+    private func responseRow(_ response: SourceCheck.Response) -> some View {
+        let hidden = isHidden(response.site)
+        return HStack(spacing: 12) {
+            Text(response.site.name).lineLimit(1).foregroundStyle(hidden ? .secondary : .primary)
+            Spacer(minLength: 8)
+            Text(responseTime(response.seconds)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if hidden {
+                Button(L10n.text("Unhide")) { setHidden([response.site], false) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("sourceCheck.unhide." + response.site.key)
+            }
         }
     }
     #endif
@@ -140,7 +205,10 @@ struct SourceCheckView: View {
     }
 
     private func status(_ check: SourceCheck) -> String {
-        if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
+        if check.running {
+            return check.rechecking ? L10n.text("Checking again %lld of %lld", check.done, check.total)
+                : L10n.text("Checking %lld of %lld", check.done, check.total)
+        }
         guard let date = check.finishedAt else { return L10n.text("Not checked yet") }
         return L10n.text("Last checked %@", date.formatted(date: .omitted, time: .shortened))
     }
@@ -167,6 +235,18 @@ struct SourceCheckView: View {
         return entry.title + " · " + why
     }
 
+    /// The page's main button: it starts a check of every source, also after one ran, so it says so beside Check These
+    /// Again.
+    private func runTitle(_ check: SourceCheck) -> String {
+        L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check All Again")
+    }
+
+    /// What asking the not-responding sources again found, once it finished.
+    private func recheckSummary(_ check: SourceCheck) -> String? {
+        guard !check.running, let found = check.rechecked else { return nil }
+        return L10n.text("Checked again: %lld responding · %lld still not responding", found.responding, found.failing)
+    }
+
     private func toggle() {
         if store.sourceCheck.running { store.sourceCheck.stop() } else { store.checkSources() }
     }
@@ -186,6 +266,8 @@ struct SourceCheckView: View {
 private struct SourceCheckProgress: View {
     let title: String
     let counts: String
+    /// What asking the not-responding sources again found.
+    var summary: String? = nil
     let done: Int
     let total: Int
     let running: Bool
@@ -196,9 +278,78 @@ private struct SourceCheckProgress: View {
                 ProgressView(value: Double(done), total: Double(max(total, 1)))
             }
             if done > 0 { Text(counts).font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
+            if let summary {
+                Text(summary)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+                    .monospacedDigit()
+                    .transition(.opacity)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Check These Again and Hide These, side by side as two equal buttons at the top of the not-responding list, or one
+/// above the other when they don't fit (a narrow window, a long translation).
+private struct NotRespondingActions: View {
+    /// Asking them again right now.
+    let checking: Bool
+    /// Any check running: the list is changing, so neither action makes sense yet.
+    let busy: Bool
+    let hideCount: Int
+    let recheck: () -> Void
+    let hide: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { again; hideAll }
+            VStack(spacing: 10) { again; hideAll }
+        }
+        .padding(.vertical, 6)
+        // The line below runs from the row's edge, not from the buttons' titles.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    private var again: some View {
+        Button(action: recheck) {
+            // Sized for the longer title either way, so the buttons don't jump between side by side and stacked when
+            // "Checking…" takes its place.
+            ZStack {
+                HStack(spacing: 7) { Image(systemName: "arrow.clockwise"); Text(L10n.text("Check These Again")) }.hidden()
+                HStack(spacing: 7) {
+                    if checking { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+                    Text(L10n.text(checking ? "Checking…" : "Check These Again"))
+                }
+            }
+            .lineLimit(1)
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 22)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(.accentColor)
+        .disabled(busy)
+        .accessibilityIdentifier("sourceCheck.recheck")
+    }
+
+    private var hideAll: some View {
+        Button(action: hide) {
+            HStack(spacing: 7) {
+                Image(systemName: "eye.slash")
+                Text(L10n.text("Hide These (%lld)", hideCount)).lineLimit(1).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 22)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(Brand.rose)
+        .disabled(busy || hideCount == 0)
+        .accessibilityIdentifier("sourceCheck.hideAll")
     }
 }
 #endif

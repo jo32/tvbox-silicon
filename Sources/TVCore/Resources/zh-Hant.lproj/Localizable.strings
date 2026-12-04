@@ -3423,3 +3423,7 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或 Python（.py）、JavaScript（.js）爬蟲，可以一次選多個。";
 "Scrub Preview Thumbnails" = "進度預覽縮圖";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "在影片上滑動或拖動進度列時，在進度列上方顯示對應畫面。";
+"Check These Again" = "重新檢測這些來源";
+"Check All Again" = "全部重新檢測";
+"Checking again %lld of %lld" = "正在重新檢測 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "重新檢測：%lld 個恢復回應 · %lld 個仍無回應";

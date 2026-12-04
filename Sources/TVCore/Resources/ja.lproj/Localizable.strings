@@ -3423,3 +3423,7 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
 "Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
+"Check These Again" = "これらをもう一度チェック";
+"Check All Again" = "すべてもう一度チェック";
+"Checking again %lld of %lld" = "再チェック中 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "再チェック：%lld 件が応答あり・%lld 件はまだ応答なし";
