@@ -388,7 +388,7 @@ private final class SniffPage {
 /// and the window is not key, so playback stays in front. WebKit still loads it: a view
 /// with no window never starts its navigation.
 @MainActor
-private final class SniffStage {
+final class SniffStage {
     #if os(macOS)
     private let window: NSWindow
     private let container = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 720))
@@ -457,7 +457,7 @@ private final class SniffStage {
 
 #if os(macOS)
 @MainActor
-private final class SniffChallenge: NSObject, NSWindowDelegate {
+final class SniffChallenge: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
     private var closed = false
@@ -484,7 +484,7 @@ private final class SniffChallenge: NSObject, NSWindowDelegate {
 }
 #else
 @MainActor
-private final class SniffChallenge {
+final class SniffChallenge {
     private var window: UIWindow?
     init(webView: WKWebView, onClose: @escaping () -> Void) {
         guard let scene = UIApplication.shared.appWindowScene else { return }
@@ -492,13 +492,23 @@ private final class SniffChallenge {
         let controller = UIViewController()
         window.rootViewController = controller
         window.windowLevel = .alert
-        webView.frame = controller.view.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        controller.view.addSubview(webView)
+        // The close button sits inside the safe area, above the page, not on the status bar.
+        let view: UIView = controller.view
+        view.backgroundColor = .systemBackground
         let close = UIButton(type: .close)
-        close.frame = CGRect(x: 16, y: 16, width: 32, height: 32)
         close.addAction(UIAction { _ in onClose() }, for: .touchUpInside)
-        controller.view.addSubview(close)
+        for subview in [webView, close] as [UIView] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        NSLayoutConstraint.activate([
+            close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            close.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            webView.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
         window.makeKeyAndVisible()
         self.window = window
     }

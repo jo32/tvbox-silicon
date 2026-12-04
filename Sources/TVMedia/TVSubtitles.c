@@ -13,6 +13,8 @@ struct TVSRenderer {
     int fontsChanged;
     /// The last render's frame and picture sizes: a new size draws again even when the subtitles didn't change.
     int width, height, videoWidth, videoHeight;
+    /// The picture's distance in from the frame's edges, the last render's.
+    int top, bottom, left, right;
     /// Whether the last render drew anything.
     int drew;
     uint8_t *pixels;
@@ -123,15 +125,29 @@ static void blend(const ASS_Image *image, int left, int top, uint8_t *pixels, in
 }
 
 int tvs_ass_render(TVSRenderer *renderer, int64_t time, int width, int height, int videoWidth, int videoHeight, TVSImage *out) {
+    return tvs_ass_render_inset(renderer, time, width, height, videoWidth, videoHeight, 0, 0, 0, 0, out);
+}
+
+int tvs_ass_render_inset(TVSRenderer *renderer, int64_t time, int width, int height, int videoWidth, int videoHeight,
+                         int insetTop, int insetBottom, int insetLeft, int insetRight, TVSImage *out) {
     if (!renderer || !renderer->track || width <= 0 || height <= 0 || !out) return -1;
     if (videoWidth <= 0 || videoHeight <= 0) { videoWidth = width; videoHeight = height; }
-    int resized = width != renderer->width || height != renderer->height || videoWidth != renderer->videoWidth || videoHeight != renderer->videoHeight;
+    if (insetTop < 0 || insetBottom < 0 || insetLeft < 0 || insetRight < 0 || insetTop + insetBottom >= height || insetLeft + insetRight >= width) {
+        insetTop = insetBottom = insetLeft = insetRight = 0;
+    }
+    int resized = width != renderer->width || height != renderer->height || videoWidth != renderer->videoWidth || videoHeight != renderer->videoHeight
+        || insetTop != renderer->top || insetBottom != renderer->bottom || insetLeft != renderer->left || insetRight != renderer->right;
     if (resized) {
         ass_set_frame_size(renderer->renderer, width, height);
         // The picture's own size: what ScaledBorderAndShadow and blur scale against.
         ass_set_storage_size(renderer->renderer, videoWidth, videoHeight);
+        // The picture inside a larger frame (a filled or zoomed picture's visible part, #4187): sizes and signs count
+        // from the picture, and dialogue goes to the frame's edges, as a player puts it in black bars.
+        ass_set_margins(renderer->renderer, insetTop, insetBottom, insetLeft, insetRight);
+        ass_set_use_margins(renderer->renderer, insetTop || insetBottom || insetLeft || insetRight);
         renderer->width = width; renderer->height = height;
         renderer->videoWidth = videoWidth; renderer->videoHeight = videoHeight;
+        renderer->top = insetTop; renderer->bottom = insetBottom; renderer->left = insetLeft; renderer->right = insetRight;
     }
     if (renderer->fontsChanged) {
         // CoreText finds the system's fonts; Helvetica is on every Apple system, and a glyph it lacks (Chinese,

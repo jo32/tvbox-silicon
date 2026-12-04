@@ -413,6 +413,10 @@ struct SubtitleOverlay: View {
     var fills = false
     /// The picture is stretched to the view's shape.
     var stretches = false
+    /// iPhone and iPad (#4187): the subtitles keep the size they have at Fit and go on the part of the picture on
+    /// screen, so Fill, Stretch or a zoom (`zoom`, over Fit) never crops them or makes them grow.
+    var keepsFitSize = false
+    var zoom: PictureZoom? = nil
     /// Keep the two reading bands apart, including when the main subtitles are placed at the top.
     static func secondaryStyle(for primary: SubtitleStyle) -> SubtitleStyle {
         SubtitleStyle.defaultStyle(for: .secondary, primary: primary)
@@ -420,32 +424,42 @@ struct SubtitleOverlay: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let shown = keepsFitSize ? shownRect(in: proxy.size) : nil
             if !cues.native, cues.styled.isActive {
-                let picture = cues.videoRect(in: proxy.size, fills: fills, stretches: stretches)
+                let picture = keepsFitSize ? cues.videoRect(in: proxy.size, fills: false) : cues.videoRect(in: proxy.size, fills: fills, stretches: stretches)
                 StyledSubtitleCanvas(styled: cues.styled, picture: picture, visible: CGRect(origin: .zero, size: proxy.size),
-                                     style: cues.style, video: cues.pictureSize)
+                                     style: cues.style, video: cues.pictureSize, shown: shown)
             }
             if !cues.native, !cues.lines.isEmpty {
-                let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
+                let picture = cues.pictureRect(in: proxy.size, fills: !keepsFitSize && (fills || stretches))
                 let style = cues.style.effectiveTextStyle
                 SubtitleLines(lines: cues.lines, style: style, letters: max(12, picture.height * style.size / 100))
-                    .subtitlePlacement(style, in: picture)
+                    .subtitlePlacement(style, in: shown ?? picture, width: picture.width * style.width)
             }
             if !cues.native, let secondary = cues.secondary {
-                let picture = cues.pictureRect(in: proxy.size, fills: fills || stretches)
+                let picture = cues.pictureRect(in: proxy.size, fills: !keepsFitSize && (fills || stretches))
                 let style = secondary.style.clamped
                 if secondary.styled.isActive {
                     StyledSubtitleCanvas(styled: secondary.styled, picture: picture, visible: CGRect(origin: .zero, size: proxy.size),
-                                         style: style, video: cues.pictureSize, anchorsToStyle: true)
+                                         style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
                 }
                 if !secondary.lines.isEmpty {
                     let textStyle = style.effectiveTextStyle
                     SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, picture.height * textStyle.size / 100))
-                        .subtitlePlacement(style, in: picture)
+                        .subtitlePlacement(style, in: shown ?? picture, width: picture.width * style.width)
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// The part of the picture on screen (#4187): its filled, stretched or zoomed rect within the view. At Fit it is
+    /// the fitted picture, so nothing moves.
+    private func shownRect(in size: CGSize) -> CGRect {
+        let fit = cues.videoRect(in: size, fills: false)
+        let picture = zoom.map { $0.rect(of: fit, in: size) } ?? cues.videoRect(in: size, fills: fills, stretches: stretches)
+        let shown = picture.intersection(CGRect(origin: .zero, size: size))
+        return shown.isNull || shown.isEmpty ? fit : shown
     }
 }
 
@@ -511,8 +525,9 @@ extension View {
     /// Places a subtitle on `picture` (a rect in the parent's space) where `style` says: its lines in a box
     /// `style.width` of the picture wide centred on `x`, and the point `y` of the way through its height `y` of the
     /// way down the picture.
-    func subtitlePlacement(_ style: SubtitleStyle, in picture: CGRect) -> some View {
-        frame(width: picture.width * style.width)
+    func subtitlePlacement(_ style: SubtitleStyle, in picture: CGRect, width: CGFloat? = nil) -> some View {
+        // `width`: the lines' own width when it comes from another rect than the one they are placed on (#4187).
+        frame(width: min(picture.width, width ?? picture.width * style.width))
             .alignmentGuide(.leading) { d in d.width / 2 - picture.minX - picture.width * style.x }
             .alignmentGuide(.top) { d in d.height * style.y - picture.minY - picture.height * style.y }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -47,8 +47,11 @@ struct MusicNowPlayingScreen: View {
             }
         }
         .overlay { artwork(music) }
-        // Sideways the cover reaches the top, so it starts under the close button's row there.
-        .padding(.horizontal, 28).padding(.top, sideways && Self.coversScreen ? 56 : 30).padding(.bottom, 6)
+        // The full-screen close button sits in the top overlay (8pt + 40pt). A sideways cover, or the small cover
+        // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
+        // otherwise the button lands on the artwork (#4532). The upright large cover has a spacer above it and the
+        // sheet form has no such button.
+        .padding(.horizontal, 28).padding(.top, Self.coversScreen && (sideways || panel != nil) ? 56 : 30).padding(.bottom, 6)
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) {
