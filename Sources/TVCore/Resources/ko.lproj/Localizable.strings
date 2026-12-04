@@ -2381,7 +2381,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "이 프로필의 구독, 즐겨찾기, 이어서 보기 및 검색 기록이 이 기기에서 삭제됩니다.";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "프로필마다 구독, 즐겨찾기, 이어서 보기, 팔로잉 중인 프로그램, 검색 기록이 따로 있습니다. iCloud와 동기화되는 것은 기본 프로필뿐이며, 다운로드, 계정, 설정은 공유됩니다.";
 "Built-in Danmaku Services" = "기본 제공 탄막 서비스";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때마다 테스트합니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때 강제로 테스트하지 않으며, 원할 때 언제든 「테스트」를 누를 수 있습니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "iQIYI, Tencent Video, Youku, Mango TV 또는 Bilibili의 회차 링크를 붙여넣으세요.";
 "No comments were found for this link." = "이 링크에서 탄막을 찾을 수 없습니다.";
 "Search On" = "검색 대상";
@@ -3424,6 +3424,11 @@
 "Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
 "updated %@" = "%@ 업데이트됨";
+
+"Test Server" = "서버 테스트";
+"Server responded to the test." = "서버가 테스트에 응답했습니다.";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "서버가 준비되면 테스트하세요. 첫 응답이 느려도 저장에는 영향이 없습니다.";
+"Test" = "테스트";
 "Check These Again" = "이 소스들 다시 검사";
 "Checking again %lld of %lld" = "다시 검사 중 %lld/%lld";
 "Checked again: %lld responding · %lld still not responding" = "다시 검사: %lld개 응답 · %lld개 여전히 응답 없음";

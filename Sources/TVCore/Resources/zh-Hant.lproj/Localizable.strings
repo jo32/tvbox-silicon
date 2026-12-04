@@ -2381,7 +2381,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "它的訂閱、收藏、繼續觀看和搜尋記錄會從這部裝置上刪除。";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "每位使用者都有自己的訂閱、收藏、繼續觀看、追劇和搜尋記錄。只有主要使用者透過 iCloud 同步；離線快取、帳號和設定在各使用者間共用。";
 "Built-in Danmaku Services" = "內建彈幕服務";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "依序詢問各伺服器，直到某個伺服器有彈幕。可加入相容彈彈play 的伺服器（如自架的 danmu_api），填寫根位址或以 /api/v2 結尾的 API 前綴；支援路徑中的 token。加入時會先測試。為取得彈幕，片源提供的官方劇集頁面會傳送給你加入的伺服器。位址僅儲存在本裝置上。";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "依序詢問各伺服器，直到某個伺服器有彈幕。可加入相容彈彈play 的伺服器（如自架的 danmu_api），填寫根位址或以 /api/v2 結尾的 API 前綴；支援路徑中的 token。加入時不會強制測試，隨時可點「測試」。為取得彈幕，片源提供的官方劇集頁面會傳送給你加入的伺服器。位址僅儲存在本裝置上。";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "請貼上愛奇藝、騰訊視頻、優酷、芒果TV 或嗶哩嗶哩的劇集連結。";
 "No comments were found for this link." = "此連結沒有找到彈幕。";
 "Search On" = "搜尋伺服器";
@@ -3424,6 +3424,11 @@
 "Scrub Preview Thumbnails" = "進度預覽縮圖";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "在影片上滑動或拖動進度列時，在進度列上方顯示對應畫面。";
 "updated %@" = "更新於 %@";
+
+"Test Server" = "測試伺服器";
+"Server responded to the test." = "伺服器測試通過。";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "伺服器就緒後可隨時測試；首次回應慢也不會影響儲存。";
+"Test" = "測試";
 "Check These Again" = "重新檢測這些來源";
 "Checking again %lld of %lld" = "正在重新檢測 %lld/%lld";
 "Checked again: %lld responding · %lld still not responding" = "重新檢測：%lld 個恢復回應 · %lld 個仍無回應";
