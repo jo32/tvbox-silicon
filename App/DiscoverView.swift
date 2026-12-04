@@ -114,8 +114,8 @@ struct DiscoverView: View {
     var body: some View {
         // Turning Featured Titles off in Edit Layout also drops its backdrop, trailer and colours (#447).
         let heroShown = visible(.hero)
-        // Edit Layout and the TMDB note sit at the foot of the page: under the spinner they showed for a moment on every
-        // first visit, then the shelves pushed them away (#2036).
+        // The TMDB note sits at the foot of the page: under the spinner it showed for a moment on every first visit,
+        // then the shelves pushed it away (#2036). Edit Layout is in the toolbar, found without scrolling (#3663).
         let waiting = featured.isEmpty && (model.loading || !model.loaded)
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
@@ -155,19 +155,6 @@ struct DiscoverView: View {
                                          action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
                         }
                         if !waiting {
-                            Button { editing = true } label: {
-                                Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                    #if !os(tvOS)
-                                    .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                    #endif
-                            }
-                            // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                            #if os(tvOS)
-                            .controlButton()
-                            #else
-                            .buttonStyle(.plain)
-                            #endif
-                            .frame(maxWidth: .infinity).padding(.top, 10)
                             HStack(spacing: 8) {
                                 TMDBBadge()
                                 Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
