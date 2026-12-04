@@ -310,7 +310,6 @@ private struct FormSubtitleStylePage: View {
                     .pickerStyle(.segmented)
                     .disabled(adjusting)
                     .accessibilityIdentifier("subtitles.style.slot")
-                    .settingsCardRow()
                 } header: {
                     EmptyView()
                 } footer: {
@@ -325,7 +324,6 @@ private struct FormSubtitleStylePage: View {
                         SubtitleAdjustmentRow(title: L10n.text("Primary Subtitle Delay"), value: $delay,
                                               range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0,
                                               identifier: "subtitles.style.delay", format: SubtitleDelay.title)
-                            .settingsCardRow()
                     } header: { Text(L10n.text("Timing")) } footer: {
                         Text(L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu."))
                     }
@@ -336,7 +334,6 @@ private struct FormSubtitleStylePage: View {
                     }
                     .disabled(style == slot.standardStyle)
                     .accessibilityIdentifier("subtitles.style.reset")
-                    .settingsCardRow()
                 } header: {
                     EmptyView()
                 } footer: {
@@ -355,34 +352,23 @@ private struct FormSubtitleStylePage: View {
                 ForEach(SubtitleSpot.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
-            .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("Vertical Offset"), value: Binding(
                 get: { (style.y - slot.standardStyle.y) * 100 },
                 set: { style.place(at: CGPoint(x: style.x, y: slot.standardStyle.y + $0 / 100)) }),
                 range: (-slot.standardStyle.y * 100)...((1 - slot.standardStyle.y) * 100), step: 1, standard: 0,
                 identifier: "subtitles.style.position", adjusting: $adjusting,
                 format: { String(format: "%+.0f%%", $0) })
-                .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("Size"), value: $style.size, range: SubtitleStyle.sizes, step: 0.25,
                                   standard: 5, identifier: "subtitles.style.size", adjusting: $adjusting,
                                   format: { ($0 / 5).formatted(.percent.precision(.fractionLength(0))) })
-                .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1, step: 0.05,
                                   standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
-                .settingsCardRow()
-            SettingsCardDivider()
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                 .accessibilityIdentifier("subtitles.style.pgsAspect")
-                .settingsCardRow()
             if slot == .primary {
-                SettingsCardDivider()
                 SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Use Source Position")) { style.place(at: nil) }
                     .disabled(style.followsSourcePosition)
-                    .settingsCardRow()
             }
         } header: { Text(L10n.text("Playback Adjustments")) } footer: {
             Text(L10n.text("Drag the subtitle on the picture to put it anywhere. It snaps to the center line."))
@@ -393,14 +379,11 @@ private struct FormSubtitleStylePage: View {
         SettingsCardSection {
             Toggle(L10n.text("HDR Subtitles"), isOn: $style.hdrEnabled)
                 .accessibilityIdentifier("subtitles.style.hdr")
-                .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("HDR Subtitle Brightness"), value: $style.hdrBrightness,
                                   range: SubtitleStyle.hdrBrightnesses, step: 0.25, standard: 2,
                                   identifier: "subtitles.style.hdrBrightness", adjusting: $adjusting,
                                   format: { $0.formatted(.number.precision(.fractionLength(2))) + "×" })
                 .disabled(!style.hdrEnabled)
-                .settingsCardRow()
         } header: {
             EmptyView()
         } footer: {
@@ -412,27 +395,19 @@ private struct FormSubtitleStylePage: View {
         SettingsCardSection {
             Toggle(L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
                 .accessibilityIdentifier("subtitles.style.custom")
-                .settingsCardRow()
-            SettingsCardDivider()
             Group {
                 Picker(L10n.text("Font"), selection: $style.font) {
                     ForEach(SubtitleFonts.choices, id: \.self) { family in Text(SubtitleFonts.title(family)).tag(family) }
                 }
-                .settingsCardRow()
-                SettingsCardDivider()
                 HStack {
                     Text(L10n.text("Style"))
                     Spacer()
                     StyleButton(symbol: "bold", title: L10n.text("Bold"), isOn: $style.bold)
                     StyleButton(symbol: "italic", title: L10n.text("Italic"), isOn: $style.italic)
                 }
-                .settingsCardRow()
-                SettingsCardDivider()
                 ColorPicker(L10n.text("Font Color"), selection: Binding(get: { style.foregroundRGBA.swiftUIColor },
                                                                       set: { style.customColor = SubtitleStyle.RGBA($0) }), supportsOpacity: true)
                     .accessibilityIdentifier("subtitles.style.color")
-                    .settingsCardRow()
-                SettingsCardDivider()
                 HStack(spacing: 10) {
                     ForEach(SubtitleStyle.TextColor.allCases, id: \.self) { color in
                         ColorSwatch(color: color, selected: style.customColor == nil && style.color == color) {
@@ -440,16 +415,13 @@ private struct FormSubtitleStylePage: View {
                         }
                     }
                 }
-                .settingsCardRow()
             }
             .disabled(!style.usesCustomStyle)
-            SettingsCardDivider()
             Picker(L10n.text("Chinese Script"), selection: $style.script) {
                 Text(L10n.text("Original Text")).tag(NovelScript.original)
                 Text(L10n.text("Traditional")).tag(NovelScript.traditional)
                 Text(L10n.text("Simplified")).tag(NovelScript.simplified)
             }
-            .settingsCardRow()
         } header: { Text(L10n.text("Custom Style")) } footer: {
             EmptyView()
         }
@@ -460,33 +432,20 @@ private struct FormSubtitleStylePage: View {
             Picker(L10n.text("Text Edge"), selection: $style.edge) {
                 ForEach(SubtitleStyle.Edge.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            .settingsCardRow()
-            SettingsCardDivider()
             ColorPicker(L10n.text("Outline Color"), selection: rgba(\.outlineColor), supportsOpacity: true)
-                .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("Outline Size"), value: $style.outlineWidth, range: 0...5, step: 0.25,
                                   standard: 1, identifier: "subtitles.style.outline", adjusting: $adjusting,
                                   format: { String(format: "%.2g", $0) })
-                .settingsCardRow()
-            SettingsCardDivider()
             ColorPicker(L10n.text("Shadow Color"), selection: rgba(\.shadowColor), supportsOpacity: true)
-                .settingsCardRow()
-            SettingsCardDivider()
             SubtitleAdjustmentRow(title: L10n.text("Shadow Size"), value: $style.shadowRadius, range: 0...5, step: 0.25,
                                   standard: 1, identifier: "subtitles.style.shadow", adjusting: $adjusting,
                                   format: { String(format: "%.2g", $0) })
-                .settingsCardRow()
-            SettingsCardDivider()
             Picker(L10n.text("Background"), selection: Binding(get: { style.backdrop },
                                                                  set: { style.backdrop = $0; style.backgroundColor = nil })) {
                 ForEach(SubtitleStyle.Backdrop.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            .settingsCardRow()
-            SettingsCardDivider()
             ColorPicker(L10n.text("Background Color"), selection: Binding(get: { style.backgroundRGBA.swiftUIColor },
                                                                          set: { style.backgroundColor = SubtitleStyle.RGBA($0) }), supportsOpacity: true)
-                .settingsCardRow()
         } header: { Text(L10n.text("Effects")) } footer: {
             EmptyView()
         }

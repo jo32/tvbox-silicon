@@ -40,15 +40,10 @@ struct WatchNowLayoutGroups: View {
         let save: ([String]) -> Void = { layout.reorder($0 + unseen) }
         SettingsGroup(footer: L10n.text("Up Next fills the top of Watch Now with what you were watching last.")) {
             HomeSectionToggle(section: .upNext)
-                .settingsCardRow()
         }
         SettingsGroup(title: L10n.text("Rows"), footer: footer) {
-            ForEach(Array(rows.enumerated()), id: \.element) { index, id in
+            ForEach(rows, id: \.self) { id in
                 WatchNowLayoutRow(id: id, site: sites[id], rows: rows, save: save)
-                    .settingsCardRow()
-                    .overlay(alignment: .top) {
-                        if index > 0 { SettingsCardDivider() }
-                    }
                     #if os(iOS)
                     .deleteDisabled(HomeSection(rawValue: id) != nil)
                     #endif
@@ -69,7 +64,6 @@ struct WatchNowLayoutGroups: View {
                        pickTitle: L10n.text("Add a Source's Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addSource")
-                .settingsCardRow()
             }
         }
     }

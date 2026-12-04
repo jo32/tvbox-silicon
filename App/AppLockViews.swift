@@ -454,18 +454,13 @@ struct AppLockSettingsSection: View {
             }
             .settingsSwitch()
             .accessibilityIdentifier("settings.appLock")
-            .settingsCardRow()
             if settings.guardsAnything {
-                SettingsCardDivider()
                 Picker(selection: Binding(get: { settings.delay }, set: { settings.delay = $0 })) {
                     ForEach(AppLockDelay.allCases) { Text($0.title).tag($0) }
                 } label: {
                     FormLabel(symbol: "timer", tint: .orange, title: L10n.text("Require Passcode"))
                 }
-                .settingsCardRow()
-                SettingsCardDivider()
                 SettingsActionRow(symbol: "lock.rotation", title: L10n.text("Change Passcode")) { Task { await changePasscode() } }
-                    .settingsCardRow()
             }
             #endif
         }

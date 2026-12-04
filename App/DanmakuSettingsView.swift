@@ -160,8 +160,6 @@ private struct FormDanmakuSettingsPage: View {
                         // "Danmaku Area" beside "Top Three Quarters" put the value on a line of its own on iPhone.
                         FormLabel(symbol: "rectangle.tophalf.inset.filled", tint: .teal, title: L10n.text("Area"))
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     slider(symbol: "textformat.size", tint: .orange, title: L10n.text("Text Size"), value: DanmakuStyle.sizeTitle(settings.fontSize)) {
                         Slider(value: settings.$fontSize, in: 16...36, step: 2) {
                             Text(L10n.text("Text Size"))
@@ -171,8 +169,6 @@ private struct FormDanmakuSettingsPage: View {
                             Image(systemName: "textformat.size.larger").accessibilityLabel(L10n.text("Larger"))
                         }
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     slider(symbol: "circle.lefthalf.filled", tint: .indigo, title: L10n.text("Opacity"), value: DanmakuStyle.percent(settings.opacity)) {
                         Slider(value: settings.$opacity, in: 0.2...1, step: 0.05) {
                             Text(L10n.text("Opacity"))
@@ -182,8 +178,6 @@ private struct FormDanmakuSettingsPage: View {
                             Image(systemName: "circle.fill")
                         }
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     slider(symbol: "speedometer", tint: .green, title: L10n.text("Scroll Speed"), value: DanmakuStyle.speedTitle(settings.speed)) {
                         Slider(value: speedStep, in: 0...Double(settings.speeds.count - 1), step: 1) {
                             Text(L10n.text("Scroll Speed"))
@@ -193,21 +187,16 @@ private struct FormDanmakuSettingsPage: View {
                             Image(systemName: "hare.fill")
                         }
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     Picker(selection: Binding(get: { DanmakuStyle.lineSpacing(settings.spacing) }, set: { settings.spacing = $0 })) {
                         ForEach(DanmakuStyle.spacings, id: \.self) { Text(DanmakuStyle.spacingTitle($0)).tag($0) }
                     } label: {
                         FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Line Spacing"))
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     Picker(selection: settings.$density) {
                         ForEach(DanmakuDensity.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: {
                         FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Density"))
                     }
-                    .settingsCardRow()
                 } header: {
                     Text(L10n.text("Display"))
                 } footer: {
@@ -218,25 +207,18 @@ private struct FormDanmakuSettingsPage: View {
                         FormLabel(symbol: "arrow.left", tint: .blue, title: L10n.text("Scrolling Comments"))
                     }
                     .settingsSwitch()
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     Toggle(isOn: settings.$top) {
                         FormLabel(symbol: "arrow.up.to.line", tint: .blue, title: L10n.text("Top Comments"))
                     }
                     .settingsSwitch()
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     Toggle(isOn: settings.$bottom) {
                         FormLabel(symbol: "arrow.down.to.line", tint: .blue, title: L10n.text("Bottom Comments"))
                     }
                     .settingsSwitch()
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     Toggle(isOn: settings.$colors) {
                         FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Colored Comments"))
                     }
                     .settingsSwitch()
-                    .settingsCardRow()
                 } header: {
                     Text(L10n.text("Comment Types"))
                 } footer: {
@@ -253,9 +235,7 @@ private struct FormDanmakuSettingsPage: View {
                         Button(L10n.text("Add"), action: addWord)
                             .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    .settingsCardRow()
-                    ForEach(Array(settings.words.enumerated()), id: \.element) { _, word in
-                        SettingsCardDivider()
+                    ForEach(settings.words, id: \.self) { word in
                         HStack(spacing: 10) {
                             Label { Text(word).lineLimit(1).truncationMode(.middle) } icon: { SettingsIcon(symbol: "nosign", tint: .red) }
                             if DanmakuFilter.isPattern(word) {
@@ -268,7 +248,6 @@ private struct FormDanmakuSettingsPage: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(L10n.text("Remove"))
                         }
-                        .settingsCardRow()
                     }
                 } header: {
                     Text(L10n.text("Blocked Words"))
@@ -280,7 +259,6 @@ private struct FormDanmakuSettingsPage: View {
                 SettingsCardSection {
                     SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { settings.reset() }
                         .disabled(settings.isStandard)
-                        .settingsCardRow()
                 } header: {
                     EmptyView()
                 } footer: {
