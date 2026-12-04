@@ -172,7 +172,7 @@ struct DiscoverView: View {
                             HStack(spacing: 8) {
                                 TMDBBadge()
                                 Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                    .font(.caption2).foregroundStyle(.white.opacity(0.5))
+                                    .font(.caption2).foregroundStyle(.secondary)
                             }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
                         }
                     }
@@ -681,7 +681,8 @@ struct DiscoverView: View {
                             LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                                 ForEach(items) { item in
                                     RouteLink { DoubanTitleView(item: item) } label: {
-                                        DoubanTile(item: item).frame(width: DiscoverLayout.posterWidth)
+                                        // A light page with Featured Titles off (#4291): the captions' white would vanish.
+                                        DoubanTile(item: item, light: !visible(.hero) && systemScheme == .light).frame(width: DiscoverLayout.posterWidth)
                                     }
                                     .tmdbCardButton()
                                     .accessibilityIdentifier("discover.douban.\(feed.rawValue).\(item.id)")
@@ -1919,6 +1920,8 @@ private struct DoubanCaption: View {
 /// A Douban title as Discover draws its covers, with the year and Douban's score under it.
 private struct DoubanTile: View {
     let item: DoubanCatalog.Item
+    /// On Discover's own light page (Featured Titles off, light appearance), not on a dark cover.
+    var light = false
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -1936,7 +1939,10 @@ private struct DoubanTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
-                DoubanCaption(item: item).frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
+                Group {
+                    if light { DoubanCaption(item: item, factsColor: .black.opacity(0.5), badgeColor: .black.opacity(0.7)) }
+                    else { DoubanCaption(item: item) }
+                }.frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
