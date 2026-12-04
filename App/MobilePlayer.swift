@@ -211,19 +211,17 @@ struct MobilePlayerView: View {
                     .playerBleed(!inline, edges: .horizontal)
             }
             SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: videoFill == .stretch).playerBleed(!inline)
-            // The artwork dissolves into the first frame.
-            if let waiting {
-                if inline {
-                    // On a watch page: the cover across the player, blurred, as before it started; the full-screen
-                    // player keeps its own wait.
-                    Group {
-                        if waiting.starting { WatchCoverBackdrop(poster: waiting.artwork.poster, headers: waiting.artwork.headers, loading: session.error == nil) }
-                        else { WaitSpinner(status: waiting.state) }
-                    }
-                    .transition(PlaybackWaitContent.transition)
-                } else {
-                    waiting.view.playerBleed(true).transition(PlaybackWaitContent.transition)
+            // The artwork, and the video coming in through its dots (PlaybackWaitLayer).
+            if inline {
+                // On a watch page: the cover across the player, blurred, as before it started; the full-screen
+                // player keeps its own wait.
+                PlaybackWaitLayer(waiting: waiting) { waiting in
+                    WatchCoverBackdrop(poster: waiting.artwork.poster, headers: waiting.artwork.headers, loading: session.error == nil)
+                } stall: { waiting in
+                    WaitSpinner(status: waiting.state)
                 }
+            } else {
+                PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }.playerBleed(true)
             }
             if pip.active { pipPlaceholder }
             if playingOn != nil { Color.black.playerBleed(!inline) }
@@ -1438,21 +1436,34 @@ struct WatchCoverBackdrop: View {
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
-            if loading { WaitSpinner(status: status) }
+            if loading {
+                if LoadingStyle.isClassic {
+                    WaitSpinner(status: status)
+                } else {
+                    // The chosen pattern's dots across the player while it waits, as in full screen.
+                    BreathingField(pattern: .current)
+                    WaitSpinner(status: status, mark: false)
+                }
+            }
         }
         .animation(.easeOut(duration: 0.3), value: clear)
         .clipped()
     }
 }
 
-/// A spinner first; once the wait has run `PlaybackWait.detailsAfter`, its line and small print along the bottom,
-/// so the spinner stays where it was.
+/// The breathing dots first (`BreathingDots`, in place of a spinner); once the wait has run `PlaybackWait.detailsAfter`,
+/// its line and small print along the bottom, so the dots stay where they were.
 struct WaitSpinner: View {
     var status: (@MainActor (TimeInterval) -> PlaybackWait)?
+    /// Off where the player's own dots already fill the picture.
+    var mark = true
     @State private var started = Date()
     var body: some View {
         ZStack {
-            ProgressView().appControlSize(.large).tint(.white)
+            if mark {
+                if LoadingStyle.isClassic { ProgressView().appControlSize(.large).tint(.white) }
+                else { BreathingDots(size: 40, color: .white) }
+            }
             if let status {
                 TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
                     let elapsed = max(0, timeline.date.timeIntervalSince(started))

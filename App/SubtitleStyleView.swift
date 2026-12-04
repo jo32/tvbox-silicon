@@ -445,7 +445,7 @@ private struct FormSubtitleStylePage: View {
 }
 
 /// Precise steps, a slider and a reset, all operating on the same saved value.
-private struct SubtitleAdjustmentRow: View {
+struct SubtitleAdjustmentRow: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -698,7 +698,7 @@ private struct TVSubtitlePositioner: View {
 }
 
 /// A TV remote can step in either direction without cycling past the minimum.
-private struct TVSubtitleValuePage: View {
+struct TVSubtitleValuePage: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
