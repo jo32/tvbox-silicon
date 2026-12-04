@@ -1,0 +1,13 @@
+{
+  "sites": [
+    {
+      "key": "{{key}}",
+      "name": "{{name}}",
+      "type": 3,
+      "api": "./{{key}}.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    }
+  ]
+}

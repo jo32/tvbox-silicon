@@ -1,0 +1,98 @@
+# Yingxia CLI
+
+`yingxia` is a toolkit for people who write TVBox sources (JavaScript/drpy, Python, JAR spiders, CatPaw bundles).
+It runs your source on the runtimes the Yingxia app uses. One download per platform holds everything: Node, CPython
+with the spider libraries, a Java runtime with unidbg, and the app's QuickJS engine. Nothing else needs installing.
+
+## Install
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jo32/tvbox-silicon/main/Tools/yingxia-cli/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/jo32/tvbox-silicon/main/Tools/yingxia-cli/install.ps1 | iex
+```
+
+Or download `yingxia-<version>-<os>-<arch>` from the
+[releases](https://github.com/jo32/tvbox-silicon/releases?q=cli-v) (tags `cli-v*`), unpack it anywhere and run
+`yingxia` (`yingxia.cmd` on Windows) from that folder. Later, `yingxia update` installs a new release.
+
+| Platform | Archive |
+| --- | --- |
+| macOS, Apple silicon | `yingxia-<v>-macos-arm64.tar.gz` |
+| macOS, Intel | `yingxia-<v>-macos-x64.tar.gz` |
+| Linux x64 / arm64 | `yingxia-<v>-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` |
+| Windows x64 (also Windows on ARM) | `yingxia-<v>-windows-x64.zip` |
+
+## Start a source
+
+```sh
+yingxia init my-site            # tvbox.json + my-site.js (--type py for Python, --type api for a CMS API)
+cd my-site
+yingxia run tvbox.json my-site home
+yingxia check                   # home → category → detail → play → the first bytes of the media
+yingxia check --device iphone   # the same, the way iPhone and iPad run it
+yingxia serve                   # use it in Yingxia on your phone or TV while you edit
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `yingxia run <sub> [site] home\|category <id>\|detail <id>\|search <kw>\|play <id> [flag]` | One call; prints the spider's JSON answer and its log (`--verbose`). |
+| `yingxia check [sub]` | Every source through the whole viewer flow. `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api`, `--output <dir>` keeps each call's log. |
+| `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each. |
+| `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
+| `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
+| `yingxia doctor` | The bundled runtimes and whether they start. |
+| `yingxia update` | Installs the newest release. |
+
+`<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
+csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
+comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.
+
+## Devices: what will happen on iPhone
+
+Yingxia does not run sources the same way everywhere. `--device` picks which app to behave like:
+
+| | `mac` (default; also Windows and Linux) | `iphone` (iPhone, iPad) and `tv` (Apple TV) |
+| --- | --- | --- |
+| JavaScript | Node 26 (`Runtime/ScriptHost/host.mjs`) | **QuickJS-ng 0.17**, the app's own engine and bridge (`Vendor/QuickJS`), with the app's prelude, 256 MB heap (128 MB on `tv`, the Apple TV HD), 12 MB stack, 60 s per call. No `require`, `process`, Node `crypto` or full `Buffer`. |
+| CatPaw | Node 26, one process per source | `Runtime/NodeHost` as nodejs-mobile runs it: one Node, a worker per bundle with the device's heap, `--jitless` (iOS has no JIT). |
+| Python | CPython 3.12, `host.py --serve` | `host.py` through `handle()` as the app embeds it. No `cryptography`/`cffi`, no subprocesses, 140 s per call. |
+| JAR | Java 21 + unidbg | The same `host.jar` on an interpreter-only JVM (`-Xint`) like the iPhone's OpenJDK Zero, the device's heap, deadlines play 90 s / search 60 s / others 150 s. With `--exact` on a Mac with Xcode, JAR and Python sources run in the app's real Apple runtime on an iOS simulator (SourceSweep). |
+
+`yingxia lint` finds most iPhone-only problems before anything runs.
+
+## Try it in the app: `yingxia serve`
+
+`yingxia serve` prints an address such as `http://192.168.1.20:8686/tvbox.json`. Add it in Yingxia
+(Settings › Subscriptions) on a phone, iPad, Apple TV or Mac on the same network. Yingxia sees a development
+server and then:
+
+- reloads the subscription a moment after you save a file, and
+- sends each call it makes to your sources (method, time, result or error) and the spiders' logs back to your terminal.
+
+On Windows, the first `yingxia serve` makes Windows Firewall ask about Node.js: allow it on **Private networks**, or
+your phone can't reach the computer. On macOS, allow incoming connections if asked.
+
+## Safety
+
+Spiders are code from the internet. On macOS each one runs in the app's own sandbox profile (no access to your home
+folder). On Linux the CLI uses bubblewrap when it is installed. Windows has no sandbox, so only run sources you trust
+there. `--sandbox off|on` overrides this.
+
+## Developing the CLI
+
+The CLI lives in the app's repository so it always runs the app's current hosts. In a checkout,
+`Tools/yingxia-cli/bin/yingxia.mjs` uses `Runtime/` directly and the interpreters from `build/` (made by
+`Scripts/build-*-host.sh`). `native/build.sh build/yingxia-cli/yx-tvscript` builds the QuickJS helper.
+`node --test Tools/yingxia-cli/test/*.test.mjs` runs the tests. Releases: see [RELEASING.md](RELEASING.md).
+
+License: GPL-3.0, like Yingxia. The bundles include Node.js (MIT), CPython (PSF), OpenJDK (GPL-2.0 with the
+Classpath Exception), unidbg/Unicorn and the libraries listed in `LICENSES/`.

@@ -950,7 +950,13 @@ struct GlobalSearchView: View {
                     queryList(trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }, removable: false)
                 }
                 if trendingOff {
-                    Button { trendingOff = false } label: { Label(L10n.text("Show Trending Searches"), systemImage: "eye") }
+                    Button {
+                        trendingOff = false
+                        // The chart was never fetched while it was hidden, and coming back here doesn't change the
+                        // draft, so the task that loads it doesn't run again. Ask for it here, or the row shows
+                        // nothing underneath it.
+                        if trending.isEmpty { Task { trending = await SearchSuggestions.trending() } }
+                    } label: { Label(L10n.text("Show Trending Searches"), systemImage: "eye") }
                         .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, history.isEmpty ? 0 : 16)
