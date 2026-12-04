@@ -534,3 +534,15 @@ private struct TVDanmakuWordsPage: View {
     }
 }
 #endif
+
+#if DEBUG
+/// `-qaPage danmaku-server:<address>` (Apple TV): one danmaku server's own page, to check where focus lands (#4492).
+struct QADanmakuServerPage: View {
+    let address: String
+    var body: some View {
+        #if os(tvOS)
+        NavigationStack { TVDanmakuServerPage(address: address) }
+        #endif
+    }
+}
+#endif
