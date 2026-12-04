@@ -1537,8 +1537,14 @@ struct FormSettingsView: View {
         }
         #if DEBUG
         // `-qaScrollBottom 1` opens Settings at its end for screenshots; `-qaScrollTo <id>` at a group with that id.
+        // `-qaSettingsJump <anchor>` opens a row as a search result or the assistant does (#4506).
         .task {
             let defaults = UserDefaults.standard
+            if let anchor = defaults.string(forKey: "qaSettingsJump") {
+                try? await Task.sleep(for: .seconds(2))
+                store.agentSettingsAnchor = anchor
+                return
+            }
             guard let target = defaults.string(forKey: "qaScrollTo") ?? (defaults.bool(forKey: "qaScrollBottom") ? "settings.end" : nil)
             else { return }
             // Twice: the first lands by estimated row heights, the second once the rows on the way are laid out.
