@@ -23,7 +23,7 @@ struct DanmakuServiceSettings: View {
 
     var body: some View {
         Group {
-        Section {
+        SettingsCardSection {
             if showsSwitch {
                 Toggle(isOn: $enabled) {
                     FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Show Danmaku"))
@@ -51,15 +51,17 @@ struct DanmakuServiceSettings: View {
 
         // The official server's fallback sends episode pages to other services; say so, and let it be turned off.
         if servers.contains(CatalogDanmakuClient.defaultServer) {
-            Section {
+            SettingsCardSection {
                 Toggle(isOn: $officialLookup) {
                     FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Find official episodes for dmku"))
                 }
                     .settingsSwitch().accessibilityIdentifier("danmaku.officialLookup")
+            } header: {
+                EmptyView()
             } footer: { Text(DanmakuService.officialLookupNote) }
         }
 
-        Section {
+        SettingsCardSection {
             ForEach(Array(servers.enumerated()), id: \.element) { index, server in
                 HStack {
                     Label { Text(DanmakuService.title(for: server)) } icon: { SettingsIcon(symbol: "server.rack", tint: .indigo) }
@@ -137,9 +139,13 @@ struct DanmakuServiceSettings: View {
           footer: { Text(DanmakuService.serversNote) }
 
         if showsDisplay {
-            Section {
+            SettingsCardSection {
                 DanmakuDisplaySettings()
-            } header: { Text(L10n.text("Danmaku Display")) }
+            } header: {
+                Text(L10n.text("Danmaku Display"))
+            } footer: {
+                EmptyView()
+            }
         }
         }
         .onChange(of: address) { _, _ in failure = nil; tested = nil; saved = false }

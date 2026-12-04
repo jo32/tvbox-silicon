@@ -153,7 +153,7 @@ private struct FormDanmakuSettingsPage: View {
     var body: some View {
         Form {
             Group {
-                Section {
+                SettingsCardSection {
                     Picker(selection: settings.$area) {
                         ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: {
@@ -202,7 +202,7 @@ private struct FormDanmakuSettingsPage: View {
                 } footer: {
                     Text(DanmakuSettings.densityNote)
                 }
-                Section {
+                SettingsCardSection {
                     Toggle(isOn: settings.$scrolling) {
                         FormLabel(symbol: "arrow.left", tint: .blue, title: L10n.text("Scrolling Comments"))
                     }
@@ -224,7 +224,7 @@ private struct FormDanmakuSettingsPage: View {
                 } footer: {
                     Text(DanmakuSettings.colorsNote)
                 }
-                Section {
+                SettingsCardSection {
                     HStack {
                         TextField(L10n.text("Add a word or /pattern/"), text: $newWord)
                             .onSubmit(addWord)
@@ -256,13 +256,16 @@ private struct FormDanmakuSettingsPage: View {
                 }
                 // Matching, the preferred platform and the server, as in the player's Danmaku Settings sheet.
                 DanmakuServiceSettings(showsSwitch: false, showsDisplay: false)
-                Section {
+                SettingsCardSection {
                     SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { settings.reset() }
                         .disabled(settings.isStandard)
+                } header: {
+                    EmptyView()
                 } footer: {
                     Text(DanmakuSettings.appliesNote)
                 }
             }
+            .environment(\.settingsGlassCards, true)
             .settingsRows()
         }
         .safeAreaInset(edge: .top, spacing: 0) {

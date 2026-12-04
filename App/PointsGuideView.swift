@@ -161,7 +161,11 @@ struct PointsGuideView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        .background { SettingsStyle.glassPlate(radius: 20) }
+        #else
         .background(Self.fill, in: Self.shape)
+        #endif
     }
 
     private func linkLabel(_ title: String, tint: Color) -> some View {
@@ -221,7 +225,11 @@ struct PointsGuideView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        .background { SettingsStyle.glassPlate(radius: 20) }
+        #else
         .overlay { Self.shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1) }
+        #endif
     }
     #endif
 }
