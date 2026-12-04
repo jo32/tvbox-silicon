@@ -188,7 +188,8 @@ struct DiscoverBackdrop: View {
     let scrollY: CGFloat
     let trailer: TMDBMatch.Trailer?
     let playsTrailer: Bool
-    /// With no hero poster, follow the page's appearance instead of the plain near-black canvas (#4291).
+    /// With no hero poster, the theme's canvas in the page's appearance, as on the other tabs, instead of the plain
+    /// near-black one (#4291).
     var plainFollowsScheme = false
     @Environment(\.colorScheme) private var scheme
     @State private var videoReady = false
@@ -220,7 +221,11 @@ struct DiscoverBackdrop: View {
         #else
         let artWidth = max(width, bleedWidth)
         ZStack(alignment: .top) {
-            (paint?.color ?? (plainFollowsScheme && scheme == .light ? Color.white : Color(white: 0.06)))
+            Group {
+                if let color = paint?.color { color }
+                else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
+                else { Color(white: 0.06) }
+            }
             if let paint {
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
