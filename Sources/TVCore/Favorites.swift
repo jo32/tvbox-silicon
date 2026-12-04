@@ -21,7 +21,7 @@ public struct FavoriteVideo: Codable, Hashable, Sendable {
         self.sourceName = sourceName
         self.videoID = videoID
         self.videoName = videoName
-        self.poster = poster
+        self.poster = poster.flatMap(PosterResource.storable)
         self.posterHeaders = posterHeaders
         self.year = year
     }
