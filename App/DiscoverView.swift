@@ -1234,7 +1234,9 @@ struct DiscoverTile: View {
                                firstFactOnly: true)
                     .frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: DiscoverLayout.captionHeight, alignment: .topLeading)
+                // Center the caption in its fixed-height box, as DoubanTile does, so the title keeps the same
+                // breathing room under the poster. A topLeading alignment glued TMDB titles to the artwork (#4436).
+                .frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
     }
