@@ -451,6 +451,8 @@ struct NovelReaderView: View {
     @State private var fonts = NovelFonts.shared
     @State private var chrome = true
     @State private var panel: Panel?
+    /// In Automatic, picking the dark-theme half previews it at once so the choice is visible (#4307); nil follows the system.
+    @State private var themePreviewDark: Bool?
     @State private var showContents = false
     @State private var showsSources = false
     @State private var showDownload = false
@@ -498,7 +500,7 @@ struct NovelReaderView: View {
         _model = State(initialValue: NovelReaderModel(reading))
     }
 
-    private var dark: Bool { store.appearance.isDark(scheme == .dark) }
+    private var dark: Bool { (panel == .theme ? themePreviewDark : nil) ?? store.appearance.isDark(scheme == .dark) }
     /// The theme the page follows now: in Automatic, the dark theme once the system turns dark (#3230).
     private var activeTheme: NovelTheme { dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme }
     private var colors: (background: Color, text: Color) {
@@ -1497,12 +1499,18 @@ struct NovelReaderView: View {
             .labelsHidden()
             // In Automatic the one grid is the day's light half, and a second picks the dark one (#3230);
             // with a fixed appearance there is only the half the page ever shows.
-            themeGrid(dark: store.appearance == .automatic ? false : dark, selection: store.theme) { store.theme = $0 }
+            themeGrid(dark: store.appearance == .automatic ? false : dark, selection: store.theme) {
+                store.theme = $0
+                if store.appearance == .automatic { themePreviewDark = false }
+            }
             if store.appearance == .automatic {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L10n.text("Dark Theme")).font(.caption).opacity(0.75)
                         .accessibilityAddTraits(.isHeader)
-                    themeGrid(dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
+                    themeGrid(dark: true, selection: store.darkTheme ?? store.theme) {
+                        store.darkTheme = $0
+                        themePreviewDark = true
+                    }
                 }
             }
             // Either half of the theme's pair can be set apart from it (#3204, #3231): the chips show the
