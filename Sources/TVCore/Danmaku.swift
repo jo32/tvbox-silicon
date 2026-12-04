@@ -30,7 +30,10 @@ public enum DanmakuSource {
 
     static func register(_ url: URL, bilibiliCID cid: String, duration: Double?) {
         lock.withLock {
-            tracks[url.absoluteString] = Track(cid: cid, duration: duration); order.append(url.absoluteString)
+            let key = url.absoluteString
+            tracks[key] = Track(cid: cid, duration: duration)
+            order.removeAll { $0 == key }
+            order.append(key)
             while order.count > 8 { tracks[order.removeFirst()] = nil }
         }
     }
