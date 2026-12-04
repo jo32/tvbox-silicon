@@ -903,7 +903,7 @@
 "Choose your tabs and their order." = "Choose your tabs and their order.";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More.";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More.";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "Drag to reorder. The tab bar and the sidebar show sections in this order.";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit.";
 "Add" = "Add";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server.";
 "Up to Date" = "Up to Date";
@@ -1917,6 +1917,7 @@
 "Turn Off" = "Turn Off";
 "Turn On" = "Turn On";
 "Douban" = "Douban";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban Season %@";
 "System Language" = "System Language";
 "Restart Now" = "Restart Now";
@@ -2383,7 +2384,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "Its subscriptions, favorites, Continue Watching and search history are deleted from this device.";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.";
 "Built-in Danmaku Services" = "Built-in Danmaku Services";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili.";
 "No comments were found for this link." = "No comments were found for this link.";
 "Search On" = "Search On";
@@ -2519,6 +2520,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
+"Always Show" = "Always Show";
+"Show Time and Battery in Full Screen" = "Show Time and Battery in Full Screen";
 "Cache More" = "Cache More";
 "Watched to %@" = "Watched to %@";
 "Select episodes to delete" = "Select episodes to delete";
@@ -2537,6 +2540,11 @@
 "Date" = "Date";
 "No programs to replay on this date." = "No programs to replay on this date.";
 "This program can no longer be replayed." = "This program can no longer be replayed.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "Replaying";
+"No Programs" = "No Programs";
+"The program guide has nothing for this channel on this date." = "The program guide has nothing for this channel on this date.";
+"Choose a program that has ended to replay it." = "Choose a program that has ended to replay it.";
 
 "Search results reached the memory limit. Try a more specific search." = "Search results reached the memory limit. Try a more specific search.";
 
@@ -3258,6 +3266,10 @@
 "Hide Response Times" = "Hide Response Times";
 "%lld ms" = "%lld ms";
 "No Response" = "No Response";
+"On Air" = "On Air";
+"Off Air" = "Off Air";
+"On-Air Badges" = "On-Air Badges";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "With On-Air Badges on, favorited live rooms show whether they are broadcasting.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
 "Low" = "Low";
@@ -3368,6 +3380,12 @@
 "No other source has this title." = "No other source has this title.";
 "This source doesn't have this episode yet." = "This source doesn't have this episode yet.";
 "Choose Lyrics" = "Choose Lyrics";
+
+// Word-timed lyrics import.
+"Import TTML…" = "Import TTML…";
+"Word timing from a local lyrics file" = "Word timing from a local lyrics file";
+"Unable to Import Lyrics" = "Unable to Import Lyrics";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
 "The lyrics found for this song" = "The lyrics found for this song";
@@ -3435,3 +3453,20 @@
 "Dots" = "Dots";
 "Classic: the spinners from before, in the player and while covers load." = "Classic: the spinners from before, in the player and while covers load.";
 "Each pattern keeps its own values." = "Each pattern keeps its own values.";
+"Load Pictures and Info Through Yingxia" = "Load Pictures and Info Through Yingxia";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
+"Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";
+"updated %@" = "updated %@";
+
+"Test Server" = "Test Server";
+"Server responded to the test." = "Server responded to the test.";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "Test when the server is ready; a slow first reply won't stop it being saved.";
+"Test" = "Test";
+"Check These Again" = "Check These Again";
+"Checking again %lld of %lld" = "Checking again %lld of %lld";
+"Checked again: %lld responding · %lld still not responding" = "Checked again: %lld responding · %lld still not responding";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";

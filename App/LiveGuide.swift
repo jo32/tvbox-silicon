@@ -293,6 +293,45 @@ struct ChannelResponseBadge: View {
     }
 }
 
+/// Whether a favorited live room is on the air, as a dot and a word: green and On Air while its platform gives it a
+/// stream, grey and Off Air when the platform says it isn't broadcasting, nothing when the platform didn't say or for
+/// a playlist channel. Asked a moment after the card shows, so cards passed in a fast scroll ask nothing, and never
+/// with On-Air Badges off (`LiveStatusProbe`).
+struct LiveStatusBadge: View {
+    let channel: Channel
+    @StoredSetting(LiveStatusProbe.enabledKey) private var shows = true
+    @State private var status: LiveStatusProbe.Status?
+
+    var body: some View {
+        // Always a view, so the task runs: an empty Group never appears.
+        content.task(id: shows && LiveStatusProbe.probes(channel) ? channel.url : nil) {
+            guard shows, LiveStatusProbe.probes(channel) else { status = nil; return }
+            let probe = LiveStatusProbe.shared
+            if let kept = await probe.cached(channel) { status = kept; return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let answer = await probe.probe(channel)
+            if !Task.isCancelled { status = answer }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        // Its own gap after it, so a card without a badge has none.
+        if shows, let status { label(status).padding(.trailing, 8) } else { Color.clear.frame(width: 0, height: 0) }
+    }
+
+    private func label(_ status: LiveStatusProbe.Status) -> some View {
+        let text = status == .live ? L10n.text("On Air") : L10n.text("Off Air")
+        return HStack(spacing: 4) {
+            Circle().fill(status == .live ? Color.green : Color.gray).frame(width: 7, height: 7)
+            Text(text)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+    }
+}
+
 #if !os(macOS)
 /// A channel's live picture, muted and small, for the Apple TV guide's highlighted channel and a long press on a
 /// channel on iPhone and iPad (#3843). One stream at a time and only while it shows, at the lowest quality an HLS

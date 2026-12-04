@@ -31,6 +31,14 @@ import Observation
     /// By `Site.id`, as answers arrive.
     public private(set) var outcomes: [String: Outcome] = [:]
     public private(set) var finishedAt: Date?
+    /// The sources the current (or latest) round asks: every source of a check, or only the ones asked again (#4418).
+    public private(set) var round: [Site] = []
+    /// The round's sources still waiting for their answer, by `Site.id`.
+    public private(set) var waiting: Set<String> = []
+    /// Whether the current (or latest) round asks sources again rather than checking them all.
+    public private(set) var rechecking = false
+    /// What the latest round of `recheck` found, once it finished; nil after a full check.
+    public private(set) var rechecked: Rechecked?
     private var task: Task<Void, Never>?
     /// Which check is current, so a stopped one's late answers land nowhere.
     private var generation = 0
@@ -45,8 +53,17 @@ import Observation
         public init(site: Site, seconds: Double) { self.site = site; self.seconds = seconds }
     }
 
-    public var total: Int { sites.count }
-    public var done: Int { outcomes.count }
+    /// After asking sources again: how many answered this time, and how many still didn't.
+    public struct Rechecked: Equatable, Sendable {
+        public let responding: Int
+        public let failing: Int
+    }
+
+    /// The current round's progress: all the sources of a check, or only the ones asked again.
+    public var total: Int { round.count }
+    public var done: Int { round.count - waiting.count }
+    /// Whether `site` is being asked right now, for a row to show it's waiting.
+    public func isAsking(_ site: Site) -> Bool { running && waiting.contains(site.id) }
     public var failing: [Site] { sites.filter { outcomes[$0.id]?.isFailure == true } }
     /// Sources that answered, fastest first: the times the check already measured, shown beside them (#4105).
     public var responding: [Response] {
@@ -59,19 +76,42 @@ import Observation
 
     /// Checks `sites` with `probe`, `width` at a time; a check already running stops first.
     public func start(_ sites: [Site], width: Int = SourceCheck.width, probe: @escaping @Sendable (Site) async -> Outcome) {
+        self.sites = sites
+        outcomes = [:]
+        begin(sites, again: false, width: width, probe: probe)
+    }
+
+    /// Asks `sites` of the latest check once more: the ones it listed as not responding, say, which are often only
+    /// briefly down (#4418). Every other answer stays. Each of these keeps its last outcome until the new one comes,
+    /// so its row stays where it is while it's asked; an answer that says nothing (offline, stopped) keeps it too.
+    public func recheck(_ sites: [Site], width: Int = SourceCheck.width, probe: @escaping @Sendable (Site) async -> Outcome) {
+        let again = sites.filter { outcomes[$0.id] != nil }
+        guard !again.isEmpty else { return }
+        begin(again, again: true, width: width, probe: probe)
+    }
+
+    private func begin(_ round: [Site], again: Bool, width: Int, probe: @escaping @Sendable (Site) async -> Outcome) {
         task?.cancel()
         generation += 1
         let current = generation
-        self.sites = sites
-        outcomes = [:]
+        self.round = round
+        waiting = Set(round.map(\.id))
+        rechecking = again
+        rechecked = nil
         finishedAt = nil
         running = true
         task = Task { [weak self] in
-            await Self.run(sites, width: width, probe: probe) { site, outcome in
+            await Self.run(round, width: width, probe: probe) { site, outcome in
                 guard let self, self.generation == current else { return }
-                self.outcomes[site.id] = outcome
+                if !(again && outcome == .skipped) { self.outcomes[site.id] = outcome }
+                self.waiting.remove(site.id)
             }
             guard let self, self.generation == current else { return }
+            if again {
+                let answers = round.compactMap { self.outcomes[$0.id] }
+                self.rechecked = Rechecked(responding: answers.filter { if case .working = $0 { true } else { false } }.count,
+                                           failing: answers.filter(\.isFailure).count)
+            }
             self.running = false
             self.finishedAt = Date()
             self.task = nil

@@ -405,6 +405,8 @@ struct DiscoverView: View {
                 }
                 #endif
             }
+            // Followed series are kept without scores: the Worker has them (`LibraryRatings`).
+            .task(id: shows.map(\.id)) { await LibraryRatings.shared.load(shows.map(\.ratingTitle)) }
         }
     }
 
@@ -435,6 +437,7 @@ struct DiscoverView: View {
                 }
                 #endif
             }
+            .task(id: titles.map(\.id)) { await LibraryRatings.shared.load(titles.map(\.ratingTitle)) }
         }
     }
 
@@ -442,13 +445,13 @@ struct DiscoverView: View {
     @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind) -> some View {
         if let week = model.calendar[kind], let today = week.today(), !today.items.isEmpty {
             let next = DiscoverAiring.next(today.items)
-            let tmdbScores = week.source == "tmdb"
+            let source = week.source
             VStack(alignment: .leading, spacing: 0) {
                 #if os(tvOS)
                 // The native row, as the TMDB shelves: Left from the first title brings out See All (the week page).
                 sectionHeading(kind.shelfTitle)
                 let items = DiscoverAiring.fromNow(today.items)
-                DiscoverTVNativeShelf(entries: items.map { DiscoverAiring.entry($0, next: $0.id == next, tmdbScores: tmdbScores) },
+                DiscoverTVNativeShelf(entries: items.map { DiscoverAiring.entry($0, next: $0.id == next, source: source) },
                                       identifier: "calendar.\(kind.rawValue)") { index in
                     if let index {
                         let item = items[index]
@@ -465,7 +468,7 @@ struct DiscoverView: View {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(DiscoverAiring.fromNow(today.items)) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, tmdbScores: tmdbScores)
+                                DiscoverAiringTile(item: item, next: item.id == next, source: source)
                                     .frame(width: DiscoverLayout.posterWidth)
                             }
                             .accessibilityIdentifier("discover.calendar.\(item.id)")
@@ -1241,7 +1244,9 @@ struct DiscoverTile: View {
                                firstFactOnly: true)
                     .frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: DiscoverLayout.captionHeight, alignment: .topLeading)
+                // Center the caption in its fixed-height box, as DoubanTile does, so the title keeps the same
+                // breathing room under the poster. A topLeading alignment glued TMDB titles to the artwork (#4436).
+                .frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
     }
@@ -1462,7 +1467,7 @@ private struct DiscoverTVRow<Content: View>: View {
 private struct DiscoverTVLogo: View {
     let brand: TMDBCatalog.Brand
     var body: some View {
-        AsyncImage(url: brand.logo) { phase in
+        AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
             if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
             else { Text(brand.name).font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6) }
         }
@@ -1587,7 +1592,7 @@ private struct DiscoverBrandCard: View {
             }.rotationEffect(.degrees(16)).offset(x: width * 0.38, y: 6)
             LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             HStack {
-                AsyncImage(url: brand.logo) { phase in
+                AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
                     if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
                     else { Text(brand.name).font(.system(size: 24, weight: .semibold)) }
                 }.frame(width: width * 0.44, height: 64)

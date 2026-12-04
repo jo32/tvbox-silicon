@@ -845,8 +845,12 @@ private struct FeedbackHistory: View {
                     row(item)
                 }
             }
+            #if os(iOS)
+            .background { SettingsStyle.glassPlate(radius: 14) }
+            #else
             .background { Self.card.fill(FeedbackPage.fill) }
             .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
+            #endif
             if failed {
                 Text(L10n.text("Couldn't check for replies. Please try again later."))
                     .font(compact ? .footnote : .callout).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -957,10 +961,21 @@ private struct FeedbackKindCard: View {
             .padding(compact ? 12 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
+                #if os(iOS)
+                SettingsStyle.glassPlate(radius: 14)
+                    .overlay { shape.fill(selected ? kind.tint.opacity(0.14) : Color.primary.opacity(hovering ? 0.03 : 0)) }
+                #else
                 shape.fill(FeedbackPage.fill)
                     .overlay { shape.fill(selected ? kind.tint.opacity(0.14) : Color.primary.opacity(hovering ? 0.03 : 0)) }
+                #endif
             }
-            .overlay { shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0.08), lineWidth: selected ? 1.5 : 1) }
+            .overlay {
+                #if os(iOS)
+                shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0), lineWidth: selected ? 1.5 : 1)
+                #else
+                shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0.08), lineWidth: selected ? 1.5 : 1)
+                #endif
+            }
             .contentShape(shape)
         }
         .buttonStyle(.plain)

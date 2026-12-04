@@ -902,7 +902,7 @@
 "Choose your tabs and their order." = "表示するタブとその順番を選べます。";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "ドラッグして並べ替えます。タブバーには4つまで置けて、残りは「その他」に入ります。";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "ドラッグして並べ替えます。ここではタブバーに7つまで、閉じたときは4つまで置けて、残りは「その他」に入ります。";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "ドラッグして並べ替えます。タブバーとサイドバーはこの順番で表示されます。";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "ドラッグして並べ替えます。サイドバーにはすべてがこの順番で並び、上部のタブバーには先頭から入るだけ表示されます。";
 "Add" = "追加";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または AList サーバのアドレスを貼り付けます。";
 "Up to Date" = "最新";
@@ -1914,6 +1914,7 @@
 "Turn Off" = "オフにする";
 "Turn On" = "オンにする";
 "Douban" = "豆瓣";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣 シーズン%@";
 "System Language" = "システム言語";
 "Restart Now" = "今すぐ再起動";
@@ -2380,7 +2381,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "このプロフィールのサブスクリプション、お気に入り、視聴中の作品、検索履歴がこのデバイスから削除されます。";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "プロフィールごとに、サブスクリプション、お気に入り、視聴中の作品、フォロー中の番組、検索履歴が分かれます。iCloud で同期するのはメインプロフィールだけです。ダウンロード、アカウント、設定は共通です。";
 "Built-in Danmaku Services" = "内蔵の弾幕サービス";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "サーバーは上から順に、コメントが見つかるまで問い合わせます。Dandanplay 互換のサーバー（自分で運用する danmu_api など）を、ルートまたは /api/v2 で終わる API プレフィックスで追加します。パス内のトークンにも対応します。追加時に接続を確認します。追加したサーバーには、コメントを取得するためソースが示す公式エピソードページが送信されます。アドレスはこのデバイスにのみ保存されます。";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "サーバーは上から順に、コメントが見つかるまで問い合わせます。Dandanplay 互換のサーバー（自分で運用する danmu_api など）を、ルートまたは /api/v2 で終わる API プレフィックスで追加します。パス内のトークンにも対応します。追加時に接続を強制確認しません。いつでも「テスト」で確認できます。追加したサーバーには、コメントを取得するためソースが示す公式エピソードページが送信されます。アドレスはこのデバイスにのみ保存されます。";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "iQIYI、Tencent Video、Youku、Mango TV、Bilibili のエピソードリンクを貼り付けてください。";
 "No comments were found for this link." = "このリンクのコメントは見つかりませんでした。";
 "Search On" = "検索先";
@@ -2516,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Battery Percentage" = "バッテリー残量（%）";
+"Always Show" = "常に表示";
+"Show Time and Battery in Full Screen" = "フルスクリーンで時刻とバッテリーを表示";
 "Cache More" = "さらにキャッシュ";
 "Watched to %@" = "%@ まで視聴";
 "Select episodes to delete" = "削除するエピソードを選択";
@@ -2534,6 +2537,11 @@
 "Date" = "日付";
 "No programs to replay on this date." = "この日に見逃し再生できる番組はありません。";
 "This program can no longer be replayed." = "この番組は見逃し再生の期間が終わりました。";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "見逃し再生中";
+"No Programs" = "番組がありません";
+"The program guide has nothing for this channel on this date." = "番組表にこのチャンネルのこの日の番組はありません。";
+"Choose a program that has ended to replay it." = "放送が終わった番組を選ぶと見逃し再生できます。";
 
 "Search results reached the memory limit. Try a more specific search." = "検索結果がメモリ上限に達しました。検索条件を絞り込んでください。";
 
@@ -3258,6 +3266,10 @@
 "Hide Response Times" = "応答時間を隠す";
 "%lld ms" = "%lld ミリ秒";
 "No Response" = "応答なし";
+"On Air" = "配信中";
+"Off Air" = "未配信";
+"On-Air Badges" = "配信中バッジ";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "配信中バッジをオンにすると、お気に入りの配信ルームに配信中かどうかが表示されます。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "ライブ配信には飛ばせる位置がないため、ダブルタップが「早送り・早戻し」のときは何もしません。";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。それ以外の場所では何もしません。";
 "Low" = "弱";
@@ -3368,6 +3380,12 @@
 "No other source has this title." = "この作品があるほかのソースはありません。";
 "This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
 "Choose Lyrics" = "歌詞を選ぶ";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTMLを読み込む…";
+"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Unable to Import Lyrics" = "歌詞を読み込めません";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "The lyrics found for this song" = "この曲に自動で見つかった歌詞";
@@ -3435,3 +3453,20 @@
 "Dots" = "ドット";
 "Classic: the spinners from before, in the player and while covers load." = "クラシック：以前の読み込みインジケータを使います。プレーヤーとカバーの読み込み中に適用されます。";
 "Each pattern keeps its own values." = "値はパターンごとに保存されます。";
+"Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
+"updated %@" = "更新：%@";
+
+"Test Server" = "サーバーをテスト";
+"Server responded to the test." = "テストに応答しました。";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "サーバーの準備ができたらテストできます。初回の応答が遅くても保存は妨げられません。";
+"Test" = "テスト";
+"Check These Again" = "これらをもう一度チェック";
+"Checking again %lld of %lld" = "再チェック中 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "再チェック：%lld 件が応答あり・%lld 件はまだ応答なし";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";

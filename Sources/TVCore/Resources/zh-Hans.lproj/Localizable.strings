@@ -902,7 +902,7 @@
 "Choose your tabs and their order." = "选择要显示的标签及其顺序。";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "拖动即可调整顺序。标签栏最多放四项，其余的留在“更多”中。";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "拖动即可调整顺序。这里的标签栏最多放七项，合上时放四项，其余的留在“更多”中。";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "拖动即可调整顺序。标签栏和边栏会按这个顺序显示。";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "拖动即可调整顺序。边栏按这个顺序列出所有项目，顶部标签栏显示放得下的前几项。";
 "Add" = "添加";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "粘贴 TVBox JSON 订阅地址、M3U / TXT 直播列表地址，或 AList 服务器地址。";
 "Up to Date" = "已是最新";
@@ -1917,6 +1917,7 @@
 "Turn Off" = "关闭";
 "Turn On" = "开启";
 "Douban" = "豆瓣";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣第%@季";
 "System Language" = "系统语言";
 "Restart Now" = "立即重新启动";
@@ -2383,7 +2384,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "它的订阅、收藏、继续观看和搜索记录会从这台设备上删除。";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "每个用户都有自己的订阅、收藏、继续观看、追剧和搜索记录。只有主用户通过 iCloud 同步；离线缓存、账号和设置在各用户间共用。";
 "Built-in Danmaku Services" = "内置弹幕服务";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "按顺序询问各服务器，直到某个服务器有弹幕。可添加兼容弹弹play 的服务器（如自建的 danmu_api），填写根地址或以 /api/v2 结尾的 API 前缀；支持路径中的 token。添加时会先测试。为获取弹幕，片源提供的官方剧集页面会发送给你添加的服务器。地址仅保存在本设备上。";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "按顺序询问各服务器，直到某个服务器有弹幕。可添加兼容弹弹play 的服务器（如自建的 danmu_api），填写根地址或以 /api/v2 结尾的 API 前缀；支持路径中的 token。添加时不会强制测试，随时可点「测试」。为获取弹幕，片源提供的官方剧集页面会发送给你添加的服务器。地址仅保存在本设备上。";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "请粘贴爱奇艺、腾讯视频、优酷、芒果TV 或哔哩哔哩的剧集链接。";
 "No comments were found for this link." = "此链接没有找到弹幕。";
 "Search On" = "搜索服务器";
@@ -2519,6 +2520,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "视频标签是全屏时进度条上方的简短标签，例如 4K 和 H265。";
 "Show Video Tags" = "显示视频标签";
 "Battery Percentage" = "电量百分比";
+"Always Show" = "始终显示";
+"Show Time and Battery in Full Screen" = "全屏时显示时间和电量";
 "Cache More" = "缓存更多";
 "Watched to %@" = "看到 %@";
 "Select episodes to delete" = "选择要删除的剧集";
@@ -2537,6 +2540,11 @@
 "Date" = "日期";
 "No programs to replay on this date." = "这一天没有可以回看的节目。";
 "This program can no longer be replayed." = "这个节目已过了回看期限。";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "正在回看";
+"No Programs" = "没有节目";
+"The program guide has nothing for this channel on this date." = "节目单里没有这个频道这一天的节目。";
+"Choose a program that has ended to replay it." = "点一个已播完的节目即可回看。";
 
 "Search results reached the memory limit. Try a more specific search." = "搜索结果已达到内存上限，请尝试更具体的关键词。";
 
@@ -3258,6 +3266,10 @@
 "Hide Response Times" = "隐藏响应时间";
 "%lld ms" = "%lld 毫秒";
 "No Response" = "无响应";
+"On Air" = "直播中";
+"Off Air" = "未开播";
+"On-Air Badges" = "开播标记";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "开启开播标记后，收藏的直播间会显示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播没有可跳过的进度，双击设为“快进快退”时不起作用。";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "设为“全屏”时，双击可让视频页的播放器进入或退出全屏；在其他地方双击不起作用。";
 "Low" = "低";
@@ -3368,6 +3380,12 @@
 "No other source has this title." = "没有其他来源有这部作品。";
 "This source doesn't have this episode yet." = "这个来源还没有这一集。";
 "Choose Lyrics" = "选择歌词";
+
+// Word-timed lyrics import.
+"Import TTML…" = "导入 TTML…";
+"Word timing from a local lyrics file" = "使用本地歌词文件中的逐字时间";
+"Unable to Import Lyrics" = "无法导入歌词";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "请在同一首歌曲播放期间选择小于 1 MB 的 UTF-8 TTML 文件。";
 "Choose Lyrics…" = "选择歌词…";
 "Song title or artist" = "歌名或歌手";
 "The lyrics found for this song" = "为这首歌自动找到的歌词";
@@ -3435,3 +3453,20 @@
 "Dots" = "圆点";
 "Classic: the spinners from before, in the player and while covers load." = "经典：使用以前的加载圈，包括播放器和封面加载时。";
 "Each pattern keeps its own values." = "每种图案各自保存这些数值。";
+"Load Pictures and Info Through Yingxia" = "通过映匣服务器加载图片和资料";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "通过映匣在 Cloudflare 上的服务器获取 TMDB 和豆瓣的图片，以及豆瓣和 IMDb 的资料，在屏蔽这些网站的网络下也能加载。服务器连不上时会直接加载。视频始终直接播放。";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表，或 Python（.py）、JavaScript（.js）爬虫，可以一次选多个。";
+"Scrub Preview Thumbnails" = "进度预览缩略图";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";
+"updated %@" = "更新于 %@";
+
+"Test Server" = "测试服务器";
+"Server responded to the test." = "服务器测试通过。";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "服务器就绪后可随时测试；首次响应慢也不会影响保存。";
+"Test" = "测试";
+"Check These Again" = "重新检测这些源";
+"Checking again %lld of %lld" = "正在重新检测 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "重新检测：%lld 个恢复响应 · %lld 个仍无响应";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";

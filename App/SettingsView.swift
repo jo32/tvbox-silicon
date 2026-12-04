@@ -16,7 +16,7 @@ struct SettingsGroup<Content: View>: View {
         #if os(tvOS)
         TVSettingsSection(title: title, footer: footer) { content }
         #else
-        Section {
+        SettingsCardSection {
             content
         } header: {
             if let title { Text(title) }
@@ -25,6 +25,42 @@ struct SettingsGroup<Content: View>: View {
         }
         #endif
     }
+}
+
+/// A section of a Settings page. On pages drawn as frosted cards (`settingsGlassCards`, #4506) each row stays a row of
+/// the list on a glass background, so search still scrolls to it, Edit still moves it and links keep their chevrons;
+/// the list rounds the section's first and last rows, so the rows read as one card.
+struct SettingsCardSection<Content: View, Header: View, Footer: View>: View {
+    @Environment(\.settingsGlassCards) private var usesGlassCards
+    private let content: Content
+    private let header: Header
+    private let footer: Footer
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content()
+        self.header = header()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        Section {
+            #if os(iOS)
+            if usesGlassCards { content.listRowBackground(SettingsStyle.glassRow) } else { content }
+            #else
+            content
+            #endif
+        } header: {
+            header
+        } footer: {
+            footer
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the Settings page draws its groups as frosted cards (#4506). Read on every platform; only iPhone and
+    /// iPad draw it.
+    @Entry var settingsGlassCards = false
 }
 
 /// Icon tile, title, optional subtitle and a trailing accessory. On Apple TV the row goes without
@@ -185,6 +221,7 @@ struct SettingsPage<Content: View>: View {
     let title: String
     var symbol = "gearshape"
     var subtitle: String? = nil
+    var glassCards = false
     @ViewBuilder var content: Content
     #if !os(tvOS)
     /// A search result can point at a row on this pushed page; scroll to it and mark it once it lands
@@ -197,7 +234,7 @@ struct SettingsPage<Content: View>: View {
         TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content }
         #else
         ScrollViewReader { proxy in
-            Form { Group { content }.settingsRows() }.settingsForm(title)
+            Form { Group { content }.settingsRows(glass: glassCards) }.settingsForm(title)
                 .environment(\.settingsHighlight, highlight)
                 .onChange(of: jumpRequest, initial: true) { _, request in
                     guard let request else { return }
@@ -233,6 +270,23 @@ enum SettingsStyle {
     /// Row fill on the app's canvas on iPhone and iPad: in dark mode the colour theme's panel (Classic: the navy of the
     /// More tab's tiles).
     static var rowFill: Color { ColorThemes.shared.current.palette.rowFill }
+}
+
+/// A custom view (the contributors' grid) as one frosted card of its own, in a single row of the list.
+struct SettingsCardContainer<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(iOS)
+        VStack(spacing: 0) { content }
+            .buttonStyle(PressableStyle())
+            .settingsCard()
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        #else
+        content
+        #endif
+    }
 }
 
 // MARK: Settings
@@ -846,10 +900,15 @@ extension View {
         .screenTitle(title, width: Layout.settingsWidth)
     }
     /// Rows in the app's fill on iPhone and iPad; the Mac keeps System Settings' own.
-    /// `glass`: a little see-through, over the glow of the main Settings page.
+    /// `glass`: rows on frosted glass, as on the main Settings page over its glow and pages drawn as cards (#4506).
     @ViewBuilder func settingsRows(glass: Bool = false) -> some View {
         #if os(iOS)
-        listRowBackground(glass ? SettingsStyle.glassFill : SettingsStyle.rowFill)
+        if glass {
+            listRowBackground(SettingsStyle.glassRow)
+                .environment(\.settingsGlassCards, true)
+        } else {
+            listRowBackground(SettingsStyle.rowFill)
+        }
         #else
         self
         #endif
@@ -875,6 +934,9 @@ enum SettingsNote {
     }
     static var tmdb: String {
         L10n.text("Shows cast, artwork and episode details from TMDB on video pages. Sends the video's title, its details from the source and the source's name to Yingxia's lookup service, never your accounts or subscription addresses.")
+    }
+    static var metadataProxy: String {
+        L10n.text("Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.")
     }
     static var errorReports: String {
         L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")
@@ -902,6 +964,7 @@ struct FormSettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
+    @AppStorage(MetadataProxy.key) private var proxiesMetadata = true
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
@@ -921,6 +984,7 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
@@ -1200,6 +1264,12 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
                 }
                 .settingsSwitch()
+                // Whether favorited live rooms are on the air, on the Favorites page.
+                Toggle(isOn: $showsOnAirBadges) {
+                    FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("liveOnAirBadges"))
                 // Optional 0.1× steps for people who find the standard speeds too far apart (#4032).
                 Toggle(isOn: $fineSpeedControl) {
                     FormLabel(symbol: "slider.horizontal.3", tint: .orange, title: L10n.text("Fine Playback Speed"),
@@ -1325,6 +1395,12 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
                 }
                 .settingsSwitch()
+                Toggle(isOn: $proxiesMetadata) {
+                    FormLabel(symbol: "network", tint: .indigo, title: L10n.text("Load Pictures and Info Through Yingxia"), subtitle: metadataProxyNote)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.metadataProxy")
+                .settingsAnchor(.metadataProxy)
                 #endif
             } header: {
                 Text(L10n.text("Advanced"))
@@ -1462,8 +1538,14 @@ struct FormSettingsView: View {
         }
         #if DEBUG
         // `-qaScrollBottom 1` opens Settings at its end for screenshots; `-qaScrollTo <id>` at a group with that id.
+        // `-qaSettingsJump <anchor>` opens a row as a search result or the assistant does (#4506).
         .task {
             let defaults = UserDefaults.standard
+            if let anchor = defaults.string(forKey: "qaSettingsJump") {
+                try? await Task.sleep(for: .seconds(2))
+                store.agentSettingsAnchor = anchor
+                return
+            }
             guard let target = defaults.string(forKey: "qaScrollTo") ?? (defaults.bool(forKey: "qaScrollBottom") ? "settings.end" : nil)
             else { return }
             // Twice: the first lands by estimated row heights, the second once the rows on the way are laid out.
@@ -1529,6 +1611,8 @@ struct FormSettingsView: View {
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
                 .tint(.primary)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
                 .accessibilityIdentifier("settings.storage")
                 .settingsAnchor(.localCache)
         }
@@ -1638,6 +1722,7 @@ struct FormSettingsView: View {
     private var smoothNote: String { VideoEnhancement.smoothNote }
     private var hdrNote: String { VideoEnhancement.hdrNote }
     private var tmdbNote: String { SettingsNote.tmdb }
+    private var metadataProxyNote: String { SettingsNote.metadataProxy }
     private var supportNote: String { SettingsNote.support }
     private var errorReportsNote: String { SettingsNote.errorReports }
 
@@ -1707,6 +1792,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case privacy
     case errorReports
     case tmdbLookup
+    case metadataProxy
     case softwareUpdate
     case autoInstallUpdates
     case releaseNotes
@@ -1792,9 +1878,11 @@ enum SettingsRowAnchor {
             .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .translationEngine, .sharperPicture,
-            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
+        // A row of the Playback rows by its key ("playback.liveOnAirBadges"), where the Mac's form draws it.
+        if name.hasPrefix("playback.") { return SettingsSearchTarget.playbackRow(String(name.dropFirst(9))).anchor }
         return targets.first { "\($0)" == name }?.anchor
     }
 }
@@ -2109,6 +2197,8 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("scrubThumbnails"), title: L10n.text("Scrub Preview Thumbnails"), section: secPlayback,
+            keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["start", "speed", "默认", "倍速"])
         add(.playbackRow("videoQuality"), title: L10n.text("Default Quality"), section: secPlayback,
@@ -2119,6 +2209,8 @@ private extension FormSettingsView {
             keywords: ["full", "screen", "全屏", "启动"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
+        add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
+            keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
@@ -2201,6 +2293,8 @@ private extension FormSettingsView {
             keywords: ["play on", "handoff", "cast", "dlna", "接力", "投屏", "设备"])
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
+        add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
+            subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
@@ -2244,12 +2338,14 @@ private extension FormSettingsView {
             keywords: ["log", "diagnostic", "debug", "日志", "诊断"])
         #if os(iOS)
         add(.privacy, title: L10n.text("Privacy"), section: secAdvanced,
-            keywords: ["privacy", "error", "tmdb", "lock", "passcode", "face id", "touch id", "隐私", "报错", "刮削", "应用锁", "密码", "面容"])
+            keywords: ["privacy", "error", "tmdb", "proxy", "cloudflare", "代理", "lock", "passcode", "face id", "touch id", "隐私", "报错", "刮削", "应用锁", "密码", "面容"])
         #else
         add(.errorReports, title: L10n.text("Send Error Reports"), section: secAdvanced, subtitle: errorReportsNote,
             keywords: ["error", "crash", "report", "privacy", "错误报告", "崩溃", "隐私"])
         add(.tmdbLookup, title: L10n.text("Look Up Titles on TMDB"), section: secAdvanced, subtitle: tmdbNote,
             keywords: ["tmdb", "metadata", "poster", "cast", "刮削", "海报", "演员"])
+        add(.metadataProxy, title: L10n.text("Load Pictures and Info Through Yingxia"), section: secAdvanced, subtitle: metadataProxyNote,
+            keywords: ["proxy", "cloudflare", "tmdb", "douban", "poster", "image", "代理", "豆瓣", "海报", "图片"])
         #endif
 
         if Updates.channel != .none {
@@ -2349,6 +2445,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -2368,6 +2465,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
@@ -2379,7 +2477,7 @@ struct PlaybackSettingsView: View {
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     var body: some View {
-        SettingsPage(title: L10n.text("Playback"), symbol: "slider.horizontal.below.rectangle") {
+        SettingsPage(title: L10n.text("Playback"), symbol: "slider.horizontal.below.rectangle", glassCards: true) {
             // Where people look for it first (#1488): the switch, and where each title's times are set.
             SettingsGroup(footer: SettingsNote.introOutro) {
                 Toggle(isOn: $skipsIntros) {
@@ -2442,6 +2540,14 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("brightness"))
+                // Off, sliding across the video or dragging the seek bar shows only the bar and the time (#4280).
+                Toggle(isOn: $scrubThumbnails) {
+                    FormLabel(symbol: "photo.on.rectangle", tint: .indigo, title: L10n.text("Scrub Preview Thumbnails"),
+                              subtitle: L10n.text("Show a frame above the progress bar while you slide across the video or drag the bar."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.scrubThumbnails")
+                .settingsAnchor(.playbackRow("scrubThumbnails"))
             }
             // The speed every video starts at, chosen here so it sticks across relaunches.
             SettingsGroup(title: L10n.text("Playback Speed"), footer: L10n.text("Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes.")) {
@@ -2499,13 +2605,20 @@ struct PlaybackSettingsView: View {
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
-            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.")) {
+            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveLastChannel")
                 .settingsAnchor(.playbackRow("liveLastChannel"))
+                // Whether favorited live rooms are on the air, on the Favorites page.
+                Toggle(isOn: $showsOnAirBadges) {
+                    FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveOnAirBadges")
+                .settingsAnchor(.playbackRow("liveOnAirBadges"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
@@ -2703,7 +2816,7 @@ struct AppearanceSettingsView: View {
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
     var body: some View {
-        SettingsPage(title: L10n.text("Appearance & Tab Bar"), symbol: "paintpalette.fill") {
+        SettingsPage(title: L10n.text("Appearance & Tab Bar"), symbol: "paintpalette.fill", glassCards: true) {
             SettingsGroup {
                 if AppIcons.isAvailable {
                     FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
@@ -2781,8 +2894,9 @@ struct PrivacySettingsView: View {
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
+    @AppStorage(MetadataProxy.key) private var proxiesMetadata = true
     var body: some View {
-        SettingsPage(title: L10n.text("Privacy"), symbol: "hand.raised.fill") {
+        SettingsPage(title: L10n.text("Privacy"), symbol: "hand.raised.fill", glassCards: true) {
             AppLockSettingsSection()
             SettingsGroup(footer: SettingsNote.errorReports) {
                 Toggle(isOn: $sendsErrorReports) {
@@ -2800,6 +2914,14 @@ struct PrivacySettingsView: View {
                     FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
                 }
                 .settingsSwitch()
+            }
+            SettingsGroup(footer: SettingsNote.metadataProxy) {
+                Toggle(isOn: $proxiesMetadata) {
+                    FormLabel(symbol: "network", tint: .indigo, title: L10n.text("Load Pictures and Info Through Yingxia"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.metadataProxy")
+                .settingsAnchor(.metadataProxy)
             }
         }
     }
@@ -2840,7 +2962,7 @@ struct AddSubscriptionSheet: View {
                             .foregroundStyle(.primary)
                     }
                     .disabled(store.importing)
-                } footer: { Text(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider.")) }
+                } footer: { Text(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.")) }
                 // A phone on the same network pastes the address into a page this device serves (#3719).
                 Section {
                     NavigationLink { LANAddView() } label: {
@@ -3315,14 +3437,14 @@ struct LicensesView: View {
             }
         }
         #else
-        SettingsPage(title: L10n.text("Open Source Licenses")) {
-            Section {
+        SettingsPage(title: L10n.text("Open Source Licenses"), glassCards: true) {
+            SettingsGroup {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Yingxia \(Brand.copyright)").font(.headline)
                     Link("www.getmegaportal.com", destination: Brand.website).font(.subheadline)
                 }
             }
-            Section {
+            SettingsGroup {
                 Text(notices)
                     .font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary).selectable()
             }
@@ -3369,9 +3491,13 @@ struct DiagnosticsView: View {
                 }
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, DiagnosticGrid.inset).padding(.vertical, 12)
             }
+            #if os(iOS)
+            .settingsCard(radius: SettingsStyle.radius)
+            #else
             .background(SettingsStyle.groupFill, in: RoundedRectangle(cornerRadius: SettingsStyle.radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: SettingsStyle.radius, style: .continuous).strokeBorder(Color.primary.opacity(0.06)) }
             .clipShape(RoundedRectangle(cornerRadius: SettingsStyle.radius, style: .continuous))
+            #endif
             Text(L10n.text("Shows the latest 1,000 events from this run. Export includes retained log files."))
                 .font(.caption).foregroundStyle(.secondary)
             if dropped > 0 {
@@ -3677,10 +3803,12 @@ struct TVSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
+    @AppStorage(MetadataProxy.key) private var proxiesMetadata = true
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
@@ -3752,8 +3880,9 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
             // Live TV opens on the channel watched last (#3985).
-            TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.")) {
+            TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")) {
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
+                TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
             }
             // What plays when a source offers several qualities (#2609, #1708). Selecting the row moves to the next choice.
             TVSettingsSection(footer: QualityDefault.note) {
@@ -3801,6 +3930,7 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Send Error Reports"), isOn: $sendsErrorReports)
                     .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
                 TVSettingsToggle(title: L10n.text("Look Up Titles on TMDB"), isOn: $looksUpTMDB)
+                TVSettingsToggle(title: L10n.text("Load Pictures and Info Through Yingxia"), isOn: $proxiesMetadata)
             }
             if updates.available.isEmpty, Updates.channel != .none { updateSection }
             if store.extrasUnlocked { ContributorsSection() }
@@ -4226,8 +4356,10 @@ private struct TVPlayURLPage: View {
     static let shared = ContributorList()
     /// At most this many rows; the list is ranked, so the rest have the fewest commits.
     static let shown = 20
-    /// Rows shown before the reader asks for the rest; the remainder folds behind a Show All row.
+    /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
+    /// Grid cards shown on iOS and macOS before the reader expands the section.
+    static let gridPreview = 5
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -4305,37 +4437,54 @@ struct ContributorsSection: View {
 #else
 /// Everyone with commits in the last 30 days, most first; a row opens the person's GitHub page.
 struct ContributorsSection: View {
-    @Environment(\.openURL) private var openURL
     @State private var expanded = false
     private var list: ContributorList { .shared }
+
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people.prefix(expanded ? ContributorList.shown : ContributorList.collapsed)) { person in
-                    Button { if let profile = person.profile { openURL(profile) } } label: {
-                        HStack(spacing: 8) {
-                            Label { Text(person.login).lineLimit(1) } icon: { ContributorAvatar(person: person, size: FormMetrics.icon) }
-                                .foregroundStyle(.primary).layoutPriority(1)
-                            Spacer(minLength: 0)
-                            Text(ContributorList.commits(person.commits)).foregroundStyle(.secondary).lineLimit(1)
+                SettingsCardContainer {
+                    let visible = Array(
+                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.gridPreview)
+                    )
+                    VStack(spacing: 0) {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            spacing: 16
+                        ) {
+                            ForEach(visible) { person in
+                                if let profile = person.profile {
+                                    Link(destination: profile) {
+                                        contributorCell(person)
+                                    }
+                                    .tint(.primary)
+                                    .buttonStyle(.plain)
+                                } else {
+                                    contributorCell(person)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+
+                        if list.people.count > ContributorList.gridPreview {
+                            Divider().padding(.horizontal, 16)
+                            Button { expanded.toggle() } label: {
+                                HStack {
+                                    Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .tint(.primary)
+                            .buttonStyle(.plain)
                         }
                     }
-                    .tint(.primary)
-                    .formRowButton()
-                }
-                if list.people.count > ContributorList.collapsed {
-                    Button { withAnimation { expanded.toggle() } } label: {
-                        // Text in the row's own colour with a quiet chevron, not the form's tint.
-                        HStack {
-                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                            Spacer(minLength: 8)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .tint(.primary)
-                    .formRowButton()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } header: {
                 Text(L10n.text("Contributors"))
@@ -4344,9 +4493,23 @@ struct ContributorsSection: View {
             }
         }
     }
+
+    private func contributorCell(_ person: Contributor) -> some View {
+        VStack(spacing: 6) {
+            ContributorAvatar(person: person, size: 48)
+            Text(person.login).font(.caption).lineLimit(1)
+            Text(ContributorList.commits(person.commits))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
 }
 #endif
-
 
 // MARK: Supporters
 
@@ -4356,7 +4519,10 @@ struct ContributorsSection: View {
     static let shared = SupporterList()
     /// At most this many rows; like Contributors, the rest fold behind a Show All row (#3241).
     static let shown = 20
+    /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
+    /// Grid cards shown on iOS and macOS before the reader expands the section.
+    static let gridPreview = 5
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
@@ -4436,30 +4602,44 @@ struct SupportersSection: View {
 struct SupportersSection: View {
     @State private var expanded = false
     private var list: SupporterList { .shared }
+
     var body: some View {
         if !list.people.isEmpty {
             Section {
-                ForEach(list.people.prefix(expanded ? SupporterList.shown : SupporterList.collapsed)) { person in
-                    HStack(spacing: 8) {
-                        Label { Text(person.name).lineLimit(1) } icon: { SupporterAvatar(person: person, size: FormMetrics.icon) }
-                            .layoutPriority(1)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if list.people.count > SupporterList.collapsed {
-                    Button { withAnimation { expanded.toggle() } } label: {
-                        // Text in the row's own colour with a quiet chevron, not the form's tint.
-                        HStack {
-                            Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
-                            Spacer(minLength: 8)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                SettingsCardContainer {
+                    let visible = Array(
+                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.gridPreview)
+                    )
+                    VStack(spacing: 0) {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            spacing: 16
+                        ) {
+                            ForEach(visible) { person in
+                                supporterCell(person)
+                            }
                         }
-                        .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+
+                        if list.people.count > SupporterList.gridPreview {
+                            Divider().padding(.horizontal, 16)
+                            Button { expanded.toggle() } label: {
+                                HStack {
+                                    Text(L10n.text(expanded ? "Show Less" : "Show All")).foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .tint(.primary)
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .tint(.primary)
-                    .formRowButton()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } header: {
                 Text(L10n.text("Supporters"))
@@ -4467,6 +4647,17 @@ struct SupportersSection: View {
                 Text(L10n.text("The latest people to buy Yingxia Pro. Thank you for keeping it going."))
             }
         }
+    }
+
+    private func supporterCell(_ person: Supporter) -> some View {
+        VStack(spacing: 6) {
+            SupporterAvatar(person: person, size: 48)
+            Text(person.name).font(.caption).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 #endif
@@ -4525,7 +4716,7 @@ struct ProfilesView: View {
     @State private var name = ""
 
     var body: some View {
-        SettingsPage(title: L10n.text("Profiles"), symbol: "person.2") {
+        SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
             SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.") + "\n\n" + lockNote) {
                 ForEach(profiles.all) { profile in
                     row(profile)

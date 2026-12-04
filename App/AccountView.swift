@@ -114,7 +114,8 @@ struct AccountView: View {
         }
         #else
         SettingsPage(title: L10n.text("Account"), symbol: "person.crop.circle",
-                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"), content: content)
+                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"),
+                     glassCards: true, content: content)
         #endif
     }
 
@@ -496,16 +497,18 @@ struct AccountView: View {
         if !account.feedback.issues.isEmpty {
             // One summary row: the list of messages opens on its own page, so a member with many
             // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
-            SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
-                            subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
-                feedbackPage(account.feedback)
+            SettingsGroup {
+                SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
+                                subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
+                    feedbackPage(account.feedback)
+                }
             }
         }
     }
 
     private func feedbackPage(_ feedback: Account.Feedback) -> some View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
-                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used)) {
+                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
             SettingsGroup {
                 ForEach(feedback.issues) { issue in
                     issueRow(issue)

@@ -903,7 +903,7 @@
 "Choose your tabs and their order." = "탭과 순서를 선택하세요.";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "드래그하여 순서를 변경합니다. 탭 막대에는 최대 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "드래그하여 순서를 변경합니다. 여기에서는 탭 막대에 최대 7개, 휴대폰을 접었을 때는 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "드래그하여 순서를 변경합니다. 탭 막대와 사이드바에 이 순서대로 섹션이 표시됩니다.";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "드래그하여 순서를 변경합니다. 사이드바에는 모든 섹션이 이 순서대로 표시되고, 상단 탭 막대에는 앞에서부터 들어가는 만큼 표시됩니다.";
 "Add" = "추가";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, AList 서버의 주소를 붙여넣으세요.";
 "Up to Date" = "최신 상태";
@@ -1914,6 +1914,7 @@
 "Turn Off" = "끄기";
 "Turn On" = "켜기";
 "Douban" = "Douban";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
 "Restart Now" = "지금 재시작";
@@ -2380,7 +2381,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "이 프로필의 구독, 즐겨찾기, 이어서 보기 및 검색 기록이 이 기기에서 삭제됩니다.";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "프로필마다 구독, 즐겨찾기, 이어서 보기, 팔로잉 중인 프로그램, 검색 기록이 따로 있습니다. iCloud와 동기화되는 것은 기본 프로필뿐이며, 다운로드, 계정, 설정은 공유됩니다.";
 "Built-in Danmaku Services" = "기본 제공 탄막 서비스";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때마다 테스트합니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때 강제로 테스트하지 않으며, 원할 때 언제든 「테스트」를 누를 수 있습니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "iQIYI, Tencent Video, Youku, Mango TV 또는 Bilibili의 회차 링크를 붙여넣으세요.";
 "No comments were found for this link." = "이 링크에서 탄막을 찾을 수 없습니다.";
 "Search On" = "검색 대상";
@@ -2516,6 +2517,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";
 "Battery Percentage" = "배터리 퍼센트";
+"Always Show" = "항상 표시";
+"Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
 "Select episodes to delete" = "삭제할 회차 선택";
@@ -2534,6 +2537,11 @@
 "Date" = "날짜";
 "No programs to replay on this date." = "이 날짜에 다시 볼 수 있는 프로그램이 없습니다.";
 "This program can no longer be replayed." = "이 프로그램은 더 이상 다시 볼 수 없습니다.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "다시 보는 중";
+"No Programs" = "프로그램 없음";
+"The program guide has nothing for this channel on this date." = "편성표에 이 채널의 이 날짜 프로그램이 없습니다.";
+"Choose a program that has ended to replay it." = "방송이 끝난 프로그램을 선택하면 다시 볼 수 있습니다.";
 
 "Search results reached the memory limit. Try a more specific search." = "검색 결과가 메모리 한도에 도달했습니다. 검색어를 더 구체적으로 입력해 보세요.";
 
@@ -3258,6 +3266,10 @@
 "Hide Response Times" = "응답 시간 숨기기";
 "%lld ms" = "%lld밀리초";
 "No Response" = "응답 없음";
+"On Air" = "방송 중";
+"Off Air" = "방송 중 아님";
+"On-Air Badges" = "방송 상태 배지";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "방송 상태 배지를 켜면 즐겨찾기한 라이브 방에 방송 중인지 표시됩니다.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "라이브 TV에는 건너뛸 구간이 없으므로, 두 번 탭이 '앞뒤로 건너뛰기'일 때는 아무 동작도 하지 않습니다.";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 밖의 곳에서는 아무 동작도 하지 않습니다.";
 "Low" = "낮음";
@@ -3368,6 +3380,12 @@
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
 "Choose Lyrics" = "가사 선택";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTML 가져오기…";
+"Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
+"Unable to Import Lyrics" = "가사를 가져올 수 없음";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "같은 곡이 재생되는 동안 1 MB 미만의 UTF-8 TTML 파일을 선택하세요.";
 "Choose Lyrics…" = "가사 선택…";
 "Song title or artist" = "곡 제목 또는 아티스트";
 "The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";
@@ -3435,3 +3453,20 @@
 "Dots" = "도트";
 "Classic: the spinners from before, in the player and while covers load." = "클래식: 이전의 로딩 표시를 사용합니다. 플레이어와 커버를 불러오는 동안 적용됩니다.";
 "Each pattern keeps its own values." = "값은 패턴마다 따로 저장됩니다.";
+"Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더(여러 개를 한 번에 선택 가능).";
+"Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
+"updated %@" = "%@ 업데이트됨";
+
+"Test Server" = "서버 테스트";
+"Server responded to the test." = "서버가 테스트에 응답했습니다.";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "서버가 준비되면 테스트하세요. 첫 응답이 느려도 저장에는 영향이 없습니다.";
+"Test" = "테스트";
+"Check These Again" = "이 소스들 다시 검사";
+"Checking again %lld of %lld" = "다시 검사 중 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "다시 검사: %lld개 응답 · %lld개 여전히 응답 없음";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
