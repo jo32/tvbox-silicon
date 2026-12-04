@@ -3423,3 +3423,4 @@
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表，或 Python（.py）、JavaScript（.js）爬虫，可以一次选多个。";
 "Scrub Preview Thumbnails" = "进度预览缩略图";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";
+"last updated %@" = "上次更新于 %@";
