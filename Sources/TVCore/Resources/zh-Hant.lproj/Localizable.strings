@@ -896,8 +896,6 @@
 "Not Playing" = "未在播放";
 "Live Platforms" = "直播平台";
 "Tab Bar" = "標籤列";
-"Start in Top Bar" = "啟動時使用頂欄";
-"The iPad opens with the top bar instead of the sidebar until you switch it back." = "iPad 會以頂欄而非側欄開啟，直到你將其切換回來。";
 "Edit" = "編輯";
 "Edit Tab Bar" = "編輯標籤列";
 "In More" = "在「更多」中";
@@ -3402,3 +3400,5 @@
 "Downloading the %@ model… %@" = "正在下載 %@ 模型… %@";
 "Couldn't download the %@ model" = "%@ 模型下載失敗";
 "Upscaling pages with %@" = "正在用 %@ 超解析頁面";
+"Start in Top Bar" = "啟動時使用頂欄";
+"The iPad opens with the top bar instead of the sidebar until you switch it back." = "iPad 會以頂欄而非側欄開啟，直到你將其切換回來。";
