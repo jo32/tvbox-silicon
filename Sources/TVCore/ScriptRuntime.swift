@@ -29,6 +29,15 @@ public actor ScriptRuntime {
         }
     }
 
+    /// Closes every session whose script comes from `root` (`http://host:port`): a development server's files changed.
+    public func forget(under root: String) {
+        for (key, script) in scripts where script.hasPrefix(root + "/") {
+            sessions.removeValue(forKey: key)?.close()
+            recent.removeAll { $0 == key }
+            scripts[key] = nil
+        }
+    }
+
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         let session = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
@@ -434,6 +443,7 @@ final class ScriptBridge: @unchecked Sendable {
         switch operation {
         case "log":
             Diagnostics.shared.record(.info, "script.log", "source=\(label) \(argument.prefix(500))")
+            DeveloperServer.shared.log(source: label, argument)
             return nil
         case "resolve":
             let parts = argument.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
@@ -488,7 +498,9 @@ final class ScriptBridge: @unchecked Sendable {
         }
         _ = ScriptModuleCache.trimmedAtLaunch
         let file = ScriptModuleCache.file(for: address)
-        if let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.fresh) { return cached }
+        // A development server's modules (`yingxia serve`) are always loaded afresh.
+        let developing = URL(string: address).map { DeveloperServer.shared.reports($0) } ?? false
+        if !developing, let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.fresh) { return cached }
         let answer = try JSONDecoder().decode([String: JSONValue].self, from: Data(try ScriptHTTP.perform(String(decoding: JSONSerialization.data(withJSONObject: ["url": address, "timeout": 20000]), as: UTF8.self), scope: request).utf8))
         if let code = answer["code"]?.int, (200..<300).contains(code), let source = answer["content"]?.string, !source.isEmpty {
             ScriptModuleCache.save(source, to: file)

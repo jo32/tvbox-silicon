@@ -163,6 +163,15 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     private nonisolated(unsafe) static var qaFailed = false
     #endif
 
+    /// A file name from the list stays inside the folder it is laid out in: relative, with no ".." or "." parts.
+    /// Checked on the name, not on paths: standardizing drops `/private` from an iPhone's `/private/var/...` temporary
+    /// folder only where the path already exists, so the folder and a file not yet written in it never shared a prefix
+    /// and every download read as damaged.
+    nonisolated static func isInside(_ name: String) -> Bool {
+        guard !name.isEmpty, !name.hasPrefix("/"), !name.contains("\\") else { return false }
+        return name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != ".." && $0 != "." }
+    }
+
     private nonisolated static func download(_ model: Catalog.Model, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -200,7 +209,10 @@ public enum AIUpscaleUse: Sendable { case pages, video }
             }
             // `name` is the file's place in the model: "upscale-M.a4k", or "Data/com.apple.CoreML/model.mlmodel" in a package.
             let destination = staging.appending(path: file.name)
-            guard destination.standardizedFileURL.path.hasPrefix(staging.standardizedFileURL.path) else { throw AIUpscaleError.corrupt(file.name) }
+            guard isInside(file.name) else {
+                Diagnostics.shared.record(.warning, "upscale", "\(model.id): refused file name \(file.name)")
+                throw AIUpscaleError.corrupt(file.name)
+            }
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: destination)
             done += file.size

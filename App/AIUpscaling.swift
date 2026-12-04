@@ -286,6 +286,8 @@ struct AIModelStatus: View {
 struct MangaUpscaleModelBanner: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
     @State private var arrived = false
+    /// The failure closed with its X: hidden until the state changes (Try Again from Settings, or another failure).
+    @State private var dismissed = false
 
     var body: some View {
         if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
@@ -305,9 +307,8 @@ struct MangaUpscaleModelBanner: View {
                         Text(L10n.text("Downloading the %@ model… %@", upscaler.title, done.formatted(.percent.precision(.fractionLength(0)))))
                             .monospacedDigit()
                     }
-                case .failed(let message):
+                case .failed(let message) where !dismissed:
                     banner {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(L10n.text("Couldn't download the %@ model", upscaler.title))
                             Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
@@ -316,6 +317,14 @@ struct MangaUpscaleModelBanner: View {
                             Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").fixedSize()
                         }
                         .controlButton(prominent: true).appControlSize(.small)
+                        Button { dismissed = true } label: {
+                            Image(systemName: "xmark").font(.caption.weight(.bold))
+                                .frame(width: 28, height: 28)
+                                .background(.white.opacity(0.14), in: Circle())
+                                .contentShape(Circle().inset(by: -8))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Close"))
                     }
                 default:
                     if arrived {
@@ -329,6 +338,7 @@ struct MangaUpscaleModelBanner: View {
             .transition(.opacity.combined(with: .move(edge: .bottom)))
             .animation(.smooth(duration: 0.3), value: state)
             .animation(.smooth(duration: 0.3), value: arrived)
+            .animation(.smooth(duration: 0.3), value: dismissed)
             #if DEBUG
             // `-qaAIModelRetryAfter <seconds>` taps Try Again by itself, for the retry's screenshots.
             .task(id: state) {
@@ -339,6 +349,7 @@ struct MangaUpscaleModelBanner: View {
             }
             #endif
             .onChange(of: state) { old, new in
+                dismissed = false
                 // A download that finishes says so for a moment; a model already here says nothing.
                 guard new == .ready, old != .ready else { return }
                 arrived = true

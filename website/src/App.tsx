@@ -1,3 +1,4 @@
+import { Cli } from "./components/Cli";
 import { Details } from "./components/Details";
 import { Faq } from "./components/Faq";
 import { Features } from "./components/Features";
@@ -16,6 +17,7 @@ export function App() {
         <Details />
         <Install />
         <Faq />
+        <Cli />
         <ClosingCta />
       </main>
       <Footer />
