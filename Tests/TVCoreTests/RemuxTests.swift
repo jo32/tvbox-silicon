@@ -830,6 +830,35 @@ import VideoToolbox
         #expect(played.size == CGSize(width: 320, height: 180) && played.video)
     }
 
+    /// A segment whose sound starts after its picture's second decode time: the reorder delay of B-frames puts the
+    /// keyframe's decode time first, the sound starts with the picture it shows. Sought back to that start by time,
+    /// FFmpeg landed past the keyframe in MPEG-TS, and every picture up to the next keyframe was dropped: the picture
+    /// stood still for most of each segment of a 4K stream while its sound played on (#3198, #4108).
+    @Test func everyPictureOfATransportStreamSegmentIsKept() throws {
+        let data = try Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let output = try HLSRemux.repackage(data)
+        // The fixture's 2 s at 25 fps, from the keyframe at its first byte.
+        #expect(Self.samples(in: try #require(output.media[0])) == 50)
+    }
+
+    /// The samples every `trun` box of the fragments in `data` lists.
+    private static func samples(in data: Data) -> Int {
+        let bytes = [UInt8](data)
+        func count(_ start: Int, _ end: Int) -> Int {
+            var total = 0, at = start
+            while at + 8 <= end {
+                let size = Int(bytes[at]) << 24 | Int(bytes[at + 1]) << 16 | Int(bytes[at + 2]) << 8 | Int(bytes[at + 3])
+                guard size >= 8, at + size <= end else { break }
+                let type = String(decoding: bytes[(at + 4)..<(at + 8)], as: UTF8.self)
+                if type == "moof" || type == "traf" { total += count(at + 8, at + size) }
+                if type == "trun", size >= 16 { total += Int(bytes[at + 12]) << 24 | Int(bytes[at + 13]) << 16 | Int(bytes[at + 14]) << 8 | Int(bytes[at + 15]) }
+                at += size
+            }
+            return total
+        }
+        return count(0, bytes.count)
+    }
+
     /// 4:2:2 HEVC in MPEG-TS decodes on a Mac but not on an iPhone; copied as it is, the iPhone would play its sound
     /// alone (#585). It is converted to 4:2:0 Main10 (`RemuxPlan.videoTrack`), which every device decodes.
     @Test func hevcTheDeviceCantDecodeIsConverted() async throws {

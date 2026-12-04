@@ -27,6 +27,10 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).ContentProvider</string>
 	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
 	<key>YingxiaAppGroup</key>
 	<string>group.com.jo32.yingxia.tv</string>
 </dict>

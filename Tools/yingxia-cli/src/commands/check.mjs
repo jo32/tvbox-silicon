@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parse } from '../args.mjs';
+import { openSubscription } from '../local.mjs';
+import { selectSites, spiderURL, sniffSites } from '../subscription.mjs';
+import { checkSite } from '../pipeline.mjs';
+import { supportOn } from '../device/support.mjs';
+import { sandboxKind } from '../sandbox.mjs';
+import { device, sandboxMode, warnUnsandboxed } from './common.mjs';
+import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
+
+export const help = `yingxia check [subscription|spider file] [options]
+
+Runs each source the way a viewer uses it: home → category → (search) → detail → play → the first bytes of the
+media. Exit code 0 when every checked source passes.
+
+Options:
+  --device mac|iphone|tv       which app's runtimes to check against (default mac)
+  --site <key>                 only this source (repeatable)
+  --only <text>                only sources whose entry contains the text (repeatable)
+  --runtime js|python|jar|catpaw|api   only sources of this runtime (repeatable)
+  --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator)
+  --keyword <text>             search keyword for search-only sources (repeatable; default 爱, 我的)
+  --output <dir>               write results.json and each call's log there
+  --json                       print results as JSON
+  --verbose                    print each stage as it passes
+  --exact                      iPhone JAR/Python sources on the app's real Apple runtime in an iOS simulator (macOS + Xcode)
+  --simulator <udid|name>      which booted simulator --exact uses
+  --sandbox auto|on|off        run spiders in a sandbox (auto: when the OS has one)`;
+
+const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api' };
+
+export default async function check(argv) {
+    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], alias: { v: 'verbose' } });
+    const dev = device(options), sandbox = sandboxMode(options);
+    const sub = await openSubscription(positional[0], { api: options.api, ext: options.ext });
+    const runtimes = (options.runtime ?? []).map(r => { if (!RUNTIME[r]) throw new Error(`unknown runtime ${r}`); return RUNTIME[r]; });
+    const sites = selectSites(sub.config, { only: options.only ?? [], keys: options.site ?? [], runtimes: [] });
+    await sniffSites(sites, sub.origin);
+    const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
+    if (!chosen.length) throw new Error('no source matches');
+    const workers = Math.max(1, Number(options.workers ?? (dev === 'mac' ? 4 : 2)));
+    if (!options.json) {
+        out(bold(`Checking ${chosen.length} source${chosen.length === 1 ? '' : 's'}`) + dim(` · device ${dev} · ${workers} at a time`));
+        warnUnsandboxed(sandboxKind(), sandbox);
+    }
+    const context = { origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox, keywords: options.keyword, exact: options.simulator ?? (options.exact ? true : undefined),
+        timeout: Number(options.timeout ?? 0) || undefined };
+    const results = new Array(chosen.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(workers, chosen.length) }, async () => {
+        while (next < chosen.length) {
+            const index = next++, site = chosen[index];
+            const support = supportOn(site, dev);
+            let record;
+            if (support !== true) record = { key: site.key, name: site.name, type: site.type, ok: false, failed: 'support', error: support, stages: {}, calls: [], seconds: 0 };
+            else record = await checkSite(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
+            results[index] = record;
+            if (!options.json) report(record, options.verbose);
+        }
+    }));
+    if (options.output) writeEvidence(options.output, sub, results);
+    const passed = results.filter(r => r.ok === true).length, sniffed = results.filter(r => r.ok === 'partial').length;
+    if (options.json) out(JSON.stringify(results.map(({ calls, ...r }) => r), null, 2));
+    else {
+        out('');
+        out((passed + sniffed === results.length ? green : passed ? yellow : red)(`${passed}/${results.length} sources passed the full pipeline`)
+            + (sniffed ? yellow(`, ${sniffed} more up to play (they need the app's web sniffer)`) : '') + (options.output ? dim(` · details in ${options.output}`) : ''));
+    }
+    return passed + sniffed === results.length ? 0 : 1;
+}
+
+function report(r, verbose) {
+    const label = String(r.name ?? r.key).slice(0, 24).padEnd(24);
+    if (r.ok === 'partial') out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})`)}`);
+    else if (r.ok) out(`${green('PASS')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · ${r.media ?? ''}`)}`);
+    else {
+        out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
+        for (const line of (r.diag ?? []).filter(l => verbose || !l.startsWith('TAIL|')).slice(0, verbose ? 20 : 3)) out(dim(`       ${line}`));
+    }
+}
+
+function writeEvidence(dir, sub, results) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'subscription.json'), sub.raw);
+    fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(results.map(({ calls, ...r }) => r), null, 1));
+    for (const r of results) {
+        const folder = path.join(dir, 'evidence', String(r.key).replace(/[^\w.-]/g, '_'));
+        (r.calls ?? []).forEach((c, i) => {
+            fs.mkdirSync(folder, { recursive: true });
+            const prefix = path.join(folder, `${i + 1}-${c.stage}`);
+            fs.writeFileSync(prefix + '.params.json', JSON.stringify(c.params, null, 1));
+            fs.writeFileSync(prefix + '.log', c.log ?? '');
+            if (c.error) fs.writeFileSync(prefix + '.error.txt', c.error);
+        });
+    }
+}
