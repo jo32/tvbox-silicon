@@ -1788,11 +1788,11 @@ import TVCore
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
                 // and Try Again on that failure should play the quality kept before, not this one again.
                 let site = catalog.client.site.key
-                Task { [weak self] in
+                Task { [weak self, weak session] in
                     for _ in 0..<240 {
                         try? await Task.sleep(for: .milliseconds(500))
                         guard let self, self.playing == fresh else { return }
-                        if PlaybackSession.current?.showsPicture == true { return RememberedQuality.remember(choice.name, for: site) }
+                        if session?.showsPicture == true { return RememberedQuality.remember(choice.name, for: site) }
                     }
                 }
             } catch {
