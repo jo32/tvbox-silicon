@@ -15,6 +15,7 @@ import { catalog, catalogCollections, isCatalogFeed } from "./catalog.ts";
 import { featured } from "./featured.ts";
 import { modelConfig } from "./provider.ts";
 import { d1RatingStore, type RatingSource, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
+import { forward, relayTarget } from "./proxy.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
 interface Env {
@@ -451,6 +452,7 @@ export default {
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
     if (pathname === "/v1/calendar" && request.method === "GET") return airing(request, env, ctx);
     if (pathname.startsWith("/v1/cover/") && request.method === "GET") return cover(request, ctx);
+    if (pathname.startsWith("/v1/proxy/")) return proxied(request);
     return new Response(null, { status: 404 });
   },
 
@@ -573,6 +575,18 @@ async function rateCalendar(calendar: Calendar, source: RatingSource): Promise<C
   const scored = await withRatings(items, (item) => titleKey(item.tmdb?.type, item.tmdb?.id), source);
   const byItem = new Map(items.map((item, index) => [item, scored[index]]));
   return { ...calendar, days: calendar.days.map((day) => ({ ...day, items: day.items.map((item) => byItem.get(item) ?? item) })) };
+}
+
+// A picture or lookup the app relays through here when asked to (src/proxy.ts); anything else is a 404.
+async function proxied(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const target = relayTarget(url.pathname.slice("/v1/proxy/".length), url.search);
+  if (!target) return new Response(null, { status: 404 });
+  try {
+    return await forward(request, target.url, target.relay);
+  } catch {
+    return new Response(null, { status: 502 });
+  }
 }
 
 // A calendar cover from Bangumi's image host (see servingCovers), cached at the edge: covers never change.

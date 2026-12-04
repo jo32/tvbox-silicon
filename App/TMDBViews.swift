@@ -711,7 +711,7 @@ struct TMDBStudioRow: View {
 
     private func card(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 8) {
-            AsyncImage(url: studio.logo) { phase in
+            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
                 if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack").foregroundStyle(.secondary) }
             }.frame(width: 88, height: 36)
             Text(studio.name).font(.caption2).lineLimit(1)
@@ -1284,7 +1284,7 @@ struct TMDBArtwork: View {
         if let cached = cache.object(forKey: url as NSURL) { return cached.image }
         var request = URLRequest(url: url)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        guard let (data, _) = try? await URLSession.shared.data(for: request), !Task.isCancelled else { return nil }
+        guard let (data, _) = try? await MetadataProxy.data(for: request), !Task.isCancelled else { return nil }
         guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
         cache.setObject(Box(decoded), forKey: url as NSURL, cost: decoded.bytesPerRow * decoded.height)
         return decoded

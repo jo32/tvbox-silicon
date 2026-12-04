@@ -1317,7 +1317,11 @@ private actor PosterLoader {
             else {
                 // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
                 let token = await MediaServerArtwork.headers(for: resource.url)
-                data = try await HTTPClient().get(resource.url, headers: resource.headers.merging(token) { own, _ in own }).0
+                let headers = resource.headers.merging(token) { own, _ in own }
+                // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
+                let routed = MetadataProxy.route(resource.url)
+                if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }
+                else { data = try await HTTPClient().get(resource.url, headers: headers).0 }
             }
             guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
