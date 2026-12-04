@@ -1310,8 +1310,9 @@ struct MobilePlayerView: View {
         let speeds = session.hasTimeline && !session.isLive
         let grouped = speeds || previous != nil || next != nil || episodes || channels || guide || backToLive
         // A replay upright has the time, Speed and Back to Live in the row as well: the list buttons keep only their
-        // symbols there, or the group ran over the time (#4170).
-        let tight = upright && backToLive && speeds
+        // symbols there, or the group ran over the time (#4170). Not waiting for the timeline: the row drawn before it
+        // arrived faded out with its labels over the seek bar.
+        let tight = upright && backToLive
         if grouped || toggleFullScreen != nil {
             HStack(spacing: 12) {
                 if grouped {
