@@ -123,7 +123,7 @@ import UniformTypeIdentifiers
             // Only when one was just switched off: any other key changing (a display setting, a system write) must
             // not cancel an episode being loaded by hand while matching is off, or reset its state to idle.
             cancelAutomatic()
-        } else if (!wasEnabled || !previous.automatic) && comments.isEmpty {
+        } else if ((enabled && !wasEnabled) || (automatic && !previous.automatic)) && comments.isEmpty {
             resumeAutomatic()
         }
     }
