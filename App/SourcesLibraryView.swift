@@ -2204,7 +2204,7 @@ struct AddSourceSheet: View {
         FlowLayout(spacing: 18) {
             Button { choosesFile = true } label: { Label(L10n.text("Add from File…"), systemImage: "doc.badge.plus") }
                 .disabled(adding || store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider."))
+                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
                 .accessibilityIdentifier("sources.add.file")
             // A phone on the same network pastes the address into a page this device serves (#3719).
             NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }

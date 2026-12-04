@@ -62,6 +62,16 @@ public enum ImportedFiles {
         #endif
     }
 
+    /// Which of several picked files are added as subscriptions. With a subscription among them (a JSON, a playlist),
+    /// only the first one is: scripts picked alongside it are its supporting files, which a bare `api` like `视频.js`
+    /// needs beside it (#2902). Picked on their own, every script is a spider of its own (#4408).
+    public static func subscriptions(among files: [URL]) -> [URL] {
+        if let subscription = files.first(where: { !isScript($0) }) { return [subscription] }
+        return files
+    }
+
+    static func isScript(_ file: URL) -> Bool { ["js", "py"].contains(file.pathExtension.lowercased()) }
+
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
     public static func add(_ file: URL) throws -> URL {
         let name = file.lastPathComponent.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
