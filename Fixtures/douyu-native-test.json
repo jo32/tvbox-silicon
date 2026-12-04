@@ -29,6 +29,7 @@
     {
       "id": "douyu",
       "scheme": "douyu-live",
+      "directFLV": true,
       "api": "https://raw.githubusercontent.com/jingkaiwong/tvbox-silicon/fix/live-flv-direct/Fixtures/douyu-native.js",
       "name": "Douyu Live · Native Test",
       "tint": "#FF6B1A",

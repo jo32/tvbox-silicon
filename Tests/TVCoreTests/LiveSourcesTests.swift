@@ -5,6 +5,27 @@ import Testing
 private func playlist(_ name: String, _ address: String) -> LiveSource { LiveSource(name: name, url: URL(string: address)!) }
 private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
 
+@Test func directFLVRequiresDouyuOptInAndAnHTTPFLVURL() throws {
+    let flv = URL(string: "https://example.test/live.flv?signature=test")!
+    let configured: [String: JSONValue] = ["id": .string("douyu"), "scheme": .string("douyu-live"),
+                                           "api": .string("https://example.test/live.js"), "directFLV": .bool(true)]
+    let douyu = try #require(LivePlatform(json: configured))
+    #expect(douyu.opensFLVDirectly(flv))
+    #expect(!douyu.opensFLVDirectly(URL(string: "https://example.test/live.m3u8")!))
+    #expect(!douyu.opensFLVDirectly(URL(fileURLWithPath: "/live.flv")))
+
+    var official = configured
+    official.removeValue(forKey: "directFLV")
+    let officialDouyu = try #require(LivePlatform(json: official))
+    #expect(!officialDouyu.opensFLVDirectly(flv))
+
+    var other = configured
+    other["id"] = .string("huya")
+    other["scheme"] = .string("huya-live")
+    let huya = try #require(LivePlatform(json: other))
+    #expect(!huya.opensFLVDirectly(flv))
+}
+
 @Test @MainActor func hiddenLiveSourcesPersistAndSync() throws {
     let suite = "hidden.live." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

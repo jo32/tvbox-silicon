@@ -28,6 +28,7 @@ public struct LivePlatform: Hashable, Identifiable, Sendable {
     public let chat: String?
     /// Hosts whose FLV addresses the script can turn into HLS (`play("relay", address)`).
     let relayHosts: [String]
+    private let directFLV: Bool
     /// The installed AngelLive plugin behind the platform (`LivePlugins`), instead of a script of Yingxia's own.
     public let plugin: String?
     /// The plugin's icon file.
@@ -47,6 +48,11 @@ public struct LivePlatform: Hashable, Identifiable, Sendable {
         searchNeedsAccount = json["searchNeedsAccount"].map { if case .bool(true) = $0 { true } else { false } } ?? false
         chat = json["chat"]?.string
         relayHosts = (json["relayHosts"]?.array ?? []).compactMap { $0.string?.lowercased() }
+        if case .bool(true)? = json["directFLV"] {
+            directFLV = id == "douyu" && scheme.lowercased() == "douyu-live"
+        } else {
+            directFLV = false
+        }
         plugin = nil; icon = nil
     }
 
@@ -60,6 +66,7 @@ public struct LivePlatform: Hashable, Identifiable, Sendable {
         tint = record.tint ?? "#5E5CE6"
         mark = "plugin"; glyph = String(record.name.prefix(1)); split = false
         account = nil; searchNeedsAccount = false; chat = nil; relayHosts = []
+        directFLV = false
         plugin = record.pluginId
         icon = LivePlugins.shared.iconFile(record)
     }
@@ -78,6 +85,11 @@ public struct LivePlatform: Hashable, Identifiable, Sendable {
 
     public var name: String { plugin != nil ? fallbackName : names[L10n.resolvedLanguage()] ?? L10n.text(fallbackName) }
     public var source: LiveSource { LiveSource(name: name, url: URL(string: "\(scheme)://rooms")!) }
+
+    /// The native Douyu test source can open its PC FLV stream without a prior byte-range probe.
+    public func opensFLVDirectly(_ url: URL) -> Bool {
+        directFLV && ["http", "https"].contains(url.scheme?.lowercased()) && FLVLive.names(url)
+    }
     /// Some platforms answer searches only for signed-in accounts.
     public var searchable: Bool { !searchNeedsAccount || SourceAccounts.signedIn(account) }
 
