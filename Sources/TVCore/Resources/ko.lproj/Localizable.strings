@@ -897,8 +897,6 @@
 "Not Playing" = "재생 중 아님";
 "Live Platforms" = "라이브 플랫폼";
 "Tab Bar" = "탭 막대";
-"Start in Top Bar" = "상단 막대로 시작";
-"The iPad opens with the top bar instead of the sidebar until you switch it back." = "다시 전환할 때까지 iPad가 사이드바 대신 상단 막대로 열립니다.";
 "Edit" = "편집";
 "Edit Tab Bar" = "탭 막대 편집";
 "In More" = "‘더 보기’에 있음";
@@ -3402,3 +3400,5 @@
 "Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
 "Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
 "Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
+"Start in Top Bar" = "상단 막대로 시작";
+"The iPad opens with the top bar instead of the sidebar until you switch it back." = "다시 전환할 때까지 iPad가 사이드바 대신 상단 막대로 열립니다.";
