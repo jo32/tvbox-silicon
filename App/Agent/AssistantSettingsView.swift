@@ -201,7 +201,6 @@ struct AssistantSettingsView: View {
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("assistant.enabled")
-                .settingsCardRow()
             } header: {
                 EmptyView()
             } footer: {
@@ -217,8 +216,6 @@ struct AssistantSettingsView: View {
                     } label: {
                         FormLabel(symbol: "point.3.connected.trianglepath.dotted", tint: .indigo, title: L10n.text("Connect With"))
                     }
-                    .settingsCardRow()
-                    SettingsCardDivider()
                 }
                 if model.kind == .chatGPT && AgentSettings.offersChatGPTSignIn {
                     chatGPTRows
@@ -249,13 +246,10 @@ struct AssistantSettingsView: View {
                     FormLabel(symbol: "cpu", tint: .gray, title: L10n.text("Model"))
                 }
                 .accessibilityIdentifier("assistant.model")
-                .settingsCardRow()
-                SettingsCardDivider()
                 Toggle(isOn: $asks) {
                     FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes"))
                 }
                 .settingsSwitch()
-                .settingsCardRow()
             } header: {
                 EmptyView()
             } footer: {
@@ -268,7 +262,6 @@ struct AssistantSettingsView: View {
                 }
                 .formRowButton()
                 .disabled(assistant.messages.isEmpty)
-                .settingsCardRow()
             } header: {
                 EmptyView()
             } footer: {
@@ -291,26 +284,18 @@ struct AssistantSettingsView: View {
                 FormLabel(symbol: "person.crop.circle.fill", tint: .green, title: email.isEmpty ? L10n.text("ChatGPT") : email,
                           subtitle: usage ? L10n.text("Using ChatGPT plan") : L10n.text("Plan usage wasn't allowed. Sign in again and allow it, or use an API key."))
             }
-            .settingsCardRow()
-            SettingsCardDivider()
             SettingsWebRow(symbol: "gauge.with.dots.needle.67percent", tint: .blue, title: L10n.text("Manage Usage"), url: ChatGPTSignIn.usageURL)
-                .settingsCardRow()
             if !usage {
-                SettingsCardDivider()
                 signInButton(continues: true)
             }
-            SettingsCardDivider()
             Button(role: .destructive) { Task { await model.signOut() } } label: {
                 FormLabel(symbol: "rectangle.portrait.and.arrow.right", tint: .red, title: L10n.text("Sign Out")).foregroundStyle(.red)
             }
             .formRowButton()
-            .settingsCardRow()
         case .signedOut:
             signInButton(continues: signIn.clientID != nil)
             if let error = model.signInError {
-                SettingsCardDivider()
                 Text(error).font(.footnote).foregroundStyle(Brand.amber)
-                    .settingsCardRow()
             }
         }
     }
@@ -330,7 +315,6 @@ struct AssistantSettingsView: View {
         .formRowButton()
         .disabled(ChatGPTSignIn.shared.isSigningIn)
         .accessibilityIdentifier("assistant.signIn")
-        .settingsCardRow()
     }
 
     @ViewBuilder private var apiKeyRows: some View {
@@ -347,16 +331,12 @@ struct AssistantSettingsView: View {
         } label: {
             FormLabel(symbol: "server.rack", tint: .gray, title: L10n.text("Server"))
         }
-        .settingsCardRow()
-        SettingsCardDivider()
         Picker(selection: Binding(get: { model.wire }, set: { model.wire = $0; model.saveAPIKey() })) {
             Text(L10n.text("Responses")).tag(APIKeyConnection.Wire.responses)
             Text(L10n.text("Chat Completions")).tag(APIKeyConnection.Wire.chatCompletions)
         } label: {
             FormLabel(symbol: "arrow.left.arrow.right", tint: .gray, title: L10n.text("API"))
         }
-        .settingsCardRow()
-        SettingsCardDivider()
         LabeledContent {
             SecureField(L10n.text("API Key"), text: $model.key, prompt: Text(model.hasKey ? L10n.text("Saved") : "sk-…"))
                 .multilineTextAlignment(.trailing)
@@ -371,8 +351,6 @@ struct AssistantSettingsView: View {
         } label: {
             FormLabel(symbol: "key.fill", tint: .yellow, title: L10n.text("API Key"))
         }
-        .settingsCardRow()
-        SettingsCardDivider()
         Button { Task { await model.test() } } label: {
             HStack(spacing: 8) {
                 FormLabel(symbol: "checkmark.seal.fill", tint: .blue, title: L10n.text("Test Connection")).foregroundStyle(.primary)
@@ -384,14 +362,11 @@ struct AssistantSettingsView: View {
         .formRowButton()
         .disabled(model.testing || model.parsedURL == nil)
         .accessibilityIdentifier("assistant.test")
-        .settingsCardRow()
         if model.hasKey {
-            SettingsCardDivider()
             Button(role: .destructive) { model.removeKey() } label: {
                 FormLabel(symbol: "key.slash", tint: .red, title: L10n.text("Remove API Key")).foregroundStyle(.red)
             }
             .formRowButton()
-            .settingsCardRow()
         }
     }
     #endif

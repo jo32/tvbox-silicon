@@ -520,7 +520,6 @@ struct ColorThemeSettingsView: View {
                     }
                 }
                 .padding(.vertical, 10)
-                .settingsCardRow()
             }
             if themes.current == .custom {
                 SettingsGroup(title: L10n.text("Custom"),
@@ -537,9 +536,7 @@ struct ColorThemeSettingsView: View {
                     } label: {
                         FormLabel(symbol: "wand.and.stars", tint: Brand.accent, title: L10n.text("Start From a Theme"))
                     }
-                    .settingsCardRow()
-                    ForEach(Array(CustomThemeElement.editable.enumerated()), id: \.element.id) { _, element in
-                        SettingsCardDivider()
+                    ForEach(CustomThemeElement.editable) { element in
                         ColorPicker(selection: Binding(get: { themes.customColor(element).color },
                                                        set: { themes.setCustom(element, to: ThemeRGB($0)) }),
                                     supportsOpacity: false) {
@@ -547,7 +544,6 @@ struct ColorThemeSettingsView: View {
                                       subtitle: element.detail)
                         }
                         .accessibilityIdentifier("colorTheme.custom.\(element.rawValue)")
-                        .settingsCardRow()
                     }
                 }
             }

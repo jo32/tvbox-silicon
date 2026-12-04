@@ -702,7 +702,6 @@ struct WatchNowSettingsView: View {
                     FormLabel(symbol: "doc.text.fill", tint: .blue, title: L10n.text("Show File Size and Quality"))
                 }
                 .settingsSwitch()
-                .settingsCardRow()
                 #endif
             }
             #if !os(tvOS)

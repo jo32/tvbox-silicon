@@ -21,7 +21,6 @@ struct TraktAccountView: View {
                         .settingsButton()
                         .accessibilityIdentifier("trakt.signOut")
                     }
-                    .settingsCardRow()
                 }
             } else if loaded {
                 #if os(tvOS)
@@ -33,7 +32,6 @@ struct TraktAccountView: View {
                         Button(L10n.text("Sign In")) { signingIn = true }.settingsButton(prominent: true)
                             .accessibilityIdentifier("trakt.signIn")
                     }
-                    .settingsCardRow()
                 }
                 #endif
             }
@@ -42,7 +40,6 @@ struct TraktAccountView: View {
                 Text(L10n.text("Yingxia uses Trakt but is not endorsed or certified by Trakt."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .settingsCardRow()
             }
             #else
             SettingsGroup(footer: L10n.text("Yingxia uses Trakt but is not endorsed or certified by Trakt.")) {

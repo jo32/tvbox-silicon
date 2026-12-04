@@ -44,22 +44,16 @@ struct BackupSettingsView: View {
                 }
                 .formRowButton().tint(.primary).disabled(preparing)
                 .accessibilityIdentifier("backup.export")
-                .settingsCardRow()
-                SettingsCardDivider()
                 Button { importing = true } label: {
                     BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"))
                 }
                 .formRowButton().tint(.primary)
                 .accessibilityIdentifier("backup.import")
-                .settingsCardRow()
             }
             SettingsGroup(title: L10n.text("Subscription List"),
                           footer: L10n.text("Every subscription address as plain text, one per line, to share or to add on another device.")) {
                 SettingsLinkRow(symbol: "list.bullet.rectangle.fill", tint: .indigo, title: L10n.text("Export Subscriptions")) { SubscriptionListExportView() }
-                    .settingsCardRow()
-                SettingsCardDivider()
                 SettingsLinkRow(symbol: "text.badge.plus", tint: .teal, title: L10n.text("Import Subscription List")) { SubscriptionListImportView() }
-                    .settingsCardRow()
             }
             #endif
             webDAVGroup
@@ -86,8 +80,6 @@ struct BackupSettingsView: View {
         SettingsGroup(title: L10n.text("WebDAV"), footer: webDAVFooter) {
             if let server = center.server {
                 SettingsLinkRow(symbol: "server.rack", tint: .blue, title: L10n.text("Server"), subtitle: server.title) { WebDAVBackupServerView() }
-                    .settingsCardRow()
-                SettingsCardDivider()
                 #if os(tvOS)
                 TVSettingsAction(title: L10n.text("Back Up Now"), value: backUpValue, busy: center.backingUp) { backUpNow() }
                     .disabled(center.backingUp)
@@ -97,12 +89,8 @@ struct BackupSettingsView: View {
                 }
                 .formRowButton().tint(.primary).disabled(center.backingUp)
                 .accessibilityIdentifier("backup.now")
-                .settingsCardRow()
                 #endif
-                SettingsCardDivider()
                 SettingsLinkRow(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("Restore from Server")) { RemoteBackupsView() }
-                    .settingsCardRow()
-                SettingsCardDivider()
                 #if os(tvOS)
                 TVSettingsToggle(title: L10n.text("Automatic Backup"), detail: L10n.text("Once a day"), isOn: Bindable(center).automatic)
                 #else
@@ -110,13 +98,11 @@ struct BackupSettingsView: View {
                     FormLabel(symbol: "calendar.badge.clock", tint: .purple, title: L10n.text("Automatic Backup"), subtitle: L10n.text("Once a day"))
                 }
                 .settingsSwitch()
-                .settingsCardRow()
                 #endif
             } else {
                 SettingsLinkRow(symbol: "server.rack", tint: .blue, title: L10n.text("Set Up WebDAV"), subtitle: L10n.text("坚果云, a NAS, Nextcloud…")) {
                     WebDAVBackupServerView()
                 }
-                .settingsCardRow()
             }
         }
         .onAppear { if QABackup.action == "now", center.server != nil { QABackup.action = nil; backUpNow() } }
@@ -236,21 +222,14 @@ struct WebDAVBackupServerView: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never)
                     #endif
                     .accessibilityIdentifier("backup.address")
-                    .settingsCardRow()
-                SettingsCardDivider()
                 TextField(L10n.text("User Name"), text: $username)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
-                    .settingsCardRow()
-                SettingsCardDivider()
                 SecureField(L10n.text("Password"), text: $password)
-                    .settingsCardRow()
-                SettingsCardDivider()
                 #endif
                 SettingsActionRow(symbol: "cloud.fill", title: L10n.text("Use 坚果云 (Jianguoyun)")) { address = WebDAVBackupServer.jianguoyun }
-                    .settingsCardRow()
             }
             SettingsGroup(footer: error) {
                 #if os(tvOS)
@@ -262,7 +241,6 @@ struct WebDAVBackupServerView: View {
                 }
                 .formRowButton().disabled(!canSave)
                 .accessibilityIdentifier("backup.save")
-                .settingsCardRow()
                 #endif
             }
             if BackupCenter.shared.server != nil {
@@ -271,7 +249,6 @@ struct WebDAVBackupServerView: View {
                     SettingsActionRow(symbol: "trash", title: confirmsRemoval ? L10n.text("Remove Server? Press Again") : L10n.text("Remove Server"), destructive: true) {
                         if confirmsRemoval { BackupCenter.shared.removeServer(); dismiss() } else { confirmsRemoval = true }
                     }
-                    .settingsCardRow()
                 }
             }
         }
@@ -305,13 +282,11 @@ struct RemoteBackupsView: View {
                      subtitle: BackupCenter.shared.server?.title, glassCards: true) {
             if let backups, !backups.isEmpty {
                 SettingsGroup(footer: L10n.text("The newest 10 are kept.")) {
-                    ForEach(Array(backups.enumerated()), id: \.element.id) { index, backup in
-                        if index > 0 { SettingsCardDivider() }
+                    ForEach(backups) { backup in
                         SettingsLinkRow(symbol: "doc.zipper", tint: .orange, title: backup.date.formatted(date: .abbreviated, time: .shortened),
                                         subtitle: Self.detail(backup)) {
                             RestoreBackupView(source: .remote(backup))
                         }
-                        .settingsCardRow()
                     }
                 }
             } else {
@@ -328,11 +303,8 @@ struct RemoteBackupsView: View {
                         Spacer()
                         if backups == nil && error == nil { ProgressView().appControlSize(.small) }
                     }
-                        .settingsCardRow()
                     if error != nil || backups?.isEmpty == true {
-                            SettingsCardDivider()
                         Button { Task { await load() } } label: { FormActionLabel(symbol: "arrow.clockwise", title: L10n.text("Reload")) }.formRowButton()
-                                .settingsCardRow()
                     }
                     #endif
                 }
@@ -395,11 +367,8 @@ struct RestoreBackupView: View {
                         Spacer()
                         if error == nil { ProgressView().appControlSize(.small) }
                     }
-                    .settingsCardRow()
                     if error != nil {
-                        SettingsCardDivider()
                         Button { Task { await load() } } label: { FormActionLabel(symbol: "arrow.clockwise", title: L10n.text("Try Again")) }.formRowButton()
-                            .settingsCardRow()
                     }
                     #endif
                 }
@@ -423,10 +392,7 @@ struct RestoreBackupView: View {
     private var restoreGroup: some View {
         SettingsGroup(footer: report.map(Self.describe) ?? restoreNote) {
             restoreRow(.merge, title: L10n.text("Merge with This Device"))
-                .settingsCardRow()
-            SettingsCardDivider()
             restoreRow(.replace, title: confirmsReplace ? L10n.text("Replace? Press Again") : L10n.text("Replace This Device's Data…"))
-                .settingsCardRow()
         }
     }
 
@@ -446,13 +412,11 @@ struct RestoreBackupView: View {
             ("puzzlepiece.extension.fill", L10n.text("Sources"), summary.sources),
             ("externaldrive.fill", L10n.text("Cloud Files Servers"), summary.servers),
         ]
-        ForEach(Array(rows.filter { $0.2 > 0 }.enumerated()), id: \.element.1) { index, row in
-            if index > 0 { SettingsCardDivider() }
+        ForEach(rows.filter { $0.2 > 0 }, id: \.1) { row in
             #if os(tvOS)
             Button {} label: { TVSettingsRowLabel(title: row.1, value: String(row.2)) }.buttonStyle(TVReadingRowStyle())
             #else
             SettingsRow(symbol: row.0, tint: .gray, title: row.1) { Text(String(row.2)).foregroundStyle(.secondary) }
-                .settingsCardRow()
             #endif
         }
     }
@@ -469,7 +433,6 @@ struct RestoreBackupView: View {
         }
         .formRowButton().disabled(restoring != nil)
         .accessibilityIdentifier("backup." + mode.rawValue)
-        .settingsCardRow()
         #endif
     }
 
@@ -524,7 +487,6 @@ struct SubscriptionListExportView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("backup.subscriptionText")
-                    .settingsCardRow()
             }
             if !items.isEmpty {
                 SettingsGroup {
@@ -540,15 +502,12 @@ struct SubscriptionListExportView: View {
                         BackupActionLabel(symbol: "doc.on.doc", tint: .blue, title: L10n.text("Copy"), value: copied ? L10n.text("Copied") : nil)
                     }
                     .formRowButton().tint(.primary)
-                    .settingsCardRow()
-                    SettingsCardDivider()
                     // A preview of its own: given bare addresses, the share sheet fetched them to show the first one,
                     // and a slow or unreachable host left it on Loading (#3666).
                     ShareLink(item: text, preview: SharePreview(L10n.text("Export Subscriptions"))) {
                         BackupActionLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share…"))
                     }
                     .tint(.primary)
-                    .settingsCardRow()
                 }
             }
         }
@@ -575,13 +534,10 @@ struct SubscriptionListImportView: View {
                     #endif
                     .frame(minHeight: 160)
                     .accessibilityIdentifier("backup.listText")
-                    .settingsCardRow()
-                SettingsCardDivider()
                 Button { choosesFile = true } label: {
                     BackupActionLabel(symbol: "doc.text", tint: .blue, title: L10n.text("Choose a Text File…"))
                 }
                 .formRowButton().tint(.primary)
-                .settingsCardRow()
             }
             SettingsGroup(footer: result) {
                 Button { add(items) } label: {
@@ -595,7 +551,6 @@ struct SubscriptionListImportView: View {
                 }
                 .formRowButton().disabled(items.isEmpty || progress != nil || store.importing)
                 .accessibilityIdentifier("backup.addList")
-                .settingsCardRow()
             }
         }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.plainText, .text]) { result in

@@ -48,6 +48,11 @@ extension SettingsStyle {
     static func glassPlate(radius: CGFloat, interactive: Bool = true) -> some View {
         SettingsGlassPlate(radius: radius, interactive: interactive)
     }
+    /// A row of a frosted card: plain glass edge to edge. The list clips a section's rows to its rounded shape, so
+    /// they read as one card while each stays a row (#4506).
+    static var glassRow: some View {
+        Rectangle().fill(.white.opacity(0.035)).glassSurface(.regular, in: Rectangle())
+    }
 }
 
 private struct SettingsGlassPlate: View {
@@ -258,7 +263,6 @@ struct ICloudSyncSettingsView: View {
                 .settingsSwitch()
                 .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
                 .accessibilityIdentifier("settings.iCloudSwitch")
-                .settingsCardRow()
             }
         }
     }

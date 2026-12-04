@@ -359,10 +359,7 @@ struct DanmakuDisplaySettings: View {
         } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.area")
-        .settingsCardRow()
-        SettingsCardDivider()
         DanmakuTextStylePickers(fontSize: $fontSize, opacity: $opacity)
-        SettingsCardDivider()
         DanmakuMotionPickers()
     }
 }
@@ -401,14 +398,11 @@ private struct DanmakuTextStylePickers: View {
         } label: { Label(L10n.text("Text Size"), systemImage: "textformat.size") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.fontSize")
-        .settingsCardRow()
-        SettingsCardDivider()
         Picker(selection: $opacity) {
             ForEach(DanmakuStyle.opacities(including: opacity), id: \.self) { Text(verbatim: "\(Int(($0 * 100).rounded()))%").tag($0) }
         } label: { Label(L10n.text("Opacity"), systemImage: "circle.lefthalf.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.opacity")
-        .settingsCardRow()
     }
 }
 
@@ -427,29 +421,20 @@ private struct DanmakuMotionPickers: View {
         } label: { Label(L10n.text("Scroll Speed"), systemImage: "speedometer") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.speed")
-        .settingsCardRow()
-        SettingsCardDivider()
         Picker(selection: Binding(get: { DanmakuStyle.lineSpacing(spacing) }, set: { spacing = $0 })) {
             ForEach(DanmakuStyle.spacings, id: \.self) { Text(DanmakuStyle.spacingTitle($0)).tag($0) }
         } label: { Label(L10n.text("Line Spacing"), systemImage: "arrow.up.and.down") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.spacing")
-        .settingsCardRow()
-        SettingsCardDivider()
         Picker(selection: $density) {
             ForEach(DanmakuDensity.allCases, id: \.self) { Text($0.title).tag($0) }
         } label: { Label(L10n.text("Density"), systemImage: "line.3.horizontal.decrease") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.density")
-        .settingsCardRow()
-        SettingsCardDivider()
-        Toggle(L10n.text("Scrolling Comments"), isOn: $scroll).settingsSwitch().accessibilityIdentifier("danmaku.scroll").settingsCardRow()
-        SettingsCardDivider()
-        Toggle(L10n.text("Top Comments"), isOn: $top).settingsSwitch().accessibilityIdentifier("danmaku.top").settingsCardRow()
-        SettingsCardDivider()
-        Toggle(L10n.text("Bottom Comments"), isOn: $bottom).settingsSwitch().accessibilityIdentifier("danmaku.bottom").settingsCardRow()
-        SettingsCardDivider()
-        Toggle(L10n.text("Colored Comments"), isOn: $colors).settingsSwitch().accessibilityIdentifier("danmaku.colors").settingsCardRow()
+        Toggle(L10n.text("Scrolling Comments"), isOn: $scroll).settingsSwitch().accessibilityIdentifier("danmaku.scroll")
+        Toggle(L10n.text("Top Comments"), isOn: $top).settingsSwitch().accessibilityIdentifier("danmaku.top")
+        Toggle(L10n.text("Bottom Comments"), isOn: $bottom).settingsSwitch().accessibilityIdentifier("danmaku.bottom")
+        Toggle(L10n.text("Colored Comments"), isOn: $colors).settingsSwitch().accessibilityIdentifier("danmaku.colors")
     }
 }
 #endif

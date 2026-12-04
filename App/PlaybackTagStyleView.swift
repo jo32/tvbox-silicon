@@ -38,7 +38,6 @@ struct PlaybackTagStyleView: View {
             SettingsGroup {
                 PlaybackTagPreview(style: style)
                     .accessibilityIdentifier("settings.tagStyle.preview")
-                    .settingsCardRow()
             }
             SettingsGroup {
                 Picker(selection: $look) {
@@ -47,25 +46,20 @@ struct PlaybackTagStyleView: View {
                     FormLabel(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("Style"))
                 }
                 .accessibilityIdentifier("settings.tagStyle.look")
-                .settingsCardRow()
-                SettingsCardDivider()
                 Picker(selection: $size) {
                     ForEach(PlaybackTagStyle.Size.allCases) { Text($0.title).tag($0.rawValue) }
                 } label: {
                     FormLabel(symbol: "textformat.size", tint: .blue, title: L10n.text("Size"))
                 }
                 .accessibilityIdentifier("settings.tagStyle.size")
-                .settingsCardRow()
             }
             SettingsGroup(title: L10n.text("Tags"), footer: L10n.text("Each tag shows only when the player knows it: a stream, for example, has no file size.")) {
-                ForEach(Array(PlaybackTagStyle.Kind.allCases.enumerated()), id: \.element.id) { index, kind in
-                    if index > 0 { SettingsCardDivider() }
+                ForEach(PlaybackTagStyle.Kind.allCases) { kind in
                     Toggle(isOn: shows(kind)) {
                         FormLabel(symbol: Self.symbol(kind), tint: PlaybackTagRow.tint(kind), title: kind.title, subtitle: kind.sample)
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.tagStyle." + kind.rawValue)
-                    .settingsCardRow()
                 }
             }
         }
