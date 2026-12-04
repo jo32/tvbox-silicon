@@ -3426,3 +3426,6 @@
 "Check These Again" = "Check These Again";
 "Checking again %lld of %lld" = "Checking again %lld of %lld";
 "Checked again: %lld responding · %lld still not responding" = "Checked again: %lld responding · %lld still not responding";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
