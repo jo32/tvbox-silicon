@@ -1479,13 +1479,13 @@ private struct SubscriptionCard: View {
                     .font(LibraryFont.caption)
                     .lineLimit(1)
                 }
-                // One line, as before: what's wrong first, then when the list was last fetched, so a problem never hides
-                // the time (and a long time is what gets cut, not the problem).
-                status(copy: copy, ink: ink)
-                    .font(LibraryFont.caption)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
+            // problem never hides the time. The name and file give way before it does.
+            status(copy: copy, ink: ink)
+                .font(LibraryFont.caption)
+                .layoutPriority(1)
             #if !os(tvOS)
             Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             #endif
@@ -1542,18 +1542,26 @@ private struct SubscriptionCard: View {
         } else {
             nil
         }
-        // After a problem the time is the short form ("3 hr. ago"), so the line still fits a phone's card.
-        let (color, text): (Color, String) = switch (issue, date) {
-        case let (issue?, date?):
-            (issue.0, issue.1 + " \u{00B7} " + L10n.text("updated %@", date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))))
-        case let (issue?, nil): issue
-        case let (nil, date?): (.green, L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
-        case (nil, nil): (.gray, L10n.text("Not loaded yet"))
+        let (color, text): (Color, String) = if let issue { issue }
+            else if let date { (.green, L10n.text("Updated %@", relative(date))) }
+            else { (.gray, L10n.text("Not loaded yet")) }
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(text).foregroundStyle(ink.secondary)
+            }
+            // Under a problem, the time on a line of its own.
+            if issue != nil, let date {
+                Text(L10n.text("Updated %@", relative(date))).foregroundStyle(ink.secondary.opacity(0.8))
+            }
         }
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).foregroundStyle(ink.secondary).truncationMode(.tail)
-        }
+        .lineLimit(1)
+        .multilineTextAlignment(.trailing)
+    }
+
+    /// "8 sec. ago": the short form, so the end of the card stays narrow.
+    private func relative(_ date: Date) -> String {
+        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 }
 
