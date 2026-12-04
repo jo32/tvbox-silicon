@@ -72,7 +72,7 @@ struct DiscoverCalendarView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 51, alignment: .top), count: 6), spacing: 66) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, width: 224, tmdbScores: week?.source == "tmdb")
+                                DiscoverAiringTile(item: item, next: item.id == next, width: 224, source: week?.source)
                             }
                                 .accessibilityIdentifier("calendar.item.\(item.id)")
                         }
@@ -141,7 +141,7 @@ struct DiscoverCalendarView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing)], alignment: .leading, spacing: 22) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, tmdbScores: week?.source == "tmdb")
+                                DiscoverAiringTile(item: item, next: item.id == next, source: week?.source)
                             }
                                 .accessibilityIdentifier("calendar.item.\(item.id)")
                         }
@@ -235,14 +235,26 @@ enum DiscoverAiring {
         if let work = item.tmdb { DiscoverDetailView(item: item.catalogItem(work)) } else { DiscoverAiringTitleView(item: item) }
     }
 
+    /// The list's own score as a badge: TMDB's for TMDB's series, Bangumi's for Bangumi's anime. The fallbacks' (Simkl,
+    /// TVmaze) have no badge; their titles show the other sites' scores only.
+    static func ownScores(_ item: TMDBCalendar.Item, source: String?) -> (tmdb: Double?, bangumi: Double?) {
+        switch source {
+        case "tmdb": (item.rating, nil)
+        case "bangumi": (nil, item.rating)
+        default: (nil, nil)
+        }
+    }
+
     #if os(tvOS)
     /// A title for the TV's native shelf.
-    static func entry(_ item: TMDBCalendar.Item, next: Bool, tmdbScores: Bool) -> DiscoverTVNativeShelf.Entry {
-        let work = tmdbScores ? item.tmdb.map(item.catalogItem) : nil
-        // With TMDB's work its scores follow the caption, as badges (`Entry.ratingItem`).
-        let detail = work == nil ? caption(item) : facts(item).joined(separator: " · ")
+    static func entry(_ item: TMDBCalendar.Item, next: Bool, source: String?) -> DiscoverTVNativeShelf.Entry {
+        let own = ownScores(item, source: source)
+        let work = item.tmdb.map { item.catalogItem($0, rating: own.tmdb) }
+        // With TMDB's work its scores follow the caption, as badges (`Entry.ratingItem`); else Bangumi's alone.
+        let ratings = work == nil ? own.bangumi.flatMap(RatingValue.bangumi).map { [$0] } ?? [] : []
+        let detail = work == nil && ratings.isEmpty ? caption(item) : facts(item).joined(separator: " · ")
         return DiscoverTVNativeShelf.Entry(key: item.id, title: item.title, detail: detail, image: item.cover,
-                                           highlight: next, ratingItem: work)
+                                           highlight: next, ratingItem: work, ratings: ratings, bangumi: own.bangumi)
     }
     #endif
 
@@ -265,7 +277,8 @@ struct DiscoverAiringTile: View {
     let item: TMDBCalendar.Item
     var next = false
     var width: CGFloat = DiscoverLayout.posterWidth
-    var tmdbScores = false
+    /// The calendar's source (`TMDBCalendar.Week.source`), which says whose score the item's own is.
+    var source: String? = nil
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -297,19 +310,26 @@ struct DiscoverAiringTile: View {
     }
 
     @ViewBuilder private var caption: some View {
-        if tmdbScores, let work = item.tmdb {
+        let own = DiscoverAiring.ownScores(item, source: source)
+        let color = next ? Brand.accent : .primary.opacity(0.56)
+        if let work = item.tmdb {
             // When and which episode, then the scores, on the one line Discover's cards share: the episode gives way first.
-            CatalogRatings(item: item.catalogItem(work), size: DiscoverLayout.secondary, compact: true,
-                           facts: DiscoverAiring.facts(item),
-                           factsColor: next ? Brand.accent : .primary.opacity(0.56))
-                #if os(tvOS)
-                .frame(minHeight: DiscoverLayout.secondary + 4)
-                #else
-                .frame(height: DiscoverLayout.secondary + 4)
-                #endif
+            scoresLine(CatalogRatings(item: item.catalogItem(work, rating: own.tmdb), size: DiscoverLayout.secondary, compact: true,
+                                      facts: DiscoverAiring.facts(item), factsColor: color, bangumi: own.bangumi))
+        } else if let bangumi = own.bangumi.flatMap(RatingValue.bangumi) {
+            scoresLine(CardFactsLine(facts: DiscoverAiring.facts(item), values: [bangumi], size: DiscoverLayout.secondary, factsColor: color))
         } else {
             Text(DiscoverAiring.caption(item))
         }
+    }
+
+    private func scoresLine(_ line: some View) -> some View {
+        line
+            #if os(tvOS)
+            .frame(minHeight: DiscoverLayout.secondary + 4)
+            #else
+            .frame(height: DiscoverLayout.secondary + 4)
+            #endif
     }
 
     @ViewBuilder private var badge: some View {
@@ -487,9 +507,11 @@ extension TMDBCalendar.Region {
 }
 
 extension TMDBCalendar.Item {
-    /// Enough of a catalog card for the detail page, which loads the rest itself.
-    func catalogItem(_ work: TMDBCalendar.Work) -> TMDBCatalog.Item {
+    /// Enough of a catalog card for the detail page, which loads the rest itself. `rating` is TMDB's score when the
+    /// calendar has it; an anime's own is Bangumi's (or Simkl's), not TMDB's, so by default it is left out.
+    func catalogItem(_ work: TMDBCalendar.Work, rating: Double?) -> TMDBCatalog.Item {
         TMDBCatalog.Item(id: work.id, mediaType: work.type, name: title, originalName: originalTitle, year: nil, overview: overview ?? "",
                          poster: cover, backdrop: nil, rating: rating, genreIDs: [], ratings: ratings)
     }
+    func catalogItem(_ work: TMDBCalendar.Work) -> TMDBCatalog.Item { catalogItem(work, rating: bangumi == nil ? rating : nil) }
 }
