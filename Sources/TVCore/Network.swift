@@ -1,5 +1,22 @@
 import Foundation
 
+/// A `data:` URI's bytes, without a network request. Sources may hand back an image already decoded in
+/// JavaScript (#4446, #4449): a script can decrypt a cover and put the JPEG straight into `vod_pic`.
+public extension Data {
+    init?(dataURI string: String) {
+        guard string.lowercased().hasPrefix("data:"), let comma = string.firstIndex(of: ",") else { return nil }
+        let meta = string[string.index(string.startIndex, offsetBy: 5)..<comma].lowercased()
+        let payload = String(string[string.index(after: comma)...])
+        if meta.hasSuffix(";base64") {
+            guard let decoded = Data(base64Encoded: payload, options: .ignoreUnknownCharacters) else { return nil }
+            self = decoded
+        } else {
+            guard let decoded = payload.removingPercentEncoding else { return nil }
+            self = Data(decoded.utf8)
+        }
+    }
+}
+
 public struct HTTPClient: Sendable {
     public static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     // Subscription hosts often send a landing page to browser user agents.
@@ -14,6 +31,12 @@ public struct HTTPClient: Sendable {
     /// `fresh` asks the server again instead of taking a copy from this device's HTTP cache. `limit` is the most bytes
     /// accepted.
     public func get(_ url: URL, headers: [String: String] = [:], fresh: Bool = false, limit: Int = 20_000_000) async throws -> (Data, URL) {
+        // A cover or icon can arrive as a `data:` URI instead of an address: the image is in the text.
+        // URLSession rejects that scheme (NSURLErrorUnsupportedURL), so read it here before any request.
+        if url.scheme?.lowercased() == "data" {
+            guard let data = Data(dataURI: url.absoluteString), data.count <= limit else { throw TVError.invalidURL }
+            return (data, url)
+        }
         if let data = try ImportedFiles.data(at: url) { return (data, url) }
         return try await mirrors.fetch(url, timeout: 25) { [session] address, timeout in
             // The subscription's `hosts` redirects apply to the address actually fetched, mirror

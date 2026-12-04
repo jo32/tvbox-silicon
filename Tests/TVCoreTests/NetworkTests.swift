@@ -583,3 +583,14 @@ private final class SearchActivityProtocol: URLProtocol, @unchecked Sendable {
     #expect(model.waitingSources.isEmpty && model.activeSources.isEmpty)
     await task?.value
 }
+
+@Test func dataURIIsDecodedWithoutANetworkRequest() async throws {
+    // A base64 1x1 PNG, and a percent-encoded text payload: neither reaches URLSession.
+    let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    let decoded = try await client().get(URL(string: png)!).0
+    #expect(decoded.count == 70)
+    #expect(decoded.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    let text = try await client().get(URL(string: "data:text/plain,hello%20world")!).0
+    #expect(String(decoding: text, as: UTF8.self) == "hello world")
+    await #expect(throws: (any Error).self) { try await client().get(URL(string: "data:image/png;base64,%%%")!) }
+}

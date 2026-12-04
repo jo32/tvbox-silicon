@@ -43,3 +43,19 @@ import Testing
     let json = try #require(PosterResource(address: #"/image.jpg@Headers={"Referer":"https://example.org/","User-Agent":"Custom"}"#, origin: origin))
     #expect(json.headers["Referer"] == "https://example.org/")
 }
+
+@Test func inlineDataURICoverIsAcceptedAndHashedForCaching() throws {
+    let origin = URL(string: "https://example.com/config.json")!
+    let address = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    let poster = try #require(PosterResource(address: address, origin: origin))
+    #expect(poster.url.scheme?.lowercased() == "data")
+    #expect(poster.url.absoluteString.hasPrefix("data:image/png;base64,"))
+    #expect(poster.cacheKey.lowercased().hasPrefix("data:"))
+    #expect(poster.cacheKey.count < 100)
+    #expect(!poster.cacheKey.contains("iVBOR"))
+    #expect(PosterResource.artworkScope(poster.url).count < 100)
+    // Percent-encoded payloads are accepted too, with a different cache key.
+    let percent = try #require(PosterResource(address: "data:text/plain,hello%20world", origin: origin))
+    #expect(percent.url.scheme?.lowercased() == "data")
+    #expect(percent.cacheKey != poster.cacheKey)
+}

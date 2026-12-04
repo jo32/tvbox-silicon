@@ -1,12 +1,20 @@
 import Foundation
+import CryptoKit
 import Observation
 
 public struct PosterResource: Hashable, Sendable {
     public let url: URL
     public let headers: [String: String]
-    public static func artworkScope(_ url: URL) -> String { "artwork:" + url.absoluteString }
+    /// A `data:` cover carries its bytes in the address, which can be hundreds of KB: hash it so the disk
+    /// cache never uses the whole URI as a file name or scope (#4446, #4449).
+    private static func identity(_ url: URL) -> String {
+        guard url.scheme?.lowercased() == "data" else { return url.absoluteString }
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+        return "data:" + digest.map { String(format: "%02x", $0) }.joined()
+    }
+    public static func artworkScope(_ url: URL) -> String { "artwork:" + identity(url) }
     public var cacheKey: String {
-        url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key.lowercased()):\($0.value)" }.joined()
+        Self.identity(url) + headers.sorted { $0.key < $1.key }.map { "\n\($0.key.lowercased()):\($0.value)" }.joined()
     }
     public init(url: URL, headers: [String: String] = [:]) {
         // A media server's token never names a cover, in the cache or anywhere: it is sent as a header when fetched.
@@ -26,7 +34,16 @@ public struct PosterResource: Hashable, Sendable {
         let text = address as NSString
         let matches = regex.matches(in: address, range: NSRange(location: 0, length: text.length))
         let endpoint = matches.first.map { text.substring(to: $0.range.location) } ?? address
-        guard let url = try? WebAddress.resolve(endpoint, relativeTo: origin) else { return nil }
+        // A script can hand back the decoded cover inline as a `data:` URI; WebAddress only takes http(s)
+        // hosts, so accept the URI as it is and let HTTPClient decode its bytes (#4446, #4449).
+        let url: URL
+        if endpoint.lowercased().hasPrefix("data:") {
+            guard let inline = URL(string: endpoint) else { return nil }
+            url = inline
+        } else {
+            guard let resolved = try? WebAddress.resolve(endpoint, relativeTo: origin) else { return nil }
+            url = resolved
+        }
         var headers: [String: String] = [:]
         for (index, match) in matches.enumerated() {
             let start = NSMaxRange(match.range)
