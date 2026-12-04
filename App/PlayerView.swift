@@ -1074,6 +1074,26 @@ private final class TitleSafePlayerController: AVPlayerViewController {
         let wanted = UIEdgeInsets(top: max(0, Self.titleSafe.top - (given.top - extra.top)), left: max(0, Self.titleSafe.left - (given.left - extra.left)),
                                   bottom: max(0, Self.titleSafe.bottom - (given.bottom - extra.bottom)), right: max(0, Self.titleSafe.right - (given.right - extra.right)))
         if wanted != extra { additionalSafeAreaInsets = wanted }
+        applyLoadingIndicator()
+    }
+
+    /// AVKit's own buffering wheel, which it spins in the middle of the screen over the content overlay. While the wait's
+    /// dots or words show (`PlaybackWaitLayer`), they are the loading mark, and the wheel spun over them.
+    var hidesLoadingIndicator = false {
+        didSet { if hidesLoadingIndicator != oldValue { applyLoadingIndicator() } }
+    }
+    private weak var loadingIndicator: UIView?
+    private func applyLoadingIndicator() {
+        guard isViewLoaded else { return }
+        if loadingIndicator == nil, hidesLoadingIndicator { loadingIndicator = Self.findLoadingIndicator(in: view) }
+        // Its insides, not the view itself: AVKit shows and hides the view as playback waits and goes on.
+        loadingIndicator?.subviews.forEach { if $0.isHidden != hidesLoadingIndicator { $0.isHidden = hidesLoadingIndicator } }
+    }
+    /// A private class (AVLoadingIndicatorView in tvOS 26 and 27); if a later AVKit has none, its wheel just stays.
+    private static func findLoadingIndicator(in view: UIView) -> UIView? {
+        if NSStringFromClass(type(of: view)).hasSuffix("LoadingIndicatorView") { return view }
+        for child in view.subviews { if let found = findLoadingIndicator(in: child) { return found } }
+        return nil
     }
 }
 
@@ -1207,6 +1227,34 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var chooseSubtitle: ((AVMediaSelectionOption?, AVMediaSelectionGroup) -> Void)?
         var readyObservation: NSKeyValueObservation?
         var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
+        /// When the current stall began, for hiding AVKit's wheel once the wait's words come (`appearAfter`).
+        private var stalledSince: Date?, timedStall: Date?
+        /// Hides AVKit's buffering wheel while the wait draws its own mark: the dots from the start, a stall's words once
+        /// they appear. Classic keeps the wheel, as before the dots.
+        @MainActor func showWait(_ waiting: PlaybackWaitContent?, in controller: AVPlayerViewController) {
+            guard let controller = controller as? TitleSafePlayerController else { return }
+            guard let waiting, waiting.showsWords, !LoadingStyle.isClassic else {
+                stalledSince = nil
+                controller.hidesLoadingIndicator = false
+                return
+            }
+            if waiting.starting {
+                stalledSince = nil
+                controller.hidesLoadingIndicator = true
+                return
+            }
+            let since = stalledSince ?? waiting.since ?? Date()
+            stalledSince = since
+            let left = waiting.appearAfter - Date().timeIntervalSince(since)
+            controller.hidesLoadingIndicator = left <= 0
+            guard left > 0, timedStall != since else { return }
+            timedStall = since
+            Task { @MainActor [weak self, weak controller] in
+                try? await Task.sleep(for: .seconds(left))
+                guard let self, self.stalledSince == since else { return }
+                controller?.hidesLoadingIndicator = true
+            }
+        }
         #if os(tvOS)
         func playerViewController(_ playerViewController: AVPlayerViewController, didSelect mediaSelectionOption: AVMediaSelectionOption?,
                                   in mediaSelectionGroup: AVMediaSelectionGroup) {
@@ -1288,6 +1336,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         let gravity: AVLayerVideoGravity = fills.wrappedValue ? .resizeAspectFill : .resizeAspect
         if controller.videoGravity != gravity { controller.videoGravity = gravity }
         context.coordinator.host?.rootView = overlay
+        context.coordinator.showWait(waiting, in: controller)
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         context.coordinator.chooseSubtitle = chooseSubtitle
         context.coordinator.exit = exitWhileWaiting
