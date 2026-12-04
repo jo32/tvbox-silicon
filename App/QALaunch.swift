@@ -569,7 +569,14 @@ enum QALaunch {
                 }
             case "alist-add": QASheet { AListServerForm(server: AListServer(name: "", address: "")) {} }
             case "runtime": RuntimeView()
-            case "watchnow-edit": WatchNowEditor()
+            case "watchnow-edit":
+                #if os(iOS)
+                // With `-qaEditing 1`, in Edit: the rows' drag handles and delete buttons (#4506).
+                if UserDefaults.standard.bool(forKey: "qaEditing") { WatchNowEditor().environment(\.editMode, .constant(.active)) }
+                else { WatchNowEditor() }
+                #else
+                WatchNowEditor()
+                #endif
             #if !os(tvOS)
             // `-qaPage arrange-subscriptions`: Settings › Arrange Subscriptions.
             case "arrange-subscriptions": ArrangeSubscriptionsView()
