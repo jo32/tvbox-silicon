@@ -3421,3 +3421,5 @@
 "Load Pictures and Info Through Yingxia" = "透過映匣伺服器載入圖片和資料";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "透過映匣在 Cloudflare 上的伺服器取得 TMDB 和豆瓣的圖片，以及豆瓣和 IMDb 的資料，在封鎖這些網站的網路下也能載入。伺服器連不上時會直接載入。影片一律直接播放。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或 Python（.py）、JavaScript（.js）爬蟲，可以一次選多個。";
+"Scrub Preview Thumbnails" = "進度預覽縮圖";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "在影片上滑動或拖動進度列時，在進度列上方顯示對應畫面。";
