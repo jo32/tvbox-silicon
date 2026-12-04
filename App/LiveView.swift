@@ -1050,13 +1050,16 @@ struct ChannelCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
                             Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                            // On the air or not, on the Favorites page.
-                            if showsStatus { LiveStatusBadge(channel: channel).font(.caption2).foregroundStyle(.secondary) }
                             // How quickly it answers, with Response Times on (#3843).
                             ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
                         }
-                        // What's on now, when the playlist has a guide (#802).
-                        NowOnText(channel: channel, otherwise: channel.displayGroup).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 8) {
+                            // On the air or not, on the Favorites page.
+                            if showsStatus { LiveStatusBadge(channel: channel) }
+                            // What's on now, when the playlist has a guide (#802).
+                            NowOnText(channel: channel, otherwise: channel.displayGroup).lineLimit(1)
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
