@@ -2593,7 +2593,9 @@ private struct DesktopPlaybackView: View {
         } else if session.hasTimeline {
             // Held, the bar keeps the controls up (`ChromeIdle.hold`).
             SeekBar(clock: clock, moving: showsChrome && !session.paused, hold: { scrubbing = $0; idle.hold($0) }, sought: { idle.poke() },
-                    marks: session.chapters.map(\.start)) { accessory }
+                    marks: session.chapters.map(\.start),
+                    // Where the intro ends and the outro starts while skipping is on (#4420).
+                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) { accessory }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbing = false; idle.hold(false) }
         } else {
