@@ -3368,6 +3368,12 @@
 "No other source has this title." = "この作品があるほかのソースはありません。";
 "This source doesn't have this episode yet." = "このソースにはこのエピソードがまだありません。";
 "Choose Lyrics" = "歌詞を選ぶ";
+
+// Word-timed lyrics import.
+"Import TTML…" = "TTMLを読み込む…";
+"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Unable to Import Lyrics" = "歌詞を読み込めません";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "The lyrics found for this song" = "この曲に自動で見つかった歌詞";

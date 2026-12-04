@@ -6,22 +6,49 @@ public struct MusicLyricLine: Hashable, Codable, Sendable {
     /// Empty for an instrumental gap.
     public var text: String
     public var translation: String?
+    /// Explicit end of a TTML/YRC line; absent in legacy LRC downloads.
+    public var endTime: Double?
+    /// Sung syllables/words, including their original spacing. Nil for line-only lyrics.
+    public var words: [MusicLyricWord]?
 }
 
-/// A song's lyrics, timed when the catalog has an LRC file, with a translation per line when it has one.
+public struct MusicLyricWord: Hashable, Codable, Sendable {
+    public var time: Double
+    public var endTime: Double
+    public var text: String
+
+    /// Calculated from the media clock, so pausing, seeking and lyric offsets need no animation reset.
+    public func progress(at position: Double) -> Double {
+        guard position.isFinite, time.isFinite, endTime.isFinite, endTime > time else { return 0 }
+        return max(0, min(1, (position - time) / (endTime - time)))
+    }
+}
+
+/// A song's lyrics, with line or word timing and an optional translation per line.
 public struct MusicLyrics: Hashable, Codable, Sendable {
     public var lines: [MusicLyricLine]
     public var synced: Bool
     /// Where they came from; timing fits that catalog's recording.
     public var platform: MusicPlatform
+    /// A locally imported file's name, instead of attributing it to a music catalog.
+    public var sourceName: String?
 
     /// The line being sung at `time`: the last line starting at or before it.
     public func index(at time: Double) -> Int? {
-        guard synced, let first = lines.first, time >= first.time else { return nil }
+        guard time.isFinite, synced, let first = lines.first, time >= first.time else { return nil }
         var low = 0, high = lines.count - 1
         while low < high {
             let mid = (low + high + 1) / 2
             if lines[mid].time <= time { low = mid } else { high = mid - 1 }
+        }
+        if let end = lines[low].endTime, time >= end {
+            // A duet/background phrase may finish before the preceding voice does.
+            if let singing = lines.indices.prefix(low).reversed().first(where: { lines[$0].endTime.map { time < $0 } ?? false }) {
+                return singing
+            }
+            // In a gap the line sung last stays current until the next one starts, as an LRC line does,
+            // so the lyrics don't all fade and the player's lyric line doesn't disappear between lines.
+            return lines.indices.prefix(low + 1).max { (lines[$0].endTime ?? 0) <= (lines[$1].endTime ?? 0) } ?? low
         }
         return low
     }
@@ -37,6 +64,10 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
     /// Parses LRC text: one or more `[mm:ss.xx]` stamps per line, an `[offset:ms]` tag, metadata
     /// tags skipped. Text without stamps becomes unsynced lyrics. Nil when there are no words.
     public static func parse(_ lrc: String, translation: String? = nil, platform: MusicPlatform) -> MusicLyrics? {
+        let trimmed = lrc.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        if trimmed.hasPrefix("<") {
+            return parseTTML(trimmed, platform: platform)?.addingTranslation(translation)
+        }
         let (timed, plain, offset) = lines(of: lrc)
         if timed.isEmpty {
             let text = plain.filter { !$0.isEmpty }
@@ -139,7 +170,23 @@ extension MusicLyrics {
         var result = self
         let texts = lines.map(\.text)
         if Self.isChinese(texts) {
-            for (index, text) in script.convert(texts).enumerated() { result.lines[index].text = text }
+            for (index, text) in script.convert(texts).enumerated() {
+                result.lines[index].text = text
+                guard var words = lines[index].words else { continue }
+                // Convert the whole phrase first (头发 → 頭髮), then retain its syllable boundaries.
+                // A transform that changes the character count falls back to the readable whole line.
+                guard words.map(\.text).joined() == lines[index].text, text.count == lines[index].text.count else {
+                    result.lines[index].words = nil
+                    continue
+                }
+                var start = text.startIndex
+                for word in words.indices {
+                    let end = text.index(start, offsetBy: words[word].text.count)
+                    words[word].text = String(text[start..<end])
+                    start = end
+                }
+                result.lines[index].words = words
+            }
         }
         let translated = lines.indices.filter { lines[$0].translation != nil }
         let translations = translated.map { lines[$0].translation ?? "" }
@@ -187,12 +234,20 @@ extension QQMusicCatalog: MusicLyricsSource {
 
 extension NeteaseMusicCatalog: MusicLyricsSource {
     public func lyrics(songID: String) async throws -> MusicLyrics? {
-        Self.parseLyrics(try await neteaseJSON(MusicHTTP.url("https://music.163.com/api/song/lyric", [("id", songID), ("lv", "1"), ("tv", "1")])))
+        // yv/ytv add word timing (yrc) and its translation to the same answer; lrc stays as it was (#4424).
+        Self.parseLyrics(try await neteaseJSON(MusicHTTP.url("https://music.163.com/api/song/lyric", [
+            ("id", songID), ("lv", "1"), ("tv", "1"), ("yv", "1"), ("ytv", "1"),
+        ])))
     }
 
     static func parseLyrics(_ json: JSONValue) -> MusicLyrics? {
-        guard json["nolyric"]?.string != "true", let lyric = json[path: "lrc", "lyric"]?.string else { return nil }
+        guard json["nolyric"]?.string != "true" else { return nil }
         let translation = json[path: "tlyric", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        if let yrc = json[path: "yrc", "lyric"]?.string,
+           let timed = MusicLyrics.parseYRC(yrc, platform: .netease) {
+            return timed.addingTranslation(json[path: "ytlrc", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? translation)
+        }
+        guard let lyric = json[path: "lrc", "lyric"]?.string else { return nil }
         return MusicLyrics.parse(lyric, translation: translation, platform: .netease)
     }
 }
