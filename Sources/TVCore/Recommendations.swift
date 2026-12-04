@@ -5,10 +5,19 @@ public struct PosterResource: Hashable, Sendable {
     public let url: URL
     public let headers: [String: String]
     public static func artworkScope(_ url: URL) -> String { "artwork:" + url.absoluteString }
+    /// A cover a script made itself, `data:image/…` (#4449): decoded where it is, never fetched or cached on disk.
+    public static func isInline(_ url: URL) -> Bool { url.scheme?.lowercased() == "data" }
+    /// The longest inline cover accepted, as text.
+    static let inlineLimit = 8_000_000
+    /// A cover as history, favorites and downloads keep it: an inline one is left out, since its hundreds of KB would
+    /// be written with every save of the list and push it past iCloud's 256 KB a value (`CloudSync.valueLimit`).
+    public static func storable(_ url: URL) -> URL? { isInline(url) ? nil : url }
     public var cacheKey: String {
         url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key.lowercased()):\($0.value)" }.joined()
     }
     public init(url: URL, headers: [String: String] = [:]) {
+        // An inline cover has no host to send headers to, nor a token in a query to strip.
+        if Self.isInline(url) { self.url = url; self.headers = [:]; return }
         // A media server's token never names a cover, in the cache or anywhere: it is sent as a header when fetched.
         self.url = MediaServerArtwork.stripped(url)
         var headers = headers
@@ -20,6 +29,15 @@ public struct PosterResource: Hashable, Sendable {
         self.headers = headers
     }
     public init?(address: String, origin: URL) {
+        // As other TVBox clients do, a `data:image/…` cover is shown: a script that decrypts a site's encrypted covers
+        // can hand them over no other way (#4449). Base64 may come wrapped over several lines.
+        if address.prefix(64).trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("data:image/") {
+            let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard text.utf8.count <= Self.inlineLimit, let comma = text.firstIndex(of: ",") else { return nil }
+            let base64 = text[..<comma].lowercased().hasSuffix(";base64")
+            guard let url = URL(string: base64 ? text.filter { !$0.isWhitespace } : text) else { return nil }
+            self.init(url: url); return
+        }
         // TVBox appends transport headers to artwork URLs. Do not send that suffix as part of the URL.
         let pattern = #"@(Headers|Cookie|Referer|User-Agent)="#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
