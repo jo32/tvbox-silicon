@@ -1,0 +1,140 @@
+// A TVBox subscription as the app reads it (Sources/TVCore/Models.swift: Site.runtime, pluginURL,
+// pluginExtension, scriptURL; ScriptSniffing.swift). Keep these rules in step with the app.
+import { fetchBytes, toURL, SUBSCRIPTION_UA } from './fetch.mjs';
+import { decodeDocument } from './document.mjs';
+
+export function parseConfig(text) { return decodeDocument(Buffer.from(text, 'utf8')); }
+
+export async function loadSubscription(input) {
+    // Relative entries resolve against the address the subscription finally came from (after redirects).
+    const { data, url: origin } = await fetchBytes(toURL(input), { timeout: 30000, headers: { 'User-Agent': SUBSCRIPTION_UA } });
+    const bundle = catPawBundle(data, origin);
+    if (bundle) return { origin, config: await catPawConfig(bundle, origin), raw: data, bundle };
+    const config = decodeDocument(data);
+    if (!Array.isArray(config.sites)) {
+        // A multi-repository index ("urls"/"storeHouse"): name one of its subscriptions instead.
+        const list = config.urls ?? config.storeHouse;
+        if (Array.isArray(list)) throw new Error('this address lists subscriptions; use one of them:\n' + list.map(u => `  ${u.name ?? u.sourceName ?? ''}  ${u.url ?? u.sourceUrl ?? ''}`).join('\n'));
+        throw new Error('the subscription has no "sites" list');
+    }
+    return { origin, config, raw: data };
+}
+
+// CatPawOpen.bundle: an address naming a CatPawOpen bundle (`index.js`) or its checksum file (`index.js.md5`).
+export function catPawBundle(data, url) {
+    const file = url.pathname.toLowerCase();
+    if (file.endsWith('.js.md5')) {
+        const sum = data.subarray(0, 64).toString('utf8').trim();
+        return /^[0-9a-f]{32}$/i.test(sum) ? new URL(url.href.replace(/\.md5(?=$|[?#])/i, '')) : null;
+    }
+    return file.endsWith('.js') && data.includes('catServerFactory') ? url : null;
+}
+
+// CatPawOpen.subscription: the bundle's /config lists its sources; each becomes a type 3 source on the bundle.
+async function catPawConfig(bundle, origin) {
+    const { HostSession } = await import('./session.mjs');
+    const host = new HostSession({ site: { key: 'catpaw_config', name: 'CatPawOpen', type: 3, api: bundle.href, catPawOpen: '' }, origin, timeout: 90 });
+    let config;
+    try { config = (await host.call({ catConfig: '1' })).result; } finally { host.close(); }
+    const sites = (config?.video?.sites ?? []).filter(entry => entry?.type === 3 && String(entry.api ?? '').startsWith('/spider/'))
+        .map(entry => ({ ...entry, api: bundle.href, catPawOpen: entry.api }));
+    if (!sites.length) throw new Error('this CatPawOpen bundle lists no video sources');
+    return { sites };
+}
+
+export function isNative(site) { return (site.type === 1 || site.type === 4) && !missingAPI(site); }
+function missingAPI(site) { return !String(site.api ?? '').trim(); }
+
+// SourceRuntime: api | javascript | python | jar | unsupported. `device` changes the CatPaw answer like the app.
+export function runtimeOf(site, device = 'mac') {
+    if (isNative(site)) return 'api';
+    if (site.type !== 3 || missingAPI(site)) return 'unsupported';
+    if (site.catPawOpen != null) return 'javascript';
+    if (site.detectedRuntime) return site.detectedRuntime;
+    const api = String(site.api).toLowerCase();
+    if (api.endsWith('.js') || api.includes('.js?')) return 'javascript';
+    if (api.includes('.py') || (String(site.api).startsWith('py_') && typeof site.ext === 'string' && site.ext.toLowerCase().includes('.py'))) return 'python';
+    return 'jar';
+}
+
+export function kindOf(site) {
+    const runtime = runtimeOf(site);
+    if (runtime === 'javascript' && site.catPawOpen != null) return 'catpaw';
+    return runtime;
+}
+
+export function spiderURL(config, origin) {
+    const spider = String(config.spider ?? '').split(';md5;')[0].trim();
+    return spider ? toURL(spider, origin) : null;
+}
+
+export function pluginURL(site, origin, fallback) {
+    const address = typeof site.jar === 'string' ? site.jar.trim() : '';
+    if (!address) return fallback;
+    return toURL(address.split(';md5;')[0], origin);
+}
+
+export function scriptURL(site, origin) {
+    if (runtimeOf(site) === 'python' && String(site.api).startsWith('py_') && typeof site.ext === 'string') return toURL(site.ext, origin);
+    return toURL(site.api, origin);
+}
+
+export function pluginExtension(site, origin) {
+    const resolve = value => {
+        if (typeof value === 'string' && (value.startsWith('./') || value.startsWith('../') || value.startsWith('//'))) return toURL(value, origin).href;
+        if (Array.isArray(value)) return value.map(resolve);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolve(v)]));
+        return value;
+    };
+    return site.ext === undefined ? undefined : resolve(site.ext);
+}
+
+// Ext as the hosts receive it: a string. JavaScript rule paths resolve against the script; a legacy py_ source gets none.
+export function extString(site, origin, script) {
+    const runtime = runtimeOf(site);
+    let ext = pluginExtension(site, origin);
+    if (ext === undefined || ext === null) ext = '';
+    if (typeof ext !== 'string') ext = stableJSON(ext);
+    if (runtime === 'python' && String(site.api).startsWith('py_')) ext = '';
+    if (runtime === 'javascript' && script && ext && !ext.startsWith('{')) { try { ext = toURL(ext, script).href; } catch { } }
+    return ext;
+}
+
+const PYTHON = /^[ \t]*(from[ \t]+base(\.spider)?[ \t]+import|import[ \t]+base\.spider)\b/m;
+export function sniffRuntime(data) {
+    if (data.subarray(0, 2).toString() === 'PK') return null;
+    return PYTHON.test(data.subarray(0, 256 * 1024).toString('utf8')) ? 'python' : null;
+}
+
+// Type 3 sites whose api is a web address naming no .js/.py file get downloaded once to see what they are.
+export async function sniffSites(sites, origin) {
+    await Promise.all(sites.map(async site => {
+        if (site.type !== 3 || site.detectedRuntime || runtimeOf(site) !== 'jar') return;
+        let url; try { url = toURL(site.api, origin); } catch { return; }
+        if (!/^(https?|file):$/.test(url.protocol) || !/^(https?:|\.|\/)/.test(String(site.api).trim())) return;
+        try { const found = sniffRuntime((await fetchBytes(url, { timeout: 15000 })).data); if (found) site.detectedRuntime = found; } catch { }
+    }));
+}
+
+export function selectSites(config, { only = [], runtimes = [], keys = [] } = {}) {
+    return config.sites.filter(site => {
+        if (keys.length && !keys.includes(site.key)) return false;
+        if (only.length && !only.some(text => JSON.stringify(site).includes(text))) return false;
+        if (runtimes.length && !runtimes.includes(kindOf(site)) && !runtimes.includes(runtimeOf(site))) return false;
+        return true;
+    });
+}
+
+export function findSite(config, name) {
+    const sites = config.sites;
+    return sites.find(s => s.key === name) ?? sites.find(s => s.name === name)
+        ?? sites.find(s => String(s.key).toLowerCase() === String(name).toLowerCase())
+        ?? (sites.length === 1 && !name ? sites[0] : undefined);
+}
+
+// JSON with sorted keys, as the app's JSONEncoder(.sortedKeys) writes a structured ext.
+export function stableJSON(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableJSON).join(',') + ']';
+    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + stableJSON(value[k])).join(',') + '}';
+    return JSON.stringify(value) ?? 'null';
+}
