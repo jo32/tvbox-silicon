@@ -211,4 +211,100 @@ final class MusicLyricsRenderingTests: XCTestCase {
         session.adjustLyrics(by: -1)
         XCTAssertEqual(session.lyricsTime, 0.5, accuracy: 0.03)
     }
+
+    @MainActor func testImportedLyricsSurviveOnlineSettingsAndARejectedReplacement() async throws {
+        let defaults = UserDefaults.standard
+        let savedDefaults = [MusicOnlineTTMLSettings.enabledKey, MusicOnlineTTMLSettings.mirrorTemplateKey,
+                             MusicLyricsPreferences.importsKey, MusicLyricsPreferences.choicesKey]
+            .map { ($0, defaults.object(forKey: $0)) }
+        let audio = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
+        let session = MusicPlaybackSession(library: MusicLibrary(file: nil))
+        defer {
+            session.stop()
+            for (key, value) in savedDefaults {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+            try? FileManager.default.removeItem(at: audio)
+        }
+        try writeSilentAudio(to: audio)
+        let context = PlaybackHistoryContext(origin: URL(string: "https://lyrics-test.invalid")!,
+            sourceKey: UUID().uuidString, sourceName: "Podcast Lyrics QA", videoID: "album", videoName: "QA",
+            episodeID: "song", episodeName: "Imported lyrics", episodeFlag: "local")
+        var track = TVCore.MusicTrack(source: context, address: audio.absoluteString)
+        track.duration = 60
+        var imported = try XCTUnwrap(MusicLyrics.parseTTML("""
+        <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+        <p begin="1s" end="5s"><span begin="1s" end="3s">Hello </span><span begin="3s" end="5s">world</span></p>
+        </div></body></tt>
+        """, platform: .ext))
+        imported.sourceName = "Listener.ttml"
+        MusicLyricsPreferences().setImportedLyrics(imported, for: track.id)
+        session.onlineLyricsSettings = MusicOnlineTTMLSettings()
+        session.player.isMuted = true
+        session.play(MusicQueue(tracks: [track]), stream: Channel(name: "Local audio", url: audio))
+
+        func waitForImportedLyrics() async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+            while session.lyricsLoading || session.lyrics?.sourceName != "Listener.ttml" {
+                guard ContinuousClock.now < deadline else {
+                    XCTFail("Imported lyrics did not finish loading: \(session.failure ?? "no playback failure")")
+                    throw NSError(domain: "MusicLyricsRenderingTests", code: 1)
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        func assertImportedLyrics() {
+            XCTAssertEqual(session.track?.id, track.id)
+            XCTAssertTrue(session.usesImportedLyrics)
+            XCTAssertNil(session.lyricsChoice)
+            XCTAssertEqual(session.lyrics?.sourceName, "Listener.ttml")
+            XCTAssertEqual(session.lyrics?.lines.first?.text, "Hello world")
+            XCTAssertEqual(session.lyrics?.lines.first?.words?.map(\.time), [1, 3])
+            XCTAssertEqual(session.lyrics?.lines.first?.words?.map(\.endTime), [3, 5])
+        }
+
+        try await waitForImportedLyrics()
+        session.player.pause()
+        assertImportedLyrics()
+        session.onlineLyricsSettings.enabled = true
+        try await waitForImportedLyrics()
+        assertImportedLyrics()
+        session.onlineLyricsSettings.mirrorTemplate = "https://mirror.invalid/%p/%s.ttml"
+        try await waitForImportedLyrics()
+        assertImportedLyrics()
+
+        // A settings reload is queued on the main actor. Rejecting an import before it runs
+        // invalidates that load's revision; the existing import must reload and clear the spinner.
+        session.onlineLyricsSettings.enabled = false
+        XCTAssertTrue(session.lyricsLoading)
+        let accepted = await session.importLyrics("not a TTML document", name: "Broken.ttml", for: track.id)
+        XCTAssertFalse(accepted)
+        try await waitForImportedLyrics()
+        XCTAssertFalse(session.lyricsLoading)
+        assertImportedLyrics()
+        XCTAssertEqual(MusicLyricsPreferences().importedLyrics(for: track.id)?.sourceName, "Listener.ttml")
+    }
+
+    private func writeSilentAudio(to url: URL) throws {
+        // Audio only: the existing video fixture would hand source playback to the video player.
+        let sampleRate: UInt32 = 8_000, dataBytes: UInt32 = 60 * 8_000 * 2
+        var data = Data("RIFF".utf8)
+        func append(_ value: UInt32, bytes: Int) {
+            for index in 0..<bytes { data.append(UInt8(truncatingIfNeeded: value >> (index * 8))) }
+        }
+        append(36 + dataBytes, bytes: 4)
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        append(16, bytes: 4)
+        append(1, bytes: 2) // PCM
+        append(1, bytes: 2) // Mono
+        append(sampleRate, bytes: 4)
+        append(sampleRate * 2, bytes: 4)
+        append(2, bytes: 2)
+        append(16, bytes: 2)
+        data.append(contentsOf: "data".utf8)
+        append(dataBytes, bytes: 4)
+        data.append(Data(count: Int(dataBytes)))
+        try data.write(to: url)
+    }
 }
