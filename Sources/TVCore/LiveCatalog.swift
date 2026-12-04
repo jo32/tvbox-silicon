@@ -246,6 +246,19 @@ public enum LiveCatalog {
                 qualities, reply["current"]?.double.map { Int($0) })
     }
 
+    /// Whether a room channel's platform has a stream for it now, asked as `resolve` asks (the platform's script or
+    /// plugin) but without opening the stream: no relay, decryptor or loader is set up. Returns when there is one;
+    /// throws what the platform threw otherwise (a plugin's off-air room is `LivePluginError` `NOT_LIVE`).
+    /// Any other channel returns at once.
+    public static func checkStream(_ channel: Channel) async throws {
+        guard let (platform, id) = room(channel.url) else { return }
+        if platform.plugin != nil { return try await LivePluginCatalog.checkStream(channel, platform: platform, room: id) }
+        let reply = try await platform.call(["play": id, "flag": ""])
+        guard reply["url"]?.string.flatMap({ try? WebAddress.resolve($0) }) != nil else {
+            throw TVError.unsupported(L10n.text("This live room has no stream this device can play."))
+        }
+    }
+
     /// A playlist channel whose FLV address is a platform's stream, directly or through a relay, as the
     /// HLS line of the same stream; any other channel is returned unchanged.
     public static func playable(_ channel: Channel) async -> Channel { await playable(channel, session: LiveHTTP.unredirected) }
