@@ -767,7 +767,7 @@ struct PlaybackView: View {
         } else if session.loading || session.buffering {
             #if os(macOS)
             // Top of the frame, clear of the transport bar. Seeks stall briefly; only longer waits show.
-            LoadingCard(appearAfter: session.loading ? 0 : 1.5, maxWidth: LoadingCard.compact) { session.loadingProgress }
+            LoadingCard(appearAfter: session.loading ? 0 : 1.5, maxWidth: LoadingCard.compact, breathing: true) { session.loadingProgress }
                 .padding(.horizontal, 24).padding(.top, 48)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(false)
@@ -1659,7 +1659,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             if showsDanmaku && !comments.isEmpty { DanmakuOverlay(player: player, comments: comments, opacity: opacity, revision: revision).ignoresSafeArea() }
             if let subtitles { SubtitleOverlay(cues: subtitles, fills: fills.wrappedValue) }
             if let titleRow { titleRow }
-            if let waiting { waiting.view.transition(PlaybackWaitContent.transition) }
+            PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }
         }
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil))
@@ -2328,10 +2328,10 @@ private struct DesktopPlaybackView: View {
                 // click plays or pauses (PlaybackWindow).
                 Group {
                     EnhancedVideoSurface(enhancer: session.enhancer, fills: fillsFrame)
-                    if let waitContent { waitContent.view.transition(PlaybackWaitContent.transition) }
+                    PlaybackWaitLayer(waiting: waitContent) { $0.view } stall: { $0.view }
                 }
                 .allowsHitTesting(false)
-                // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
+                // In with a fade; out through the dots as the video comes in (DotLeave).
                 .animation(waitContent == nil ? nil : .easeInOut(duration: 0.7), value: waitContent == nil)
                 if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision).ignoresSafeArea() }
                 SubtitleOverlay(cues: session.subtitles, fills: fillsFrame).ignoresSafeArea()
