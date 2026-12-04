@@ -292,6 +292,7 @@ struct SettingsCardContainer<Content: View>: View {
     var body: some View {
         #if os(iOS)
         VStack(spacing: 0) { content }
+            .buttonStyle(PressableStyle())
             .settingsCard()
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -862,9 +863,15 @@ struct FormLink<Destination: View>: View {
     var value: String? = nil
     var warning = false
     @ViewBuilder var destination: () -> Destination
+    #if os(iOS)
+    @Environment(\.openRoute) private var openRoute
+    #endif
+
     var body: some View {
-        RouteLink(destination: destination) {
-            #if os(iOS)
+        #if os(iOS)
+        Button {
+            openRoute?(Route { AnyView(destination()) })
+        } label: {
             // One line, as in the Settings app: the title keeps its width and a long value is cut
             // short; LabeledContent dropped the value under the title instead.
             HStack(spacing: 8) {
@@ -872,12 +879,17 @@ struct FormLink<Destination: View>: View {
                 Spacer(minLength: 0)
                 if let value, !value.isEmpty { valueText(value) }
             }
-            #else
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        #else
+        RouteLink(destination: destination) {
             LabeledContent {
                 if let value, !value.isEmpty { valueText(value) }
             } label: { FormLabel(symbol: symbol, tint: tint, title: title) }
-            #endif
         }
+        #endif
     }
     private func valueText(_ value: String) -> some View {
         Text(value).lineLimit(1).foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
@@ -1132,6 +1144,7 @@ struct FormSettingsView: View {
                         .settingsCardRow()
                 }
                 .tint(.primary)
+                .buttonStyle(PressableStyle())
                 .settingsCard()
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
@@ -1457,6 +1470,7 @@ struct FormSettingsView: View {
                         .settingsAnchor(.privacy)
                         .settingsCardRow()
                 }
+                .buttonStyle(PressableStyle())
                 .settingsCard()
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
