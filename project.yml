@@ -426,6 +426,8 @@ targets:
       properties:
         CFBundleDisplayName: Yingxia
         YingxiaAppGroup: group.com.jo32.yingxia.tv
+        # App Store Connect refuses an arm64 extension without it (ITMS-90502, 1.7.7 (79)).
+        UIRequiredDeviceCapabilities: [arm64]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.tv-top-shelf
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
