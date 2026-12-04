@@ -369,6 +369,8 @@ import TVCore
                          keywords: ["crash", "report", "崩溃"], changed: { _, on in if !on { ErrorReports.shared.discard() } }))
         list.append(flag("look_up_titles_on_tmdb", TMDBMatch.key, "Look Up Titles on TMDB", page: privacy, standard: true,
                          anchor: "tmdbLookup", keywords: ["tmdb", "poster", "metadata"]))
+        list.append(flag("keep_source_intro", TMDBMatch.introKey, "Keep the Source's Own Intro", page: privacy, standard: false,
+                         anchor: "tmdbLookup", keywords: ["tmdb", "intro", "description", "简介"]))
 
         // Danmaku page
         var danmakuSettings: [AgentSetting] = []
@@ -417,7 +419,7 @@ import TVCore
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button"]
-        let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb"]
+        let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }
             if privacyPage.contains(list[index].id) { list[index].subpage = { AnyView(PrivacySettingsView()) } }

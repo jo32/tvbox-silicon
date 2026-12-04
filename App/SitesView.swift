@@ -4627,7 +4627,12 @@ extension VideoDetailView {
     /// A video with one episode has no row on the watch page (its only episode is the video); several lines still show
     /// to choose from. On Discover's title page the row is the only way to play, so it always shows, under a heading
     /// with Change Source.
-    @ViewBuilder private var watchEpisodes: some View {
+    /// Boxed: the section's type is deep (two layouts of its heading in `ViewThatFits`), and inside the page's own type it
+    /// overflowed the iPhone's 1 MB main-thread stack in a Debug build while Swift built the type's metadata, the moment
+    /// a title page opened (the simulator's stack is 8 MB). See #3849 for the player's.
+    private var watchEpisodes: AnyView { AnyView(watchEpisodesContent) }
+
+    @ViewBuilder private var watchEpisodesContent: some View {
         if let detail {
             if detail.episodes.isEmpty {
                 if let embed { embeddedHeading(embed) }
@@ -4639,34 +4644,23 @@ extension VideoDetailView {
                 let stills = watchStills(items)
                 VStack(alignment: .leading, spacing: 12) {
                     if items.count > 1 || embed != nil {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            // Keep the heading and count on one line when the source or line name is long (#1260).
-                            Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1).layoutPriority(1)
-                            Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
-                            if items.count > 1 { episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
-                            Spacer(minLength: 8)
-                            if let embed {
-                                changeSourceButton(embed)
-                            } else {
-                                singleLineName
+                        let all = items.count > (compact ? 5 : 2)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                episodesHeading(items)
+                                Spacer(minLength: 8)
+                                episodesSourceControls(items)
+                                if all { allEpisodesButton }
                             }
-                            if let seasonControl = embed?.seasonControl {
-                                seasonControl
-                            } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                                SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme)
-                            }
-                            if items.count > (compact ? 5 : 2) {
-                                Button { episodePage = nil; showsAllEpisodes = true } label: {
-                                    // On one line, like Seasons beside it: it wrapped to 全/部 beside a line's name (#1260).
-                                    HStack(spacing: 3) { Text(L10n.text("All")); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                        .lineLimit(1).fixedSize()
-                                        .padding(.horizontal, 12).frame(minHeight: 32)
-                                        .glassOrFill(.regular.interactive(), Color.clear, in: Capsule())
-                                        .frame(minHeight: 44).contentShape(Rectangle())
+                            // Too wide for one line (a long season or source name, a large text size): the line ran off
+                            // the screen's edge. The source and season then sit on a line of their own under the heading.
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    episodesHeading(items)
+                                    Spacer(minLength: 8)
+                                    if all { allEpisodesButton }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("watch.allEpisodes")
+                                HStack(spacing: 8) { episodesSourceControls(items) }
                             }
                         }
                         if embed != nil { embeddedSource }
@@ -4683,6 +4677,41 @@ extension VideoDetailView {
                 }
             }
         }
+    }
+
+    /// 选集, the count and the order: kept on one line when the source or line name is long (#1260).
+    @ViewBuilder private func episodesHeading(_ items: [Episode]) -> some View {
+        Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1).layoutPriority(1)
+        Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+        if items.count > 1 { episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+    }
+
+    /// Change Source on Discover's title page (else the only line's name), and the seasons.
+    @ViewBuilder private func episodesSourceControls(_ items: [Episode]) -> some View {
+        if let embed {
+            changeSourceButton(embed)
+        } else {
+            singleLineName
+        }
+        if let seasonControl = embed?.seasonControl {
+            seasonControl
+        } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
+            SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme)
+        }
+    }
+
+    private var allEpisodesButton: some View {
+        Button { episodePage = nil; showsAllEpisodes = true } label: {
+            // On one line, like Seasons beside it: it wrapped to 全/部 beside a line's name (#1260).
+            HStack(spacing: 3) { Text(L10n.text("All")); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
+                .font(.subheadline).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .glassOrFill(.regular.interactive(), Color.clear, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("watch.allEpisodes")
     }
 
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
@@ -4722,16 +4751,26 @@ extension VideoDetailView {
     }
 
     /// The heading while the details load or when they failed or have no episodes: Change Source stays in reach.
-    private func embeddedHeading(_ embed: DetailEmbed) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1)
-                Spacer(minLength: 8)
-                changeSourceButton(embed)
-                embed.seasonControl
+    private func embeddedHeading(_ embed: DetailEmbed) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1)
+                    Spacer(minLength: 8)
+                    changeSourceButton(embed)
+                    embed.seasonControl
+                }
+                // A long season or source name ran off the screen's edge: they go on a line of their own.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1)
+                    HStack(spacing: 8) {
+                        changeSourceButton(embed)
+                        embed.seasonControl
+                    }
+                }
             }
             embeddedSource
-        }
+        })
     }
 
     /// The only line's name (a drive such as 夸克 or 百度, usually), as the title page shows it: with several the strip
