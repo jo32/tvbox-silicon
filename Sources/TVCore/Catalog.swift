@@ -50,7 +50,7 @@ public struct CategoryFilter: Identifiable, Hashable, Sendable {
             let name = (fields["n"]?.string ?? fields["name"]?.string).map(HTMLText.name) ?? value
             return seen.insert(value).inserted ? Option(name: name.isEmpty ? value : name, value: value) : nil
         }
-        guard options.count > 1 else { return nil }
+        guard !options.isEmpty else { return nil }
         let name = json["name"]?.string.map(HTMLText.name) ?? key
         let initial = json["init"]?.string
         // Some sources (CatPaw's 玩偶) list only real values and let the filter's own name (全部剧情, 全部地区) stand for
