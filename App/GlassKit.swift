@@ -143,6 +143,12 @@ extension View {
         #endif
     }
 
+    /// The frosted material `glassSurface` draws before OS 26, on every OS: for a surface drawn in pieces, such as the
+    /// rows of a Settings card, where real glass would light the edge of every piece (#4506).
+    func frostedSurface(in shape: some Shape) -> some View {
+        background { shape.fill(.ultraThinMaterial) }
+    }
+
     @ViewBuilder fileprivate func liveGlassSurface(_ style: GlassStyle, in shape: some Shape) -> some View {
         if #available(macOS 26, iOS 26, tvOS 26, *), LiquidGlassSupport.current {
             glassEffect(style.glass, in: shape)

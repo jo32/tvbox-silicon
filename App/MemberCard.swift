@@ -47,7 +47,11 @@ struct MemberCard: View {
             footer
         }
         .padding(Metrics.padding)
+        #if os(iOS)
+        .frame(maxWidth: .infinity, minHeight: Metrics.minHeight)
+        #else
         .frame(maxWidth: Metrics.maxWidth, minHeight: Metrics.minHeight)
+        #endif
         // Its own height, never stretched (Apple TV's left column is as tall as the screen).
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
@@ -338,7 +342,11 @@ struct EarnTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if os(iOS)
+        .background { SettingsStyle.glassPlate(radius: 18) }
+        #else
         .background(SettingsStyle.rowFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        #endif
         .accessibilityElement(children: .combine)
     }
 }
