@@ -555,7 +555,7 @@ struct WatchNowTVCategoryRail: View {
                     if let row {
                         ForEach(row.videos.prefix(20)) { video in
                             let cover = WatchNowTVCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
-                            if isIndex && !video.isFolder {
+                            if isIndex && video.namesTitle {
                                 Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                             } else {
                                 RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
