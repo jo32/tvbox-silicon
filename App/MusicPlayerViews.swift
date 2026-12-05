@@ -425,6 +425,7 @@ struct MusicLyricLines: View {
             LazyVStack(alignment: .leading, spacing: size * 0.8) {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     let active = lyrics.synced && index == current
+                    let wordTimed = lyrics.synced && line.words?.isEmpty == false
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
@@ -447,8 +448,8 @@ struct MusicLyricLines: View {
                         #endif
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(active && !reduceMotion ? 1.03 : 1, anchor: .leading)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: active)
+                    .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: .leading)
+                    .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.25)), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
@@ -466,7 +467,8 @@ struct MusicLyricLines: View {
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
         .onChange(of: current) { _, index in
             guard let index else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { scrolled = index }
+            let wordTimed = lyrics.lines.indices.contains(index) && lyrics.lines[index].words?.isEmpty == false
+            withAnimation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.65, dampingFraction: 0.9) : .smooth(duration: 0.45))) { scrolled = index }
         }
     }
 }
@@ -573,6 +575,7 @@ struct MusicSettingsView: View {
                     }
                 }
             }
+            MusicOnlineLyricsSection()
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
@@ -615,6 +618,7 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
+                MusicOnlineLyricsSection()
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }

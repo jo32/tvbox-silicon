@@ -3389,6 +3389,17 @@
 "Choose Lyrics" = "가사 선택";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML 가사";
+"Online TTML Lyrics" = "온라인 TTML 가사";
+"AMLL TTML DB Address" = "AMLL TTML DB 주소";
+"Official AMLL Service" = "AMLL 공식 서비스";
+"Custom Mirror" = "사용자 지정 미러";
+"Mirror Address" = "미러 주소";
+"Use Official Service" = "공식 서비스 사용";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "AMLL TTML DB에서 단어별 타이밍 가사를 자동으로 찾습니다. 일치하는 가사가 없으면 기존 가사를 사용합니다. 가져오거나 직접 선택한 가사가 우선됩니다.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "비워 두면 AMLL 공식 서비스를 사용합니다. 미러에는 곡 ID를 나타내는 %s가 포함된 HTTPS 주소가 필요합니다. %p는 ncm-lyrics 또는 qq-lyrics로 대체됩니다. 미러에서는 곡 ID로만 검색합니다.";
+"Enter an HTTPS address containing %s, or leave it empty." = "%s가 포함된 HTTPS 주소를 입력하거나 비워 두세요.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "활성화하면 가사 제공업체에 곡 ID를 전송합니다. 공식 서비스는 일치하는 가사를 찾기 위해 곡 제목도 받을 수 있습니다.";
 "Import TTML…" = "TTML 가져오기…";
 "Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
 "Unable to Import Lyrics" = "가사를 가져올 수 없음";
