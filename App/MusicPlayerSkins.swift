@@ -1,0 +1,402 @@
+import SwiftUI
+import TVCore
+
+/// How Now Playing looks when it covers the Mac window (Settings › Music Settings › Player Style, and the song's menu).
+enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
+    /// The cover beside the lyrics or Up Next, on a backdrop blurred from the cover.
+    case standard
+    /// A thick glass slab over the cover: the song and Up Next on clear glass, the time and controls on a dark panel.
+    case glass
+    /// Light and soft: a large time, a dial around the cover and the song as a waveform, in black, grey and red.
+    case studio
+
+    static let key = "music.playerSkin"
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .standard: L10n.text("Standard")
+        case .glass: L10n.text("Glass")
+        case .studio: L10n.text("Studio")
+        }
+    }
+}
+
+#if os(macOS)
+/// The skins' shared reading of the session.
+@MainActor
+enum MusicSkinParts {
+    /// The songs after this one, with their places in the queue.
+    static func upcoming(_ music: MusicPlaybackSession) -> [(offset: Int, element: MusicTrack)] {
+        music.queue.map { queue in Array(queue.tracks.enumerated()).filter { $0.offset > queue.index } } ?? []
+    }
+
+    static func fraction(_ music: MusicPlaybackSession) -> Double {
+        let total = music.duration ?? 0
+        return total > 0 ? min(1, max(0, (music.seekingTo ?? music.position) / total)) : 0
+    }
+
+    /// "FLAC · 24-bit · 96 kHz", "AAC · 320 kbps": what is actually read, once the channel is known.
+    static func format(_ music: MusicPlaybackSession) -> String? {
+        guard let format = music.selection?.probe.format else { return nil }
+        var parts = [format.codec.name]
+        if format.isLossless, let depth = format.bitDepth { parts.append("\(depth)-bit") }
+        if !format.isLossless, let rate = format.bitrate { parts.append("\(rate) kbps") }
+        if let sample = format.sampleRate, sample > 0 {
+            let khz = Double(sample) / 1000
+            parts.append(khz.rounded() == khz ? "\(Int(khz)) kHz" : String(format: "%.1f kHz", khz))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Music Settings › Player Style, with the glass's tint for each theme while Glass is picked.
+struct MusicPlayerStyleSection: View {
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    @StoredSetting(LiquidGlass.lightTintKey) private var lightTint = 1.0
+    @StoredSetting(LiquidGlass.darkTintKey) private var darkTint = 1.0
+
+    var body: some View {
+        Section {
+            Picker(L10n.text("Player Style"), selection: $skin.animation(.smooth)) {
+                ForEach(MusicPlayerSkin.allCases) { Text($0.name).tag($0) }
+            }
+            .accessibilityIdentifier("music.playerSkin")
+            if skin == .glass {
+                tint(L10n.text("Glass Tint in Light Mode"), value: $lightTint)
+                tint(L10n.text("Glass Tint in Dark Mode"), value: $darkTint)
+            }
+        } footer: {
+            Text(skin == .glass
+                 ? L10n.text("How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read.")
+                 : L10n.text("How Now Playing looks when it fills the window. It's also in the song's More menu."))
+        }
+    }
+
+    private func tint(_ title: String, value: Binding<Double>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 10) {
+                Slider(value: value, in: LiquidGlass.tintRange, step: 0.05).frame(maxWidth: 200)
+                Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            }
+        }
+    }
+}
+
+/// Play or pause in a filled circle, with a spinner while a channel is found and Retry after a failure.
+struct MusicSkinPlayButton: View {
+    @Environment(Store.self) private var store
+    var diameter: CGFloat = 58
+    var fill: Color
+    var ink: Color
+
+    var body: some View {
+        let music = store.music
+        let failed = music.failure != nil
+        Button {
+            if failed { music.retry() } else { music.toggle() }
+        } label: {
+            ZStack {
+                Circle().fill(fill)
+                if music.busy && !music.isPlaying && !failed {
+                    ProgressView().appControlSize(.small).tint(ink)
+                } else {
+                    Image(systemName: failed ? "arrow.clockwise" : music.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: diameter * 0.36, weight: .bold))
+                        .foregroundStyle(ink)
+                        .offset(x: !failed && !music.isPlaying ? diameter * 0.03 : 0)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text(failed ? "Retry" : music.isPlaying ? "Pause" : "Play"))
+        .accessibilityLabel(L10n.text(failed ? "Retry" : music.isPlaying ? "Pause" : "Play"))
+    }
+}
+
+/// The Glass skin: the song's cover fills the window and a thick glass slab floats over it. The left of the slab is clear glass
+/// with the song, what is read and Up Next; the right is a dark panel with a level meter, the time in red, the bar, the controls,
+/// the volume and the line being sung.
+struct MusicGlassNowPlaying<Menu: View>: View {
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    let menu: Menu
+    @State private var cover: CGImage?
+    @State private var reading: LiquidGlassReading?
+    @State private var look = LiquidGlassLook.unread(dark: false, lastInk: nil)
+    @State private var hoveredRow: Int?
+    @StoredSetting(LiquidGlass.lightTintKey) private var lightTint = 1.0
+    @StoredSetting(LiquidGlass.darkTintKey) private var darkTint = 1.0
+    @AppStorage(LiquidGlass.lastInkKey) private var lastInk = ""
+
+    static var red: Color { Color(red: 0.96, green: 0.26, blue: 0.19) }
+
+    var body: some View {
+        let music = store.music
+        GeometryReader { proxy in
+            let canvas = proxy.size
+            let card = Self.card(in: canvas)
+            let tint = scheme == .dark ? darkTint : lightTint
+            ZStack(alignment: .topLeading) {
+                scene.frame(width: canvas.width, height: canvas.height)
+                HStack(spacing: 0) {
+                    songPane(music, height: card.height).frame(width: card.width * 0.53)
+                    controlPane(music)
+                }
+                .frame(width: card.width, height: card.height)
+                .liquidGlass(look, scene: scene, canvas: canvas, frame: card, radius: 34, tint: tint)
+                .offset(x: card.minX, y: card.minY)
+            }
+            .frame(width: canvas.width, height: canvas.height)
+            .task(id: ReadKey(cover: cover.map(ObjectIdentifier.init), canvas: canvas, dark: scheme == .dark, tint: tint)) {
+                read(canvas: canvas, card: card, tint: tint)
+            }
+        }
+        .ignoresSafeArea()
+        .task(id: music.track?.artwork) {
+            guard let url = music.track?.artwork else { cover = nil; return }
+            if let image = await PosterPalette.image(url, pixels: 1600) {
+                withAnimation(.easeInOut(duration: 0.5)) { cover = image }
+            }
+        }
+    }
+
+    private struct ReadKey: Equatable {
+        let cover: ObjectIdentifier?
+        let canvas: CGSize
+        let dark: Bool
+        let tint: Double
+    }
+
+    /// The slab, centred a little low (the window's title bar is above it), at most 980 × 540.
+    static func card(in canvas: CGSize) -> CGRect {
+        let width = min(980, max(620, canvas.width - 140))
+        let height = min(540, max(430, canvas.height - 160))
+        return CGRect(x: ((canvas.width - width) / 2).rounded(), y: ((canvas.height - height) / 2 + 18).rounded(), width: width, height: height)
+    }
+
+    /// The scene, drawn the same way behind the slab and inside it. Without a cover yet, a dark gradient.
+    @ViewBuilder private var scene: some View {
+        if let cover {
+            Image(decorative: cover, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
+                .clipped()
+        } else {
+            LinearGradient(colors: [Color(white: 0.28), Color(white: 0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    /// Reads the scene under the slab and picks the ink and density; the ink is remembered for the next time.
+    private func read(canvas: CGSize, card: CGRect, tint: Double) {
+        let dark = scheme == .dark
+        let current = LiquidGlassInk(rawValue: lastInk)
+        reading = cover.flatMap { LiquidGlassSampler.read($0, canvas: canvas, surface: card) }
+        let next = LiquidGlassLook.read(reading, dark: dark, current: dark ? nil : current, tint: tint)
+        withAnimation(.smooth(duration: 0.45)) { look = next }
+        if !dark { lastInk = next.tokens.ink.rawValue }
+    }
+
+    // MARK: The clear glass
+
+    private func songPane(_ music: MusicPlaybackSession, height: CGFloat) -> some View {
+        let ink = look.tokens.ink
+        let roomy = height > 500
+        let upcoming = Array(MusicSkinParts.upcoming(music).prefix(roomy ? 4 : 3))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.text("Now Playing")).textCase(.uppercase)
+                    .font(.system(size: 11, weight: .semibold)).tracking(1.6)
+                    .glassInk(ink, secondary: true)
+                Spacer()
+                menu.glassInk(ink).offset(y: -6)
+            }
+            Text(music.track?.title ?? "")
+                .font(.system(size: 34, weight: .bold))
+                .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
+                .glassInk(ink)
+                .padding(.top, 6)
+            Text(music.track?.artistLine ?? "")
+                .font(.system(size: 19))
+                .lineLimit(1)
+                .glassInk(ink, secondary: true)
+                .padding(.top, 6)
+            VStack(alignment: .leading, spacing: 10) {
+                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
+                if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
+                else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
+                if let credit = MusicMacNowPlaying.credit(music) { infoRow("info.circle", credit, ink: ink) }
+            }
+            .padding(.top, 20)
+            Text(L10n.text("Up Next"))
+                .font(.system(size: 18, weight: .semibold))
+                .glassInk(ink)
+                .padding(.top, roomy ? 28 : 20)
+                .padding(.bottom, 6)
+            if upcoming.isEmpty {
+                Text(L10n.text("Nothing Up Next")).font(.system(size: 15)).glassInk(ink, secondary: true).padding(.top, 6)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(upcoming, id: \.offset) { index, track in upNextRow(index, track, ink: ink, music: music) }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 24)
+    }
+
+    private func infoRow(_ symbol: String, _ text: String, ink: LiquidGlassInk) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
+            Text(text).font(.system(size: 15)).lineLimit(1).glassInk(ink)
+        }
+    }
+
+    /// A song after this one; the pointer lights it as a lighter layer of the glass, a click plays it.
+    private func upNextRow(_ index: Int, _ track: MusicTrack, ink: LiquidGlassInk, music: MusicPlaybackSession) -> some View {
+        let lit = hoveredRow == index
+        return Button { music.jump(to: index) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "music.note").font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
+                Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
+                Spacer(minLength: 8)
+                if let duration = track.duration {
+                    Text(MusicTime.text(duration)).font(.system(size: 14)).monospacedDigit().glassInk(ink, secondary: true)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 40)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(.white.opacity(lit ? (ink == .dark ? 0.42 : 0.12) : 0))
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(ink.secondary.color).opacity(lit ? 0 : 0.22).frame(height: 0.5).padding(.horizontal, 8)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -8)
+        .onHover { hoveredRow = $0 ? index : hoveredRow == index ? nil : hoveredRow }
+        .animation(.easeOut(duration: 0.15), value: lit)
+        .accessibilityLabel(track.title)
+    }
+
+    // MARK: The dark panel
+
+    private func controlPane(_ music: MusicPlaybackSession) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GlassLevelMeter(playing: music.isPlaying, fraction: MusicSkinParts.fraction(music), red: Self.red)
+                .frame(height: 24)
+            Text(MusicTime.text(music.seekingTo ?? music.position))
+                .font(.system(size: 52, weight: .bold)).monospacedDigit()
+                .foregroundStyle(Self.red)
+                .contentTransition(.numericText())
+                .padding(.top, 14)
+            MusicScrubber().padding(.top, 10)
+            transport(music).padding(.top, 14)
+            Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5).padding(.top, 22)
+            volume(music).padding(.top, 20)
+            lyric(music).padding(.top, 22)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 34).padding(.top, 40).padding(.bottom, 26)
+        .foregroundStyle(.white)
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            // Near-black, easing in from the clear glass over its first 70 points.
+            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34, style: .circular)
+                .fill(Color.black.opacity(0.93))
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing)
+                }
+                .padding(.leading, -40)
+        }
+    }
+
+    private func transport(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 0) {
+            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 13, on: music.shuffled, frame: 32) { music.toggleShuffle() }
+            Spacer(minLength: 0)
+            MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
+            Spacer(minLength: 0)
+            MusicSkinPlayButton(diameter: 58, fill: .white, ink: .black)
+            Spacer(minLength: 0)
+            MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
+            Spacer(minLength: 0)
+            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 13, on: music.activeRepeat != .off, frame: 32) { music.cycleRepeat() }
+                .disabled(!music.offersRepeat)
+        }
+    }
+
+    private func volume(_ music: MusicPlaybackSession) -> some View {
+        @Bindable var music = music
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: MusicMacVolume.symbol(music.volume)).font(.system(size: 15)).foregroundStyle(.secondary)
+                .frame(width: 22).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(L10n.text("Volume")) \(Int((music.volume * 100).rounded()))%")
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                Slider(value: $music.volume, in: 0...1).appControlSize(.small)
+                    .accessibilityLabel(L10n.text("Volume"))
+            }
+        }
+    }
+
+    /// The line being sung and the one after it.
+    @ViewBuilder private func lyric(_ music: MusicPlaybackSession) -> some View {
+        if let lines = music.lyrics?.lines, let current = music.currentLyric, lines.indices.contains(current) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(lines[current].text).font(.system(size: 15, weight: .medium)).lineLimit(2)
+                if lines.indices.contains(current + 1) {
+                    Text(lines[current + 1].text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .id(current)
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.25), value: current)
+        }
+    }
+}
+
+/// Five keys at the top of the dark panel: while playing they jump like a level meter, the loudest in red; paused, they are small
+/// squares with a red dot where the song has got to.
+private struct GlassLevelMeter: View {
+    let playing: Bool
+    let fraction: Double
+    let red: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            let levels = (0..<5).map { playing ? Self.level($0, at: time) : 0 }
+            let loudest = levels.indices.max { levels[$0] < levels[$1] } ?? 0
+            let dot = min(4, Int(fraction * 5))
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(0..<5, id: \.self) { index in
+                    let lit = playing ? index == loudest : index == dot
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(lit ? red : Color.white.opacity(0.22))
+                        .frame(width: 11, height: playing ? max(8, 24 * levels[index]) : lit ? 8 : 11)
+                        .frame(height: 24, alignment: playing ? .bottom : .center)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// A key's height, 0.25 to 1, from two waves at its own speeds.
+    private static func level(_ index: Int, at time: Double) -> Double {
+        let key = Double(index)
+        let wave: Double = sin(time * (2.1 + key * 0.7) + key * 1.3) * cos(time * 0.9 + key)
+        return 0.25 + 0.75 * abs(wave)
+    }
+}
+#endif
