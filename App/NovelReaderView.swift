@@ -882,7 +882,11 @@ struct NovelReaderView: View {
     private func turn(forward: Bool) {
         if store.pageTurn == .scroll {
             guard let target = model.turn(forward: forward, viewport: viewport, lineHeight: lineHeight) else { return }
-            withAnimation(.easeInOut(duration: 0.28)) { model.anchor = target }
+            // Set the anchor outright, with no withAnimation (#4737). The column's scrollPosition is a two-way
+            // binding: while an animated scroll runs, it writes whichever line is at the top back into anchor.
+            // That write-back cancelled the in-flight turn and snapped the column back a screen, so the text
+            // the reader had just scrolled to slid down again. A direct set lands on the target and stays.
+            model.anchor = target
             return
         }
         guard !turning, let place = model.place, let key = pageKey else { return }
