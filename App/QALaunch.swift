@@ -219,6 +219,12 @@ enum QALaunch {
                 if !store.favorites.contains(item) { store.favorites.toggle(item) }
             }
         }
+        #if os(iOS)
+        // `-qaAutoScroll <delay>` scrolls the open page's biggest list up and down for 20 s after that many seconds and
+        // writes the late frames to Library/Caches/qa-scroll.txt (the Novels meter, `QAScroller`, for any page).
+        let scrollDelay = UserDefaults.standard.double(forKey: "qaAutoScroll")
+        if scrollDelay > 0 { Task { try? await Task.sleep(for: .seconds(scrollDelay)); QAScroller.shared.start() } }
+        #endif
         if let section { store.section = section }
         if let page, page.hasPrefix("search:") {
             // Let the tab settle first: switching sections suspends a search that is already running.
