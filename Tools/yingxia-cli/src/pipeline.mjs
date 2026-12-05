@@ -129,7 +129,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
         }
           record.playUrlFull = url;
         note('play', url.slice(0, 110));
-          if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
         stage = 'media';
         let data, status;
         try { ({ data, status } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 25000, limit: 4096 })); }
