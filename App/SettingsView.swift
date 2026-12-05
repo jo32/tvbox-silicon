@@ -70,6 +70,8 @@ struct SettingsRow<Trailing: View>: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
+    /// The Pro or Core tag after the subtitle: a Pro or Core member's feedback, which is taken first.
+    var tag: MemberTag.Kind? = nil
     @ViewBuilder var trailing: Trailing
     var body: some View {
         #if os(tvOS)
@@ -77,7 +79,12 @@ struct SettingsRow<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: 29, weight: .medium)).lineLimit(2)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(3)
+                    HStack(spacing: 10) {
+                        Text(subtitle).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(3)
+                        if let tag { MemberTag(kind: tag) }
+                    }
+                } else if let tag {
+                    MemberTag(kind: tag)
                 }
             }
             Spacer(minLength: 32)
@@ -87,7 +94,7 @@ struct SettingsRow<Trailing: View>: View {
         .padding(.horizontal, 28).padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
         #else
-        LabeledContent { trailing } label: { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle) }
+        LabeledContent { trailing } label: { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle, tag: tag) }
         #endif
     }
 }
@@ -776,11 +783,20 @@ struct FormLabel: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
+    /// The Pro or Core tag after the subtitle (SettingsRow.tag).
+    var tag: MemberTag.Kind? = nil
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                if let subtitle, !subtitle.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        if let tag { MemberTag(kind: tag) }
+                    }
+                } else if let tag {
+                    MemberTag(kind: tag)
+                }
             }
         } icon: { SettingsIcon(symbol: symbol, tint: tint) }
     }
