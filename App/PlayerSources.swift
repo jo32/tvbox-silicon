@@ -79,6 +79,10 @@ struct PlayerSourcesSheet: View {
                 Section {
                     Button {
                         let name = channel.historyContext?.videoName ?? channel.name
+                        // Searching other sources closes this player (#4691). Save where the viewer actually is
+                        // first, as every other source switch does: coming back from Search then resumes this
+                        // episode instead of the one the player was first opened on.
+                        PlaybackSession.current?.saveHistory()
                         store.cancelSourceSwitch()
                         store.playing = nil
                         store.searchVideos(name)
