@@ -1795,7 +1795,7 @@ struct RecommendationsView: View {
             Button(L10n.text("Retry")) { Task { await browser.load(browser.request, client: client) } }
         }
         if !browser.videos.isEmpty {
-            if isIndex && browser.videos.contains(where: { !$0.isFolder }) {
+            if isIndex && browser.videos.contains(where: \.namesTitle) {
                 Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
             }
             let shape = categoryShape(loadedSite)
@@ -1804,7 +1804,7 @@ struct RecommendationsView: View {
                     let cover = PosterCard(video: video, shape: shape, measured: measure(video.id, listed: browser.videos.count))
                     Group {
                         // An index source's lists (a chart, a playlist) open as lists of their titles (#3739).
-                        if isIndex && !video.isFolder {
+                        if isIndex && video.namesTitle {
                             Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                         } else {
                             RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()

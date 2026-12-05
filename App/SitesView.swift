@@ -2034,7 +2034,7 @@ struct SiteView: View {
                             }
                         }
                         // Not over a page of lists (a source's charts): those open, as the titles in them are searched for.
-                        if isIndex && browser.videos.contains(where: { !$0.isFolder }) {
+                        if isIndex && browser.videos.contains(where: \.namesTitle) {
                             Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                         }
                         if browser.busy {
@@ -2061,7 +2061,7 @@ struct SiteView: View {
                                 Group {
                                     // An index source (a ranking or list site) names titles; other sources play them. Its
                                     // lists (a chart, a playlist) open as lists of their titles (#3739).
-                                    if isIndex && !video.isFolder {
+                                    if isIndex && video.namesTitle {
                                         Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
                                     } else if landscape {
                                         RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
