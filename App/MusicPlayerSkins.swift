@@ -144,6 +144,7 @@ struct MusicSkinLyrics: View {
 /// Play or pause in a filled circle, with a spinner while a channel is found and Retry after a failure.
 struct MusicSkinPlayButton: View {
     @Environment(Store.self) private var store
+    @Environment(\.self) private var environment
     var diameter: CGFloat = 58
     var fill: Color
     var ink: Color
@@ -157,7 +158,16 @@ struct MusicSkinPlayButton: View {
             ZStack {
                 Circle().fill(fill)
                 if music.busy && !music.isPlaying && !failed {
-                    ProgressView().appControlSize(.small).tint(ink)
+                    // The Mac's spinner ignores a tint and follows light or dark, so on Studio's black button (a light skin)
+                    // it was drawn dark and vanished. The app's breathing dots take the ink; Classic keeps a spinner, in the
+                    // look that shows on this fill.
+                    if LoadingStyle.isClassic {
+                        let resolved = ink.resolve(in: environment)
+                        ProgressView().appControlSize(.small)
+                            .environment(\.colorScheme, resolved.red + resolved.green + resolved.blue > 1.5 ? .dark : .light)
+                    } else {
+                        BreathingDots(size: diameter * 0.36, color: ink)
+                    }
                 } else {
                     Image(systemName: failed ? "arrow.clockwise" : music.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: diameter * 0.36, weight: .bold))
