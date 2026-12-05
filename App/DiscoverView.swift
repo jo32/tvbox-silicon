@@ -184,7 +184,7 @@ struct DiscoverView: View {
                     .modifier(DiscoverScrollReader(space: "discoverScroll"))
                 }
                 .coordinateSpace(name: "discoverScroll")
-                .modifier(DiscoverScrollObserver(offset: Binding(get: { heroState.scrollY }, set: { value in
+                .modifier(DiscoverScrollObserver { value in
                     // Past the hero's foot the backdrop has faded out and nothing else follows the scroll: the offset
                     // stops there, so scrolling the shelves no longer draws the backdrop again on every frame (#3412).
                     let y = min(value, heroHeight)
@@ -192,7 +192,7 @@ struct DiscoverView: View {
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
                     let past = value > heroHeight - 140
                     if pastHero != past { pastHero = past }
-                })))
+                })
                 .scrollIndicators(.hidden)
                 #if DEBUG
                 .modifier(DiscoverQAAnchor())
@@ -597,7 +597,8 @@ struct DiscoverView: View {
             }
             #else
             DiscoverRail {
-                HStack(spacing: 13) {
+                // Lazy, as the other rails: an eager stack laid out every card of the row each time it scrolled in.
+                LazyHStack(spacing: 13) {
                     ForEach([TMDBCatalog.Feed.family, .animation, .kids], id: \.self) { feed in
                         RouteLink { DiscoverBrowseView(title: feed.title, filter: .genre(feed == .family ? 10751 : feed == .kids ? 10762 : 16, type: feed == .family ? .movie : .tv)) } label: {
                             HStack(spacing: 15) {
@@ -645,7 +646,7 @@ struct DiscoverView: View {
         }
         #else
         DiscoverRail {
-            HStack(spacing: 13) {
+            LazyHStack(spacing: 13) {
                 ForEach([TMDBCatalog.Feed.topTelevision, .topMovies], id: \.self) { feed in
                     RouteLink { DiscoverListView(feed: feed, initial: model.pages[feed]) } label: {
                         DiscoverRankingCard(feed: feed, items: Array(model.items(feed).prefix(15)), width: min(width - 33, 520))
@@ -749,7 +750,9 @@ struct DiscoverView: View {
             }.scrollClipDisabled().focusSection()
             #else
             DiscoverRail {
-                HStack(spacing: 13) {
+                // Lazy: each collection card holds a rail of its own, and an eager stack laid out every card and every
+                // title in them whenever the row scrolled into view (35-45 ms on an M5 simulator, many dropped frames).
+                LazyHStack(spacing: 13) {
                     ForEach(feeds, id: \.self) { feed in
                         if !model.items(feed).isEmpty {
                             DiscoverCollection(feed: feed, items: Array(model.items(feed).prefix(8)))
@@ -1218,15 +1221,18 @@ struct DiscoverScrollReader: ViewModifier {
     }
 }
 
+/// Hands the scroll offset to `action` on every change. An action, not a `Binding`: SwiftUI reads a binding's value
+/// whenever it updates the view holding it, so a getter reading the page's scroll state made the page depend on the
+/// offset, and every frame of a scroll evaluated it again.
 struct DiscoverScrollObserver: ViewModifier {
-    @Binding var offset: CGFloat
+    let action: (CGFloat) -> Void
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, tvOS 18, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
-            } action: { _, value in offset = value }
+            } action: { _, value in action(value) }
         } else {
-            content.onPreferenceChange(DiscoverScrollKey.self) { offset = $0 }
+            content.onPreferenceChange(DiscoverScrollKey.self) { action($0) }
         }
     }
 }
@@ -1328,7 +1334,7 @@ private struct DiscoverCollection: View {
                     }.frame(width: 450, height: 270).clipped()
                 }.buttonStyle(.plain)
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 27.5) {
+                    LazyHStack(alignment: .top, spacing: 27.5) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
                                 DiscoverTile(item: item, landscape: true).frame(width: 160)
