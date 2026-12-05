@@ -1492,12 +1492,12 @@ private struct SubscriptionCard: View {
                     .lineLimit(1)
                 }
             }
-            // The name and its detail share the card with the status. Both now carry layout priority 1:
-            // the status alone must not squeeze the name down to its first and last glyph (#4606).
+            // The same priority as the status: the two share a narrow card (a phone with large text), so neither the name
+            // nor the time is cut to its first and last glyph (#4606). Where the status fits in half the row it stays whole.
             .layoutPriority(1)
             Spacer(minLength: 8)
             // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
-            // problem never hides the time. The name and file give way before it does.
+            // problem never hides the time. It shares the row with the name (both priority 1) rather than taking it all.
             status(copy: copy, ink: ink)
                 .font(LibraryFont.caption)
                 .layoutPriority(1)
