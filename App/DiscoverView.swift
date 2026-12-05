@@ -775,6 +775,12 @@ struct DiscoverView: View {
     var dragging = false
     var paint: DiscoverPaint? { paints[id ?? firstKey ?? ""] ?? paints[firstKey ?? ""] }
     var trailer: TMDBMatch.Trailer? { details[id ?? firstKey ?? ""]?.trailer }
+    /// Titles whose cover could not be loaded.
+    var failed: Set<String> = []
+    var coverFailed: Bool {
+        let keys = [id, firstKey].compactMap { $0 }
+        return paint == nil && !keys.isEmpty && keys.allSatisfy(failed.contains)
+    }
 }
 
 private struct DiscoverHeroTheme: ViewModifier {
@@ -818,7 +824,8 @@ private struct DiscoverHeroBackground: View {
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35)
+                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
+                                 heroCover: true, coverFailed: state.coverFailed)
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -836,11 +843,19 @@ private struct DiscoverHeroBackground: View {
                         group.addTask {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
-                            let url = details?.backdrop ?? item.backdrop ?? item.poster
+                            let candidates = [details?.backdrop, item.backdrop, item.poster]
                             #else
-                            let url = details?.heroPoster ?? item.poster
+                            let candidates = [details?.heroPoster, item.poster]
                             #endif
-                            let paint = if let url { await DiscoverPainter.shared.paint(url) } else { nil as DiscoverPaint? }
+                            // A missing or failed first choice must not leave the hero on a flat colour (#4564):
+                            // try each cover in order, skipping repeats so a failed URL isn't fetched twice.
+                            var seen = Set<URL>()
+                            var paint: DiscoverPaint?
+                            for url in candidates.compactMap({ $0 }) {
+                                guard seen.insert(url).inserted else { continue }
+                                paint = await DiscoverPainter.shared.paint(url)
+                                if paint != nil { break }
+                            }
                             return (item.key, details, paint)
                         }
                     }
@@ -848,7 +863,7 @@ private struct DiscoverHeroBackground: View {
                     for await (key, details, paint) in group {
                         guard !Task.isCancelled else { group.cancelAll(); break }
                         if let details { state.details[key] = details }
-                        if let paint { state.paints[key] = paint }
+                        if let paint { state.paints[key] = paint } else { state.failed.insert(key) }
                         if let item = remaining.next() { enqueue(item) }
                     }
                 }
@@ -980,6 +995,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         layout.minimumLineSpacing = 0; layout.minimumInteritemSpacing = 0
         let view = HeroPagerCollectionView(frame: .zero, collectionViewLayout: layout)
         view.page = { [weak coordinator = context.coordinator] in coordinator?.selectedIndex ?? 0 }
+        view.settle = { [weak coordinator = context.coordinator] in coordinator?.settle($0) }
         view.backgroundColor = .clear; view.isPagingEnabled = true
         view.isDirectionalLockEnabled = true; view.decelerationRate = .fast
         view.showsHorizontalScrollIndicator = false
@@ -997,6 +1013,8 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         if let selection, let index = items.firstIndex(where: { $0.key == selection }), view.bounds.width > 0 {
             let target = CGFloat(index) * view.bounds.width
             if abs(view.contentOffset.x - target) > 1 {
+                context.coordinator.heading = index
+                context.coordinator.moving = true
                 dragging(true)
                 view.setContentOffset(CGPoint(x: target, y: 0), animated: context.transaction.animation != nil)
                 if context.transaction.animation == nil { context.coordinator.finish(view) }
@@ -1006,6 +1024,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
         var parent: DiscoverNativeHeroPager
         var needsReload = false
+        /// A swipe or a page dot is moving the pager and `finish` has not run yet.
+        var moving = false
+        /// The page that move is heading for: where a released swipe will come to rest, or the dot's page.
+        var heading: Int?
         init(_ parent: DiscoverNativeHeroPager) { self.parent = parent }
         var selectedIndex: Int { parent.selection.flatMap { key in parent.items.firstIndex { $0.key == key } } ?? 0 }
         func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { parent.items.count }
@@ -1025,7 +1047,11 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             }.margins(.all, 0)
             return cell
         }
-        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { parent.dragging(true) }
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { moving = true; heading = nil; parent.dragging(true) }
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            guard scrollView.bounds.width > 0 else { return }
+            heading = Int((targetContentOffset.pointee.x / scrollView.bounds.width).rounded())
+        }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0 else { return }
             parent.progress(scrollView.contentOffset.x / scrollView.bounds.width)
@@ -1036,9 +1062,24 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         func finish(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0, !parent.items.isEmpty else { parent.dragging(false); return }
             let index = min(max(Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded()), 0), parent.items.count - 1)
+            moving = false; heading = nil
             parent.selection = parent.items[index].key
             parent.dragging(false)
             if needsReload, let view = scrollView as? UICollectionView { needsReload = false; view.reloadData() }
+        }
+        /// Ends a move the pager can no longer end by itself. When the pager leaves the window partway through a swipe
+        /// or a page dot's animation (another tab chosen, a title opened), UIKit stops the motion where it is and sends
+        /// none of the callbacks that call `finish`: the pager stayed between two titles, with both backdrops mixed
+        /// behind it, until the next swipe. Called when the pager leaves the window and when it comes back.
+        func settle(_ view: UICollectionView) {
+            guard view.bounds.width > 0, !parent.items.isEmpty, !view.isTracking else { return }
+            let page = view.contentOffset.x / view.bounds.width
+            guard moving || view.isDecelerating || abs(page - page.rounded()) > 0.001 else { return }
+            let index = min(max(heading ?? Int(page.rounded()), 0), parent.items.count - 1)
+            let x = CGFloat(index) * view.bounds.width
+            // Setting the offset without animation also stops a deceleration that is still running.
+            view.setContentOffset(CGPoint(x: x, y: 0), animated: false)
+            finish(view)
         }
     }
 }
@@ -1048,7 +1089,12 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
 /// the pages out again and goes back to the selected one.
 private final class HeroPagerCollectionView: UICollectionView {
     var page: () -> Int = { 0 }
+    var settle: (UICollectionView) -> Void = { _ in }
     private var pageSize: CGSize = .zero
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        settle(self)
+    }
     override func layoutSubviews() {
         guard bounds.size != pageSize, bounds.width > 0 else { return super.layoutSubviews() }
         pageSize = bounds.size
@@ -1185,6 +1231,26 @@ struct DiscoverScrollObserver: ViewModifier {
     }
 }
 
+/// The hero's title: TMDB often returns a logo URL whose image is missing or cannot load. Keep the
+/// text title as the fallback so the top of the hero is never blank (#4564). Recreated when the
+/// logo URL changes, so a failed load on one title doesn't hide the next title's logo.
+private struct DiscoverHeroLogo: View {
+    let item: TMDBCatalog.Item
+    let logo: URL?
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if let logo, !failed {
+                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
+                    .accessibilityLabel(item.name)
+            } else {
+                Text(item.name).font(.system(size: 40, weight: .semibold))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+            }
+        }
+    }
+}
+
 private struct DiscoverHero: View {
     let item: TMDBCatalog.Item
     let details: TMDBMatch.Details?
@@ -1192,15 +1258,8 @@ private struct DiscoverHero: View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                Group {
-                    if let logo = details?.logo {
-                        TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
-                            .accessibilityLabel(item.name)
-                    } else {
-                        Text(item.name).font(.system(size: 40, weight: .semibold))
-                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
-                    }
-                }
+                DiscoverHeroLogo(item: item, logo: details?.logo)
+                    .id("\(item.key)-\(details?.logo?.absoluteString ?? "text")")
                 .frame(width: proxy.size.width * 0.8, height: 145, alignment: .bottom)
                 .padding(.bottom, 15)
                 Text([details?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,

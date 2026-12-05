@@ -410,6 +410,12 @@ public enum DoubanRating {
         private static let lock = NSLock()
         /// Decoded once: every card on screen reads the cache. Only touched under `lock`.
         nonisolated(unsafe) private static var memo: [String: Entry]?
+        /// The cache lands in UserDefaults off the lock: cards read it from `body` on the main thread, and a burst of
+        /// finished lookups each encoding all 300 entries under the lock kept the main thread waiting until the
+        /// scene-update watchdog ended the app. A scheduled save writes whatever the cache holds when it runs.
+        private static let saveQueue = DispatchQueue(label: "tvcore.DoubanRating.cache", qos: .utility)
+        /// Only touched under `lock`.
+        nonisolated(unsafe) private static var saveScheduled = false
 
         static func read(_ key: String) -> Entry? {
             lock.withLock {
@@ -424,9 +430,20 @@ public enum DoubanRating {
                 all[key] = entry
                 if all.count > 300 { all = Dictionary(uniqueKeysWithValues: all.sorted { $0.value.date > $1.value.date }.prefix(300).map { ($0.key, $0.value) }) }
                 memo = all
-                if let data = try? JSONEncoder().encode(all) { UserDefaults.standard.set(data, forKey: defaultsKey) }
+                guard !saveScheduled else { return }
+                saveScheduled = true
+                saveQueue.async { save() }
             }
         }
+
+        private static func save() {
+            let all = lock.withLock { saveScheduled = false; return memo }
+            guard let all, let data = try? JSONEncoder().encode(all) else { return }
+            UserDefaults.standard.set(data, forKey: defaultsKey)
+        }
+
+        /// Waits for a save under way, if any: for a caller that reads the cache back from UserDefaults at once.
+        static func waitForPendingSave() { saveQueue.sync {} }
 
         private static func load() -> [String: Entry] {
             if let memo { return memo }

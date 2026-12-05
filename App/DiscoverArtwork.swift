@@ -31,7 +31,14 @@ actor DiscoverPainter {
         // The rails use w500; the full-width cover needs enough pixels for the phone's display.
         let url = ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "")
             ? URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source : source
-        let task = Task { await self.render(url, headers: headers, soft: soft) }
+        let task = Task {
+            #if DEBUG
+            // QA: hold covers back to see the heroes' loading dots (-qaHeroCoverDelay <seconds>).
+            let qaDelay = UserDefaults.standard.double(forKey: "qaHeroCoverDelay")
+            if qaDelay > 0 { try? await Task.sleep(for: .seconds(qaDelay)) }
+            #endif
+            return await self.render(url, headers: headers, soft: soft)
+        }
         pending[key] = task
         let result = await task.value
         pending[key] = nil
@@ -192,6 +199,12 @@ struct DiscoverBackdrop: View {
     /// near-black one (#4291).
     var plainFollowsScheme = false
     @Environment(\.colorScheme) private var scheme
+    /// The hero's own cover on Watch Now and Discover: dots while it loads and Halftone grow as it comes (HeroCover.swift).
+    var heroCover = false
+    var coverFailed = false
+    /// Watch Now's portrait hero on iPhone: the cover as wide as the page from its top, as a title's page shows its poster,
+    /// rather than filling the box zoomed in by a fifth, which cut off the top of the picture and its sides.
+    var fitsWidth = false
     @State private var videoReady = false
     /// Mac: the floating sidebar's width, which the split view reports as a leading inset.
     @State private var leadingInset: CGFloat = 0
@@ -204,7 +217,8 @@ struct DiscoverBackdrop: View {
         ZStack(alignment: .top) {
             Color(red: 0.018, green: 0.028, blue: 0.035)
             ZStack {
-                if let paint {
+                HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
+                               visible: scrollY < heroHeight, ground: Color(red: 0.018, green: 0.028, blue: 0.035), enabled: heroCover) { paint in
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
                         .frame(width: width, height: heroHeight).clipped()
                 }
@@ -226,14 +240,21 @@ struct DiscoverBackdrop: View {
                 else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
                 else { Color(white: 0.06) }
             }
-            if let paint {
+            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
+                           visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
+                // Fitting the width: the cover's own height (a poster's foot already fades into its colour), but no less
+                // than most of the box, so a landscape picture still fills it, cropped at the sides.
+                let pictureHeight = fitsWidth
+                    ? max(artWidth * CGFloat(paint.image.height) / CGFloat(max(paint.image.width, 1)), heroHeight * 0.6) : heroHeight
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
                 Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
-                        .frame(width: artWidth, height: heroHeight)
-                        .scaleEffect(1.2 + max(0, -scrollY) / max(heroHeight, 1), anchor: .center)
-                        .offset(y: -scrollY * 0.78)
+                        .frame(width: artWidth, height: pictureHeight)
+                        // Fitting the width, pulling down stretches it from its top edge, which stays put.
+                        .scaleEffect(fitsWidth ? 1 + max(0, -scrollY) / max(pictureHeight, 1) : 1.2 + max(0, -scrollY) / max(heroHeight, 1),
+                                     anchor: fitsWidth ? .top : .center)
+                        .offset(y: fitsWidth ? -max(0, scrollY) * 0.78 : -scrollY * 0.78)
                         .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
                         .opacity(videoReady ? 0 : 1)
                         .frame(width: artWidth, height: heroHeight, alignment: .top).clipped()

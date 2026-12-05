@@ -13,10 +13,16 @@ root = pathlib.Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--port', type=int, default=8765)
 parser.add_argument('--media', type=pathlib.Path, default=root/'build/player-test.mp4')
+# HLS for the expiring-link source: index.m3u8 + index<n>.ts, e.g.
+# ffmpeg -f lavfi -i testsrc=size=640x360:rate=25 -t 150 -c:v libx264 -g 50 -hls_time 2 -hls_list_size 0 -hls_playlist_type vod build/expiring-hls/index.m3u8
+parser.add_argument('--hls', type=pathlib.Path, default=root/'build/expiring-hls')
+parser.add_argument('--link-lifetime', type=float, default=70, help='Seconds an expiring link plays before its server refuses it')
 args = parser.parse_args()
 base = f'http://127.0.0.1:{args.port}'
 lock = threading.Lock()
 counts = {}
+# Expiring links handed out, by token: when each was given.
+links = {}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *values):
@@ -52,6 +58,18 @@ class Handler(BaseHTTPRequestHandler):
                 {'name':'空播放列表 / Empty','url':base+'/empty.m3u'},
                 {'name':'不可用播放列表 / Unavailable','url':base+'/failure.m3u'}
             ]})
+        # A source whose links expire (#renew-refused-link): each play answer is a new HLS link whose segments its server
+        # refuses (HTTP 403) `--link-lifetime` seconds after it was given, served at about real time so the player keeps
+        # asking for them.
+        if path == '/expiring-config.json': return self.send({'sites': [{'key':'qa-expiring','name':'链接过期 / Expiring links','type':4,'api':base+'/api?stream=expiring'}], 'lives': []})
+        match = re.fullmatch(r'/expiring/(\d+)/(index\.m3u8|index\d+\.ts)', path)
+        if match:
+            given = links.get(int(match[1]))
+            if given is None or time.time() - given > args.link_lifetime: return self.send('Link expired', 403, 'text/plain')
+            file = args.hls / match[2]
+            if not file.exists(): return self.send('Not found', 404, 'text/plain')
+            if match[2].endswith('.ts'): time.sleep(1.8)
+            return self.send(file.read_bytes(), mime='application/vnd.apple.mpegurl' if match[2].endswith('.m3u8') else 'video/mp2t')
         if path == '/empty-config.json': return self.send({'sites': [], 'lives': [{'name':'测试频道','url':base+'/live.m3u'}]})
         # A source whose video details never arrive, for Back while a page is still loading.
         # Also one whose details fail, and one whose video has no episodes, for Back once the page has given up.
@@ -123,6 +141,11 @@ class Handler(BaseHTTPRequestHandler):
             # qa-stream-stall: episodes whose stream never answers, so the player opens with episode buttons and no picture.
             if 'play' in q:
                 if q['play'] == 'qa-portrait': return self.send({'parse':0,'url':base+'/portrait.mp4'})
+                if q.get('stream')=='expiring':
+                    with lock:
+                        token = len(links) + 1
+                        links[token] = time.time()
+                    return self.send({'parse':0,'url':f'{base}/expiring/{token}/index.m3u8'})
                 if q.get('stream')=='download':return self.send({'parse':0,'url':base+('/clip.mp4' if q['play'] in ['episode-1','episode-2'] else '/slow.mp4')})
                 return self.send({'parse':0,'url':base+('/stall.m3u8' if q.get('stream')=='stall' else '/clip.mp4')})
             if q.get('ids', '').startswith('qa-cache-ui-'):

@@ -462,6 +462,12 @@ typedef struct Track {
     int64_t nextSample;
     /// Audio conversion just restarted: the encoder's priming before the segment's start is dropped.
     int fresh;
+    /// Converted audio: the encoder has given every packet that starts before the segment's end. Until then the
+    /// sound past the end is converted too, so that what the encoder still holds isn't lost to a jump (#4332).
+    int reached;
+    /// Converted audio encoded past the segment's end: the next segment's first packets, if it goes straight on.
+    AVPacket **carried;
+    int carriedCount, carriedCapacity;
     /// Video conversion: the next frame starts the segment, as a keyframe.
     int firstFrame;
     int64_t lastFramePts;
@@ -1136,12 +1142,30 @@ static int hold(Track *track, const AVFrame *frame) {
     return 0;
 }
 
+static void drop_carried(Track *track) {
+    for (int i = 0; i < track->carriedCount; i++) av_packet_free(&track->carried[i]);
+    track->carriedCount = 0;
+}
+
+/// Ends the AAC encoder. What it still holds is past the end of the segment made last, which has every packet
+/// before its end already (`reached`), so it is drained and dropped: freed with frames queued, AudioToolbox
+/// warns, and before `reached` those frames were the end of the segment's sound (#4332).
+static void close_audio(Track *track) {
+    drop_carried(track);
+    track->reached = 0;
+    if (!track->encoder) return;
+    AVPacket *packet = track->owner->encoded;
+    if (avcodec_send_frame(track->encoder, NULL) >= 0)
+        while (avcodec_receive_packet(track->encoder, packet) >= 0) av_packet_unref(packet);
+    avcodec_free_context(&track->encoder);
+}
+
 /// Forgets the reader's state after a seek: codecs restart and nothing carries over.
 static void reset_track(Track *track) {
     track->started = track->ended = 0;
     if (track->decoder) avcodec_flush_buffers(track->decoder);
     mapper_discard(track->mapper);
-    if (track->type == AVMEDIA_TYPE_AUDIO) avcodec_free_context(&track->encoder);
+    if (track->type == AVMEDIA_TYPE_AUDIO) close_audio(track);
     swr_free(&track->resampler);
     if (track->fifo) { av_audio_fifo_free(track->fifo); track->fifo = NULL; }
     drop_held(track);
@@ -1242,6 +1266,8 @@ void tvm_cursor_free(TVMCursor *cursor) {
         Track *track = &cursor->tracks[i];
         free_mux(&track->mux);
         avcodec_free_context(&track->decoder);
+        if (track->type == AVMEDIA_TYPE_AUDIO) close_audio(track);
+        av_free(track->carried);
         avcodec_free_context(&track->encoder);
         swr_free(&track->resampler);
         av_channel_layout_uninit(&track->resamplerLayout);
@@ -1303,20 +1329,43 @@ static AVPacket *pop_pending(TVMCursor *cursor) {
 
 // MARK: Audio
 
+static int carry(Track *track, AVPacket *packet) {
+    if (track->carriedCount == track->carriedCapacity) {
+        int capacity = track->carriedCapacity ? track->carriedCapacity * 2 : 4;
+        AVPacket **carried = av_realloc_array(track->carried, capacity, sizeof(AVPacket *));
+        if (!carried) return AVERROR(ENOMEM);
+        track->carried = carried; track->carriedCapacity = capacity;
+    }
+    AVPacket *copy = av_packet_alloc();
+    if (!copy) return AVERROR(ENOMEM);
+    av_packet_move_ref(copy, packet);
+    track->carried[track->carriedCount++] = copy;
+    return 0;
+}
+
 static int encode_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
     int status = avcodec_send_frame(track->encoder, frame);
     if (status < 0 && status != AVERROR_EOF) return status;
+    int64_t start = av_rescale_q(cursor->start, AV_TIME_BASE_Q, track->outBase);
+    int64_t end = cursor->end >= 0 ? av_rescale_q(cursor->end, AV_TIME_BASE_Q, track->outBase) : INT64_MAX;
+    AVFormatContext *format = cursor->input->format;
+    // A segment after the file's start begins with the packet at or after its start: the one across it ends the
+    // segment before, made however it was (#4332).
+    if (cursor->start <= (format->start_time == AV_NOPTS_VALUE ? 0 : format->start_time)) start -= track->encoder->frame_size - 1;
     while ((status = avcodec_receive_packet(track->encoder, cursor->encoded)) >= 0) {
         AVPacket *packet = cursor->encoded;
         // The encoder times its packets back by its delay (FFmpeg's frame queue), so a restarted one begins
         // with priming before the segment's start, which was played already.
-        if (track->fresh && packet->pts != AV_NOPTS_VALUE &&
-            av_rescale_q(packet->pts + packet->duration, track->outBase, AV_TIME_BASE_Q) <= cursor->start) {
+        if (track->fresh && packet->pts != AV_NOPTS_VALUE && packet->pts < start) {
             av_packet_unref(packet);
             continue;
         }
         track->fresh = 0;
-        status = write_out(track, packet);
+        // Past the end: every packet before it is out, and this one begins the next segment.
+        if (packet->pts != AV_NOPTS_VALUE && packet->pts >= end) {
+            track->reached = 1;
+            status = carry(track, packet);
+        } else status = write_out(track, packet);
         av_packet_unref(packet);
         if (status < 0) return status;
     }
@@ -1361,6 +1410,18 @@ static void soften(uint8_t *samples, int count) {
     }
 }
 
+static int write_silence(Track *track, int count) {
+    AVCodecContext *encoder = track->encoder;
+    uint8_t **silence = NULL;
+    int status = av_samples_alloc_array_and_samples(&silence, NULL, encoder->ch_layout.nb_channels, count, encoder->sample_fmt, 0);
+    if (status < 0) return status;
+    av_samples_set_silence(silence, 0, count, encoder->ch_layout.nb_channels, encoder->sample_fmt);
+    status = av_audio_fifo_write(track->fifo, (void **)silence, count);
+    av_freep(&silence[0]);
+    av_freep(&silence);
+    return status < 0 ? status : 0;
+}
+
 static int feed_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
     int status;
     if (!track->encoder && (status = open_audio_encoder(track, &track->encoder)) < 0) return status;
@@ -1391,19 +1452,17 @@ static int feed_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
         // The first frame, or a jump in the file's clock: samples count on from here.
         if (expected == AV_NOPTS_VALUE || llabs(at - expected) > encoder->sample_rate / 5) {
             av_audio_fifo_reset(track->fifo);
-            track->nextSample = at;
+            // Silence before the first sample puts the encoder's packets on the same grid in every run, a frame
+            // apart on the output clock: a segment made after a jump starts where the one before it ends (#4332).
+            int lead = (int)((at - encoder->initial_padding) % encoder->frame_size);
+            if (lead < 0) lead += encoder->frame_size;
+            if (lead && (status = write_silence(track, lead)) < 0) return status;
+            track->nextSample = at - lead;
         } else if (at - expected > encoder->sample_rate / 50) {
             // Sound the decoder dropped (damaged TrueHD access units, often dozens in a segment) leaves a hole in the
             // clock. Counted on, everything after it played that much early, ahead of the picture, until the hole
             // grew past the jump above (#3736, #3751). Silence fills it, so the sound stays where the file has it.
-            int gap = (int)(at - expected), channels = encoder->ch_layout.nb_channels;
-            uint8_t **silence = NULL;
-            if ((status = av_samples_alloc_array_and_samples(&silence, NULL, channels, gap, encoder->sample_fmt, 0)) < 0) return status;
-            av_samples_set_silence(silence, 0, gap, channels, encoder->sample_fmt);
-            status = av_audio_fifo_write(track->fifo, (void **)silence, gap);
-            av_freep(&silence[0]);
-            av_freep(&silence);
-            if (status < 0) return status;
+            if ((status = write_silence(track, (int)(at - expected))) < 0) return status;
         }
     } else if (track->nextSample == AV_NOPTS_VALUE) return 0;
     int capacity = swr_get_out_samples(track->resampler, frame->nb_samples);
@@ -1879,10 +1938,12 @@ static int route(TVMCursor *cursor, AVPacket *packet) {
             status = convert_video(cursor, track, packet);
         }
     } else if (track->type == AVMEDIA_TYPE_AUDIO) {
-        if (past) { track->ended = 1; return push_pending(cursor, packet); }
+        // Converted sound goes on past the end until the encoder has given every packet before it (#4332).
+        if (past && (track->spec.mode == TVMModeCopy || track->reached)) { track->ended = 1; return push_pending(cursor, packet); }
         if (time != AV_NOPTS_VALUE && time < cursor->start) { av_packet_unref(packet); return 0; }
         track->started = 1;
         status = track->spec.mode == TVMModeCopy ? copy_audio(track, packet) : convert_audio(cursor, track, packet);
+        if (past && track->reached) track->ended = 1;
     }
     av_packet_unref(packet);
     return status;
@@ -2107,6 +2168,9 @@ int tvm_cursor_segment(TVMCursor *cursor, int64_t start, int64_t end, const uint
             Track *track = &cursor->tracks[i];
             track->ended = 0;
             if (track->type == AVMEDIA_TYPE_VIDEO && track->spec.mode == TVMModeCopy) track->started = 0;
+            // Sound left out of this segment starts afresh when it is wanted again, not with what it held.
+            if (track->spec.mode == TVMModeAAC && !active[i] && track->encoder) reset_track(track);
+            track->reached = 0;
         }
     }
     cursor->untouched = 0;
@@ -2131,6 +2195,9 @@ int tvm_cursor_segment(TVMCursor *cursor, int64_t start, int64_t end, const uint
             track->lastFramePts = AV_NOPTS_VALUE;
         }
         if (status >= 0) status = open_mux(track, track->spec.mode == TVMModeCopy ? NULL : track->encoder, 0);
+        // The sound the segment before encoded past its end begins this one.
+        for (int j = 0; j < track->carriedCount && status >= 0; j++) status = write_out(track, track->carried[j]);
+        drop_carried(track);
         if (status < 0) { fail(error, errorSize, status, "writer"); goto done; }
         if (track->type == AVMEDIA_TYPE_VIDEO && track->spec.mode == TVMModeCopy) {
             // One frame more than the stream says it reorders: a later decode time costs nothing.

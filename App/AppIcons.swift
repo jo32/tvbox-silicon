@@ -15,7 +15,8 @@ import UIKit
 // picture of the viewer's own, as its Dock icon while it runs, and sets it on the app itself for when it's closed. The artwork of each icon, for the picker and the Dock,
 // is AppIconArt-<name> in Config/AppIcons.xcassets. All of them come from Design/make-app-icons.swift.
 
-/// An icon the app ships with. Pocket (MediaPocketPurple) is the app's own; the rest are alternates.
+/// An icon the app ships with. Pocket (MediaPocketPurple) is the app's own, Black Gold the Yingxia Pro app's; the rest are
+/// alternates. Black Gold and Pink are for Pro members.
 enum AppIconChoice: String, CaseIterable, Identifiable {
     // Keep in step with ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES (project.yml) and Design/make-app-icons.swift.
     case pocket = "MediaPocketPurple", grayPocket = "MediaPocketGray", layers = "MediaLayers", play = "PlayTriangle"
@@ -23,8 +24,26 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     case panda = "Panda", arc = "Arc"
     case classic = "Classic", aurora = "Aurora", porcelain = "Porcelain", obsidian = "Obsidian", azure = "Azure"
     case daybreak = "Daybreak", iris = "Iris", lagoon = "Lagoon", roseQuartz = "RoseQuartz", citrus = "Citrus", cosmic = "Cosmic"
+    case blackGold = "BlackGold", pink = "Pink"
 
-    static let standard = AppIconChoice.pocket
+    /// The app's own icon: Pocket, except in the Yingxia Pro app, which is built with Black Gold as its own
+    /// (YINGXIA_APP_ICON, Scripts/testflight-upload.sh) and has Pocket among its alternates.
+    static let standard: AppIconChoice = {
+        #if os(iOS)
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let name = (icons?["CFBundlePrimaryIcon"] as? [String: Any])?["CFBundleIconName"] as? String
+        if let name, name.hasPrefix("AppIcon-"), let choice = AppIconChoice(rawValue: String(name.dropFirst("AppIcon-".count))) {
+            return choice
+        }
+        #endif
+        return .pocket
+    }()
+
+    /// Only Pro members can pick it, unless it's the app's own.
+    var proOnly: Bool { (self == .blackGold || self == .pink) && self != .standard }
+
+    /// The order the picker shows them in: the app's own first.
+    static var ordered: [AppIconChoice] { [standard] + allCases.filter { $0 != standard } }
     var id: String { rawValue }
 
     var title: String {
@@ -50,12 +69,14 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         case .roseQuartz: L10n.text("Rose Quartz")
         case .citrus: L10n.text("Citrus")
         case .cosmic: L10n.text("Cosmic")
+        case .blackGold: L10n.text("Black Gold")
+        case .pink: L10n.text("Pink")
         }
     }
     /// The artwork's image set.
     var art: String { "AppIconArt-\(rawValue)" }
     /// The alternate icon's name on iPhone, iPad and Apple TV; nil for the app's own.
-    var alternateName: String? { self == .standard ? nil : "AppIcon-\(rawValue)" }
+    var alternateName: String? { self == .standard ? nil : self == .pocket ? "AppIcon" : "AppIcon-\(rawValue)" }
 }
 
 /// The icon in use and the way to change it.
@@ -297,6 +318,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
 struct AppIconSettingsView: View {
     @State private var icons = AppIcons.shared
+    @State private var accounts = AccountStore.shared
     #if os(macOS)
     @State private var choosesPicture = false
     #endif
@@ -312,14 +334,14 @@ struct AppIconSettingsView: View {
                 AppIconPreview(choice: focused ?? icons.current ?? .standard)
             } content: {
             SettingsGroup(footer: icons.failure ?? note) {
-                ForEach(AppIconChoice.allCases) { choice in
-                    Button { Task { await icons.choose(choice) } } label: {
-                        TVSettingsRowLabel(title: choice.title) {
+                ForEach(choices) { choice in
+                    Button { pick(choice) } label: {
+                        TVSettingsRowLabel(title: choice.title, value: choice.proOnly ? L10n.text("Pro") : nil) {
                             Image(choice.art).resizable().interpolation(.high).scaledToFill()
                                 .frame(width: 54, height: 54)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold))
-                                .opacity(icons.current == choice ? 1 : 0)
+                            Image(systemName: locked(choice) ? "lock.fill" : "checkmark").font(.system(size: 26, weight: .semibold))
+                                .opacity(icons.current == choice || locked(choice) ? 1 : 0)
                         }
                     }
                     .glassRow()
@@ -330,12 +352,13 @@ struct AppIconSettingsView: View {
             }
             }
             #else
-            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge") {
+            SettingsPage(title: L10n.text("App Icon"), symbol: "app.badge", glassCards: true) {
             SettingsGroup(footer: icons.failure ?? note) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: AppIconTile.width), spacing: 12, alignment: .top)], spacing: 18) {
-                    ForEach(AppIconChoice.allCases) { choice in
-                        Button { Task { await icons.choose(choice) } } label: {
-                            AppIconTile(image: Image(choice.art), title: choice.title, selected: icons.current == choice)
+                    ForEach(choices) { choice in
+                        Button { pick(choice) } label: {
+                            AppIconTile(image: Image(choice.art), title: choice.title, selected: icons.current == choice,
+                                        badge: choice.proOnly ? (locked(choice) ? .locked : .pro) : nil)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("appIcon.\(choice.rawValue)")
@@ -395,6 +418,21 @@ struct AppIconSettingsView: View {
         #endif
     }
 
+    /// Every icon, the Pro ones only where Pro is offered (not in App Store builds), or when one is in use.
+    private var choices: [AppIconChoice] {
+        AppIconChoice.ordered.filter { !$0.proOnly || accounts.proAvailable || icons.current == $0 }
+    }
+
+    private func locked(_ choice: AppIconChoice) -> Bool { choice.proOnly && !accounts.isPro && icons.current != choice }
+
+    private func pick(_ choice: AppIconChoice) {
+        if locked(choice) {
+            icons.failure = L10n.text("Black Gold and Pink are for Pro members.")
+            return
+        }
+        Task { await icons.choose(choice) }
+    }
+
     private var note: String {
         #if os(macOS)
         L10n.text("The Dock and Finder show the icon you pick, also while Yingxia is closed.")
@@ -437,6 +475,9 @@ private struct AppIconTile: View {
     let image: Image
     let title: String
     let selected: Bool
+    /// The Pro mark on a Pro member's icon: a lock until the viewer is a member.
+    enum Badge { case pro, locked }
+    var badge: Badge?
     /// False for a picture that brings its own shape.
     var masked = true
 
@@ -461,6 +502,19 @@ private struct AppIconTile: View {
             .overlay {
                 RoundedRectangle(cornerRadius: Self.size * 0.225 + 4, style: .continuous)
                     .strokeBorder(selected ? systemAccent : .clear, lineWidth: 2.5)
+            }
+            .overlay(alignment: .topTrailing) {
+                if let badge {
+                    HStack(spacing: 2) {
+                        if badge == .locked { Image(systemName: "lock.fill").font(.system(size: 7, weight: .bold)) }
+                        Text(L10n.text("Pro")).font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 5).frame(height: 15)
+                    .background(Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.86, blue: 0.5), Color(red: 0.9, green: 0.66, blue: 0.24)],
+                                                              startPoint: .top, endPoint: .bottom)))
+                    .offset(x: 2, y: -2)
+                }
             }
             Text(title).font(.caption).foregroundStyle(selected ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
