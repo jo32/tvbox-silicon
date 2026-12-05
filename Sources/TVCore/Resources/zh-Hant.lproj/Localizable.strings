@@ -3512,3 +3512,7 @@
 "Studio (Player Style)" = "錄音室";
 "Glass and Studio are for Pro members." = "玻璃和錄音室樣式僅限 Pro 會員使用。";
 "Your free tries are used up." = "免費試用次數已用完。";
+"Free tries left: %@" = "剩餘免費試用次數：%@";
+"Your free tries of %@ are used up." = "%@的免費試用次數已用完。";
+"%@ %d" = "%@ %d";
+", " = "，";
