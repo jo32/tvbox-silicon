@@ -773,6 +773,10 @@ typealias MusicTrack = TVCore.MusicTrack
         if precise { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
+        #if os(macOS)
+        // The Studio waveform and the Glass meter read the sound from it while they show.
+        MusicAudioLevels.shared.playing(item)
+        #endif
         #if os(tvOS)
         // AVKit's transport bar and info panel show the song from these.
         item.externalMetadata = Self.metadata(for: track)

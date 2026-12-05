@@ -4,8 +4,12 @@
 // - --themes: "Tobe / 10 Color Themes", a folder of NN-name/NN-name-1024.png, opaque full-square masters.
 // - --logos: the "logos" delivery (2026-11-16), folders of opaque full-square PNGs (1254 px, scaled to 1024). Two of
 //   them are icons: picacg/v2 (Panda) and Arc/v1_2 (Arc). Its unchan.md has the prompts they were made from.
+// - --pro: "黑金与粉红-图标集" (2026-12-05), <Colour>/iOS/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png, opaque
+//   full-square masters: Black Gold and Pink, the icons only Pro members can pick. Black Gold is the Yingxia Pro app's
+//   own icon (YINGXIA_APP_ICON in Scripts/testflight-upload.sh).
 //
-// Usage (from the repository root): swift Design/make-app-icons.swift [--set <folder>] [--themes <folder>] [--logos <folder>]
+// Usage (from the repository root):
+//   swift Design/make-app-icons.swift [--set <folder>] [--themes <folder>] [--logos <folder>] [--pro <folder>]
 // Then run Design/make-tvos-icon.swift, which draws the Apple TV icon from the iOS one.
 //
 // Writes:
@@ -32,6 +36,8 @@ let setIcons = ["01_MediaLayers", "02_MediaPocketPurple", "03_PlayTriangle", "04
                 "06_ShibaManga", "07_CatCinema", "08_AnimalTrio"]
 /// Pictures in the logos delivery, by path inside it → icon name. Keep in step with AppIconChoice.
 let logos: [(file: String, name: String)] = [("picacg/v2.png", "Panda"), ("Arc/v1_2.png", "Arc")]
+/// Colours in the Pro delivery, by folder → icon name. Keep in step with AppIconChoice.
+let proIcons: [(folder: String, name: String)] = [("Black-Gold", "BlackGold"), ("Pink", "Pink")]
 /// The app's own icon; every other one is an alternate.
 let primary = "MediaPocketPurple"
 /// Masters whose top and bottom rows hold the clipped rim of a shape behind the art, by the number of rows at each edge.
@@ -42,8 +48,8 @@ let clippedRims: [String: (top: Int, bottom: Int)] = ["MediaPocketPurple": (top:
 var options: [String: URL] = [:]
 var arguments = CommandLine.arguments.dropFirst()
 while let flag = arguments.popFirst() {
-    guard ["--set", "--themes", "--logos"].contains(flag), let folder = arguments.popFirst() else {
-        FileHandle.standardError.write("usage: swift Design/make-app-icons.swift [--set <folder>] [--themes <folder>] [--logos <folder>]\n".data(using: .utf8)!)
+    guard ["--set", "--themes", "--logos", "--pro"].contains(flag), let folder = arguments.popFirst() else {
+        FileHandle.standardError.write("usage: swift Design/make-app-icons.swift [--set <folder>] [--themes <folder>] [--logos <folder>] [--pro <folder>]\n".data(using: .utf8)!)
         exit(2)
     }
     options[flag] = URL(fileURLWithPath: folder)
@@ -188,6 +194,11 @@ if let delivery = options["--themes"] {
 }
 if let delivery = options["--logos"] {
     for logo in logos { make(scaled(load(delivery.appendingPathComponent(logo.file)), to: 1024), name: logo.name) }
+}
+if let delivery = options["--pro"] {
+    for icon in proIcons {
+        make(load(delivery.appendingPathComponent("\(icon.folder)/iOS/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")), name: icon.name)
+    }
 }
 
 // The icon before MediaPocketPurple: artwork from its iOS set, which this script leaves alone.

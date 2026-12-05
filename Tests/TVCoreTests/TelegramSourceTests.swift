@@ -162,3 +162,25 @@ private let telegramPreview = """
         #expect(error.localizedDescription.contains("too large"))
     }
 }
+
+/// A withheld video with nothing else to play is marked in the list, so it doesn't read as
+/// playable until opened; one with episode links may still play and stays unmarked (#3669).
+@Test func telegramWithheldVideoIsMarkedInTheList() {
+    let page = """
+    <div class="tgme_widget_message" data-post="aishowcn/95">
+    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/95">
+    <div class="message_media_not_supported_label">Media is too big</div></a>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 56</div>
+    <time datetime="2026-11-24T05:25:26+00:00" class="time">05:25</time></div>
+    <div class="tgme_widget_message" data-post="aishowcn/97">
+    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/97">
+    <div class="message_media_not_supported_label">Media is too big</div></a>
+    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 58<br>剧集选择：<a href="https://t.me/aishowcn/97?comment=38825">第1集-第10集</a></div>
+    <time datetime="2026-11-25T05:25:26+00:00" class="time">05:25</time></div>
+    """
+    let posts = TelegramSource.posts(in: page, channel: "aishowcn")
+    let marked = TelegramSource.videoFields(posts[0])["vod_remarks"]?.string
+    #expect(marked?.hasPrefix("2026-11-24 · ") == true)
+    #expect(marked == "2026-11-24 · Too large to play")
+    #expect(TelegramSource.videoFields(posts[1])["vod_remarks"]?.string == "2026-11-25")
+}

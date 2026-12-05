@@ -1251,6 +1251,8 @@ struct TMDBArtwork: View {
     var aspect: Binding<CGFloat?>? = nil
     /// Request headers for hosts that want them (Bilibili's covers, shown large on Apple TV's video page).
     var headers: [String: String] = [:]
+    /// Called when the image cannot be loaded, so callers can fall back to text (#4564).
+    var onFailure: (() -> Void)? = nil
     @State private var loaded: (url: URL, image: CGImage)?
     private static let cache: NSCache<NSURL, Box> = {
         let cache = NSCache<NSURL, Box>()
@@ -1278,7 +1280,9 @@ struct TMDBArtwork: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
             if let cached = Self.cached(url) { show(cached); return }
-            guard let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers), !Task.isCancelled else { return }
+            let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers)
+            guard !Task.isCancelled else { return }
+            guard let decoded else { onFailure?(); return }
             withAnimation(.easeOut(duration: 0.3)) { show(decoded) }
         }
     }
