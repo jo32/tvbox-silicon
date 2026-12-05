@@ -186,7 +186,7 @@ struct MusicSkinPlayButton: View {
 }
 
 /// The Glass skin: the song's cover fills the window and a thick glass slab floats over it. The left of the slab is clear glass
-/// with the song, what is read and Up Next; the right is a dark panel with a level meter, the time in red, the bar, the controls,
+/// with the song, what is read and Up Next; the right is a dark panel with the time in red, the bar, the controls,
 /// the volume and the line being sung.
 struct MusicGlassNowPlaying<Menu: View>: View {
     @Environment(Store.self) private var store
@@ -242,7 +242,6 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         .ignoresSafeArea()
         // A click on the slab ripples it like water. Read from the window's events, so the buttons keep their clicks.
         .onAppear {
-            MusicAudioLevels.shared.begin(store.music.player)
             clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
                 if let point = pointer, !reduceMotion, store.music.presentsPlayer {
                     let now = Date()
@@ -252,7 +251,6 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             }
         }
         .onDisappear {
-            MusicAudioLevels.shared.end()
             if let clicks { NSEvent.removeMonitor(clicks) }
             clicks = nil
         }
@@ -457,13 +455,10 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            GlassLevelMeter(playing: music.isPlaying && music.presentsPlayer, fraction: MusicSkinParts.fraction(music), red: Self.red, player: music.player)
-                .frame(height: 24)
             Text(MusicTime.text(music.seekingTo ?? music.position))
                 .font(.system(size: 52, weight: .bold)).monospacedDigit()
                 .foregroundStyle(Self.red)
                 .contentTransition(.numericText())
-                .padding(.top, 14)
             MusicScrubber().padding(.top, 10)
             transport(music).padding(.top, 14)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5).padding(.top, 22)
@@ -521,43 +516,5 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
-}
-
-/// Five keys at the top of the dark panel: while playing they jump like a level meter, the loudest in red; paused, they are small
-/// squares with a red dot where the song has got to.
-private struct GlassLevelMeter: View {
-    let playing: Bool
-    let fraction: Double
-    let red: Color
-    let player: AVPlayer
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            // The song's own loudness over the last 0.4 s when the player's sound can be read (MusicAudioLevels), else a
-            // dance of the meter's own.
-            let heard = playing ? MusicAudioLevels.shared.recent(endingAt: player.currentTime().seconds, count: 5, span: 0.08) : nil
-            let levels = heard ?? (0..<5).map { playing ? Self.level($0, at: time) : 0 }
-            let loudest = levels.indices.max { levels[$0] < levels[$1] } ?? 0
-            let dot = min(4, Int(fraction * 5))
-            HStack(alignment: .bottom, spacing: 5) {
-                ForEach(0..<5, id: \.self) { index in
-                    let lit = playing ? index == loudest : index == dot
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(lit ? red : Color.white.opacity(0.22))
-                        .frame(width: 11, height: playing ? max(8, 24 * levels[index]) : lit ? 8 : 11)
-                        .frame(height: 24, alignment: playing ? .bottom : .center)
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// A key's height, 0.25 to 1, from two waves at its own speeds.
-    private static func level(_ index: Int, at time: Double) -> Double {
-        let key = Double(index)
-        let wave: Double = sin(time * (2.1 + key * 0.7) + key * 1.3) * cos(time * 0.9 + key)
-        return 0.25 + 0.75 * abs(wave)
-    }
 }
 #endif
