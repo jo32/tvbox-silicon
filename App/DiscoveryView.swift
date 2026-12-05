@@ -377,7 +377,10 @@ struct GlobalSearchView: View {
               let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
         model.draft = text; submit(config)
         // `-qaSearchSources 1` opens Sources to Search over the results.
-        if UserDefaults.standard.bool(forKey: "qaSearchSources") { editingSearchSources = true }
+        // A moment later: on tvOS a sheet asked for while the search is starting never showed.
+        if UserDefaults.standard.bool(forKey: "qaSearchSources") {
+            Task { try? await Task.sleep(for: .seconds(2)); editingSearchSources = true }
+        }
     }
     #endif
 
@@ -575,6 +578,8 @@ struct GlobalSearchView: View {
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
+                #if !os(tvOS)
+                // The TV's Sources to Search button beside the summary already shows it lit; this line repeated it.
                 if store.searchSources.isLimited {
                     Button { editingSearchSources = true } label: {
                         HStack(spacing: 6) {
@@ -587,6 +592,7 @@ struct GlobalSearchView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("search.sources.limited")
                 }
+                #endif
                 if let aiError, aiError.keyword == model.keyword {
                     Text(aiError.message).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
                 }
