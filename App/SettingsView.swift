@@ -70,8 +70,8 @@ struct SettingsRow<Trailing: View>: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
-    /// The gold Pro tag after the subtitle: a Pro member's feedback, which is taken first.
-    var proTag = false
+    /// The Pro or Core tag after the subtitle: a Pro or Core member's feedback, which is taken first.
+    var tag: MemberTag.Kind? = nil
     @ViewBuilder var trailing: Trailing
     var body: some View {
         #if os(tvOS)
@@ -81,10 +81,10 @@ struct SettingsRow<Trailing: View>: View {
                 if let subtitle, !subtitle.isEmpty {
                     HStack(spacing: 10) {
                         Text(subtitle).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(3)
-                        if proTag { ProTag() }
+                        if let tag { MemberTag(kind: tag) }
                     }
-                } else if proTag {
-                    ProTag()
+                } else if let tag {
+                    MemberTag(kind: tag)
                 }
             }
             Spacer(minLength: 32)
@@ -94,7 +94,7 @@ struct SettingsRow<Trailing: View>: View {
         .padding(.horizontal, 28).padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
         #else
-        LabeledContent { trailing } label: { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle, proTag: proTag) }
+        LabeledContent { trailing } label: { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle, tag: tag) }
         #endif
     }
 }
@@ -783,8 +783,8 @@ struct FormLabel: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
-    /// The gold Pro tag after the subtitle (SettingsRow.proTag).
-    var proTag = false
+    /// The Pro or Core tag after the subtitle (SettingsRow.tag).
+    var tag: MemberTag.Kind? = nil
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
@@ -792,10 +792,10 @@ struct FormLabel: View {
                 if let subtitle, !subtitle.isEmpty {
                     HStack(spacing: 6) {
                         Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                        if proTag { ProTag() }
+                        if let tag { MemberTag(kind: tag) }
                     }
-                } else if proTag {
-                    ProTag()
+                } else if let tag {
+                    MemberTag(kind: tag)
                 }
             }
         } icon: { SettingsIcon(symbol: symbol, tint: tint) }

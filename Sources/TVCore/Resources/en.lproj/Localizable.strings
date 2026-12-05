@@ -999,6 +999,10 @@
 "Send Another" = "Send Another";
 "Your Feedback" = "Your Feedback";
 "Feedback from Pro members is handled first." = "Feedback from Pro members is handled first.";
+"Core" = "Core";
+"Yingxia Core" = "Yingxia Core";
+"Feedback from Core members is handled first." = "Feedback from Core members is handled first.";
+"Feedback from Pro and Core members is handled first." = "Feedback from Pro and Core members is handled first.";
 "%lld sent · %lld adopted" = "%lld sent · %lld adopted";
 "Received" = "Received";
 "Replied" = "Replied";

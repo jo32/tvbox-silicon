@@ -998,6 +998,10 @@
 "Send Another" = "再发一条";
 "Your Feedback" = "我的反馈";
 "Feedback from Pro members is handled first." = "Pro 会员的反馈会优先处理。";
+"Core" = "Core";
+"Yingxia Core" = "映匣 Core";
+"Feedback from Core members is handled first." = "Core 成员的反馈会优先处理。";
+"Feedback from Pro and Core members is handled first." = "Pro 和 Core 成员的反馈会优先处理。";
 "%lld sent · %lld adopted" = "已发送 %lld 条 · 已采纳 %lld 条";
 "Received" = "已收到";
 "Replied" = "已回复";
