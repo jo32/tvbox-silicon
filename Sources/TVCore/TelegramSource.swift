@@ -101,8 +101,9 @@ public enum TelegramSource {
     }
 
     /// A direct media address plays as-is. A Telegram embed or comment page is read for the
-    /// video address it carries, so playback stays in the app; a page without one (an
-    /// external line, or a video too large for the public widget) goes to web detection.
+    /// video address it carries, so playback stays in the app; a Telegram page whose video
+    /// is too large for the public widget says so, and any other page without an address
+    /// (an external line) goes to web detection.
     private static func play(_ address: String, endpoint: TelegramEndpoint, http: HTTPClient) async throws -> [String: JSONValue] {
         let header: JSONValue = .object(["Referer": .string("https://t.me/"), "User-Agent": .string(HTTPClient.userAgent)])
         if CatalogClient.isDirectMedia(address) { return ["parse": .number(0), "url": .string(address), "header": header] }
@@ -123,9 +124,15 @@ public enum TelegramSource {
         if let url = try? WebAddress.resolve(address) {
             // Only Telegram's own pages go through the source's entry; an external "main line" is read directly,
             // so the entry never sees addresses that aren't Telegram's.
-            let page = TelegramEndpoint.split(url) != nil ? endpoint.address(url) : url
-            if let html = try? await fetch(page, http: http), let video = video(in: html) {
-                return ["parse": .number(0), "url": .string(video), "header": header]
+            let isTelegram = TelegramEndpoint.split(url) != nil
+            let page = isTelegram ? endpoint.address(url) : url
+            if let html = try? await fetch(page, http: http) {
+                if let video = video(in: html) {
+                    return ["parse": .number(0), "url": .string(video), "header": header]
+                }
+                // A video too large for the preview has no address for web detection to
+                // find either; say so instead of letting detection time out (#3669).
+                if isTelegram, withholdsVideo(html) { throw withheldVideoError }
             }
         }
         return ["parse": .number(1), "url": .string(address), "header": header]
@@ -240,8 +247,18 @@ public enum TelegramSource {
     static func videoFields(_ post: Post) -> [String: JSONValue] {
         var fields: [String: JSONValue] = ["vod_id": .string(String(post.id)), "vod_name": .string(post.title)]
         if let poster = post.poster { fields["vod_pic"] = .string(poster) }
-        if !post.date.isEmpty { fields["vod_remarks"] = .string(post.date) }
+        // A post whose only video is too large for the preview says so in the list, so it
+        // doesn't read as playable until opened (#3669); one with episode links may still play.
+        let withheld = post.videoWithheld && post.video == nil && post.links.isEmpty
+        let remark = [post.date, withheld ? L10n.text("Too large to play") : ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        if !remark.isEmpty { fields["vod_remarks"] = .string(remark) }
         return fields
+    }
+
+    /// Why a withheld video won't play, said the same way on open and on play (#3669).
+    private static var withheldVideoError: TVError {
+        .unsupported(L10n.text("Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app."))
     }
 
     /// A post's details: its own video first, then its comment-thread episode ranges and
@@ -267,9 +284,7 @@ public enum TelegramSource {
             add(link.name, embedAddress(link.url, endpoint: endpoint))
         }
         guard !episodes.isEmpty || !drives.isEmpty else {
-            if post.videoWithheld {
-                throw TVError.unsupported(L10n.text("Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app."))
-            }
+            if post.videoWithheld { throw withheldVideoError }
             throw TVError.unsupported(L10n.text("This Telegram post has no playable video."))
         }
         let telegram = episodes.isEmpty ? [] : [(name: "Telegram", episodes: episodes.map { "\($0.name)$\($0.address)" })]
@@ -317,6 +332,12 @@ public enum TelegramSource {
         var videoWithheld = false
     }
 
+    /// Whether a preview or embed page says the post's video is one the public preview
+    /// won't serve ("Media is too big", #3669).
+    static func withholdsVideo(_ html: String) -> Bool {
+        html.contains("message_video_player not_supported")
+    }
+
     /// Every post a preview or embed page carries, in page order.
     static func posts(in html: String, channel: String) -> [Post] {
         guard let regex = try? NSRegularExpression(pattern: "data-post=\"([^\"]+)\"") else { return [] }
@@ -343,7 +364,7 @@ public enum TelegramSource {
         let date = first("<time[^>]+datetime=\"([^\"]+)\"", in: chunk).map { String($0.prefix(10)) } ?? ""
         return Post(id: id, title: title.isEmpty ? L10n.text("Telegram post") : title, text: text, poster: poster,
                     date: date, video: video(in: chunk), links: links(in: textHTML, channel: channel, postID: id),
-                    videoWithheld: chunk.contains("message_video_player not_supported"))
+                    videoWithheld: withholdsVideo(chunk))
     }
 
     /// The direct video address a page carries, if any.

@@ -2459,6 +2459,7 @@
 "This Telegram post is no longer in the channel's public preview." = "這則 Telegram 貼文已不在頻道的公開預覽中。";
 "This Telegram post has no playable video." = "這則 Telegram 貼文沒有可播放的影片。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "這部影片太大，Telegram 的公開網頁預覽不提供，所以映匣無法播放。請在 Telegram App 裡觀看。";
+"Too large to play" = "影片過大";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "這條線路是網盤分享連結，不是可播放的影片。請用對應網盤的 App 開啟連結，把檔案轉存到自己的網盤，然後從「網盤檔案」中播放。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "百度網盤沒有回傳此分享的檔案清單，連結可能已失效。";
 "This Baidu share has no video Yingxia can play." = "這個百度分享裡沒有映匣可播放的影片。";
