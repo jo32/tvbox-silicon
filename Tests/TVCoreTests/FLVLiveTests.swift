@@ -179,6 +179,40 @@ extension FLVLiveTests {
             #expect(!media.isEmpty)
         }
     }
+
+    @Test func failedCutsAreSkippedBeforePublishingTheLivePlaylist() async throws {
+        let resource = try #require(Bundle.module.url(forResource: "live-h264-aac", withExtension: "flv", subdirectory: "Fixtures"))
+        var cutter = FLVCutter()
+        let playable = try #require(cutter.feed(Data(contentsOf: resource)).first)
+        let broken = FLVSegmenter.Run(file: Data([0]), start: 0, duration: 2, discontinuity: false)
+        let server = try await LiveServer.start(["/stream": Data([0])])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/stream"))
+        let runs = [broken, playable, broken, playable]
+        let session = FLVLiveSession(url: url, headers: [:], device: RemuxSession.device(), cutter: FixedCuts(runs: runs))
+        defer { session.close() }
+
+        try await session.start()
+        let playlist = try #require(await session.playlist(0))
+        #expect(playlist.contains("#EXT-X-MEDIA-SEQUENCE:0"))
+        #expect(playlist.contains("#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"0-1.mp4\""))
+        #expect(playlist.split(separator: "\n").filter { $0.hasSuffix(".m4s") } == ["0-0.m4s", "0-1.m4s"])
+        for index in 0...1 {
+            let video = try await session.segment(track: 0, index: index)
+            let audio = try await session.segment(track: 1, index: index)
+            #expect(!video.isEmpty && !audio.isEmpty)
+        }
+    }
+}
+
+private struct FixedCuts: LiveCutter {
+    var runs: [FLVSegmenter.Run]
+    var name: String { "ts" }
+    mutating func feed(_ data: Data) throws -> [FLVSegmenter.Run] {
+        defer { runs.removeAll() }
+        return runs
+    }
+    mutating func resume() -> FLVSegmenter.Run? { nil }
 }
 
 /// A live stream's server: each address gives its bytes and then ends the connection, as one that expired does.
