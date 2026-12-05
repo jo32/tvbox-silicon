@@ -333,6 +333,8 @@ import TVCore
                          anchor: "playback", keywords: ["screenshot", "button", "截图", "按钮"]))
         list.append(flag("brightness_and_volume", PictureLevel.key, "Brightness and Volume", page: gestures, standard: true,
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
+        list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
+                         anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
         list.append(flag("watch_page_auto_play", WatchPage.autoPlayKey, "Play Automatically", page: videoPage, standard: true,
                          anchor: "playback", available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,

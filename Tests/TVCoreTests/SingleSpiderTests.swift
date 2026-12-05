@@ -79,6 +79,12 @@ import Testing
         #expect(error.localizedDescription.contains("./js/ss/a.py"))
         #expect(error.localizedDescription != ImportedFiles.missingMessage)
     }
+    // Right beside it too: a merged config's `./x.js` modules have one-part addresses, like a file added on its own (#4153).
+    let sibling = try #require(URL(string: "./合并.js", relativeTo: configFile)?.absoluteURL)
+    do { _ = try ImportedFiles.data(at: sibling); Issue.record("read a file that was never added") } catch {
+        #expect(error.localizedDescription.contains("./合并.js"))
+        #expect(error.localizedDescription != ImportedFiles.missingMessage)
+    }
     #expect(try ImportedFiles.data(at: URL(string: "https://example.com/a.py")!) == nil)
 }
 
@@ -101,4 +107,16 @@ import Testing
         let channels = try await HTTPClient().channels(live)
         #expect(channels.map(\.name) == ["CCTV-1"] && channels.first?.group == "央视", "\(ext)")
     }
+}
+
+// #4408: several scripts picked at once are each added as a spider; a JSON picked with its scripts is still the one
+// subscription, and the scripts sit beside it (#2902).
+@Test func pickedScriptsEachBecomeASubscription() {
+    let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
+    let scripts = [file("a.py"), file("b.PY"), file("c.js")]
+    #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
+    #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
+    #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])
+    #expect(ImportedFiles.subscriptions(among: [file("list.txt")]) == [file("list.txt")])
+    #expect(ImportedFiles.subscriptions(among: []).isEmpty)
 }

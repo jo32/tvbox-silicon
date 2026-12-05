@@ -91,21 +91,92 @@ extension View {
     /// A row of player buttons in one glass capsule, as a toolbar groups its items. A glass circle for each button
     /// read as a string of loose bubbles.
     func chromeGroup(inset: CGFloat = 0) -> some View {
-        padding(inset).glassSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
+        padding(inset).playerSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
     }
 }
 #endif
+
+/// Settings › Playback › Controls Style: the player's buttons and labels on Liquid Glass, or Classic, with no glass at
+/// all: bare white symbols and text over the controls' dark shading, as players drew them before glass (#3453).
+/// Liquid Glass unless chosen. iPhone, iPad and Mac; Apple TV's controls are AVKit's own.
+enum PlayerControlsStyle: String, CaseIterable, Identifiable {
+    case glass, classic
+    static let key = "player.controlsStyle"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .glass: L10n.text("Liquid Glass")
+        case .classic: L10n.text("Classic")
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Classic player controls (`PlayerControlsStyle`): set by the player for everything in it.
+    @Entry var classicPlayerControls = false
+}
+
+extension View {
+    /// The glass behind a player's button or label, or none with Classic controls. `backed`: a label shown over the
+    /// picture on its own (the volume, a skip, a failure), which in Classic keeps a dark plate so it reads over a
+    /// bright picture; the controls themselves have the controls' shading behind them and only cast a soft shadow.
+    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false) -> some View {
+        modifier(PlayerSurface(style: style, shape: shape, backed: backed))
+    }
+
+    /// Passes the chosen `PlayerControlsStyle` down to the player's controls.
+    func playerControlsStyle() -> some View { modifier(PlayerControlsStyleReader()) }
+}
+
+private struct PlayerSurface<S: Shape>: ViewModifier {
+    let style: GlassStyle
+    let shape: S
+    let backed: Bool
+    @Environment(\.classicPlayerControls) private var classic
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if !classic {
+            content.glassSurface(style, in: shape)
+        } else if !style.isVisible {
+            // Inside a group, whose own surface casts the shadow.
+            content
+        } else if backed {
+            content.background(.black.opacity(0.55), in: shape)
+        } else {
+            content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
+        }
+    }
+}
+
+private struct PlayerControlsStyleReader: ViewModifier {
+    @StoredSetting(PlayerControlsStyle.key) private var style = PlayerControlsStyle.glass.rawValue
+    @Environment(\.glassControls) private var glassControls
+    func body(content: Content) -> some View {
+        let classic = style == PlayerControlsStyle.classic.rawValue
+        // The player's own buttons (Try Again, Switch Line) flat too; its sheets set their own.
+        content.environment(\.classicPlayerControls, classic).environment(\.glassControls, classic ? false : glassControls)
+    }
+}
 
 #if os(macOS)
 /// `chromeButton()` on the Mac: the bordered glass circle alone, or a plain button in a group's capsule.
 private struct MacChromeButton: ViewModifier {
     @Environment(\.chromeGrouped) private var grouped
+    @Environment(\.classicPlayerControls) private var classic
     @ViewBuilder func body(content: Content) -> some View {
         if grouped {
             content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 34, height: 34)
                 .playerBarButton()
+        } else if classic {
+            // Classic controls (`PlayerControlsStyle`): the bare symbol, with the hover circle a grouped one has.
+            content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .fixedSize()
+                .frame(width: 34, height: 34)
+                .playerBarButton()
+                .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
         } else {
             content.controlButton().buttonBorderShape(.circle).appControlSize(.large)
         }
@@ -141,6 +212,12 @@ extension View {
         #else
         liveGlassSurface(style, in: shape)
         #endif
+    }
+
+    /// The frosted material `glassSurface` draws before OS 26, on every OS: for a surface drawn in pieces, such as the
+    /// rows of a Settings card, where real glass would light the edge of every piece (#4506).
+    func frostedSurface(in shape: some Shape) -> some View {
+        background { shape.fill(.ultraThinMaterial) }
     }
 
     @ViewBuilder fileprivate func liveGlassSurface(_ style: GlassStyle, in shape: some Shape) -> some View {
@@ -1308,10 +1385,14 @@ private actor PosterLoader {
         let task = Task {
             let disk = MediaCache.shared
             let ticket = disk.ticket()
-            let scope = PosterResource.artworkScope(resource.url)
-            let cached = disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
+            // An inline cover (`data:`) is its own data: it stays out of the disk cache, whose index would keep all of it
+            // as the entry's scope (#4449).
+            let inline = PosterResource.isInline(resource.url)
+            let scope = inline ? "" : PosterResource.artworkScope(resource.url)
+            let cached = inline ? nil : disk.data(for: resource.cacheKey, kind: .artwork, scope: scope)
             let data: Data
             if let cached { data = cached }
+            else if inline { data = try await HTTPClient().get(resource.url).0 }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
             else {
@@ -1332,7 +1413,7 @@ private actor PosterLoader {
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
             }
-            if cached == nil {
+            if cached == nil, !inline {
                 disk.store(data, for: resource.cacheKey, kind: .artwork, scope: scope, ttl: 30 * 86400, ticket: ticket)
             }
             return PosterBitmap(image)
@@ -1747,6 +1828,11 @@ struct LoadingCard: View {
     /// Hides the card for waits shorter than this, such as the brief stall after every seek.
     var appearAfter: TimeInterval = 0
     var maxWidth: CGFloat = .infinity
+    /// The player's card: breathing dots (`BreathingDots`) in place of the spinners.
+    var breathing = false
+    /// The bare spinner before the card. Off where something on the page already spins for the wait (the Mac video
+    /// page's Play button), so nothing shows until the card has something to say.
+    var spinsFirst = true
     let progress: () -> LoadingProgress
     @State private var started = Date()
 
@@ -1757,8 +1843,9 @@ struct LoadingCard: View {
             Group {
                 if speaks {
                     card(progress(), elapsed: Int(elapsed)).transition(.opacity)
-                } else if elapsed >= appearAfter {
-                    ProgressView().frame(maxWidth: maxWidth).padding(.vertical, 14).transition(.opacity)
+                } else if spinsFirst, elapsed >= appearAfter {
+                    Group { if breathing && !LoadingStyle.isClassic { BreathingDots(size: 24) } else { ProgressView() } }
+                        .frame(maxWidth: maxWidth).padding(.vertical, 14).transition(.opacity)
                 }
             }
             .animation(.smooth(duration: 0.3), value: speaks)
@@ -1769,7 +1856,7 @@ struct LoadingCard: View {
         let explains = Double(elapsed) >= Self.patience && state.reason != nil
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                ProgressView().appControlSize(.small)
+                if breathing && !LoadingStyle.isClassic { BreathingDots(size: 18) } else { ProgressView().appControlSize(.small) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title).font(.callout.weight(.semibold)).lineLimit(1)
                     if let detail = state.detail {
@@ -1956,13 +2043,14 @@ private struct ChromeButtonStyle: ButtonStyle {
     var reach: CGFloat = 0
     @Environment(\.isEnabled) private var enabled
     @Environment(\.chromeGrouped) private var grouped
+    @Environment(\.classicPlayerControls) private var classic
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline).foregroundStyle(.white)
             .frame(width: 44, height: 44)
             // In a button group the group's capsule is the glass; a pressed button lights up inside it.
-            .background { if grouped { Circle().fill(.white.opacity(configuration.isPressed ? 0.2 : 0)) } }
-            .glassSurface(grouped ? .identity : .regular.interactive(), in: Circle())
+            .background { if grouped || classic { Circle().fill(.white.opacity(configuration.isPressed ? 0.2 : 0)) } }
+            .playerSurface(grouped ? .identity : .regular.interactive(), in: Circle())
             .padding(reach)
             .contentShape(reach > 0 ? AnyShape(Rectangle()) : AnyShape(Circle()))
             .padding(-reach)

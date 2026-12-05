@@ -55,4 +55,12 @@ public struct PlaybackKeyboard: Sendable {
     public static func wakesMacChrome(keyCode: UInt16) -> Bool {
         !(123...126).contains(keyCode)
     }
+
+    /// Steps the player's volume by `delta` on macOS, clamped to `0...1` and rounded to whole percent steps so
+    /// repeated 5% adjustments reach 0% and 100% cleanly. Raising volume unmutes; lowering while muted stays muted.
+    public static func adjustedVolume(current: Float, muted: Bool, delta: Float) -> (volume: Float, muted: Bool) {
+        if muted, delta < 0 { return (min(1, max(0, current)), true) }
+        let stepped = ((Double(current) + Double(delta)) * 100).rounded() / 100
+        return (Float(min(1, max(0, stepped))), delta > 0 ? false : muted)
+    }
 }

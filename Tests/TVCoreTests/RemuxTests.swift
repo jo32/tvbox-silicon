@@ -468,6 +468,7 @@ import VideoToolbox
             let initialization = try await fetch(url.deletingLastPathComponent().appending(path: "0.mp4"))
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
+            #expect(Remux.hdrPicture(url)?.dolbyVision == true, "\(name)")
         }
     }
 
@@ -483,6 +484,8 @@ import VideoToolbox
         let dovi = try #require(RemuxPlan.box("dvvC", in: initialization))   // FFmpeg names a profile 8 configuration dvvC
         #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && dovi[4] >> 4 == 1 && dovi[3] & 0b111 == 0b101)
         #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        // The TV is asked for Dolby Vision, not HDR10, before AVPlayer opens it (#4390).
+        #expect(Remux.hdrPicture(url)?.dolbyVision == true)
         let video = String(decoding: try await fetch(url.deletingLastPathComponent().appending(path: "0.m3u8")), as: UTF8.self)
         var pictures = Data()
         for name in video.split(separator: "\n").filter({ !$0.hasPrefix("#") }) {
@@ -685,6 +688,50 @@ import VideoToolbox
         #expect(!RemuxSession.makesAhead(11, latest: 0, bounds: bounds))
         #expect(RemuxSession.makesAhead(110, latest: 100, bounds: bounds) && !RemuxSession.makesAhead(111, latest: 100, bounds: bounds))
         #expect(RemuxSession.makesAhead(600, latest: 599, bounds: bounds))
+    }
+
+    /// #4332: sound converted to AAC lost what the encoder still held (~45 ms) whenever the repackager jumped (a seek,
+    /// or AVPlayer asking ahead), so the segment made before the jump ended short of the next one, and the sound ran
+    /// ahead of the picture by that much more each time. However the segments are made, each one's sound now runs from
+    /// where the one before it ends to its own end, and no frames are left in the encoder. The fixture is the first 42 s
+    /// of remux-long.mkv with a tone in MPEG-1 Layer II (24 kHz), which is converted; read slowly, so that asking
+    /// out of order makes the repackager jump.
+    @Test func convertedSoundRunsOnAcrossJumps() async throws {
+        let began = Date()
+        let source = TricklingSource(try Remux.fileSource(fixture("remux-long-mp2.mkv")))
+        let master = try await Remux.open(source)
+        defer { Remux.stop(master) }
+        let folder = master.deletingLastPathComponent()
+        let session = try #require(Remux.session(master))
+        let audio = try #require(session.plan.tracks.firstIndex { $0.kind == .audio })
+        #expect(session.plan.tracks[audio].mode == .aac)
+        let text = String(decoding: try await fetch(folder.appending(path: "\(audio).m3u8")), as: UTF8.self)
+        let map = try #require(text.firstMatch(of: /URI="([^"]+)"/)?.1)
+        let header = MP4Boxes(try await fetch(folder.appending(path: String(map))))
+        let rate = try #require(header.timescale)
+        let names = try await playlist(master, track: audio).segments
+        try #require(names.count >= 6, "\(text)")
+        // Asked out of order, as AVPlayer does around a seek: the repackager jumps ahead, back, and ahead again.
+        var spans: [Int: (start: Int64, end: Int64)] = [:]
+        for index in [0, 4, 1, 5] + Array(names.indices) where spans[index] == nil {
+            spans[index] = try #require(MP4Boxes(try await fetch(folder.appending(path: names[index]))).span(defaultDuration: header.defaultDuration))
+        }
+        Remux.stop(master)
+        let bounds = session.plan.bounds
+        func sample(_ time: Int64) -> Int64 { (time + RemuxSession.offset) * Int64(rate) / 1_000_000 }
+        for index in names.indices {
+            let span = try #require(spans[index])
+            // It ends past the next segment's start by less than one AAC frame, as one made straight through does.
+            if index + 1 < names.count {
+                let end = sample(bounds[index + 1])
+                #expect(span.end >= end && span.end < end + 1024, "segment \(index) ends at \(span.end - end) samples from its end")
+            }
+            if index > 0 { #expect(span.start == spans[index - 1]!.end, "segment \(index) starts \(span.start - spans[index - 1]!.end) samples after the one before") }
+        }
+        // Closing the session empties the encoder too.
+        try await Task.sleep(for: .milliseconds(600))
+        let left = await Diagnostics.shared.snapshot().entries.filter { $0.date >= began && $0.message.contains("left in the queue") }
+        #expect(left.isEmpty, "\(left.map(\.message))")
     }
 
     /// The segments a track's playlist lists, and how long they run together.
@@ -1091,6 +1138,66 @@ import VideoToolbox
         }
         try #require(status == kCCSuccess)
         return output.prefix(moved)
+    }
+}
+
+/// The boxes of a fragmented MP4 that time its samples: the header's timescale and default sample duration, and the
+/// span of a media segment's fragments, from the first one's decode time to the end of the last one's samples.
+private struct MP4Boxes {
+    let bytes: [UInt8]
+    init(_ data: Data) { bytes = [UInt8](data) }
+
+    private func integer(_ at: Int, _ size: Int) -> Int64 { (0..<size).reduce(Int64(0)) { $0 << 8 | Int64(bytes[at + $1]) } }
+
+    /// The payloads of the boxes along `path` (each one inside the one before it), between `from` and `to`.
+    func boxes(_ path: [String], from: Int = 0, to: Int? = nil) -> [Range<Int>] {
+        var found: [Range<Int>] = []
+        var at = from
+        let end = to ?? bytes.count
+        while at + 8 <= end {
+            var size = Int(integer(at, 4)), header = 8
+            if size == 1 { size = Int(integer(at + 8, 8)); header = 16 } else if size == 0 { size = end - at }
+            guard size >= header, at + size <= end else { break }
+            if String(decoding: bytes[at + 4 ..< at + 8], as: UTF8.self) == path[0] {
+                if path.count == 1 { found.append(at + header ..< at + size) }
+                else { found += boxes(Array(path.dropFirst()), from: at + header, to: at + size) }
+            }
+            at += size
+        }
+        return found
+    }
+
+    var timescale: Int? {
+        guard let mdhd = boxes(["moov", "trak", "mdia", "mdhd"]).first else { return nil }
+        return Int(integer(mdhd.lowerBound + (bytes[mdhd.lowerBound] == 1 ? 20 : 12), 4))
+    }
+
+    var defaultDuration: Int64 { boxes(["moov", "mvex", "trex"]).first.map { integer($0.lowerBound + 12, 4) } ?? 0 }
+
+    func span(defaultDuration: Int64) -> (start: Int64, end: Int64)? {
+        var start: Int64?, end: Int64 = 0
+        for traf in boxes(["moof", "traf"]) {
+            guard let tfdt = boxes(["tfdt"], from: traf.lowerBound, to: traf.upperBound).first else { return nil }
+            var time = integer(tfdt.lowerBound + 4, bytes[tfdt.lowerBound] == 1 ? 8 : 4)
+            if start == nil { start = time }
+            var duration = defaultDuration
+            if let tfhd = boxes(["tfhd"], from: traf.lowerBound, to: traf.upperBound).first {
+                let flags = integer(tfhd.lowerBound + 1, 3)
+                var at = tfhd.lowerBound + 8 + (flags & 0x1 != 0 ? 8 : 0) + (flags & 0x2 != 0 ? 4 : 0)
+                if flags & 0x8 != 0 { duration = integer(at, 4); at += 4 }
+            }
+            for trun in boxes(["trun"], from: traf.lowerBound, to: traf.upperBound) {
+                let flags = integer(trun.lowerBound + 1, 3), count = Int(integer(trun.lowerBound + 4, 4))
+                var at = trun.lowerBound + 8 + (flags & 0x1 != 0 ? 4 : 0) + (flags & 0x4 != 0 ? 4 : 0)
+                let fields = [0x100, 0x200, 0x400, 0x800].filter { flags & Int64($0) != 0 }.count
+                for _ in 0..<count {
+                    time += flags & 0x100 != 0 ? integer(at, 4) : duration
+                    at += fields * 4
+                }
+            }
+            end = time
+        }
+        return start.map { ($0, end) }
     }
 }
 

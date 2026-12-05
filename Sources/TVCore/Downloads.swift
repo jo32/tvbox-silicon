@@ -111,6 +111,17 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             return a.item.episode.localizedStandardCompare(b.item.episode) == .orderedAscending
         }.map(\.item)
     }
+
+    /// What a cached show's Play goes on with (#4484), as Continue does on a video's page: the episode watched last, or
+    /// once that one is finished, the one saved after it. Nil when none has been watched, or the last one watched is
+    /// finished and was the last saved, so Play starts from the first. `episodes` are in episode order; `progress` is
+    /// where each was left (`Store.cachedProgress`, the newer of its own and its online history).
+    public static func continuation(in episodes: [DownloadItem], progress: (DownloadItem) -> DownloadWatchProgress?) -> DownloadItem? {
+        let watched = episodes.indices.compactMap { index in progress(episodes[index]).map { (index: index, progress: $0) } }
+        guard let last = watched.max(by: { $0.progress.updatedAt < $1.progress.updatedAt }) else { return nil }
+        if !last.progress.completed { return episodes[last.index] }
+        return episodes.indices.contains(last.index + 1) ? episodes[last.index + 1] : nil
+    }
 }
 
 /// Downloaded episodes and the queue that fetches them. A fixed number of downloads run at once
@@ -256,7 +267,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             if existing.status == .failed || existing.status == .paused { resume(existing.id) }
             return existing
         }
-        let item = DownloadItem(id: UUID().uuidString.lowercased(), title: title, episode: source.episodeName, poster: poster,
+        let item = DownloadItem(id: UUID().uuidString.lowercased(), title: title, episode: source.episodeName, poster: poster.flatMap(PosterResource.storable),
                                 posterHeaders: posterHeaders, source: source, created: Date())
         items.append(item)
         save()

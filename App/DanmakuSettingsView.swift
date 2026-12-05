@@ -153,7 +153,7 @@ private struct FormDanmakuSettingsPage: View {
     var body: some View {
         Form {
             Group {
-                Section {
+                SettingsCardSection {
                     Picker(selection: settings.$area) {
                         ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: {
@@ -202,7 +202,7 @@ private struct FormDanmakuSettingsPage: View {
                 } footer: {
                     Text(DanmakuSettings.densityNote)
                 }
-                Section {
+                SettingsCardSection {
                     Toggle(isOn: settings.$scrolling) {
                         FormLabel(symbol: "arrow.left", tint: .blue, title: L10n.text("Scrolling Comments"))
                     }
@@ -224,7 +224,7 @@ private struct FormDanmakuSettingsPage: View {
                 } footer: {
                     Text(DanmakuSettings.colorsNote)
                 }
-                Section {
+                SettingsCardSection {
                     HStack {
                         TextField(L10n.text("Add a word or /pattern/"), text: $newWord)
                             .onSubmit(addWord)
@@ -256,13 +256,16 @@ private struct FormDanmakuSettingsPage: View {
                 }
                 // Matching, the preferred platform and the server, as in the player's Danmaku Settings sheet.
                 DanmakuServiceSettings(showsSwitch: false, showsDisplay: false)
-                Section {
+                SettingsCardSection {
                     SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) { settings.reset() }
                         .disabled(settings.isStandard)
+                } header: {
+                    EmptyView()
                 } footer: {
                     Text(DanmakuSettings.appliesNote)
                 }
             }
+            .environment(\.settingsGlassCards, true)
             .settingsRows()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -404,19 +407,17 @@ private struct TVDanmakuSettingsPage: View {
     }
 }
 
-/// The danmaku servers on the TV (#1408): one row types a new address, which is tested before it is added; each server
-/// opens its own page to move or remove it.
+/// The danmaku servers on the TV (#1408): one row types a new address, saved after a local format check; each server
+/// opens its own page to test, move or remove it (#4492).
 private struct TVDanmakuServersPage: View {
     @State private var servers = DanmakuService.servers()
     @State private var draft = ""
-    @State private var checking = false
     @State private var failure: String?
 
     var body: some View {
         TVSettingsSubpage(symbol: "server.rack", title: L10n.text("Danmaku Servers")) {
             TVSettingsSection(footer: failure ?? DanmakuService.serversNote) {
                 TVSettingsField(title: L10n.text("Add Server"), text: $draft, emptyValue: "")
-                    .disabled(checking)
                     .onChange(of: draft) { _, typed in add(typed) }
                 if !servers.contains(CatalogDanmakuClient.defaultServer) {
                     TVSettingsAction(title: L10n.text("Add Built-in Services")) {
@@ -425,7 +426,6 @@ private struct TVDanmakuServersPage: View {
                 }
             }
             TVSettingsSection(title: L10n.text("Order")) {
-                if checking { TVSettingsAction(title: L10n.text("Add Server"), busy: true) {}.disabled(true) }
                 ForEach(Array(servers.enumerated()), id: \.element) { index, server in
                     TVSettingsLink(title: DanmakuService.title(for: server), value: (index + 1).formatted()) { TVDanmakuServerPage(address: server) }
                 }
@@ -437,15 +437,13 @@ private struct TVDanmakuServersPage: View {
     private func add(_ typed: String) {
         guard !typed.isEmpty else { return }
         draft = ""
-        checking = true; failure = nil
-        Task {
-            do {
-                let added = try await DanmakuService.check(typed)
-                try DanmakuService.save(servers: DanmakuService.servers() + [added])
-            } catch {
-                failure = error.localizedDescription
-            }
-            checking = false
+        // #4492: save on a local format check; testing is now a manual action on the server's own page.
+        do {
+            let added = try DanmakuService.normalized(typed)
+            try DanmakuService.save(servers: DanmakuService.servers() + [added])
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
         }
     }
     private func change(_ edit: () throws -> Void) {
@@ -458,13 +456,16 @@ private struct TVDanmakuServerPage: View {
     let address: String
     @Environment(\.dismiss) private var dismiss
     @State private var servers = DanmakuService.servers()
+    @State private var checking = false
+    @State private var result: String?
 
     var body: some View {
         // With a single server the page has no focusable row at all, so on tvOS a Menu/Back press went to the system and
         // left the app instead of going back (#3341): claim focus and route the exit to dismiss, as the account pages do.
         // Only then: `loadingFocus` makes the whole page one focusable view, and with two or more servers that view took
         // the focus the Move and Remove rows inside it needed, so none of them could be selected (#3644, #3973).
-        if servers.count > 1 {
+        // A custom server now has a Test row (#4492), so it keeps the normal page and its own focus.
+        if servers.count > 1 || address != CatalogDanmakuClient.defaultServer {
             page
         } else {
             page.loadingFocus(takeFocus: true) { dismiss() }
@@ -474,6 +475,12 @@ private struct TVDanmakuServerPage: View {
     private var page: some View {
         let index = servers.firstIndex(of: address) ?? 0
         return TVSettingsSubpage(symbol: "server.rack", title: DanmakuService.title(for: address)) {
+            // #4492: a slow server can be saved and tested later, by hand, from here.
+            if address != CatalogDanmakuClient.defaultServer {
+                TVSettingsSection(footer: result ?? L10n.text("Test when the server is ready; a slow first reply won't stop it being saved.")) {
+                    TVSettingsAction(title: L10n.text("Test Server"), busy: checking) { Task { await test() } }
+                }
+            }
             if servers.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
                     if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { try? DanmakuService.move(address, to: 0) } }
@@ -488,6 +495,18 @@ private struct TVDanmakuServerPage: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+    }
+
+    private func test() async {
+        guard !checking else { return }
+        checking = true; result = nil
+        do {
+            _ = try await DanmakuService.check(address)
+            result = L10n.text("Server responded to the test.")
+        } catch {
+            result = error.localizedDescription
+        }
+        checking = false
     }
 }
 
@@ -515,6 +534,18 @@ private struct TVDanmakuWordsPage: View {
                 }
             }
         }
+    }
+}
+#endif
+
+#if DEBUG
+/// `-qaPage danmaku-server:<address>` (Apple TV): one danmaku server's own page, to check where focus lands (#4492).
+struct QADanmakuServerPage: View {
+    let address: String
+    var body: some View {
+        #if os(tvOS)
+        NavigationStack { TVDanmakuServerPage(address: address) }
+        #endif
     }
 }
 #endif

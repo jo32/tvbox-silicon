@@ -59,3 +59,20 @@ public struct MobilePiPState: Sendable, Equatable {
         return true
     }
 }
+
+/// What a player does with its session coming back from the floating window. The queue can move the window on to the
+/// next episode by itself, and only the window follows it then: the player still shows the episode it had (#4519).
+public enum FloatingReturn: Equatable, Sendable {
+    /// The episode the player shows: its links to the episode list are made again.
+    case relink
+    /// A later episode, while the player's episode is still the one playing: the player moves on to the episode the
+    /// window reached, which links it. Linked to the episode shown, the queue queued again the one already playing.
+    case follow
+    /// A later episode the app already plays (the window's return button chose it): that change links the player.
+    case wait
+
+    public static func decide<Episode: Equatable>(reached: Episode, shown: Episode, playing: Episode?) -> FloatingReturn {
+        if reached == shown { return .relink }
+        return playing == shown ? .follow : .wait
+    }
+}
