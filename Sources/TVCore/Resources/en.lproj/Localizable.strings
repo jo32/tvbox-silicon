@@ -2461,7 +2461,7 @@
 "This Telegram post is no longer in the channel's public preview." = "This Telegram post is no longer in the channel's public preview.";
 "This Telegram post has no playable video." = "This Telegram post has no playable video.";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app.";
-"Video too large, watch in Telegram" = "Video too large, watch in Telegram";
+"Too large to play" = "Too large to play";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk didn't return the share's file list. The link may have expired.";
 "This Baidu share has no video Yingxia can play." = "This Baidu share has no video Yingxia can play.";

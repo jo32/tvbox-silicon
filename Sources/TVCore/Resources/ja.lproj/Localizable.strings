@@ -2458,7 +2458,7 @@
 "This Telegram post is no longer in the channel's public preview." = "この Telegram 投稿はチャンネルの公開プレビューにありません。";
 "This Telegram post has no playable video." = "この Telegram 投稿には再生できる動画がありません。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "この動画はサイズが大きすぎるため Telegram の公開 Web プレビューでは提供されず、Yingxia では再生できません。Telegram アプリで視聴してください。";
-"Video too large, watch in Telegram" = "動画が大きすぎます。Telegram アプリでご覧ください";
+"Too large to play" = "サイズ超過";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "この回線はクラウドドライブの共有リンクで、再生できる動画ではありません。該当するドライブのアプリでリンクを開き、ファイルを自分のドライブに保存してから「クラウドファイル」で再生してください。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk が共有のファイル一覧を返しませんでした。リンクの有効期限が切れている可能性があります。";
 "This Baidu share has no video Yingxia can play." = "この Baidu 共有には再生できる動画がありません。";
