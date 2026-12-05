@@ -21,7 +21,9 @@ public enum Feedback {
     public struct Issue: Decodable, Equatable, Sendable {
         public let number: Int
         public let url: URL
-        public init(number: Int, url: URL) { self.number = number; self.url = url }
+        /// Sent by a Pro member, so it is taken first (the server labels it `pro`). Nil from a server from before.
+        public var pro: Bool?
+        public init(number: Int, url: URL, pro: Bool? = nil) { self.number = number; self.url = url; self.pro = pro }
     }
 
     public enum Failure: LocalizedError, Equatable {
@@ -174,7 +176,7 @@ public enum Feedback {
     public static func send(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
                             progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Issue {
         // An identical message sent again within minutes opens nothing new: it is the issue it already opened (#2322).
-        if let existing = duplicate(of: message, defaults: defaults) { return Issue(number: existing.number, url: existing.url) }
+        if let existing = duplicate(of: message, defaults: defaults) { return Issue(number: existing.number, url: existing.url, pro: existing.pro) }
         #if DEBUG
         // Debug builds and simulators only send with `-qaFeedback <url>` (e.g. a local `wrangler dev`).
         guard let address = defaults.string(forKey: "qaFeedback").flatMap(URL.init(string:)) else { throw Failure.failed }
@@ -236,6 +238,8 @@ public enum Feedback {
         public var hash: String?
         /// How many replies the viewer has read, so newer ones can be marked.
         public var seen = 0
+        /// A Pro member's, as the server said when it was sent; `Status.pro` is newer when there is one.
+        public var pro: Bool?
         public var id: Int { number }
     }
 
@@ -254,7 +258,7 @@ public enum Feedback {
     }
 
     static func remember(_ issue: Issue, message: String, kind: Kind, date: Date = Date(), defaults: UserDefaults) {
-        let sent = Sent(number: issue.number, url: issue.url, title: title(message), kind: kind, date: date, hash: hash(message))
+        let sent = Sent(number: issue.number, url: issue.url, title: title(message), kind: kind, date: date, hash: hash(message), pro: issue.pro)
         save([sent] + self.sent(defaults: defaults).filter { $0.number != issue.number }, defaults: defaults)
     }
 
@@ -297,6 +301,8 @@ public enum Feedback {
         public let number: Int
         public let state: State
         public let replies: [Reply]
+        /// Has the `pro` label: a Pro member's, taken first. Nil from a server from before.
+        public let pro: Bool?
     }
 
     /// The newest issues' statuses by number. Ones that are gone, or no longer feedback, are left out.

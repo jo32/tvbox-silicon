@@ -36,6 +36,8 @@ public struct Account: Codable, Sendable, Equatable {
             /// open, fixed (a reported bug), adopted (a suggested idea), closed, declined or duplicate.
             public var status: String
             public var sent: Double
+            /// Has the `pro` label: a Pro member's, taken first. Nil from a server from before.
+            public var pro: Bool?
             public var id: Int { number }
         }
         public var sent: Int

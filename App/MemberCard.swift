@@ -371,6 +371,26 @@ struct StatusPill: View {
     }
 }
 
+/// The gold Pro tag: next to a Pro member's name in Settings, and on Pro members' feedback, which is taken first.
+struct ProTag: View {
+    static let gradient = LinearGradient(colors: [Color(red: 1, green: 0.72, blue: 0.2), Color(red: 1, green: 0.5, blue: 0.2)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+    var body: some View {
+        Text(L10n.text("Pro"))
+            #if os(tvOS)
+            .font(.system(size: 20, weight: .bold))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            #else
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            #endif
+            .foregroundStyle(.white)
+            .background(Self.gradient, in: Capsule())
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
 /// Gold, for the one button on the page that brings Pro.
 struct GoldButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled

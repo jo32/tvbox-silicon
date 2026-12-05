@@ -506,10 +506,11 @@ struct AccountView: View {
         }
     }
 
-    private func feedbackPage(_ feedback: Account.Feedback) -> some View {
+    /// Not private: `-qaPage account-feedback` (QAAccountFeedback) opens it by itself.
+    func feedbackPage(_ feedback: Account.Feedback) -> some View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
                      subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
-            SettingsGroup {
+            SettingsGroup(footer: feedback.issues.contains { $0.pro == true } ? L10n.text("Feedback from Pro members is handled first.") : nil) {
                 ForEach(feedback.issues) { issue in
                     issueRow(issue)
                 }
@@ -574,7 +575,7 @@ struct AccountView: View {
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: statusSymbol(issue.status), tint: statusTint(issue.status),
                                 title: issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title,
-                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)") {
+                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)", proTag: issue.pro == true) {
             StatusPill(text: statusText(issue.status), tint: statusTint(issue.status))
         }
         #if os(tvOS)
@@ -749,12 +750,7 @@ struct AccountHeaderRow: View {
                     HStack(spacing: 6) {
                         Text(accounts.account?.displayName ?? L10n.text("Sign In"))
                             .font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                        if accounts.isPro {
-                            Text(L10n.text("Pro")).font(.caption.weight(.bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(LinearGradient(colors: [Color(red: 1, green: 0.72, blue: 0.2), Color(red: 1, green: 0.5, blue: 0.2)],
-                                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
-                        }
+                        if accounts.isPro { ProTag() }
                     }
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -836,3 +832,17 @@ struct AccountSettingsRow: View {
         return accounts.isPro ? "\(L10n.text("Pro")) · \(points)" : points
     }
 }
+
+#if DEBUG
+/// `-qaPage account-feedback` (with `-qaAccounts` and `-qaAccountToken`): Settings › Account › Your Feedback by itself,
+/// to see its rows (the Pro tag) without a tap.
+struct QAAccountFeedback: View {
+    @State private var accounts = AccountStore.shared
+    var body: some View {
+        Group {
+            if let account = accounts.account { AccountView().feedbackPage(account.feedback) } else { ProgressView() }
+        }
+        .task { await accounts.refresh() }
+    }
+}
+#endif
