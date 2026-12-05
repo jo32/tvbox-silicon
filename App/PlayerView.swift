@@ -245,7 +245,7 @@ struct PlaybackView: View {
             }
             if let parked = FloatingPlayback.shared.take(session) {
                 // Back from Picture in Picture: the video plays on where it is.
-                startCatalogPlayback(session, channel: channel, store: store, resuming: true)
+                reclaim(parked)
                 // Turned landscape before it floated (#2483): closing the screen dropped the turn, so put it back.
                 // Only for a player of its own screen (a watch page turns for itself), and not on a foldable's
                 // large inner screen, which plays the way it is held (#1967).
@@ -274,7 +274,14 @@ struct PlaybackView: View {
         // page gone. A fullscreen page drops back to the page first, so the window does not float over a
         // fullscreen black player; the parked session is the page's own, so no new player screen is needed.
         .onChange(of: pip.floating) { _, floating in
-            guard floating, session.error == nil else { return }
+            // The window came back into a watch page, which stayed (#4519): nothing opens the page's player again, so it
+            // takes the session back here. Left with the window's links, the queue moved only the window on, and the page
+            // and the next window went on with the episode shown before, queueing again an episode already playing.
+            if !floating {
+                if session.error == nil, let parked = FloatingPlayback.shared.take(session) { reclaim(parked) }
+                return
+            }
+            guard session.error == nil else { return }
             FloatingPlayback.shared.park(channel, session: session, pip: pip, store: store)
             if let watch {
                 if watch.fullScreen { watch.toggleFullScreen(false) }
@@ -578,6 +585,23 @@ struct PlaybackView: View {
         showsChrome = true
         scheduleHide()
     }
+
+    #if os(iOS)
+    /// Links a session back from Picture in Picture to the store again. The queue may have moved it on to a later
+    /// episode in the window, which only the window followed (#4519): the player then moves on to that episode, and
+    /// `.onChange(of: channel)` links it, rather than linking the session to the episode the player showed before.
+    private func reclaim(_ parked: FloatingPlayback.Parked) {
+        let decision = FloatingReturn.decide(reached: parked.channel, shown: channel, playing: store.playing)
+        if decision != .relink {
+            Diagnostics.shared.record(.info, "player", "back from Picture in Picture on a later episode name=\(parked.channel.name) \(decision)")
+        }
+        switch decision {
+        case .relink: startCatalogPlayback(session, channel: channel, store: store, resuming: true)
+        case .follow: store.playing = parked.channel
+        case .wait: break
+        }
+    }
+    #endif
 
     /// Opening the player shows the controls for a moment, except at the top of a watch page, which plays by itself.
     /// Another episode taking over the open player (auto-play at the end of one, Next) leaves them as they were: still
