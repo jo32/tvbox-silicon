@@ -57,6 +57,11 @@ struct MusicMacBar: View {
             guard !Self.qaOpened, let panel = UserDefaults.standard.string(forKey: "qaNowPlaying") else { return }
             Self.qaOpened = true
             open(panel == "queue" ? .queue : .lyrics)
+            // `-qaCloseNowPlaying <seconds>` closes it again after that long, to see what closing leaves behind.
+            let close = UserDefaults.standard.double(forKey: "qaCloseNowPlaying")
+            guard close > 0 else { return }
+            try? await Task.sleep(for: .seconds(close))
+            store.music.presentsPlayer = false
         }
         #endif
     }

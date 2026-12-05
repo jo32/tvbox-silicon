@@ -256,7 +256,7 @@ private struct StudioWaveform: View {
             GeometryReader { proxy in
                 let height = proxy.size.height
                 let x = (proxy.size.width * Self.nowAt).rounded()
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: !music.isPlaying || dragging != nil)) { _ in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !music.isPlaying || dragging != nil || !music.presentsPlayer)) { _ in
                     let now = dragging ?? Self.time(music)
                     ZStack(alignment: .topLeading) {
                         Canvas { context, size in Self.draw(in: &context, size: size, now: now, x: x) }
@@ -574,7 +574,8 @@ private struct StudioTurntable: View {
                 }
             }
             .frame(width: diameter, height: diameter)
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !music.isPlaying)) { _ in
+            // Every clock in the player stops once it closes, or the closing slide never finishes (see MusicGlassNowPlaying).
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !music.isPlaying || !music.presentsPlayer)) { _ in
                 let seconds = music.player.currentTime().seconds
                 MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: diameter * 0.36,
                                   cornerRadius: diameter * 0.18)
