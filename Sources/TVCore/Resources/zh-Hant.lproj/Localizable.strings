@@ -997,6 +997,11 @@
 "Your feedback is now issue #%lld on GitHub." = "你的意見已成為 GitHub 上的問題 #%lld。";
 "Send Another" = "再傳一則";
 "Your Feedback" = "我的意見";
+"Feedback from Pro members is handled first." = "Pro 會員的意見會優先處理。";
+"Core" = "Core";
+"Yingxia Core" = "映匣 Core";
+"Feedback from Core members is handled first." = "Core 成員的意見會優先處理。";
+"Feedback from Pro and Core members is handled first." = "Pro 和 Core 成員的意見會優先處理。";
 "%lld sent · %lld adopted" = "已傳送 %lld 則 · 已採納 %lld 則";
 "Received" = "已收到";
 "Replied" = "已回覆";

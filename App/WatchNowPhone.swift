@@ -223,7 +223,9 @@ private struct WatchNowPhoneBackdrop: View {
             } else {
                 // Extends under the bars itself (`discoverFullBleed`), as on Discover.
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed)
+                                 trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed,
+                                 // The portrait hero (a phone held upright) shows the whole cover; the wide one (sideways, the Mac) as before.
+                                 fitsWidth: height > width)
                     .id(state.selected).transition(.opacity)
             }
         }

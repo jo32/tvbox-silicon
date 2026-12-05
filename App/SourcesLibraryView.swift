@@ -71,7 +71,7 @@ struct SourcesLibraryView: View {
             VStack(alignment: .leading, spacing: LibraryMetrics.sectionSpacing) {
                 LibraryHero(sourceCount: sites.count, subscriptionCount: store.subscriptions.count, liveCount: store.allLiveSources.count,
                             drivesConnected: CloudProvider.shown(store).filter { $0.isSignedIn(accounts) }.count,
-                            unavailable: sites.filter { store.health(of: $0) == .failing }.count,
+                            sites: sites,
                             importing: store.importing,
                             browse: { open { SitesView() } }, add: openAdd,
                             jump: { section in
@@ -703,9 +703,7 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.hiddenSources")
                 }
                 if !sites.isEmpty {
-                    RouteLink { SourceCheckView() } label: {
-                        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
-                    }
+                    RouteLink { SourceCheckView() } label: { CheckSourcesRow() }
                     .tileButton()
                     .accessibilityIdentifier("sources.check")
                 }
@@ -1033,12 +1031,26 @@ enum LibraryMetrics {
 
 /// The library at a glance: how many sources, from how many subscriptions and drives, a fan of their icons, and the
 /// three things done most: browse them all, add one, refresh.
+/// The Manage row for Check Sources. Its value changes with every answer while a check runs, so it is read in the row's
+/// own body: read in the page's, each answer rebuilt the whole Sources page (#4481, #4507).
+private struct CheckSourcesRow: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
+    }
+}
+
 private struct LibraryHero: View {
+    @Environment(Store.self) private var store
     let sourceCount: Int
     let subscriptionCount: Int
     let liveCount: Int
     let drivesConnected: Int
-    let unavailable: Int
+    /// The sources, to count the ones not responding here rather than in the page: every answer a source gives can change
+    /// that count, and read by the page it rebuilt the whole Sources page each time, which jumped where it was scrolled
+    /// to while Check Sources ran (#4481, #4507, #4435). Now only the banner redraws.
+    let sites: [Site]
+    private var unavailable: Int { sites.filter { store.health(of: $0) == .failing }.count }
     let importing: Bool
     let browse: () -> Void
     let add: () -> Void

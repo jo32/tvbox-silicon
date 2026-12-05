@@ -2774,7 +2774,12 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         Task { @MainActor [weak self] in self?.state.willStart() }
     }
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor [weak self] in self?.state.didStart() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            state.didStart()
+            // In the log, so a report about switching to and from the window shows when it happened (#3081, #4519).
+            Diagnostics.shared.record(.info, "player", "Picture in Picture started floating=\(state.floating)")
+        }
     }
     nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in self?.state.willStop() }
@@ -2783,6 +2788,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         Task { @MainActor [weak self] in
             guard let self else { return }
             state.didStop()
+            Diagnostics.shared.record(.info, "player", "Picture in Picture stopped")
             FloatingPlayback.shared.stopped(self)
         }
     }

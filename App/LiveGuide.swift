@@ -402,6 +402,7 @@ struct LiveChannelPreview: View {
         item.preferredPeakBitRate = 800_000
         item.preferredMaximumResolution = CGSize(width: 640, height: 360)
         player.replaceCurrentItem(with: item)
+        MutedPreviewAudio.prepare()
         player.play()
         // Shown once frames move; given up on after 12 s.
         for _ in 0..<48 {

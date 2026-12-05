@@ -998,6 +998,11 @@
 "Your feedback is now issue #%lld on GitHub." = "피드백이 GitHub의 이슈 #%lld(으)로 등록되었습니다.";
 "Send Another" = "하나 더 보내기";
 "Your Feedback" = "내 피드백";
+"Feedback from Pro members is handled first." = "Pro 회원의 피드백은 우선 처리됩니다.";
+"Core" = "Core";
+"Yingxia Core" = "Yingxia Core";
+"Feedback from Core members is handled first." = "Core 회원의 피드백은 우선 처리됩니다.";
+"Feedback from Pro and Core members is handled first." = "Pro 및 Core 회원의 피드백은 우선 처리됩니다.";
 "%lld sent · %lld adopted" = "%lld개 보냄 · %lld개 채택됨";
 "Received" = "접수됨";
 "Replied" = "답변 있음";

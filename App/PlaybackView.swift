@@ -655,6 +655,10 @@ import CoreAudio
             }
             recoveryPause.clear()
             #if !os(macOS)
+            // A muted preview may have left the session mixing (`MutedPreviewAudio`) while this player was paused.
+            if AVAudioSession.sharedInstance().category != .playback {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            }
             try? AVAudioSession.sharedInstance().setActive(true)
             #endif
             player.play()
