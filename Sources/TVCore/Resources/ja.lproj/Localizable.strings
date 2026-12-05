@@ -3508,3 +3508,11 @@
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "コントロールのスタイル";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
+"How Now Playing looks. It's also in the song's More menu." = "再生中画面の見た目。曲の「その他」メニューでも切り替えられます。";
+"Studio (Player Style)" = "スタジオ";
+"Glass and Studio are for Pro members." = "ガラスとスタジオは Pro メンバー専用です。";
+"Your free tries are used up." = "無料でお試しできる回数を使い切りました。";
+"Free tries left: %@" = "無料でお試しできる残り回数：%@";
+"Your free tries of %@ are used up." = "%@の無料お試し回数を使い切りました。";
+"%@ %d" = "%@ %d";
+", " = "、";

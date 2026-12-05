@@ -18,8 +18,11 @@ import Testing
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("cloudflare-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         let relay = CloudflareRelay(file: file)
-        let site = CloudflareClearance(domain: "example.com", cookies: ["cf_clearance": "a"], userAgent: "UA", expires: Date().addingTimeInterval(3600))
-        let www = CloudflareClearance(domain: "www.example.com", cookies: ["cf_clearance": "b"], userAgent: "UA", expires: Date().addingTimeInterval(3600))
+        // Whole seconds: the file keeps seconds since 1970, and a Date() with a fraction can come back one bit different,
+        // so the clearance read back by a new launch wouldn't be == the one remembered.
+        let hour = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3600).rounded(.down))
+        let site = CloudflareClearance(domain: "example.com", cookies: ["cf_clearance": "a"], userAgent: "UA", expires: hour)
+        let www = CloudflareClearance(domain: "www.example.com", cookies: ["cf_clearance": "b"], userAgent: "UA", expires: hour)
         let old = CloudflareClearance(domain: "old.test", cookies: ["cf_clearance": "c"], userAgent: "UA", expires: Date().addingTimeInterval(-1))
         await relay.remember(site)
         await relay.remember(www)
