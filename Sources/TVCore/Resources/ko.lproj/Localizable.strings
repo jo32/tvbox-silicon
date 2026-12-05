@@ -3488,3 +3488,7 @@
 "Now" = "지금";
 "Mute" = "음소거";
 "Unmute" = "음소거 해제";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "블랙 골드";
+"Black Gold and Pink are for Pro members." = "블랙 골드와 핑크는 Pro 회원 전용입니다.";

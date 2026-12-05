@@ -3488,3 +3488,7 @@
 "Now" = "Now";
 "Mute" = "Mute";
 "Unmute" = "Unmute";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "Black Gold";
+"Black Gold and Pink are for Pro members." = "Black Gold and Pink are for Pro members.";

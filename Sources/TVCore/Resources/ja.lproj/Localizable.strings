@@ -3488,3 +3488,7 @@
 "Now" = "現在";
 "Mute" = "消音";
 "Unmute" = "消音を解除";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "ブラックゴールド";
+"Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
