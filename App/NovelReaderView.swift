@@ -183,11 +183,19 @@ struct NovelPageKey: Equatable {
         do {
             let content = try await load(index)
             let length = NovelTypeStyle.length(content)
-            place = NovelPlace(chapter: index, location: position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            let location = position > 0 ? Int(Double(length) * min(1, position)) : 0
+            place = NovelPlace(chapter: index, location: location)
             let made = Self.lines(content, chapter: index)
             setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
-            let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
-            anchor = position > 0 ? made[target].id : made.first?.id
+            // Anchor by the character position, not a fraction of the line count: paragraphs have very different
+            // lengths, so a line-count fraction drifts from the saved location and makes a layout switch snap back
+            // a few lines (#4737).
+            let starts = Self.lineCharStarts(content)
+            var target = 0
+            if position > 0 {
+                for (row, start) in starts.enumerated() where start <= location { target = row }
+            }
+            anchor = position > 0 ? made[min(target, made.count - 1)].id : made.first?.id
             save(force: true)
             fetchNeighbours(of: index)
         } catch is CancellationError {
@@ -254,18 +262,29 @@ struct NovelPageKey: Equatable {
         switch turn {
         case .pages:
             let chapter = scrollChapter
-            var fraction = 0.0
-            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
-                fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
-            }
-            if let content = contents[chapter] {
-                place = NovelPlace(chapter: chapter, location: Int(Double(NovelTypeStyle.length(content)) * fraction))
-            } else {
+            guard let content = contents[chapter] else {
+                // Chapter text not cached yet: fall back to opening it at the current scroll fraction.
+                var fraction = 0.0
+                if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                    fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
+                }
                 Task { await open(chapter, position: fraction) }
+                return
             }
+            // Map the current scroll line to the exact character position the page layout uses. The old code
+            // treated the line number as a fraction of the text; the two are not proportional, so every switch
+            // drifted a few lines (#4737).
+            let starts = Self.lineCharStarts(content)
+            let rows = Self.lines(content, chapter: chapter)
+            var row = 0
+            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                row = min(max(0, lines[at].offset), rows.count - 1)
+            }
+            place = NovelPlace(chapter: chapter, location: starts[min(row, starts.count - 1)])
         case .scroll:
             guard let place, let content = contents[place.chapter] else { return }
             let fraction = Double(place.location) / Double(max(1, NovelTypeStyle.length(content)))
+            // open() anchors by character position now, so this fraction lands on the same line it left.
             Task { await open(place.chapter, position: fraction) }
         }
     }
@@ -402,6 +421,25 @@ struct NovelPageKey: Equatable {
             if current.count < limit / 3, !pieces.isEmpty { pieces[pieces.count - 1] += current } else { pieces.append(current) }
         }
         return pieces
+    }
+
+    /// The character position, in `text(content)`, where each scroll line starts. Line 0 (the heading) maps to the
+    /// chapter opening; the rest map to the first character of each paragraph piece. Both layouts index into this
+    /// same text, so these positions give an exact round trip when switching between them (#4737).
+    static func lineCharStarts(_ content: NovelContent) -> [Int] {
+        let paragraphs = NovelTypeStyle.paragraphs(content)
+        let body = paragraphs.joined(separator: "\n")
+        let decoration = NovelTypeStyle.length(content) - (body as NSString).length
+        var starts = [0]
+        var cursor = decoration
+        for paragraph in paragraphs {
+            for piece in pieces(paragraph) {
+                starts.append(cursor)
+                cursor += (piece as NSString).length
+            }
+            cursor += 1  // the "\n" between paragraphs in text(content)
+        }
+        return starts
     }
 }
 
