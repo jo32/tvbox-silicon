@@ -2,6 +2,7 @@ import SwiftUI
 import TVCore
 #if os(macOS)
 import AppKit
+import AVFoundation
 #endif
 
 /// How Now Playing looks when it covers the Mac window (Settings › Music Settings › Player Style, and the song's menu).
@@ -111,7 +112,9 @@ struct MusicSkinLyrics: View {
             VStack(alignment: .leading, spacing: size * 0.6) {
                 ForEach(shown, id: \.self) { index in
                     line(all[index], now: index == current, synced: lyrics.synced, music: music)
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity.combined(with: .offset(y: -12))))
+                        // The line leaving fades out quickly, so it never shows over the one taking its place.
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.12))))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,6 +230,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         .ignoresSafeArea()
         // A click on the slab ripples it like water. Read from the window's events, so the buttons keep their clicks.
         .onAppear {
+            MusicAudioLevels.shared.begin(store.music.player)
             clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
                 if let point = pointer, !reduceMotion {
                     let now = Date()
@@ -235,7 +239,11 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 return event
             }
         }
-        .onDisappear { if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil }
+        .onDisappear {
+            MusicAudioLevels.shared.end()
+            if let clicks { NSEvent.removeMonitor(clicks) }
+            clicks = nil
+        }
         #if DEBUG
         // `-qaGlassRipples 1` ripples the slab every 0.7 s, low on its left, for screenshots.
         .task {
@@ -254,9 +262,15 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork else { cover = nil; return }
-            if let image = await PosterPalette.image(url, pixels: 1600) {
+            let track = music.track
+            // The cover fills the window, so as MusicLargeArtwork does: the source's at the largest size its CDN serves
+            // (QQ's stop at 800 pixels), then Apple Music's copy of the album, which comes at any size, once loaded.
+            if let image = await PosterPalette.image(MusicCovers.upscaled(url, side: 1600) ?? url, pixels: 1600), !Task.isCancelled {
                 withAnimation(.easeInOut(duration: 0.5)) { cover = image }
             }
+            guard let track, let copy = AppleMusicCatalog.artwork(await AppleMusicCatalog.shared.cover(for: track), side: 2400),
+                  let sharp = await PosterPalette.image(copy, pixels: 2400), !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.5)) { cover = sharp }
         }
     }
 
@@ -406,7 +420,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            GlassLevelMeter(playing: music.isPlaying, fraction: MusicSkinParts.fraction(music), red: Self.red)
+            GlassLevelMeter(playing: music.isPlaying, fraction: MusicSkinParts.fraction(music), red: Self.red, player: music.player)
                 .frame(height: 24)
             Text(MusicTime.text(music.seekingTo ?? music.position))
                 .font(.system(size: 52, weight: .bold)).monospacedDigit()
@@ -478,11 +492,15 @@ private struct GlassLevelMeter: View {
     let playing: Bool
     let fraction: Double
     let red: Color
+    let player: AVPlayer
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
-            let levels = (0..<5).map { playing ? Self.level($0, at: time) : 0 }
+            // The song's own loudness over the last 0.4 s when the player's sound can be read (MusicAudioLevels), else a
+            // dance of the meter's own.
+            let heard = playing ? MusicAudioLevels.shared.recent(endingAt: player.currentTime().seconds, count: 5, span: 0.08) : nil
+            let levels = heard ?? (0..<5).map { playing ? Self.level($0, at: time) : 0 }
             let loudest = levels.indices.max { levels[$0] < levels[$1] } ?? 0
             let dot = min(4, Int(fraction * 5))
             HStack(alignment: .bottom, spacing: 5) {

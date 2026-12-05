@@ -191,7 +191,8 @@ private struct MusicMacWindowControls: View {
             MusicMacRoutePicker(player: store.music.player, color: scheme == .dark ? .white : .black)
                 .id(scheme)
                 .frame(width: 20, height: 20).help(L10n.text("AirPlay"))
-            MusicMacVolume().frame(width: 140)
+            // Glass and Studio have their own volume in the player.
+            if skin == .standard { MusicMacVolume().frame(width: 140) }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
