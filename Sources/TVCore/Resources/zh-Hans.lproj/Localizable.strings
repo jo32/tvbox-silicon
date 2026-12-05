@@ -3474,3 +3474,17 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "播放器样式";
+"Glass" = "玻璃";
+"Glass Tint in Light Mode" = "浅色模式下的玻璃色调";
+"Glass Tint in Dark Mode" = "深色模式下的玻璃色调";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "玻璃的色调深浅。调低能透出更多封面，调高文字更易读。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "“正在播放”铺满窗口时的外观。也可以在歌曲的“更多”菜单里切换。";
+"Ends in %@" = "%@ 后结束";
+"Next song in %@" = "%@ 后播放下一首";
+"Drag to Seek" = "拖动以跳转";
+"Now" = "现在";
+"Mute" = "静音";
+"Unmute" = "取消静音";

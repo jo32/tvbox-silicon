@@ -3474,3 +3474,17 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "플레이어 스타일";
+"Glass" = "글라스";
+"Glass Tint in Light Mode" = "라이트 모드의 유리 색조";
+"Glass Tint in Dark Mode" = "다크 모드의 유리 색조";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "유리 색조의 농도입니다. 낮추면 커버가 더 비치고, 높이면 글자를 읽기 쉬워집니다.";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "지금 재생 중 화면이 창을 가득 채울 때의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
+"Ends in %@" = "%@ 후 종료";
+"Next song in %@" = "%@ 후 다음 곡";
+"Drag to Seek" = "드래그하여 이동";
+"Now" = "지금";
+"Mute" = "음소거";
+"Unmute" = "음소거 해제";

@@ -586,6 +586,9 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(Self.qualityNote)
                 }
+                #if os(macOS)
+                MusicPlayerStyleSection()
+                #endif
                 if !Self.channels.isEmpty {
                     Section {
                         ForEach(Self.channels) { channel in
