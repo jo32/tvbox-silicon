@@ -152,7 +152,7 @@ public enum HLSRemux {
     /// decode it, else converted (`RemuxPlan.videoTrack`): 4:2:2 or deeper-than-10-bit HEVC is re-encoded to 4:2:0
     /// Main10, so an iPhone that lists the track but shows no picture gets one. An HDR picture is tone mapped to SDR
     /// when `device` shows no HDR. Times stay the segment's own, so segments line up as they did.
-    static func repackage(_ data: Data, device: RemuxPlan.Device = .init()) throws -> Output {
+    static func repackage(_ data: Data, device: RemuxPlan.Device = .init(), requireSourceAudio: Bool = false) throws -> Output {
         RemuxSession.installLog()
         let memory = MemoryMedia(data)
         let context = Unmanaged.passUnretained(memory).toOpaque()
@@ -163,6 +163,7 @@ public enum HLSRemux {
         defer { tvm_close(input) }
         var output = Output(format: String(cString: tvm_format(input)), bytes: data.count)
         var video: TVMTrack?, audio: TVMTrack?
+        var hasSourceAudio = false
         for index in 0..<tvm_stream_count(input) {
             var raw = TVMStream()
             guard tvm_stream(input, index, &raw) == 0 else { continue }
@@ -187,7 +188,9 @@ public enum HLSRemux {
                 output.height = track.height > 0 ? track.height : Int(raw.height)
                 // BT.709 once tone mapped.
                 output.transfer = track.toneMap ? 1 : Int(raw.colorTransfer)
-            } else if raw.kind == Int32(TVMKindAudio), audio == nil, raw.channels > 0 {
+            } else if raw.kind == Int32(TVMKindAudio) {
+                hasSourceAudio = true
+                guard audio == nil, raw.channels > 0, !requireSourceAudio || raw.sampleRate > 0 else { continue }
                 let copy = ["aac", "ac3", "eac3"].contains(codec)
                 audio = TVMTrack(stream: index, mode: Int32(copy ? TVMModeCopy : TVMModeAAC), bitRate: 192_000,
                                  channels: raw.channels >= 6 && RemuxPlan.surroundAAC ? 6 : raw.channels == 1 ? 1 : 2, dolbyVision: 0, toneMap: 0, width: 0, height: 0,
@@ -198,6 +201,9 @@ public enum HLSRemux {
             }
         }
         guard let video else { throw TVError.unsupported("no H.264 or HEVC picture in \(output.format)") }
+        if requireSourceAudio, hasSourceAudio, audio == nil {
+            throw TVError.unsupported("no usable audio configuration in live segment")
+        }
         var tracks = [video] + (audio.map { [$0] } ?? [])
         guard let cursor = tvm_cursor_create(input, &tracks, Int32(tracks.count), RemuxSession.offset) else {
             throw TVError.unsupported("remux cursor")
