@@ -35,14 +35,15 @@ struct WatchNowTVPage: View {
                         // pill, as on Discover.
                         .padding(.top, entries.isEmpty ? 150 : 0)
                         .padding(.bottom, 60)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: DiscoverScrollKey.self, value: -geometry.frame(in: .named("watchNowScroll")).minY)
-                            }
-                        }
+                        // As Discover (#3412): the geometry reader only on tvOS 17, where there is no onScrollGeometryChange.
+                        .modifier(DiscoverScrollReader(space: "watchNowScroll"))
                     }
                     .coordinateSpace(name: "watchNowScroll")
-                    .modifier(DiscoverScrollObserver(offset: Binding(get: { hero.scrollY }, set: { hero.scrollY = $0 })))
+                    // Stops at the hero's foot, where the backdrop has faded out, as on Discover.
+                    .modifier(DiscoverScrollObserver { value in
+                        let y = min(value, heroHeight)
+                        if hero.scrollY != y { hero.scrollY = y }
+                    })
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                     #if DEBUG
