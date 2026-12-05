@@ -18,6 +18,10 @@ enum LiquidGlass {
     static let lastInkKey = "liquidGlass.lastInk"
     static let blur: CGFloat = 2
     /// A rim this share of the surface's short side at most, 44 pt on a card, never under 4 pt; none under 32 pt.
+    /// A click's water ripple lasts this long (LiquidGlass.metal), and the ring runs out this fast, in points a second.
+    static let rippleLife: TimeInterval = 1.4
+    static let rippleSpeed: CGFloat = 420
+
     static func rim(for size: CGSize) -> CGFloat {
         let short = min(size.width, size.height)
         return short < 32 ? 0 : max(4, min(44, short / 3.5))
@@ -180,9 +184,11 @@ enum LiquidGlassSampler {
 
 extension View {
     /// Liquid glass over `scene`, which is drawn at `canvas` size behind the surface; the surface sits at `frame` in it.
+    /// `ripples`: the clicks still spreading, as the shader takes them (x, y in the surface, seconds since the click).
     func liquidGlass<Scene: View>(_ look: LiquidGlassLook, scene: Scene, canvas: CGSize, frame: CGRect, radius: CGFloat,
-                                  tint scale: Double, hovering: Bool = false) -> some View {
-        modifier(LiquidGlassSurface(look: look, scene: scene, canvas: canvas, frame: frame, radius: radius, scale: scale, hovering: hovering))
+                                  tint scale: Double, hovering: Bool = false, ripples: [Float] = []) -> some View {
+        modifier(LiquidGlassSurface(look: look, scene: scene, canvas: canvas, frame: frame, radius: radius, scale: scale, hovering: hovering,
+                                    ripples: ripples))
     }
 
     /// Ink drawn on glass: opaque colour, faded as a whole, blended into the glass.
@@ -200,6 +206,7 @@ private struct LiquidGlassSurface<Scene: View>: ViewModifier {
     let radius: CGFloat
     let scale: Double
     let hovering: Bool
+    let ripples: [Float]
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -263,8 +270,10 @@ private struct LiquidGlassSurface<Scene: View>: ViewModifier {
             .clipped()
             .blur(radius: LiquidGlass.blur, opaque: true)
             .layerEffect(ShaderLibrary.liquidGlass(.float2(frame.size), .float(radius), .float(rim), .float(0.15),
-                                                   .float(saturation), .float(brightness)),
-                         maxSampleOffset: CGSize(width: rim * 1.3, height: rim * 1.3))
+                                                   .float(saturation), .float(brightness),
+                                                   // Never an empty buffer: one ripple long over.
+                                                   .floatArray(ripples.isEmpty ? [0, 0, 99] : ripples)),
+                         maxSampleOffset: CGSize(width: rim * 1.3 + 52, height: rim * 1.3 + 52))
             .clipShape(shape)
     }
 }

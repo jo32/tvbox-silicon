@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(macOS)
+import AppKit
+#endif
 
 /// How Now Playing looks when it covers the Mac window (Settings › Music Settings › Player Style, and the song's menu).
 enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
@@ -83,6 +86,58 @@ struct MusicPlayerStyleSection: View {
     }
 }
 
+/// The lyrics as a skin shows them: a few lines around the one being sung, which is lit (with its translation under it
+/// when Show Translation is on), the others dimmed; click a line to go to it. Lyrics without times show from the top,
+/// unlit. While they load, and when there are none, one quiet line says so.
+struct MusicSkinLyrics: View {
+    @Environment(Store.self) private var store
+    @AppStorage("musicShowsTranslation") private var showsTranslation = true
+    /// Lines shown, counting the current one, and how many of them come before it.
+    var lines = 4
+    var before = 1
+    var size: CGFloat = 15
+    var currentSize: CGFloat = 19
+    var lit: Color
+    var dim: Color
+    var empty: String? = nil
+
+    var body: some View {
+        let music = store.music
+        if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
+            let all = lyrics.lines
+            let current = lyrics.synced ? music.currentLyric : nil
+            let start = min(max(0, (current ?? 0) - (current == nil ? 0 : before)), max(0, all.count - lines))
+            let shown = Array(start..<min(all.count, start + lines))
+            VStack(alignment: .leading, spacing: size * 0.6) {
+                ForEach(shown, id: \.self) { index in
+                    line(all[index], now: index == current, synced: lyrics.synced, music: music)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity.combined(with: .offset(y: -12))))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(.smooth(duration: 0.4), value: current)
+        } else if let note = music.lyricsLoading || music.busy ? L10n.text("Loading…") : empty {
+            Text(note).font(.system(size: size)).foregroundStyle(dim).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func line(_ line: MusicLyricLine, now: Bool, synced: Bool, music: MusicPlaybackSession) -> some View {
+        let text = line.text.trimmingCharacters(in: .whitespaces)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(text.isEmpty ? "♪" : text)
+                .font(.system(size: now ? currentSize : size, weight: now ? .semibold : .regular))
+                .foregroundStyle(now ? lit : dim)
+                .lineLimit(2)
+            if now, showsTranslation, let translation = line.translation, !translation.isEmpty {
+                Text(translation).font(.system(size: size * 0.9)).foregroundStyle(dim).lineLimit(1)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .contentShape(.rect)
+        .onTapGesture { if synced { music.seek(toLyric: line) } }
+    }
+}
+
 /// Play or pause in a filled circle, with a spinner while a channel is found and Retry after a failure.
 struct MusicSkinPlayButton: View {
     @Environment(Store.self) private var store
@@ -128,6 +183,11 @@ struct MusicGlassNowPlaying<Menu: View>: View {
     @State private var reading: LiquidGlassReading?
     @State private var look = LiquidGlassLook.unread(dark: false, lastInk: nil)
     @State private var hoveredRow: Int?
+    /// Where the pointer is over the slab, and the clicks' ripples still spreading (in the slab's coordinates).
+    @State private var pointer: CGPoint?
+    @State private var ripples: [(point: CGPoint, start: Date)] = []
+    @State private var clicks: Any?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredSetting(LiquidGlass.lightTintKey) private var lightTint = 1.0
     @StoredSetting(LiquidGlass.darkTintKey) private var darkTint = 1.0
     @AppStorage(LiquidGlass.lastInkKey) private var lastInk = ""
@@ -142,12 +202,21 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             let tint = scheme == .dark ? darkTint : lightTint
             ZStack(alignment: .topLeading) {
                 scene.frame(width: canvas.width, height: canvas.height)
-                HStack(spacing: 0) {
-                    songPane(music, height: card.height).frame(width: card.width * 0.53)
-                    controlPane(music)
+                TimelineView(.animation(paused: ripples.isEmpty)) { context in
+                    let waves = live(at: context.date)
+                    HStack(spacing: 0) {
+                        songPane(music, height: card.height).frame(width: card.width * 0.53)
+                        controlPane(music)
+                    }
+                    .frame(width: card.width, height: card.height)
+                    .liquidGlass(look, scene: scene, canvas: canvas, frame: card, radius: 34, tint: tint,
+                                 ripples: waves.flatMap { [Float($0.point.x), Float($0.point.y), Float($0.age)] })
+                    .overlay { rings(waves).clipShape(RoundedRectangle(cornerRadius: 34, style: .circular)).allowsHitTesting(false) }
                 }
                 .frame(width: card.width, height: card.height)
-                .liquidGlass(look, scene: scene, canvas: canvas, frame: card, radius: 34, tint: tint)
+                .onContinuousHover { phase in
+                    if case .active(let point) = phase { pointer = point } else { pointer = nil }
+                }
                 .offset(x: card.minX, y: card.minY)
             }
             .frame(width: canvas.width, height: canvas.height)
@@ -156,12 +225,58 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             }
         }
         .ignoresSafeArea()
+        // A click on the slab ripples it like water. Read from the window's events, so the buttons keep their clicks.
+        .onAppear {
+            clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+                if let point = pointer, !reduceMotion {
+                    let now = Date()
+                    ripples = Array(ripples.filter { now.timeIntervalSince($0.start) < LiquidGlass.rippleLife }.suffix(3)) + [(point: point, start: now)]
+                }
+                return event
+            }
+        }
+        .onDisappear { if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil }
+        #if DEBUG
+        // `-qaGlassRipples 1` ripples the slab every 0.7 s, low on its left, for screenshots.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "qaGlassRipples") else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(0.7))
+                ripples = Array(ripples.suffix(2)) + [(point: CGPoint(x: 260, y: 400), start: Date())]
+            }
+        }
+        #endif
+        .task(id: ripples.last?.start) {
+            // Stop the clock once the last ripple has faded.
+            try? await Task.sleep(for: .seconds(LiquidGlass.rippleLife + 0.1))
+            let now = Date()
+            ripples.removeAll { now.timeIntervalSince($0.start) >= LiquidGlass.rippleLife }
+        }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork else { cover = nil; return }
             if let image = await PosterPalette.image(url, pixels: 1600) {
                 withAnimation(.easeInOut(duration: 0.5)) { cover = image }
             }
         }
+    }
+
+    /// The ripples still spreading, with their age.
+    private func live(at date: Date) -> [(point: CGPoint, age: Double)] {
+        ripples.map { ($0.point, date.timeIntervalSince($0.start)) }.filter { $0.age >= 0 && $0.age < LiquidGlass.rippleLife }
+    }
+
+    /// The ripples' bright edges, drawn over the whole slab, the dark panel too, where the bend itself can't be seen.
+    private func rings(_ waves: [(point: CGPoint, age: Double)]) -> some View {
+        Canvas { context, _ in
+            for wave in waves {
+                let fade = pow(1 - wave.age / LiquidGlass.rippleLife, 2)
+                let radius = CGFloat(wave.age) * LiquidGlass.rippleSpeed
+                let ring = Path(ellipseIn: CGRect(x: wave.point.x - radius, y: wave.point.y - radius, width: radius * 2, height: radius * 2))
+                context.stroke(ring, with: .color(.white.opacity(0.05 * fade)), lineWidth: 18)
+                context.stroke(ring, with: .color(.white.opacity(0.14 * fade)), lineWidth: 1)
+            }
+        }
+        .blur(radius: 1.5)
     }
 
     private struct ReadKey: Equatable {
@@ -302,8 +417,13 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             transport(music).padding(.top, 14)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5).padding(.top, 22)
             volume(music).padding(.top, 20)
-            lyric(music).padding(.top, 22)
-            Spacer(minLength: 0)
+            // The rest of the panel: the lyrics, fading out at the foot rather than cut.
+            MusicSkinLyrics(lines: 5, before: 1, size: 14, currentSize: 18, lit: .white, dim: .white.opacity(0.42),
+                            empty: L10n.text("No Lyrics"))
+                .padding(.top, 22)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         }
         .padding(.horizontal, 34).padding(.top, 40).padding(.bottom, 26)
         .foregroundStyle(.white)
@@ -350,20 +470,6 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
-    /// The line being sung and the one after it.
-    @ViewBuilder private func lyric(_ music: MusicPlaybackSession) -> some View {
-        if let lines = music.lyrics?.lines, let current = music.currentLyric, lines.indices.contains(current) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(lines[current].text).font(.system(size: 15, weight: .medium)).lineLimit(2)
-                if lines.indices.contains(current + 1) {
-                    Text(lines[current + 1].text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .id(current)
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.25), value: current)
-        }
-    }
 }
 
 /// Five keys at the top of the dark panel: while playing they jump like a level meter, the loudest in red; paused, they are small

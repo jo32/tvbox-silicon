@@ -224,12 +224,11 @@ private struct StudioWaveform: View {
         let fraction = dragging ?? MusicSkinParts.fraction(music)
         let heights = Self.heights(music.track?.id ?? "")
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(lyric(music) ?? music.track?.album ?? L10n.text("Now Playing"))
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(Color(white: 0.35)).lineLimit(1)
-                Spacer(minLength: 12)
-                Text(total > 0 ? MusicTime.text(total) : "--:--").font(.system(size: 17, weight: .semibold)).monospacedDigit()
-            }
+            // The lyrics over the waveform: the line being sung large, the ones before and after in grey.
+            MusicSkinLyrics(lines: 3, before: 1, size: 13, currentSize: 19, lit: Studio.ink, dim: Color(white: 0.6),
+                            empty: music.track?.album ?? L10n.text("No Lyrics"))
+                .frame(height: 92, alignment: .top)
+                .clipped()
             GeometryReader { proxy in
                 let width = proxy.size.width, height = proxy.size.height
                 let x = width * fraction
@@ -267,12 +266,12 @@ private struct StudioWaveform: View {
                         dragging = nil
                     })
             }
-            .frame(height: 150)
-            .padding(.top, 8)
+            .frame(height: 112)
+            .padding(.top, 4)
             HStack {
                 Text(MusicTime.text(music.seekingTo ?? music.position))
                 Spacer()
-                Text("-" + MusicTime.text(max(0, total - (music.seekingTo ?? music.position))))
+                Text("-" + MusicTime.text(max(0, total - (music.seekingTo ?? music.position))) + " / " + (total > 0 ? MusicTime.text(total) : "--:--"))
             }
             .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Color(white: 0.5))
             .padding(.top, 6)
@@ -281,12 +280,6 @@ private struct StudioWaveform: View {
         .background { StudioCard(radius: 26) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L10n.text("Now Playing"))
-    }
-
-    private func lyric(_ music: MusicPlaybackSession) -> String? {
-        guard let lines = music.lyrics?.lines, let current = music.currentLyric, lines.indices.contains(current) else { return nil }
-        let text = lines[current].text.trimmingCharacters(in: .whitespaces)
-        return text.isEmpty ? nil : text
     }
 
     /// Bar heights 0–1 from the song's ID: a few swells, like a night's sleep cycles, with grain on top.
