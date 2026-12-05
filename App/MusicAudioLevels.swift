@@ -124,6 +124,9 @@ final class MusicLevelStore: @unchecked Sendable {
                 let bin = Int((start + Double(offset) / rate) / MusicAudioLevels.bin)
                 let value = sum / used
                 table.withLock { heard in
+                    // The first measure of a moment stands: the player hands the same audio over again when it starts,
+                    // resumes or refills, and measured again against a louder peak, a bar already played shrank.
+                    guard heard.levels[bin] == nil else { return }
                     heard.loudest = max(heard.loudest, value)
                     heard.levels[bin] = Float(Self.level(value, top: max(heard.loudest, Self.floor)))
                 }

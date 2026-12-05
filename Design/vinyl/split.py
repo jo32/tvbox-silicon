@@ -13,7 +13,7 @@ L = lambda a, b: lines[a - 1:b]  # 1-based, inclusive
 def svg(body):
     return head + '\n' + '\n'.join(body) + '\n' + defs
 
-base = L(3, 13) + ['<rect x="415.972" y="431.665" width="315.79" height="315.79" fill="#777777"/>'] + L(15, 15) + L(50, 53) + L(61, 75)
+base = L(3, 13) + ['<rect x="415.972" y="431.665" width="315.79" height="315.79" fill="#777777"/>'] + L(15, 15) + L(50, 53) + L(61, 66) + L(74, 75)  # the knob's ticks are drawn by the app, lit to the volume
 unblend = lambda ls: [l.replace(' style="mix-blend-mode:multiply"', '') for l in ls]
 overlay = unblend(L(32, 46))
 spindle = L(47, 49)
