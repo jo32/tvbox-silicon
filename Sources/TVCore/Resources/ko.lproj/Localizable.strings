@@ -1231,6 +1231,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "화면을 미러링하거나 녹화하는 동안에는 Dolby Vision 비디오를 재생할 수 없습니다. 미러링 또는 녹화를 중지한 다음 다시 시도하세요.";
 "This device can't play this Dolby Vision video. Try another line." = "이 기기에서는 이 Dolby Vision 비디오를 재생할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This device couldn't show this video's picture, only its sound. Try another line." = "이 기기에서 이 비디오의 화면을 표시할 수 없어 소리만 재생되었습니다. 다른 회선을 사용해 보세요.";
+"The video kept loading but didn't play on this device. Try another line." = "비디오를 계속 불러왔지만 이 기기에서 재생되지 않았습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "이 Dolby Vision 비디오를 재생하려면 HDR이 필요합니다. Apple TV를 SDR로 유지하면서 재생하려면 ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜세요. 그러면 이러한 비디오를 재생하는 동안에만 TV가 HDR로 전환됩니다.";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "이 기기에서 이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용하거나, ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜서 HDR로 재생하세요.";
