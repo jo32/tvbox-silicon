@@ -1231,6 +1231,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "螢幕正在鏡像輸出或錄製，杜比視界影片無法播放。請停止鏡像輸出或錄影後再試一次。";
 "This device can't play this Dolby Vision video. Try another line." = "此裝置無法播放這部杜比視界影片，請嘗試其他線路。";
 "This device couldn't show this video's picture, only its sound. Try another line." = "此裝置無法顯示這部影片的畫面，只有聲音。請嘗試其他線路。";
+"The video kept loading but didn't play on this device. Try another line." = "影片一直在載入，但在此裝置上無法播放。請嘗試其他線路。";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "這是杜比視界影片，需要 HDR 才能播放。若想讓 Apple TV 維持 SDR 又能播放，請開啟「設定 › 影片與音訊 › 符合內容 › 符合動態範圍」：電視只在播放這類影片時切換到 HDR。";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "此裝置無法將這部杜比視界影片轉換為 SDR，請嘗試其他線路。";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "無法將這部杜比視界影片轉換為 SDR。請嘗試其他線路，或開啟「設定 › 影片與音訊 › 符合內容 › 符合動態範圍」以 HDR 播放。";
@@ -2458,6 +2459,7 @@
 "This Telegram post is no longer in the channel's public preview." = "這則 Telegram 貼文已不在頻道的公開預覽中。";
 "This Telegram post has no playable video." = "這則 Telegram 貼文沒有可播放的影片。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "這部影片太大，Telegram 的公開網頁預覽不提供，所以映匣無法播放。請在 Telegram App 裡觀看。";
+"Too large to play" = "影片過大";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "這條線路是網盤分享連結，不是可播放的影片。請用對應網盤的 App 開啟連結，把檔案轉存到自己的網盤，然後從「網盤檔案」中播放。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "百度網盤沒有回傳此分享的檔案清單，連結可能已失效。";
 "This Baidu share has no video Yingxia can play." = "這個百度分享裡沒有映匣可播放的影片。";
@@ -3474,3 +3476,24 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "選擇一個來源來移動它。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖曳來源即可調整順序。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "播放器樣式";
+"Glass" = "玻璃";
+"Glass Tint in Light Mode" = "淺色模式下的玻璃色調";
+"Glass Tint in Dark Mode" = "深色模式下的玻璃色調";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "玻璃的色調深淺。調低能透出更多封面，調高文字更易讀。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "「正在播放」佈滿視窗時的外觀。也可以在歌曲的「更多」選單裡切換。";
+"Ends in %@" = "%@ 後結束";
+"Next song in %@" = "%@ 後播放下一首";
+"Drag to Seek" = "拖動以跳轉";
+"Now" = "現在";
+"Mute" = "靜音";
+"Unmute" = "取消靜音";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "黑金";
+"Black Gold and Pink are for Pro members." = "黑金和粉紅圖示僅限 Pro 會員使用。";
+"Liquid Glass" = "液態玻璃";
+"Controls Style" = "控制項樣式";
+"Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";

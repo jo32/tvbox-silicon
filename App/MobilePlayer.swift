@@ -313,7 +313,9 @@ struct MobilePlayerView: View {
             controls.opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
-        })
+        }
+        // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
+        .playerControlsStyle())
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil)
         .animation(waiting?.starting == true ? .easeInOut(duration: 0.4) : nil, value: waiting?.starting)
@@ -758,7 +760,7 @@ struct MobilePlayerView: View {
             .font(inline ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
-            .glassSurface(.regular, in: Capsule())
+            .playerSurface(.regular, in: Capsule(), backed: true)
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
@@ -801,7 +803,7 @@ struct MobilePlayerView: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous), backed: true)
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 24)
             .padding(.top, inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
@@ -825,7 +827,7 @@ struct MobilePlayerView: View {
                 .symbolEffect(.bounce, value: skipped.total)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .glassSurface(.regular, in: Circle())
+                .playerSurface(.regular, in: Circle(), backed: true)
             .environment(\.colorScheme, .dark)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: skipped.forward ? .trailing : .leading)
             .padding(.horizontal, 48)
@@ -1898,7 +1900,7 @@ struct SeekBar<Accessory: View>: View {
             }
             .font(.footnote.monospacedDigit().weight(.medium))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .glassSurface(.regular, in: Capsule())
+            .playerSurface(.regular, in: Capsule())
             .frame(height: Self.timeRow)
             .accessibilityHidden(true)
             ZStack(alignment: .leading) {
@@ -2074,7 +2076,7 @@ struct SlideScrubBar: View {
                 }
                 .font((compact ? Font.caption : .footnote).monospacedDigit().weight(.semibold))
                 .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : 5)
-                .glassSurface(.regular, in: Capsule())
+                .playerSurface(.regular, in: Capsule(), backed: true)
             }
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bubble = $0 }
@@ -2171,12 +2173,14 @@ struct PlayerCircleStyle: ButtonStyle {
     var size: CGFloat
     @Environment(\.isEnabled) private var enabled
     @Environment(\.chromeGrouped) private var grouped
+    @Environment(\.classicPlayerControls) private var classic
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+            // Classic (`PlayerControlsStyle`): with no circle around it, the symbol itself is the button, a size up.
+            .font(.system(size: size * (classic && !grouped && size > 40 ? 0.52 : 0.4), weight: .semibold)).foregroundStyle(.white)
             .frame(width: size, height: size)
             // In a button group (`chromeGroup`) the group's capsule is the glass.
-            .glassSurface(grouped ? .identity : .regular.interactive(), in: Circle())
+            .playerSurface(grouped ? .identity : .regular.interactive(), in: Circle())
             .contentShape(Circle())
             .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.38)
             // Gives under the finger, so a tap shows before the player answers.
@@ -3320,7 +3324,7 @@ private struct LockButtonStyle: ViewModifier {
         if locked {
             content.buttonStyle(.plain)
                 .padding(.horizontal, 14).frame(height: 44)
-                .glassSurface(.regular.interactive(), in: Capsule())
+                .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
                 .contentShape(Capsule())
         } else {
             // The circle a thumb swipes at from across the player (#3823): the reach widens what
