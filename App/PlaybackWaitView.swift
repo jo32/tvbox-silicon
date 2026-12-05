@@ -201,7 +201,7 @@ struct PlaybackWaitView: View {
                     .font(Self.pillFont)
                     .foregroundStyle(.white)
                     .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
-                    .glassSurface(.regular, in: Capsule())
+                    .playerSurface(.regular, in: Capsule(), backed: true)
                     if !layout.inlineCaption, let caption = caption(wait) {
                         caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
                             .multilineTextAlignment(.center).lineLimit(2)
