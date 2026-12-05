@@ -4803,8 +4803,14 @@ extension VideoDetailView {
     /// names them, and with one people couldn't tell which drive, or sign-in, a video needs until it played (#964).
     @ViewBuilder private var singleLineName: some View {
         if flags.count == 1, !activeFlag.isEmpty {
-            Text(SourceLabel(activeFlag).text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                .accessibilityIdentifier("watch.lineName")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(SourceLabel(activeFlag).text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                // A line with one video has no episode card to carry the file size, so show it here (#4762).
+                if let size = activeEpisodes.first.flatMap({ episodeDetails[$0.id]?.size }) {
+                    Text(size).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .accessibilityIdentifier("watch.lineName")
         }
     }
 
