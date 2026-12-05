@@ -1,4 +1,3 @@
-#if os(macOS)
 import AVFoundation
 import MediaToolbox
 import Accelerate
@@ -158,4 +157,3 @@ final class MusicLevelStore: @unchecked Sendable {
         return pow(min(1, max(0, (below + 24) / 24)), 1.5)
     }
 }
-#endif

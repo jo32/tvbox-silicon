@@ -3497,3 +3497,7 @@
 "Liquid Glass" = "液态玻璃";
 "Controls Style" = "控件样式";
 "Classic draws the player's buttons without Liquid Glass." = "“经典”会去掉播放器按钮的液态玻璃效果。";
+"How Now Playing looks. It's also in the song's More menu." = "“正在播放”的外观。也可以在歌曲的“更多”菜单里切换。";
+"Studio (Player Style)" = "录音室";
+"Glass and Studio are for Pro members." = "玻璃和录音室样式仅限 Pro 会员使用。";
+"Your free tries are used up." = "免费试用次数已用完。";
