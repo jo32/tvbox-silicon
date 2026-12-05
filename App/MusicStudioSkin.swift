@@ -10,25 +10,33 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     let menu: Menu
     @State private var showsQueue = false
 
-    private static var design: CGSize { CGSize(width: 1020, height: 620) }
+    private static var design: CGSize { CGSize(width: 1020, height: deck + gap + lower) }
     /// The turntable's side, and the left column's width.
     private static var deck: CGFloat { 440 }
+    private static var right: CGFloat { design.width - deck - 64 }
+    /// The bottom row's height: the transport over the volume.
+    private static var lower: CGFloat { 150 }
+    private static var gap: CGFloat { 18 }
 
     var body: some View {
         let music = store.music
         GeometryReader { proxy in
             let scale = min(1.25, (proxy.size.width - 80) / Self.design.width, (proxy.size.height - 120) / Self.design.height)
-            // Two columns of one height, their tops and feet level: the turntable over the transport and the volume; the song,
-            // its time and waveform over Shuffle and Repeat.
-            HStack(alignment: .top, spacing: 64) {
-                VStack(spacing: 0) {
+            // Two rows, each level across: the turntable beside the song, its time and waveform (as tall as the turntable); the
+            // transport and the volume beside Shuffle and Repeat (as tall as those two).
+            VStack(spacing: Self.gap) {
+                HStack(alignment: .top, spacing: 64) {
                     StudioTurntable(side: Self.deck)
-                    Spacer(minLength: 14)
-                    transport(music)
-                    StudioVolume().padding(.top, 14)
+                    info(music).frame(width: Self.right, height: Self.deck)
                 }
-                .frame(width: Self.deck, height: Self.design.height)
-                info(music).frame(width: Self.design.width - Self.deck - 64, height: Self.design.height)
+                HStack(alignment: .top, spacing: 64) {
+                    VStack(spacing: 14) {
+                        transport(music)
+                        StudioVolume()
+                    }
+                    .frame(width: Self.deck, height: Self.lower)
+                    modes(music).frame(width: Self.right, height: Self.lower)
+                }
             }
             .frame(width: Self.design.width, height: Self.design.height)
             .scaleEffect(max(0.6, scale))
@@ -86,9 +94,15 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 }
             }
             .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
-            // The waveform takes what height the column has left, so the cards below meet the column's foot.
-            StudioWaveform().frame(maxHeight: .infinity).padding(.top, 16)
-            HStack(spacing: 12) {
+            // The waveform takes what height the row has left, so its foot is level with the turntable's.
+            StudioWaveform().frame(maxHeight: .infinity).padding(.top, 14)
+        }
+    }
+
+    /// Shuffle, with the next song, and Repeat: the bottom row, beside the transport.
+    private func modes(_ music: MusicPlaybackSession) -> some View {
+        let upcoming = MusicSkinParts.upcoming(music)
+        return HStack(spacing: 12) {
                 modeCard(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled,
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
                          foot: upcoming.first.map { [$0.element.artistLine, $0.element.duration.map(MusicTime.text)].compactMap { $0 }.joined(separator: " · ") } ?? "",
@@ -96,8 +110,6 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
                          big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0),
                          enabled: music.offersRepeat) { music.cycleRepeat() }
-            }
-            .padding(.top, 14)
         }
     }
 
@@ -113,6 +125,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 Spacer()
                 StudioSwitch(on: on, action: toggle).disabled(!enabled).accessibilityLabel(title)
             }
+            Spacer(minLength: 0)
             let words = VStack(alignment: .leading, spacing: 0) {
                 Text(big).font(.system(size: 24, weight: .semibold)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.7)
                     .padding(.top, 14)
@@ -129,7 +142,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { StudioCard(radius: 22) }
     }
 
@@ -237,67 +250,61 @@ private struct StudioSwitch: View {
     }
 }
 
-/// The song's sound as it plays, as a recorder shows it: the bars run right to left through the red NOW line, each one how
-/// loud 0.15 s of the song was, read from the player's audio (MusicAudioLevels). Right of NOW is still to come, as dots; so
-/// is anything not heard, as after a jump. Drag the bars to move through the song.
+/// The song as a wave of dots, in the dot look of the app's loading and heroes (HeroDotGrid): a band through the middle as
+/// tall as the song is loud now (read from the player's audio, MusicAudioLevels), rippling along while it plays and a flat
+/// line of dots while paused. The dots left of where the song is are dark and the rest light, so the wave is the song's
+/// progress too. Click or drag across it to move through the song.
 private struct StudioWaveform: View {
     @Environment(Store.self) private var store
-    /// While dragging: where in the song the drag began, and where it is now.
-    @State private var dragStart: Double?
+    @Environment(\.displayScale) private var displayScale
+    /// While dragging: the time in the song under the pointer.
     @State private var dragging: Double?
-    private static let span = 0.15
-    private static let pitch: CGFloat = 7
-    private static let nowAt: CGFloat = 0.7
+    private static let pitch: Float = 7
 
     var body: some View {
         let music = store.music
         let total = music.duration ?? 0
         let shown = dragging ?? (music.seekingTo ?? music.position)
         VStack(alignment: .leading, spacing: 0) {
-            // The lyrics over the waveform: the line being sung large, the ones before and after in grey.
+            // The lyrics over the wave: the line being sung large, the ones before and after in grey.
             MusicSkinLyrics(lines: 3, before: 1, size: 13, currentSize: 19, lit: Studio.ink, dim: Color(white: 0.6),
                             empty: music.track?.album ?? L10n.text("No Lyrics"))
                 .frame(height: 92, alignment: .top)
                 .clipped()
             GeometryReader { proxy in
-                let height = proxy.size.height
-                let x = (proxy.size.width * Self.nowAt).rounded()
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: !music.isPlaying || dragging != nil || !music.presentsPlayer)) { _ in
-                    let now = dragging ?? Self.time(music)
-                    ZStack(alignment: .topLeading) {
-                        Canvas { context, size in Self.draw(in: &context, size: size, now: now, x: x) }
-                        // NOW: a red line with a pill at the top and a ring at the foot.
-                        Rectangle().fill(Studio.red).frame(width: 2, height: height - 22)
-                            .offset(x: x - 1, y: 18)
-                        Text(L10n.text("Now")).textCase(.uppercase)
-                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 7).frame(height: 16)
-                            .background(Capsule().fill(Studio.red))
-                            .fixedSize()
-                            .alignmentGuide(.leading) { $0.width / 2 }
-                            .offset(x: x, y: 4)
-                        Circle().strokeBorder(Studio.red, lineWidth: 2).background(Circle().fill(.white))
-                            .frame(width: 10, height: 10)
-                            .offset(x: x - 5, y: height - 8)
+                let size = proxy.size
+                let grid = HeroDotGrid(box: size, pitch: Self.pitch, noiseScale: 70)
+                let pixel = Float(1 / max(displayScale, 1))
+                // Every clock in the player stops once it closes, or the closing slide never finishes (see MusicGlassNowPlaying).
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !music.isPlaying || !music.presentsPlayer)) { context in
+                    let now = Self.time(music)
+                    let heard = music.isPlaying ? MusicAudioLevels.shared.recent(endingAt: now, count: 3, span: 0.06)?.max() : nil
+                    // A stream the player's audio can't be read from still moves, at a middling height.
+                    let loud = music.isPlaying ? Float(heard ?? 0.55) : 0
+                    let time = Float(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
+                    let progress = total > 0 ? CGFloat(min(1, max(0, (dragging ?? now) / total))) : 0
+                    let dots = Rectangle()
+                        .colorEffect(grid.dots(Self.wave(grid, time: time, loud: loud), pixel: pixel, foot: false, dotSize: 0.4, glow: 0.4))
+                    ZStack(alignment: .leading) {
+                        dots.colorMultiply(Color(white: 0.8))
+                        dots.colorMultiply(Studio.ink)
+                            .mask(alignment: .leading) { Rectangle().frame(width: size.width * progress) }
                     }
+                    .frame(width: size.width, height: size.height)
                 }
                 .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 2)
+                .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let start = dragStart ?? Self.time(music)
-                        dragStart = start
-                        // The bars follow the pointer: dragging them left moves on through the song.
-                        let target = start - Double(value.translation.width / Self.pitch) * Self.span
-                        dragging = min(max(0, total), max(0, target))
+                        guard total > 0 else { return }
+                        dragging = total * Double(min(1, max(0, value.location.x / max(1, size.width))))
                     }
                     .onEnded { _ in
-                        if let dragging, total > 0 { music.seek(to: dragging) }
+                        if let dragging { music.seek(to: dragging) }
                         dragging = nil
-                        dragStart = nil
                     })
             }
-            .frame(minHeight: 112, maxHeight: .infinity)
-            .padding(.top, 4)
+            .frame(minHeight: 76, maxHeight: .infinity)
+            .padding(.top, 2)
             HStack {
                 Text(MusicTime.text(shown))
                 Spacer()
@@ -320,27 +327,26 @@ private struct StudioWaveform: View {
         return seconds.isFinite ? seconds : music.position
     }
 
-    private static func draw(in context: inout GraphicsContext, size: CGSize, now: Double, x: CGFloat) {
-        let first = Int((now / span).rounded(.down)) - Int(x / pitch) - 2
-        let count = Int(size.width / pitch) + 4
-        let levels = MusicAudioLevels.shared.levels(from: Double(first) * span, span: span, count: count)
-        let tall = size.height - 40, middle = size.height / 2 + 5
-        for index in 0..<count {
-            let start = Double(first + index) * span
-            guard start >= 0 else { continue }
-            let barX = x + CGFloat((start + span / 2 - now) / span) * pitch
-            guard barX > -3, barX < size.width + 3 else { continue }
-            // The bars fade in from the left edge.
-            let edge = min(1, max(0, barX / 48))
-            if start < now, let level = levels[index] {
-                let barHeight = max(3, tall * CGFloat(level))
-                let rect = CGRect(x: barX - 1.25, y: middle - barHeight / 2, width: 2.5, height: barHeight)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(Color(white: 0.28).opacity(edge)))
-            } else {
-                let rect = CGRect(x: barX - 1.25, y: middle - 1.25, width: 2.5, height: 2.5)
-                context.fill(Path(ellipseIn: rect), with: .color(Color(white: 0.76).opacity(edge)))
+    /// Each dot's level: lit within a band about the middle row whose half-height, column by column, is the loudness shaped
+    /// by a travelling ripple and the heroes' fBm, tapering toward the ends, brightest in the middle; the middle row always,
+    /// so a paused song is a line of dots.
+    private static func wave(_ grid: HeroDotGrid, time t: Float, loud: Float) -> [Float] {
+        var levels = [Float](repeating: 0, count: grid.cols * grid.rows)
+        let middle = Float(grid.rows - 1) / 2
+        for col in 0..<grid.cols {
+            let x = grid.cols > 1 ? Float(col) / Float(grid.cols - 1) : 0.5
+            let taper = powf(sinf(.pi * x), 0.6)
+            let noise = HeroNoise.fbm(x * 4, t * 0.6, 0.5)
+            let ripple = 0.5 + 0.5 * sinf(x * 18 - t * 4)
+            let reach = max(0.5, loud * taper * (0.2 + 0.6 * noise + 0.5 * ripple) * (middle + 0.5) * 1.45)
+            for row in 0..<grid.rows {
+                let off = abs(Float(row) - middle)
+                // A soft edge one dot wide.
+                let inside = min(1, max(0, reach - off + 0.5))
+                levels[row * grid.cols + col] = inside * (0.6 + 0.4 * (1 - off / max(middle, 1)))
             }
         }
+        return levels
     }
 }
 
@@ -504,6 +510,8 @@ private struct StudioTurntable: View {
     private static let pivot = CGPoint(x: 761.145, y: 393.65)
     private static let needle = CGPoint(x: 597.536, y: 658.028)
     private static let noise = CGRect(x: 411.281, y: 425.704, width: 306.832, height: 306.832)
+    /// The knob's centre; its ticks run from straight up (silent) a quarter turn to the right (full), every 15°.
+    private static let knob = CGPoint(x: 374.607, y: 793.102)
     /// The needle's way across the record (from its centre): the outer groove when the song starts, the inner one, just
     /// outside the label, when it ends; and its rest, off the record.
     private static let outer: CGFloat = 138, inner: CGFloat = 48, rest: CGFloat = 180
@@ -547,6 +555,7 @@ private struct StudioTurntable: View {
                 .rotationEffect(.radians(turn), anchor: UnitPoint(x: (Self.pivot.x - Self.canvas.minX) / Self.canvas.width,
                                                                   y: (Self.pivot.y - Self.canvas.minY) / Self.canvas.height))
                 .offset(x: (Self.canvas.minX - Self.body.minX) * scale, y: (Self.canvas.minY - Self.body.minY) * scale)
+            volumeKnob(music)
             // Where the needle is, in the song, while dragging.
             if let dragging {
                 Text(MusicTime.text(dragging * total))
@@ -568,6 +577,51 @@ private struct StudioTurntable: View {
         .accessibilityElement()
         .accessibilityLabel(L10n.text("Drag to Seek"))
         .accessibilityValue(MusicTime.text(fraction * total))
+    }
+
+    /// The knob is the volume, as the ruler under the transport is: its ticks light up to it, a mark on the cap points at it,
+    /// and turning it (drag around it) sets it.
+    private func volumeKnob(_ music: MusicPlaybackSession) -> some View {
+        let middle = place(Self.knob)
+        let level = min(1, max(0, music.volume))
+        let hit = 52 * scale
+        return ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                for index in 0...6 {
+                    let degrees = Double(index) * 15
+                    let lit = index == 0 || degrees <= level * 90 + 0.5
+                    // As the design colours them: the last red, the rest grey, and black for those the volume reaches.
+                    let color = index == 6 ? Color(red: 0.92, green: 0.36, blue: 0.36) : lit ? Color.black : Color(red: 0.67, green: 0.67, blue: 0.66)
+                    let tick = CGRect(x: -1.113 * scale, y: -46.72 * scale, width: 2.226 * scale, height: 6.679 * scale)
+                    let turn = CGAffineTransform(translationX: middle.x, y: middle.y).rotated(by: degrees * .pi / 180)
+                    context.fill(Path(tick).applying(turn), with: .color(color.opacity(index == 6 && !lit ? 0.55 : 1)))
+                }
+                // The mark on the cap.
+                let angle = level * .pi / 2
+                let mark = CGPoint(x: middle.x + 12 * scale * CGFloat(sin(angle)), y: middle.y - 12 * scale * CGFloat(cos(angle)))
+                let dot = 3.4 * scale
+                context.fill(Path(ellipseIn: CGRect(x: mark.x - dot / 2, y: mark.y - dot / 2, width: dot, height: dot)),
+                             with: .color(Color(white: 0.45)))
+            }
+            .allowsHitTesting(false)
+            Color.clear
+                .frame(width: hit * 2, height: hit * 2)
+                .contentShape(Circle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    let dx = value.location.x - hit, dy = value.location.y - hit
+                    guard hypot(dx, dy) > 5 * scale else { return }
+                    let degrees = atan2(Double(dx), Double(-dy)) * 180 / .pi
+                    music.volume = degrees < 0 ? (degrees < -90 ? 1 : 0) : min(1, degrees / 90)
+                })
+                .offset(x: middle.x - hit, y: middle.y - hit)
+                .help(L10n.text("Volume"))
+                .accessibilityElement()
+                .accessibilityLabel(L10n.text("Volume"))
+                .accessibilityValue("\(Int((level * 100).rounded()))%")
+                .accessibilityAdjustableAction { direction in
+                    music.volume = min(1, max(0, music.volume + (direction == .increment ? 0.1 : -0.1)))
+                }
+        }
     }
 
     /// One of the rendered layers, filling the design's canvas. The arm's is placed by its caller, after it turns.
