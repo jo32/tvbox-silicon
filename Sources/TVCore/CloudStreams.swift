@@ -115,11 +115,25 @@ public enum CloudStreams {
         CloudStreamStore.shared.stream(url)?.bufferedAhead.withLock { $0 } ?? 0
     }
 
+    private static func matchesHead(_ url: URL, _ check: (Data) -> Bool) async -> Bool {
+        guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
+        return check(head)
+    }
+
     /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, ...), judged from its
     /// first bytes. False when they can't be read: the player reports network failures itself.
     public static func needsRemux(_ url: URL) async -> Bool {
-        guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
-        return Remux.handles(head)
+        await matchesHead(url, Remux.handles(_:))
+    }
+
+    /// Whether `url` is a fast-start MP4 whose leading `moov` table is large enough to risk stalling tvOS seeks.
+    public static func needsMP4Repackage(_ url: URL) async -> Bool {
+        await matchesHead(url) { Remux.hasLargeMP4Index($0) }
+    }
+
+    /// Whether `url` starts with an MP4 `ftyp` box, from its cached first bytes.
+    public static func isMP4(_ url: URL) async -> Bool {
+        await matchesHead(url, Remux.isMP4(_:))
     }
 
     /// The file's bytes for `Remux`, exactly as stored.

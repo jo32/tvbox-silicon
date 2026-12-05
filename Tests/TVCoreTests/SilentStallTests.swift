@@ -49,4 +49,40 @@ struct SilentStallTests {
         delays.append(recovery.delayAfterStall(position: .nan))
         #expect(delays == [.seconds(1), .seconds(3), .seconds(8), nil, .seconds(1), nil])
     }
+
+    @Test func unbufferedSeekDeadlockFiresWhileBytesKeepArriving() {
+        var stall = SilentStall()
+        var triggers: [Int] = []
+        for second in 0...35 {
+            // 1 MB/s pouring in while position (403.7s) and forward buffer (1.09s) stay frozen.
+            if let reason = stall.update(waiting: true, received: Int64(second) * (1 << 20), position: 403.7, ahead: 1.09, now: Double(second)) {
+                #expect(reason == .unbuffered)
+                triggers.append(second)
+            }
+        }
+        #expect(triggers == [15, 31])
+
+        // 15 seconds alone without enough downloaded bytes must not trigger; reaching `unbufferedBytes` triggers immediately.
+        var slow = SilentStall()
+        #expect(slow.update(waiting: true, received: 0, position: 100, ahead: 0.5, now: 0) == nil)
+        #expect(slow.update(waiting: true, received: 4 << 20, position: 100, ahead: 0.5, now: 15) == nil)
+        #expect(slow.update(waiting: true, received: SilentStall.unbufferedBytes, position: 100, ahead: 0.5, now: 16) == .unbuffered)
+    }
+
+    @Test func unbufferedResetsWhenForwardBufferOrPositionAdvances() {
+        var stall = SilentStall()
+        #expect(stall.update(waiting: true, received: 0, position: 200, ahead: 0.4, now: 0) == nil)
+        #expect(stall.update(waiting: true, received: 10 << 20, position: 200, ahead: 0.6, now: 10) == nil)
+        // Forward buffer grew >= 0.5s: reset timer so 15s isn't enough.
+        #expect(stall.update(waiting: true, received: 16 << 20, position: 200, ahead: 1.1, now: 15) == nil)
+        // Once ahead reaches `unbufferedHeadroom`, reset as well.
+        #expect(stall.update(waiting: true, received: 30 << 20, position: 200, ahead: SilentStall.unbufferedHeadroom, now: 30) == nil)
+        // Position advancing >= 0.5s resets timer too.
+        #expect(stall.update(waiting: true, received: 30 << 20, position: 200, ahead: 0.5, now: 31) == nil)
+        #expect(stall.update(waiting: true, received: 40 << 20, position: 200.6, ahead: 0.5, now: 41) == nil)
+        #expect(stall.update(waiting: true, received: 50 << 20, position: 200.6, ahead: 0.5, now: 46) == nil)
+        // Keeping `unbufferedWaiting: false` prevents `.unbuffered` while still catching `.silent`.
+        #expect(stall.update(waiting: true, unbufferedWaiting: false, received: 50 << 20, position: 200.6, ahead: 0.5, now: 47) == nil)
+        #expect(stall.update(waiting: true, unbufferedWaiting: false, received: 50 << 20, position: 200.6, ahead: 0.5, now: 72) == .silent)
+    }
 }

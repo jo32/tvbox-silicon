@@ -132,9 +132,10 @@ struct RemuxPlan: Sendable, Equatable {
         return all.sorted { $0.start < $1.start }
     }
 
-    static func make(streams: [Stream], keyframes: [Int64], start: Int64, duration: Int64, size: Int64, device: Device) -> RemuxPlan? {
+    static func make(streams: [Stream], keyframes: [Int64], start: Int64, duration: Int64, size: Int64,
+                     device: Device, allowCopy: Bool = true) -> RemuxPlan? {
         guard duration > 0, let video = streams.first(where: { $0.kind == .video && $0.width > 0 && $0.height > 0 }) else { return nil }
-        var tracks = [videoTrack(video, device: device)]
+        var tracks = [videoTrack(video, device: device, allowCopy: allowCopy)]
         tracks += streams.filter { $0.kind == .audio && $0.channels > 0 }.prefix(8).map { audioTrack($0) }
         tracks += streams.filter { $0.kind == .subtitle && ($0.isText || device.bitmapSubtitles && bitmapCodecs.contains($0.codec)) }
             .prefix(16).map { Track(stream: $0) }
@@ -144,7 +145,7 @@ struct RemuxPlan: Sendable, Equatable {
         return plan
     }
 
-    static func videoTrack(_ stream: Stream, device: Device) -> Track {
+    static func videoTrack(_ stream: Stream, device: Device, allowCopy: Bool = true) -> Track {
         var track = Track(stream: stream)
         let plain = stream.chroma == 420 || stream.chroma == 0
         // Dolby Vision 5 has no HDR10 picture to map: its frames are reshaped into one first (`tvm_compose`), whatever
@@ -162,15 +163,17 @@ struct RemuxPlan: Sendable, Equatable {
             track.bitRate = videoBitRate(sized, hevc: track.mode == .hevc)
             return track
         }
-        switch stream.codec {
-        case "h264" where stream.bitDepth <= 8 && plain && !stream.intraRefresh: return track
-        case "hevc" where device.hevc && stream.bitDepth <= 10 && plain:
-            // Profile 5 is Dolby Vision alone; 8 has an HDR10 (or SDR, HLG) base. 7 adds an enhancement layer to an
-            // HDR10 base, which Apple devices don't decode: without it, it is 8.1. Others keep their base only.
-            track.dolbyVision = stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1 : stream.doviProfile == 7 ? .profile81 : .drop
-            return track
-        case "av1" where device.av1 && stream.bitDepth <= 10 && plain: return track
-        default: break
+        if allowCopy {
+            switch stream.codec {
+            case "h264" where stream.bitDepth <= 8 && plain && !stream.intraRefresh: return track
+            case "hevc" where device.hevc && stream.bitDepth <= 10 && plain:
+                // Profile 5 is Dolby Vision alone; 8 has an HDR10 (or SDR, HLG) base. 7 adds an enhancement layer to an
+                // HDR10 base, which Apple devices don't decode: without it, it is 8.1. Others keep their base only.
+                track.dolbyVision = stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1 : stream.doviProfile == 7 ? .profile81 : .drop
+                return track
+            case "av1" where device.av1 && stream.bitDepth <= 10 && plain: return track
+            default: break
+            }
         }
         let deep = stream.bitDepth > 8 || [16, 18].contains(stream.colorTransfer)
         track.mode = deep && device.hevcEncoder ? .hevc : .h264
