@@ -591,6 +591,8 @@ import CoreAudio
     /// How often the episode opened again after its connection dropped (`resumeAfterDrop`), and whether it did yet.
     private var dropRecovery = PlaybackDropRecovery()
     private var reopenedAfterDrop = false
+    /// When the episode last asked its source for a fresh link after the server refused the one playing (`renewRefusedLink`).
+    private var refusalRenewedAt: ContinuousClock.Instant?
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
     /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
@@ -873,6 +875,9 @@ import CoreAudio
     /// proxy rung couldn't get past it either, its reason as the upstream one), then a live room's fresh address or
     /// the next line, else the error on screen.
     private func giveUp(_ failure: Error?, item: AVPlayerItem, channel: Channel, url: URL, refused: Bool, network: Bool, proxyReason: String?) {
+        if renewRefusedLink(after: failure, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
+            self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
+        }) { return }
         rung = nil
         let detail = failure.map(Self.describe) ?? "-"
         // The proxy's own last failure when the once-a-second sample missed it (a lookup that failed at once).
@@ -911,6 +916,68 @@ import CoreAudio
             let repairs = await proxy?.repairs ?? []
             Diagnostics.shared.record(.warning, "player", "recovered rung=\(rung) host=\(proxy?.stats.snapshot.host ?? url.host() ?? "-") repairs=\(repairs.isEmpty ? "-" : repairs.joined(separator: ","))")
         }
+    }
+
+    /// Plays `renewed`, a fresh link to the episode `channel` from its source, from `position`. True once it is handled
+    /// (playing, an MKV the device can't play, or a playback that moved on meanwhile); false when it can't be prepared,
+    /// logged under `context`, for the caller's fallback.
+    private func reopen(_ channel: Channel, renewed: Channel, at position: Double, generation active: UUID, context: String) async -> Bool {
+        let reopened = Channel(name: channel.name, group: channel.group, url: renewed.url, logo: channel.logo,
+                               headers: renewed.headers, skipScope: channel.skipScope, historyContext: channel.historyContext,
+                               resumePosition: position > 0 ? position : channel.resumePosition,
+                               subtitles: renewed.subtitles.isEmpty ? channel.subtitles : renewed.subtitles,
+                               skips: renewed.skips.isEmpty ? channel.skips : renewed.skips,
+                               bilibiliPart: channel.bilibiliPart)
+        do {
+            let prepared = try await prepare(reopened)
+            guard generation == active, !Task.isCancelled else { Self.stopAdapter(prepared); return true }
+            if prepared.matroska {
+                Self.stopAdapter(prepared)
+                handleUnplayableMatroska()
+                return true
+            }
+            if position > 0 { pendingResume = position }
+            // A renewed source can add or replace native markers for this same episode.
+            sourceSkips = reopened.skips; skipOffer = nil
+            playing = reopened; automatic = prepared.url
+            configure(reopened, url: prepared.url, generation: active)
+            return true
+        } catch {
+            guard generation == active, !Task.isCancelled else { return true }
+            Diagnostics.shared.failure("player", context, error)
+            return false
+        }
+    }
+
+    /// A link its server refused (HTTP 401, 403, 404 or 410), before it played or while it played. For a catalog episode
+    /// that is usually a signed link that expired: an "interrupted" 403 is one that played first. The source is asked for
+    /// a fresh link, which plays from where this one was, at most once a minute, so a source whose links are refused at
+    /// once still ends in its error. When the source gives no link, the same one, or one that can't be prepared,
+    /// `otherwise` goes on as the failure would have.
+    private func renewRefusedLink(after failure: Error?, refused: Bool, channel: Channel, generation active: UUID,
+                                  otherwise: @escaping @MainActor () -> Void) -> Bool {
+        guard refused || [401, 403, 404, 410].contains(transfer.httpStatus ?? 0),
+              !isLive, renewLink != nil, channel.historyContext != nil, !LiveCatalog.isRoom(channel.url),
+              refusalRenewedAt.map({ $0.duration(to: .now) > .seconds(60) }) ?? true else { return false }
+        refusalRenewedAt = .now
+        retrying(via: "renew")
+        let current = player.currentTime().seconds
+        let position = current.isFinite && current > 1 ? current : (pendingResume ?? 0)
+        detachItem(); observation = nil; loading = true
+        Diagnostics.shared.record(.warning, "player", "link refused at=\(Int(position))s \(failure.map(Self.describe) ?? "-"); asking the source for a fresh one")
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let renewed = await self.renewLink?(channel)
+            guard self.generation == active, !Task.isCancelled else { return }
+            if let renewed, renewed.url != channel.url {
+                if await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "refused renew prepare") { return }
+            } else {
+                Diagnostics.shared.record(.warning, "player", "refused link not renewed: the source gave \(renewed == nil ? "no link" : "the same link")")
+            }
+            guard self.generation == active, !Task.isCancelled else { return }
+            otherwise()
+        }
+        return true
     }
 
     /// A link AVPlayer gave up on at once that this device can still read (`PlaybackRescue`): a server that still
@@ -1004,32 +1071,7 @@ import CoreAudio
                 guard self.generation == active, !Task.isCancelled else { return }
                 let renewed = await self.renewLink?(channel)
                 guard self.generation == active, !Task.isCancelled else { return }
-                if let renewed {
-                    let reopened = Channel(name: channel.name, group: channel.group, url: renewed.url, logo: channel.logo,
-                                           headers: renewed.headers, skipScope: channel.skipScope, historyContext: channel.historyContext,
-                                           resumePosition: position > 0 ? position : channel.resumePosition,
-                                           subtitles: renewed.subtitles.isEmpty ? channel.subtitles : renewed.subtitles,
-                                           skips: renewed.skips.isEmpty ? channel.skips : renewed.skips,
-                                           bilibiliPart: channel.bilibiliPart)
-                    do {
-                        let prepared = try await self.prepare(reopened)
-                        guard self.generation == active, !Task.isCancelled else { return Self.stopAdapter(prepared) }
-                        if prepared.matroska {
-                            Self.stopAdapter(prepared)
-                            self.handleUnplayableMatroska()
-                            return
-                        }
-                        if position > 0 { self.pendingResume = position }
-                        // A renewed source can add or replace native markers for this same episode.
-                        self.sourceSkips = reopened.skips; self.skipOffer = nil
-                        self.playing = reopened; self.automatic = prepared.url
-                        self.configure(reopened, url: prepared.url, generation: active)
-                        return
-                    } catch {
-                        guard self.generation == active, !Task.isCancelled else { return }
-                        Diagnostics.shared.failure("player", "loopback renew prepare", error)
-                    }
-                }
+                if let renewed, await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "loopback renew prepare") { return }
                 let fallbackError = NSError(domain: NSURLErrorDomain, code: code)
                 if self.tryNextLine(after: fallbackError) { return }
                 let summary = PlaybackFailure.describe(fallbackError, host: url.host(), isLoopback: true)
@@ -1980,7 +2022,7 @@ import CoreAudio
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
-        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0
+        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; refusalRenewedAt = nil
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
@@ -2721,18 +2763,25 @@ import CoreAudio
                 if self.recoverLoopback(Self.urlErrorCode(failure), channel: channel, url: url, generation: activeGeneration) { return }
                 if self.resumeAfterDrop(failure, channel: channel, url: url, generation: activeGeneration) { return }
                 let host = self.transfer.host ?? channel.url.host()
-                Diagnostics.shared.record(.error, "player", "interrupted host=\(host ?? "-") at=\(Int(self.player.currentTime().seconds.isFinite ? self.player.currentTime().seconds : -1))s \(failure.map(Self.describe) ?? "-") \(self.failureContext(channel, url: url, item: item))")
-                if self.retryLive(after: failure) { return }
-                if self.tryNextLine(after: failure) { return }
-                let loopback = ["127.0.0.1", "localhost"].contains(url.host() ?? "")
-                let summary = PlaybackFailure.describe(failure, httpStatus: self.transfer.httpStatus ?? logStatus,
-                                                       host: host, upstream: self.transfer.failure,
-                                                       isLoopback: loopback, refused: refused)
-                if self.tryCatalogFallback(after: failure, channel: channel, details: summary.details) { return }
-                self.errorSymbol = summary.symbol
-                self.errorDetails = summary.details
-                self.error = failure == nil ? L10n.text("Playback was interrupted.") : summary.message
-                self.loading = false
+                let at = Int(self.player.currentTime().seconds.isFinite ? self.player.currentTime().seconds : -1)
+                let interrupted: @MainActor () -> Void = { [weak self] in
+                    guard let self, self.generation == activeGeneration else { return }
+                    Diagnostics.shared.record(.error, "player", "interrupted host=\(host ?? "-") at=\(at)s \(failure.map(Self.describe) ?? "-") \(self.failureContext(channel, url: url, item: item))")
+                    if self.retryLive(after: failure) { return }
+                    if self.tryNextLine(after: failure) { return }
+                    let loopback = ["127.0.0.1", "localhost"].contains(url.host() ?? "")
+                    let summary = PlaybackFailure.describe(failure, httpStatus: self.transfer.httpStatus ?? logStatus,
+                                                           host: host, upstream: self.transfer.failure,
+                                                           isLoopback: loopback, refused: refused)
+                    if self.tryCatalogFallback(after: failure, channel: channel, details: summary.details) { return }
+                    self.errorSymbol = summary.symbol
+                    self.errorDetails = summary.details
+                    self.error = failure == nil ? L10n.text("Playback was interrupted.") : summary.message
+                    self.loading = false
+                }
+                // A link that played and then was refused has usually expired: a fresh one plays on from here.
+                if self.renewRefusedLink(after: failure, refused: refused, channel: channel, generation: activeGeneration, otherwise: interrupted) { return }
+                interrupted()
             }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
