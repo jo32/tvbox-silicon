@@ -3512,3 +3512,7 @@
 "Studio (Player Style)" = "스튜디오";
 "Glass and Studio are for Pro members." = "글라스와 스튜디오는 Pro 회원 전용입니다.";
 "Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
+"Free tries left: %@" = "남은 무료 체험 횟수: %@";
+"Your free tries of %@ are used up." = "%@ 무료 체험 횟수를 모두 사용했습니다.";
+"%@ %d" = "%@ %d";
+", " = ", ";

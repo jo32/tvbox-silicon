@@ -42,21 +42,37 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     @MainActor static func shown(_ saved: MusicPlayerSkin) -> MusicPlayerSkin { offered.contains(saved) ? saved : .standard }
 }
 
-/// Glass and Studio are for Pro members. Anyone else gets two free tries: each time Now Playing opens in one of them
-/// uses one (switching between the two while it's open doesn't use another). After that, Now Playing opens in
-/// Standard, says why once, and the choice goes back to Standard so it doesn't say so every time.
+/// Glass and Studio are for Pro members. Anyone else gets three free tries of each: each time Now Playing opens in
+/// one of them uses one of its tries (switching back to a style already shown in this opening doesn't use another).
+/// After that, Now Playing shows Standard, says why once, and the choice goes back to Standard so it doesn't say so
+/// every time.
 @MainActor @Observable final class MusicSkinAccess {
     static let shared = MusicSkinAccess()
-    static let freeTries = 2
-    private static let usedKey = "music.playerSkin.freeTriesUsed"
+    static let freeTries = 3
+    private static func usedKey(_ skin: MusicPlayerSkin) -> String { "music.playerSkin.freeTriesUsed.\(skin.rawValue)" }
 
     /// What Now Playing shows while it's open.
     private(set) var showing = MusicPlayerSkin.standard
-    /// A try refused, for the toast (MusicSkinRefusalToast).
+    /// A try refused, for the toast (MusicSkinRefusalToast), and the style it was for.
     private(set) var refusal: UUID?
+    private(set) var refused = MusicPlayerSkin.glass
+    /// Free tries used so far per style, kept in UserDefaults.
+    private(set) var used: [MusicPlayerSkin: Int] = Dictionary(uniqueKeysWithValues: MusicPlayerSkin.allCases.filter(\.proOnly).map {
+        ($0, UserDefaults.standard.integer(forKey: MusicSkinAccess.usedKey($0)))
+    })
+    func triesLeft(_ skin: MusicPlayerSkin) -> Int { max(0, Self.freeTries - (used[skin] ?? 0)) }
+
+    /// Under the styles in the Player Style menus, for anyone without Pro: the tries left of each, or that they're used up.
+    var note: String {
+        let styles = MusicPlayerSkin.offered.filter(\.proOnly)
+        let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
+        let any = styles.contains { triesLeft($0) > 0 }
+        return L10n.text("Glass and Studio are for Pro members.") + " "
+            + (any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up."))
+    }
     @ObservationIgnored private var open = false
-    /// This opening already used a try, so switching between Glass and Studio is free until it closes.
-    @ObservationIgnored private var triedThisOpening = false
+    /// The styles this opening already used a try on: switching back to one is free until Now Playing closes.
+    @ObservationIgnored private var triedThisOpening: Set<MusicPlayerSkin> = []
 
     private var chosen: MusicPlayerSkin {
         MusicPlayerSkin(rawValue: UserDefaults.standard.string(forKey: MusicPlayerSkin.key) ?? "") ?? .standard
@@ -65,7 +81,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     /// Now Playing opened (MusicPlaybackSession.presentsPlayer).
     func opened() {
         open = true
-        triedThisOpening = false
+        triedThisOpening = []
         showing = admit(chosen)
     }
 
@@ -81,16 +97,18 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
 
     private func admit(_ choice: MusicPlayerSkin) -> MusicPlayerSkin {
         let skin = MusicPlayerSkin.shown(choice)
-        guard skin != .standard, !AccountStore.shared.isPro, !triedThisOpening else { return skin }
-        let used = UserDefaults.standard.integer(forKey: Self.usedKey)
-        if used < Self.freeTries {
-            UserDefaults.standard.set(used + 1, forKey: Self.usedKey)
-            triedThisOpening = true
+        guard skin.proOnly, !AccountStore.shared.isPro, !triedThisOpening.contains(skin) else { return skin }
+        let count = used[skin] ?? 0
+        if count < Self.freeTries {
+            used[skin] = count + 1
+            UserDefaults.standard.set(count + 1, forKey: Self.usedKey(skin))
+            triedThisOpening.insert(skin)
             return skin
         }
+        refused = skin
         refusal = UUID()
         AccessibilityNotification.Announcement(
-            L10n.text("Glass and Studio are for Pro members.") + " " + L10n.text("Your free tries are used up.")).post()
+            L10n.text("Glass and Studio are for Pro members.") + " " + L10n.text("Your free tries of %@ are used up.", skin.name)).post()
         UserDefaults.standard.set(MusicPlayerSkin.standard.rawValue, forKey: MusicPlayerSkin.key)
         return .standard
     }
@@ -107,7 +125,7 @@ struct MusicPlayerStyleButton: View {
                 ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
             }
             .pickerStyle(.inline)
-            if !AccountStore.shared.isPro { Text(L10n.text("Glass and Studio are for Pro members.")) }
+            if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
         } label: {
             #if os(tvOS)
             Label(L10n.text("Player Style"), systemImage: "paintpalette")
@@ -166,7 +184,7 @@ struct MusicSkinRefusalToast: ViewModifier {
                 .background(Circle().fill(Color(red: 0.62, green: 0.4, blue: 0.95)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(L10n.text("Glass and Studio are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
-                Text(L10n.text("Your free tries are used up.")).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
+                Text(L10n.text("Your free tries of %@ are used up.", access.refused.name)).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -248,14 +266,17 @@ struct MusicPlayerStyleSection: View {
                 tint(L10n.text("Glass Tint in Dark Mode"), value: $darkTint)
             }
         } footer: {
-            if skin == .glass {
-                Text(L10n.text("How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read."))
-            } else {
-                #if os(macOS)
-                Text(L10n.text("How Now Playing looks when it fills the window. It's also in the song's More menu."))
-                #else
-                Text(L10n.text("How Now Playing looks. It's also in the song's More menu."))
-                #endif
+            VStack(alignment: .leading, spacing: 6) {
+                if skin == .glass {
+                    Text(L10n.text("How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read."))
+                } else {
+                    #if os(macOS)
+                    Text(L10n.text("How Now Playing looks when it fills the window. It's also in the song's More menu."))
+                    #else
+                    Text(L10n.text("How Now Playing looks. It's also in the song's More menu."))
+                    #endif
+                }
+                if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
             }
         }
     }
