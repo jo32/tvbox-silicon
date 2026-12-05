@@ -119,7 +119,10 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
             if (typeof url === 'string') record.playUrlFull = url;
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
-            record.ok = 'partial';
+            // ok stays a boolean for scripts reading results.json (#4736); the sniffed case is a
+            // full pass up to play, flagged separately so `if (ok)` and `ok === true` agree.
+            record.ok = true;
+            record.partial = true;
             return finish();
         }
         if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
