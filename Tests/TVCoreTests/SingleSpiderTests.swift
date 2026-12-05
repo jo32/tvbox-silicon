@@ -79,6 +79,12 @@ import Testing
         #expect(error.localizedDescription.contains("./js/ss/a.py"))
         #expect(error.localizedDescription != ImportedFiles.missingMessage)
     }
+    // Right beside it too: a merged config's `./x.js` modules have one-part addresses, like a file added on its own (#4153).
+    let sibling = try #require(URL(string: "./合并.js", relativeTo: configFile)?.absoluteURL)
+    do { _ = try ImportedFiles.data(at: sibling); Issue.record("read a file that was never added") } catch {
+        #expect(error.localizedDescription.contains("./合并.js"))
+        #expect(error.localizedDescription != ImportedFiles.missingMessage)
+    }
     #expect(try ImportedFiles.data(at: URL(string: "https://example.com/a.py")!) == nil)
 }
 
