@@ -901,7 +901,8 @@ extension View {
             // .scrollContent does not reliably narrow it, leaving the rows stuck to the left (#2900).
             // Cap the form at the reading width and centre it over a full-bleed canvas - the same
             // frame+backdrop pattern the More page uses. iPhone is already narrower, so unchanged.
-            form.frame(maxWidth: Layout.settingsWidth)
+            form.environment(\.settingsGlow, glow)
+                .frame(maxWidth: Layout.settingsWidth)
                 .frame(maxWidth: .infinity)
                 .background {
                     Backdrop()
@@ -1101,7 +1102,7 @@ struct FormSettingsView: View {
                     }
                 }
                 // Its own style per button, so each tile takes its own taps rather than the row's.
-                .buttonStyle(PressableStyle())
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .settingsAnchor(.feedback)
@@ -1626,7 +1627,7 @@ struct FormSettingsView: View {
         // What the app keeps on this device; opens Local Cache.
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
-                .tint(.primary)
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .accessibilityIdentifier("settings.storage")
@@ -1652,7 +1653,7 @@ struct FormSettingsView: View {
                     .accessibilityIdentifier("settings.trakt")
                     .settingsAnchor(.trakt)
                 }
-                .buttonStyle(LiftButtonStyle())
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
@@ -1665,7 +1666,7 @@ struct FormSettingsView: View {
                 shortcut("k-palette-purple", L10n.text("Appearance"), id: "settings.appearance", anchor: .appearance) { AppearanceSettingsView() }
                 shortcut("k-sparkles-indigo", L10n.text("Assistant"), id: "settings.assistant", anchor: .assistant) { AssistantSettingsView() }
             }
-            .buttonStyle(LiftButtonStyle())
+            .buttonStyle(SettingsCardButtonStyle())
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         } header: {
