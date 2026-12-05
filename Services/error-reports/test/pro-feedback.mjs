@@ -20,11 +20,30 @@ let failed = 0;
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${ok ? "" : extra}`); if (!ok) failed++; };
 
 const posted = [];
+// Issues the stand-in knows: number -> labels.
+const known = new Map([[501, ["feedback"]], [502, ["feedback", "pro"]], [503, ["feedback"]]]);
+const labeled = [];
 const gh = createServer((req, res) => {
   let data = ""; req.on("data", (c) => (data += c)); req.on("end", () => {
-    if (req.method === "POST" && req.url.endsWith("/issues")) {
+    const path = req.url.split("?")[0];
+    if (req.method === "POST" && path.endsWith("/issues")) {
       const body = JSON.parse(data); posted.push(body);
-      res.statusCode = 201; return res.end(JSON.stringify({ number: 9000 + posted.length, html_url: `https://example/${9000 + posted.length}` }));
+      const number = 9000 + posted.length;
+      known.set(number, body.labels);
+      res.statusCode = 201; return res.end(JSON.stringify({ number, html_url: `https://example/${number}` }));
+    }
+    let match = /\/issues\/(\d+)\/labels$/.exec(path);
+    if (req.method === "POST" && match) {
+      const number = Number(match[1]);
+      labeled.push(number);
+      known.set(number, [...new Set([...(known.get(number) ?? []), ...JSON.parse(data).labels])]);
+      return res.end("[]");
+    }
+    match = /\/issues\/(\d+)$/.exec(path);
+    if (match) {
+      const labels = known.get(Number(match[1]));
+      if (!labels) { res.statusCode = 404; return res.end("{}"); }
+      return res.end(JSON.stringify({ number: Number(match[1]), state: "open", labels: labels.map((name) => ({ name })) }));
     }
     res.end("[]");
   });
@@ -38,13 +57,14 @@ d1(`${ER}/wrangler.jsonc`, "yingxia-reports", ["--file", `${ER}/schema.sql`]);
 const t = Math.floor(Date.now() / 1000);
 const PRO = "AAAAAAAA-0000-0000-0000-000000000001", LAPSED = "AAAAAAAA-0000-0000-0000-000000000002", FREE = "AAAAAAAA-0000-0000-0000-000000000003", ANON = "AAAAAAAA-0000-0000-0000-000000000004";
 d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--command", `INSERT INTO users (id, created, name, pro_until) VALUES ('u_pro', ${t}, 'P', ${t + 86400}), ('u_lapsed', ${t}, 'L', ${t - 60}), ('u_free', ${t}, 'F', NULL);
+INSERT INTO feedback_issues (issue, user_id, install, sent, status, pro) VALUES (501, 'u_pro', 'telegram', ${t - 9000}, 'open', 0), (502, 'u_pro', '${PRO}', ${t - 8000}, 'open', 1), (503, 'u_free', '${FREE}', ${t - 7000}, 'open', 0), (504, 'u_lapsed', '${LAPSED}', ${t - 6000}, 'open', 0);
 INSERT INTO installs (install, user_id, platform, linked) VALUES ('${PRO}', 'u_pro', 'ios', ${t}), ('${LAPSED}', 'u_lapsed', 'ios', ${t}), ('${FREE}', 'u_free', 'ios', ${t});`]);
 // Five messages and 30 uploads in the last day for each, so free installs are at their caps.
 const rows = [PRO, LAPSED, FREE].flatMap((install) => [0, 1, 2, 3, 4].map((i) => `(${t - 3600 - i}, '${install}', 'ios', '1.8', ${100 + i})`));
 const ups = [PRO, FREE].flatMap((install) => Array.from({ length: 30 }, (_, i) => `('${install.slice(-1)}-${i}', ${t - 3600}, '${install}', 'image', 'image/png', 10, 'k', 1)`));
 d1(`${ER}/wrangler.jsonc`, "yingxia-reports", ["--command", `INSERT INTO feedback (received, install, platform, app, issue) VALUES ${rows.join(", ")}; INSERT INTO uploads (id, received, install, kind, type, size, key, issue) VALUES ${ups.join(", ")};`]);
 
-const dev = spawn(W, ["dev", "--local", "-c", `${ER}/wrangler.jsonc`, ...(process.env.NO_ACCOUNTS ? [] : ["-c", `${AC}/wrangler.jsonc`]), "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", STATE], { stdio: ["ignore", "pipe", "pipe"] });
+const dev = spawn(W, ["dev", "--local", "-c", `${ER}/wrangler.jsonc`, ...(process.env.NO_ACCOUNTS ? [] : ["-c", `${AC}/wrangler.jsonc`]), "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", STATE, "--test-scheduled"], { stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; dev.stdout.on("data", (c) => (log += c)); dev.stderr.on("data", (c) => (log += c));
 const stop = () => { dev.kill(); gh.close(); rmSync(`${ER}/.dev.vars`, { force: true }); rmSync(STATE, { recursive: true, force: true }); };
 for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
@@ -69,6 +89,7 @@ try {
   }
   let r = await send(PRO, "pro sixth message");
   check(r.status === 201, "Pro install: 6th message in a day is taken", r.status);
+  check((await r.json()).pro === true, "the answer says pro, so the app tags it at once");
   check(JSON.stringify(posted.at(-1)?.labels) === '["feedback","bug","pro"]', "Pro issue has the pro label", JSON.stringify(posted.at(-1)?.labels));
   r = await send(FREE, "free sixth");
   check(r.status === 429 && (await r.json()).max === 5, "free install: 6th message refused (max 5)", r.status);
@@ -87,6 +108,20 @@ try {
   check(r.status === 429 && (await r.json()).limit === "everyone", "free install over the everyone cap: refused", r.status);
   r = await send(PRO, "pro over everyone cap");
   check(r.status === 201, "Pro install over the everyone cap: taken", r.status);
+  // Your Feedback: the statuses carry the label.
+  r = await fetch(`http://127.0.0.1:${PORT}/v1/feedback/replies?issues=9001,503`, { headers: { "cf-connecting-ip": "10.0.2.1" } });
+  const replies = (await r.json()).issues;
+  check(replies.find((issue) => issue.number === 9001)?.pro === true && replies.find((issue) => issue.number === 503)?.pro === false,
+    "replies: pro for the labeled issue, false for the other", JSON.stringify(replies));
+  // Every 15 minutes: the Pro member's earlier issues get the label; others' don't.
+  r = await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
+  if (r.status === 404) r = await fetch(`http://127.0.0.1:${PORT}/__scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
+  check(JSON.stringify(labeled) === "[501]", "cron labels the Pro member's unlabeled issue only (501, not 502/503/504)", JSON.stringify(labeled));
+  const marked = JSON.parse(d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--json", "--command", "SELECT issue FROM feedback_issues WHERE pro = 1 ORDER BY issue"]).toString())[0].results.map((row) => row.issue);
+  check(JSON.stringify(marked) === "[501,502]", "accounts marks it labeled", JSON.stringify(marked));
+  labeled.length = 0;
+  await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
+  check(labeled.length === 0, "next run: nothing left to label", JSON.stringify(labeled));
   r = await send(PRO.toLowerCase(), "pro lowercase id");
   check(r.status === 201 && posted.at(-1)?.labels.includes("pro"), "lowercase install ID still Pro", r.status);
 } catch (problem) {

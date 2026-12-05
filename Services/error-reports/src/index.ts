@@ -23,7 +23,12 @@ interface Env {
   GITHUB_API?: string;
   // The accounts Worker (yingxia-accounts, private repo), through a service binding: whether an install is signed
   // in to an account with Pro now. Missing or failing means not Pro.
-  ACCOUNTS?: { installIsPro(install: string): Promise<boolean> };
+  ACCOUNTS?: {
+    installIsPro(install: string): Promise<boolean>;
+    // Pro members' feedback issues that don't have the `pro` label yet, newest first; and telling it they now do.
+    proIssuesWithoutLabel(limit: number): Promise<number[]>;
+    markProIssues(issues: number[]): Promise<void>;
+  };
 }
 
 const MAX_BODY = 64 * 1024;
@@ -235,7 +240,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
       : []),
   ]);
-  return Response.json({ number: posted.number, url: posted.html_url }, { status: 201 });
+  return Response.json({ number: posted.number, url: posted.html_url, pro }, { status: 201 });
 }
 
 const MB = 1024 * 1024;
@@ -347,7 +352,8 @@ async function status(number: number, env: Env, origin: string) {
   let result = null;
   if (found && !found.pull_request && found.labels?.some((label: any) => label?.name === "feedback")) {
     if (!comments.ok) return undefined;
-    result = { number, state: state(found), replies: replies(await comments.json()) };
+    // pro: from a Pro member, so taken first; the app tags it Pro.
+    result = { number, state: state(found), replies: replies(await comments.json()), pro: found.labels.some((label: any) => label?.name === "pro") };
   }
   await caches.default.put(key, Response.json(result, { headers: { "cache-control": `max-age=${REPLIES_CACHE}` } }));
   return result;
@@ -410,6 +416,25 @@ async function contributorList(request: Request, env: Env): Promise<Response> {
   return result;
 }
 
+// Pro members' other feedback (sent before they had Pro, from another install or the Telegram group) gets the `pro`
+// label too, so all of theirs shows Pro in the app and is taken first. The accounts Worker knows whose issues they are.
+// A few at a time (each is a request): the cron comes back every 15 minutes.
+const PRO_LABELS_PER_RUN = 40;
+// In wrangler.jsonc's crons, next to the daily cleanup.
+const PRO_LABEL_CRON = "*/15 * * * *";
+
+async function labelProIssues(env: Env) {
+  if (!env.ACCOUNTS || !env.GITHUB_TOKEN) return;
+  const numbers = await env.ACCOUNTS.proIssuesWithoutLabel(PRO_LABELS_PER_RUN);
+  const done: number[] = [];
+  for (const number of numbers) {
+    const response = await github(env, `/issues/${number}/labels`, { method: "POST", body: JSON.stringify({ labels: ["pro"] }) });
+    // Gone issues are done too, or they would be asked about forever.
+    if (response.ok || response.status === 404 || response.status === 410) done.push(number);
+  }
+  if (done.length) await env.ACCOUNTS.markProIssues(done);
+}
+
 const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Response>]> = {
   "/v1/reports": ["POST", receive],
   "/v1/feedback": ["POST", feedback],
@@ -426,7 +451,11 @@ export default {
     if (request.method !== method) return new Response(null, { status: 405, headers: { allow: method } });
     return handle(request, env);
   },
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
+    if (controller.cron === PRO_LABEL_CRON) {
+      await labelProIssues(env).catch((problem) => console.error(`pro labels: ${problem}`));
+      return;
+    }
     const now = Math.floor(Date.now() / 1000);
     const old = now - KEEP_DAYS * 86400;
     await env.DB.batch([

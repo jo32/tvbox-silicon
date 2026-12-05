@@ -998,6 +998,7 @@
 "Your feedback is now issue #%lld on GitHub." = "Your feedback is now issue #%lld on GitHub.";
 "Send Another" = "Send Another";
 "Your Feedback" = "Your Feedback";
+"Feedback from Pro members is handled first." = "Feedback from Pro members is handled first.";
 "%lld sent · %lld adopted" = "%lld sent · %lld adopted";
 "Received" = "Received";
 "Replied" = "Replied";
