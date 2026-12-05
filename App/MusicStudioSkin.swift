@@ -11,23 +11,29 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     @State private var showsQueue = false
 
     private static var design: CGSize { CGSize(width: 1020, height: 620) }
+    /// The turntable's side, and the left column's width.
+    private static var deck: CGFloat { 440 }
 
     var body: some View {
         let music = store.music
         GeometryReader { proxy in
             let scale = min(1.25, (proxy.size.width - 80) / Self.design.width, (proxy.size.height - 120) / Self.design.height)
-            HStack(alignment: .center, spacing: 64) {
-                VStack(spacing: 34) {
-                    StudioTurntable(side: 420)
+            // Two columns of one height, their tops and feet level: the turntable over the transport and the volume; the song,
+            // its time and waveform over Shuffle and Repeat.
+            HStack(alignment: .top, spacing: 64) {
+                VStack(spacing: 0) {
+                    StudioTurntable(side: Self.deck)
+                    Spacer(minLength: 14)
                     transport(music)
+                    StudioVolume().padding(.top, 14)
                 }
-                .frame(width: 420)
-                info(music).frame(width: 520)
+                .frame(width: Self.deck, height: Self.design.height)
+                info(music).frame(width: Self.design.width - Self.deck - 64, height: Self.design.height)
             }
             .frame(width: Self.design.width, height: Self.design.height)
             .scaleEffect(max(0.6, scale))
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .offset(y: 16)
+            .offset(y: 12)
         }
         .foregroundStyle(Studio.ink)
         .tint(Studio.red)
@@ -67,7 +73,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 menu.frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             }
             StudioTime(seconds: elapsed)
-                .padding(.top, 10)
+                .padding(.top, 4)
             Group {
                 if let failure = music.failure {
                     Text(failure).foregroundStyle(Studio.red)
@@ -80,7 +86,8 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 }
             }
             .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
-            StudioWaveform().padding(.top, 18)
+            // The waveform takes what height the column has left, so the cards below meet the column's foot.
+            StudioWaveform().frame(maxHeight: .infinity).padding(.top, 16)
             HStack(spacing: 12) {
                 modeCard(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled,
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
@@ -90,8 +97,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                          big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0),
                          enabled: music.offersRepeat) { music.cycleRepeat() }
             }
-            .padding(.top, 12)
-            StudioVolume().padding(.top, 12)
+            .padding(.top, 14)
         }
     }
 
@@ -156,7 +162,7 @@ private struct StudioTime: View {
         let total = Int(max(0, seconds.isFinite ? seconds : 0).rounded(.down))
         (Text("\(total / 60)").foregroundStyle(Studio.ink)
             + Text(String(format: ":%02d", total % 60)).foregroundStyle(Color(white: 0.6)))
-            .font(.system(size: 112, weight: .semibold)).monospacedDigit().tracking(-5)
+            .font(.system(size: 100, weight: .semibold)).monospacedDigit().tracking(-4.5)
             .lineLimit(1)
             .contentTransition(.numericText())
             .accessibilityLabel(MusicTime.text(seconds))
@@ -290,7 +296,7 @@ private struct StudioWaveform: View {
                         dragStart = nil
                     })
             }
-            .frame(height: 112)
+            .frame(minHeight: 112, maxHeight: .infinity)
             .padding(.top, 4)
             HStack {
                 Text(MusicTime.text(shown))
@@ -479,55 +485,77 @@ private struct StudioVolume: View {
     }
 }
 
-/// A turntable: the song's record turning on the platter with its cover as the label, and a tonearm whose needle runs from
-/// the record's edge toward the label as the song goes on, as a record plays. Paused, the arm swings back to its rest. Drag
-/// over the turntable to put the needle down elsewhere in the song.
+/// The turntable, as the Figma community "Vinyl player component" draws it: a white square body with seams and a
+/// knob, the song's cover as the record, grain, its rings and red label, the spindle, and a white tonearm on its base. The
+/// parts with Figma's shadows are its SVG export's layers rendered at 3x (Design/vinyl/split.py), placed in its own units; the cover
+/// turns at 33⅓ while the song plays, and the arm turns about its base from the outer groove to the inner one through the
+/// song. Drag across it to move through the song.
 private struct StudioTurntable: View {
     @Environment(Store.self) private var store
     let side: CGFloat
     @State private var dragging: Double?
 
-    // Where things sit, in proportion to the turntable's side.
-    private var centre: CGPoint { CGPoint(x: side * 0.45, y: side * 0.52) }
-    private var radius: CGFloat { side * 0.39 }
-    private var pivot: CGPoint { CGPoint(x: side * 0.885, y: side * 0.15) }
-    private var arm: CGFloat { side * 0.62 }
-    /// The needle's way across the record: the outer groove when the song starts, the inner one when it ends.
-    private var outer: CGFloat { radius * 0.94 }
-    private var inner: CGFloat { radius * 0.46 }
+    // The design's units: the body, the box every rendered layer fills (the body and its shadows), the record, the arm's base
+    // and the needle where the design draws the arm.
+    private static let body = CGRect(x: 282.829, y: 307.869, width: 563.263, height: 563.263)
+    private static let canvas = CGRect(x: 278.376, y: 301.19, width: 574.394, height: 578.847)
+    private static let centre = CGPoint(x: 564.461, y: 589.5)
+    private static let radius: CGFloat = 147.483
+    private static let pivot = CGPoint(x: 761.145, y: 393.65)
+    private static let needle = CGPoint(x: 597.536, y: 658.028)
+    private static let noise = CGRect(x: 411.281, y: 425.704, width: 306.832, height: 306.832)
+    /// The needle's way across the record (from its centre): the outer groove when the song starts, the inner one, just
+    /// outside the label, when it ends; and its rest, off the record.
+    private static let outer: CGFloat = 138, inner: CGFloat = 48, rest: CGFloat = 180
+
+    private var scale: CGFloat { side / Self.body.width }
+    /// A point of the design in this view.
+    private func place(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: (point.x - Self.body.minX) * scale, y: (point.y - Self.body.minY) * scale)
+    }
 
     var body: some View {
         let music = store.music
         let total = music.duration ?? 0
         let fraction = dragging ?? MusicSkinParts.fraction(music)
         let down = dragging != nil || music.isPlaying || (music.busy && music.track != nil)
-        let turn = down ? angle(for: fraction) : 0
+        let turn = Self.turn(reaching: down ? Self.reach(for: fraction) : Self.rest)
+        let diameter = Self.radius * 2 * scale
         ZStack(alignment: .topLeading) {
-            plinth
-            record(music)
-                .frame(width: radius * 2.12, height: radius * 2.12)
-                .position(centre)
-            // The arm's base, under the arm.
-            Circle()
-                .fill(LinearGradient(colors: [Color(white: 0.98), Color(white: 0.86)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: side * 0.15, height: side * 0.15)
-                .shadow(color: .black.opacity(0.16), radius: 8, x: 3, y: 5)
-                .position(pivot)
-            tonearm
-                .rotationEffect(.radians(turn), anchor: UnitPoint(x: pivot.x / side, y: pivot.y / side))
-                .shadow(color: .black.opacity(0.28), radius: 5, x: 4, y: 7)
-                .allowsHitTesting(false)
-            Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.95), Color(white: 0.6)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: 14))
-                .frame(width: 22, height: 22)
-                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                .position(pivot)
-            // Where the needle is, in the song, while dragging; the speed otherwise.
-            Text(dragging.map { MusicTime.text($0 * total) } ?? "33⅓ RPM")
-                .font(.system(size: 10, weight: .semibold)).monospacedDigit().tracking(1).foregroundStyle(Color(white: 0.55))
-                .position(x: side * 0.86, y: side * 0.92)
+            layer("VinylBase")
+            // Every clock in the player stops once it closes, or the closing slide never finishes (see MusicGlassNowPlaying).
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !music.isPlaying || !music.presentsPlayer)) { _ in
+                let seconds = music.player.currentTime().seconds
+                MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: diameter, cornerRadius: diameter / 2)
+                    .clipShape(Circle())
+                    .rotationEffect(.degrees((seconds.isFinite ? seconds : 0) * 200))
+            }
+            .frame(width: diameter, height: diameter)
+            .offset(x: place(Self.centre).x - diameter / 2, y: place(Self.centre).y - diameter / 2)
+            // The grain, over the cover.
+            Image("VinylNoise").resizable()
+                .frame(width: Self.noise.width * scale, height: Self.noise.height * scale)
+                .offset(x: (Self.noise.minX - Self.centre.x + Self.radius) * scale, y: (Self.noise.minY - Self.centre.y + Self.radius) * scale)
+                .frame(width: diameter, height: diameter, alignment: .topLeading)
+                .clipShape(Circle())
+                .opacity(0.35)
+                .blendMode(.plusDarker)
+                .offset(x: place(Self.centre).x - diameter / 2, y: place(Self.centre).y - diameter / 2)
+            layer("VinylOverlay").blendMode(.multiply)
+            layer("VinylSpindle")
+            layer("VinylArm", placed: false)
+                .rotationEffect(.radians(turn), anchor: UnitPoint(x: (Self.pivot.x - Self.canvas.minX) / Self.canvas.width,
+                                                                  y: (Self.pivot.y - Self.canvas.minY) / Self.canvas.height))
+                .offset(x: (Self.canvas.minX - Self.body.minX) * scale, y: (Self.canvas.minY - Self.body.minY) * scale)
+            // Where the needle is, in the song, while dragging.
+            if let dragging {
+                Text(MusicTime.text(dragging * total))
+                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Color(white: 0.5))
+                    .position(x: side * 0.86, y: side * 0.9)
+            }
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: side, alignment: .topLeading)
+        .compositingGroup()
         .contentShape(.rect)
         .gesture(DragGesture(minimumDistance: 2)
             .onChanged { value in dragging = songFraction(at: value.location) }
@@ -542,116 +570,40 @@ private struct StudioTurntable: View {
         .accessibilityValue(MusicTime.text(fraction * total))
     }
 
-    private var plinth: some View {
-        RoundedRectangle(cornerRadius: 34, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.995), Color(white: 0.93)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .shadow(color: .black.opacity(0.13), radius: 30, x: 12, y: 18)
-            .shadow(color: .white, radius: 18, x: -10, y: -10)
-            .frame(width: side, height: side)
-    }
-
-    /// The platter's rim, and the record on it, its label turning at 33⅓ while the song plays; the light on the vinyl
-    /// stays where it is, as it does on a real one.
-    private func record(_ music: MusicPlaybackSession) -> some View {
-        let diameter = radius * 2
-        return ZStack {
-            Circle()
-                .fill(LinearGradient(colors: [Color(white: 0.88), Color(white: 0.66)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .shadow(color: .black.opacity(0.22), radius: 12, x: 4, y: 8)
-            Circle().fill(Color(white: 0.06)).frame(width: diameter, height: diameter)
-            Canvas { context, size in
-                let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-                var groove = diameter * 0.2
-                var index = 0
-                while groove < diameter * 0.49 {
-                    let ring = Path(ellipseIn: CGRect(x: middle.x - groove, y: middle.y - groove, width: groove * 2, height: groove * 2))
-                    // Every so often a gap between songs, a little lighter.
-                    let gap = index % 23 == 11
-                    context.stroke(ring, with: .color(.white.opacity(gap ? 0.12 : index.isMultiple(of: 2) ? 0.05 : 0.025)),
-                                   lineWidth: gap ? 1.4 : 0.7)
-                    groove += 2.2
-                    index += 1
-                }
-            }
-            .frame(width: diameter, height: diameter)
-            // Every clock in the player stops once it closes, or the closing slide never finishes (see MusicGlassNowPlaying).
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !music.isPlaying || !music.presentsPlayer)) { _ in
-                let seconds = music.player.currentTime().seconds
-                MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: diameter * 0.36,
-                                  cornerRadius: diameter * 0.18)
-                    .clipShape(Circle())
-                    .rotationEffect(.degrees((seconds.isFinite ? seconds : 0) * 200))
-            }
-            .frame(width: diameter * 0.36, height: diameter * 0.36)
-            Circle()
-                .fill(AngularGradient(colors: [.clear, .white.opacity(0.17), .clear, .clear, .clear, .white.opacity(0.11), .clear, .clear],
-                                      center: .center, angle: .degrees(-35)))
-                .frame(width: diameter, height: diameter)
-                .mask { Circle().strokeBorder(lineWidth: diameter * 0.32).frame(width: diameter, height: diameter) }
-                .allowsHitTesting(false)
-            Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.97), Color(white: 0.55)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: 6))
-                .frame(width: 9, height: 9)
-                .shadow(color: .black.opacity(0.4), radius: 1.5, y: 1)
+    /// One of the rendered layers, filling the design's canvas. The arm's is placed by its caller, after it turns.
+    @ViewBuilder private func layer(_ name: String, placed: Bool = true) -> some View {
+        let image = Image(name).resizable().interpolation(.high)
+            .frame(width: Self.canvas.width * scale, height: Self.canvas.height * scale)
+        if placed {
+            image.offset(x: (Self.canvas.minX - Self.body.minX) * scale, y: (Self.canvas.minY - Self.body.minY) * scale)
+        } else {
+            image
         }
     }
 
-    /// The arm drawn hanging straight down from its pivot, its rest; turned about the pivot to play.
-    private var tonearm: some View {
-        Canvas { context, _ in
-            let foot = CGPoint(x: pivot.x, y: pivot.y + arm)
-            let silver = GraphicsContext.Shading.linearGradient(Gradient(colors: [Color(white: 0.62), Color(white: 0.95), Color(white: 0.6)]),
-                                                               startPoint: CGPoint(x: pivot.x - 4, y: 0), endPoint: CGPoint(x: pivot.x + 4, y: 0))
-            // The counterweight, behind the pivot.
-            let weight = CGRect(x: pivot.x - 11, y: pivot.y - side * 0.12, width: 22, height: side * 0.07)
-            context.fill(Path(roundedRect: weight, cornerRadius: 5), with: .linearGradient(
-                Gradient(colors: [Color(white: 0.3), Color(white: 0.55), Color(white: 0.25)]),
-                startPoint: CGPoint(x: weight.minX, y: 0), endPoint: CGPoint(x: weight.maxX, y: 0)))
-            var tube = Path()
-            tube.move(to: CGPoint(x: pivot.x, y: weight.maxY - 2))
-            tube.addLine(to: CGPoint(x: foot.x, y: foot.y - 34))
-            context.stroke(tube, with: silver, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            // The headshell, its finger lift, and the red cartridge over the needle.
-            let head = CGRect(x: foot.x - 9, y: foot.y - 36, width: 18, height: 34)
-            context.fill(Path(roundedRect: head, cornerRadius: 4), with: .color(Color(white: 0.16)))
-            var lift = Path()
-            lift.move(to: CGPoint(x: head.maxX, y: head.minY + 8))
-            lift.addLine(to: CGPoint(x: head.maxX + 10, y: head.minY + 4))
-            context.stroke(lift, with: .color(Color(white: 0.55)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            context.fill(Path(roundedRect: CGRect(x: foot.x - 6, y: foot.y - 15, width: 12, height: 13), cornerRadius: 2.5),
-                         with: .color(Studio.red))
-        }
-        .frame(width: side, height: side)
+    private static func reach(for fraction: Double) -> CGFloat {
+        outer - (outer - inner) * CGFloat(min(1, max(0, fraction)))
     }
 
-    private func needle(_ angle: Double) -> CGPoint {
-        CGPoint(x: pivot.x - arm * CGFloat(sin(angle)), y: pivot.y + arm * CGFloat(cos(angle)))
+    // The needle swings on a circle about the pivot. Against the line from the pivot to the record's centre, the angle that
+    // puts it `reach` from that centre follows from the triangle pivot, centre, needle.
+    private static var arm: CGFloat { hypot(needle.x - pivot.x, needle.y - pivot.y) }
+    private static var span: CGFloat { hypot(centre.x - pivot.x, centre.y - pivot.y) }
+    private static var toCentre: Double { atan2(Double(centre.y - pivot.y), Double(centre.x - pivot.x)) }
+    private static var drawn: Double { atan2(Double(needle.y - pivot.y), Double(needle.x - pivot.x)) }
+
+    /// The arm's turn from where the design draws it that puts the needle `reach` from the record's centre.
+    private static func turn(reaching reach: CGFloat) -> Double {
+        let cosine = (arm * arm + span * span - reach * reach) / (2 * arm * span)
+        return (toCentre - acos(Double(min(1, max(-1, cosine))))) - drawn
     }
 
-    private func distance(_ angle: Double) -> CGFloat {
-        let point = needle(angle)
-        return hypot(point.x - centre.x, point.y - centre.y)
-    }
-
-    /// The arm's turn, from its rest, that puts the needle `reach` from the record's centre (nearer as it turns).
-    private func angle(reaching reach: CGFloat) -> Double {
-        var low = 0.0, high = 1.0
-        for _ in 0..<24 {
-            let middle = (low + high) / 2
-            if distance(middle) > reach { low = middle } else { high = middle }
-        }
-        return (low + high) / 2
-    }
-
-    private func angle(for fraction: Double) -> Double {
-        angle(reaching: outer - (outer - inner) * CGFloat(min(1, max(0, fraction))))
-    }
-
-    /// Where in the song the needle would land with the arm turned toward `point`.
+    /// Where in the song the needle would land with the arm turned toward `point` (in this view).
     private func songFraction(at point: CGPoint) -> Double {
-        let turn = atan2(Double(pivot.x - point.x), Double(point.y - pivot.y))
-        let reach = distance(min(1, max(0, turn)))
-        return min(1, max(0, Double((outer - reach) / (outer - inner))))
+        let design = CGPoint(x: point.x / scale + Self.body.minX, y: point.y / scale + Self.body.minY)
+        let off = Self.toCentre - atan2(Double(design.y - Self.pivot.y), Double(design.x - Self.pivot.x))
+        let reach = sqrt(max(0, Double(Self.arm * Self.arm + Self.span * Self.span) - 2 * Double(Self.arm * Self.span) * cos(off)))
+        return min(1, max(0, (Double(Self.outer) - reach) / Double(Self.outer - Self.inner)))
     }
 }
 #endif
