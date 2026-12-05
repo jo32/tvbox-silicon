@@ -21,6 +21,9 @@ interface Env {
   GITHUB_TOKEN?: string;
   // Local tests only (.dev.vars): a stand-in for https://api.github.com.
   GITHUB_API?: string;
+  // The accounts Worker (yingxia-accounts, private repo), through a service binding: whether an install is signed
+  // in to an account with Pro now. Missing or failing means not Pro.
+  ACCOUNTS?: { installIsPro(install: string): Promise<boolean> };
 }
 
 const MAX_BODY = 64 * 1024;
@@ -106,8 +109,20 @@ const FEEDBACK_MAX = 5000;
 // (#1581, #1485). The per-install cap keeps one person from using it up.
 const FEEDBACK_PER_INSTALL = 5;
 const FEEDBACK_PER_DAY = 300;
+// Pro members: more of their own, and the everyone cap never turns them away. Their issues get the `pro` label,
+// which the developer's triage takes first.
+const PRO_FEEDBACK_PER_INSTALL = 20;
 // FEEDBACK_LIMITER's, in wrangler.jsonc.
 const FEEDBACK_PER_MINUTE = 2;
+
+// Whether the install belongs to a Pro member. Never holds feedback up: a slow or failing check is "no".
+async function installIsPro(env: Env, install: string) {
+  if (!env.ACCOUNTS) return false;
+  const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000));
+  const accounts = env.ACCOUNTS;
+  const answer = Promise.resolve().then(() => accounts.installIsPro(install)).then((pro) => pro === true, () => false);
+  return Promise.race([answer, timeout]);
+}
 
 // Which cap refused it, how many it allows and in how many seconds one more fits, so the app can say so
 // (`Feedback.refusal` in Sources/TVCore/Feedback.swift).
@@ -128,7 +143,7 @@ const megabytes = (size: number) => `${(size / MB).toFixed(1)} MB`;
 // The issue is public. Its first line is the title, @names stay text instead of notifying strangers
 // (a zero-width space after the @), and the details come from the app, never from the install ID.
 // Pictures show in it and videos are linked; a log is only mentioned: its address stays private.
-export function issue(body: any, attached: Attached[] = []) {
+export function issue(body: any, attached: Attached[] = [], pro = false) {
   const message = text(body?.message, FEEDBACK_MAX).replace(/\r\n?/g, "\n").trim().replace(/@(?=[A-Za-z0-9_-])/g, "@​");
   const line = (message.split("\n").find((row) => row.trim()) ?? "").trim();
   const title = line.length > 80 ? line.slice(0, 79).trimEnd() + "…" : line;
@@ -150,7 +165,7 @@ export function issue(body: any, attached: Attached[] = []) {
   return {
     title,
     body: `${message}${shown}\n\n---\n\n${details.join("\n")}\n\n<sub>Sent from Settings → Send Feedback in the app.</sub>`,
-    labels: LABELS[body?.kind] ?? [],
+    labels: [...(LABELS[body?.kind] ?? []), ...(pro ? ["pro"] : [])],
   };
 }
 
@@ -180,11 +195,13 @@ async function feedback(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: 400 });
   }
   const now = Math.floor(Date.now() / 1000);
+  const pro = await installIsPro(env, install);
+  const perInstall = pro ? PRO_FEEDBACK_PER_INSTALL : FEEDBACK_PER_INSTALL;
   const sent = await env.DB.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(install = ?), 0) AS mine FROM feedback WHERE received >= ?")
     .bind(install, now - 86400).first<{ everyone: number; mine: number }>();
-  if (sent && (sent.mine >= FEEDBACK_PER_INSTALL || sent.everyone >= FEEDBACK_PER_DAY)) {
-    const mine = sent.mine >= FEEDBACK_PER_INSTALL;
-    const max = mine ? FEEDBACK_PER_INSTALL : FEEDBACK_PER_DAY;
+  if (sent && (sent.mine >= perInstall || (!pro && sent.everyone >= FEEDBACK_PER_DAY))) {
+    const mine = sent.mine >= perInstall;
+    const max = mine ? perInstall : FEEDBACK_PER_DAY;
     // The max-th newest message still counted: once it is a day old, one more fits.
     const oldest = await env.DB.prepare(
       `SELECT received FROM feedback WHERE ${mine ? "install = ? AND " : ""}received >= ? ORDER BY received DESC LIMIT 1 OFFSET ?`,
@@ -205,7 +222,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       .map((row) => ({ id: row.id, kind: row.kind, size: row.size, url: `${env.FILES_URL}/${row.key}` }));
   }
 
-  const response = await github(env, "/issues", { method: "POST", body: JSON.stringify(issue(body, attached)) });
+  const response = await github(env, "/issues", { method: "POST", body: JSON.stringify(issue(body, attached, pro)) });
   if (!response.ok) return new Response(null, { status: 502 });
   const posted: any = await response.json();
   const number = whole(posted.number, Number.MAX_SAFE_INTEGER);
@@ -237,6 +254,9 @@ const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 // In any 24 hours: per install, and everyone's bytes together.
 const UPLOADS_PER_INSTALL = 30;
 const UPLOAD_BYTES_PER_INSTALL = 300 * MB;
+// Pro members (installIsPro): more of their own, and the everyone cap never turns them away.
+const PRO_UPLOADS_PER_INSTALL = 100;
+const PRO_UPLOAD_BYTES_PER_INSTALL = 1024 * MB;
 const UPLOAD_BYTES_PER_DAY = 5 * 1024 * MB;
 // UPLOAD_LIMITER's, in wrangler.jsonc.
 const UPLOADS_PER_MINUTE = 10;
@@ -260,15 +280,17 @@ async function upload(request: Request, env: Env): Promise<Response> {
   if (length > rule.max) return Response.json({ max: rule.max }, { status: 413 });
 
   const now = Math.floor(Date.now() / 1000);
+  const pro = await installIsPro(env, install);
+  const files = pro ? PRO_UPLOADS_PER_INSTALL : UPLOADS_PER_INSTALL;
   const sent = await env.DB.prepare(
     `SELECT COALESCE(SUM(size), 0) AS everyone, COALESCE(SUM(install = ?), 0) AS files,
        COALESCE(SUM(CASE WHEN install = ? THEN size ELSE 0 END), 0) AS bytes, MIN(CASE WHEN install = ? THEN received END) AS oldest
      FROM uploads WHERE received >= ?`,
   ).bind(install, install, install, now - 86400).first<{ everyone: number; files: number; bytes: number; oldest: number | null }>();
-  if (sent && (sent.files >= UPLOADS_PER_INSTALL || sent.bytes + length > UPLOAD_BYTES_PER_INSTALL)) {
-    return tooMany("uploads", UPLOADS_PER_INSTALL, sent.oldest ? Math.max(60, sent.oldest + 86400 - now) : 3600);
+  if (sent && (sent.files >= files || sent.bytes + length > (pro ? PRO_UPLOAD_BYTES_PER_INSTALL : UPLOAD_BYTES_PER_INSTALL))) {
+    return tooMany("uploads", files, sent.oldest ? Math.max(60, sent.oldest + 86400 - now) : 3600);
   }
-  if (sent && sent.everyone + length > UPLOAD_BYTES_PER_DAY) return tooMany("everyone", FEEDBACK_PER_DAY, 3600);
+  if (!pro && sent && sent.everyone + length > UPLOAD_BYTES_PER_DAY) return tooMany("everyone", FEEDBACK_PER_DAY, 3600);
 
   const id = crypto.randomUUID();
   const key = `${rule.folder}/${id}.${extension}`;
