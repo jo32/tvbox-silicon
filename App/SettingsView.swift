@@ -999,6 +999,7 @@ struct FormSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
@@ -1300,6 +1301,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.playerWindowSize")
                 .settingsAnchor(.playerWindowSize)
+                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+                Picker(selection: $controlsStyle) {
+                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
+                              subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
+                }
+                .accessibilityIdentifier("settings.controlsStyle")
+                .settingsAnchor(.playbackRow("controlsStyle"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -2193,6 +2203,9 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
+            subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
+            keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
         add(.playbackRow("scrubThumbnails"), title: L10n.text("Scrub Preview Thumbnails"), section: secPlayback,
             keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
@@ -2289,6 +2302,9 @@ private extension FormSettingsView {
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
             keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
+        add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
+            subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
+            keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -2436,6 +2452,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
+    @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -2656,7 +2673,16 @@ struct PlaybackSettingsView: View {
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
-            SettingsGroup {
+            // The note under the group: as a subtitle, it pushed the picker's value onto a line of its own.
+            SettingsGroup(footer: L10n.text("Classic draws the player's buttons without Liquid Glass.")) {
+                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+                Picker(selection: $controlsStyle) {
+                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"))
+                }
+                .accessibilityIdentifier("settings.controlsStyle")
+                .settingsAnchor(.playbackRow("controlsStyle"))
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                     .accessibilityIdentifier("settings.loadingAnimation")
                     .settingsAnchor(.playbackRow("loadingAnimation"))
