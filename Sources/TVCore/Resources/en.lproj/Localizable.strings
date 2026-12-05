@@ -1234,6 +1234,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again.";
 "This device can't play this Dolby Vision video. Try another line." = "This device can't play this Dolby Vision video. Try another line.";
 "This device couldn't show this video's picture, only its sound. Try another line." = "This device couldn't show this video's picture, only its sound. Try another line.";
+"The video kept loading but didn't play on this device. Try another line." = "The video kept loading but didn't play on this device. Try another line.";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays.";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "This Dolby Vision video couldn't be converted to SDR on this device. Try another line.";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR.";
@@ -2461,6 +2462,7 @@
 "This Telegram post is no longer in the channel's public preview." = "This Telegram post is no longer in the channel's public preview.";
 "This Telegram post has no playable video." = "This Telegram post has no playable video.";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app.";
+"Too large to play" = "Too large to play";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk didn't return the share's file list. The link may have expired.";
 "This Baidu share has no video Yingxia can play." = "This Baidu share has no video Yingxia can play.";
@@ -3492,3 +3494,6 @@
 /* App icons: the Pro icons (App/AppIcons.swift) */
 "Black Gold" = "Black Gold";
 "Black Gold and Pink are for Pro members." = "Black Gold and Pink are for Pro members.";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "Controls Style";
+"Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";

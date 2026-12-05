@@ -20,8 +20,11 @@ struct SearchSourcesEditor: View {
     private var groups: [SourceGroup] {
         var seen = Set<Site.ID>()
         return store.sourceGroups(includeHidden: false).compactMap { group in
-            // A pinned source is in its own subscription's group too.
-            guard group.kind != .pinned, group.kind != .hidden else { return nil }
+            // Pinned sources live only in the pinned group: `SourceGroups.make` keeps them out of their
+            // subscription's group, so skipping it here hid them from this editor — and a switch of the
+            // rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
+            // Hidden sources are never searched, so their group stays out.
+            guard group.kind != .hidden else { return nil }
             var group = group
             group.sites = group.sites.filter { $0.searchable && seen.insert($0.id).inserted }
             return group.sites.isEmpty ? nil : group

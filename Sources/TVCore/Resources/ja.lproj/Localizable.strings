@@ -1231,6 +1231,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "画面のミラーリングまたは収録中は Dolby Vision のビデオを再生できません。停止してからもう一度お試しください。";
 "This device can't play this Dolby Vision video. Try another line." = "このデバイスではこの Dolby Vision のビデオを再生できません。別の回線をお試しください。";
 "This device couldn't show this video's picture, only its sound. Try another line." = "このデバイスではこのビデオの映像を表示できず、音声だけが再生されました。別の回線をお試しください。";
+"The video kept loading but didn't play on this device. Try another line." = "ビデオの読み込みは続きましたが、このデバイスでは再生できませんでした。別の回線をお試しください。";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "これは Dolby Vision のビデオで、再生には HDR が必要です。Apple TV を SDR のまま使いながら再生するには、「設定 › ビデオとオーディオ › コンテンツに合わせる › ダイナミックレンジを合わせる」をオンにしてください。このようなビデオの再生中だけ HDR に切り替わります。";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "このデバイスではこの Dolby Vision のビデオを SDR に変換できませんでした。別の回線をお試しください。";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "この Dolby Vision のビデオを SDR に変換できませんでした。別の回線をお試しいただくか、「設定 › ビデオとオーディオ › コンテンツに合わせる › ダイナミックレンジを合わせる」をオンにして HDR で再生してください。";
@@ -2458,6 +2459,7 @@
 "This Telegram post is no longer in the channel's public preview." = "この Telegram 投稿はチャンネルの公開プレビューにありません。";
 "This Telegram post has no playable video." = "この Telegram 投稿には再生できる動画がありません。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "この動画はサイズが大きすぎるため Telegram の公開 Web プレビューでは提供されず、Yingxia では再生できません。Telegram アプリで視聴してください。";
+"Too large to play" = "サイズ超過";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "この回線はクラウドドライブの共有リンクで、再生できる動画ではありません。該当するドライブのアプリでリンクを開き、ファイルを自分のドライブに保存してから「クラウドファイル」で再生してください。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk が共有のファイル一覧を返しませんでした。リンクの有効期限が切れている可能性があります。";
 "This Baidu share has no video Yingxia can play." = "この Baidu 共有には再生できる動画がありません。";
@@ -3492,3 +3494,6 @@
 /* App icons: the Pro icons (App/AppIcons.swift) */
 "Black Gold" = "ブラックゴールド";
 "Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "コントロールのスタイル";
+"Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
