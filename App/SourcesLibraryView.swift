@@ -1480,6 +1480,9 @@ private struct SubscriptionCard: View {
                     .lineLimit(1)
                 }
             }
+            // The name and its detail share the card with the status. Both now carry layout priority 1:
+            // the status alone must not squeeze the name down to its first and last glyph (#4606).
+            .layoutPriority(1)
             Spacer(minLength: 8)
             // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
             // problem never hides the time. The name and file give way before it does.
