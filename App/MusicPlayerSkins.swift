@@ -390,16 +390,20 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                     LazyVStack(spacing: 0) {
                         ForEach(upcoming, id: \.offset) { index, track in upNextRow(index, track, ink: ink, music: music) }
                     }
+                    .padding(.horizontal, 4)
                     .padding(.bottom, 20)
                 }
                 .scrollIndicators(.never)
-                .frame(maxHeight: .infinity)
                 .mask {
                     VStack(spacing: 0) {
                         Color.black
                         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
                     }
                 }
+                // Wider than the column by the hover plate's overhang and a little more (the mask too), so neither the scroll
+                // view nor the fade cuts off its rounded ends; the songs' text stays in line with the heading.
+                .padding(.horizontal, -14)
+                .frame(maxHeight: .infinity)
             }
         }
         .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 24)
@@ -414,7 +418,13 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     /// A song after this one; the pointer lights it as a lighter layer of the glass, a click plays it.
     private func upNextRow(_ index: Int, _ track: MusicTrack, ink: LiquidGlassInk, music: MusicPlaybackSession) -> some View {
-        let lit = hoveredRow == index
+        var lit = hoveredRow == index
+        #if DEBUG
+        // `-qaGlassHoverRow <n>`: Up Next's nth song shows the hover plate, for screenshots.
+        if hoveredRow == nil, UserDefaults.standard.object(forKey: "qaGlassHoverRow") != nil {
+            lit = index == (music.queue?.index ?? 0) + UserDefaults.standard.integer(forKey: "qaGlassHoverRow")
+        }
+        #endif
         return Button { music.jump(to: index) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "music.note").font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
@@ -424,19 +434,20 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                     Text(MusicTime.text(duration)).font(.system(size: 14)).monospacedDigit().glassInk(ink, secondary: true)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .frame(height: 40)
             .background {
+                // Inset from the rows above and below, its ends past the text.
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(.white.opacity(lit ? (ink == .dark ? 0.42 : 0.12) : 0))
+                    .padding(.vertical, 2)
             }
             .overlay(alignment: .bottom) {
-                Rectangle().fill(ink.secondary.color).opacity(lit ? 0 : 0.22).frame(height: 0.5).padding(.horizontal, 8)
+                Rectangle().fill(ink.secondary.color).opacity(lit ? 0 : 0.22).frame(height: 0.5).padding(.horizontal, 10)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, -8)
         .onHover { hoveredRow = $0 ? index : hoveredRow == index ? nil : hoveredRow }
         .animation(.easeOut(duration: 0.15), value: lit)
         .accessibilityLabel(track.title)
