@@ -244,7 +244,8 @@ struct AccountView: View {
     // MARK: Signed in
 
     private func memberCard(_ account: Account) -> MemberCard {
-        let tier: MemberCard.Tier = accounts.isPro ? .pro(until: accounts.isLifetime ? nil : accounts.proUntil) : .member
+        let tier: MemberCard.Tier = accounts.isPro ? .pro(until: accounts.isLifetime ? nil : accounts.proUntil)
+            : accounts.isCore ? .core(until: accounts.isCoreLifetime ? nil : accounts.coreUntil) : .member
         return MemberCard(name: account.displayName, providers: account.identities.map(\.provider),
                           points: account.points?.total ?? account.feedback.points, tier: tier,
                           memberSince: account.identities.map(\.created).min().map { Date(timeIntervalSince1970: $0) },
@@ -510,12 +511,19 @@ struct AccountView: View {
     func feedbackPage(_ feedback: Account.Feedback) -> some View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
                      subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
-            SettingsGroup(footer: feedback.issues.contains { $0.pro == true } ? L10n.text("Feedback from Pro members is handled first.") : nil) {
+            SettingsGroup(footer: feedbackNote(feedback)) {
                 ForEach(feedback.issues) { issue in
                     issueRow(issue)
                 }
             }
         }
+    }
+
+    /// What the Pro and Core tags on the list mean, when it has any.
+    private func feedbackNote(_ feedback: Account.Feedback) -> String? {
+        let kinds = Set(feedback.issues.compactMap { MemberTag.Kind(tier: $0.tier) })
+        if kinds.count > 1 { return L10n.text("Feedback from Pro and Core members is handled first.") }
+        return kinds.first?.note
     }
 
     /// Merged pull requests that count, and the account ID to put in a pull request's description.
@@ -575,7 +583,7 @@ struct AccountView: View {
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: statusSymbol(issue.status), tint: statusTint(issue.status),
                                 title: issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title,
-                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)", proTag: issue.pro == true) {
+                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)", tag: MemberTag.Kind(tier: issue.tier)) {
             StatusPill(text: statusText(issue.status), tint: statusTint(issue.status))
         }
         #if os(tvOS)
@@ -750,7 +758,7 @@ struct AccountHeaderRow: View {
                     HStack(spacing: 6) {
                         Text(accounts.account?.displayName ?? L10n.text("Sign In"))
                             .font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                        if accounts.isPro { ProTag() }
+                        if accounts.isPro { MemberTag(kind: .pro) } else if accounts.isCore { MemberTag(kind: .core) }
                     }
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -829,7 +837,7 @@ struct AccountSettingsRow: View {
             return accounts.proAvailable ? L10n.text("Feedback points and Pro codes") : L10n.text("Feedback points")
         }
         let points = L10n.text("%lld points", account.feedback.points)
-        return accounts.isPro ? "\(L10n.text("Pro")) · \(points)" : points
+        return accounts.isPro ? "\(L10n.text("Pro")) · \(points)" : accounts.isCore ? "\(L10n.text("Core")) · \(points)" : points
     }
 }
 

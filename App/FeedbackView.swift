@@ -65,7 +65,7 @@ struct FeedbackView: View {
     private var thanks: String? {
         sent.map { issue in
             let line = alreadySent ? L10n.text("Already sent as issue #%lld.", issue.number) : L10n.text("Thanks! Your feedback is issue #%lld.", issue.number)
-            return issue.pro == true ? line + " " + L10n.text("Feedback from Pro members is handled first.") : line
+            return MemberTag.Kind(tier: issue.tier).map { line + " " + $0.note } ?? line
         }
     }
     private var sendingTitle: String {
@@ -134,10 +134,10 @@ struct FeedbackView: View {
                     ForEach(history.prefix(Feedback.checked)) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
-                        let pro = (status?.pro ?? item.pro) == true
+                        let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
                         let state = unread ? L10n.text("New Reply") : status?.progress.title
                         TVSettingsAction(title: "#\(item.number) \(item.title)",
-                                         value: [pro ? L10n.text("Pro") : nil, state].compactMap { $0 }.joined(separator: " · "),
+                                         value: [tag?.title, state].compactMap { $0 }.joined(separator: " · "),
                                          busy: checking && status == nil) {
                             reading = item.number
                             read(item)
@@ -192,7 +192,7 @@ struct FeedbackView: View {
         let combined = Feedback.combined(message, context: includeDetails ? context : "")
         // An identical message sent again within minutes: show the issue it already opened, not a second one (#2322).
         if let existing = Feedback.duplicate(of: combined) {
-            sent = Feedback.Issue(number: existing.number, url: existing.url, pro: existing.pro)
+            sent = Feedback.Issue(number: existing.number, url: existing.url, tier: existing.tier)
             alreadySent = true
             message = ""; context = freshContext
             sending = false
@@ -661,12 +661,12 @@ private struct FeedbackPage: View {
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
             Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
-            if issue.pro == true {
-                let note = Text(L10n.text("Feedback from Pro members is handled first.")).font(.subheadline).foregroundStyle(.secondary)
+            if let tag = MemberTag.Kind(tier: issue.tier) {
+                let note = Text(tag.note).font(.subheadline).foregroundStyle(.secondary)
                 // One line when it fits; otherwise the tag over the words, so they don't wrap beside it.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { ProTag(); note.fixedSize() }
-                    VStack(spacing: 6) { ProTag(); note }
+                    HStack(spacing: 8) { MemberTag(kind: tag); note.fixedSize() }
+                    VStack(spacing: 6) { MemberTag(kind: tag); note }
                 }
             }
             ViewThatFits(in: .horizontal) {
@@ -879,7 +879,7 @@ private struct FeedbackHistory: View {
         let status = statuses[item.number]
         let unread = (status?.replies.count ?? 0) > item.seen
         let expanded = open == item.number
-        let pro = (status?.pro ?? item.pro) == true
+        let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 open = expanded ? nil : item.number
@@ -893,7 +893,7 @@ private struct FeedbackHistory: View {
                         HStack(spacing: 6) {
                             Text(verbatim: "#\(item.number) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.caption).foregroundStyle(.secondary)
-                            if pro { ProTag().accessibilityLabel(L10n.text("Feedback from Pro members is handled first.")) }
+                            if let tag { MemberTag(kind: tag).accessibilityLabel(tag.note) }
                         }
                     }
                     Spacer(minLength: 8)
@@ -911,16 +911,15 @@ private struct FeedbackHistory: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if expanded { replies(item, status, pro: pro) }
+            if expanded { replies(item, status, tag: tag) }
         }
         .padding(compact ? 12 : 14)
     }
 
-    private func replies(_ item: Feedback.Sent, _ status: Feedback.Status?, pro: Bool) -> some View {
+    private func replies(_ item: Feedback.Sent, _ status: Feedback.Status?, tag: MemberTag.Kind?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if pro {
-                Label(L10n.text("Feedback from Pro members is handled first."), systemImage: "bolt.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Color(red: 0.9, green: 0.55, blue: 0.1))
+            if let tag {
+                Label(tag.note, systemImage: "bolt.fill").font(.footnote.weight(.medium)).foregroundStyle(tag.accent)
             }
             if let replies = status?.replies, !replies.isEmpty {
                 ForEach(replies, id: \.self) { reply in

@@ -1,4 +1,4 @@
-// Pro members' feedback, end to end: this Worker and the accounts Worker in one `wrangler dev` (the ACCOUNTS service
+// Pro and Core members' feedback, end to end: this Worker and the accounts Worker in one `wrangler dev` (the ACCOUNTS service
 // binding), with a stand-in for GitHub. Needs a checkout of the private accounts repo with its npm packages.
 //   node Services/error-reports/test/pro-feedback.mjs      (from the repo root)
 //   ACCOUNTS_DIR=<accounts checkout, default build/yingxia-accounts>  WRANGLER=<path>  NO_ACCOUNTS=1 (without it)
@@ -21,7 +21,7 @@ const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} $
 
 const posted = [];
 // Issues the stand-in knows: number -> labels.
-const known = new Map([[501, ["feedback"]], [502, ["feedback", "pro"]], [503, ["feedback"]]]);
+const known = new Map([[501, ["feedback"]], [502, ["feedback", "pro"]], [503, ["feedback"]], [505, ["feedback"]]]);
 const labeled = [];
 const gh = createServer((req, res) => {
   let data = ""; req.on("data", (c) => (data += c)); req.on("end", () => {
@@ -35,7 +35,7 @@ const gh = createServer((req, res) => {
     let match = /\/issues\/(\d+)\/labels$/.exec(path);
     if (req.method === "POST" && match) {
       const number = Number(match[1]);
-      labeled.push(number);
+      labeled.push(`${number}:${JSON.parse(data).labels.join()}`);
       known.set(number, [...new Set([...(known.get(number) ?? []), ...JSON.parse(data).labels])]);
       return res.end("[]");
     }
@@ -51,16 +51,19 @@ const gh = createServer((req, res) => {
 
 if (existsSync(`${ER}/.dev.vars`)) throw new Error(`${ER}/.dev.vars exists: this test writes its own and deletes it after`);
 writeFileSync(`${ER}/.dev.vars`, `GITHUB_TOKEN=t\nGITHUB_API=http://127.0.0.1:${GH}\n`);
+// Gone even when the test stops early (a failed setup), or the next run refuses to start.
+process.on("exit", () => rmSync(`${ER}/.dev.vars`, { force: true }));
 const d1 = (cfg, db, args) => execFileSync(W, ["d1", "execute", db, "-c", cfg, "--local", "--persist-to", STATE, ...args], { stdio: "pipe" });
 d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--file", `${AC}/schema.sql`]);
 d1(`${ER}/wrangler.jsonc`, "yingxia-reports", ["--file", `${ER}/schema.sql`]);
 const t = Math.floor(Date.now() / 1000);
+const CORE = "AAAAAAAA-0000-0000-0000-000000000005";
 const PRO = "AAAAAAAA-0000-0000-0000-000000000001", LAPSED = "AAAAAAAA-0000-0000-0000-000000000002", FREE = "AAAAAAAA-0000-0000-0000-000000000003", ANON = "AAAAAAAA-0000-0000-0000-000000000004";
-d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--command", `INSERT INTO users (id, created, name, pro_until) VALUES ('u_pro', ${t}, 'P', ${t + 86400}), ('u_lapsed', ${t}, 'L', ${t - 60}), ('u_free', ${t}, 'F', NULL);
-INSERT INTO feedback_issues (issue, user_id, install, sent, status, pro) VALUES (501, 'u_pro', 'telegram', ${t - 9000}, 'open', 0), (502, 'u_pro', '${PRO}', ${t - 8000}, 'open', 1), (503, 'u_free', '${FREE}', ${t - 7000}, 'open', 0), (504, 'u_lapsed', '${LAPSED}', ${t - 6000}, 'open', 0);
-INSERT INTO installs (install, user_id, platform, linked) VALUES ('${PRO}', 'u_pro', 'ios', ${t}), ('${LAPSED}', 'u_lapsed', 'ios', ${t}), ('${FREE}', 'u_free', 'ios', ${t});`]);
+d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--command", `INSERT INTO users (id, created, name, pro_until, core_until) VALUES ('u_pro', ${t}, 'P', ${t + 86400}, NULL), ('u_lapsed', ${t}, 'L', ${t - 60}, NULL), ('u_free', ${t}, 'F', NULL, NULL), ('u_core', ${t}, 'C', NULL, 253402300799);
+INSERT INTO feedback_issues (issue, user_id, install, sent, status, tier) VALUES (501, 'u_pro', 'telegram', ${t - 9000}, 'open', ''), (502, 'u_pro', '${PRO}', ${t - 8000}, 'open', 'pro'), (503, 'u_free', '${FREE}', ${t - 7000}, 'open', ''), (504, 'u_lapsed', '${LAPSED}', ${t - 6000}, 'open', ''), (505, 'u_core', '${CORE}', ${t - 5000}, 'open', '');
+INSERT INTO installs (install, user_id, platform, linked) VALUES ('${PRO}', 'u_pro', 'ios', ${t}), ('${LAPSED}', 'u_lapsed', 'ios', ${t}), ('${FREE}', 'u_free', 'ios', ${t}), ('${CORE}', 'u_core', 'ios', ${t});`]);
 // Five messages and 30 uploads in the last day for each, so free installs are at their caps.
-const rows = [PRO, LAPSED, FREE].flatMap((install) => [0, 1, 2, 3, 4].map((i) => `(${t - 3600 - i}, '${install}', 'ios', '1.8', ${100 + i})`));
+const rows = [PRO, LAPSED, FREE, CORE].flatMap((install) => [0, 1, 2, 3, 4].map((i) => `(${t - 3600 - i}, '${install}', 'ios', '1.8', ${100 + i})`));
 const ups = [PRO, FREE].flatMap((install) => Array.from({ length: 30 }, (_, i) => `('${install.slice(-1)}-${i}', ${t - 3600}, '${install}', 'image', 'image/png', 10, 'k', 1)`));
 d1(`${ER}/wrangler.jsonc`, "yingxia-reports", ["--command", `INSERT INTO feedback (received, install, platform, app, issue) VALUES ${rows.join(", ")}; INSERT INTO uploads (id, received, install, kind, type, size, key, issue) VALUES ${ups.join(", ")};`]);
 
@@ -89,8 +92,11 @@ try {
   }
   let r = await send(PRO, "pro sixth message");
   check(r.status === 201, "Pro install: 6th message in a day is taken", r.status);
-  check((await r.json()).pro === true, "the answer says pro, so the app tags it at once");
+  check((await r.json()).tier === "pro", "the answer says pro, so the app tags it at once");
   check(JSON.stringify(posted.at(-1)?.labels) === '["feedback","bug","pro"]', "Pro issue has the pro label", JSON.stringify(posted.at(-1)?.labels));
+  r = await send(CORE, "core sixth message");
+  check(r.status === 201 && (await r.json()).tier === "core", "Core install: 6th message taken, the answer says core", r.status);
+  check(JSON.stringify(posted.at(-1)?.labels) === '["feedback","bug","core"]', "Core issue has the core label", JSON.stringify(posted.at(-1)?.labels));
   r = await send(FREE, "free sixth");
   check(r.status === 429 && (await r.json()).max === 5, "free install: 6th message refused (max 5)", r.status);
   r = await send(LAPSED, "lapsed sixth");
@@ -109,16 +115,16 @@ try {
   r = await send(PRO, "pro over everyone cap");
   check(r.status === 201, "Pro install over the everyone cap: taken", r.status);
   // Your Feedback: the statuses carry the label.
-  r = await fetch(`http://127.0.0.1:${PORT}/v1/feedback/replies?issues=9001,503`, { headers: { "cf-connecting-ip": "10.0.2.1" } });
+  r = await fetch(`http://127.0.0.1:${PORT}/v1/feedback/replies?issues=9001,9002,503`, { headers: { "cf-connecting-ip": "10.0.2.1" } });
   const replies = (await r.json()).issues;
-  check(replies.find((issue) => issue.number === 9001)?.pro === true && replies.find((issue) => issue.number === 503)?.pro === false,
-    "replies: pro for the labeled issue, false for the other", JSON.stringify(replies));
+  const tierOf = (number) => replies.find((issue) => issue.number === number)?.tier;
+  check(tierOf(9001) === "pro" && tierOf(9002) === "core" && tierOf(503) === null, "replies: pro, core, and null for the other", JSON.stringify(replies));
   // Every 15 minutes: the Pro member's earlier issues get the label; others' don't.
   r = await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
   if (r.status === 404) r = await fetch(`http://127.0.0.1:${PORT}/__scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
-  check(JSON.stringify(labeled) === "[501]", "cron labels the Pro member's unlabeled issue only (501, not 502/503/504)", JSON.stringify(labeled));
-  const marked = JSON.parse(d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--json", "--command", "SELECT issue FROM feedback_issues WHERE pro = 1 ORDER BY issue"]).toString())[0].results.map((row) => row.issue);
-  check(JSON.stringify(marked) === "[501,502]", "accounts marks it labeled", JSON.stringify(marked));
+  check(JSON.stringify(labeled.sort()) === '["501:pro","505:core"]', "cron labels Pro and Core members' unlabeled issues only (not 502/503/504)", JSON.stringify(labeled));
+  const marked = JSON.parse(d1(`${AC}/wrangler.jsonc`, "yingxia-accounts", ["--json", "--command", "SELECT issue, tier FROM feedback_issues WHERE tier != '' ORDER BY issue"]).toString())[0].results.map((row) => `${row.issue}:${row.tier}`);
+  check(JSON.stringify(marked) === '["501:pro","502:pro","505:core"]', "accounts marks them labeled", JSON.stringify(marked));
   labeled.length = 0;
   await fetch(`http://127.0.0.1:${PORT}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
   check(labeled.length === 0, "next run: nothing left to label", JSON.stringify(labeled));
