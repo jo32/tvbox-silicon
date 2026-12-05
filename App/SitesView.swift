@@ -3131,7 +3131,14 @@ struct VideoDetailView: View {
             macPage
             #endif
         }
+        #if os(macOS)
+        // Over the page, not an inset: as an inset the wait changed the scroll view's bottom margin when it started, when
+        // its spinner became the card and when it ended, and the page jumped; its bare spinner sat between two rows as if
+        // part of the page. Play spins meanwhile; the card comes once the wait has something to say.
+        .overlay(alignment: .bottom) { loadingCard }
+        #else
         .safeAreaInset(edge: .bottom) { if !isWatchPage && !showsTVLoadingHero { loadingCard } }
+        #endif
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         #if os(macOS)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -3361,9 +3368,15 @@ struct VideoDetailView: View {
     @ViewBuilder private var loadingCard: some View {
         if busy {
             // Keyed by the step, so the timer restarts when details turn into resolving a link.
+            #if os(macOS)
+            LoadingCard(maxWidth: LoadingCard.compact, spinsFirst: false) { .source(client.site, origin: client.origin, title: busyTitle) }
+                .id(busyTitle)
+                .frame(maxWidth: .infinity).padding(.horizontal, Layout.gutter).padding(.bottom, 24)
+            #else
             LoadingCard { .source(client.site, origin: client.origin, title: busyTitle) }
                 .id(busyTitle)
                 .frame(maxWidth: .infinity).padding(.horizontal, Layout.gutter).padding(.bottom, 24)
+            #endif
         }
     }
     @ViewBuilder private var playbackBanner: some View {

@@ -1759,6 +1759,9 @@ struct LoadingCard: View {
     var maxWidth: CGFloat = .infinity
     /// The player's card: breathing dots (`BreathingDots`) in place of the spinners.
     var breathing = false
+    /// The bare spinner before the card. Off where something on the page already spins for the wait (the Mac video
+    /// page's Play button), so nothing shows until the card has something to say.
+    var spinsFirst = true
     let progress: () -> LoadingProgress
     @State private var started = Date()
 
@@ -1769,7 +1772,7 @@ struct LoadingCard: View {
             Group {
                 if speaks {
                     card(progress(), elapsed: Int(elapsed)).transition(.opacity)
-                } else if elapsed >= appearAfter {
+                } else if spinsFirst, elapsed >= appearAfter {
                     Group { if breathing && !LoadingStyle.isClassic { BreathingDots(size: 24) } else { ProgressView() } }
                         .frame(maxWidth: maxWidth).padding(.vertical, 14).transition(.opacity)
                 }
