@@ -477,8 +477,8 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            // Near-black, easing in from the clear glass over its first 70 points, with the loading animation's dots faint
-            // across it, easing in a little later.
+            // Near-black, easing in from the clear glass over its first 70 points, with the loading animation's dots across
+            // it in the cover's colours, easing in a little later.
             let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34,
                                                style: .circular)
             ZStack {
@@ -486,8 +486,8 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                     .mask {
                         LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing)
                     }
-                GlassDotField(playing: music.isPlaying && music.presentsPlayer)
-                    .opacity(0.2)
+                GlassDotField(playing: music.isPlaying && music.presentsPlayer, cover: cover)
+                    .opacity(0.45)
                     .mask {
                         LinearGradient(stops: [.init(color: .clear, location: 0.08), .init(color: .black, location: 0.4)], startPoint: .leading, endPoint: .trailing)
                     }
@@ -528,9 +528,11 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
 }
 /// The loading animation's dots (HeroDotGrid and its fBm, at the heroes' breathing pace) behind the dark panel: they drift
-/// while the song plays and hold still while it's paused.
+/// while the song plays and hold still while it's paused. Each dot shows the cover under it, blurred, livelier and lifted
+/// so a dark cover still shows; white before a cover arrives.
 private struct GlassDotField: View {
     let playing: Bool
+    let cover: CGImage?
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var clock = Date()
@@ -540,12 +542,31 @@ private struct GlassDotField: View {
             let grid = HeroDotGrid(box: proxy.size, pitch: 11, noiseScale: 110)
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
                 let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
-                Rectangle()
-                    .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
+                paint(proxy.size).mask {
+                    Rectangle()
+                        .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
+                }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func paint(_ size: CGSize) -> some View {
+        if let cover {
+            Image(decorative: cover, scale: 1)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size.width, height: size.height)
+                .blur(radius: 18, opaque: true)
+                .saturation(1.5)
+                .overlay(Color.white.opacity(0.3))
+                .clipped()
+                .drawingGroup()
+                .transition(.opacity)
+        } else {
+            Color.white
+        }
     }
 }
 #endif
