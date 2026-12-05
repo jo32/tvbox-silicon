@@ -96,11 +96,23 @@ struct NovelDetailView: View {
 
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
-        if let entry, entry.started, chapters.indices.contains(entry.chapterIndex) {
-            read(at: entry.chapterIndex, position: entry.position)
-        } else {
-            read(at: readable.first?.index ?? 0, position: 0)
+        if let entry, entry.started {
+            // The shelf stores where reading stopped, but the catalogue is refreshed on every open: a source that
+            // renumbers or drops chapters can leave that index outside the new list, which used to drop the reader
+            // back at chapter 1 (#4672), or on another chapter. When the saved index no longer holds the saved
+            // chapter, find it again by its title (else the nearest chapter to the saved number).
+            var index = entry.chapterIndex
+            let moved = !chapters.indices.contains(index)
+                || (!entry.chapterTitle.isEmpty && NovelChapterMatch.key(chapters[index].title) != NovelChapterMatch.key(entry.chapterTitle))
+            if moved, let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
+                index = matched
+            }
+            if chapters.indices.contains(index) {
+                read(at: index, position: entry.position)
+                return
+            }
         }
+        read(at: readable.first?.index ?? 0, position: 0)
     }
 
     private func read(at index: Int, position: Double) {
