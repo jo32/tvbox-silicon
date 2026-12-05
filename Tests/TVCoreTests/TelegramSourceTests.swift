@@ -181,6 +181,6 @@ private let telegramPreview = """
     let posts = TelegramSource.posts(in: page, channel: "aishowcn")
     let marked = TelegramSource.videoFields(posts[0])["vod_remarks"]?.string
     #expect(marked?.hasPrefix("2026-11-24 · ") == true)
-    #expect(marked?.contains("too large") == true)
+    #expect(marked == "2026-11-24 · Too large to play")
     #expect(TelegramSource.videoFields(posts[1])["vod_remarks"]?.string == "2026-11-25")
 }

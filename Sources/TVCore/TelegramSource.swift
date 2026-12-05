@@ -250,7 +250,7 @@ public enum TelegramSource {
         // A post whose only video is too large for the preview says so in the list, so it
         // doesn't read as playable until opened (#3669); one with episode links may still play.
         let withheld = post.videoWithheld && post.video == nil && post.links.isEmpty
-        let remark = [post.date, withheld ? L10n.text("Video too large, watch in Telegram") : ""]
+        let remark = [post.date, withheld ? L10n.text("Too large to play") : ""]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         if !remark.isEmpty { fields["vod_remarks"] = .string(remark) }
         return fields
