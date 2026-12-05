@@ -7,8 +7,7 @@ import os
 /// How loud the song is as it plays, read from the player's own audio: a processing tap on the playing item's audio track
 /// keeps one level every 50 ms of the song, keyed by the song's time, so a jump back finds what was heard there. It reads
 /// before the volume, so a muted player still has a waveform. Only while a view asks (`begin`/`end`): the Studio player's
-/// waveform and the Glass player's meter. Taps see file streams; an HLS stream gives nothing, and the views then draw a
-/// flat line or their own movement.
+/// wave. Taps see file streams; an HLS stream gives nothing, and the wave then moves on its own.
 @MainActor final class MusicAudioLevels {
     static let shared = MusicAudioLevels()
     /// Seconds of song per level.
