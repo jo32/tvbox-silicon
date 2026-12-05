@@ -493,9 +493,10 @@ private struct StudioVolume: View {
 
 /// The turntable, as the Figma community "Vinyl player component" draws it: a white square body with seams and a
 /// knob, the song's cover as the record, grain, its rings and red label, the spindle, and a white tonearm on its base. The
-/// parts with Figma's shadows are its SVG export's layers rendered at 3x (Design/vinyl/split.py), placed in its own units; the cover
-/// turns at 33⅓ while the song plays, and the arm turns about its base from the outer groove to the inner one through the
-/// song. Drag across it to move through the song.
+/// parts with Figma's shadows are its SVG export's layers rendered at 3x (Design/vinyl/split.py), placed in its own units.
+/// The cover turns slowly while the song plays, once every 12 s (at a real 33⅓ a whole cover spun too fast to look at),
+/// and the arm turns about its base from the outer groove to the inner one through the song. Drag across it to move
+/// through the song.
 private struct StudioTurntable: View {
     @Environment(Store.self) private var store
     let side: CGFloat
@@ -515,6 +516,8 @@ private struct StudioTurntable: View {
     /// The needle's way across the record (from its centre): the outer groove when the song starts, the inner one, just
     /// outside the label, when it ends; and its rest, off the record.
     private static let outer: CGFloat = 138, inner: CGFloat = 48, rest: CGFloat = 180
+    /// Degrees a second the record turns.
+    private static let spin = 30.0
 
     private var scale: CGFloat { side / Self.body.width }
     /// A point of the design in this view.
@@ -536,7 +539,7 @@ private struct StudioTurntable: View {
                 let seconds = music.player.currentTime().seconds
                 MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: diameter, cornerRadius: diameter / 2)
                     .clipShape(Circle())
-                    .rotationEffect(.degrees((seconds.isFinite ? seconds : 0) * 200))
+                    .rotationEffect(.degrees((seconds.isFinite ? seconds : 0) * Self.spin))
             }
             .frame(width: diameter, height: diameter)
             .offset(x: place(Self.centre).x - diameter / 2, y: place(Self.centre).y - diameter / 2)
