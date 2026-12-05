@@ -53,6 +53,10 @@ struct SitesView: View {
     /// address, while the pinned, built-in, Telegram and hidden groups share the page but have no
     /// subscription entry, so only a subscription page may leave when its entry goes away (#4036).
     @State private var onlyWasSubscription = false
+    /// A page is pushed over this one (the subscription's own settings, a source). `dismiss()` called from under it went
+    /// through on the next Back as well, which then left two pages at once: past the Sources library to More or Settings
+    /// (#4631, #4632, #4405). Covered, the page leaves when it shows again instead.
+    @State private var covered = false
     @State private var choosingHidden = false
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
@@ -287,16 +291,14 @@ struct SitesView: View {
             // gone, so the page underneath the subscription detail would come back blank, titled
             // "Sources". Leave for the library instead. Guarded on the entry, not on the group:
             // an enabled subscription that has not loaded yet has no group either, and must stay.
-            if let only, onlyWasSubscription, store.subscriptions.first(where: { $0.address == only })?.enabled != true {
-                dismiss()
-            }
+            if !covered, leavesForSubscription { dismiss() }
         }
         .onAppear {
-            if let only { onlyWasSubscription = store.subscriptions.contains { $0.address == only } }
-            if let only, onlyWasSubscription, store.subscriptions.first(where: { $0.address == only })?.enabled != true {
-                dismiss()
-            }
+            covered = false
+            if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
+            if leavesForSubscription { dismiss() }
         }
+        .onDisappear { covered = true }
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
@@ -320,6 +322,12 @@ struct SitesView: View {
         #else
         namingFolder = .new(site)
         #endif
+    }
+
+    /// The page's subscription was switched off or removed (#4036), so the page would be blank.
+    private var leavesForSubscription: Bool {
+        guard let only, onlyWasSubscription else { return false }
+        return store.subscriptions.first(where: { $0.address == only })?.enabled != true
     }
 
     /// The page of the subscription a source came from (#1064): a source that stopped working is turned off or removed
@@ -1055,7 +1063,10 @@ struct SourceHealthSummary: View {
     /// Check All, or while checking how far it got; tapped then, it stops.
     @ViewBuilder private var checkButton: some View {
         let check = store.sourceCheck
-        if check.running {
+        // One check runs for the whole app. Its progress shows on the pages whose sources it asks; another subscription's
+        // page showed it too, counting that page's sources (#4400), and offers Check All for its own instead.
+        let asked = Set(check.round.map(\.id))
+        if check.running, sites.contains(where: { asked.contains($0.id) }) {
             Button { check.stop() } label: {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
