@@ -1057,7 +1057,10 @@ import TVCore
             }
         }
         saveSubscriptionList()
-        rebuildSubscription()
+        // A refresh brings new copies of the same subscriptions, so what is on screen stays: Update on Launch finishing
+        // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
+        // copies (`SearchModel.search` starts over when the subscription changes).
+        rebuildSubscription(resetting: false)
     }
     private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
         documents[entry.address] = value
