@@ -161,6 +161,10 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// Whether this names a title, rather than a list (a folder) or a plugin setting (`action`). An index source's
+    /// titles are searched for across sources; its lists and settings open, as TVBox runs `Spider.action` before
+    /// anything else (a drive source's 网盘配置 had searched for its own name).
+    public var namesTitle: Bool { action == nil && !isFolder }
     /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
     /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
     static func tagIDs(_ text: String) -> [String: String]? {
