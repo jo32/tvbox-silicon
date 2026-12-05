@@ -843,11 +843,19 @@ private struct DiscoverHeroBackground: View {
                         group.addTask {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
-                            let url = details?.backdrop ?? item.backdrop ?? item.poster
+                            let candidates = [details?.backdrop, item.backdrop, item.poster]
                             #else
-                            let url = details?.heroPoster ?? item.poster
+                            let candidates = [details?.heroPoster, item.poster]
                             #endif
-                            let paint = if let url { await DiscoverPainter.shared.paint(url) } else { nil as DiscoverPaint? }
+                            // A missing or failed first choice must not leave the hero on a flat colour (#4564):
+                            // try each cover in order, skipping repeats so a failed URL isn't fetched twice.
+                            var seen = Set<URL>()
+                            var paint: DiscoverPaint?
+                            for url in candidates.compactMap({ $0 }) {
+                                guard seen.insert(url).inserted else { continue }
+                                paint = await DiscoverPainter.shared.paint(url)
+                                if paint != nil { break }
+                            }
                             return (item.key, details, paint)
                         }
                     }
@@ -1223,6 +1231,26 @@ struct DiscoverScrollObserver: ViewModifier {
     }
 }
 
+/// The hero's title: TMDB often returns a logo URL whose image is missing or cannot load. Keep the
+/// text title as the fallback so the top of the hero is never blank (#4564). Recreated when the
+/// logo URL changes, so a failed load on one title doesn't hide the next title's logo.
+private struct DiscoverHeroLogo: View {
+    let item: TMDBCatalog.Item
+    let logo: URL?
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if let logo, !failed {
+                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
+                    .accessibilityLabel(item.name)
+            } else {
+                Text(item.name).font(.system(size: 40, weight: .semibold))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+            }
+        }
+    }
+}
+
 private struct DiscoverHero: View {
     let item: TMDBCatalog.Item
     let details: TMDBMatch.Details?
@@ -1230,15 +1258,8 @@ private struct DiscoverHero: View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                Group {
-                    if let logo = details?.logo {
-                        TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
-                            .accessibilityLabel(item.name)
-                    } else {
-                        Text(item.name).font(.system(size: 40, weight: .semibold))
-                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
-                    }
-                }
+                DiscoverHeroLogo(item: item, logo: details?.logo)
+                    .id("\(item.key)-\(details?.logo?.absoluteString ?? "text")")
                 .frame(width: proxy.size.width * 0.8, height: 145, alignment: .bottom)
                 .padding(.bottom, 15)
                 Text([details?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,
