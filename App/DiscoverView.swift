@@ -247,15 +247,17 @@ struct DiscoverView: View {
         #else
         .toolbar {
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
+            // One trailing item, so the two icons stay together in the top-right corner instead of the
+            // system stacking two .primaryAction items and dropping the search icon over the poster (#4700).
             ToolbarItem(placement: .primaryAction) {
-                Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
-                    .accessibilityLabel(L10n.text("Edit Layout"))
-                    .accessibilityIdentifier("discover.editLayout")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
-                    .accessibilityLabel(L10n.text("Search Catalog"))
-                    .accessibilityIdentifier("discover.home.search")
+                HStack(spacing: 16) {
+                    Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
+                        .accessibilityLabel(L10n.text("Edit Layout"))
+                        .accessibilityIdentifier("discover.editLayout")
+                    Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                        .accessibilityLabel(L10n.text("Search Catalog"))
+                        .accessibilityIdentifier("discover.home.search")
+                }
             }
         }
         #endif
