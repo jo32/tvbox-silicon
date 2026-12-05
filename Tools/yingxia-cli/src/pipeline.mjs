@@ -44,7 +44,7 @@ export function sniffMedia(data, url) {
     return /\.m3u8|do=m3u8/i.test(url) ? `HLS? (no #EXTM3U; starts ${start})` : `unknown (starts ${start})`;
 }
 
-export async function checkSite(site, context, { onStage, record: base = {} } = {}) {
+export async function checkSite(site, context, { onStage, record: base = {}, callerFactory = createCaller } = {}) {
     const record = { key: site.key, name: site.name, type: site.type, api: site.api, runtime: runtimeOf(site), kind: kindOf(site), stages: {}, calls: [], ...base };
     const started = Date.now();
     if (record.runtime === 'unsupported') {
@@ -58,7 +58,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
         return result.result;
     };
     try {
-        caller = await createCaller({ ...context, site });
+        caller = await callerFactory({ ...context, site });
         if (caller.note) record.engine = caller.note;
         let home;
         try { home = await call(site.type === 4 ? { filter: 'true' } : {}); }
@@ -119,7 +119,8 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
             if (typeof url === 'string') record.playUrlFull = url;
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
-            record.ok = 'partial';
+            record.ok = true;
+            record.partial = true;
             return finish();
         }
         if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }

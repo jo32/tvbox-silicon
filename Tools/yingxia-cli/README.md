@@ -52,6 +52,8 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia doctor` | The bundled runtimes and whether they start. |
 | `yingxia update` | Installs the newest release. |
 
+Each entry in `results.json` has a Boolean `ok`. `ok: true` means the check reached a successful outcome; `partial: true` means it reached playback but the CLI could not inspect media bytes because the source needs the app's web sniffer or parse lines. Partial results still count as a successful command exit, but are reported separately from full-pipeline passes. Failed checks have `ok: false`.
+
 `<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
 csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
 comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.
