@@ -117,6 +117,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
             // everything up to here works, but the last step needs a browser, so it can't be checked from here.
             record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
+            if (typeof url === 'string') record.playUrlFull = url;
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
             record.ok = 'partial';
             return finish();
@@ -126,6 +127,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             const detail = played.errMsg || played.msg;
             throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
         }
+        record.playUrlFull = url;
         note('play', url.slice(0, 110));
         if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
         stage = 'media';
