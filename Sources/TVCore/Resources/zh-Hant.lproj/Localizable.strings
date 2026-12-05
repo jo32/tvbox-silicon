@@ -3508,3 +3508,11 @@
 "Liquid Glass" = "液態玻璃";
 "Controls Style" = "控制項樣式";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
+"How Now Playing looks. It's also in the song's More menu." = "「正在播放」的外觀。也可以在歌曲的「更多」選單裡切換。";
+"Studio (Player Style)" = "錄音室";
+"Glass and Studio are for Pro members." = "玻璃和錄音室樣式僅限 Pro 會員使用。";
+"Your free tries are used up." = "免費試用次數已用完。";
+"Free tries left: %@" = "剩餘免費試用次數：%@";
+"Your free tries of %@ are used up." = "%@的免費試用次數已用完。";
+"%@ %d" = "%@ %d";
+", " = "，";
