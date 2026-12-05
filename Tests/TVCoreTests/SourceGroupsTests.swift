@@ -108,6 +108,26 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["drive", "builtin.telegram.rmdj33"])
 }
 
+@Test func driveSourcesStayOutOfRecommendedButKeepTheirOtherGroups() throws {
+    let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+    let server = CloudFilesSource.site(.alist(emby))
+    let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: [
+        "key": .string("drive"), "searchable": .number(1), "yingxia": .object(["builtin": .bool(true)]),
+    ])
+    let origin = URL(string: "https://one.example/a.json")!
+    let make = { (pins: [Site], hidden: (Site) -> Bool) in
+        SourceGroups.make(entries: [], documents: [:], builtIns: [server, drive], builtInOrigin: origin,
+                          mergedSites: [server, drive], pinOrder: pins, userHidden: hidden,
+                          includeHidden: false, jarURL: nil)
+    }
+    let groups = make([], { _ in false })
+    #expect(groups.map(\.id) == ["builtIn"])
+    #expect(groups[0].sites.map(\.key) == ["drive"])
+    // Hiding and pinning still work on drive sources, so they can be unhidden or kept at the top.
+    #expect(make([], { $0.key == server.key }).map(\.id) == ["builtIn", "hidden"])
+    #expect(make([server], { _ in false }).map(\.id) == ["pinned", "builtIn"])
+}
+
 @Test func homeRowKeepsPinsAndBuiltInsThenFollowsTheDirectory() {
     let pin = source("pin")
     let firstBuiltIn = source("built-a")
