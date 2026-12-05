@@ -108,6 +108,42 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["drive", "builtin.telegram.rmdj33"])
 }
 
+@Test func telegramSubscriptionGivesItsCardToTheTelegramGroup() {
+    let origin = URL(string: "https://t.me/RMDJ33")!
+    let telegram = TelegramSource.subscription("RMDJ33", origin: origin)
+    let channel = telegram.sites[0]
+    var driveRaw: [String: JSONValue] = ["key": .string("drive"), "searchable": .number(1)]
+    driveRaw["yingxia"] = .object(["builtin": .bool(true)])
+    let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: driveRaw)
+    let mainOrigin = URL(string: "https://one.example/a.json")!
+    let main = Subscription(origin: mainOrigin, importedAt: Date(), sites: [drive], lives: [], raw: [:])
+    let mainEntry = entry(mainOrigin.absoluteString, name: "One", enabled: true)
+    let channelEntry = entry(origin.absoluteString, name: "", enabled: true)
+    let documents = [mainOrigin.absoluteString: main, origin.absoluteString: telegram]
+    let groups = SourceGroups.make(entries: [mainEntry, channelEntry], documents: documents, builtIns: [drive, channel],
+                                   builtInOrigin: mainOrigin, mergedSites: [drive, channel], pinOrder: [],
+                                   userHidden: { _ in false }, includeHidden: false, jarURL: nil)
+    // The channel has no group of its own: its source is already in Telegram, so its card must stand down instead
+    // of falling back to Recommended, which would open the main subscription's sources under a "t.me" title.
+    #expect(groups.map(\.id) == ["builtIn", "telegram"])
+    #expect(!groups.contains { $0.id == channelEntry.address })
+    #expect(SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, hasFolders: false))
+    #expect(!SubscriptionFiling.away(entry: mainEntry, groups: groups, document: main, hasFolders: false))
+    // Turned off, its source leaves the group and its card comes back so it can be turned on again.
+    let off = entry(origin.absoluteString, name: "", enabled: false)
+    #expect(!SubscriptionFiling.away(entry: off, groups: groups, document: telegram, hasFolders: false))
+}
+
+@Test func filingASubscriptionIntoAViewerGroupStillStandsItsCardDown() throws {
+    let copy = try document("https://one.example/a.json", keys: ["show"])
+    var site = try #require(copy.sites.first)
+    site.provenance = SourceProvenance(origin: copy.origin, spider: nil)
+    let group = SourceGroup(kind: .folder("mine"), title: "Mine", sites: [site])
+    let subscription = entry(copy.origin.absoluteString, name: "One", enabled: true)
+    #expect(SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: true))
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: false))
+}
+
 @Test func homeRowKeepsPinsAndBuiltInsThenFollowsTheDirectory() {
     let pin = source("pin")
     let firstBuiltIn = source("built-a")

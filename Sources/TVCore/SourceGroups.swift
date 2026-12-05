@@ -103,6 +103,21 @@ public enum SourceGroups {
     }
 }
 
+/// Whether a subscription's card can stand down because all its sources already appear in other groups.
+public enum SubscriptionFiling {
+    /// `document` is the subscription's loaded copy; `hasFolders` says whether the viewer made any group.
+    public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, hasFolders: Bool) -> Bool {
+        guard entry.enabled, !groups.contains(where: { $0.id == entry.address }), let document else { return false }
+        // Telegram channels gather in their group, whose card stands for them. Their own card would otherwise fall
+        // back to Recommended and open other subscriptions' sources under a "t.me" title.
+        if !document.sites.isEmpty, document.sites.allSatisfy(\.isTelegram) {
+            return groups.contains { group in group.sites.contains { document.sites.contains($0) } }
+        }
+        guard hasFolders, !document.sites.contains(where: \.isBuiltIn) else { return false }
+        return groups.contains { group in group.folderID != nil && group.sites.contains { $0.provenance?.origin == document.origin } }
+    }
+}
+
 public enum SubscriptionOrder {
     /// The displayed addresses after `address` is dropped onto the header of `target`. Dropping onto an
     /// earlier header inserts before it, onto a later header inserts after it. Indexes are from before the removal.
