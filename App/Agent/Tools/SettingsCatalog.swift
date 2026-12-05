@@ -289,6 +289,15 @@ import TVCore
         list.append(flag("live_on_air_badges", LiveStatusProbe.enabledKey, "On-Air Badges", page: playback, standard: true,
                          anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",
                          keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"]))
+        list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
+                         anchor: "playback",
+                         keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        #if !os(tvOS)
+        // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.
+        list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,
+                         anchor: "playback",
+                         keywords: ["speed", "fine", "0.1", "倍速", "精细"]))
+        #endif
         list.append(numbers("subtitle_search_time_limit", SubtitleSearchPolicy.timeLimitKey, "Search Time Limit", page: subtitles,
                             standard: SubtitleSearchPolicy.defaultTimeLimit, choices: { SubtitleSearchPolicy.timeLimits },
                             label: seconds, anchor: "subtitleSources", keywords: ["subtitles", "字幕"]))
