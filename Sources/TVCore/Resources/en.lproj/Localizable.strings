@@ -3389,6 +3389,17 @@
 "Choose Lyrics" = "Choose Lyrics";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML Lyrics";
+"Online TTML Lyrics" = "Online TTML Lyrics";
+"AMLL TTML DB Address" = "AMLL TTML DB Address";
+"Official AMLL Service" = "Official AMLL Service";
+"Custom Mirror" = "Custom Mirror";
+"Mirror Address" = "Mirror Address";
+"Use Official Service" = "Use Official Service";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
+"Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
 "Import TTML…" = "Import TTML…";
 "Word timing from a local lyrics file" = "Word timing from a local lyrics file";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";

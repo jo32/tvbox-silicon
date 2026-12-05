@@ -30,7 +30,7 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
     public var synced: Bool
     /// Where they came from; timing fits that catalog's recording.
     public var platform: MusicPlatform
-    /// A locally imported file's name, instead of attributing it to a music catalog.
+    /// A file or community lyric source's name, instead of attributing it to a music catalog.
     public var sourceName: String?
 
     /// The line being sung at `time`: the last line starting at or before it.
@@ -252,32 +252,73 @@ extension NeteaseMusicCatalog: MusicLyricsSource {
     }
 }
 
-/// Finds a track's lyrics: from the catalog whose recording is playing first, since timing
-/// belongs to a recording, then from the other catalog that lists the same recording.
+/// Finds a track's lyrics: optional community TTML first, then the catalog whose recording is playing,
+/// and finally the other catalog that lists the same recording.
 public struct MusicLyricsLoader: Sendable {
     let sources: [any MusicLyricsSource]
     /// Looks up a track no lyrics catalog lists, such as a music extension's own song, by title and artist (#1058).
     let companions: MusicCompanionFinder?
+    let online: MusicOnlineTTMLSource?
     public init(sources: [any MusicLyricsSource], companions: MusicCompanionFinder? = nil) {
-        self.sources = sources; self.companions = companions
+        self.sources = sources; self.companions = companions; self.online = nil
     }
-    public init(transport: MusicTransport = URLSessionMusicTransport()) {
+    public init(transport: MusicTransport = URLSessionMusicTransport(),
+                onlineSettings: MusicOnlineTTMLSettings = .load(), onlineCache: MusicOnlineTTMLCache = .shared) {
         let sources: [any MusicLyricsSource] = [QQMusicCatalog(transport: transport), NeteaseMusicCatalog(transport: transport)]
         let catalogs = MusicSearchModel.defaultCatalogs(transport: transport).filter { catalog in sources.contains { $0.platform == catalog.platform } }
-        self.init(sources: sources, companions: MusicCompanionFinder(catalogs: catalogs))
+        self.sources = sources
+        self.companions = MusicCompanionFinder(catalogs: catalogs)
+        self.online = MusicOnlineTTMLSource(settings: onlineSettings, transport: transport, cache: onlineCache)
     }
 
-    public func lyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {
+    /// With a callback, catalog lyrics are reported while online TTML loads. The callback runs at most once,
+    /// before the final online result, and is not called if online lyrics finish first.
+    public func lyrics(for track: MusicTrack, playing platform: MusicPlatform?,
+                       onCatalogLyrics: (@Sendable (MusicLyrics) async -> Void)? = nil) async -> MusicLyrics? {
+        if let onCatalogLyrics {
+            return await withTaskGroup(of: LoadResult.self, returning: MusicLyrics?.self) { group in
+                group.addTask { .online(await self.onlineLyrics(for: track, playing: platform)) }
+                group.addTask { .catalog(await self.catalogLyrics(for: track, playing: platform)) }
+                var baseline: MusicLyrics?
+                for await result in group {
+                    guard !Task.isCancelled else { group.cancelAll(); return nil }
+                    switch result {
+                    case .online(let found):
+                        if let found { group.cancelAll(); return found }
+                    case .catalog(let found):
+                        baseline = found
+                        if let found { await onCatalogLyrics(found) }
+                    }
+                }
+                return Task.isCancelled ? nil : baseline
+            }
+        }
+        if let found = await onlineLyrics(for: track, playing: platform) { return found }
+        guard !Task.isCancelled else { return nil }
+        return await catalogLyrics(for: track, playing: platform)
+    }
+
+    private enum LoadResult: Sendable { case online(MusicLyrics?), catalog(MusicLyrics?) }
+
+    /// Separate from the catalog load so the player can show catalog lyrics while the optional TTML is fetched.
+    public func onlineLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {
+        await online?.lyrics(for: track, playing: platform)
+    }
+
+    public func catalogLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {
+        guard !Task.isCancelled else { return nil }
         var track = track
         if !sources.contains(where: { track.ids[$0.platform] != nil }), let companions, let wider = await companions.find(track) { track = wider }
         let ordered = sources.sorted { a, _ in a.platform == platform }
         var unsynced: MusicLyrics?
         for source in ordered {
+            guard !Task.isCancelled else { return nil }
             guard let songID = track.ids[source.platform] else { continue }
             guard let found = try? await MusicHTTP.withTimeout(6, { try await source.lyrics(songID: songID) }) else { continue }
+            guard !Task.isCancelled else { return nil }
             if found.synced { return found }
             unsynced = unsynced ?? found
         }
-        return unsynced
+        return Task.isCancelled ? nil : unsynced
     }
 }
