@@ -3488,3 +3488,7 @@
 "Now" = "現在";
 "Mute" = "靜音";
 "Unmute" = "取消靜音";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "黑金";
+"Black Gold and Pink are for Pro members." = "黑金和粉紅圖示僅限 Pro 會員使用。";
