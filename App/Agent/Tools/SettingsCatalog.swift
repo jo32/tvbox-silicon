@@ -245,6 +245,7 @@ import TVCore
             list.append(AgentSetting(
                 id: "watch_now_" + section.rawValue.snakeCased, key: nil, title: { section.title },
                 titleKey: ["upNext": "Up Next", "continueWatching": "Continue Watching", "pinnedSources": "Pinned Sources",
+                           "localFiles": "Local Files",
                            "recommendations": "Recommendations", "favorites": "Favorites", "liveTV": "Live TV"][section.rawValue], page: watchNow,
                 kind: .bool, keywords: ["watch now", "home", "首页"], anchor: "watchNow",
                 read: { store in .bool(store.watchNowLayout.shows(section.rawValue)) },

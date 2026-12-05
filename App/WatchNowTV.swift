@@ -101,6 +101,9 @@ struct WatchNowTVPage: View {
                 }
                 .accessibilityIdentifier("home.pinnedSources")
             }
+        // Apple TV has no files to pick (#2755), so HomeSection.available leaves this row out. A profile whose saved
+        // order still names it (from an iPhone or the Mac) shows nothing here.
+        case .localFiles: EmptyView()
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:
             if !store.visibleFavorites.isEmpty {

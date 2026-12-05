@@ -140,6 +140,16 @@ struct HomeView: View {
             if !store.continueWatching.isEmpty { continueWatching(store.continueWatching) }
         case .pinnedSources:
             if store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) { pinnedSources(config) }
+        case .localFiles:
+            #if os(tvOS)
+            EmptyView()
+            #else
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                SectionHeader(title: HomeSection.localFiles.title)
+                WatchNowLocalFiles()
+            }
+            .accessibilityIdentifier("home.localFiles")
+            #endif
         case .recommendations: RecommendationsView(config: config)
         case .favorites:
             if !store.visibleFavorites.isEmpty { favorites }
@@ -648,17 +658,24 @@ private enum PosterSurface {
 /// A section of Watch Now that Settings can hide. Each one shows until it is switched off, in each profile on its own
 /// (`WatchNowLayout.shows`).
 enum HomeSection: String, CaseIterable, Identifiable {
-    case upNext, continueWatching, pinnedSources, recommendations, favorites, liveTV
+    case upNext, continueWatching, pinnedSources, localFiles, recommendations, favorites, liveTV
     var id: String { rawValue }
-    /// The sections Watch Now has.
-    static var available: [HomeSection] { allCases }
+    /// The sections Watch Now has. Apple TV has no files to pick (#2755), so Local Files is not one there.
+    static var available: [HomeSection] {
+        #if os(tvOS)
+        allCases.filter { $0 != .localFiles }
+        #else
+        allCases
+        #endif
+    }
     /// The sections that are rows, in their default order: Up Next is the page's top, not a row.
-    static var rowIDs: [String] { allCases.filter { $0 != .upNext }.map(\.rawValue) }
+    static var rowIDs: [String] { available.filter { $0 != .upNext }.map(\.rawValue) }
     var title: String {
         switch self {
         case .upNext: L10n.text("Up Next")
         case .continueWatching: L10n.text("Continue Watching")
         case .pinnedSources: L10n.text("Pinned Sources")
+        case .localFiles: L10n.text("Local Files")
         case .recommendations: L10n.text("Recommendations")
         case .favorites: L10n.text("Favorites")
         case .liveTV: L10n.text("Live TV")
@@ -669,6 +686,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .upNext: "play.circle.fill"
         case .continueWatching: AppSection.history.icon
         case .pinnedSources: "pin.fill"
+        case .localFiles: "folder.fill"
         case .recommendations: "sparkles"
         case .favorites: AppSection.favorites.icon
         case .liveTV: AppSection.live.icon
@@ -679,6 +697,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .upNext: Brand.cyan
         case .continueWatching: Brand.amber
         case .pinnedSources: .purple
+        case .localFiles: .blue
         case .recommendations: .orange
         case .favorites: Brand.rose
         case .liveTV: .red

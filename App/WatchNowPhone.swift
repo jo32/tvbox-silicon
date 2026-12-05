@@ -168,6 +168,13 @@ struct WatchNowPhonePage: View {
                 .accessibilityIdentifier("home.pinnedSources")
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
+        case .localFiles:
+            VStack(alignment: .leading, spacing: 0) {
+                WatchNowPhoneHeading(title: L10n.text("Local Files"))
+                WatchNowLocalFiles().padding(.horizontal, DiscoverLayout.gutter)
+            }
+            .accessibilityIdentifier("home.localFiles")
+            .contextMenu { jumpMenu(in: section, jump: jump) }
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
