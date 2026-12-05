@@ -477,13 +477,23 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            // Near-black, easing in from the clear glass over its first 70 points.
-            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34, style: .circular)
-                .fill(Color.black.opacity(0.93))
-                .mask {
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing)
-                }
-                .padding(.leading, -40)
+            // Near-black, easing in from the clear glass over its first 70 points, with the loading animation's dots faint
+            // across it, easing in a little later.
+            let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34,
+                                               style: .circular)
+            ZStack {
+                shape.fill(Color.black.opacity(0.93))
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing)
+                    }
+                GlassDotField(playing: music.isPlaying && music.presentsPlayer)
+                    .opacity(0.2)
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.08), .init(color: .black, location: 0.4)], startPoint: .leading, endPoint: .trailing)
+                    }
+                    .clipShape(shape)
+            }
+            .padding(.leading, -40)
         }
     }
 
@@ -516,5 +526,26 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
+}
+/// The loading animation's dots (HeroDotGrid and its fBm, at the heroes' breathing pace) behind the dark panel: they drift
+/// while the song plays and hold still while it's paused.
+private struct GlassDotField: View {
+    let playing: Bool
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var clock = Date()
+
+    var body: some View {
+        GeometryReader { proxy in
+            let grid = HeroDotGrid(box: proxy.size, pitch: 11, noiseScale: 110)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
+                let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
+                Rectangle()
+                    .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }
 #endif
