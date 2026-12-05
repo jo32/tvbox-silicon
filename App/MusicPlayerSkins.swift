@@ -205,7 +205,9 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             let tint = scheme == .dark ? darkTint : lightTint
             ZStack(alignment: .topLeading) {
                 scene.frame(width: canvas.width, height: canvas.height)
-                TimelineView(.animation(paused: ripples.isEmpty)) { context in
+                // Paused once the player closes: a clock still running kept the closing slide from ever finishing, and the
+                // hidden player drawing (Glass froze the mini player after Close).
+                TimelineView(.animation(paused: ripples.isEmpty || !music.presentsPlayer)) { context in
                     let waves = live(at: context.date)
                     HStack(spacing: 0) {
                         songPane(music, height: card.height).frame(width: card.width * 0.53)
@@ -232,7 +234,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         .onAppear {
             MusicAudioLevels.shared.begin(store.music.player)
             clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-                if let point = pointer, !reduceMotion {
+                if let point = pointer, !reduceMotion, store.music.presentsPlayer {
                     let now = Date()
                     ripples = Array(ripples.filter { now.timeIntervalSince($0.start) < LiquidGlass.rippleLife }.suffix(3)) + [(point: point, start: now)]
                 }
@@ -248,12 +250,14 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         // `-qaGlassRipples 1` ripples the slab every 0.7 s, low on its left, for screenshots.
         .task {
             guard UserDefaults.standard.bool(forKey: "qaGlassRipples") else { return }
-            while !Task.isCancelled {
+            while !Task.isCancelled, store.music.presentsPlayer {
                 try? await Task.sleep(for: .seconds(0.7))
+                guard store.music.presentsPlayer else { break }
                 ripples = Array(ripples.suffix(2)) + [(point: CGPoint(x: 260, y: 400), start: Date())]
             }
         }
         #endif
+        .onChange(of: store.music.presentsPlayer) { _, shown in if !shown { ripples.removeAll() } }
         .task(id: ripples.last?.start) {
             // Stop the clock once the last ripple has faded.
             try? await Task.sleep(for: .seconds(LiquidGlass.rippleLife + 0.1))
@@ -335,7 +339,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
     private func songPane(_ music: MusicPlaybackSession, height: CGFloat) -> some View {
         let ink = look.tokens.ink
         let roomy = height > 500
-        let upcoming = Array(MusicSkinParts.upcoming(music).prefix(roomy ? 4 : 3))
+        let upcoming = MusicSkinParts.upcoming(music)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.text("Now Playing")).textCase(.uppercase)
@@ -369,12 +373,24 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 .padding(.bottom, 6)
             if upcoming.isEmpty {
                 Text(L10n.text("Nothing Up Next")).font(.system(size: 15)).glassInk(ink, secondary: true).padding(.top, 6)
+                Spacer(minLength: 0)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(upcoming, id: \.offset) { index, track in upNextRow(index, track, ink: ink, music: music) }
+                // Every song still to come, scrolling in the room left, fading out at the slab's foot.
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(upcoming, id: \.offset) { index, track in upNextRow(index, track, ink: ink, music: music) }
+                    }
+                    .padding(.bottom, 20)
+                }
+                .scrollIndicators(.never)
+                .frame(maxHeight: .infinity)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+                    }
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 24)
     }
@@ -420,7 +436,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            GlassLevelMeter(playing: music.isPlaying, fraction: MusicSkinParts.fraction(music), red: Self.red, player: music.player)
+            GlassLevelMeter(playing: music.isPlaying && music.presentsPlayer, fraction: MusicSkinParts.fraction(music), red: Self.red, player: music.player)
                 .frame(height: 24)
             Text(MusicTime.text(music.seekingTo ?? music.position))
                 .font(.system(size: 52, weight: .bold)).monospacedDigit()
