@@ -968,10 +968,6 @@ struct FormSettingsView: View {
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    #if os(tvOS)
-    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
-    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
-    #endif
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1199,23 +1195,6 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
-                #if os(tvOS)
-                Toggle(isOn: $backStaysInApp) {
-                    FormLabel(symbol: "arrow.uturn.backward", tint: .gray, title: L10n.text("Back Stays in the App"),
-                              subtitle: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave."))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.backStaysInApp")
-                .settingsAnchor(.backStaysInApp)
-                // A Back meant to hide the transport bar, pressed once too often, stopped the video (#1907, #2456).
-                Toggle(isOn: $backTwiceToStop) {
-                    FormLabel(symbol: "stop.circle", tint: .gray, title: L10n.text("Press Back Twice to Stop"),
-                              subtitle: L10n.text("While a video plays, the first Back says a second one stops it."))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.backTwiceToStop")
-                .settingsAnchor(.backStaysInApp)
-                #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
@@ -2272,12 +2251,6 @@ private extension FormSettingsView {
             keywords: ["language", "locale", "chinese", "english", "japanese", "语言", "中文", "英文"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
-        #if os(tvOS)
-        add(.backStaysInApp, title: L10n.text("Back Stays in the App"), section: secGeneral,
-            keywords: ["back", "menu", "exit", "quit", "leave", "返回", "退出", "返回键",
-                       // The row under it, Press Back Twice to Stop, scrolls to the same place.
-                       "twice", "stop", "player", "两次", "误触", "停止播放"])
-        #endif
         #endif
 
         #if os(macOS)
@@ -3813,6 +3786,8 @@ struct TVSettingsView: View {
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
+    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
+    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
 
@@ -3859,6 +3834,13 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
+            }
+            // Back on the remote (#1907, #2456): staying in the app, and not stopping a video by accident.
+            TVSettingsSection(footer: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave.") + " " + L10n.text("While a video plays, the first Back says a second one stops it.")) {
+                TVSettingsToggle(title: L10n.text("Back Stays in the App"), isOn: $backStaysInApp)
+                    .accessibilityIdentifier("settings.backStaysInApp")
+                TVSettingsToggle(title: L10n.text("Press Back Twice to Stop"), isOn: $backTwiceToStop)
+                    .accessibilityIdentifier("settings.backTwiceToStop")
             }
             TVSettingsSection(footer: MediaBadgeSetting.note) {
                 TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
@@ -3930,6 +3912,7 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Send Error Reports"), isOn: $sendsErrorReports)
                     .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
                 TVSettingsToggle(title: L10n.text("Look Up Titles on TMDB"), isOn: $looksUpTMDB)
+                TVSettingsToggle(title: L10n.text("Keep the Source's Own Intro"), isOn: $keepsSourceIntro)
                 TVSettingsToggle(title: L10n.text("Load Pictures and Info Through Yingxia"), isOn: $proxiesMetadata)
             }
             if updates.available.isEmpty, Updates.channel != .none { updateSection }
