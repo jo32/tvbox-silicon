@@ -3476,6 +3476,24 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "プレーヤーのスタイル";
+"Glass" = "ガラス";
+"Glass Tint in Light Mode" = "ライトモードのガラスの濃さ";
+"Glass Tint in Dark Mode" = "ダークモードのガラスの濃さ";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "ガラスの色の濃さ。薄くするとカバーがよく透け、濃くすると文字が読みやすくなります。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "再生中画面をウインドウいっぱいに表示したときの見た目。曲の「その他」メニューでも切り替えられます。";
+"Ends in %@" = "残り %@";
+"Next song in %@" = "次の曲まで %@";
+"Drag to Seek" = "ドラッグで移動";
+"Now" = "現在";
+"Mute" = "消音";
+"Unmute" = "消音を解除";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "ブラックゴールド";
+"Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "コントロールのスタイル";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
