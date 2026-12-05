@@ -3155,9 +3155,11 @@ struct VideoDetailView: View {
         .screenTitle(video.name, shown: false).task {
             store.searchModel.suspend()
             #if os(iOS)
-            // From Continue Watching the watch page resumes at once, resolving its own details.
+            // From Continue Watching the watch page resumes at once, resolving its own details. Where the title was
+            // left last, not where it was when the page opened: back on the page after Search Other Sources or another
+            // tab, the episodes played since then count (#4691).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume { store.resume(resume) }
+            if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
             if detail == nil { await loadDetail() }
             #if os(iOS)
