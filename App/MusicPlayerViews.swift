@@ -541,6 +541,9 @@ struct MusicChannelsView: View {
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
     @Environment(Store.self) private var store
+    #if os(tvOS)
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    #endif
 
     /// The channels the recommended sources list, each with the services it plays from; none are part of the app.
     private static var channels: [CloudMusic.Channel] { CloudMusic.current?.channels ?? [] }
@@ -561,6 +564,13 @@ struct MusicSettingsView: View {
                 TVSettingsAction(title: L10n.text("Audio Quality"), value: music.preferences.quality.name) {
                     let choices = MusicQualityPreference.allCases
                     music.preferences.quality = choices[((choices.firstIndex(of: music.preferences.quality) ?? 0) + 1) % choices.count]
+                }
+            }
+            // How Now Playing looks; also in the player's transport bar.
+            TVSettingsSection {
+                TVSettingsAction(title: L10n.text("Player Style"), value: MusicPlayerSkin.shown(skin).name) {
+                    let choices = MusicPlayerSkin.offered
+                    skin = choices[((choices.firstIndex(of: MusicPlayerSkin.shown(skin)) ?? 0) + 1) % choices.count]
                 }
             }
             if !Self.channels.isEmpty {
@@ -586,9 +596,7 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(Self.qualityNote)
                 }
-                #if os(macOS)
                 MusicPlayerStyleSection()
-                #endif
                 if !Self.channels.isEmpty {
                     Section {
                         ForEach(Self.channels) { channel in
