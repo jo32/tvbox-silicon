@@ -99,11 +99,12 @@ struct NovelDetailView: View {
         if let entry, entry.started {
             // The shelf stores where reading stopped, but the catalogue is refreshed on every open: a source that
             // renumbers or drops chapters can leave that index outside the new list, which used to drop the reader
-            // back at chapter 1 (#4672). Fall back to the saved chapter title to find the same place again before
-            // giving up on it.
+            // back at chapter 1 (#4672), or on another chapter. When the saved index no longer holds the saved
+            // chapter, find it again by its title (else the nearest chapter to the saved number).
             var index = entry.chapterIndex
-            if !chapters.indices.contains(index),
-               let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
+            let moved = !chapters.indices.contains(index)
+                || (!entry.chapterTitle.isEmpty && NovelChapterMatch.key(chapters[index].title) != NovelChapterMatch.key(entry.chapterTitle))
+            if moved, let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
                 index = matched
             }
             if chapters.indices.contains(index) {
