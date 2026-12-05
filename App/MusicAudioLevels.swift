@@ -88,7 +88,8 @@ import os
 
 /// One song's levels: written on the audio thread, read on the main one.
 final class MusicLevelStore: @unchecked Sendable {
-    /// Each 50 ms's loudness, and the loudest so far, which the levels are measured against.
+    /// Each 50 ms's level (0-1), and the loudest RMS so far, which a new level is measured against. A level is kept as it
+    /// was measured: measured again against a later, louder peak, the bars already played shrank while you watched.
     private struct Heard: Sendable { var levels: [Int: Float] = [:]; var loudest: Float = 0 }
     private let table = OSAllocatedUnfairLock(initialState: Heard())
     // Set in prepare, on the audio thread, before any audio comes.
@@ -123,8 +124,8 @@ final class MusicLevelStore: @unchecked Sendable {
                 let bin = Int((start + Double(offset) / rate) / MusicAudioLevels.bin)
                 let value = sum / used
                 table.withLock { heard in
-                    heard.levels[bin] = value
                     heard.loudest = max(heard.loudest, value)
+                    heard.levels[bin] = Float(Self.level(value, top: max(heard.loudest, Self.floor)))
                 }
             }
             offset += count
@@ -134,20 +135,22 @@ final class MusicLevelStore: @unchecked Sendable {
     func levels(from start: Double, span: Double, count: Int) -> [Double?] {
         let bin = MusicAudioLevels.bin
         return table.withLock { heard in
-            let top = heard.loudest
-            return (0..<max(0, count)).map { index -> Double? in
+            (0..<max(0, count)).map { index -> Double? in
                 let from = start + Double(index) * span
                 let first = Int((from / bin).rounded(.down)), last = Int(((from + span) / bin).rounded(.up)) - 1
                 guard last >= first else { return nil }
                 var loudest: Float?
                 for key in first...last { if let value = heard.levels[key] { loudest = max(loudest ?? 0, value) } }
-                return loudest.map { MusicLevelStore.level($0, top: top) }
+                return loudest.map(Double.init)
             }
         }
     }
 
     /// RMS to 0-1 on a decibel scale against the song's loudest so far: that is full, 24 dB quieter is nothing. Loud masters
     /// sit near the top of any fixed scale; against their own peak, their verses and choruses differ.
+    /// The least peak a level is measured against (-20 dBFS), so a song's quiet opening isn't drawn full height.
+    static let floor: Float = 0.1
+
     static func level(_ rms: Float, top: Float) -> Double {
         let below = 20 * log10(Double(max(rms, 1e-6)) / Double(max(top, 1e-6)))
         return pow(min(1, max(0, (below + 24) / 24)), 1.5)
