@@ -1217,7 +1217,11 @@ struct TMDBEpisodeTile: View {
                     .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
                     .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
             } else {
+                // Cut in the middle, not at the tail: on a still tile the tail often holds the episode's
+                // distinguishing part (a date, 第N期, a quality tag), so a tail cut hid it and left the title
+                // looking incomplete (#4754; same trick as the chips, #3574, and posters, #3244).
                 Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
+                    .truncationMode(.middle)
                     .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
                 // Always a second line, so tiles in a row stay one height.
                 // The source's name first: with a still there is no number on the picture, and a long detail
