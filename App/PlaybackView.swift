@@ -593,6 +593,8 @@ import CoreAudio
     private var reopenedAfterDrop = false
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
+    /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
+    @ObservationIgnored private var stuckPlayback = StuckPlayback()
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
     private var recoveryPause = PlaybackRecoveryPause()
     /// Whether AVPlayer shows the picture of the file it just opened is being checked; the saved position waits.
@@ -1120,6 +1122,34 @@ import CoreAudio
             self.configure(channel, url: url, generation: active)
         }
         return true
+    }
+
+    /// An episode that waits at one position for a minute while more than a minute of its video came in (`StuckPlayback`,
+    /// #4716) won't play by waiting longer: the next line, the catalog's next line, else a message saying so, as for a
+    /// picture that never draws. Before, the spinner ran until the viewer gave up.
+    private func leaveIfStuck(_ item: AVPlayerItem, received: Int64, required: Double?, channel: Channel) -> Bool {
+        guard !isLive, !savedDownload, item.status == .readyToPlay else { return false }
+        let reason = player.reasonForWaitingToPlay
+        let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate && reason != .waitingForCoordinatedPlayback
+            && pendingResume == nil && !restoringPosition && !seekingSegment
+        let position = player.currentTime().seconds
+        guard stuckPlayback.update(waiting: waiting, position: position, received: received, required: required,
+                                   now: ProcessInfo.processInfo.systemUptime) else { return false }
+        let size = item.presentationSize
+        Diagnostics.shared.record(.warning, "player", "stuck host=\(transfer.host ?? "-") at=\(Int(position))s for \(Int(StuckPlayback.limit))s "
+            + "while the video came in; reason=\(reason?.rawValue ?? "-") ahead=\(bufferedAhead().map { String(format: "%.0fs", $0) } ?? "-") "
+            + "size=\(Int(size.width))x\(Int(size.height))")
+        player.pause()
+        let failure = TVError.unsupported("the video keeps loading but doesn't play on this device")
+        // However long it played before, it is stuck now: not a line that dropped after playing a while, which lets every
+        // line be tried again (two stuck lines would take turns for good).
+        lineReadyAt = nil
+        if tryNextLine(after: failure) { return true }
+        if tryCatalogFallback(after: failure, channel: channel) { return true }
+        loading = false
+        errorSymbol = "play.slash.fill"
+        error = L10n.text("The video kept loading but didn't play on this device. Try another line.")
+        return false
     }
 
     /// The URL error code behind a failure, through its underlying errors.
@@ -1952,7 +1982,7 @@ import CoreAudio
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
         liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
-        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset()
+        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
                                     danmaku: UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil || UserDefaults.standard.bool(forKey: DanmakuPreference.key),
                                     sharper: UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey))
@@ -2594,7 +2624,7 @@ import CoreAudio
     /// Follows the episode's item (ready, failed, ended), the player's state, and the transfer, for this playback.
     private func watch(_ item: AVPlayerItem, channel: Channel, url: URL, generation activeGeneration: UUID) {
         self.item = item
-        audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil
+        audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil; stuckPlayback.reset()
         mediaTracks.follow(item)
         hasTimeline = item.status == .readyToPlay && item.duration.isNumeric
         tracksObservation = item.observe(\.tracks, options: [.initial, .new]) { [weak self] item, _ in
@@ -2853,6 +2883,7 @@ import CoreAudio
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
+        if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil) }
         if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
         if let failure = next.failure, failure != transfer.failure { note(L10n.text("Trouble with %@ (%@), trying again", Self.server(next.host), failure)) }
