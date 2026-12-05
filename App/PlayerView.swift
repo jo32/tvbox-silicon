@@ -222,6 +222,10 @@ struct PlaybackView: View {
         #endif
         // Translated subtitles are translated here, where Translation can ask to download a language.
         .subtitleTranslation()
+        #if !os(tvOS)
+        // Liquid Glass or Classic (`PlayerControlsStyle`): the failure screen and its buttons too.
+        .playerControlsStyle()
+        #endif
         #if os(macOS)
         .frame(minWidth: 880, minHeight: 540)
         #endif
@@ -453,6 +457,7 @@ struct PlaybackView: View {
         ChromeRow { chromeTitle; chromeButtons; chromeClose }
             .padding(16)
             .frame(maxHeight: .infinity, alignment: .top)
+            .playerControlsStyle()
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
@@ -470,7 +475,7 @@ struct PlaybackView: View {
     private var chromeTitle: some View {
         Text(channel.name).font(.headline).lineLimit(1)
             .padding(.horizontal, 18).padding(.vertical, 11)
-            .glassSurface(.regular, in: Capsule())
+            .playerSurface(.regular, in: Capsule())
     }
 
     private var chromeButtons: some View {
@@ -755,7 +760,7 @@ struct PlaybackView: View {
                                 .textSelection(.enabled).padding(14)
                         }
                         .frame(maxHeight: 120)
-                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous), backed: true)
                         .padding(.top, 12)
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
@@ -773,7 +778,7 @@ struct PlaybackView: View {
                        alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
                        next: nextAction, goBack: { dismiss() }, backTitle: L10n.text("Close"))
                 .padding(30).frame(maxWidth: 480)
-                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous)).padding(30)
+                .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous), backed: true).padding(30)
             #endif
         } else if session.loading || session.buffering {
             #if os(macOS)
@@ -2268,7 +2273,7 @@ private struct DesktopBoostLabel: View {
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .glassSurface(.regular, in: Capsule())
+            .playerSurface(.regular, in: Capsule(), backed: true)
             .padding(.top, 56)
             .frame(maxHeight: .infinity, alignment: .top)
             .allowsHitTesting(false)
@@ -2358,7 +2363,7 @@ private struct DesktopVolumeLabel: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .glassSurface(.regular, in: Capsule())
+                .playerSurface(.regular, in: Capsule(), backed: true)
                 .environment(\.colorScheme, .dark)
                 .padding(.top, top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -2379,7 +2384,11 @@ private struct DesktopPlaybackRoot: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     let store: Store
-    var body: some View { DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store) }
+    var body: some View {
+        DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
+            // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
+            .playerControlsStyle()
+    }
 }
 
 private struct DesktopPlaybackView: View {
@@ -2506,7 +2515,7 @@ private struct DesktopPlaybackView: View {
                                alternate: switchLineAction.map { (L10n.text("Switch Line"), "arrow.triangle.2.circlepath", $0) },
                                next: nextAction)
                         .padding(28).frame(maxWidth: 460)
-                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).padding()
+                        .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous), backed: true).padding()
                         .environment(\.colorScheme, .dark)
                 }
                 if let playingOn {
@@ -4028,7 +4037,7 @@ struct FrameSaverNotice: View {
                     .font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .glassSurface(.regular, in: Capsule())
+                    .playerSurface(.regular, in: Capsule(), backed: true)
                     .environment(\.colorScheme, .dark)
                     .padding(.horizontal, 24)
                     .padding(.top, top)
@@ -4058,7 +4067,7 @@ private extension View {
     func mobileFailureLink() -> some View {
         font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.72))
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .glassSurface(.regular.interactive(), in: Capsule()).contentShape(Capsule())
+            .playerSurface(.regular.interactive(), in: Capsule(), backed: true).contentShape(Capsule())
     }
 }
 #endif

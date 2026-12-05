@@ -3469,3 +3469,6 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "컨트롤 스타일";
+"Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
