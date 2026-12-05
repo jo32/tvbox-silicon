@@ -606,11 +606,12 @@ struct WatchNowTVCategoryRail: View {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
                     } else { nil }
                     #else
-                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's.
+                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
+                    // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.
                     let paint: DiscoverPaint? = if let poster = details?.heroPoster ?? details?.poster {
                         await DiscoverPainter.shared.paint(poster)
                     } else if let poster = entry.context.poster {
-                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:])
+                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
                     } else { nil }
                     #endif
                     return (entry.id, details, paint)
@@ -625,6 +626,12 @@ struct WatchNowTVCategoryRail: View {
             }
         }
     }
+
+    #if os(iOS)
+    private nonisolated static let portraitHero = true
+    #else
+    private nonisolated static let portraitHero = false
+    #endif
 
     /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {
