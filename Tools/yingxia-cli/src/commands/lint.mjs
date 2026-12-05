@@ -25,7 +25,7 @@ const JS_RULES = [
 ];
 const PY_RULES = [
     [/^\s*(from|import)\s+(cryptography|cffi)\b/m, 'cryptography and cffi are not in the iOS Python: use pycryptodome (Crypto.*)'],
-    [/\bsubprocess\.|os\.(system|popen|fork|exec\w*|spawn\w*)\s*\(/, 'iOS apps cannot start processes'],
+    [/\bsubprocess\.|os\.(system|popen|fork|exec\w*|spawn\w*)\s*\(|^\s*from\s+subprocess\s+import\b|^\s*from\s+os\s+import\s+.*\b(system|popen|fork|exec\w*|spawn\w*)\b/m, 'iOS apps cannot start processes'],
     [/\bmultiprocessing\b/, 'multiprocessing cannot start processes on iOS'],
     [/^\s*(from|import)\s+(execjs|js2py|quickjs|playwright|selenium)\b/m, 'this module is not in Yingxia\'s Python (Mac or iOS)'],
 ];
