@@ -59,6 +59,15 @@ import TVCore
     var isPro: Bool { proUntil != nil }
     var isLifetime: Bool { (proUntil?.timeIntervalSince1970 ?? 0) >= 253_402_300_799 }
 
+    /// When Core ends: Pro's feedback perks, given by the developer. Only for someone who isn't Pro (Pro shows instead).
+    var coreUntil: Date? {
+        guard !isPro, let core = account?.core, core.active, let seconds = core.until else { return nil }
+        let until = Date(timeIntervalSince1970: seconds)
+        return until > Date() ? until : nil
+    }
+    var isCore: Bool { coreUntil != nil }
+    var isCoreLifetime: Bool { (coreUntil?.timeIntervalSince1970 ?? 0) >= 253_402_300_799 }
+
     private func keep(_ account: Account?) {
         self.account = account
         if let account, let data = try? JSONEncoder().encode(account) {
