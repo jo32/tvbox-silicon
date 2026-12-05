@@ -423,6 +423,29 @@ struct CloudStreamsTests {
         await stream.clear()
         #expect(stream.bufferedAhead.withLock { $0 } == 0)
     }
+
+    @Test func detectsMP4ContainerAndLargeLeadingIndex() async {
+        func header(_ firstType: String, _ firstSize: UInt32, _ secondType: String, _ secondSize: UInt32) -> Data {
+            func be32(_ v: UInt32) -> Data { Data([UInt8(v >> 24), UInt8((v >> 16) & 0xff), UInt8((v >> 8) & 0xff), UInt8(v & 0xff)]) }
+            var data = be32(firstSize) + Data(firstType.utf8) + Data(count: Int(firstSize) - 8)
+            data += be32(secondSize) + Data(secondType.utf8) + Data(count: 4096)
+            return data
+        }
+        let largeBytes = header("ftyp", 32, "moov", 40_000_000)
+        let largeRemote = RangeServer.add("cloud-large-\(UUID().uuidString).mp4", largeBytes)
+        let largeCloud = CloudStreams.register(.init(url: largeRemote, headers: [:], length: largeBytes.count, name: "large.mp4"), session: RangeServer.session) { nil }
+        defer { CloudStreams.stop(largeCloud) }
+        #expect(await CloudStreams.isMP4(largeCloud))
+        #expect(await CloudStreams.needsMP4Repackage(largeCloud))
+        #expect(!(await CloudStreams.needsRemux(largeCloud)))
+
+        let smallBytes = header("ftyp", 32, "moov", 200_000)
+        let smallRemote = RangeServer.add("cloud-small-\(UUID().uuidString).mp4", smallBytes)
+        let smallCloud = CloudStreams.register(.init(url: smallRemote, headers: [:], length: smallBytes.count, name: "small.mp4"), session: RangeServer.session) { nil }
+        defer { CloudStreams.stop(smallCloud) }
+        #expect(await CloudStreams.isMP4(smallCloud))
+        #expect(!(await CloudStreams.needsMP4Repackage(smallCloud)))
+    }
 }
 
 /// Serves registered bytes for https://cloud.test/<name> with HTTP Range, in memory, so these

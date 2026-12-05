@@ -123,6 +123,15 @@ import VideoToolbox
         #expect(!RemuxPlan(tracks: [mapped], bounds: [0, 1_000_000]).isDolbyVision)
         let converted = RemuxPlan.videoTrack(Stream(index: 0, kind: .video, codec: "mpeg4", width: 720, height: 404, frameRate: 25, bitRate: 1_200_000), device: device)
         #expect(converted.bitRate == 1_500_000)
+        // Disallowing passthrough copy re-encodes otherwise copyable H.264/HEVC streams (while honoring HDR->SDR rules).
+        let h264SDR = Stream(index: 0, kind: .video, codec: "h264", width: 1920, height: 1080, bitDepth: 8, frameRate: 24)
+        #expect(RemuxPlan.videoTrack(h264SDR, device: device, allowCopy: true).mode == .copy)
+        #expect(RemuxPlan.videoTrack(h264SDR, device: device, allowCopy: false).mode == .h264)
+        let h264PQ = Stream(index: 0, kind: .video, codec: "h264", width: 3840, height: 2160, bitDepth: 8, frameRate: 24, colorTransfer: 16)
+        let pqHEVC = RemuxPlan.videoTrack(h264PQ, device: device, allowCopy: false)
+        #expect(pqHEVC.mode == .hevc && !pqHEVC.toneMap)
+        let pqMapped = RemuxPlan.videoTrack(h264PQ, device: sdr, allowCopy: false)
+        #expect(pqMapped.mode == .hevc && pqMapped.toneMap)
     }
 
     @Test func segmentsRunFromKeyframeToKeyframe() {
@@ -660,6 +669,47 @@ import VideoToolbox
         #expect(await Remux.sniffedSource(playlist, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) == nil)
         let missing = URL(string: "https://cloud.test/chunk-\(UUID().uuidString)")!
         #expect(await Remux.sniffedSource(missing, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) == nil)
+        // Extended probe finds a large leading `moov` across leading padding boxes, and leaves normal MP4s alone.
+        let largeHead = Self.mp4Box("ftyp", 32) + Data(count: 24) + Self.mp4Box("wide", 16) + Data(count: 8) + Self.mp4Box("moov", 40_000_000) + Data(count: 128)
+        let largeURL = RangeServer.add("large-\(UUID().uuidString).mp4", largeHead)
+        let largeSource = await Remux.sniffedSource(largeURL, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration,
+                                                    probeLength: 128, accepting: { Remux.hasLargeMP4Index($0) })
+        #expect(largeSource != nil)
+        await largeSource?.close()
+        let smallHead = Self.mp4Box("ftyp", 32) + Data(count: 24) + Self.mp4Box("moov", 200_000) + Data(count: 128)
+        let smallURL = RangeServer.add("small-\(UUID().uuidString).mp4", smallHead)
+        #expect(await Remux.sniffedSource(smallURL, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration,
+                                          probeLength: 128, accepting: { Remux.hasLargeMP4Index($0) }) == nil)
+    }
+
+    @Test func mp4MoovSizeAndLargeIndexDetection() {
+        let leadingLarge = Self.mp4Box("ftyp", 24) + Data(count: 16) + Self.mp4Box("free", 8) + Self.mp4Box("moov", 39_950_000)
+        #expect(Remux.mp4MoovSize(leadingLarge) == 39_950_000)
+        #expect(Remux.hasLargeMP4Index(leadingLarge))
+
+        let extendedMoov = Self.mp4Box("ftyp", 20) + Data(count: 12) + Self.mp4Box("moov", 73_510_000, extended: true)
+        #expect(Remux.mp4MoovSize(extendedMoov) == 73_510_000)
+        #expect(Remux.hasLargeMP4Index(extendedMoov))
+
+        let smallMoov = Self.mp4Box("ftyp", 24) + Data(count: 16) + Self.mp4Box("moov", 250_000)
+        #expect(Remux.mp4MoovSize(smallMoov) == 250_000)
+        #expect(!Remux.hasLargeMP4Index(smallMoov))
+
+        let trailingMoov = Self.mp4Box("ftyp", 24) + Data(count: 16) + Self.mp4Box("mdat", 50_000_000)
+        #expect(Remux.mp4MoovSize(trailingMoov) == nil)
+        #expect(!Remux.hasLargeMP4Index(trailingMoov))
+
+        #expect(Remux.mp4MoovSize(Data([0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0])) == nil)
+        #expect(Remux.mp4MoovSize(Self.mp4Box("ftyp", 32).prefix(12)) == nil)
+    }
+
+    private static func mp4Box(_ tag: String, _ size: UInt64, extended: Bool = false) -> Data {
+        if extended {
+            let be = (0..<8).map { UInt8((size >> ((7 - $0) * 8)) & 0xff) }
+            return Data([0, 0, 0, 1]) + Data(tag.utf8) + Data(be)
+        }
+        let s = UInt32(size)
+        return Data([UInt8(s >> 24), UInt8((s >> 16) & 0xff), UInt8((s >> 8) & 0xff), UInt8(s & 0xff)]) + Data(tag.utf8)
     }
 
     /// A drive's slow stretch uses up AVPlayer's own buffer, and segments made one at a time as it asked then came

@@ -32,6 +32,42 @@ public enum Remux {
         return bytes.count == 8 && bytes[4..<8].elementsEqual(Array("ftyp".utf8))
     }
 
+    /// Minimum leading `moov` size that risks exhausting tvOS AVPlayer's byte-range cache on seeks.
+    public static let largeMP4IndexThreshold = 8 << 20
+
+    /// Size of a leading `moov` box in `head` when `head` begins with `ftyp` and reaches `moov`'s header; nil otherwise.
+    public static func mp4MoovSize(_ head: Data) -> Int? {
+        let bytes = [UInt8](head)
+        guard isMP4(head) else { return nil }
+        var offset = 0
+        while offset + 8 <= bytes.count {
+            let rawSize = bytes[offset..<offset + 4].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+            let box = String(decoding: bytes[offset + 4..<offset + 8], as: UTF8.self)
+            let header: Int
+            let size: UInt64
+            if rawSize == 1 {
+                guard offset + 16 <= bytes.count else { return nil }
+                size = bytes[offset + 8..<offset + 16].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                header = 16
+            } else {
+                size = rawSize
+                header = 8
+            }
+            guard size >= UInt64(header) else { return nil }
+            if box == "moov" { return Int(min(size, UInt64(Int.max))) }
+            if box == "mdat" { return nil }
+            guard let next = Int(exactly: UInt64(offset) + size), next > offset else { return nil }
+            offset = next
+        }
+        return nil
+    }
+
+    /// Whether `head` begins a fast-start MP4 whose `moov` atom is at least `threshold` bytes.
+    public static func hasLargeMP4Index(_ head: Data, threshold: Int = largeMP4IndexThreshold) -> Bool {
+        guard let size = mp4MoovSize(head) else { return false }
+        return size >= threshold
+    }
+
     /// Whether repackaging shows a picture AVPlayer can't decode in the file itself, from its sample entries:
     /// HEVC that an MP4 tags `hev1` (`dvhe`) plays inside HLS as it is, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
     /// are converted. AV1 isn't, as FFmpeg here has no decoder for it.
@@ -44,19 +80,20 @@ public enum Remux {
     /// waits for them at most `subtitleGrace` after the file is open; any later the player shows them itself
     /// (`subtitleSources`, #576). With `copyingPicture` it fails rather than convert the picture.
     public static func open(_ source: RemuxSource, subtitles: [ExternalSubtitle] = [], headers: [String: String] = [:],
-                            copyingPicture: Bool = false) async throws -> URL {
-        try await open(source, subtitles: subtitles, headers: headers, session: .shared, copyingPicture: copyingPicture)
+                            copyingPicture: Bool = false, reencodePicture: Bool = false) async throws -> URL {
+        try await open(source, subtitles: subtitles, headers: headers, session: .shared,
+                       copyingPicture: copyingPicture, reencodePicture: reencodePicture)
     }
 
     static func open(_ original: RemuxSource, subtitles: [ExternalSubtitle], headers: [String: String], session subtitleSession: URLSession,
                      translator: (any SubtitleTranslating)? = SubtitleTranslation.translator, device: RemuxPlan.Device? = nil,
-                     copyingPicture: Bool = false) async throws -> URL {
+                     copyingPicture: Bool = false, reencodePicture: Bool = false) async throws -> URL {
         // A Blu-ray or DVD image plays its main title.
         let source: RemuxSource
         do { source = try await DiscImage.title(original) ?? original }
         catch { await original.close(); throw error }
         let loading = Task { await SubtitleFile.load(subtitles, headers: headers, session: subtitleSession) }
-        let session = RemuxSession(source: source, device: device, copyingPicture: copyingPicture)
+        let session = RemuxSession(source: source, device: device, copyingPicture: copyingPicture, reencodePicture: reencodePicture)
         do { try await session.open() } catch { loading.cancel(); throw error }
         session.add(await waiting(for: loading, atMost: subtitleGrace))
         if let translator { await session.addTranslations(translator) }
@@ -235,19 +272,24 @@ public enum Remux {
 
     /// The file behind a link when its first bytes are a container the repackager opens and AVPlayer doesn't
     /// (`handles`, or what `accepting` takes); nil for anything else, and for a link that answers no byte ranges.
-    public static func sniffedSource(_ url: URL, headers: [String: String], accepting: (Data) -> Bool = handles(_:),
+    public static func sniffedSource(_ url: URL, headers: [String: String], probeLength: Int = 16,
+                                     accepting: (Data) -> Bool = handles(_:),
                                      renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
-        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
+        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration,
+                            probeLength: probeLength, accepting: accepting, renewal: renewal)
     }
 
     static func sniffedSource(_ url: URL, headers: [String: String], chunks: URLSession, configuration: URLSessionConfiguration,
-                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+                              probeLength: Int = 16, accepting: (Data) -> Bool = handles(_:),
+                              renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+        let count = max(16, probeLength)
+        let through = Int64(count - 1)
         let counter = CloudCounter()
-        guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
+        guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: through, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
-        while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
+        while head.count < count, let data = try? await probe.read(at: Int64(head.count), count: count - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
         guard accepting(head) else { probe.close(); return nil }
-        if probe.last > 15 {
+        if probe.last > through {
             Diagnostics.shared.record(.info, "remux", "link sends the rest of the file host=\(url.host() ?? "-") length=\(probe.length)")
             return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: probe, renewal: renewal)
         }

@@ -37,6 +37,8 @@ final class RemuxSession: @unchecked Sendable {
     private let device: RemuxPlan.Device?
     /// Fails to open rather than convert the picture: the file plays as it is then (`Remux.open`).
     private let copyingPicture: Bool
+    /// Forces picture conversion instead of passthrough copy (e.g. when a copied HLS codec variant was refused).
+    private let reencodePicture: Bool
     private(set) var plan: RemuxPlan!
     private(set) var master = ""
     /// The segments as a trick-play playlist, when `qaIFramePlaylist` asks for one and the plan can give it
@@ -177,10 +179,11 @@ final class RemuxSession: @unchecked Sendable {
 
     private struct Key: Hashable { var track: Int, segment: Int }
 
-    init(source: RemuxSource, device: RemuxPlan.Device? = nil, copyingPicture: Bool = false) {
+    init(source: RemuxSource, device: RemuxPlan.Device? = nil, copyingPicture: Bool = false, reencodePicture: Bool = false) {
         self.source = source
         self.device = device
         self.copyingPicture = copyingPicture
+        self.reencodePicture = reencodePicture
         budget = Int(min(max(ProcessInfo.processInfo.physicalMemory / 24, 96 << 20), 384 << 20))
     }
 
@@ -415,7 +418,7 @@ final class RemuxSession: @unchecked Sendable {
         }
         let device = device ?? Self.device()
         guard let plan = RemuxPlan.make(streams: streams, keyframes: keyframes, start: tvm_start_time(input), duration: tvm_duration(input),
-                                        size: source.length, device: device) else {
+                                        size: source.length, device: device, allowCopy: !reencodePicture) else {
             throw TVError.unsupported(L10n.text("This media cannot be played. Try another channel or source."))
         }
         if copyingPicture, let video = plan.tracks.first, video.kind == .video, video.mode != .copy || video.toneMap {

@@ -597,6 +597,14 @@ import CoreAudio
     @ObservationIgnored private var silentStall = SilentStall()
     /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
     @ObservationIgnored private var stuckPlayback = StuckPlayback()
+    #if os(tvOS)
+    /// Whether this episode stalled unbuffered on tvOS and should repackage its MP4 instead of opening it directly.
+    private var repackageStalledMP4 = false
+    #endif
+    /// True after a copied MP4 HLS remux was refused (`-11848`/`-15517` or HDR variant refusal), so retries re-encode.
+    private var copiedMP4Refused = false
+    /// Whether the active item was repackaged from an MP4 (`Prepared.copiedMP4`).
+    private var copiedMP4Remux = false
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
     private var recoveryPause = PlaybackRecoveryPause()
     /// Whether AVPlayer shows the picture of the file it just opened is being checked; the saved position waits.
@@ -1138,12 +1146,43 @@ import CoreAudio
     /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
     /// line is tried instead (#2803). Single-line streams are untouched.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
-        let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
-        guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        guard !isLive, !savedDownload else { return false }
+        let allowSilent = url.scheme == CloudStreams.scheme || lines.count > 1
+        #if os(tvOS)
+        let allowUnbuffered = !repackageStalledMP4 && !Remux.isRemuxed(url)
+            && ["http", "https", "file", CloudStreams.scheme].contains(url.scheme ?? "")
+        #else
+        let allowUnbuffered = false
+        #endif
+        guard allowSilent || allowUnbuffered else { return false }
+        let waitingBase = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            && pendingResume == nil && !restoringPosition && !seekingSegment
+        let waitingSilent = allowSilent && waitingBase && player.reasonForWaitingToPlay == .toMinimizeStalls
+        let waitingUnbuffered = allowUnbuffered && waitingBase
+            && (player.reasonForWaitingToPlay == .toMinimizeStalls || player.reasonForWaitingToPlay == .evaluatingBufferingRate)
         let current = player.currentTime().seconds
+        let ahead = waitingUnbuffered ? (Self.itemBufferedAhead(item, at: current) ?? 0) : 0
+        guard let reason = silentStall.update(waiting: waitingSilent, unbufferedWaiting: waitingUnbuffered,
+                                              received: received, position: current, ahead: ahead,
+                                              now: ProcessInfo.processInfo.systemUptime) else { return false }
         let host = transfer.host ?? "-"
+        #if os(tvOS)
+        if reason == .unbuffered {
+            repackageStalledMP4 = true
+            retrying(via: "mp4-stall")
+            if pendingResume == nil, item.duration.isNumeric, current.isFinite, current > 1 {
+                pendingResume = current
+                exactResume = true
+            }
+            detachItem(); observation = nil; loading = true
+            CloudStreams.stop(url)
+            note(L10n.text("Repackaging the video for this device"))
+            Diagnostics.shared.record(.warning, "player", "stalled unbuffered host=\(host) at=\(current.isFinite ? Int(current) : -1)s ahead=\(String(format: "%.1f", ahead))s received=\(received); repackaging")
+            prepareAndConfigure(channel, generation: active)
+            return true
+        }
+        #endif
+        guard allowSilent else { return false }
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
             Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
             // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
@@ -1217,11 +1256,12 @@ import CoreAudio
     /// A live room's stream is the repackaged one just stopped, so the room is asked for its stream again (#941).
     private func retryHDR(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
         // A repackaged HLS stream's HDR variant is refused before any segment loads: -1002 or -12927 (#345).
-        let refused = Self.refusedContent(failure) || Remux.isSegmented(url) && Self.refusedVariant(failure)
+        let refused = Self.refusedContent(failure) || Remux.isRemuxed(url) && Self.refusedVariant(failure)
         guard Remux.isHDR(url), refused else { return false }
         let captured = Self.screenCaptured, vision = Remux.isDolbyVision(url)
         guard captured ? !Remux.screenCaptured : vision ? !Remux.refusesDolbyVision : !Remux.refusesHDR else { return false }
         if captured { Remux.screenCaptured = true } else if vision { Remux.refusesDolbyVision = true } else { Remux.refusesHDR = true }
+        if copiedMP4Remux { copiedMP4Refused = true }
         retrying(via: "hdr-sdr")
         #if os(tvOS)
         Self.refusedMatching = HDRDisplay.matching
@@ -1231,7 +1271,32 @@ import CoreAudio
         detachItem(); observation = nil
         Diagnostics.shared.record(.warning, "player", "hdr refused captured=\(captured) dv=\(vision); converting to sdr \(failure.map(Self.describe) ?? "-")")
         Remux.stop(url)
-        let room = liveRoom
+        prepareAndConfigure(channel, generation: active, room: liveRoom)
+        return true
+    }
+
+    /// A copied MP4 repackaged as HLS may still carry a codec profile or layout AVPlayer refuses in HLS
+    /// (such as H.264 High@L5.2 `-11848`/`-15517`). Retry once with re-encoding enabled without altering HDR settings.
+    private func retryCopiedMP4(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
+        guard copiedMP4Remux, !copiedMP4Refused, Remux.isRemuxed(url),
+              ContainerRescue.refusedContainer(failure) || Self.refusedVariant(failure) || Self.refusedContent(failure) else { return false }
+        copiedMP4Refused = true
+        copiedMP4Remux = false
+        retrying(via: "mp4-reencode")
+        let position = player.currentTime().seconds
+        if pendingResume == nil, item?.duration.isNumeric == true, position.isFinite, position > 1 {
+            pendingResume = position
+            exactResume = true
+        }
+        detachItem(); observation = nil; loading = true
+        note(L10n.text("Repackaging the video for this device"))
+        Diagnostics.shared.record(.warning, "player", "copied mp4 hls refused; re-encoding \(failure.map(Self.describe) ?? "-")")
+        Remux.stop(url)
+        prepareAndConfigure(channel, generation: active)
+        return true
+    }
+
+    private func prepareAndConfigure(_ channel: Channel, generation active: UUID, room: Channel? = nil) {
         preparation = Task { [weak self] in
             guard let self else { return }
             var channel = channel
@@ -1239,16 +1304,16 @@ import CoreAudio
             do {
                 if let room { channel = try await LiveCatalog.resolve(room).channel }
                 prepared = try await self.prepare(channel)
-            }
-            catch {
+            } catch {
                 guard self.generation == active, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.loading = false; return
             }
             guard self.generation == active, !Task.isCancelled, !prepared.matroska else { return Self.stopAdapter(prepared) }
+            self.copiedMP4Remux = prepared.copiedMP4
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
+            self.externalSubtitles.playing(prepared.url)
         }
-        return true
     }
 
     /// MPEG-TS HLS whose sound AVPlayer can't decode, the MPEG-1 Layer II of many IPTV channels, fails at once with
@@ -1521,16 +1586,20 @@ import CoreAudio
         if player.timeControlStatus == .playing, (bufferedAhead() ?? 0) >= 1 { player.playImmediately(atRate: rate) }
         else { player.rate = rate }
     }
-    /// Seconds of video loaded past the playhead, including any read-ahead a cloud stream already holds in memory.
-    /// Nil when AVPlayer reports no loaded range around the playhead and no cloud cache is ahead (#2175).
-    private func bufferedAhead() -> Double? {
-        guard let item = player.currentItem else { return nil }
-        let now = player.currentTime().seconds
+    /// Seconds of video loaded past `now` in `item`'s own ranges, without cloud read-ahead.
+    private static func itemBufferedAhead(_ item: AVPlayerItem, at now: Double) -> Double? {
         let ranges = item.loadedTimeRanges.map { range -> (start: Double, end: Double) in
             let value = range.timeRangeValue
             return (value.start.seconds, CMTimeRangeGetEnd(value).seconds)
         }
-        let itemAhead = SpeedBoost.bufferedAhead(ranges: ranges, at: now)
+        return SpeedBoost.bufferedAhead(ranges: ranges, at: now)
+    }
+
+    /// Seconds of video loaded past the playhead, including any read-ahead a cloud stream already holds in memory.
+    /// Nil when AVPlayer reports no loaded range around the playhead and no cloud cache is ahead (#2175).
+    private func bufferedAhead() -> Double? {
+        guard let item = player.currentItem else { return nil }
+        let itemAhead = Self.itemBufferedAhead(item, at: player.currentTime().seconds)
         let cloudAhead = automatic.map(CloudStreams.bufferedAhead(for:)) ?? 0
         if let itemAhead { return itemAhead + cloudAhead }
         return cloudAhead > 0 ? cloudAhead : nil
@@ -2025,6 +2094,10 @@ import CoreAudio
         liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; refusalRenewedAt = nil
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
+        copiedMP4Refused = false; copiedMP4Remux = false
+        #if os(tvOS)
+        repackageStalledMP4 = false
+        #endif
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
                                     danmaku: UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil || UserDefaults.standard.bool(forKey: DanmakuPreference.key),
                                     sharper: UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey))
@@ -2080,6 +2153,7 @@ import CoreAudio
             // switch to the drive's transcoded line, instead of letting AVPlayer fail with a vague error.
             if prepared.matroska { self.handleUnplayableMatroska(); return }
             let address = prepared.url
+            self.copiedMP4Remux = prepared.copiedMP4
             self.configure(channel, url: address, generation: activeGeneration)
             self.playing = channel; self.automatic = address
             self.externalSubtitles.begin(channel, playing: address)
@@ -2736,6 +2810,7 @@ import CoreAudio
                     if self.retryRange(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
                     if self.rescueLink(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
                     if self.retryHDR(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                    if self.retryCopiedMP4(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
                     if self.retryConvertingAudio(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
                     let giveUp = { @MainActor [weak self] (reason: String?) -> Void in
                         guard let self, self.generation == activeGeneration else { return }
@@ -3307,6 +3382,8 @@ extension PlaybackSession {
         var matroska = false
         /// Every byte passes through the plugin runtime.
         var pluginProxy = false
+        /// Repackaged from an MP4 on tvOS (large index, AirPlay, or seek deadlock recovery).
+        var copiedMP4 = false
         #if os(macOS)
         var adapter: HLSProxy?
         /// The address `adapter` fetches.
@@ -3451,15 +3528,20 @@ extension PlaybackSession {
             }
         }
         #if os(tvOS)
-        // On tvOS 27 the sound going to a HomePod (AirPlay) stops partway into an MP4 that AVPlayer reads itself, while
-        // the player still plays (#2072, #1781); the same streams as local HLS keep it (Plozz #97). So on an AirPlay
-        // route an MP4 is repackaged too, its picture copied. Experimental: when that can't be, it plays as before.
-        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await airPlayMP4Source(address, channel: channel) {
-            if Task.isCancelled { await source.close(); throw CancellationError() }
+        // Repackage MP4s as local HLS on tvOS when:
+        // - an AirPlay audio route is active (#2072, #1781),
+        // - a fast-start `moov` table is large enough to deadlock tvOS AVPlayer seeks, or
+        // - an unbuffered seek stall already triggered recovery.
+        if prepared.url == address, !prepared.pluginProxy, let candidate = await tvOSMP4Source(address, channel: channel) {
+            if Task.isCancelled { await candidate.source.close(); throw CancellationError() }
             note(L10n.text("Repackaging the video for this device"))
-            Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged host=\(address.host() ?? "-")")
-            if let url = try await Self.remux(source, channel: channel, copyingPicture: true) {
+            let requireCopy = Self.airPlayRoute && !candidate.largeIndex && !repackageStalledMP4 && !copiedMP4Refused
+            let reencode = copiedMP4Refused
+            Diagnostics.shared.record(.info, "player", "tvos mp4 repackaged host=\(address.host() ?? "-") large=\(candidate.largeIndex) stalled=\(repackageStalledMP4) reencode=\(reencode)")
+            if let url = try await Self.remux(candidate.source, channel: channel, copyingPicture: requireCopy, reencodePicture: reencode) {
+                if address.scheme == CloudStreams.scheme, !candidate.sharedCloud { CloudStreams.stop(address) }
                 prepared.url = url
+                prepared.copiedMP4 = true
                 return prepared
             }
             try Task.checkCancellation()
@@ -3518,12 +3600,12 @@ extension PlaybackSession {
 
     /// The repackaged file's address, nil when FFmpeg can't read it. A disc image that can't play says why:
     /// AVPlayer can't open it either.
-    fileprivate static func remux(_ source: RemuxSource, channel: Channel, copyingPicture: Bool = false) async throws -> URL? {
+    fileprivate static func remux(_ source: RemuxSource, channel: Channel, copyingPicture: Bool = false, reencodePicture: Bool = false) async throws -> URL? {
         Remux.screenCaptured = screenCaptured
         // Only the files for this episode: a drive's folder holds every episode's.
         let video = SubtitleMatch.episode(channel.name) != nil ? channel.name : channel.url.lastPathComponent.removingPercentEncoding ?? channel.name
         let files = Array(SubtitleMatch.candidates(channel.subtitles, video: video).prefix(8))
-        do { return try await Remux.open(source, subtitles: files, headers: channel.headers, copyingPicture: copyingPicture) }
+        do { return try await Remux.open(source, subtitles: files, headers: channel.headers, copyingPicture: copyingPicture, reencodePicture: reencodePicture) }
         catch let error as DiscImage.Failure {
             Diagnostics.shared.record(.warning, "player", "disc image \(error)")
             throw error
@@ -3539,21 +3621,48 @@ extension PlaybackSession {
     }
 
     #if os(tvOS)
-    /// The MP4 file behind `address` (by its first bytes) for the repackager on an AirPlay route, read apart from the
-    /// stream AVPlayer would open, so that the episode still plays as it is when repackaging declines it.
-    private func airPlayMP4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
+    /// The MP4 file behind `address` for tvOS repackaging: AirPlay audio routes (#2072), large fast-start `moov`
+    /// indices that deadlock mid-stream tvOS seeks, or fallback recovery after an unbuffered stall.
+    private func tvOSMP4Source(_ address: URL, channel: Channel) async -> (source: RemuxSource, largeIndex: Bool, sharedCloud: Bool)? {
+        let onDemand = Self.airPlayRoute || repackageStalledMP4 || copiedMP4Refused
+        let resuming = pendingResume != nil
         switch address.scheme ?? "" {
         case "file":
-            return ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) ? try? Remux.fileSource(address) : nil
+            guard ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) else { return nil }
+            let head = (try? FileHandle(forReadingFrom: address)).flatMap { handle -> Data? in
+                defer { try? handle.close() }
+                return try? handle.read(upToCount: 128)
+            } ?? Data()
+            let large = Remux.hasLargeMP4Index(head)
+            guard onDemand || (resuming && large) else { return nil }
+            guard let source = try? Remux.fileSource(address) else { return nil }
+            return (source, large, false)
         case CloudStreams.scheme:
-            // Not a drive that signs each request afresh: the repackager's own reads couldn't.
-            guard let file = await CloudStreams.source(for: address), file.freshHeaders == nil else { return nil }
-            return await Remux.sniffedSource(file.url, headers: file.headers, accepting: Remux.isMP4,
-                                             renewal: renewal(for: channel, length: file.length, name: file.name))
+            let large = await CloudStreams.needsMP4Repackage(address)
+            guard large || onDemand else { return nil }
+            if !large && !repackageStalledMP4 && !copiedMP4Refused {
+                // AirPlay-only small MP4: keep separate from AVPlayer's stream so falling back stays intact (#2072).
+                guard let file = await CloudStreams.source(for: address), file.freshHeaders == nil else { return nil }
+                guard let source = await Remux.sniffedSource(file.url, headers: file.headers, accepting: Remux.isMP4,
+                                                             renewal: renewal(for: channel, length: file.length, name: file.name)) else { return nil }
+                return (source, false, false)
+            }
+            let mp4 = if large { true } else { await CloudStreams.isMP4(address) }
+            guard mp4, let source = await CloudStreams.remuxSource(for: address) else { return nil }
+            return (source, large, true)
         case "http", "https":
-            guard !Self.namesNoMP4.contains(address.pathExtension.lowercased()) else { return nil }
-            return await Remux.sniffedSource(address, headers: channel.headers, accepting: Remux.isMP4,
-                                             renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
+            let ext = address.pathExtension.lowercased()
+            if onDemand {
+                guard !Self.namesNoMP4.contains(ext) else { return nil }
+                guard let source = await Remux.sniffedSource(address, headers: channel.headers, probeLength: 128, accepting: Remux.isMP4,
+                                                             renewal: renewal(for: channel, length: nil, name: address.lastPathComponent)) else { return nil }
+                return (source, false, false)
+            }
+            guard resuming, ["mp4", "m4v", "mov"].contains(ext) else { return nil }
+            guard let source = await Remux.sniffedSource(address, headers: channel.headers, probeLength: 128,
+                                                         accepting: { Remux.hasLargeMP4Index($0) },
+                                                         renewal: renewal(for: channel, length: nil, name: address.lastPathComponent)) else { return nil }
+            return (source, true, false)
         default:
             return nil
         }
