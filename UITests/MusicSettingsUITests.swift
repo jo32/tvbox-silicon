@@ -145,7 +145,26 @@ import XCTest
         field.typeKey("a", modifierFlags: .command)
         field.typeText(value)
         #else
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: mirrorValue(in: app).count) + value)
+        let current = try XCTUnwrap(field.value as? String)
+        if !current.isEmpty && current != field.placeholderValue {
+            // A tap can put the caret in the middle, so backward deletion leaves a suffix.
+            field.press(forDuration: 1.2)
+            let selectAll = app.descendants(matching: .any).matching(NSPredicate(
+                format: "(elementType == %lu OR elementType == %lu) AND (label == %@ OR label == %@)",
+                XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue,
+                "Select All", "全选"
+            )).firstMatch
+            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: selectAll)
+            let ready = selectAll.waitForExistence(timeout: 4) && XCTWaiter.wait(for: [hittable], timeout: 3) == .completed
+            if !ready { capture("00-native-select-all-missing", app) }
+            let action = try XCTUnwrap(ready ? selectAll : nil, "Native Select All is unavailable: \(app.debugDescription)")
+            action.tap()
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            let remaining = try XCTUnwrap(field.value as? String)
+            XCTAssertTrue(remaining.isEmpty || remaining == field.placeholderValue, "Select All + Delete left text: \(remaining)")
+        }
+        field.typeText(value)
+        XCTAssertEqual(try XCTUnwrap(field.value as? String), value, "The raw input differs from the requested mirror")
         #endif
         #endif
         XCTAssertEqual(mirrorValue(in: app), value, "Text entry did not update the draft")
