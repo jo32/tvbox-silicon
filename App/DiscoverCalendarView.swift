@@ -163,6 +163,9 @@ struct DiscoverCalendarView: View {
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
         // and keeps its background, so the grid doesn't run under the clock once scrolled (as DiscoverListView, #3972).
         .toolbarColorScheme(.dark, for: .navigationBar)
+        // The enclosing tab supplies an explicit theme tint, which a dark toolbar scheme does not replace.
+        // Keep Back visible on this always-dark canvas, even when the app itself is in light mode (#4899).
+        .tint(.white)
         #endif
     }
     #endif
