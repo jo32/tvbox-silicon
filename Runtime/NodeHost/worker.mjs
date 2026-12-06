@@ -34,9 +34,10 @@ globalThis.catDartServerPort = () => messagesPort;
 
 // A bundle's `start(config)` builds a Fastify app on the server `catServerFactory` makes, then lists its
 // sources at GET /config and serves each at POST /spider/<key>/<type>/{init,home,category,detail,play,search}.
-let server;
+let server, previousPort = 0;
 globalThis.catServerFactory = handler => {
     server = http.createServer(handler);
+    server.on('listening', () => { previousPort = server.address().port; });
     // Whether the server is answering anything, such as a video streaming through the bundle's proxy: main.mjs ends
     // only an idle worker to make room for another bundle.
     let answering = 0;
@@ -55,9 +56,14 @@ parentPort.on('message', message => {
     // iOS took the app's listening sockets back while it was suspended: listen on a new port.
     if (message.relisten) {
         const answer = reply => parentPort.postMessage({ relistened: message.relisten, ...reply });
+        if (!server || !previousPort) { answer({ pending: true }); return; }
+        const oldPort = previousPort;
+        const failed = error => { server.off('listening', ready); answer({ error: error.message }); };
+        const ready = () => { server.off('error', failed); answer({ port: server.address().port, previousPort: oldPort }); };
         server.close();
-        server.once('error', error => answer({ error: error.message }));
-        server.listen(() => answer({ port: server.address().port }));
+        server.once('error', failed);
+        server.once('listening', ready);
+        try { server.listen(); } catch (error) { server.off('error', failed); failed(error); }
     }
 });
 
