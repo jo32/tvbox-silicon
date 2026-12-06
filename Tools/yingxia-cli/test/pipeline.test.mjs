@@ -2,6 +2,102 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSite } from '../src/pipeline.mjs';
 
+test('sniff-type checks probe the target page for a media link (#4922)', async () => {
+    const { createServer } = await import('node:http');
+    const server = createServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(req.url === '/with' ? '<html><body><video src="/stream.m3u8"></video></body></html>' : '<html><body>just a page</body></html>');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+        const run = async path => {
+            const callerFactory = async () => ({
+                async call(params) {
+                    const result = params.ac === 'detail'
+                        ? { list: [{ vod_play_from: 'Line A', vod_play_url: 'Episode 1$episode-1' }] }
+                        : params.play !== undefined
+                            ? { url: `${base}${path}`, parse: 1 }
+                            : { list: [{ vod_id: 'movie-1', vod_name: 'Test Movie' }] };
+                    return { result, ms: 1, log: '' };
+                },
+                close() { },
+            });
+            return checkSite(
+                { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' },
+                { origin: new URL('https://example.test/tvbox.json'), probeSniffPage: true },
+                { callerFactory },
+            );
+        };
+        const withMedia = await run('/with');
+        assert.equal(withMedia.ok, true);
+        assert.equal(withMedia.partial, true);
+        assert.equal(withMedia.sniffProbe, 'target page contains .m3u8');
+        const plain = await run('/plain');
+        assert.equal(plain.ok, true);
+        assert.equal(plain.partial, true);
+        assert.equal(plain.sniffProbe, 'no .m3u8/.mp4 found in the first 64 KB of the target page');
+    } finally { server.close(); }
+});
+
+test('check plays the first episode of every line, not only the first line (#4735)', async () => {
+    const callerFactory = async () => ({
+        async call(params) {
+            if (params.ac === 'detail') return { result: { list: [{ vod_play_from: 'Line A$$$Line B', vod_play_url: 'Ep 1$ep-a$$$Ep 1$ep-b' }] }, ms: 1, log: '' };
+            if (params.play !== undefined) {
+                return params.flag === 'Line A'
+                    ? { result: { url: 'not-a-url' }, ms: 1, log: '' }
+                    : { result: { url: 'https://example.test/watch?id=1', parse: 1 }, ms: 1, log: '' };
+            }
+            return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+        },
+        close() { },
+    });
+
+    const result = await checkSite(
+        { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' },
+        { origin: new URL('https://example.test/tvbox.json') },
+        { callerFactory },
+    );
+
+    // The first line is dead, the second plays through the sniffer: the source passes, and
+    // the dead line is reported instead of failing the whole source.
+    assert.equal(result.ok, true);
+    assert.equal(result.partial, true);
+    assert.equal(result.lines.length, 2);
+    assert.equal(result.lines[0].flag, 'Line A');
+    assert.equal(result.lines[0].ok, false);
+    assert.match(result.lines[0].error, /no single http url/);
+    assert.equal(result.lines[1].flag, 'Line B');
+    assert.equal(result.lines[1].ok, true);
+    assert.equal(result.lines[1].partial, true);
+});
+
+test('check still passes when a later line is dead, and fails when every line is dead (#4735)', async () => {
+    const makeFactory = failing => async () => ({
+        async call(params) {
+            if (params.ac === 'detail') return { result: { list: [{ vod_play_from: 'Line A$$$Line B', vod_play_url: 'Ep 1$ep-a$$$Ep 1$ep-b' }] }, ms: 1, log: '' };
+            if (params.play !== undefined) {
+                if (failing === 'both' || (failing === 'second' && params.flag === 'Line B')) return { result: { url: 'not-a-url' }, ms: 1, log: '' };
+                return { result: { url: 'https://example.test/watch?id=1', parse: 1 }, ms: 1, log: '' };
+            }
+            return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+        },
+        close() { },
+    });
+    const site = { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' };
+    const context = { origin: new URL('https://example.test/tvbox.json') };
+
+    const oneDead = await checkSite(site, context, { callerFactory: makeFactory('second') });
+    assert.equal(oneDead.ok, true);
+    assert.equal(oneDead.lines[1].ok, false);
+
+    const allDead = await checkSite(site, context, { callerFactory: makeFactory('both') });
+    assert.equal(allDead.ok, false);
+    assert.equal(allDead.failed, 'play');
+    assert.match(allDead.error, /all 2 lines failed/);
+});
+
 test('web-sniffer checks expose partial as a separate Boolean field', async () => {
     const calls = [];
     let closed = false;
@@ -29,7 +125,83 @@ test('web-sniffer checks expose partial as a separate Boolean field', async () =
     assert.equal(result.partial, true);
     assert.equal(result.failed, undefined);
     assert.equal(result.media, undefined);
-    assert.equal(calls.length, 4);
+    assert.equal(result.sniffProbe, undefined); // only check asks for the target page probe
+    assert.equal(calls.length, 4); // home, the search probe, detail, play
     assert.ok(calls.some((params) => params.wd !== undefined));
     assert.equal(closed, true);
+});
+
+// A local server for media probes: /hls answers a playlist, /dead answers 404.
+async function mediaServer() {
+    const { createServer } = await import('node:http');
+    const server = createServer((req, res) => {
+        if (req.url.startsWith('/hls')) { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); res.end('#EXTM3U\n#EXT-X-VERSION:3\n'); }
+        else { res.writeHead(404); res.end('not found'); }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+function linesCaller(flags, playFor) {
+    const plays = [];
+    const factory = async () => ({
+        async call(params) {
+            if (params.ac === 'detail') return { result: { list: [{ vod_play_from: flags.join('$$$'), vod_play_url: flags.map(f => `Ep 1$${f}-1#Ep 2$${f}-2`).join('$$$') }] }, ms: 1, log: '' };
+            if (params.play !== undefined) { plays.push(params.play); return { result: playFor(params.flag), ms: 1, log: '' }; }
+            return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+        },
+        close() { },
+    });
+    return { factory, plays };
+}
+
+const multiSite = { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' };
+const multiContext = { origin: new URL('https://example.test/tvbox.json') };
+
+test('a dead first line does not fail a source whose second line plays media (#4735)', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A', 'B'], flag => ({ url: `${server.base}/${flag === 'A' ? 'dead' : 'hls'}/index.m3u8` }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.match(result.playUrlFull, /\/hls\//);
+        assert.deepEqual(result.lines.map(l => [l.flag, l.ok, l.stage]), [['A', false, 'media'], ['B', true, undefined]]);
+        assert.match(result.lines[0].error, /HTTP 404/);
+    } finally { server.close(); }
+});
+
+test('a one-line source fails exactly as before (#4735)', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A'], () => ({ url: `${server.base}/dead/index.m3u8` }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, false);
+        assert.equal(result.failed, 'media');
+        assert.equal(result.error, 'media URL returned HTTP 404');
+        assert.equal(result.lines.length, 1);
+    } finally { server.close(); }
+});
+
+test('a line that plays media beats an earlier web-sniffer line (#4735)', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A', 'B'], flag => flag === 'A' ? { url: 'https://example.test/watch?id=1', parse: 1 } : { url: `${server.base}/hls/index.m3u8` });
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.sniff, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.deepEqual(result.lines.map(l => [l.flag, l.ok, l.partial]), [['A', true, true], ['B', true, undefined]]);
+    } finally { server.close(); }
+});
+
+test('check plays the first episode of at most 3 lines (#4735)', async () => {
+    const { factory, plays } = linesCaller(['A', 'B', 'C', 'D', 'E', 'F'], () => ({ url: 'https://example.test/watch?id=1', parse: 1 }));
+    const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, true);
+    assert.equal(result.partial, true);
+    assert.deepEqual(plays, ['A-1', 'B-1', 'C-1']);
+    assert.equal(result.lines.length, 3);
 });

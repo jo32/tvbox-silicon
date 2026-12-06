@@ -1,5 +1,39 @@
 import Foundation
 
+/// Whether a downloaded video should open in portrait in its standalone player.
+public enum DownloadPortraitPlayback {
+    public static let key = "downloads.portraitPlayback"
+
+    public static func startsPortrait(for url: URL, defaults: UserDefaults = .standard) -> Bool {
+        startsPortrait(for: url, enabled: defaults.bool(forKey: key))
+    }
+
+    public static func startsPortrait(for url: URL, enabled: Bool) -> Bool {
+        enabled && url.scheme == DownloadLibrary.scheme
+    }
+
+    public struct Transition: Sendable, Equatable {
+        public enum Action: Sendable, Equatable {
+            case portrait
+            case refresh
+        }
+
+        private var hasRequestedPortrait = false
+
+        public init() {}
+
+        public mutating func update(for url: URL, enabled: Bool) -> Action? {
+            if DownloadPortraitPlayback.startsPortrait(for: url, enabled: enabled) {
+                hasRequestedPortrait = true
+                return .portrait
+            }
+            guard hasRequestedPortrait else { return nil }
+            hasRequestedPortrait = false
+            return .refresh
+        }
+    }
+}
+
 /// Decides which interface orientations the iPhone app allows and whether a state change should request an explicit
 /// geometry update from UIKit.
 ///
