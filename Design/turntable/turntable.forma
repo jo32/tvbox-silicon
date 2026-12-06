@@ -1,0 +1,199 @@
+# Sony PS-LX300USB display reconstruction from browser reference views.
+# Millimetres. +X is right, +Y is rear, and Z is up.
+units("mm")
+
+# Enclosure and floating lower pan.
+chassis = box(419.5, 343, 43.4, at=(0,-4.95,0), z0=9) | bevel(outer_rim, 2.4, segs=3)
+  | mat("Graphite ABS", color=(0.101,0.108,0.114), roughness=0.54) | group("Turntable/Chassis")
+base_pan = box(406, 331, 13, at=(0,-4.95,0), z0=5) | bevel(outer_rim, 2.4, segs=2)
+  | mat("Lower pan", color=(0.056,0.059,0.063), roughness=0.65) | group("Turntable/Chassis")
+faceplate = box(414, 1.1, 34, at=(0,-176.55,0), z0=14) | bevel(all, 0.36)
+  | mat("Black front fascia", color=(0.085,0.087,0.090), roughness=0.42) | group("Turntable/Chassis")
+front_highlight = box(415, 0.6, 1.2, at=(0,-176.9,0), z0=48.5)
+  | mat("Bead-blasted trim", color=(0.39,0.42,0.43), metallic=0.4, roughness=0.38)
+  | group("Turntable/Chassis")
+_foot = revolve([(0,0),(18,0),(20,1),(21,3),(20,6),(18,9),(0,9)], segs=48)
+  | mat("Rubber feet", color=(0.072,0.073,0.076), roughness=0.82)
+_foot_collar = pipe(20.4, 17.8, 2.6, segs=48, z0=3.1)
+  | mat("Foot collar", color=(0.33,0.34,0.36), metallic=0.65, roughness=0.35)
+_feet = [(-170,-143,0),(170,-143,0),(-170,139,0),(170,139,0)]
+inst(_foot, at=_feet, group="Turntable/Chassis", name="Isolation feet")
+inst(_foot_collar, at=_feet, group="Turntable/Chassis", name="Foot collars")
+_underside_pad = box(67, 40, 0.65, z0=4.5) | bevel(outer_rim, 0.28)
+  | mat("Lower inspection panels", color=(0.074,0.072,0.070), roughness=0.75)
+inst(_underside_pad, at=[(-107,114,0),(112,114,0)], group="Turntable/Chassis", name="Inspection panels")
+_underside_slot = box(35, 1.6, 0.5, z0=4.25) | bevel(outer_rim, 0.20)
+  | mat("Underside vents", color=(0.031,0.031,0.032), roughness=0.78)
+inst(_underside_slot, at=[(-107,104+4*i,0) for i in range(6)], group="Turntable/Chassis", name="Left vents")
+inst(_underside_slot, at=[(112,104+4*i,0) for i in range(6)], group="Turntable/Chassis", name="Right vents")
+_underside_screw = cyl(2.3, 0.55, z0=4.55, segs=16)
+  | mat("Underside fasteners", color=(0.21,0.20,0.19), metallic=0.53, roughness=0.54)
+inst(_underside_screw, at=[(-142,-82,0),(151,-82,0),(-124,45,0),(141,45,0),(-164,109,0),(167,109,0)],
+  group="Turntable/Chassis", name="Lower pan fasteners")
+_rail = box(26, 244, 5.6, z0=52.1) | bevel(all, 1.5)
+  | mat("Raised side channels", color=(0.076,0.079,0.081), roughness=0.6)
+inst(_rail, at=[(-184,30,0),(177,30,0)], group="Turntable/Chassis", name="Side channels")
+_rail_cap = box(27, 4.0, 6.1, z0=52.0) | bevel(all, 0.75)
+  | mat("Channel endcaps", color=(0.31,0.34,0.35), metallic=0.42, roughness=0.48)
+inst(_rail_cap, at=[(-184,-96,0),(177,-96,0)], group="Turntable/Chassis", name="Channel endcaps")
+_rail_rib = box(1.2, 235, 1.1, z0=57.4)
+  | mat("Channel ribs", color=(0.103,0.108,0.112), roughness=0.6)
+inst(_rail_rib, at=[(-192+2*i,30,0) for i in range(9)], group="Turntable/Chassis", name="Left channel ribs")
+inst(_rail_rib, at=[(169+2*i,30,0) for i in range(9)], group="Turntable/Chassis", name="Right channel ribs")
+
+cleaner_tray = extrude2d([(-192,80),(-174,82),(-141,94),(-128,150),(-191,150)],52.35,60.3)
+  | bevel(top_rim,1.4) | mat("Cleaner support", color=(0.102,0.105,0.108), roughness=0.56)
+  | group("Turntable/Chassis")
+
+# Platter and record, both concentric with the spindle.
+_rx = -8.31
+_ry = -7.40
+platter = revolve([(0,51.8),(143,51.8),(149.7,53),(152,54.6),(152,59.2),(151.2,61),(0,61)], segs=128)
+  | move(_rx,_ry,0) | mat("Platter sidewall", color=(0.18,0.19,0.20), metallic=0.73, roughness=0.29)
+  | group("Turntable/Platter")
+platter_rim = pipe(152.4, 149.6, 2.5, segs=128, at=(_rx,_ry,0), z0=58.6)
+  | mat("Machined platter edge", color=(0.70,0.72,0.73), metallic=0.87, roughness=0.21)
+  | group("Turntable/Platter")
+platter_mat = revolve([(0,60),(149,60),(149,61),(147,61.6),(121,61.6),(120.4,60.9),(119.3,61.6),(104,61.6),(103.4,60.9),(102.3,61.6),(84,61.6),(83.4,60.9),(82.3,61.6),(74,61.6),(73.4,60.9),(72.3,61.6),(64,61.6),(63.4,60.9),(62.3,61.6),(0,61.6)], segs=128) | move(_rx,_ry,0)
+  | mat("Platter rubber mat", color=(0.056,0.057,0.060), roughness=0.9) | group("Turntable/Platter")
+vinyl = revolve([(3.6,62.75),(148.8,62.75),(150,63.1),(150,64.25),(149.2,64.5),
+  (146.5,64.55),(144,64.2),(52,64.2),(49,64.55),(3.6,64.55)], segs=128)
+  | move(_rx,_ry,0) | mat("Vinyl groove print", color=(0.062,0.063,0.066), metallic=0.51, roughness=0.13)
+  | group("Turntable/Record")
+record_label = pipe(48.9, 3.6, 0.16, segs=96, at=(_rx,_ry,0), z0=64.54)
+  | mat("Record label edge", color=(0.35,0.37,0.34), roughness=0.6)
+  | mat("Record label print", color=(0.42,0.44,0.40), roughness=0.64, faces=top)
+  | group("Turntable/Record")
+spindle = revolve([(0,61.4),(3.5,61.4),(3.5,70.8),(3.1,73.9),(2.2,75.2),(0,75.2)], segs=40)
+  | move(_rx,_ry,0) | mat("Spindle steel", color=(0.74,0.77,0.79), metallic=0.9, roughness=0.23)
+  | group("Turntable/Platter")
+
+# Tonearm base, straight aluminum shaft, cartridge, and resting clip.
+arm_mount = box(60, 63, 7, at=(140,124,0), z0=52.2) | bevel(all, 3)
+  | mat("Arm mount", color=(0.083,0.087,0.091), roughness=0.46) | group("Turntable/Arm supports")
+arm_bearing = revolve([(0,55),(23,55),(23,58),(19.7,60),(17,60),(17,71),(15,75),(0,75)], segs=64)
+  | move(138.7,119,0) | mat("Arm pivot", color=(0.102,0.105,0.109), roughness=0.43)
+  | group("Turntable/Arm supports")
+arm_yoke = box(23, 28, 13, at=(139,119,0), z0=69) | bevel(all, 1.8)
+  | mat("Tonearm yoke", color=(0.114,0.117,0.120), roughness=0.38) | group("Turntable/Tonearm")
+counterweight = cyl(9.8, 21, segs=40, axis=y) | align(y,center,0) | align(z,center,0) | move(138,140,74)
+  | mat("Arm counterweight", color=(0.139,0.144,0.151), metallic=0.35, roughness=0.43) | group("Turntable/Tonearm")
+# The parked shaft and the saddle share the same centerline at the rest.
+_arm_axis_x = 152
+_rest_y = -26
+_seat_z = 72.95
+_arm_slope = 0.0086
+def shaft_z(y) = _seat_z + _arm_slope*(y-_rest_y)
+arm_tube = tube([(_arm_axis_x,102,shaft_z(102)),(_arm_axis_x,-39,shaft_z(-39))],r=3.10,segs=32)
+  | mat("Brushed aluminum arm", color=(0.59,0.61,0.63), metallic=0.80, roughness=0.24)
+  | group("Turntable/Tonearm")
+arm_boot = tube([(_arm_axis_x,115,shaft_z(115)),(_arm_axis_x,86,shaft_z(86))],r=4.7,segs=24)
+  | mat("Arm pivot boot", color=(0.075,0.077,0.081), roughness=0.48)
+  | group("Turntable/Tonearm")
+headshell = loft([
+  (67.5,[(148,-37),(156,-37),(158.8,-53),(158.0,-66),(152.4,-82),(143.7,-79.5),(146.8,-65),(148,-53)]),
+  (75.3,[(147.9,-37),(156.1,-37),(158.8,-53),(158.0,-66),(153.5,-84),(143.5,-81.5),(146.7,-65),(147.9,-53)]),
+  (78.9,[(148.8,-41),(155.5,-41),(157.8,-53),(157.0,-64),(154.1,-68.5),(147.0,-66),(148.0,-59),(148.8,-52)])
+]) | mat("Angled headshell", color=(0.075,0.079,0.083), roughness=0.43)
+  | group("Turntable/Tonearm")
+cartridge = loft([
+  (64.15,[(143.7,-76),(153.2,-77),(152.0,-83.6),(142.8,-82.5)]),
+  (66.5,[(143.4,-74.6),(153.6,-75.4),(153,-85),(142.1,-83.5)]),
+  (73.2,[(144.0,-74),(153.8,-74.7),(152.8,-84),(142.5,-82.5)])
+]) | mat("Pale stylus housing", color=(0.64,0.648,0.653), roughness=0.45)
+  | group("Turntable/Tonearm")
+stylus = cone(0.12,0.60,1.75,at=(147.1,-82.5,0),z0=62.46,segs=16)
+  | mat("Stylus metal", color=(0.70,0.65,0.56), metallic=0.7) | group("Turntable/Tonearm")
+finger_lift = loft([
+  (73.8,[(154.4,-55),(158.7,-55),(162,-65),(160.4,-74),(155.8,-72)]),
+  (76.0,[(154.4,-55),(158.7,-55),(161.8,-64.7),(160.3,-73.7),(155.8,-72)])
+]) | mat("Finger lift", color=(0.122,0.127,0.130), roughness=0.47) | group("Turntable/Tonearm")
+stylus_guard = loft([
+  (61.1,[(143.4,-83.6),(151.7,-84.7),(151.7,-82.8),(143.6,-81.8)]),
+  (63.05,[(142.1,-83.8),(152.4,-85.0),(152.9,-81.7),(142.5,-80.6)]),
+  (67.3,[(142.0,-82.9),(153.0,-84.0),(153.5,-80.2),(142.7,-79.0)]),
+  (69.34,[(142.7,-81.4),(152.8,-82.6),(153.0,-79.5),(143.1,-78.2)])
+]) | mat("Clear stylus flap", color=(0.34,0.35,0.36), alpha=0.35, roughness=0.25)
+  | group("Turntable/Tonearm/Stylus guard")
+
+# Molded support with an open, rounded saddle and an outside guide ramp.
+arm_rest = box(31,18,7,at=(158,_rest_y+4,0),z0=52.2) | bevel(all,1.65)
+  | mat("Arm rest pedestal", color=(0.085,0.087,0.091), roughness=0.5) | group("Turntable/Arm supports")
+_rest_blank = extrude2d([(147.3,56.8),(172.8,56.8),(172.8,59.7),(159.4,83.8),(155.5,83.8),
+    (154.9,74.6),(149.55,72.48),(147.8,72.48),(147.3,68.2)],0,8.4)
+  | rot(90,0,0) | move(0,-21.8,0)
+_rest_saddle_tool = tube([(_arm_axis_x,-20.5,shaft_z(-20.5)),(_arm_axis_x,-31.5,shaft_z(-31.5))],r=3.18,segs=40)
+rest_saddle = _rest_blank | cut(_rest_saddle_tool)
+  | mat("Molded tonearm saddle", color=(0.088,0.091,0.095), roughness=0.46)
+  | group("Turntable/Arm supports")
+
+# On-deck adapter and size selector, plus front power and automatic play keys.
+adapter_recess = box(53, 46, 1.3, at=(-158,-143,0), z0=52.2) | bevel(outer_rim, 0.58)
+  | mat("Adapter well", color=(0.093,0.096,0.099), roughness=0.63) | group("Turntable/Controls")
+adapter = pipe(19, 3.6, 5, segs=64, at=(-158,-143,0), z0=53.7) | bevel(outer_rim, 0.12)
+  | mat("45 RPM adapter", color=(0.105,0.109,0.112), roughness=0.48) | group("Turntable/Controls")
+adapter_pin = cyl(2.8,3.1,segs=32,at=(-158,-143,0),z0=53.2)
+  | mat("Adapter post", color=(0.23,0.24,0.24), metallic=0.55) | group("Turntable/Controls")
+size_plate = box(66, 34, 1.2, at=(154,-132,0), z0=52.3) | bevel(outer_rim,0.53)
+  | mat("Size selector surround", color=(0.092,0.096,0.099), roughness=0.51) | group("Turntable/Controls")
+size_slot = box(40, 7.5, 1.5, at=(149,-129,0), z0=53) | bevel(outer_rim,0.67)
+  | mat("Selector channel", color=(0.038,0.039,0.040), roughness=0.55) | group("Turntable/Controls")
+size_slider = box(22, 7, 4, at=(146,-129,0), z0=54.2) | bevel(all,0.7)
+  | mat("Size selector slider", color=(0.116,0.120,0.123), roughness=0.49) | group("Turntable/Controls")
+_key_inset = box(23,1.8,10,at=(0,-177.1,0),z0=19.2) | bevel(all,0.27)
+  | mat("Front switch wells", color=(0.036,0.037,0.039), roughness=0.5)
+_key = box(19,4.6,6.3,at=(0,-179.3,0),z0=20.6) | bevel(all,0.85)
+  | mat("Front switch keys", color=(0.123,0.128,0.135), roughness=0.42)
+_keys = [(-100,0,0),(103,0,0),(131,0,0),(159,0,0)]
+inst(_key_inset, at=_keys, group="Turntable/Controls", name="Front switch wells")
+inst(_key, at=_keys, group="Turntable/Controls", name="Power and transport keys")
+def face_text(t,h,px,pz) = text3d(t,height=h,depth=0.16) | align(x,center,0) | rot(90,0,0)
+  | move(px,-177.2,pz) | mat("Front lettering", color=(0.58,0.59,0.60), roughness=0.77)
+brand = text3d("YINGXIA",height=8,depth=0.25) | align(x,center,0) | scale(1.16,1,1)
+  | rot(90,0,0) | move(-170,-177.24,22.5) | mat("YINGXIA mark", color=(0.87,0.87,0.86), roughness=0.7)
+  | group("Turntable/Controls")
+power_label = face_text("POWER",2.7,-100,27) | group("Turntable/Controls")
+start_label = face_text("START",2.7,103,27) | group("Turntable/Controls")
+stop_label = face_text("STOP",2.7,131,27) | group("Turntable/Controls")
+up_label = face_text("UP-DOWN",2.2,159,27) | group("Turntable/Controls")
+model_label = face_text("PS-LX300USB",2.15,178,12) | group("Turntable/Controls")
+
+# Rear connectors and cover hinges.
+_hinge_plate = box(30, 12, 24, at=(0,168.5,0), z0=19) | bevel(all, 1.8)
+  | mat("Polymer hinge brackets", color=(0.115,0.109,0.108), roughness=0.57)
+_hinge_pin = cyl(5.2, 32, segs=32, axis=x) | align(x,center,0) | align(z,center,0) | move(0,171.36,52)
+  | mat("Dustcover hinge pin", color=(0.33,0.30,0.29), metallic=0.57, roughness=0.38)
+inst(_hinge_plate, at=[(-146,0,0),(145,0,0)], group="Turntable/Hinges", name="Cover brackets")
+inst(_hinge_pin, at=[(-146,0,0),(145,0,0)], group="Turntable/Hinges", name="Cover hinge pins")
+rear_panel = box(132, 2, 19, at=(44,167.05,0), z0=15) | bevel(all, 0.7)
+  | mat("Rear I/O panel", color=(0.063,0.065,0.068), roughness=0.68) | group("Turntable/Rear I-O")
+usb_rim = box(14, 1, 11, at=(43,168.45,0), z0=18.7) | bevel(all, 0.34)
+  | mat("USB port rim", color=(0.49,0.50,0.51), metallic=0.6, roughness=0.42) | group("Turntable/Rear I-O")
+usb_port = box(10, 0.8, 7, at=(43,169.05,0), z0=20.6) | bevel(all,0.27)
+  | mat("USB port cavity", color=(0.040,0.042,0.045), roughness=0.66) | group("Turntable/Rear I-O")
+phono_switch = box(13, 2.5, 6, at=(19,168.65,0), z0=22) | bevel(all,0.5)
+  | mat("Phono line selector", color=(0.14,0.143,0.148), roughness=0.6) | group("Turntable/Rear I-O")
+# Original simple lid, with added internal height to clear the revised arm rest.
+_cover_outer = box(419,350,36,at=(0,-175,0),z0=0) | bevel(all,3.2)
+_cover_inner = box(413,344,38,at=(0,-175,0),z0=-5.2) | bevel(all,2.1)
+dust_cover = _cover_outer | cut(_cover_inner) | rot(-54,0,0) | move(0,171.364,51.9986)
+  | mat("Smoked brown acrylic", color=(0.193,0.129,0.123), alpha=0.72, roughness=0.19)
+  | group("Turntable/Dust cover")
+
+# Open-edged jacket. The right edge is the opening used by the record animation.
+_jacket_x = 436.19
+_jacket_y = 30.70
+_jacket_angle = -23.83
+sleeve_front = box(309.9,309.9,0.36,z0=2.45)
+  | mat("Blue sleeve spine", color=(0.046,0.32,0.73), roughness=0.57)
+  | mat("Sleeve front print", color=(0.14,0.15,0.18), roughness=0.57, faces=top)
+  | rot(0,0,_jacket_angle) | move(_jacket_x,_jacket_y,0) | group("Record sleeve")
+sleeve_back = box(309.9,309.9,0.33,z0=0)
+  | mat("Blue sleeve spine", color=(0.046,0.32,0.73), roughness=0.57)
+  | mat("Sleeve back print", color=(0.67,0.57,0.36), roughness=0.65, faces=bottom)
+  | rot(0,0,_jacket_angle) | move(_jacket_x,_jacket_y,0) | group("Record sleeve")
+def spine(part) = part | mat("Blue sleeve spine", color=(0.046,0.32,0.73), roughness=0.57)
+  | rot(0,0,_jacket_angle) | move(_jacket_x,_jacket_y,0) | group("Record sleeve")
+sleeve_spine = spine(box(0.9,309.8,2.12,at=(-154.45,0,0),z0=0.33))
+sleeve_rear_seam = spine(box(309.7,0.9,2.12,at=(0,154.45,0),z0=0.33))
+sleeve_front_seam = spine(box(309.7,0.9,2.12,at=(0,-154.45,0),z0=0.33))

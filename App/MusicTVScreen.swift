@@ -166,6 +166,7 @@ private struct MusicTVContent: View {
             switch showing {
             case .glass: MusicGlassTV(showsLyrics: showsLyrics)
             case .studio: MusicStudioTV(showsLyrics: showsLyrics)
+            case .turntable: MusicTurntableTV(showsLyrics: showsLyrics)
             case .standard: standard
             }
         }
