@@ -219,3 +219,64 @@ import Testing
     #expect(LiquidGlassSupport.drawsGlass(model: "iPhone12,1"))
     #expect(LiquidGlassSupport.drawsGlass(model: "Mac15,6"))
 }
+
+/// Takes the reports uploaded to `reports-by-build.test`, answering 200.
+private final class ReportsByBuildProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var bodies: [Data] = []
+    static let lock = NSLock()
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "reports-by-build.test" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 65536)
+            while stream.hasBytesAvailable { let read = stream.read(&buffer, maxLength: buffer.count); if read <= 0 { break }; body.append(buffer, count: read) }
+            stream.close()
+        }
+        Self.lock.withLock { Self.bodies.append(body) }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// Errors wait on the device until an upload goes through, often past an update. They go out under the build that
+/// recorded them: build 79's Top Shelf errors arrived as builds 80 and 81's after 80 had fixed them.
+@Test func errorReportsGoOutUnderTheBuildThatRecordedThem() async throws {
+    let suite = "error-reports-build-\(UUID().uuidString)"
+    // Each build its own settings here: the old build's instance, still in memory, must not send its copy too.
+    let oldDefaults = UserDefaults(suiteName: suite + "-79")!, defaults = UserDefaults(suiteName: suite)!
+    defer { oldDefaults.removePersistentDomain(forName: suite + "-79"); defaults.removePersistentDomain(forName: suite) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let entry = { (message: String) in LogEntry(id: UUID(), date: Date(), level: .error, category: "topshelf", message: message) }
+
+    // Build 79 records an error and quits before it is sent (no address: nothing goes out).
+    let old = ErrorReports(defaults: oldDefaults, directory: directory, interval: 0, appVersion: "1.7.7", buildNumber: "79")
+    await old.start()
+    old.collect([entry("write error=513")])
+    old.save()
+
+    URLProtocol.registerClass(ReportsByBuildProtocol.self)
+    defer { URLProtocol.unregisterClass(ReportsByBuildProtocol.self) }
+    // Build 81 sends it as 79's, and its own errors, the same message too, as 81's.
+    let new = ErrorReports(defaults: defaults, directory: directory, interval: 0, appVersion: "1.7.7", buildNumber: "81")
+    await new.start()
+    defaults.set("https://reports-by-build.test/v1/reports", forKey: "qaErrorReports")
+    new.collect([entry("write error=513"), entry("other")])
+    await new.sendIfDue()
+
+    struct Upload: Decodable {
+        struct Item: Decodable { let message: String; let count: Int }
+        let build: String
+        let items: [Item]
+    }
+    let uploads = try ReportsByBuildProtocol.lock.withLock { try ReportsByBuildProtocol.bodies.map { try JSONDecoder().decode(Upload.self, from: $0) } }
+    var sent: [String: [String]] = [:]
+    for upload in uploads { sent[upload.build, default: []] += upload.items.map { "\($0.message) x\($0.count)" } }
+    #expect(sent["79"] == ["write error=513 x1"])
+    #expect(sent["81"]?.sorted() == ["other x1", "write error=513 x1"])
+    #expect(uploads.allSatisfy { upload in Set(upload.items.map(\.message)).count == upload.items.count })
+}
