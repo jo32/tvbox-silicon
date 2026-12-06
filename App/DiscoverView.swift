@@ -138,7 +138,7 @@ struct DiscoverView: View {
                         // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
                         // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
                         if heroFirst { sectionView(.hero, width: proxy.size.width) }
-                        LazyVStack(alignment: .leading, spacing: 30) {
+                        DiscoverRows {
                             ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
                                 sectionView(section, width: proxy.size.width)
                             }
@@ -2192,5 +2192,20 @@ private struct DiscoverLayoutEditor: View {
             .settingsSwitch()
             #endif
             .accessibilityIdentifier("discover.layout." + section.rawValue)
+    }
+}
+
+/// Discover's sections under the hero. On iPhone and iPad an eager stack: the page's rails are built once and kept, not
+/// built again every time one scrolls back into view (a rail of covers coming in cost about 20 ms, one late frame in
+/// three while scrolling). Each rail stays a lazy row, so only its first covers are built. tvOS and the Mac keep the lazy
+/// stack.
+private struct DiscoverRows<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 30) { content }
+        #else
+        LazyVStack(alignment: .leading, spacing: 30) { content }
+        #endif
     }
 }
