@@ -258,10 +258,9 @@ struct CatalogRatings: View {
     var offset: Int { answer?.match.flatMap { $0.id == details?.id ? $0.offset : nil } ?? 0 }
     var candidates: [TMDBMatch.Candidate] { answer?.candidates ?? [] }
 
-    /// Not for sources whose videos aren't on TMDB: short dramas, uploads, music, and audiobooks/radio
-    /// (#1240: an audiobook's novel must not be matched against a same-named anime or drama).
+    /// Not for sources whose videos aren't on TMDB: short dramas, uploads, music, audiobooks and radio (#1240).
     static func applies(to site: Site) -> Bool {
-        TMDBMatch.enabled && !TMDBMatch.skipsSource(key: site.key, api: site.api) && !AudioSources.isCandidate(site)
+        TMDBMatch.enabled && !TMDBMatch.skipsSource(key: site.key, api: site.api)
     }
 
     /// What this device knows for the video: the viewer's pick, else a recent answer. False when the Worker must be asked.
