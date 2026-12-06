@@ -19,7 +19,10 @@ public struct CatalogDanmakuComment: Sendable, Hashable, Codable {
 }
 
 public enum CatalogDanmakuParser {
-    public static let maximumBytes = 8 * 1024 * 1024
+    /// A busy episode's file can run past 8 MB and was refused outright (#4209: 9.4 MB, 93,000 comments). What comes
+    /// back is still thinned to `maximumComments` by `spread`, but the parse itself grows with the file (about 87 MB
+    /// for that one, 250 MB for 30 MB), so the cap stays at twice the old one rather than open-ended.
+    public static let maximumBytes = 16 * 1024 * 1024
     public static let maximumComments = 30_000
     /// The stretch of the video that `spread` gives an equal share of the comments.
     static let spreadSeconds = 5.0
