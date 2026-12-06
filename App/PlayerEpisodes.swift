@@ -66,7 +66,7 @@ struct PlayerEpisodesSheet: View {
         if channel.url.scheme == DownloadLibrary.scheme {
             return DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url).count > 1
         }
-        (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
+        return (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
     }
 
     /// The episode playing now: the next one may have started by itself while the sheet was open.
@@ -170,11 +170,12 @@ struct PlayerEpisodesSheet: View {
     private func cachedGrid(_ items: [DownloadItem], current: String?) -> some View {
         let titles = Dictionary(items.map { ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.episode))) },
                                 uniquingKeysWith: { first, _ in first })
+        // Sized as the online sheet's tiles are (`grid`). The line is the strip above, as there, not a second line on
+        // every tile.
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
-        let rows = !short && items.contains {
-            Self.overflowsCard(titles[$0.id] ?? $0.episode, withDetail: !$0.source.flag.isEmpty)
-        }
-        let minimum = short ? Self.shortTile : Self.longTile
+        let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.episode, withDetail: false) }
+        let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
+        let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
         let columns = rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
@@ -182,13 +183,12 @@ struct PlayerEpisodesSheet: View {
             ForEach(shown) { item in
                 let title = titles[item.id] ?? item.episode
                 let isCurrent = item.id == current
-                let detail = item.source.flag.isEmpty ? nil : EpisodeFileInfo.Detail(text: item.source.flag)
                 Button {
                     guard !isCurrent else { dismiss(); return }
                     picked = true
                     store.playing = store.savedChannel(item)
                 } label: {
-                    EpisodeCell(title: title, detail: detail, current: isCurrent, loading: false, compact: short, whole: rows)
+                    EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
                 }
                 .buttonStyle(.plain)
                 .id(item.id)
