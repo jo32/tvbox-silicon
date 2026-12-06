@@ -44,6 +44,21 @@ export function sniffMedia(data, url) {
     return /\.m3u8|do=m3u8/i.test(url) ? `HLS? (no #EXTM3U; starts ${start})` : `unknown (starts ${start})`;
 }
 
+/// A light GET of the page a sniffer source points at: does its body mention .m3u8 or .mp4? Only a hint for the
+/// reader deciding whether the source is worth trying in the app — never proof that the sniffer can play it (#4922).
+/// Bounded time and size, and any failure just reports "unknown": the check itself already succeeded up to play.
+export async function probeSniffTarget(url, headers = {}) {
+    try {
+        const { data } = await fetchBytes(url, { headers, timeout: 8000, limit: 256 * 1024 });
+        const text = data.toString('utf8');
+        const m3u8 = /\.m3u8\b/i.test(text), mp4 = /\.mp4\b/i.test(text);
+        if (m3u8 && mp4) return 'page mentions .m3u8 and .mp4';
+        if (m3u8) return 'page mentions .m3u8';
+        if (mp4) return 'page mentions .mp4';
+        return 'page shows no .m3u8/.mp4';
+    } catch { return 'probe failed (page not reachable)'; }
+}
+
 export async function checkSite(site, context, { onStage, record: base = {}, callerFactory = createCaller } = {}) {
     const record = { key: site.key, name: site.name, type: site.type, api: site.api, runtime: runtimeOf(site), kind: kindOf(site), stages: {}, calls: [], ...base };
     const started = Date.now();
@@ -121,6 +136,10 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
             record.ok = true;
             record.partial = true;
+            // A light look at the target page, so a reader can tell whether it's worth trying in the app (#4922).
+            if (context.probeSniffPage && typeof url === 'string' && /^https?:/i.test(url)) {
+                record.sniffPageHint = await probeSniffTarget(url, playHeaders(site, played));
+            }
             return finish();
         }
         if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
