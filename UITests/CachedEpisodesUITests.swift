@@ -55,5 +55,40 @@ final class CachedEpisodesUITests: XCTestCase {
         XCTAssertFalse(portrait.exists)
         XCTAssertFalse(thirdTile.exists)
     }
+
+    @MainActor func testPlayerEpisodePickerPlaysAnotherCachedEpisode() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let video = "qa-cache-ui-player-" + UUID().uuidString
+        app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1",
+                              "-qaDownload", "qa-standard:" + video + ":3",
+                              "-qaSubscription", "http://127.0.0.1:8776/config.json", "-qaPlayerControls", "1",
+                              "-danmakuEnabled", "0", "-autoPlayNextEpisode", "0",
+                              "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        if app.buttons["Not Now"].waitForExistence(timeout: 3) { app.buttons["Not Now"].tap() }
+
+        let show = app.descendants(matching: .any)["downloads.show." + video].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 60))
+        show.tap()
+        let third = app.buttons["downloads.play.0-2"]
+        XCTAssertTrue(third.waitForExistence(timeout: 30))
+        third.tap()
+        XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 45))
+
+        let picker = app.buttons["player.episodes"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 30))
+        picker.tap()
+        let portrait = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.episodes.cached.' AND label CONTAINS 'Portrait'")).firstMatch
+        XCTAssertTrue(portrait.waitForExistence(timeout: 30))
+        XCTAssertEqual(portrait.value as? String, "Main")
+        portrait.tap()
+
+        XCTAssertTrue(picker.waitForExistence(timeout: 30))
+        picker.tap()
+        let selectedPortrait = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.episodes.cached.' AND label CONTAINS 'Portrait'")).firstMatch
+        XCTAssertTrue(selectedPortrait.waitForExistence(timeout: 30))
+        XCTAssertTrue(selectedPortrait.isSelected, "The selected cached episode was not marked as playing")
+    }
 }
 #endif

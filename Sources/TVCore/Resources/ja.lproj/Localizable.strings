@@ -2584,6 +2584,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).
+"This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "作品は特定できましたが、シーズンまたはエピソード番号を確認できませんでした。オープニングとエンディングの時間を手動で設定してください。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "この動画は TMDB の作品と紐づいていないため、調べられません。";
 "No intro or outro times found for this episode." = "このエピソードのオープニングとエンディングの時間は見つかりませんでした。";
 "Intro" = "オープニング";
@@ -3076,6 +3077,7 @@
 "Paste any of these links; Yingxia works out what it is." = "これらのどのリンクでも貼り付ければ、映匣が種類を判別します。";
 "Paste the address of a TVBox subscription or an M3U playlist, or pick a file." = "TVBox の配信設定や M3U プレイリストのアドレスを貼り付けるか、ファイルを選びます。";
 "Several at once" = "まとめて削除";
+"Turn several on or off" = "まとめてオン/オフ";
 "Sign Out of %@" = "%@ からサインアウト";
 "Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality." = "よく見る動画・ライブ配信のプラットフォームにサインインすると、フォローが使え、高画質で見られます。";
 "Sources & Accounts" = "ソースとアカウント";
@@ -3090,6 +3092,9 @@
 "What You Can Add" = "追加できるもの";
 "Your Library" = "ライブラリ";
 "Your Telegram channels" = "あなたの Telegram チャンネル";
+"Drives & Servers" = "ドライブとサーバ";
+"Your drives and media servers" = "あなたのドライブとメディアサーバ";
+"Telegram channel" = "Telegram チャンネル";
 "source" = "件のソース";
 "sources" = "件のソース";
 "subscription" = "件の配信設定";

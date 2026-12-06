@@ -440,6 +440,27 @@ struct PlaybackView: View {
 
     /// The video's lines and episodes for the player's Episodes menu and info-panel tab: nil for one episode.
     private var episodeChoices: EpisodeChoices? {
+        if channel.url.scheme == DownloadLibrary.scheme {
+            let items = DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url)
+            guard items.count > 1 else { return nil }
+            let episodes = items.map { Episode(id: $0.id, name: $0.episode, address: "", flag: $0.source.flag) }
+            var seen = Set<String>()
+            let flags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+            let labels = Dictionary(uniqueKeysWithValues: items.map {
+                ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.episode)))
+            })
+            let store = store, channel = channel
+            return EpisodeChoices(
+                key: "cached:\(items.map(\.id).joined(separator: ","))",
+                lines: flags.map { flag in (flag, episodes.filter { $0.flag == flag }) },
+                labels: labels, current: channel.url.host(),
+                busy: false,
+                select: { episode in
+                    guard let item = items.first(where: { $0.id == episode.id }) else { return }
+                    store.playing = store.savedChannel(item)
+                },
+                panel: { AnyView(TVPlayerEpisodesPanel(channel: channel).environment(store)) })
+        }
         guard let catalog = store.catalog(for: channel), catalog.video.episodes.count > 1 else { return nil }
         let episodes = catalog.video.episodes
         var seen = Set<String>()
