@@ -74,8 +74,7 @@ struct TVPlayerEpisodesPanel: View {
                                 guard !isCurrent else { return }
                                 store.playing = store.savedChannel(item)
                             } label: {
-                                TMDBEpisodeTile(name: EpisodeLabels.displayLabel(EpisodeRow.title(item.episode)), info: nil,
-                                                detail: item.source.flag.isEmpty ? nil : EpisodeFileInfo.Detail(text: item.source.flag),
+                                TMDBEpisodeTile(name: EpisodeLabels.displayLabel(EpisodeRow.title(item.episode)), info: nil, detail: nil,
                                                 current: isCurrent, loading: false, width: 250, backdrops: [], oneLine: true)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

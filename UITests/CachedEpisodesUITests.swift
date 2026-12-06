@@ -59,7 +59,7 @@ final class CachedEpisodesUITests: XCTestCase {
     @MainActor func testPlayerEpisodePickerPlaysAnotherCachedEpisode() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        let video = "qa-cache-player-" + UUID().uuidString
+        let video = "qa-cache-ui-player-" + UUID().uuidString
         app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1",
                               "-qaDownload", "qa-standard:" + video + ":3",
                               "-qaSubscription", "http://127.0.0.1:8776/config.json", "-qaPlayerControls", "1",
