@@ -3525,4 +3525,4 @@
 "Your free tries of %@ are used up." = "%@の無料お試し回数を使い切りました。";
 "%@ %d" = "%@ %d";
 ", " = "、";
-"Icon Only" = "アイコンのみ";
+"Switches to %@." = "%@に切り替えます。";

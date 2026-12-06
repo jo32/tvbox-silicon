@@ -354,7 +354,7 @@ struct MusicNowPlayingScreen: View {
                 } else if music.phase == .resolving {
                     Text(L10n.text("Finding the best channel…")).foregroundStyle(.secondary)
                 } else {
-                    Color.clear.frame(width: 20, height: 1)
+                    Color.clear.frame(width: 20)
                 }
             }
             .font(.caption.weight(.semibold))
@@ -362,6 +362,7 @@ struct MusicNowPlayingScreen: View {
             .lineLimit(1)
             SleepTimerBadge(item: music.sleepItem)
             Spacer(minLength: 0)
+            // Up Next has its own repeat button, so this one steps aside while the queue is open.
             if panel != .queue, music.offersRepeat {
                 MusicRepeatButton(music: music)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
@@ -369,7 +370,9 @@ struct MusicNowPlayingScreen: View {
         }
         .animation(.smooth, value: SleepTimer.shared.isOn)
         .animation(.smooth, value: panel)
-        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+        // A fixed height: the repeat button's larger tap area overhangs the row instead of pushing the transport down,
+        // so the page doesn't move when the queue opens or for an audiobook, which has no repeat.
+        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
         .padding(.top, 2)
     }
 
@@ -435,22 +438,22 @@ struct MusicNowPlayingScreen: View {
     }
 }
 
-/// Repeat Off, All or One: a submenu in Now Playing's menu, or the options themselves (`inline`) in the badge's (#3907).
+/// Repeat Off, All or One: a submenu in Now Playing's menu (#3907).
 struct MusicRepeatPicker: View {
     let music: MusicPlaybackSession
-    var inline = false
 
     var body: some View {
-        let picker = Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
+        Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
             ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
         } label: {
             Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
         }
-        if inline { picker.pickerStyle(.inline) } else { picker.pickerStyle(.menu) }
+        .pickerStyle(.menu)
     }
 }
 
-/// 点击后按不重复、列表循环、单曲循环的顺序切换。
+/// The repeat mode under the scrubber, always shown: a tap moves Off to All to One and back to Off (#4871).
+/// Off is drawn as two arrows pointing right, so it reads apart from Repeat All.
 private struct MusicRepeatButton: View {
     private static let iconSize: CGFloat = 15
     let music: MusicPlaybackSession
@@ -465,6 +468,7 @@ private struct MusicRepeatButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Repeat"))
         .accessibilityValue(music.activeRepeat.label)
+        .accessibilityHint(L10n.text("Switches to %@.", music.activeRepeat.next.label))
         .accessibilityIdentifier("music.repeatBadge")
     }
 
