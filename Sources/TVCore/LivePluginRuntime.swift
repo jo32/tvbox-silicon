@@ -776,7 +776,7 @@ public enum LivePluginAccounts {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         let value = status == errSecSuccess ? (result as? Data).map { String(decoding: $0, as: UTF8.self) } ?? "" : ""
         lock.withLock { cache[id] = value }
         return value
@@ -795,12 +795,12 @@ public enum LivePluginAccounts {
 
     public static func setCookie(_ id: String, _ cookie: String?) {
         let value = cookie?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        SecItemDelete(base(id) as CFDictionary)
+        Keychain.delete(base(id) as CFDictionary)
         if !value.isEmpty {
             var item = base(id)
             item[kSecValueData as String] = Data(value.utf8)
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            let status = SecItemAdd(item as CFDictionary, nil)
+            let status = Keychain.add(item as CFDictionary, nil)
             if status != errSecSuccess { Diagnostics.shared.record(.warning, "plugins", "keychain save failed status=\(status)") }
         }
         lock.withLock { cache[id] = value }
@@ -826,19 +826,19 @@ public enum LivePluginTokens {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let value = SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess
+        let value = Keychain.copyMatching(query as CFDictionary, &result) == errSecSuccess
             ? (result as? Data).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0).object } : nil
         lock.withLock { cache[id] = .some(value) }
         return value
     }
 
     static func set(_ id: String, _ credential: [String: JSONValue]?, notify: Bool = true) {
-        SecItemDelete(base(id) as CFDictionary)
+        Keychain.delete(base(id) as CFDictionary)
         if let credential, let data = try? JSONEncoder().encode(JSONValue.object(credential)) {
             var item = base(id)
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            let status = SecItemAdd(item as CFDictionary, nil)
+            let status = Keychain.add(item as CFDictionary, nil)
             if status != errSecSuccess { Diagnostics.shared.record(.warning, "plugins", "keychain save failed status=\(status)") }
         }
         lock.withLock { cache[id] = .some(credential) }
