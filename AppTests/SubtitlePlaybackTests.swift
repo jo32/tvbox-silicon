@@ -3,6 +3,7 @@ import CoreImage
 import TVCore
 import XCTest
 import SwiftUI
+import UniformTypeIdentifiers
 @testable import PlaybackHistoryQA
 
 private final class FixedSubtitleFrameSource: StyledSubtitleSource {
@@ -12,6 +13,19 @@ private final class FixedSubtitleFrameSource: StyledSubtitleSource {
 }
 
 @MainActor final class SubtitlePlaybackTests: XCTestCase {
+    func testSubtitleFilePickerAcceptsGenericProviderTypes() throws {
+        // A provider need not advertise the same extension-specific UTI as this device.
+        let providerType = UTType(importedAs: "com.yingxia.tests.provider-subtitle", conformingTo: .data)
+        for type in [UTType.data, .plainText, .zip, providerType] {
+            XCTAssertTrue(ExternalSubtitles.types.contains { type.conforms(to: $0) }, "Picker rejects \(type)")
+        }
+        XCTAssertFalse(ExternalSubtitles.types.contains { UTType.folder.conforms(to: $0) })
+        for ext in ["srt", "vtt", "ass", "ssa"] {
+            let type = try XCTUnwrap(UTType(filenameExtension: ext))
+            XCTAssertTrue(ExternalSubtitles.types.contains { type.conforms(to: $0) })
+        }
+    }
+
     private func wait(_ description: String, until condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(25))
         while !condition() {
