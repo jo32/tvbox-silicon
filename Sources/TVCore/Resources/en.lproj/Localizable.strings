@@ -1090,6 +1090,8 @@
 "Back %@ seconds" = "Back %@ seconds";
 "Forward %@ seconds" = "Forward %@ seconds";
 "Picture Size" = "Picture Size";
+"Picture Aspect Ratio" = "Picture Aspect Ratio";
+"Original Aspect Ratio" = "Original Aspect Ratio";
 "Fit" = "Fit";
 "Fill" = "Fill";
 "Stretch" = "Stretch";

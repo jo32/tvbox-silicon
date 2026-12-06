@@ -1086,6 +1086,8 @@
 "Back %@ seconds" = "%@ 秒戻る";
 "Forward %@ seconds" = "%@ 秒進む";
 "Picture Size" = "画面サイズ";
+"Picture Aspect Ratio" = "画面の縦横比";
+"Original Aspect Ratio" = "元の縦横比";
 "Fit" = "全体を表示";
 "Fill" = "画面いっぱい";
 "Stretch" = "引き伸ばす";

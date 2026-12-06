@@ -1089,6 +1089,8 @@
 "Back %@ seconds" = "后退 %@ 秒";
 "Forward %@ seconds" = "前进 %@ 秒";
 "Picture Size" = "画面尺寸";
+"Picture Aspect Ratio" = "画面比例";
+"Original Aspect Ratio" = "原始比例";
 "Fit" = "适应屏幕";
 "Fill" = "填满屏幕";
 "Stretch" = "拉伸";
