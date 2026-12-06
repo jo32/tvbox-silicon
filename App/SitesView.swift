@@ -4722,6 +4722,8 @@ extension VideoDetailView {
     @ViewBuilder private func episodesSourceControls(_ items: [Episode]) -> some View {
         if let embed {
             changeSourceButton(embed)
+            // Cache, as on the source's own page: the embed had no way to it (#1777).
+            if detail?.episodes.isEmpty == false { embeddedCacheButton }
         } else {
             singleLineName
         }
@@ -4730,6 +4732,20 @@ extension VideoDetailView {
         } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
             SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme)
         }
+    }
+
+    /// Cache on Discover's title page, in the heading row's capsule style (#1777).
+    private var embeddedCacheButton: some View {
+        Button { choosingDownloads = true } label: {
+            HStack(spacing: 3) { Image(systemName: "arrow.down.circle"); Text(L10n.text("Cache")) }
+                .font(.subheadline).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .glassOrFill(.regular.interactive(), Color.clear, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("discover.sources.cache")
     }
 
     private var allEpisodesButton: some View {
@@ -5099,6 +5115,15 @@ extension VideoDetailView {
             ownDriveSignInView(drive)
         }
         #endif
+        // The episode picker behind the heading's Cache button, as on the full page (#1777).
+        .downloadPicker(isPresented: $choosingDownloads) {
+            DownloadPicker(video: video, site: client.site, flag: activeFlag,
+                           episodes: activeEpisodes) { count in
+                guard count > 0 else { return }
+                withAnimation(.smooth(duration: 0.2)) { queuedNotice = count }
+                Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
+            }
+        }
         .overlay { qualityDialog }
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
     }
@@ -5148,6 +5173,17 @@ extension VideoDetailView {
                 .glassPill()
                 .accessibilityHint(L10n.text("Change Source"))
                 .accessibilityIdentifier("discover.sources.change")
+                // Cache, as on the source's own page: the embed had no way to it (#1777).
+                if detail?.episodes.isEmpty == false {
+                    Button { choosingDownloads = true } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle").accessibilityHidden(true)
+                            Text(L10n.text("Cache")).lineLimit(1)
+                        }
+                    }
+                    .glassPill()
+                    .accessibilityIdentifier("discover.sources.cache")
+                }
                 if let seasonControl = embed.seasonControl {
                     seasonControl
                 } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
