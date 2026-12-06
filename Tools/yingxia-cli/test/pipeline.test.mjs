@@ -29,6 +29,7 @@ test('web-sniffer checks expose partial as a separate Boolean field', async () =
     assert.equal(result.partial, true);
     assert.equal(result.failed, undefined);
     assert.equal(result.media, undefined);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
+    assert.ok(calls.some((params) => params.wd !== undefined));
     assert.equal(closed, true);
 });
