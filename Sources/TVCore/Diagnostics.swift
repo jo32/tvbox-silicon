@@ -18,6 +18,31 @@ public struct LogSnapshot: Sendable {
     public let fileError: String?
 }
 
+/// A closed set of UI actions for the breadcrumb ring. Callers pass a case, never a
+/// title, search text or URL, so an export cannot carry user content through here.
+public enum BreadcrumbAction: String, Sendable, CaseIterable {
+    case appForeground = "app.foreground"
+    case appBackground = "app.background"
+    case tabSelected = "nav.tabSelected"
+    case navigationPushed = "nav.push"
+    case navigationPopped = "nav.pop"
+    case sheetPresented = "ui.sheetPresented"
+    case sheetDismissed = "ui.sheetDismissed"
+    case settingsOpened = "ui.settings"
+    case searchOpened = "ui.search"
+    case playerPresented = "player.presented"
+    case playerDismissed = "player.dismissed"
+    case playTapped = "player.play"
+    case pauseTapped = "player.pause"
+    case seek = "player.seek"
+    case airPlayTapped = "player.airPlay"
+    case fullScreenTapped = "player.fullScreen"
+    case pictureSizeTapped = "player.pictureSize"
+    case clearHistoryTapped = "music.clearHistory"
+    case exportLogTapped = "diagnostics.export"
+    case shareLogTapped = "diagnostics.share"
+}
+
 /// Producers only take a short lock to append bounded records. Formatting and all
 /// disk operations belong to the utility queue. At most one drain is scheduled.
 public final class Diagnostics: @unchecked Sendable {
@@ -31,6 +56,9 @@ public final class Diagnostics: @unchecked Sendable {
     private let capacity: Int
     private let fileLimit: Int
     private let fileCount: Int
+    // Lock-owned: last N UI actions, appended to exports to reconstruct what a viewer did.
+    private var breadcrumbs: [LogEntry] = []
+    private let breadcrumbCapacity: Int
     // Queue-owned state below.
     private var reportedDropped = 0
     private var recent: [LogEntry] = []
@@ -40,7 +68,7 @@ public final class Diagnostics: @unchecked Sendable {
     private var retryAfter = Date.distantPast
     private let encoder = JSONEncoder()
 
-    public init(directory: URL? = nil, capacity: Int = 512, fileLimit: Int = 2_000_000, fileCount: Int = 4) {
+    public init(directory: URL? = nil, capacity: Int = 512, fileLimit: Int = 2_000_000, fileCount: Int = 4, breadcrumbCapacity: Int = 64) {
         #if os(tvOS)
         // tvOS only permits app-generated files in its cache and temporary directories.
         let location: FileManager.SearchPathDirectory = .cachesDirectory
@@ -52,6 +80,7 @@ public final class Diagnostics: @unchecked Sendable {
         self.capacity = max(1, capacity)
         self.fileLimit = max(16_384, fileLimit)
         self.fileCount = max(1, fileCount)
+        self.breadcrumbCapacity = max(1, breadcrumbCapacity)
     }
 
     public func record(_ level: LogLevel = .info, _ category: String, _ message: String) {
@@ -70,6 +99,22 @@ public final class Diagnostics: @unchecked Sendable {
         scheduled = true
         lock.unlock()
         if start { queue.asyncAfter(deadline: .now() + .milliseconds(250)) { self.drain() } }
+    }
+
+    /// Records a UI action into a small ring that is appended to `export()`. Only the
+    /// action's fixed token and a timestamp are kept, so it cannot carry user content.
+    /// This is observability only: no disk write on the caller's thread, no app behaviour
+    /// change, safe to call from the main thread. Kept separate from the log pipeline so
+    /// interaction breadcrumbs survive log rotation and show up even when nothing errored.
+    public func breadcrumb(_ action: BreadcrumbAction) {
+        let entry = LogEntry(id: UUID(), date: Date(), level: .debug,
+                             category: "ui.breadcrumb", message: action.rawValue)
+        lock.lock()
+        breadcrumbs.append(entry)
+        if breadcrumbs.count > breadcrumbCapacity {
+            breadcrumbs.removeFirst(breadcrumbs.count - breadcrumbCapacity)
+        }
+        lock.unlock()
     }
 
     /// A failure the viewer saw, as an error (so it is reported) with the error's domain and code: they
@@ -110,6 +155,14 @@ public final class Diagnostics: @unchecked Sendable {
                     for index in (0..<self.fileCount).reversed() {
                         let file = self.file(index)
                         if FileManager.default.fileExists(atPath: file.path) { data.append(try Data(contentsOf: file)) }
+                    }
+                    // Breadcrumbs live only in memory; append the retained tail so an
+                    // export shows the last UI actions leading up to a report. Encoded as
+                    // LogEntry so every line of the export still decodes uniformly.
+                    lock.lock(); let crumbs = self.breadcrumbs; lock.unlock()
+                    for entry in crumbs {
+                        var line = try encoder.encode(entry); line.append(10)
+                        data.append(line)
                     }
                     try data.write(to: url, options: .atomic)
                     continuation.resume(returning: url)
