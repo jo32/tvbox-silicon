@@ -544,8 +544,12 @@ def handle(text):
                         slot.session = Session(request)
                     response = slot.session.call(request.get('params') or {})
                 finally:
+                    # HTTP cancellation wakes the read, but capacity belongs to actual work until it leaves.
+                    scope.drain(stopping=sys.exc_info()[0] is not None)
                     slot.lock.release()
+                scope.check()
             finally:
+                scope.drain(stopping=sys.exc_info()[0] is not None)
                 with _slots_lock:
                     slot.users -= 1
     # SystemExit too: a spider's sys.exit() or exit() must not reach ApplePython.c, whose PyErr_Print
