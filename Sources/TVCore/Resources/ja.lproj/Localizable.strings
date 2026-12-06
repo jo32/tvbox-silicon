@@ -3271,6 +3271,10 @@
 "No Cached Comics" = "キャッシュ済みのマンガはありません";
 "Cache chapters from a comic's page to read them without a connection." = "マンガのページで話をキャッシュすると、オフラインでも読めます。";
 "Delete all cached comics?" = "キャッシュ済みのマンガをすべて削除しますか？";
+"Cached Books" = "キャッシュ済み小説";
+"Delete Cached Books" = "キャッシュ済み小説を削除";
+"Delete all cached books?" = "キャッシュ済みの小説をすべて削除しますか？";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "読んだ章の本文を保存するので、オフラインでも開けます。256 MB を超えると、最も長く読んでいない本から削除されます。";
 "Getting the page list…" = "ページ一覧を取得中…";
 "%lld of %lld pages" = "%lld / %lld ページ";
 "Comic Page" = "マンガの詳細";
