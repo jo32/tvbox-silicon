@@ -35,13 +35,13 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// All but Standard are Pro's (MusicSkinAccess).
-    var proOnly: Bool { self != .standard }
+    /// Glass and Studio are Pro's (MusicSkinAccess); Standard and Turntable are free for everyone.
+    var proOnly: Bool { self == .glass || self == .studio }
 
-    /// The styles offered: all of them where Pro can be had; Standard alone in App Store builds, which have no Pro (as
-    /// the Pro app icons).
+    /// The styles offered: all of them where Pro can be had; the free ones alone in App Store builds, which have no Pro
+    /// (as the Pro app icons).
     @MainActor static var offered: [MusicPlayerSkin] {
-        guard AccountStore.shared.proAvailable else { return [.standard] }
+        guard AccountStore.shared.proAvailable else { return allCases.filter { !$0.proOnly } }
         return allCases
     }
 
@@ -49,7 +49,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     @MainActor static func shown(_ saved: MusicPlayerSkin) -> MusicPlayerSkin { offered.contains(saved) ? saved : .standard }
 }
 
-/// The styles but Standard are for Pro members. Anyone else gets three free tries of each: each time Now Playing opens in
+/// Glass and Studio are for Pro members. Anyone else gets three free tries of each: each time Now Playing opens in
 /// one of them uses one of its tries (switching back to a style already shown in this opening doesn't use another).
 /// After that, Now Playing shows Standard, says why once, and the choice goes back to Standard so it doesn't say so
 /// every time.
@@ -74,7 +74,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         let styles = MusicPlayerSkin.offered.filter(\.proOnly)
         let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
         let any = styles.contains { triesLeft($0) > 0 }
-        return L10n.text("Player styles other than Standard are for Pro members.") + " "
+        return L10n.text("Glass and Studio are for Pro members.") + " "
             + (any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up."))
     }
     @ObservationIgnored private var open = false
@@ -120,7 +120,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         refused = skin
         refusal = UUID()
         AccessibilityNotification.Announcement(
-            L10n.text("Player styles other than Standard are for Pro members.") + " " + L10n.text("Your free tries of %@ are used up.", skin.name)).post()
+            L10n.text("Glass and Studio are for Pro members.") + " " + L10n.text("Your free tries of %@ are used up.", skin.name)).post()
         UserDefaults.standard.set(MusicPlayerSkin.standard.rawValue, forKey: MusicPlayerSkin.key)
         return .standard
     }
@@ -195,7 +195,7 @@ struct MusicSkinRefusalToast: ViewModifier {
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(Color(red: 0.62, green: 0.4, blue: 0.95)))
             VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.text("Player styles other than Standard are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
+                Text(L10n.text("Glass and Studio are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
                 Text(L10n.text("Your free tries of %@ are used up.", access.refused.name)).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1).minimumScaleFactor(0.7)
