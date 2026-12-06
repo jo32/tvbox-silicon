@@ -102,10 +102,10 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             let detail;
             try { detail = await call({ ac: 'detail', ids: String(video.vod_id) }); } catch (failure) { last = failure; continue; }
             const item = (detail.list || [])[0];
-            if (!item) { last = new Failure('detail returned no list'); continue; }
+            if (!item) { last = detailFailure('detail returned no list', record.calls.at(-1)?.log); continue; }
             episodes = episodesOf(item);
             if (episodes.length) { note('detail', `${String(video.vod_name).slice(0, 20)}: ${episodes.length} episodes`); break; }
-            last = new Failure('detail has no playable episodes');
+            last = detailFailure('detail has no playable episodes', record.calls.at(-1)?.log);
         }
         if (!episodes.length) throw last ?? new Failure('detail has no playable episodes');
         stage = 'play';
@@ -145,6 +145,17 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
     } finally { caller?.close(); }
     return finish();
     function finish() { record.seconds = Math.round((Date.now() - started) / 100) / 10; return record; }
+}
+
+// A spider can catch a requests error and return { list: [] } (or an item without episodes).
+// That is a valid host response, so decode() cannot report the swallowed network failure. Only use this
+// detail call's explicit Python-host marker: a timeout in an earlier call is not evidence about this result.
+function detailFailure(message, log = '') {
+    const network = [...new Set(log.split(/\r?\n/).map(line => line.trim())
+        .filter(line => /^PY_HTTP_FAILED\s/.test(line)).map(line => line.slice(0, 300)))].slice(0, 3);
+    return network.length
+        ? new Failure(`${message}; upstream network request failed: ${network[0]}`, { code: 'source_network', diag: network })
+        : new Failure(message);
 }
 
 function safePath(url) { try { return new URL(url).pathname; } catch { return ''; } }
