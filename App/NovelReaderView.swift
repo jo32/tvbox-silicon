@@ -379,6 +379,14 @@ struct NovelPageKey: Equatable {
         }
     }
 
+    /// The line after the top one, and its height as a share of the screen `turn` moves by: Auto Scroll's next step.
+    func scrollStep(viewport: CGFloat, lineHeight: CGFloat) -> (line: String, share: Double)? {
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at + 1) else { return nil }
+        let room = max(lineHeight * 2, viewport - lineHeight * 1.5)
+        let height = heights[lines[at].id] ?? lineHeight * 2
+        return (lines[at + 1].id, Double(max(1, height) / room))
+    }
+
     /// A chapter as lines: its heading, then its paragraphs, long ones cut at sentence ends so a screen turn never skips
     /// text inside one.
     static func lines(_ content: NovelContent, chapter: Int) -> [NovelLine] {
@@ -1181,10 +1189,15 @@ struct NovelReaderView: View {
         let duration = 60 / store.autoAdvancePagesPerMinute
         while !Task.isCancelled, model.autoAdvance {
             if store.pageTurn == .scroll {
+                // A line at a time, at a screen per `duration`. One animation for the whole screen ran on after Pause
+                // until the screen was done, and Start again set off one more screen from where that one was going, in
+                // the same time: faster with each tap (#4800). A finger's scroll stops the line under way, and the
+                // next line goes on from where the finger left the page.
                 if let target = model.turn(forward: true, viewport: viewport, lineHeight: lineHeight),
-                   target != model.anchor {
-                    withAnimation(.linear(duration: duration)) { model.anchor = target }
-                    do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                   target != model.anchor, let step = model.scrollStep(viewport: viewport, lineHeight: lineHeight) {
+                    let seconds = duration * step.share
+                    withAnimation(.linear(duration: seconds)) { model.anchor = step.line }
+                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 } else if model.loadingNext {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 } else if let last = model.loaded.last, model.next(last) != nil {
