@@ -48,6 +48,9 @@ struct TransferPlan: Codable, Sendable {
     var label: String?
     var cid: String?
     var duration: Double?
+    /// The source's comment feed for this episode, so cached playback can show the same
+    /// comments the stream had (#4819). Nil for a Bilibili feed, whose cid covers it.
+    var danmakuFeed: String?
     var expected: Int64? {
         guard kind != .hls else { return nil }
         let lengths = files.map(\.length)
@@ -147,7 +150,11 @@ struct Transfer: Sendable {
 
     /// Works out what the resolved address is: DASH, an HLS playlist, or a plain file.
     func prepare(_ channel: Channel) async throws -> TransferPlan {
-        if let dash = DashStreams.files(for: channel.url) { return try await prepare(dash) }
+        if let dash = DashStreams.files(for: channel.url) {
+            var plan = try await prepare(dash)
+            plan.danmakuFeed = DanmakuSource.feed(for: channel.url)
+            return plan
+        }
         if channel.url.scheme == DashStreams.scheme { throw TVError.unsupported(L10n.text("This playback has expired. Open the video again.")) }
         var headers = channel.headers
         if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) { headers["User-Agent"] = HTTPClient.userAgent }
@@ -158,14 +165,17 @@ struct Transfer: Sendable {
             if Self.total(response).map({ $0 > Int64(head.count) }) ?? (head.count >= 65_536) {
                 text = String(decoding: try await get([channel.url], headers: headers, counts: false).0, as: UTF8.self)
             }
-            return try await prepareHLS(text, base: base, headers: headers)
+            var plan = try await prepareHLS(text, base: base, headers: headers)
+            plan.danmakuFeed = DanmakuSource.feed(for: channel.url)
+            return plan
         }
         let mime = response.mimeType?.lowercased() ?? ""
         if mime.hasPrefix("text/html") || mime.hasPrefix("application/json") { throw TransferError.notMedia }
         let ranged = response.statusCode == 206
         let length = ranged ? Self.total(response) : (response.expectedContentLength > 0 ? response.expectedContentLength : nil)
         let file = TransferPlan.RemoteFile(urls: [base], name: "media.part", length: length, ranged: ranged && length != nil)
-        return TransferPlan(kind: .file, headers: headers, files: [file], fileExtension: Self.fileExtension(base, mime: mime, head: head))
+        return TransferPlan(kind: .file, headers: headers, files: [file], fileExtension: Self.fileExtension(base, mime: mime, head: head),
+                            danmakuFeed: DanmakuSource.feed(for: channel.url))
     }
 
     private func prepare(_ dash: DashFiles) async throws -> TransferPlan {
@@ -204,6 +214,8 @@ struct Transfer: Sendable {
         var plan: TransferPlan
         if old.kind == .dash, let dash = DashStreams.files(for: channel.url, quality: old.quality) { plan = try await prepare(dash) }
         else { plan = try await prepare(channel) }
+        // A link renewed after the feed left the registry keeps the one the download started with (#4819).
+        if plan.danmakuFeed == nil { plan.danmakuFeed = old.danmakuFeed }
         if plan.kind == old.kind {
             switch plan.kind {
             case .file, .dash:
