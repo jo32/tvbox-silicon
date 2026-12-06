@@ -1591,6 +1591,9 @@ private struct NovelReaderSpeedControl: View {
         Button { showsSpeed = true } label: {
             Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
         }
+        // The five tabs beside it use maxWidth: .infinity; without fixedSize the round button is
+        // squeezed and clipped at the panel edge on narrow iPhones (#4798).
+        .fixedSize()
         .popover(isPresented: $showsSpeed, arrowEdge: .top) {
             ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: NovelStore.autoAdvanceRange)
         }
