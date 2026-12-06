@@ -174,8 +174,9 @@ struct NovelPageKey: Equatable {
         catch { missing[chapter] = error.novelMessage }
     }
 
-    /// Opens a chapter on its own, at `position` (0–1) of it.
-    func open(_ index: Int, position: Double = 0) async {
+    /// Opens a chapter on its own, at `position` (0–1) of it, or at the character `location` when switching from the
+    /// page layout.
+    func open(_ index: Int, position: Double = 0, location exact: Int? = nil) async {
         guard !chapters.isEmpty else { return }
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
@@ -183,11 +184,19 @@ struct NovelPageKey: Equatable {
         do {
             let content = try await load(index)
             let length = NovelTypeStyle.length(content)
-            place = NovelPlace(chapter: index, location: position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            let location = exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            place = NovelPlace(chapter: index, location: location)
             let made = Self.lines(content, chapter: index)
             setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
-            let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
-            anchor = position > 0 ? made[target].id : made.first?.id
+            if exact != nil {
+                // From the page layout: the line holding that very character, found with the positions both layouts
+                // share rather than a share of the line count, which drifted a few lines on every switch (#4737).
+                anchor = made[min(Self.line(at: location, in: Self.lineCharStarts(content)), made.count - 1)].id
+            } else {
+                // Places saved and bookmarked in the scroll layout are a share of its lines.
+                let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
+                anchor = position > 0 ? made[target].id : made.first?.id
+            }
             save(force: true)
             fetchNeighbours(of: index)
         } catch is CancellationError {
@@ -254,19 +263,31 @@ struct NovelPageKey: Equatable {
         switch turn {
         case .pages:
             let chapter = scrollChapter
-            var fraction = 0.0
-            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
-                fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
-            }
-            if let content = contents[chapter] {
-                place = NovelPlace(chapter: chapter, location: Int(Double(NovelTypeStyle.length(content)) * fraction))
-            } else {
+            guard let content = contents[chapter] else {
+                // Chapter text not cached yet: fall back to opening it at the current scroll fraction.
+                var fraction = 0.0
+                if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                    fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
+                }
                 Task { await open(chapter, position: fraction) }
+                return
             }
+            // Map the current scroll line to the exact character position the page layout uses. The old code
+            // treated the line number as a fraction of the text; the two are not proportional, so every switch
+            // drifted a few lines (#4737).
+            let starts = Self.lineCharStarts(content)
+            var row = 0
+            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                row = min(max(0, lines[at].offset), starts.count - 1)
+            }
+            // Still on the line the column opened at: keep the page's own place. A page often starts inside a
+            // paragraph, and the paragraph's start can be on the page before, so switching there and back lost a page.
+            let end = row + 1 < starts.count ? starts[row + 1] : Int.max
+            if let place, place.chapter == chapter, (starts[row]..<end).contains(place.location) { return }
+            place = NovelPlace(chapter: chapter, location: starts[row])
         case .scroll:
-            guard let place, let content = contents[place.chapter] else { return }
-            let fraction = Double(place.location) / Double(max(1, NovelTypeStyle.length(content)))
-            Task { await open(place.chapter, position: fraction) }
+            guard let place, contents[place.chapter] != nil else { return }
+            Task { await open(place.chapter, location: place.location) }
         }
     }
 
@@ -410,6 +431,32 @@ struct NovelPageKey: Equatable {
             if current.count < limit / 3, !pieces.isEmpty { pieces[pieces.count - 1] += current } else { pieces.append(current) }
         }
         return pieces
+    }
+
+    /// The scroll line that holds character `location`: the last one starting at or before it.
+    static func line(at location: Int, in starts: [Int]) -> Int {
+        var row = 0
+        for (index, start) in starts.enumerated() where start <= location { row = index }
+        return row
+    }
+
+    /// The character position, in `text(content)`, where each scroll line starts. Line 0 (the heading) maps to the
+    /// chapter opening; the rest map to the first character of each paragraph piece. Both layouts index into this
+    /// same text, so these positions give an exact round trip when switching between them (#4737).
+    static func lineCharStarts(_ content: NovelContent) -> [Int] {
+        let paragraphs = NovelTypeStyle.paragraphs(content)
+        let body = paragraphs.joined(separator: "\n")
+        let decoration = NovelTypeStyle.length(content) - (body as NSString).length
+        var starts = [0]
+        var cursor = decoration
+        for paragraph in paragraphs {
+            for piece in pieces(paragraph) {
+                starts.append(cursor)
+                cursor += (piece as NSString).length
+            }
+            cursor += 1  // the "\n" between paragraphs in text(content)
+        }
+        return starts
     }
 }
 
