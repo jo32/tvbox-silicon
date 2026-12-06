@@ -163,6 +163,7 @@ struct DiscoverCalendarView: View {
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
         // and keeps its background, so the grid doesn't run under the clock once scrolled (as DiscoverListView, #3972).
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarBackground(navigationBarBackground, for: .navigationBar)
         #endif
     }
     #endif
@@ -181,6 +182,15 @@ struct DiscoverCalendarView: View {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         }
     }
+
+    #if os(iOS)
+    /// Before iOS 26 a bar applies its color scheme only while its background shows: at the top of the page the
+    /// transparent bar kept light mode's dark title and Back on this dark canvas (#4899). Its background is the one it
+    /// takes once scrolled anyway. iOS 26's bar takes the scheme without one.
+    private var navigationBarBackground: Visibility {
+        if #available(iOS 26, *) { .automatic } else { .visible }
+    }
+    #endif
 
     private func load() async {
         let (key, kind, region) = (key, kind, region)

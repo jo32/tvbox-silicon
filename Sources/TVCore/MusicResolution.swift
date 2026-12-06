@@ -402,7 +402,9 @@ public struct MusicResolver: Sendable {
                 return nil
             }
             if let winner {
-                return selection(current, winner, degraded: false, attempts: attempts, untried: queue)
+                let untried = await companionChannels(after: queue, lookup: widened ? nil : wider, done: looked.isDone, track: current,
+                                                      asked: Set(attempts.map(\.candidate.id)).union(excluding))
+                return selection(current, winner, degraded: false, attempts: attempts, untried: untried)
             }
             // Nothing wanted yet: once the lookup is back, or when nothing else is left to ask, the other catalogs'
             // channels join, their first choices before this catalog's fallbacks, as for a song found in every catalog.
@@ -432,7 +434,18 @@ public struct MusicResolver: Sendable {
             if !channelsListed { throw MusicProviderError.noChannels }
             throw Self.summary(failures, budgetSpent: !queue.isEmpty)
         }
-        return selection(current, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: queue)
+        let untried = await companionChannels(after: queue, lookup: widened ? nil : wider, done: looked.isDone, track: current,
+                                              asked: Set(attempts.map(\.candidate.id)).union(excluding))
+        return selection(current, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: untried)
+    }
+
+    /// The song's channels left untried, then the other catalogs' channels for it when the lookup is already back. A
+    /// song's own channel answering after the lookup had found the song elsewhere dropped what it found: when that
+    /// stream then gave no sound, the player had no other channel to move to and skipped the song (#4837).
+    private func companionChannels(after untried: [MusicCandidate], lookup: Task<MusicTrack?, Never>?, done: Bool, track: MusicTrack,
+                                   asked: Set<String>) async -> [MusicCandidate] {
+        guard done, let lookup, let more = await lookup.value, more.ids.count > track.ids.count else { return untried }
+        return untried + (await pending(for: more, asked: asked.union(untried.map(\.id)))).queue
     }
 
     /// The channels to ask for `track`, in the routes' order, leaving out those in `asked`: those whose channel is

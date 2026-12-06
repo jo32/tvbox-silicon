@@ -91,7 +91,7 @@ class Spider(Spider):
                     assert response.headers['Content-Type'] == 'application/vnd.apple.mpegurl'
                     assert response.read().decode() == '#EXTM3U\n# chosen line'
                 assert (job / 'proxy-active').exists()
-                # AVPlayer reads progressive media in ranges; repeated ranges reuse one spider response.
+                # Ranges use the served manifest bytes, but every manifest request is fresh for live playlists.
                 ranged = urllib.request.Request(url, headers={'Range': 'bytes=0-1'})
                 with urllib.request.urlopen(ranged, timeout=5) as response:
                     assert response.status == 206 and response.headers['Content-Range'] == 'bytes 0-1/21', response.headers
@@ -106,7 +106,7 @@ class Spider(Spider):
                 counter_url = url.split('&')[0] + '&kind=count'
                 with urllib.request.urlopen(counter_url, timeout=5) as response:
                     proxied = int(response.read())
-                assert proxied == 2, f'spider localProxy ran {proxied} times; ranges must reuse the cached response'
+                assert proxied == 5, f'spider localProxy ran {proxied} times; manifest requests must refresh'
                 process.stdin.close()
                 assert process.wait(timeout=5) == 0
             finally:

@@ -3,6 +3,28 @@ import Testing
 @testable import TVCore
 
 struct DashStreamsTests {
+    /// Resolving the next episode ahead every few minutes of a long video must not drop the playback a player
+    /// still reads (#4802): AVPlayer then failed mid-video with "This playback has expired".
+    @Test func aPlayedStreamOutlivesLaterResolutions() throws {
+        let store = PlaylistStore()
+        func add() -> URL {
+            let token = PlaylistStore.token()
+            store.add(["master.m3u8": "#EXTM3U"], token: token)
+            return URL(string: "\(DashStreams.scheme)://\(token)/master.m3u8")!
+        }
+        let playing = add()
+        store.keep(playing)
+        let later = (0..<12).map { _ in add() }
+        #expect(store.playlist(playing) == "#EXTM3U")
+        // Only the four newest of the others stay.
+        #expect(later.filter { store.playlist($0) != nil } == Array(later.suffix(4)))
+        // Once players moved on to newer playbacks, the old one goes the usual way.
+        for url in later.suffix(3) { store.keep(url) }
+        _ = (0..<5).map { _ in add() }
+        #expect(store.playlist(playing) == nil)
+        #expect(later.suffix(3).allSatisfy { store.playlist($0) != nil })
+    }
+
     @Test func recommendedSourcesRequireAnExplicitSubscription() throws {
         let data = Data(#"{"spider":"./x.jar","sites":[{"key":"a","name":"A","type":1,"api":"https://example.com/api"}],"lives":[{"name":"TV","url":"https://example.com/tv.m3u"}]}"#.utf8)
         let subscription = try Subscription.parse(data, origin: URL(string: "https://example.com/sub.json")!)
