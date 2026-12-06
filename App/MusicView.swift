@@ -1073,7 +1073,7 @@ struct MusicLikedView: View {
                     MusicTrackRowWithLike(track: track) {
                         store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
                     }
-                        
+                }
             }
             .glassRowInsets()
             .pageContainer()
