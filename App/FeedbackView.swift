@@ -62,7 +62,12 @@ struct FeedbackView: View {
         Feedback.context(subscriptions: store.subscriptions, errors: store.subscriptionErrors, history: store.playbackHistory.entries)
     }
     private var empty: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var thanks: String? { sent.map { alreadySent ? L10n.text("Already sent as issue #%lld.", $0.number) : L10n.text("Thanks! Your feedback is issue #%lld.", $0.number) } }
+    private var thanks: String? {
+        sent.map { issue in
+            let line = alreadySent ? L10n.text("Already sent as issue #%lld.", issue.number) : L10n.text("Thanks! Your feedback is issue #%lld.", issue.number)
+            return MemberTag.Kind(tier: issue.tier).map { line + " " + $0.note } ?? line
+        }
+    }
     private var sendingTitle: String {
         progress.map { L10n.text("Uploading… %@", $0.formatted(.percent.precision(.fractionLength(0)))) } ?? L10n.text("Sending…")
     }
@@ -129,7 +134,10 @@ struct FeedbackView: View {
                     ForEach(history.prefix(Feedback.checked)) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
-                        TVSettingsAction(title: "#\(item.number) \(item.title)", value: unread ? L10n.text("New Reply") : status?.progress.title,
+                        let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
+                        let state = unread ? L10n.text("New Reply") : status?.progress.title
+                        TVSettingsAction(title: "#\(item.number) \(item.title)",
+                                         value: [tag?.title, state].compactMap { $0 }.joined(separator: " · "),
                                          busy: checking && status == nil) {
                             reading = item.number
                             read(item)
@@ -184,7 +192,7 @@ struct FeedbackView: View {
         let combined = Feedback.combined(message, context: includeDetails ? context : "")
         // An identical message sent again within minutes: show the issue it already opened, not a second one (#2322).
         if let existing = Feedback.duplicate(of: combined) {
-            sent = Feedback.Issue(number: existing.number, url: existing.url)
+            sent = Feedback.Issue(number: existing.number, url: existing.url, tier: existing.tier)
             alreadySent = true
             message = ""; context = freshContext
             sending = false
@@ -653,6 +661,14 @@ private struct FeedbackPage: View {
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
             Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
+            if let tag = MemberTag.Kind(tier: issue.tier) {
+                let note = Text(tag.note).font(.subheadline).foregroundStyle(.secondary)
+                // One line when it fits; otherwise the tag over the words, so they don't wrap beside it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { MemberTag(kind: tag); note.fixedSize() }
+                    VStack(spacing: 6) { MemberTag(kind: tag); note }
+                }
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { another; open }
                 VStack(spacing: 10) { open; another }
@@ -845,8 +861,12 @@ private struct FeedbackHistory: View {
                     row(item)
                 }
             }
+            #if os(iOS)
+            .background { SettingsStyle.glassPlate(radius: 14) }
+            #else
             .background { Self.card.fill(FeedbackPage.fill) }
             .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
+            #endif
             if failed {
                 Text(L10n.text("Couldn't check for replies. Please try again later."))
                     .font(compact ? .footnote : .callout).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -859,6 +879,7 @@ private struct FeedbackHistory: View {
         let status = statuses[item.number]
         let unread = (status?.replies.count ?? 0) > item.seen
         let expanded = open == item.number
+        let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 open = expanded ? nil : item.number
@@ -869,8 +890,11 @@ private struct FeedbackHistory: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(compact ? .subheadline.weight(.medium) : .body.weight(.medium))
                             .lineLimit(expanded ? nil : 1)
-                        Text(verbatim: "#\(item.number) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text(verbatim: "#\(item.number) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let tag { MemberTag(kind: tag).accessibilityLabel(tag.note) }
+                        }
                     }
                     Spacer(minLength: 8)
                     if unread {
@@ -887,13 +911,16 @@ private struct FeedbackHistory: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if expanded { replies(item, status) }
+            if expanded { replies(item, status, tag: tag) }
         }
         .padding(compact ? 12 : 14)
     }
 
-    private func replies(_ item: Feedback.Sent, _ status: Feedback.Status?) -> some View {
+    private func replies(_ item: Feedback.Sent, _ status: Feedback.Status?, tag: MemberTag.Kind?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let tag {
+                Label(tag.note, systemImage: "bolt.fill").font(.footnote.weight(.medium)).foregroundStyle(tag.accent)
+            }
             if let replies = status?.replies, !replies.isEmpty {
                 ForEach(replies, id: \.self) { reply in
                     VStack(alignment: .leading, spacing: 4) {
@@ -957,10 +984,21 @@ private struct FeedbackKindCard: View {
             .padding(compact ? 12 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
+                #if os(iOS)
+                SettingsStyle.glassPlate(radius: 14)
+                    .overlay { shape.fill(selected ? kind.tint.opacity(0.14) : Color.primary.opacity(hovering ? 0.03 : 0)) }
+                #else
                 shape.fill(FeedbackPage.fill)
                     .overlay { shape.fill(selected ? kind.tint.opacity(0.14) : Color.primary.opacity(hovering ? 0.03 : 0)) }
+                #endif
             }
-            .overlay { shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0.08), lineWidth: selected ? 1.5 : 1) }
+            .overlay {
+                #if os(iOS)
+                shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0), lineWidth: selected ? 1.5 : 1)
+                #else
+                shape.strokeBorder(selected ? kind.tint.opacity(0.85) : Color.primary.opacity(hovering ? 0.14 : 0.08), lineWidth: selected ? 1.5 : 1)
+                #endif
+            }
             .contentShape(shape)
         }
         .buttonStyle(.plain)

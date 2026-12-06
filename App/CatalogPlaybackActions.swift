@@ -172,7 +172,7 @@ struct SourceSkipButton: View {
             Button { session.skipSourceSegment() } label: {
                 Label(skip.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), systemImage: "forward.fill")
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
-                    .glassSurface(.regular.interactive(), in: Capsule())
+                    .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
@@ -209,7 +209,7 @@ struct SkipNoticeView: View {
             .font(.subheadline.weight(.semibold))
             .buttonStyle(.plain)
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .glassSurface(.regular.interactive(), in: Capsule())
+            .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
             .foregroundStyle(.white)
             .animation(.smooth(duration: 0.25), value: notice)
             .padding(.leading, 20).padding(.bottom, 96)

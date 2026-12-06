@@ -120,3 +120,22 @@ import Testing
     #expect(statuses[191]?.replies.isEmpty == true)
     #expect(String(Feedback.reply("Could you send a **screen recording**?\n- iOS 18.5").characters) == "Could you send a screen recording?\n- iOS 18.5")
 }
+
+@Test func feedbackKnowsProAndCoreMembersIssues() throws {
+    // The server's answer to a message, from before and after it said the tier.
+    let old = try JSONDecoder().decode(Feedback.Issue.self, from: Data(#"{"number":7,"url":"https://github.com/o/r/issues/7"}"#.utf8))
+    #expect(old.tier == nil)
+    let core = try JSONDecoder().decode(Feedback.Issue.self, from: Data(#"{"number":8,"url":"https://github.com/o/r/issues/8","tier":"core"}"#.utf8))
+    #expect(core.tier == "core")
+    let neither = try JSONDecoder().decode(Feedback.Issue.self, from: Data(#"{"number":9,"url":"https://github.com/o/r/issues/9","tier":null}"#.utf8))
+    #expect(neither.tier == nil)
+    // Kept with what was sent, so Your Feedback tags it before the statuses come.
+    let defaults = try #require(UserDefaults(suiteName: "feedback-tier-\(UUID())"))
+    Feedback.remember(core, message: "Subtitles drift", kind: .bug, defaults: defaults)
+    Feedback.remember(old, message: "Reverse the episodes", kind: .idea, defaults: defaults)
+    #expect(Feedback.sent(defaults: defaults).map(\.tier) == [nil, "core"])
+    // The statuses: the label, or nothing from an older server.
+    let statuses = try Feedback.statuses(Data(#"{"issues":[{"number":8,"state":"open","replies":[],"tier":"pro"},{"number":7,"state":"closed","replies":[]}]}"#.utf8))
+    #expect(statuses[8]?.tier == "pro")
+    #expect(statuses[7]?.tier == nil)
+}

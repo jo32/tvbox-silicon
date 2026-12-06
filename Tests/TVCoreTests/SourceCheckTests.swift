@@ -156,3 +156,88 @@ private actor Gauge {
     #expect(check.responding.map(\.site.key) == ["s2", "s0"])
     #expect(check.responding.map(\.seconds) == [0.2, 0.9])
 }
+
+/// Waits (generously: a busy machine is slow) until the check has finished.
+@MainActor private func finish(_ check: SourceCheck) async throws {
+    let deadline = ContinuousClock.now + .seconds(30)
+    while check.running, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(!check.running)
+}
+
+// #4418: Check These Again asks only the not-responding sources. The others keep their answers, a source that answers
+// now moves to Response Times, and one whose answer says nothing (offline, stopped) keeps its last outcome.
+@Test @MainActor func sourceCheckAsksTheFailingOnesAgain() async throws {
+    let sites = (0..<5).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let check = SourceCheck()
+    check.start(sites, width: 2) { site in
+        switch site.key {
+        case "s0", "s2": .working(seconds: 0.3)
+        case "s1": .failed("refused")
+        default: .timedOut
+        }
+    }
+    try await finish(check)
+    #expect(check.failing.map(\.key) == ["s1", "s3", "s4"])
+    #expect(check.rechecked == nil)
+
+    let asked = AskedKeys()
+    let gate = Gate()
+    check.recheck(check.failing, width: 3) { site in
+        await asked.add(site.key)
+        await gate.wait()
+        switch site.key {
+        case "s1": return .working(seconds: 0.5)
+        case "s3": return .skipped
+        default: return .failed("still down")
+        }
+    }
+    // While they're asked, they stay listed with their old reasons, and the round counts only them.
+    #expect(check.running && check.rechecking)
+    #expect(check.total == 3 && check.done == 0)
+    #expect(check.failing.map(\.key) == ["s1", "s3", "s4"])
+    #expect(check.isAsking(sites[1]) && !check.isAsking(sites[0]))
+    await gate.open()
+    try await finish(check)
+
+    #expect(Set(await asked.keys) == ["s1", "s3", "s4"])
+    #expect(check.done == 3)
+    #expect(check.failing.map(\.key) == ["s3", "s4"])
+    #expect(check.outcome(sites[3]) == .timedOut)
+    #expect(check.outcome(sites[4]) == .failed("still down"))
+    #expect(check.responding.map(\.site.key) == ["s0", "s2", "s1"])
+    #expect(check.rechecked == SourceCheck.Rechecked(responding: 1, failing: 2))
+    #expect(!check.isAsking(sites[1]))
+
+    // A full check afterwards starts over and forgets the recheck.
+    check.start(sites, width: 5) { _ in .working(seconds: 0.1) }
+    #expect(!check.rechecking && check.rechecked == nil && check.total == 5)
+    try await finish(check)
+    #expect(check.failing.isEmpty)
+}
+
+@Test @MainActor func sourceCheckRechecksOnlySourcesItChecked() {
+    let check = SourceCheck()
+    let stranger = Site(key: "x", name: "x", type: 1, api: "https://api.example/x", raw: [:])
+    check.recheck([stranger]) { _ in .working(seconds: 0.1) }
+    #expect(!check.running && check.total == 0)
+}
+
+private actor AskedKeys {
+    var keys: [String] = []
+    func add(_ key: String) { keys.append(key) }
+}
+
+/// Holds every probe until the test opens it.
+private actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+    func open() {
+        isOpen = true
+        for waiter in waiters { waiter.resume() }
+        waiters = []
+    }
+}

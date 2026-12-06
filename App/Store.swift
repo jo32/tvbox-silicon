@@ -1057,7 +1057,10 @@ import TVCore
             }
         }
         saveSubscriptionList()
-        rebuildSubscription()
+        // A refresh brings new copies of the same subscriptions, so what is on screen stays: Update on Launch finishing
+        // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
+        // copies (`SearchModel.search` starts over when the subscription changes).
+        rebuildSubscription(resetting: false)
     }
     private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
         documents[entry.address] = value
@@ -1408,7 +1411,8 @@ import TVCore
 
     /// The Watch Now source row: pinned, then built-in, then the Telegram group, then the sources
     /// page's subscription order. Telegram channels ride with their group rather than the built-ins,
-    /// so the row reads the way the sources page does.
+    /// so the row reads the way the sources page does. With the viewer's own order on (Arrange Sources), that order
+    /// wins for the whole row (#4255).
     func recommendationSites(_ config: Subscription) -> [Site] {
         let stamp = currentSiteListStamp()
         if stamp == siteListStamp, let cached = recommendationCache { return cached }
@@ -1416,7 +1420,9 @@ import TVCore
         let pinned = leading.filter { pinnedSources.contains($0, origin: config.origin) }
         let builtIn = leading.filter { $0.isBuiltIn && !$0.isTelegram && !pinnedSources.contains($0, origin: config.origin) }
         let groups = sourceGroups(includeHidden: false)
-        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups)
+        let order = sourceOrder, origin = config.origin
+        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups,
+                                          arrange: order.enabled ? { order.arrange($0, origin: origin) } : nil)
         rememberSiteLists(stamp)
         recommendationCache = result
         return result

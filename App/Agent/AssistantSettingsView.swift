@@ -195,18 +195,20 @@ struct AssistantSettingsView: View {
     private var page: some View {
         @Bindable var model = model
         return Form { Group {
-            Section {
+            SettingsCardSection {
                 Toggle(isOn: $enabled) {
                     FormLabel(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("assistant.enabled")
+            } header: {
+                EmptyView()
             } footer: {
                 // Subtitle translation needs this page, but its switch is in the player (#3875).
                 Text(AssistantSettingsModel.howToOpen + " " + L10n.text("It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu."))
             }
 
-            Section {
+            SettingsCardSection {
                 if AgentSettings.offersChatGPTSignIn {
                     Picker(selection: Binding(get: { model.kind }, set: { model.choose($0) })) {
                         Text(L10n.text("ChatGPT")).tag(AssistantSettingsModel.Kind.chatGPT)
@@ -232,12 +234,14 @@ struct AssistantSettingsView: View {
                 }
             }
 
-            Section {
+            SettingsCardSection {
                 Picker(selection: $model.model) {
                     Text(L10n.text("Automatic")).tag(String?.none)
                     ForEach(model.models) { Text($0.name).tag(String?.some($0.id)) }
                     // The saved one, while the list hasn't loaded.
-                    if let picked = model.model, !model.models.contains(where: { $0.id == picked }) { Text(picked).tag(String?.some(picked)) }
+                    if let picked = model.model, !model.models.contains(where: { $0.id == picked }) {
+                        Text(picked).tag(String?.some(picked))
+                    }
                 } label: {
                     FormLabel(symbol: "cpu", tint: .gray, title: L10n.text("Model"))
                 }
@@ -246,20 +250,26 @@ struct AssistantSettingsView: View {
                     FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes"))
                 }
                 .settingsSwitch()
+            } header: {
+                EmptyView()
             } footer: {
                 Text(AssistantSettingsModel.asksNote)
             }
 
-            Section {
+            SettingsCardSection {
                 Button(role: .destructive) { confirmsClear = true } label: {
                     FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Clear Conversation")).foregroundStyle(.red)
                 }
                 .formRowButton()
                 .disabled(assistant.messages.isEmpty)
+            } header: {
+                EmptyView()
             } footer: {
                 Text(AssistantSettingsModel.privacyNote)
             }
-        }.settingsRows() }
+        }
+        .environment(\.settingsGlassCards, true)
+        .settingsRows() }
         .settingsForm(L10n.text("Assistant"))
     }
 

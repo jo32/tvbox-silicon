@@ -1506,7 +1506,7 @@ private final class StillRegions: @unchecked Sendable {
         encoder.setTexture(planes[0][0], index: 0); encoder.setTexture(planes[0][1], index: 1); encoder.setTexture(map, index: 2)
         var threshold = Self.threshold
         encoder.setBytes(&threshold, length: MemoryLayout<Float>.size, index: 0)
-        encoder.dispatchThreads(MTLSize(width: map.width, height: map.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+        encoder.dispatchGrid(width: map.width, height: map.height)
         var outputs: [CVPixelBuffer] = []
         encoder.setComputePipelineState(blend)
         for (buffer, phase) in zip(made, phases) {
@@ -1517,7 +1517,7 @@ private final class StillRegions: @unchecked Sendable {
                 for (index, item) in [planes[plane][0], planes[plane][1], madeTexture, map, target].enumerated() { encoder.setTexture(item, index: index) }
                 var value = phase
                 encoder.setBytes(&value, length: MemoryLayout<Float>.size, index: 0)
-                encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+                encoder.dispatchGrid(width: target.width, height: target.height)
             }
             CVBufferPropagateAttachments(previous, out)
             outputs.append(out)
@@ -1561,6 +1561,16 @@ private final class StillRegions: @unchecked Sendable {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool.pool, &buffer)
         return buffer
+    }
+}
+
+private extension MTLComputeCommandEncoder {
+    /// A thread per point of a `width` x `height` grid, in whole 16x16 groups; each kernel returns early outside its
+    /// texture. `dispatchThreads` would need non-uniform threadgroups, which the A8 and A10X in Apple TV HD and
+    /// Apple TV 4K (1st generation) lack: there Metal throws "API is not supported" and the app quits.
+    func dispatchGrid(width: Int, height: Int) {
+        dispatchThreadgroups(MTLSize(width: (width + 15) / 16, height: (height + 15) / 16, depth: 1),
+                             threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
     }
 }
 
@@ -1659,8 +1669,7 @@ final class HDRConverter: @unchecked Sendable {
             var params = Self.params(for: buffer, fullRange: format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, curve: strength.curve)
             for (index, item) in [lumaIn, chromaIn, lumaOut, chromaOut].enumerated() { encoder.setTexture(item, index: index) }
             encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
-            encoder.dispatchThreads(MTLSize(width: chromaOut.width, height: chromaOut.height, depth: 1),
-                                    threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+            encoder.dispatchGrid(width: chromaOut.width, height: chromaOut.height)
             CVBufferRemoveAllAttachments(out)
             CVBufferPropagateAttachments(buffer, out)
             CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)

@@ -83,10 +83,16 @@ public enum DanmakuService {
         try save(servers: servers(defaults: defaults).filter { $0 != address }, defaults: defaults)
     }
     public static var serversNote: String {
-        L10n.text("Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.")
+        L10n.text("Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.")
     }
-    /// Asks a server before it is added: it must answer a title search as Dandanplay does. The official one isn't asked
-    /// (its requests are few and shared by every install). Returns the address as it is saved.
+    /// Validates and normalizes an address locally, without contacting the server (#4492). A self-hosted server may
+    /// need a cold start or answer several platforms slowly on its first request, so adding it must not hang on a
+    /// probe that would time out. Returns the address as it is saved; callers can `check` it later, on demand.
+    public static func normalized(_ address: String) throws -> String {
+        try CatalogDanmakuClient(address: address.trimmingCharacters(in: .whitespacesAndNewlines)).server.absoluteString
+    }
+    /// Asks a server to answer a title search as Dandanplay does. The official one isn't asked (its requests are few
+    /// and shared by every install). Called only by the manual Test action, never while adding (#4492).
     public static func check(_ address: String, transport: DanmakuHTTP? = nil) async throws -> String {
         let client = try CatalogDanmakuClient(address: address.trimmingCharacters(in: .whitespacesAndNewlines), transport: transport)
         if client.server.absoluteString != CatalogDanmakuClient.defaultServer { try await client.check() }

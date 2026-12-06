@@ -519,6 +519,8 @@
 "The server closed the connection early." = "The server closed the connection early.";
 "Not enough storage: this needs %@ more, and %@ is free." = "Not enough storage: this needs %@ more, and %@ is free.";
 "Offline Cache" = "Offline Cache";
+"Portrait Playback for Offline Downloads" = "Portrait Playback for Offline Downloads";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation.";
 "This cached video is no longer on this device." = "This cached video is no longer on this device.";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ is no longer in your subscription, so caching can't continue.";
 "Nothing Cached" = "Nothing Cached";
@@ -998,6 +1000,11 @@
 "Your feedback is now issue #%lld on GitHub." = "Your feedback is now issue #%lld on GitHub.";
 "Send Another" = "Send Another";
 "Your Feedback" = "Your Feedback";
+"Feedback from Pro members is handled first." = "Feedback from Pro members is handled first.";
+"Core" = "Core";
+"Yingxia Core" = "Yingxia Core";
+"Feedback from Core members is handled first." = "Feedback from Core members is handled first.";
+"Feedback from Pro and Core members is handled first." = "Feedback from Pro and Core members is handled first.";
 "%lld sent · %lld adopted" = "%lld sent · %lld adopted";
 "Received" = "Received";
 "Replied" = "Replied";
@@ -1085,6 +1092,8 @@
 "Back %@ seconds" = "Back %@ seconds";
 "Forward %@ seconds" = "Forward %@ seconds";
 "Picture Size" = "Picture Size";
+"Picture Aspect Ratio" = "Picture Aspect Ratio";
+"Original Aspect Ratio" = "Original Aspect Ratio";
 "Fit" = "Fit";
 "Fill" = "Fill";
 "Stretch" = "Stretch";
@@ -1229,6 +1238,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again.";
 "This device can't play this Dolby Vision video. Try another line." = "This device can't play this Dolby Vision video. Try another line.";
 "This device couldn't show this video's picture, only its sound. Try another line." = "This device couldn't show this video's picture, only its sound. Try another line.";
+"The video kept loading but didn't play on this device. Try another line." = "The video kept loading but didn't play on this device. Try another line.";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays.";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "This Dolby Vision video couldn't be converted to SDR on this device. Try another line.";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR.";
@@ -2384,7 +2394,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "Its subscriptions, favorites, Continue Watching and search history are deleted from this device.";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.";
 "Built-in Danmaku Services" = "Built-in Danmaku Services";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device.";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili.";
 "No comments were found for this link." = "No comments were found for this link.";
 "Search On" = "Search On";
@@ -2456,6 +2466,7 @@
 "This Telegram post is no longer in the channel's public preview." = "This Telegram post is no longer in the channel's public preview.";
 "This Telegram post has no playable video." = "This Telegram post has no playable video.";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app.";
+"Too large to play" = "Too large to play";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk didn't return the share's file list. The link may have expired.";
 "This Baidu share has no video Yingxia can play." = "This Baidu share has no video Yingxia can play.";
@@ -3382,6 +3393,17 @@
 "Choose Lyrics" = "Choose Lyrics";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML Lyrics";
+"Online TTML Lyrics" = "Online TTML Lyrics";
+"AMLL TTML DB Address" = "AMLL TTML DB Address";
+"Official AMLL Service" = "Official AMLL Service";
+"Custom Mirror" = "Custom Mirror";
+"Mirror Address" = "Mirror Address";
+"Use Official Service" = "Use Official Service";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
+"Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
 "Import TTML…" = "Import TTML…";
 "Word timing from a local lyrics file" = "Word timing from a local lyrics file";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";
@@ -3418,6 +3440,84 @@
 "Downloading the %@ model… %@" = "Downloading the %@ model… %@";
 "Couldn't download the %@ model" = "Couldn't download the %@ model";
 "Upscaling pages with %@" = "Upscaling pages with %@";
+
+/* Settings › Playback › Loading Animation */
+"Loading Animation" = "Loading Animation";
+"Pattern" = "Pattern";
+"Reveal" = "Reveal";
+"Matching Pattern" = "Matching Pattern";
+"Shown in the player while a video gets ready. The video then comes in through the dots." = "Shown in the player while a video gets ready. The video then comes in through the dots.";
+"How the video comes in. Matching Pattern uses the one named under each pattern." = "How the video comes in. Matching Pattern uses the one named under each pattern.";
+"Ripple" = "Ripple";
+"Breath" = "Breath";
+"Double Helix" = "Double Helix";
+"Grain" = "Grain";
+"Spiral Arms" = "Spiral Arms";
+"Smoke" = "Smoke";
+"Plasma" = "Plasma";
+"Light Band" = "Light Band";
+"Snowflakes" = "Snowflakes";
+"Lens" = "Lens";
+"Halftone" = "Halftone";
+"Unzip" = "Unzip";
+"Denoise" = "Denoise";
+"Spiral Wipe" = "Spiral Wipe";
+"Dissolve" = "Dissolve";
+"Interference" = "Interference";
+"Stream" = "Stream";
+"Cell Bloom" = "Cell Bloom";
+"Breathing" = "Breathing";
+"Reveal Time" = "Reveal Time";
+"Dot Spacing" = "Dot Spacing";
+"Dot Size" = "Dot Size";
+"Noise Scale" = "Noise Scale";
+"Dot Glow" = "Dot Glow";
+"Dots" = "Dots";
+"Classic: the spinners from before, in the player and while covers load." = "Classic: the spinners from before, in the player and while covers load.";
+"Each pattern keeps its own values." = "Each pattern keeps its own values.";
 "Load Pictures and Info Through Yingxia" = "Load Pictures and Info Through Yingxia";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
+"Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";
+
+"Test Server" = "Test Server";
+"Server responded to the test." = "Server responded to the test.";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "Test when the server is ready; a slow first reply won't stop it being saved.";
+"Test" = "Test";
+"Check These Again" = "Check These Again";
+"Checking again %lld of %lld" = "Checking again %lld of %lld";
+"Checked again: %lld responding · %lld still not responding" = "Checked again: %lld responding · %lld still not responding";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "Player Style";
+"Glass" = "Glass";
+"Glass Tint in Light Mode" = "Glass Tint in Light Mode";
+"Glass Tint in Dark Mode" = "Glass Tint in Dark Mode";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read.";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "How Now Playing looks when it fills the window. It's also in the song's More menu.";
+"Ends in %@" = "Ends in %@";
+"Next song in %@" = "Next song in %@";
+"Drag to Seek" = "Drag to Seek";
+"Now" = "Now";
+"Mute" = "Mute";
+"Unmute" = "Unmute";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "Black Gold";
+"Black Gold and Pink are for Pro members." = "Black Gold and Pink are for Pro members.";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "Controls Style";
+"Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
+"How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
+"Studio (Player Style)" = "Studio";
+"Glass and Studio are for Pro members." = "Glass and Studio are for Pro members.";
+"Your free tries are used up." = "Your free tries are used up.";
+"Free tries left: %@" = "Free tries left: %@";
+"Your free tries of %@ are used up." = "Your free tries of %@ are used up.";
+"%@ %d" = "%@ %d";
+", " = ", ";
+"Icon Only" = "Icon Only";

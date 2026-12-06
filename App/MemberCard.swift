@@ -1,7 +1,8 @@
 import SwiftUI
 import TVCore
 
-/// The card that leads Settings › Account, like a membership card in a wallet: black with gold foil for Pro, midnight
+/// The card that leads Settings › Account, like a membership card in a wallet: black with gold foil for Pro, deep purple
+/// with violet foil for Core (Pro's feedback perks, given by the developer), midnight
 /// blue with silver for everyone else (and always in App Store builds, which never show Pro). It carries the points,
 /// the person, and how long Pro lasts, and catches the light once when it appears.
 struct MemberCard: View {
@@ -9,6 +10,8 @@ struct MemberCard: View {
         case member
         /// `until` is nil for life.
         case pro(until: Date?)
+        /// Pro's feedback perks, given by the developer; `until` is nil for good.
+        case core(until: Date?)
     }
 
     let name: String
@@ -35,7 +38,12 @@ struct MemberCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheen: CGFloat = -0.7
 
+    /// Pro or Core: foil rather than silver.
     private var isPro: Bool { tier != .member }
+    private var isCore: Bool { if case .core = tier { true } else { false } }
+    private var foil: LinearGradient { isCore ? MemberCard.violet : MemberCard.gold }
+    private var foilGlow: Color { isCore ? MemberCard.violetGlow : MemberCard.goldGlow }
+    private var foilInk: Color { isCore ? MemberCard.violetInk : MemberCard.ink }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
@@ -47,7 +55,11 @@ struct MemberCard: View {
             footer
         }
         .padding(Metrics.padding)
+        #if os(iOS)
+        .frame(maxWidth: .infinity, minHeight: Metrics.minHeight)
+        #else
         .frame(maxWidth: Metrics.maxWidth, minHeight: Metrics.minHeight)
+        #endif
         // Its own height, never stretched (Apple TV's left column is as tall as the screen).
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
@@ -88,14 +100,14 @@ struct MemberCard: View {
     @ViewBuilder private var badge: some View {
         if isPro {
             HStack(spacing: 5) {
-                Image(systemName: "crown.fill")
-                Text(verbatim: "PRO").tracking(1.6)
+                Image(systemName: isCore ? "sparkles" : "crown.fill")
+                Text(verbatim: isCore ? "CORE" : "PRO").tracking(1.6)
             }
             .font(.system(size: Metrics.badge, weight: .heavy))
-            .foregroundStyle(MemberCard.ink)
+            .foregroundStyle(foilInk)
             .padding(.horizontal, Metrics.badge * 0.9).padding(.vertical, Metrics.badge * 0.42)
-            .background(MemberCard.gold, in: Capsule())
-            .shadow(color: MemberCard.goldGlow.opacity(0.5), radius: 6)
+            .background(foil, in: Capsule())
+            .shadow(color: foilGlow.opacity(0.5), radius: 6)
         } else {
             Text(L10n.text("Member"))
                 .font(.system(size: Metrics.badge, weight: .semibold)).tracking(0.8)
@@ -112,7 +124,7 @@ struct MemberCard: View {
                 .foregroundStyle(.white.opacity(0.6))
             Text(points.formatted())
                 .font(.system(size: Metrics.points, weight: .semibold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(isPro ? AnyShapeStyle(MemberCard.gold) : AnyShapeStyle(LinearGradient(colors: [.white, Color(white: 0.78)], startPoint: .top, endPoint: .bottom)))
+                .foregroundStyle(isPro ? AnyShapeStyle(foil) : AnyShapeStyle(LinearGradient(colors: [.white, Color(white: 0.78)], startPoint: .top, endPoint: .bottom)))
                 .contentTransition(.numericText())
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
@@ -139,7 +151,7 @@ struct MemberCard: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(status.caption).font(.system(size: Metrics.caption, weight: .medium)).foregroundStyle(.white.opacity(0.55))
                     Text(status.value).font(.system(size: Metrics.value, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(isPro ? AnyShapeStyle(MemberCard.gold) : AnyShapeStyle(.white))
+                        .foregroundStyle(isPro ? AnyShapeStyle(foil) : AnyShapeStyle(.white))
                 }
                 .lineLimit(1).minimumScaleFactor(0.75)
             }
@@ -150,6 +162,8 @@ struct MemberCard: View {
         switch tier {
         case .pro(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
         case .pro(.none): (L10n.text("Yingxia Pro"), L10n.text("Lifetime"))
+        case .core(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
+        case .core(.none): (L10n.text("Yingxia Core"), L10n.text("Lifetime"))
         case .member: memberSince.map { (L10n.text("Member Since"), $0.formatted(.dateTime.year().month())) }
         }
     }
@@ -176,8 +190,8 @@ struct MemberCard: View {
     private var picture: some View {
         AccountAvatar(name: name, url: avatarURL, size: Metrics.avatar,
                       initialFont: .system(size: Metrics.avatar * 0.44, weight: .semibold, design: .rounded),
-                      foreground: isPro ? MemberCard.ink : .white,
-                      background: isPro ? MemberCard.gold
+                      foreground: isPro ? foilInk : .white,
+                      background: isPro ? foil
                                         : LinearGradient(colors: [Color(red: 0.42, green: 0.55, blue: 1),
                                                                   Color(red: 0.25, green: 0.78, blue: 0.95)],
                                                          startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -187,12 +201,13 @@ struct MemberCard: View {
     // MARK: Surface
 
     /// The light in the card's top corner.
-    private var glow: Color { isPro ? MemberCard.goldGlow : Color(red: 0.32, green: 0.48, blue: 1) }
+    private var glow: Color { isPro ? foilGlow : Color(red: 0.32, green: 0.48, blue: 1) }
 
     private var background: some View {
         ZStack {
             LinearGradient(colors: isPro
-                           ? [Color(red: 0.16, green: 0.14, blue: 0.11), Color(red: 0.05, green: 0.045, blue: 0.04)]
+                           ? (isCore ? [Color(red: 0.16, green: 0.11, blue: 0.27), Color(red: 0.05, green: 0.035, blue: 0.1)]
+                                     : [Color(red: 0.16, green: 0.14, blue: 0.11), Color(red: 0.05, green: 0.045, blue: 0.04)])
                            : [Color(red: 0.15, green: 0.21, blue: 0.47), Color(red: 0.05, green: 0.07, blue: 0.19)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             RadialGradient(colors: [glow.opacity(isPro ? 0.38 : 0.5), .clear], center: .topTrailing, startRadius: 0, endRadius: Metrics.maxWidth * 0.75)
@@ -202,7 +217,7 @@ struct MemberCard: View {
                 for ring in 0..<22 {
                     let radius = size.height * (0.3 + Double(ring) * 0.07)
                     let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                    context.stroke(circle, with: .color((isPro ? MemberCard.goldGlow : .white).opacity(ring.isMultiple(of: 2) ? 0.11 : 0.06)),
+                    context.stroke(circle, with: .color((isPro ? foilGlow : .white).opacity(ring.isMultiple(of: 2) ? 0.11 : 0.06)),
                                    lineWidth: 0.7)
                 }
             }
@@ -211,7 +226,7 @@ struct MemberCard: View {
 
     private var border: LinearGradient {
         LinearGradient(colors: isPro
-                       ? [MemberCard.goldGlow.opacity(0.85), MemberCard.goldGlow.opacity(0.12), MemberCard.goldGlow.opacity(0.55)]
+                       ? [foilGlow.opacity(0.85), foilGlow.opacity(0.12), foilGlow.opacity(0.55)]
                        : [.white.opacity(0.32), .white.opacity(0.05), .white.opacity(0.2)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -234,6 +249,13 @@ struct MemberCard: View {
     static let goldGlow = Color(red: 0.88, green: 0.69, blue: 0.33)
     /// Text on gold.
     static let ink = Color(red: 0.17, green: 0.12, blue: 0.04)
+    /// Core's violet foil, banded like the gold.
+    static let violet = LinearGradient(colors: [Color(red: 0.9, green: 0.84, blue: 1), Color(red: 0.62, green: 0.46, blue: 0.96),
+                                                Color(red: 0.86, green: 0.78, blue: 1), Color(red: 0.5, green: 0.33, blue: 0.88)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let violetGlow = Color(red: 0.66, green: 0.5, blue: 1)
+    /// Text on violet.
+    static let violetInk = Color(red: 0.15, green: 0.07, blue: 0.3)
 
     private enum Metrics {
         #if os(tvOS)
@@ -338,7 +360,11 @@ struct EarnTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if os(iOS)
+        .background { SettingsStyle.glassPlate(radius: 18) }
+        #else
         .background(SettingsStyle.rowFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        #endif
         .accessibilityElement(children: .combine)
     }
 }
@@ -358,6 +384,51 @@ struct StatusPill: View {
             #endif
             .foregroundStyle(tint)
             .background(tint.opacity(0.15), in: Capsule())
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
+/// The tag of a member with Pro's feedback perks: gold Pro (paid) or purple Core (given by the developer). Next to the
+/// name in Settings, and on their feedback, which is taken first.
+struct MemberTag: View {
+    enum Kind: Equatable {
+        case pro, core
+
+        /// From the server's `tier`: "pro" or "core". Nil for anything else, and for Pro where Pro isn't offered.
+        @MainActor init?(tier: String?) {
+            switch tier {
+            case "pro" where AccountStore.shared.proAvailable: self = .pro
+            case "core": self = .core
+            default: return nil
+            }
+        }
+
+        var title: String { self == .pro ? L10n.text("Pro") : L10n.text("Core") }
+        var note: String {
+            self == .pro ? L10n.text("Feedback from Pro members is handled first.") : L10n.text("Feedback from Core members is handled first.")
+        }
+        var gradient: LinearGradient {
+            LinearGradient(colors: self == .pro ? [Color(red: 1, green: 0.72, blue: 0.2), Color(red: 1, green: 0.5, blue: 0.2)]
+                                                : [Color(red: 0.69, green: 0.47, blue: 1), Color(red: 0.45, green: 0.3, blue: 0.95)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        /// Words in its colour, readable on light and dark.
+        var accent: Color { self == .pro ? Color(red: 0.9, green: 0.55, blue: 0.1) : Color(red: 0.55, green: 0.36, blue: 0.95) }
+    }
+
+    let kind: Kind
+    var body: some View {
+        Text(kind.title)
+            #if os(tvOS)
+            .font(.system(size: 20, weight: .bold))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            #else
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            #endif
+            .foregroundStyle(.white)
+            .background(kind.gradient, in: Capsule())
             .lineLimit(1)
             .fixedSize()
     }

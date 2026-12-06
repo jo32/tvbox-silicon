@@ -18,6 +18,17 @@ private let origin = URL(string: "https://one.example/fty.json")!
     #expect(saved.action == nil)
 }
 
+/// An index source (`indexs: 1`) searches for a listed title across sources, but its settings and lists open: a drive
+/// source's 网盘配置 searched for its own name instead of opening.
+@Test func onlyTitlesAreSearchedForFromAnIndexSource() throws {
+    let page = CatalogPage(json: ["list": .array([
+        .object(["vod_id": .string("cfg"), "vod_name": .string("网盘设置"), "action": .string("panConfig")]),
+        .object(["vod_id": .string("top"), "vod_name": .string("Charts"), "vod_tag": .string("folder")]),
+        .object(["vod_id": .string("42"), "vod_name": .string("A Film")]),
+    ])], origin: origin)
+    #expect(page.videos.map(\.namesTitle) == [false, false, true])
+}
+
 /// aowu's 哔哩配置 window as the JAR host describes it: the plugin's own views, drawn by the app.
 @Test func pluginWindowsDecodeTheirViews() throws {
     let json = ##"{"msg":"bili","notices":["正在获取二维码..."],"ui":{"links":["bilibili://login"],"windows":[{"id":13,"cancelable":true,"root":{"id":11,"type":"stack","axis":"v","background":"#FFFFFFFF","children":[{"id":16,"type":"stack","axis":"h","tappable":true,"selected":true,"background":"#FFD6E9FF","fillWidth":true,"children":[{"id":18,"type":"text","text":"扫码登录","size":16,"bold":true,"color":"#FF222222","gravity":17}]},{"id":40,"type":"input","text":"","hint":"Cookie","secure":true},{"id":33,"type":"image","image":"AAEC","width":240,"height":240}]}}]}}"##

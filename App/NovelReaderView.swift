@@ -174,8 +174,9 @@ struct NovelPageKey: Equatable {
         catch { missing[chapter] = error.novelMessage }
     }
 
-    /// Opens a chapter on its own, at `position` (0–1) of it.
-    func open(_ index: Int, position: Double = 0) async {
+    /// Opens a chapter on its own, at `position` (0–1) of it, or at the character `location` when switching from the
+    /// page layout.
+    func open(_ index: Int, position: Double = 0, location exact: Int? = nil) async {
         guard !chapters.isEmpty else { return }
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
@@ -183,11 +184,19 @@ struct NovelPageKey: Equatable {
         do {
             let content = try await load(index)
             let length = NovelTypeStyle.length(content)
-            place = NovelPlace(chapter: index, location: position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            let location = exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            place = NovelPlace(chapter: index, location: location)
             let made = Self.lines(content, chapter: index)
             setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
-            let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
-            anchor = position > 0 ? made[target].id : made.first?.id
+            if exact != nil {
+                // From the page layout: the line holding that very character, found with the positions both layouts
+                // share rather than a share of the line count, which drifted a few lines on every switch (#4737).
+                anchor = made[min(Self.line(at: location, in: Self.lineCharStarts(content)), made.count - 1)].id
+            } else {
+                // Places saved and bookmarked in the scroll layout are a share of its lines.
+                let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
+                anchor = position > 0 ? made[target].id : made.first?.id
+            }
             save(force: true)
             fetchNeighbours(of: index)
         } catch is CancellationError {
@@ -254,19 +263,31 @@ struct NovelPageKey: Equatable {
         switch turn {
         case .pages:
             let chapter = scrollChapter
-            var fraction = 0.0
-            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
-                fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
-            }
-            if let content = contents[chapter] {
-                place = NovelPlace(chapter: chapter, location: Int(Double(NovelTypeStyle.length(content)) * fraction))
-            } else {
+            guard let content = contents[chapter] else {
+                // Chapter text not cached yet: fall back to opening it at the current scroll fraction.
+                var fraction = 0.0
+                if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                    fraction = Double(lines[at].offset) / Double(max(1, counts[chapter] ?? 1))
+                }
                 Task { await open(chapter, position: fraction) }
+                return
             }
+            // Map the current scroll line to the exact character position the page layout uses. The old code
+            // treated the line number as a fraction of the text; the two are not proportional, so every switch
+            // drifted a few lines (#4737).
+            let starts = Self.lineCharStarts(content)
+            var row = 0
+            if let anchor, let at = lineIndex[anchor], lines.indices.contains(at) {
+                row = min(max(0, lines[at].offset), starts.count - 1)
+            }
+            // Still on the line the column opened at: keep the page's own place. A page often starts inside a
+            // paragraph, and the paragraph's start can be on the page before, so switching there and back lost a page.
+            let end = row + 1 < starts.count ? starts[row + 1] : Int.max
+            if let place, place.chapter == chapter, (starts[row]..<end).contains(place.location) { return }
+            place = NovelPlace(chapter: chapter, location: starts[row])
         case .scroll:
-            guard let place, let content = contents[place.chapter] else { return }
-            let fraction = Double(place.location) / Double(max(1, NovelTypeStyle.length(content)))
-            Task { await open(place.chapter, position: fraction) }
+            guard let place, contents[place.chapter] != nil else { return }
+            Task { await open(place.chapter, location: place.location) }
         }
     }
 
@@ -379,6 +400,14 @@ struct NovelPageKey: Equatable {
         }
     }
 
+    /// The line after the top one, and its height as a share of the screen `turn` moves by: Auto Scroll's next step.
+    func scrollStep(viewport: CGFloat, lineHeight: CGFloat) -> (line: String, share: Double)? {
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at + 1) else { return nil }
+        let room = max(lineHeight * 2, viewport - lineHeight * 1.5)
+        let height = heights[lines[at].id] ?? lineHeight * 2
+        return (lines[at + 1].id, Double(max(1, height) / room))
+    }
+
     /// A chapter as lines: its heading, then its paragraphs, long ones cut at sentence ends so a screen turn never skips
     /// text inside one.
     static func lines(_ content: NovelContent, chapter: Int) -> [NovelLine] {
@@ -402,6 +431,32 @@ struct NovelPageKey: Equatable {
             if current.count < limit / 3, !pieces.isEmpty { pieces[pieces.count - 1] += current } else { pieces.append(current) }
         }
         return pieces
+    }
+
+    /// The scroll line that holds character `location`: the last one starting at or before it.
+    static func line(at location: Int, in starts: [Int]) -> Int {
+        var row = 0
+        for (index, start) in starts.enumerated() where start <= location { row = index }
+        return row
+    }
+
+    /// The character position, in `text(content)`, where each scroll line starts. Line 0 (the heading) maps to the
+    /// chapter opening; the rest map to the first character of each paragraph piece. Both layouts index into this
+    /// same text, so these positions give an exact round trip when switching between them (#4737).
+    static func lineCharStarts(_ content: NovelContent) -> [Int] {
+        let paragraphs = NovelTypeStyle.paragraphs(content)
+        let body = paragraphs.joined(separator: "\n")
+        let decoration = NovelTypeStyle.length(content) - (body as NSString).length
+        var starts = [0]
+        var cursor = decoration
+        for paragraph in paragraphs {
+            for piece in pieces(paragraph) {
+                starts.append(cursor)
+                cursor += (piece as NSString).length
+            }
+            cursor += 1  // the "\n" between paragraphs in text(content)
+        }
+        return starts
     }
 }
 
@@ -1138,7 +1193,13 @@ struct NovelReaderView: View {
         VStack(spacing: 16) {
             switch panel {
             case .text: textSettings
-            case .theme: themeSettings
+            case .theme:
+                // The theme options (two swatch grids, colour rows and the background picker) are far taller
+                // than the text ones. Unbounded, the panel filled the screen, hid the page and the text jumped
+                // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
+                // so both panels open the same way and the page stays put.
+                ScrollView { themeSettings }
+                    .frame(maxHeight: themePanelMaxHeight)
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
@@ -1169,9 +1230,11 @@ struct NovelReaderView: View {
     #if os(tvOS)
     private let panelWidth: CGFloat = 1100
     private let tabSpacing: CGFloat = 18
+    private let themePanelMaxHeight: CGFloat = 560
     #else
     private let panelWidth: CGFloat = 560
     private let tabSpacing: CGFloat = 6
+    private let themePanelMaxHeight: CGFloat = 470
     #endif
 
     private func toggle(_ next: Panel) { withAnimation(.smooth(duration: 0.25)) { panel = panel == next ? nil : next } }
@@ -1181,10 +1244,15 @@ struct NovelReaderView: View {
         let duration = 60 / store.autoAdvancePagesPerMinute
         while !Task.isCancelled, model.autoAdvance {
             if store.pageTurn == .scroll {
+                // A line at a time, at a screen per `duration`. One animation for the whole screen ran on after Pause
+                // until the screen was done, and Start again set off one more screen from where that one was going, in
+                // the same time: faster with each tap (#4800). A finger's scroll stops the line under way, and the
+                // next line goes on from where the finger left the page.
                 if let target = model.turn(forward: true, viewport: viewport, lineHeight: lineHeight),
-                   target != model.anchor {
-                    withAnimation(.linear(duration: duration)) { model.anchor = target }
-                    do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                   target != model.anchor, let step = model.scrollStep(viewport: viewport, lineHeight: lineHeight) {
+                    let seconds = duration * step.share
+                    withAnimation(.linear(duration: seconds)) { model.anchor = step.line }
+                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 } else if model.loadingNext {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 } else if let last = model.loaded.last, model.next(last) != nil {
@@ -1407,26 +1475,36 @@ struct NovelReaderView: View {
     /// A row of colour chips (#3204, #3231): an "Aa" in the colour it would set, on the page colour it would
     /// leave, so the pair can be read before it is tapped.
     private func colorRow(_ title: String, _ chips: [(title: String, foreground: Color, background: Color, selected: Bool, pick: () -> Void)]) -> some View {
-        HStack(spacing: 12) {
-            settingLabel(title)
-            HStack(spacing: 10) {
-                ForEach(chips.indices, id: \.self) { index in
-                    let chip = chips[index]
-                    Button(action: chip.pick) {
-                        Text("Aa").font(.system(size: 12, weight: .semibold, design: .serif))
-                            .foregroundStyle(chip.foreground)
-                            .frame(width: 34, height: 34)
-                            .background(chip.background, in: Circle())
-                            .overlay {
-                                Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(chip.title)
-                    .accessibilityAddTraits(chip.selected ? .isSelected : [])
+        let swatches = HStack(spacing: 10) {
+            ForEach(chips.indices, id: \.self) { index in
+                let chip = chips[index]
+                Button(action: chip.pick) {
+                    Text("Aa").font(.system(size: 12, weight: .semibold, design: .serif))
+                        .foregroundStyle(chip.foreground)
+                        .frame(width: 34, height: 34)
+                        .background(chip.background, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
+                        }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(chip.title)
+                .accessibilityAddTraits(chip.selected ? .isSelected : [])
             }
-            Spacer(minLength: 0)
+        }
+        // The label and the six chips are wider than the panel on an iPhone: the row pushed the whole reader past the
+        // screen's sides, the top bar's buttons with it (#4759). There the chips go under their label.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                settingLabel(title)
+                swatches
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                settingLabel(title)
+                swatches
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

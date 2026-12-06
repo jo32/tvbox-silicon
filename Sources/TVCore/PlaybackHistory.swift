@@ -50,7 +50,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public init(origin: URL, sourceKey: String, sourceName: String, videoID: String, videoName: String,
                 poster: URL? = nil, episodeID: String, episodeName: String, episodeFlag: String) {
         self.origin = origin; self.sourceKey = sourceKey; self.sourceName = sourceName
-        self.videoID = videoID; self.videoName = videoName; self.poster = poster.map(MediaServerArtwork.stripped)
+        self.videoID = videoID; self.videoName = videoName; self.poster = poster.flatMap(PosterResource.storable).map(MediaServerArtwork.stripped)
         self.episodeID = episodeID; self.episodeName = episodeName; self.episodeFlag = episodeFlag
     }
 
@@ -68,7 +68,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         sourceName = try saved.decode(String.self, forKey: .sourceName)
         videoID = try saved.decode(String.self, forKey: .videoID)
         videoName = try saved.decode(String.self, forKey: .videoName)
-        poster = try saved.decodeIfPresent(URL.self, forKey: .poster).map(MediaServerArtwork.stripped)
+        poster = try saved.decodeIfPresent(URL.self, forKey: .poster).flatMap(PosterResource.storable).map(MediaServerArtwork.stripped)
         episodeID = try saved.decode(String.self, forKey: .episodeID)
         episodeName = try saved.decode(String.self, forKey: .episodeName)
         episodeFlag = try saved.decode(String.self, forKey: .episodeFlag)
