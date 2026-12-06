@@ -20,6 +20,14 @@ import XCTest
                                "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(\(language))"]
         app.launch()
         defer { app.terminate() }
+        #if os(macOS)
+        app.activate()
+        // A subsequent launch can restore the process without restoring its window.
+        if !app.windows.firstMatch.waitForExistence(timeout: 5) {
+            app.typeKey("n", modifierFlags: .command)
+        }
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15), "The app did not open a main window")
+        #endif
         // Open the real entry point; an automatic QA presentation could reopen a dismissed parent.
         let settings = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
                                                        "music.settings", "Music Settings", "音乐设置")).firstMatch
