@@ -60,9 +60,10 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in SubscriptionFiling.bringsBuiltIns(entry, document: store.documents[entry.address]) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .cloudFiles, .telegram, .folder: !group.sites.isEmpty
+            case .pinned, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
-            case .subscription, .hidden: false
+            // The viewer's drives and servers are each a tile of their own in Cloud Drives, not one card here.
+            case .cloudFiles, .subscription, .hidden: false
             }
         }
         let sites = store.subscription.map { store.orderedSites($0) } ?? []
