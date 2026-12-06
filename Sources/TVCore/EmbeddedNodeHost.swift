@@ -154,6 +154,9 @@ public actor EmbeddedNodeHost {
         let input = ["sourceOperation": cancel ? "cancel" : "status", "operationId": id]
         guard var body = try? JSONEncoder().encode(input) else { return }
         var current = control
+        // Node keeps its own lease on the worker until the handler settles or the worker exits. A handler that never
+        // settles, or a worker stuck in source code, must not hold the caller (and a cancelled search) forever.
+        let deadline = ContinuousClock.now + .seconds(15)
         while true {
             do {
                 let answer = try await send(body, to: current, controlOnly: true)
@@ -174,6 +177,10 @@ public actor EmbeddedNodeHost {
             let file = Self.storageRoot.appendingPathComponent("control.json")
             if let data = try? Data(contentsOf: file),
                let stopped = try? JSONDecoder().decode(Control.self, from: data), stopped.error != nil { return }
+            if ContinuousClock.now >= deadline {
+                Diagnostics.shared.record(.warning, "jar.request", "node operation \(id) still running after 15 s; not waiting longer")
+                return
+            }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
