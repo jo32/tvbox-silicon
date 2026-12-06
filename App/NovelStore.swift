@@ -39,6 +39,7 @@ import TVCore
     var exploreSource: String? {
         didSet { UserDefaults.standard.set(exploreSource, forKey: "novel.exploreSource"); recomputeExplore() }
     }
+    var exploreRevisions: [String: Int] = [:]
 
     // Reader settings.
     var fontSize: Double { didSet { UserDefaults.standard.set(fontSize, forKey: "novel.fontSize") } }
@@ -273,7 +274,8 @@ import TVCore
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
-    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil) {
+    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil,
+                deferDiskWrite: Bool = false) {
         // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
         guard Incognito.remembers else { return }
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
@@ -285,7 +287,7 @@ import TVCore
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
-        saveShelf()
+        saveShelf(deferDiskWrite: deferDiskWrite)
     }
 
     /// A fresh table of contents says how many chapters there are: keep the shelf's "x of y" current (#2742),
@@ -316,9 +318,20 @@ import TVCore
         saveShelf()
     }
 
-    private func saveShelf() {
-        NovelLibrary.save(shelf, as: "shelf.json")
+    private func saveShelf(deferDiskWrite: Bool = false) {
+        writeShelf(deferred: deferDiskWrite)
         NotificationCenter.default.post(name: Self.shelfChanged, object: nil)
+    }
+
+    private static let shelfWriter = DispatchQueue(label: "novel.shelf", qos: .utility)
+
+    private func writeShelf(deferred: Bool = false) {
+        let snapshot = shelf
+        if deferred {
+            Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "shelf.json") }
+        } else {
+            Self.shelfWriter.sync { NovelLibrary.save(snapshot, as: "shelf.json") }
+        }
     }
 
     // MARK: iCloud sync (#2165)
@@ -331,7 +344,7 @@ import TVCore
         let (next, removed) = NovelLibrary.adopt(items, into: shelf)
         guard next != shelf else { return }
         shelf = next
-        NovelLibrary.save(shelf, as: "shelf.json")
+        writeShelf()
         for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
     }
 

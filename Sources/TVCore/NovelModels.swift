@@ -228,11 +228,14 @@ public struct NovelSignInOutcome: Codable, Hashable, Sendable {
     public var values: [String: String]?
     /// A web page the button opens.
     public var open: String?
+    /// A login page to present in the app so its cookies can be saved.
+    public var browser: String?
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         said = ((try? c.decodeIfPresent([String].self, forKey: .said)) ?? nil) ?? []
         values = (try? c.decodeIfPresent([String: String].self, forKey: .values)) ?? nil
         open = (try? c.decodeIfPresent(String.self, forKey: .open)) ?? nil
+        browser = (try? c.decodeIfPresent(String.self, forKey: .browser)) ?? nil
     }
 }
 
