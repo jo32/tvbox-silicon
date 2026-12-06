@@ -2072,14 +2072,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     private var swipeTarget: Double?
     private var swipeEnd: Task<Void, Never>?
 
-    /// A point of a trackpad's swipe is a quarter of a second, a notch of a wheel two and a half; fingers moving left go
-    /// forward, as the film strip under them would.
+    /// A point of a trackpad's swipe is a quarter of a second, a notch of a wheel two and a half; fingers moving right go
+    /// forward, as dragging the playhead right does and as the iPhone player does.
     private func swiped(_ event: NSEvent, session: PlaybackSession) {
         guard session.hasTimeline, !session.isLive else { return }
         let duration = session.player.currentItem?.duration.seconds ?? 0
         guard duration.isFinite, duration > 0 else { return }
         let delta = Double(event.scrollingDeltaX) * (event.hasPreciseScrollingDeltas ? 0.25 : 2.5)
-        let seconds = event.isDirectionInvertedFromDevice ? -delta : delta
+        let seconds = event.isDirectionInvertedFromDevice ? delta : -delta
         guard seconds != 0 else { return }
         let start = swipeTarget ?? session.player.currentTime().seconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
