@@ -1415,26 +1415,36 @@ struct NovelReaderView: View {
     /// A row of colour chips (#3204, #3231): an "Aa" in the colour it would set, on the page colour it would
     /// leave, so the pair can be read before it is tapped.
     private func colorRow(_ title: String, _ chips: [(title: String, foreground: Color, background: Color, selected: Bool, pick: () -> Void)]) -> some View {
-        HStack(spacing: 12) {
-            settingLabel(title)
-            HStack(spacing: 10) {
-                ForEach(chips.indices, id: \.self) { index in
-                    let chip = chips[index]
-                    Button(action: chip.pick) {
-                        Text("Aa").font(.system(size: 12, weight: .semibold, design: .serif))
-                            .foregroundStyle(chip.foreground)
-                            .frame(width: 34, height: 34)
-                            .background(chip.background, in: Circle())
-                            .overlay {
-                                Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(chip.title)
-                    .accessibilityAddTraits(chip.selected ? .isSelected : [])
+        let swatches = HStack(spacing: 10) {
+            ForEach(chips.indices, id: \.self) { index in
+                let chip = chips[index]
+                Button(action: chip.pick) {
+                    Text("Aa").font(.system(size: 12, weight: .semibold, design: .serif))
+                        .foregroundStyle(chip.foreground)
+                        .frame(width: 34, height: 34)
+                        .background(chip.background, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
+                        }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(chip.title)
+                .accessibilityAddTraits(chip.selected ? .isSelected : [])
             }
-            Spacer(minLength: 0)
+        }
+        // The label and the six chips are wider than the panel on an iPhone: the row pushed the whole reader past the
+        // screen's sides, the top bar's buttons with it (#4759). There the chips go under their label.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                settingLabel(title)
+                swatches
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                settingLabel(title)
+                swatches
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
