@@ -18,6 +18,10 @@ import XCTest
         app.launchArguments = ["-qaSection", "music", "-qaMusicSettings", "0", "-qaIsolatedData", "1",
                                "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
                                "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(\(language))"]
+        #if !os(macOS)
+        // Music is a hidden tab until a subscription is present on iOS and tvOS.
+        app.launchArguments += ["-qaSubscription", "http://127.0.0.1:8776/empty-config.json"]
+        #endif
         app.launch()
         defer { app.terminate() }
         #if os(macOS)

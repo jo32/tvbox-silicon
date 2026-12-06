@@ -34,6 +34,13 @@ PY
   *) echo "Unknown platform: $PLATFORM" >&2; exit 1 ;;
 esac
 mkdir -p "$OUT"
+if [[ "$PLATFORM" != macOS ]]; then
+  python3 Scripts/qa-server.py --port 8776 > "$OUT/server.log" 2>&1 &
+  QA_SERVER_PID=$!
+  trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
+  curl --fail --silent --show-error --max-time 2 --retry 10 --retry-delay 1 --retry-connrefused \
+    http://127.0.0.1:8776/empty-config.json > /dev/null
+fi
 printf '%s\n' "$DESTINATION" > "$OUT/destination.txt"
 cat > "$OUT/RuntimeUnavailable.c" <<'C'
 #include <string.h>
