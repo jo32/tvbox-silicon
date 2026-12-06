@@ -125,6 +125,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// When the player was last made again, so a player failing the same way at once is not made again forever.
     @ObservationIgnored private var playerReplacedAt: Date?
     @ObservationIgnored private var endWatch: Task<Void, Never>?
+    /// The item playing is a FLAC stream opened without exact timing, whose clock a seek can send past the end.
+    @ObservationIgnored private var clockMayPassEnd = false
     private let grace = BackgroundGrace(name: "Next song")
     private var generation = UUID()
     private var task: Task<Void, Never>?
@@ -789,7 +791,13 @@ typealias MusicTrack = TVCore.MusicTrack
         activateAudioSession()
         var options: [String: Any] = [:]
         if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
-        if precise { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
+        // Exact timing only for a file here. Asked of a stream, it kept most FLAC streams silent past the start window
+        // on iPhone from the build that brought it (#4753, #4760, #4912): every FLAC stream had sounded within 5 s
+        // before it, in each of those logs, while MP3 streams and downloaded FLACs went on as before. Without it a
+        // stream's clock can run past the song's length after a seek, and `tick` ends the song then (#2346).
+        let exact = precise && url.isFileURL
+        clockMayPassEnd = precise && !exact
+        if exact { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
         // The Studio skin's wave reads the sound from it while it shows.
@@ -804,7 +812,11 @@ typealias MusicTrack = TVCore.MusicTrack
             let reset = (item.error as NSError?)?.code == Self.mediaServicesWereReset
             Task { @MainActor [weak self] in
                 guard let self, self.generation == run, failed else { return }
-                if reset, self.replacePlayer(run: run) { return }
+                if reset {
+                    if self.replacePlayer(run: run) { return }
+                    self.mediaServicesStillDown(run: run)
+                    return
+                }
                 self.playbackFailed("item failed \(detail ?? "-")", run: run)
             }
         }
@@ -853,6 +865,19 @@ typealias MusicTrack = TVCore.MusicTrack
         else { return true }
         if paused { player.pause(); phase = .paused }
         return true
+    }
+
+    /// The media services failed again within a minute of the new player: every channel and every song fails the same
+    /// way at once while they are down, so trying the other channels and then the next songs only skipped through the
+    /// queue every few seconds, for 18 minutes in #4760's log, and kept asking the system's media server for more
+    /// (#4912). Stop on this song instead; playing it again tries again, with a new player once the minute is up.
+    private func mediaServicesStillDown(run: UUID) {
+        guard generation == run else { return }
+        Diagnostics.shared.record(.warning, "music", "media services still reset: stopped on the song")
+        startWatch?.cancel()
+        failureDetail = "media services were reset"
+        tearDownItem()
+        fail(MusicProviderError.invalidResponse("item failed -11819"), message: L10n.text("Playback stopped, and no other channel could continue it."))
     }
 
     /// A TVBox episode: its source gives the stream, unless the page that started the queue already has it.
@@ -1211,7 +1236,8 @@ typealias MusicTrack = TVCore.MusicTrack
         phase = .failed(message ?? error.localizedDescription)
         // Another version of the song waiting for the listener's choice is not a failure.
         let expected: Bool
-        switch error { case .differentRecording, .cancelled: expected = true; default: expected = false }
+        // Nor is having no music channel at all: the listener's subscriptions list none, and the message says so.
+        switch error { case .differentRecording, .cancelled, .noChannels: expected = true; default: expected = false }
         Diagnostics.shared.record(expected ? .warning : .error, "music", "failed provider=\(selection?.candidate.provider.rawValue ?? "-"): \(error.detail)")
     }
 
@@ -1225,6 +1251,13 @@ typealias MusicTrack = TVCore.MusicTrack
         guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
         position = time.seconds
         if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 { duration = itemDuration }
+        // A FLAC stream seeked without exact timing runs its clock ahead of the sound, past the song's length, and
+        // never posts its end (#2346, #2605): once the clock is further past it than it can lead, the song is over.
+        if clockMayPassEnd, phase == .playing, MusicQueue.isPastEnd(position: position, duration: duration) {
+            Diagnostics.shared.record(.warning, "music", String(format: "clock at %.1fs, past the end at %.1fs: the song ends here", position, duration ?? 0))
+            songEnded(run: generation)
+            return
+        }
         if sourceStream != nil, let track, lyricsFor != track.id, let duration { loadSourceLyrics(for: track, duration: duration) }
         saveResumePoint(force: false)
         skipIfDue(time.seconds)
