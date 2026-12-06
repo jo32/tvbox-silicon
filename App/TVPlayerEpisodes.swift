@@ -17,12 +17,17 @@ struct TVPlayerEpisodesPanel: View {
 
     /// The episode playing now: the next one may have started by itself while the panel was open.
     private var playing: Channel {
-        store.playing.flatMap { store.catalog(for: $0) != nil ? $0 : nil } ?? channel
+        store.playing.flatMap {
+            $0.url.scheme == DownloadLibrary.scheme || store.catalog(for: $0) != nil ? $0 : nil
+        } ?? channel
     }
 
     var body: some View {
         Group {
-            if let catalog = store.catalog(for: playing) {
+            if playing.url.scheme == DownloadLibrary.scheme {
+                let items = DownloadLibrary.shared.completedEpisodes(inShowOf: playing.url)
+                if items.count > 1 { cachedContent(items) } else { Color.clear }
+            } else if let catalog = store.catalog(for: playing) {
                 content(catalog).task(id: catalog.video.id) {
                     guard TMDBLookup.applies(to: catalog.client.site) else { return }
                     _ = await tmdb.prepare(key: TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id))
@@ -33,6 +38,95 @@ struct TVPlayerEpisodesPanel: View {
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
         // The row scrolls under the glass's edges, not past them.
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+    }
+
+    private func cachedContent(_ allItems: [DownloadItem]) -> some View {
+        let current = allItems.first { $0.id == playing.url.host() }
+        var seen = Set<String>()
+        let flags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
+        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.source.flag ?? flags.first ?? ""
+        let items = allItems.filter { $0.source.flag == flag }
+        let title = current?.title ?? playing.name
+        return VStack(alignment: .leading, spacing: 14) {
+            if flags.count > 1 {
+                HStack(alignment: .center, spacing: 28) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(title).font(.headline).lineLimit(1)
+                        Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .fixedSize()
+                    lineChoices(flags, selected: flag, current: current?.source.flag)
+                }
+                .padding(.leading, 40)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(title).font(.headline).lineLimit(1)
+                    Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .padding(.leading, 40)
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 30) {
+                        ForEach(items) { item in
+                            let isCurrent = item.id == current?.id
+                            Button {
+                                guard !isCurrent else { return }
+                                store.playing = store.savedChannel(item)
+                            } label: {
+                                TMDBEpisodeTile(name: EpisodeLabels.displayLabel(EpisodeRow.title(item.episode)), info: nil, detail: nil,
+                                                current: isCurrent, loading: false, width: 250, backdrops: [], oneLine: true)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .tmdbCardButton()
+                            .focused($focus, equals: .episode(item.id))
+                            .id(item.id)
+                            .accessibilityLabel(item.episode)
+                            .accessibilityValue(item.source.flag)
+                            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 40).padding(.top, 10).padding(.bottom, 2)
+                }
+                .scrollClipDisabled()
+                .focusSection()
+                .onAppear { if let id = current?.id, items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) } }
+                .onChange(of: flag) { _, _ in
+                    if let first = items.first(where: { $0.id == current?.id }) ?? items.first {
+                        proxy.scrollTo(first.id, anchor: .leading)
+                    }
+                }
+            }
+        }
+        .padding(.top, 16).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .defaultFocus($focus, current.map { .episode($0.id) })
+        .accessibilityIdentifier("player.episodes.panel")
+    }
+
+    private func lineChoices(_ flags: [String], selected: String, current: String?) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 14) {
+                    ForEach(flags, id: \.self) { line in
+                        Button { selectedFlag = line } label: {
+                            HStack(spacing: 8) {
+                                if line == current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                Text(line.isEmpty ? L10n.text("Play") : line).lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(TVEpisodePlateStyle(selected: line == selected, capsule: true))
+                        .focused($focus, equals: .line(line))
+                        .id(line)
+                    }
+                }
+                .padding(.trailing, 48).padding(.vertical, 8)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+            .onAppear { proxy.scrollTo(selected, anchor: .center) }
+        }
     }
 
     private func content(_ catalog: PlaybackCatalog) -> some View {
