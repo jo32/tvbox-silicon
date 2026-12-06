@@ -25,6 +25,8 @@ struct MusicOnlineLyricsSection: View {
             TVSettingsSection(title: L10n.text("TTML Lyrics"), footer: note) {
                 TVSettingsToggle(title: L10n.text("Online TTML Lyrics"), isOn: enabled)
                 TVSettingsAction(title: L10n.text("AMLL TTML DB Address"), value: source) { editMirror() }
+                    .accessibilityIdentifier("music.lyrics.address")
+                    .accessibilityValue(source)
             }
             #else
             Section {
@@ -36,6 +38,8 @@ struct MusicOnlineLyricsSection: View {
                         Text(source).foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityIdentifier("music.lyrics.address")
+                .accessibilityValue(source)
                 Link("AMLL TTML DB", destination: URL(string: "https://github.com/amll-dev/amll-ttml-db")!)
             } header: {
                 Text(L10n.text("TTML Lyrics"))
@@ -64,8 +68,12 @@ struct MusicLyricsMirrorEditor: View {
                 TVSettingsSection(footer: note) {
                     TVSettingsField(title: L10n.text("Mirror Address"), text: $draft,
                                     emptyValue: L10n.text("Official AMLL Service"))
+                        .accessibilityIdentifier("music.lyrics.mirror")
+                        .accessibilityValue(draft)
                     TVSettingsAction(title: L10n.text("Save")) { save() }.disabled(!valid)
+                        .accessibilityIdentifier("music.lyrics.save")
                     TVSettingsAction(title: L10n.text("Use Official Service")) { draft = ""; save() }
+                        .accessibilityIdentifier("music.lyrics.official")
                 }
                 if !valid {
                     TVSettingsSection {
@@ -79,6 +87,7 @@ struct MusicLyricsMirrorEditor: View {
                 Form {
                     Section {
                         TextField(L10n.text("Mirror Address"), text: $draft)
+                            .accessibilityIdentifier("music.lyrics.mirror")
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
@@ -91,7 +100,9 @@ struct MusicLyricsMirrorEditor: View {
                     } footer: { Text(note) }
                     Section {
                         Button(L10n.text("Save")) { save() }.disabled(!valid)
+                            .accessibilityIdentifier("music.lyrics.save")
                         Button(L10n.text("Use Official Service")) { draft = ""; save() }
+                            .accessibilityIdentifier("music.lyrics.official")
                     }
                 }
                 #if os(macOS)

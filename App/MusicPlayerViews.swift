@@ -667,7 +667,9 @@ struct MusicSheet<Content: View>: View {
                 IconTile(symbol: symbol, tint: Brand.accent, size: 32)
                 Text(title).font(.title3.weight(.semibold)).lineLimit(1)
                 Spacer()
-                Button(L10n.text("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(L10n.text("Done")) { dismiss() }
+                    .accessibilityIdentifier("music.sheet.done.\(symbol)")
+                    .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 20).padding(.vertical, 14)
             Divider()
@@ -680,7 +682,12 @@ struct MusicSheet<Content: View>: View {
                 .navigationTitle(title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Done")) { dismiss() }
+                            .accessibilityIdentifier("music.sheet.done.\(symbol)")
+                    }
+                }
                 #endif
         }
         #endif

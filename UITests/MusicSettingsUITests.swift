@@ -1,0 +1,151 @@
+import XCTest
+
+/// Operates the production Music Settings sheet and its nested mirror editor.
+/// A renderer snapshot cannot catch either sheet being dismissed by this button.
+@MainActor final class MusicSettingsUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    func testAMLLAddressOpenEditSaveAndBackInEnglish() throws {
+        try exerciseAddressEditor(language: "en")
+    }
+
+    func testAMLLAddressOpenEditSaveAndBackInSimplifiedChinese() throws {
+        try exerciseAddressEditor(language: "zh-Hans")
+    }
+
+    private func exerciseAddressEditor(language: String) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "music", "-qaMusicSettings", "1", "-qaIsolatedData", "1",
+                               "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(\(language))"]
+        app.launch()
+        defer { app.terminate() }
+        let address = app.buttons["music.lyrics.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 60), "Music Settings did not open")
+        capture("01-settings-\(language)", app)
+
+        // Start from the official service using the actual editor action.
+        try openEditor(app)
+        try activate(app.buttons["music.lyrics.official"], in: app)
+        try assertReturnedToSettings(app)
+        let official = try XCTUnwrap(address.value as? String)
+
+        // Repeated open/back must close only the editor, retaining the parent sheet.
+        for attempt in 0..<2 {
+            try openEditor(app)
+            if attempt == 0 { try replaceMirror("https://discard.example/%p/%s.ttml", in: app) }
+            capture("02-editor-before-back-\(language)-\(attempt)", app)
+            try closeEditor(app)
+            try assertReturnedToSettings(app)
+            XCTAssertEqual(address.value as? String, official, "Back saved an uncommitted draft")
+        }
+
+        try openEditor(app)
+        try replaceMirror("http://invalid.example/%s.ttml", in: app)
+        XCTAssertFalse(app.buttons["music.lyrics.save"].isEnabled, "An insecure mirror was accepted")
+        let mirror = "https://lyrics.example/%p/%s.ttml"
+        try replaceMirror(mirror, in: app)
+        XCTAssertTrue(app.buttons["music.lyrics.save"].isEnabled)
+        try activate(app.buttons["music.lyrics.save"], in: app)
+        try assertReturnedToSettings(app)
+        XCTAssertNotEqual(address.value as? String, official, "Save did not change the selected provider")
+
+        try openEditor(app)
+        XCTAssertEqual(mirrorValue(in: app), mirror, "Reopening lost the saved mirror")
+        capture("03-saved-mirror-reopened-\(language)", app)
+        try activate(app.buttons["music.lyrics.official"], in: app)
+        try assertReturnedToSettings(app)
+        XCTAssertEqual(address.value as? String, official)
+        try openEditor(app)
+        XCTAssertTrue(mirrorValue(in: app).isEmpty, "Use Official Service did not clear the mirror")
+        try closeEditor(app)
+        try assertReturnedToSettings(app)
+        capture("04-returned-to-settings-\(language)", app)
+    }
+
+    private func openEditor(_ app: XCUIApplication) throws {
+        try activate(app.buttons["music.lyrics.address"], in: app)
+        XCTAssertTrue(app.buttons["music.lyrics.save"].waitForExistence(timeout: 15), "Clicking the address did not open the editor")
+        XCTAssertEqual(app.state, .runningForeground, "Clicking the address left the app")
+    }
+
+    private func closeEditor(_ app: XCUIApplication) throws {
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        #else
+        try activate(app.buttons["music.sheet.done.quote.bubble"], in: app)
+        #endif
+    }
+
+    private func assertReturnedToSettings(_ app: XCUIApplication) throws {
+        let editorClosed = NSPredicate(format: "exists == false")
+        let closed = XCTNSPredicateExpectation(predicate: editorClosed, object: app.buttons["music.lyrics.save"])
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, "The mirror editor did not close")
+        XCTAssertEqual(app.state, .runningForeground, "Closing the editor exited the app")
+        XCTAssertTrue(app.buttons["music.lyrics.address"].waitForExistence(timeout: 10), "Closing the editor also dismissed Music Settings")
+    }
+
+    private func mirrorValue(in app: XCUIApplication) -> String {
+        #if os(tvOS)
+        return app.buttons["music.lyrics.mirror"].value as? String ?? ""
+        #else
+        let value = app.textFields["music.lyrics.mirror"].value as? String ?? ""
+        return value.hasPrefix("http") ? value : ""
+        #endif
+    }
+
+    private func replaceMirror(_ value: String, in app: XCUIApplication) throws {
+        #if os(tvOS)
+        let oldValue = mirrorValue(in: app)
+        try activate(app.buttons["music.lyrics.mirror"], in: app)
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "The mirror text-entry alert did not open")
+        XCUIRemote.shared.press(.select)
+        // The system keyboard, rather than a QA draft flag, enters the address.
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldValue.count) + value)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "Leaving the keyboard dismissed the editor")
+        let done = alert.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Done", "完成")).firstMatch
+        try activate(done, in: app)
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
+        #else
+        let field = app.textFields["music.lyrics.mirror"]
+        try activate(field, in: app)
+        #if os(macOS)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(value)
+        #else
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: mirrorValue(in: app).count) + value)
+        #endif
+        #endif
+        XCTAssertEqual(mirrorValue(in: app), value, "Text entry did not update the draft")
+    }
+
+    private func activate(_ element: XCUIElement, in app: XCUIApplication) throws {
+        XCTAssertTrue(element.waitForExistence(timeout: 20), "Missing control: \(element)")
+        #if os(tvOS)
+        let remote = XCUIRemote.shared
+        for _ in 0..<40 where !element.hasFocus {
+            let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            remote.press(focused.exists && element.frame.midY < focused.frame.midY ? .up : .down)
+        }
+        XCTAssertTrue(element.hasFocus, "The remote could not focus \(element.identifier): \(app.debugDescription)")
+        remote.press(.select)
+        #elseif os(macOS)
+        element.click()
+        #else
+        for _ in 0..<8 where !element.isHittable { app.swipeUp() }
+        XCTAssertTrue(element.isHittable, "The control cannot be tapped")
+        element.tap()
+        #endif
+    }
+
+    private func capture(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
