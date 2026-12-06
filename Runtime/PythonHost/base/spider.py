@@ -273,8 +273,11 @@ class Net:
             deadline = time.monotonic() + call_timeout / 1000
             limit = min(limit, call_timeout / 1000) if limit else call_timeout / 1000
         cookies = options.get('cookie') is True
+        # Lenient TLS, as FongMi's OkHttp under this API and the JAR host's (Runtime/JavaHost .../net/OkHttp.java): the
+        # spiders expect it. certifi has only Mozilla's roots, so a chain Apple and Android accept (one through a root
+        # Mozilla dropped, like Sectigo's AAA Certificate Services) or a self-signed API host otherwise answers nothing.
         response = self._client(cookies).request(
-            method, url, headers=headers, params=params, timeout=limit,
+            method, url, headers=headers, params=params, timeout=limit, verify=False,
             allow_redirects=options.get('redirect', 1) == 1, stream=stream or deadline is not None, **arguments)
         if cookies or self._keeps_cookies:
             self._save_cookies()
