@@ -163,6 +163,19 @@ struct DanmakuTests {
 }
 
 struct CastMediaDanmakuTests {
+    /// Playing the same address again (a downloaded episode, a replay) used to append it to the recent list once more,
+    /// so the ninth registration evicted the entry it had just written and the comments silently vanished (#4347).
+    @Test func registeringTheSameAddressAgainKeepsItsComments() {
+        let track = URL(string: "https://example.com/\(UUID().uuidString)/replay.m3u8")!
+        let feed = URL(string: "https://example.com/\(UUID().uuidString)/replay.mp4")!
+        for _ in 0..<9 {
+            DanmakuSource.register(track, bilibiliCID: "4347", duration: nil)
+            #expect(DanmakuSource.register(feed, feed: "https://example.com/comments.xml", duration: nil))
+        }
+        #expect(DanmakuSource.has(track))
+        #expect(DanmakuSource.has(feed))
+    }
+
     @Test func castMp4AddressesNameTheirPart() {
         let cast = URL(string: "http://14.17.92.11/upgcxcode/88/70/42500557088/42500557088-1-192.mp4?e=x&ua=tvproj")!
         #expect(DanmakuSource.registerBilibiliMedia(cast) && DanmakuSource.has(cast))

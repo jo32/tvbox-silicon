@@ -80,7 +80,9 @@ extension View {
 }
 
 private struct AssistantPushedPage: ViewModifier {
-    @Environment(AssistantController.self) private var assistant
+    /// Optional: the Mac's player window carries the Store but not the assistant, and a page pushed in one of its sheets
+    /// (the subtitle search's Subtitle Sources) stopped the app with "No Observable object of type AssistantController" (#4539).
+    @Environment(AssistantController.self) private var assistant: AssistantController?
     @StoredSetting(AgentSettings.enabledKey) private var enabled = false
     #if os(macOS)
     private let isMac = true
@@ -91,7 +93,7 @@ private struct AssistantPushedPage: ViewModifier {
         content
             .toolbar {
                 // On the Mac the open panel's own header has the close button instead.
-                if enabled && !(isMac && assistant.isOpen) {
+                if enabled, let assistant, !(isMac && assistant.isOpen) {
                     ToolbarItem(placement: .primaryAction) { AssistantToolbarButton() }
                 }
             }

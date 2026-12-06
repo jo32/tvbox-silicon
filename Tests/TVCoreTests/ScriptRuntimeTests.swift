@@ -94,6 +94,23 @@ export default {
     #expect(broken["error"]?.string?.hasPrefix("SyntaxError") == true)
 }
 
+/// A module missing beside a config added as a file: QuickJS cut the message at 256 bytes, mid-character, after the long
+/// address, so the reason why ended in replacement marks (#4153). The whole message reaches the source's error now.
+@Test func aMissingModuleReportsItsWholeReason() async throws {
+    let name = "映匣_合并订阅里的一个很长很长的模块名字_哔哩哔哩通用版-v1.0.5.js"
+    let source = "export default { async home() { const m = await import('./" + name + "'); return String(m); } };"
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await ScriptSession.start(api: ImportedFiles.address(named: "merged.json").absoluteString, key: "test", ext: "",
+                                                profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let failed = try await session.call([:])
+    let error = try #require(failed["error"]?.string, "\(failed)")
+    let reason = L10n.text("This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead.", "./" + name)
+    #expect(error.contains(reason), "\(error)")
+    #expect(!error.contains("\u{FFFD}"))
+}
+
 /// 剧圈/咕咕 (AppSx.js) reported an unreachable server as "index/searchList returned no data".
 @Test func appSxReportsAFailedRequestInsteadOfNoData() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)

@@ -192,28 +192,27 @@ struct CatalogRatings: View {
     var facts: [String]? = nil
     var firstFactOnly = false
     var factsColor = Color.primary.opacity(0.56)
-    @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
+    /// The facts are cut short rather than given up for a badge (`CardFactsLine.keepsFacts`).
+    var keepsFacts = false
+    /// Bangumi's score, for the airing calendar's anime.
+    var bangumi: Double? = nil
 
     var body: some View {
-        let title = CatalogRatingTitle(item)
-        let douban = result?.0 == title ? result?.1 : nil
-        let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
-            : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings)
-        // The clear spot is there when no score is yet, so the task below still runs and finds Douban's.
-        ZStack(alignment: .leading) {
-            Color.clear.frame(width: 0, height: 0)
-            Group {
-                if let facts {
-                    CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                                  factsColor: factsColor)
-                } else {
-                    RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
-                }
-            }
-            .accessibilityIdentifier("rating.\(item.key)")
-        }
         // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
-        .task(id: title) { result = title.cachedDoubanScore().map { (title, $0) } }
+        // Read here, not in a task: a task set it a frame after the card appeared, so every card of a rail scrolling
+        // in was laid out twice.
+        let douban = CatalogRatingTitle(item).cachedDoubanScore()
+        let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
+            : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
+        Group {
+            if let facts {
+                CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
+                              factsColor: factsColor, keepsFacts: keepsFacts)
+            } else {
+                RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
+            }
+        }
+        .accessibilityIdentifier("rating.\(item.key)")
     }
 }
 
@@ -711,7 +710,7 @@ struct TMDBStudioRow: View {
 
     private func card(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 8) {
-            AsyncImage(url: studio.logo) { phase in
+            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
                 if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack").foregroundStyle(.secondary) }
             }.frame(width: 88, height: 36)
             Text(studio.name).font(.caption2).lineLimit(1)
@@ -1247,6 +1246,8 @@ struct TMDBArtwork: View {
     var aspect: Binding<CGFloat?>? = nil
     /// Request headers for hosts that want them (Bilibili's covers, shown large on Apple TV's video page).
     var headers: [String: String] = [:]
+    /// Called when the image cannot be loaded, so callers can fall back to text (#4564).
+    var onFailure: (() -> Void)? = nil
     @State private var loaded: (url: URL, image: CGImage)?
     private static let cache: NSCache<NSURL, Box> = {
         let cache = NSCache<NSURL, Box>()
@@ -1274,7 +1275,9 @@ struct TMDBArtwork: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
             if let cached = Self.cached(url) { show(cached); return }
-            guard let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers), !Task.isCancelled else { return }
+            let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers)
+            guard !Task.isCancelled else { return }
+            guard let decoded else { onFailure?(); return }
             withAnimation(.easeOut(duration: 0.3)) { show(decoded) }
         }
     }
@@ -1284,7 +1287,7 @@ struct TMDBArtwork: View {
         if let cached = cache.object(forKey: url as NSURL) { return cached.image }
         var request = URLRequest(url: url)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        guard let (data, _) = try? await URLSession.shared.data(for: request), !Task.isCancelled else { return nil }
+        guard let (data, _) = try? await MetadataProxy.data(for: request), !Task.isCancelled else { return nil }
         guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
         cache.setObject(Box(decoded), forKey: url as NSURL, cost: decoded.bytesPerRow * decoded.height)
         return decoded

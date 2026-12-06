@@ -161,6 +161,9 @@ public enum PlaybackRescue {
         }
     }
 
+    /// Deletes the copies of files that earlier launches left in tmp (`RelaySpool.removeLeftovers`), for Clear Local Cache.
+    public static func removeLeftoverCopies() { RelaySpool.removeLeftovers() }
+
     /// Whether `url` is an address `open` returned that is still open.
     public static func owns(_ url: URL) -> Bool { lock.withLock { opened[url] != nil } }
 

@@ -34,7 +34,7 @@ struct PlaybackTagStyleView: View {
             }
         }
         #else
-        SettingsPage(title: L10n.text("Video Tag Style"), symbol: "tag") {
+        SettingsPage(title: L10n.text("Video Tag Style"), symbol: "tag", glassCards: true) {
             SettingsGroup {
                 PlaybackTagPreview(style: style)
                     .accessibilityIdentifier("settings.tagStyle.preview")

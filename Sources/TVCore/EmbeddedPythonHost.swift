@@ -60,12 +60,14 @@ public actor EmbeddedPythonHost {
         if let value = try site.pluginExtension(origin: origin) { ext = try value.string ?? String(decoding: encoder.encode(value), as: UTF8.self) }
         // A legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
         if site.api.hasPrefix("py_") { ext = "" }
+        // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
+        let cloudflare = await CloudflareRelay.shared.settings()
         let input: [String: JSONValue] = [
             "session": .string(session), "script": .string(script.path), "cache": .string(job.path),
             "profile": .string(root.appendingPathComponent("Profiles/" + profileKey).path),
             "api": .string(scriptURL.absoluteString), "key": .string(site.sourceKey), "ext": .string(ext),
             "params": .object(params.mapValues(JSONValue.string)), "proxy": EmbeddedNodeHost.systemProxy(),
-            "timeoutSeconds": .number(140),
+            "timeoutSeconds": .number(140), "cloudflare": cloudflare,
         ]
         let json = String(decoding: try encoder.encode(input), as: UTF8.self)
         let kind = EmbeddedJarHost.kind(params)

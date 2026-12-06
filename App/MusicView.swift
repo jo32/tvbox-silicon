@@ -133,8 +133,12 @@ struct MusicView: View {
         .tabTitle(L10n.text("Music"))
         #if !os(tvOS)
         .toolbar {
-            Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
-                .accessibilityLabel(L10n.text("Music Settings"))
+            // One group: Player Style beside Music Settings.
+            ToolbarItemGroup {
+                if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton() }
+                Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+                    .accessibilityLabel(L10n.text("Music Settings"))
+            }
         }
         #endif
         #if os(tvOS)
@@ -351,10 +355,14 @@ private struct MusicHome: View {
         // Apple TV has no toolbar button for Music Settings (where music sources are added), so the page offers it
         // here once there is something to show; the empty page below has its own (#1024).
         if !empty {
-            Button(action: openSettings) { Label(L10n.text("Music Settings"), systemImage: "slider.horizontal.3") }
-                .glassPill()
-                .accessibilityIdentifier("music.settings")
-                .padding(.bottom, 20)
+            HStack(spacing: 24) {
+                Button(action: openSettings) { Label(L10n.text("Music Settings"), systemImage: "slider.horizontal.3") }
+                    .glassPill()
+                    .accessibilityIdentifier("music.settings")
+                if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton().menuStyle(.button).glassPill() }
+            }
+            .focusSection()
+            .padding(.bottom, 20)
         }
         #endif
         if let point = resumable, let track = point.queue.current {

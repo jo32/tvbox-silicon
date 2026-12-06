@@ -3,6 +3,7 @@
 # Usage: Scripts/test-playback-history.sh macOS
 #        Scripts/test-playback-history.sh iOS <iPhone or iPad simulator UUID>
 #        Scripts/test-playback-history.sh tvOS <Apple TV simulator UUID>
+# Set PLAYBACK_ONLY_TESTING=PlaybackHistoryTests/MusicLyricsRenderingTests for the lyric renderer alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PLATFORM="${1:?Expected macOS, iOS or tvOS}"
@@ -14,6 +15,12 @@ esac
 OUT="build/PlaybackHistory-$PLATFORM"
 MAC_DEPENDENCIES=''
 MAC_ENTITLEMENTS=''
+WIDGET_SOURCES=''
+WIDGET_DEPENDENCIES=''
+if [[ "$PLATFORM" != tvOS ]]; then
+  WIDGET_SOURCES=$'      - path: ../../Widgets/Shared\n      - path: ../../Widgets/Resources'
+  WIDGET_DEPENDENCIES=$'      - package: TVCore\n        product: WidgetData'
+fi
 if [[ "$PLATFORM" == macOS ]]; then
   MAC_DEPENDENCIES=$'      - package: Sparkle\n      - package: ColorfulX'
   MAC_ENTITLEMENTS=$'    entitlements:\n      path: TestApp.entitlements\n      properties:\n        com.apple.security.app-sandbox: true\n        com.apple.security.network.client: true\n        com.apple.security.network.server: true'
@@ -80,11 +87,13 @@ $MAC_ENTITLEMENTS
     sources:
       - path: ../../App
         excludes: [TVBoxApp.swift]
+$WIDGET_SOURCES
       - path: TestApp.swift
       - path: RuntimeUnavailable.c
     dependencies:
       - package: TVCore
 $MAC_DEPENDENCIES
+$WIDGET_DEPENDENCIES
     settings:
       SWIFT_VERSION: '6.0'
       OTHER_SWIFT_FLAGS: \$(inherited) -Xfrontend -disable-dynamic-actor-isolation
@@ -105,6 +114,7 @@ $MAC_DEPENDENCIES
       - path: ../../AppTests/SubtitlePlaybackTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
       - path: ../../AppTests/HDRConversionTests.swift
+      - path: ../../AppTests/MusicLyricsRenderingTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv
@@ -136,6 +146,8 @@ xcodegen generate --spec "$OUT/project.yml"
 # A Mac test host needs ad-hoc signing to load its XCTest bundle; simulators need no signing.
 SIGNING=(CODE_SIGNING_ALLOWED=NO)
 if [[ "$PLATFORM" == macOS ]]; then SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO); fi
+TEST_ARGS=()
+if [[ -n "${PLAYBACK_ONLY_TESTING:-}" ]]; then TEST_ARGS=("-only-testing:$PLAYBACK_ONLY_TESTING"); fi
 xcodebuild -project "$OUT/PlaybackHistoryQA.xcodeproj" -scheme PlaybackHistory \
   -destination "$DESTINATION" -derivedDataPath "$OUT/DerivedData" \
-  "${SIGNING[@]}" -parallel-testing-enabled NO -collect-test-diagnostics never test
+  "${SIGNING[@]}" ${TEST_ARGS[@]+"${TEST_ARGS[@]}"} -parallel-testing-enabled NO -collect-test-diagnostics never test
