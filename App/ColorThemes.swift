@@ -486,7 +486,7 @@ struct ColorThemeSettingsView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        SettingsPage(title: L10n.text("Color Theme"), symbol: "swatchpalette") {
+        SettingsPage(title: L10n.text("Color Theme"), symbol: "swatchpalette", glassCards: true) {
             #if os(tvOS)
             SettingsGroup(footer: note) {
                 ForEach(ColorTheme.choices) { theme in

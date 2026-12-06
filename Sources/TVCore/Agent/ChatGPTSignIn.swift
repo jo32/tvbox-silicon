@@ -89,12 +89,18 @@ import Security
         let mine = attempt
         isSigningIn = true
         var opened: LoopbackListener?
+        // The listener whose browser page still waits for its answer: it gets "Signed in" once the tokens are saved, or
+        // is sent on to the retry's authorization (below).
+        var waiting: LoopbackListener?
         defer {
             opened?.stop()
+            waiting?.reply(done: false)
             if mine == attempt { isSigningIn = false; listener = nil }
         }
         let started = Date()
-        // The saved registration this attempt reuses, and whether OpenAI answered for it (a code, or the viewer's no).
+        // The saved registration this attempt reuses, and whether OpenAI answered for it (a code, or the viewer's no) on
+        // any page of this attempt: a registration that gave a code belongs to the account chosen, even when the
+        // retry's page is closed.
         var reused: String?, answered = false
         do {
             let discovery = try await loadDiscovery()
@@ -109,7 +115,6 @@ import Security
                 let verifier = Self.randomToken()
                 let state = Self.randomToken()
                 nonce = Self.randomToken()
-                answered = false
                 opened?.stop()
                 let listener = try await LoopbackListener.start(ports: endpoints.callbackPorts, path: "/auth/callback", state: state)
                 opened = listener
@@ -121,9 +126,15 @@ import Security
                 let url = Self.authorizationURL(endpoint: discovery.authorization, clientID: saved, hostID: hostID, redirectURI: redirect,
                                                 challenge: Self.challenge(verifier), state: state, nonce: nonce,
                                                 resource: endpoints.resource, idTokenHint: credentials?.idToken)
-                Diagnostics.shared.record(.info, "assistant", "signin start port=\(listener.port) registered=\(saved != nil)")
-                open(url)
+                // The retry goes on in the page that got the refused code (#4290, #4316). Each sheet is a private browser
+                // session (#3925), so a new sheet started signed out and asked for the account again; the viewer closed
+                // it, which dropped the registration, and every next try registered again and was refused again.
+                let samePage = waiting?.redirect(to: url) == true
+                waiting = nil
+                Diagnostics.shared.record(.info, "assistant", "signin start port=\(listener.port) registered=\(saved != nil)\(samePage ? " same page" : "")")
+                if !samePage { open(url) }
                 let answer = try await withTaskCancellationHandler { try await listener.callback() } onCancel: { listener.cancel() }
+                waiting = listener
                 if let error = answer["error"] {
                     Diagnostics.shared.record(.info, "assistant", "signin callback error=\(error.prefix(64))")
                     if error == "access_denied" { answered = true; throw AgentFailure(.cancelled, L10n.text("Sign-in was cancelled."), code: error) }
@@ -164,6 +175,8 @@ import Security
                                      expiresAt: now().addingTimeInterval(tokens.expiresIn ?? 3600), earliestRefreshAt: tokens.earliestRefreshAt,
                                      scopes: scopes, savedAt: now())
             save(record)
+            waiting?.reply(done: true)
+            waiting = nil
             Diagnostics.shared.record(.info, "assistant", "signin ok direct=\(scopes.contains(Self.directScope)) \(AgentHTTP.elapsed(started))")
         } catch {
             let failure = AgentFailures.failure(error)
@@ -481,8 +494,9 @@ import Security
     }
 }
 
-/// The sign-in's redirect listener on 127.0.0.1: waits for `GET <path>?…&state=<state>`, answers with a short page
-/// and hands back the query. Other requests get a 404 and the wait goes on.
+/// The sign-in's redirect listener on 127.0.0.1: waits for `GET <path>?…&state=<state>` and hands back the query. A
+/// refusal is answered with a short page at once; a code's page waits for `reply` (once the code is exchanged) or
+/// `redirect` (the retry's authorization, in the same browser session). Other requests get a 404 and the wait goes on.
 final class LoopbackListener: @unchecked Sendable {
     let port: UInt16
     private let listener: NWListener
@@ -491,6 +505,8 @@ final class LoopbackListener: @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: CheckedContinuation<[String: String], Error>?
     private var result: Result<[String: String], Error>?
+    /// The browser's request for the callback with a code, answered by `reply` or `redirect`.
+    private var held: NWConnection?
 
     private init(listener: NWListener, port: UInt16, path: String, state: String) {
         self.listener = listener; self.port = port; self.path = path; self.state = state
@@ -545,7 +561,26 @@ final class LoopbackListener: @unchecked Sendable {
         }
     }
 
-    func cancel() { finish(.failure(CancellationError())) }
+    func cancel() {
+        finish(.failure(CancellationError()))
+        reply(done: false)
+    }
+
+    /// Answers the page waiting on the code: signed in, or not finished.
+    func reply(done: Bool) {
+        guard let connection = lock.withLock({ () -> NWConnection? in defer { held = nil }; return held }) else { return }
+        send(connection, status: "200 OK", text: done ? L10n.text("Signed in. You can return to Yingxia.") : L10n.text("Sign-in didn't finish. You can return to Yingxia."))
+    }
+
+    /// Sends the page waiting on the code on to `url`. False when no page waits (it was answered or went away).
+    func redirect(to url: URL) -> Bool {
+        guard let connection = lock.withLock({ () -> NWConnection? in defer { held = nil }; return held }) else { return false }
+        let location = url.absoluteString
+        guard !location.contains("\r"), !location.contains("\n") else { send(connection, status: "400 Bad Request", text: ""); return false }
+        let response = Data("HTTP/1.1 302 Found\r\nLocation: \(location)\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8)
+        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+        return true
+    }
 
     func stop() { listener.cancel() }
 
@@ -587,7 +622,15 @@ final class LoopbackListener: @unchecked Sendable {
             return
         }
         let done = query["error"] == nil
-        send(connection, status: "200 OK", text: done ? L10n.text("Signed in. You can return to Yingxia.") : L10n.text("Sign-in didn't finish. You can return to Yingxia."))
+        // The first code's page waits: "Signed in" only once the code is exchanged, or on to the retry's authorization.
+        let holds = done && lock.withLock { () -> Bool in
+            guard result == nil, held == nil else { return false }
+            held = connection
+            return true
+        }
+        if !holds {
+            send(connection, status: "200 OK", text: done ? L10n.text("Signed in. You can return to Yingxia.") : L10n.text("Sign-in didn't finish. You can return to Yingxia."))
+        }
         finish(.success(query))
     }
 

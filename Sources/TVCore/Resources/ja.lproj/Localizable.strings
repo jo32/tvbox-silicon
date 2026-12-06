@@ -518,6 +518,8 @@
 "The server closed the connection early." = "サーバーが接続を途中で切断しました。";
 "Not enough storage: this needs %@ more, and %@ is free." = "空き容量が足りません：あと %@ 必要ですが、空きは %@ です。";
 "Offline Cache" = "オフラインキャッシュ";
+"Portrait Playback for Offline Downloads" = "オフライン保存した動画を縦向きで再生";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "ダウンロードした動画は独立プレーヤーで縦向きに開きます。オンライン動画とライブ配信の向きは変わりません。";
 "This cached video is no longer on this device." = "このキャッシュはこのデバイスにありません。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ はサブスクリプションにないため、キャッシュを続行できません。";
 "Nothing Cached" = "キャッシュはありません";
@@ -997,6 +999,11 @@
 "Your feedback is now issue #%lld on GitHub." = "フィードバックは GitHub の Issue #%lld になりました。";
 "Send Another" = "もう一件送信";
 "Your Feedback" = "送信したフィードバック";
+"Feedback from Pro members is handled first." = "Pro メンバーのフィードバックは優先して対応します。";
+"Core" = "Core";
+"Yingxia Core" = "映匣 Core";
+"Feedback from Core members is handled first." = "Core メンバーのフィードバックは優先して対応します。";
+"Feedback from Pro and Core members is handled first." = "Pro と Core メンバーのフィードバックは優先して対応します。";
 "%lld sent · %lld adopted" = "%lld 件送信 · %lld 件採用";
 "Received" = "受付済み";
 "Replied" = "返信あり";
@@ -1081,6 +1088,8 @@
 "Back %@ seconds" = "%@ 秒戻る";
 "Forward %@ seconds" = "%@ 秒進む";
 "Picture Size" = "画面サイズ";
+"Picture Aspect Ratio" = "画面の縦横比";
+"Original Aspect Ratio" = "元の縦横比";
 "Fit" = "全体を表示";
 "Fill" = "画面いっぱい";
 "Stretch" = "引き伸ばす";
@@ -1226,6 +1235,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "画面のミラーリングまたは収録中は Dolby Vision のビデオを再生できません。停止してからもう一度お試しください。";
 "This device can't play this Dolby Vision video. Try another line." = "このデバイスではこの Dolby Vision のビデオを再生できません。別の回線をお試しください。";
 "This device couldn't show this video's picture, only its sound. Try another line." = "このデバイスではこのビデオの映像を表示できず、音声だけが再生されました。別の回線をお試しください。";
+"The video kept loading but didn't play on this device. Try another line." = "ビデオの読み込みは続きましたが、このデバイスでは再生できませんでした。別の回線をお試しください。";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "これは Dolby Vision のビデオで、再生には HDR が必要です。Apple TV を SDR のまま使いながら再生するには、「設定 › ビデオとオーディオ › コンテンツに合わせる › ダイナミックレンジを合わせる」をオンにしてください。このようなビデオの再生中だけ HDR に切り替わります。";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "このデバイスではこの Dolby Vision のビデオを SDR に変換できませんでした。別の回線をお試しください。";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "この Dolby Vision のビデオを SDR に変換できませんでした。別の回線をお試しいただくか、「設定 › ビデオとオーディオ › コンテンツに合わせる › ダイナミックレンジを合わせる」をオンにして HDR で再生してください。";
@@ -2381,7 +2391,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "このプロフィールのサブスクリプション、お気に入り、視聴中の作品、検索履歴がこのデバイスから削除されます。";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "プロフィールごとに、サブスクリプション、お気に入り、視聴中の作品、フォロー中の番組、検索履歴が分かれます。iCloud で同期するのはメインプロフィールだけです。ダウンロード、アカウント、設定は共通です。";
 "Built-in Danmaku Services" = "内蔵の弾幕サービス";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "サーバーは上から順に、コメントが見つかるまで問い合わせます。Dandanplay 互換のサーバー（自分で運用する danmu_api など）を、ルートまたは /api/v2 で終わる API プレフィックスで追加します。パス内のトークンにも対応します。追加時に接続を確認します。追加したサーバーには、コメントを取得するためソースが示す公式エピソードページが送信されます。アドレスはこのデバイスにのみ保存されます。";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "サーバーは上から順に、コメントが見つかるまで問い合わせます。Dandanplay 互換のサーバー（自分で運用する danmu_api など）を、ルートまたは /api/v2 で終わる API プレフィックスで追加します。パス内のトークンにも対応します。追加時に接続を強制確認しません。いつでも「テスト」で確認できます。追加したサーバーには、コメントを取得するためソースが示す公式エピソードページが送信されます。アドレスはこのデバイスにのみ保存されます。";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "iQIYI、Tencent Video、Youku、Mango TV、Bilibili のエピソードリンクを貼り付けてください。";
 "No comments were found for this link." = "このリンクのコメントは見つかりませんでした。";
 "Search On" = "検索先";
@@ -2453,6 +2463,7 @@
 "This Telegram post is no longer in the channel's public preview." = "この Telegram 投稿はチャンネルの公開プレビューにありません。";
 "This Telegram post has no playable video." = "この Telegram 投稿には再生できる動画がありません。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "この動画はサイズが大きすぎるため Telegram の公開 Web プレビューでは提供されず、Yingxia では再生できません。Telegram アプリで視聴してください。";
+"Too large to play" = "サイズ超過";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "この回線はクラウドドライブの共有リンクで、再生できる動画ではありません。該当するドライブのアプリでリンクを開き、ファイルを自分のドライブに保存してから「クラウドファイル」で再生してください。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk が共有のファイル一覧を返しませんでした。リンクの有効期限が切れている可能性があります。";
 "This Baidu share has no video Yingxia can play." = "この Baidu 共有には再生できる動画がありません。";
@@ -3382,6 +3393,17 @@
 "Choose Lyrics" = "歌詞を選ぶ";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML歌詞";
+"Online TTML Lyrics" = "オンラインTTML歌詞";
+"AMLL TTML DB Address" = "AMLL TTML DBのアドレス";
+"Official AMLL Service" = "AMLL公式サービス";
+"Custom Mirror" = "カスタムミラー";
+"Mirror Address" = "ミラーのアドレス";
+"Use Official Service" = "公式サービスを使用";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "AMLL TTML DBから単語ごとのタイミング付き歌詞を自動取得します。一致する歌詞がない場合は既存の歌詞を使用します。読み込んだ歌詞や手動で選んだ歌詞が優先されます。";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "空欄の場合はAMLL公式サービスを使用します。ミラーには曲IDを表す %s を含むHTTPSアドレスを指定してください。%p は ncm-lyrics または qq-lyrics に置換されます。ミラーでは曲IDのみで検索します。";
+"Enter an HTTPS address containing %s, or leave it empty." = "%s を含むHTTPSアドレスを入力するか、空欄にしてください。";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "有効にすると、楽曲 ID が歌詞提供元に送信されます。公式サービスでは照合のために曲名も送信されることがあります。";
 "Import TTML…" = "TTMLを読み込む…";
 "Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
 "Unable to Import Lyrics" = "歌詞を読み込めません";
@@ -3418,6 +3440,84 @@
 "Downloading the %@ model… %@" = "%@ モデルをダウンロード中… %@";
 "Couldn't download the %@ model" = "%@ モデルをダウンロードできませんでした";
 "Upscaling pages with %@" = "%@ でページを高画質化しています";
+
+/* Settings › Playback › Loading Animation */
+"Loading Animation" = "読み込みアニメーション";
+"Pattern" = "パターン";
+"Reveal" = "表示のしかた";
+"Matching Pattern" = "パターンに合わせる";
+"Shown in the player while a video gets ready. The video then comes in through the dots." = "動画の準備中にプレーヤーに表示され、そのあと動画がドットの中から現れます。";
+"How the video comes in. Matching Pattern uses the one named under each pattern." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。";
+"Ripple" = "波紋";
+"Breath" = "呼吸";
+"Double Helix" = "二重らせん";
+"Grain" = "粒子";
+"Spiral Arms" = "渦巻き";
+"Smoke" = "煙";
+"Plasma" = "プラズマ";
+"Light Band" = "光の帯";
+"Snowflakes" = "雪の結晶";
+"Lens" = "魚眼";
+"Halftone" = "網点";
+"Unzip" = "ジッパー";
+"Denoise" = "ノイズ除去";
+"Spiral Wipe" = "渦巻きワイプ";
+"Dissolve" = "ディゾルブ";
+"Interference" = "干渉";
+"Stream" = "ストリーム";
+"Cell Bloom" = "セルの開花";
+"Breathing" = "呼吸の速さ";
+"Reveal Time" = "表示時間";
+"Dot Spacing" = "ドットの間隔";
+"Dot Size" = "ドットの大きさ";
+"Noise Scale" = "ノイズのスケール";
+"Dot Glow" = "ドットの光";
+"Dots" = "ドット";
+"Classic: the spinners from before, in the player and while covers load." = "クラシック：以前の読み込みインジケータを使います。プレーヤーとカバーの読み込み中に適用されます。";
+"Each pattern keeps its own values." = "値はパターンごとに保存されます。";
 "Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
+
+"Test Server" = "サーバーをテスト";
+"Server responded to the test." = "テストに応答しました。";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "サーバーの準備ができたらテストできます。初回の応答が遅くても保存は妨げられません。";
+"Test" = "テスト";
+"Check These Again" = "これらをもう一度チェック";
+"Checking again %lld of %lld" = "再チェック中 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "再チェック：%lld 件が応答あり・%lld 件はまだ応答なし";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "プレーヤーのスタイル";
+"Glass" = "ガラス";
+"Glass Tint in Light Mode" = "ライトモードのガラスの濃さ";
+"Glass Tint in Dark Mode" = "ダークモードのガラスの濃さ";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "ガラスの色の濃さ。薄くするとカバーがよく透け、濃くすると文字が読みやすくなります。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "再生中画面をウインドウいっぱいに表示したときの見た目。曲の「その他」メニューでも切り替えられます。";
+"Ends in %@" = "残り %@";
+"Next song in %@" = "次の曲まで %@";
+"Drag to Seek" = "ドラッグで移動";
+"Now" = "現在";
+"Mute" = "消音";
+"Unmute" = "消音を解除";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "ブラックゴールド";
+"Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "コントロールのスタイル";
+"Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
+"How Now Playing looks. It's also in the song's More menu." = "再生中画面の見た目。曲の「その他」メニューでも切り替えられます。";
+"Studio (Player Style)" = "スタジオ";
+"Glass and Studio are for Pro members." = "ガラスとスタジオは Pro メンバー専用です。";
+"Your free tries are used up." = "無料でお試しできる回数を使い切りました。";
+"Free tries left: %@" = "無料でお試しできる残り回数：%@";
+"Your free tries of %@ are used up." = "%@の無料お試し回数を使い切りました。";
+"%@ %d" = "%@ %d";
+", " = "、";
+"Icon Only" = "アイコンのみ";

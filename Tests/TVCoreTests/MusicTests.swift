@@ -620,6 +620,28 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(ContinuousClock.now - returned < .seconds(5))
 }
 
+/// A song's own channel answering after the lookup found it in another catalog keeps that catalog's channels untried,
+/// so a stream that then gives no sound can move to them instead of the song being skipped (#4837).
+@Test(.timeLimit(.minutes(1))) func aLateAnswerKeepsTheOtherCatalogsChannels() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let searched = TestSignal()
+    let netease = FakeCatalog(platform: .netease) { _ in
+        searched.fire()
+        return [neteaseTrack("寻找", ["范玮琪"], duration: 257.1, id: "5257")]
+    }
+    let vkeys = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        await searched.wait()
+        try await Task.sleep(for: .seconds(1))
+        return stream("/flac/16/44100/257")
+    }
+    let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/257.2") }
+    let resolver = MusicResolver(routes: .test, providers: [vkeys, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]), lookupDelay: 0)
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .vkeys)
+    #expect(selection.untried.contains { $0.provider == .gdstudio && $0.platform == .netease && $0.songID == "5257" })
+}
+
 /// With no other channel left to ask, the lookup starts at once instead of waiting out its delay.
 @Test func theLookupStartsAtOnceWhenNoChannelIsLeft() async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")

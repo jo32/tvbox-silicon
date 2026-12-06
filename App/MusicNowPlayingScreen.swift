@@ -14,6 +14,7 @@ struct MusicNowPlayingScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var panel: Panel?
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
@@ -28,56 +29,22 @@ struct MusicNowPlayingScreen: View {
     var body: some View {
         let music = store.music
         Group {
-            if sideways {
-                landscape(music)
+            // The style picked in Music Settings › Player Style, upright; sideways, the standard layout's two columns.
+            if MusicSkinAccess.shared.showing == .studio && !sideways {
+                MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)) },
+                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                    .preferredColorScheme(Self.coversScreen ? .light : nil)
+                    .presentationDragIndicator(.visible)
+            } else if MusicSkinAccess.shared.showing == .glass && !sideways {
+                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                                close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                    .presentationDragIndicator(.visible)
             } else {
-                VStack(spacing: 0) {
-                    if let panel {
-                        header(music, compact: true)
-                        panelView(panel, music)
-                    } else {
-                        Spacer(minLength: 12)
-                        Color.clear.aspectRatio(1, contentMode: .fit)
-                            .matchedGeometryEffect(id: "cover", in: cover)
-                        Spacer(minLength: 12)
-                        header(music, compact: false)
-                    }
-                    controls(music)
-                }
+                standard(music)
             }
         }
-        .overlay { artwork(music) }
-        // Sideways the cover reaches the top, so it starts under the close button's row there.
-        .padding(.horizontal, 28).padding(.top, sideways && Self.coversScreen ? 56 : 30).padding(.bottom, 6)
-        .foregroundStyle(.white)
-        .tint(.white)
-        .overlay(alignment: .top) {
-            if Self.coversScreen {
-                HStack {
-                    Button { music.presentsPlayer = false } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .background(.white.opacity(0.14), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Close"))
-                    Spacer(minLength: 0)
-                    grabber
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 40, height: 40)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-            }
-        }
-        // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
-        .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
-        .environment(\.colorScheme, .dark)
-        // Full screen, the status bar is over this backdrop, so it is drawn light.
-        .preferredColorScheme(Self.coversScreen ? .dark : nil)
-        .presentationDragIndicator(.visible)
-        .presentationBackground { backdrop }
+        .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
+        .modifier(MusicSkinRefusalToast())
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -122,6 +89,64 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
+    }
+
+    /// The cover, the song and its controls on the cover's blurred colours, as Music lays them out.
+    private func standard(_ music: MusicPlaybackSession) -> some View {
+        Group {
+            if sideways {
+                landscape(music)
+            } else {
+                VStack(spacing: 0) {
+                    if let panel {
+                        header(music, compact: true)
+                        panelView(panel, music)
+                    } else {
+                        Spacer(minLength: 12)
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .matchedGeometryEffect(id: "cover", in: cover)
+                        Spacer(minLength: 12)
+                        header(music, compact: false)
+                    }
+                    controls(music)
+                }
+            }
+        }
+        .overlay { artwork(music) }
+        // The full-screen close button sits in the top overlay (8pt + 40pt). A sideways cover, or the small cover
+        // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
+        // otherwise the button lands on the artwork (#4532). The upright large cover has a spacer above it and the
+        // sheet form has no such button.
+        .padding(.horizontal, 28).padding(.top, Self.coversScreen && (sideways || panel != nil) ? 56 : 30).padding(.bottom, 6)
+        .foregroundStyle(.white)
+        .tint(.white)
+        .overlay(alignment: .top) {
+            if Self.coversScreen {
+                HStack {
+                    Button { music.presentsPlayer = false } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                            .background(.white.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Close"))
+                    Spacer(minLength: 0)
+                    grabber
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 40, height: 40)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+        }
+        // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
+        .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+        // Full screen, the status bar is over this backdrop, so it is drawn light.
+        .preferredColorScheme(Self.coversScreen ? .dark : nil)
+        .presentationDragIndicator(.visible)
+        .presentationBackground { backdrop }
     }
 
     /// An iPhone turned sideways: in its few hundred points of height the portrait stack's controls alone left the
@@ -243,66 +268,80 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
-            Menu {
-                if let track = music.track {
-                    FavoriteMenuButton(item: .music(track), name: track.title)
-                    Button { showsSongInfo = true } label: {
-                        Label(L10n.text("Song Info"), systemImage: "info.circle")
-                    }
-                    MusicPlaylistMenu(tracks: [track])
-                    MusicArtistMenu(track: track)
-                    MusicAlbumMenu(track: track)
-                    if let video { MusicVideoButton(video: video, track: track) }
-                    Button { showsLyricsPicker = true } label: {
-                        Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
-                    }
-                    if music.lyrics?.synced == true {
-                        Button {
-                            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
-                            withAnimation(.smooth) { showsTiming = true }
-                        } label: {
-                            Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
-                        }
-                    }
-                    // Traditional or Simplified, whatever the app is read in (#3987).
-                    if music.lyricsHaveChinese {
-                        Menu {
-                            MusicLyricsScriptPicker().pickerStyle(.inline)
-                        } label: {
-                            Label(L10n.text("Chinese Script"), systemImage: "character")
-                        }
-                    }
-                    Divider()
-                }
-                if music.sourceStream != nil {
-                    Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
-                } else {
-                    Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
-                }
-                // A book's intro and outro, for all its chapters (#1486); never a song's.
-                if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
-                // An audiobook's chapters play faster or slower (#2540); songs have no speed.
-                if music.isAudiobook {
-                    Menu(L10n.text("Playback Speed")) {
-                        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                            ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                }
-                if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
-                // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
-                if music.offersRepeat { MusicRepeatPicker(music: music) }
-                SleepTimerMenu(item: music.sleepItem)
-                Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
-            } label: {
+            moreMenu(music) {
                 Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
-            .accessibilityLabel(L10n.text("More"))
-            .environment(\.openRoute, .underNowPlaying(store))
         }
         .padding(.bottom, compact ? 14 : 0)
+    }
+
+    /// The song's menu, behind the look's own button.
+    private func moreMenu<Face: View>(_ music: MusicPlaybackSession, @ViewBuilder label: () -> Face) -> some View {
+        Menu {
+            if let track = music.track {
+                FavoriteMenuButton(item: .music(track), name: track.title)
+                Button { showsSongInfo = true } label: {
+                    Label(L10n.text("Song Info"), systemImage: "info.circle")
+                }
+                MusicPlaylistMenu(tracks: [track])
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
+                if let video { MusicVideoButton(video: video, track: track) }
+                Button { showsLyricsPicker = true } label: {
+                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                }
+                if music.lyrics?.synced == true {
+                    Button {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(.smooth) { showsTiming = true }
+                    } label: {
+                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
+                    }
+                }
+                // Traditional or Simplified, whatever the app is read in (#3987).
+                if music.lyricsHaveChinese {
+                    Menu {
+                        MusicLyricsScriptPicker().pickerStyle(.inline)
+                    } label: {
+                        Label(L10n.text("Chinese Script"), systemImage: "character")
+                    }
+                }
+                Divider()
+            }
+            if music.sourceStream != nil {
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+            } else {
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+            }
+            // A book's intro and outro, for all its chapters (#1486); never a song's.
+            if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
+            // An audiobook's chapters play faster or slower (#2540); songs have no speed.
+            if music.isAudiobook {
+                Menu(L10n.text("Playback Speed")) {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
+            if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+            // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+            if music.offersRepeat { MusicRepeatPicker(music: music) }
+            // The look of this screen; also in Music Settings.
+            Picker(selection: $skin) {
+                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+            } label: {
+                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+            }
+            .pickerStyle(.menu)
+            SleepTimerMenu(item: music.sleepItem)
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+        } label: {
+            label()
+        }
+        .accessibilityLabel(L10n.text("More"))
+        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.
@@ -411,15 +450,25 @@ struct MusicRepeatPicker: View {
 /// Tapping it offers the three modes.
 struct MusicRepeatBadge: View {
     let music: MusicPlaybackSession
+    /// Hide the badge's text, leaving its icon, to keep Now Playing clean (#4684).
+    @AppStorage("musicRepeatBadgeIconOnly") private var iconOnly = false
 
     var body: some View {
         Menu {
             MusicRepeatPicker(music: music, inline: true)
+            Divider()
+            Toggle(L10n.text("Icon Only"), systemImage: "text.badge.xmark", isOn: $iconOnly)
         } label: {
-            Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
-                .font(.caption.weight(.semibold)).lineLimit(1)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(.white.opacity(0.1), in: Capsule())
+            Group {
+                if iconOnly {
+                    Image(systemName: music.activeRepeat.symbol)
+                } else {
+                    Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
+                }
+            }
+            .font(.caption.weight(.semibold)).lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(.white.opacity(0.1), in: Capsule())
         }
         .buttonStyle(.plain)
         // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.

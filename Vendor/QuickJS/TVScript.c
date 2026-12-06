@@ -66,6 +66,25 @@ static char *copy(const char *text) {
     return result;
 }
 
+/// Gives the error just thrown its whole message. QuickJS formats a thrown error's message into 256 bytes, which cut a
+/// long module address and the host's reason after it mid-character, so a source's error page ended in replacement
+/// marks (#4153). Without a message (out of memory) the short one stays.
+static JSValue whole_message(JSContext *context, const char *message) {
+    JSValue error = JS_GetException(context);
+    if (message && JS_IsObject(error)) {
+        JS_DefinePropertyValueStr(context, error, "message", JS_NewString(context, message), JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+    }
+    return JS_Throw(context, error);
+}
+
+/// "<what> <name>: <reason>", malloc'd.
+static char *joined(const char *what, const char *name, const char *reason) {
+    size_t length = strlen(what) + strlen(name) + strlen(reason) + 4;
+    char *result = malloc(length);
+    if (result) snprintf(result, length, "%s %s: %s", what, name, reason);
+    return result;
+}
+
 /// "message\nstack" of the pending exception, malloc'd.
 static char *exception_text(TVScript *script) {
     JSContext *context = script->context;
@@ -96,7 +115,7 @@ static JSValue host_call(JSContext *context, JSValueConst self, int argc, JSValu
     if (argument) JS_FreeCString(context, argument);
     if (!answer) return JS_NULL;
     JSValue result;
-    if (answer[0] == '\x01') result = JS_ThrowInternalError(context, "%s", answer + 1);
+    if (answer[0] == '\x01') { JS_ThrowInternalError(context, "host error"); result = whole_message(context, answer + 1); }
     else result = JS_NewString(context, answer);
     free(answer);
     return result;
@@ -111,7 +130,10 @@ static char *normalize(JSContext *context, const char *base, const char *name, v
     char *resolved = script->host(script->opaque, "resolve", request);
     free(request);
     if (!resolved || resolved[0] == '\x01') {
-        JS_ThrowReferenceError(context, "cannot resolve module %s: %s", name, resolved ? resolved + 1 : "");
+        char *message = joined("cannot resolve module", name, resolved ? resolved + 1 : "");
+        JS_ThrowReferenceError(context, "cannot resolve module %s", name);
+        whole_message(context, message);
+        free(message);
         free(resolved);
         return NULL;
     }
@@ -124,7 +146,10 @@ static JSModuleDef *load(JSContext *context, const char *name, void *opaque) {
     TVScript *script = opaque;
     char *source = script->host(script->opaque, "module", name);
     if (!source || source[0] == '\x01') {
-        JS_ThrowReferenceError(context, "cannot load module %s: %s", name, source ? source + 1 : "");
+        char *message = joined("cannot load module", name, source ? source + 1 : "");
+        JS_ThrowReferenceError(context, "cannot load module %s", name);
+        whole_message(context, message);
+        free(message);
         free(source);
         return NULL;
     }

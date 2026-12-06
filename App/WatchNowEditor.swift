@@ -5,7 +5,9 @@ import TVCore
 /// Opened from the foot of Watch Now; Settings › Watch Now shows the same rows.
 struct WatchNowEditor: View {
     var body: some View {
-        SettingsPage(title: L10n.text("Edit Watch Now"), symbol: AppSection.home.icon) { WatchNowLayoutGroups() }
+        SettingsPage(title: L10n.text("Edit Watch Now"), symbol: AppSection.home.icon, glassCards: true) {
+            WatchNowLayoutGroups()
+        }
             .watchNowEditing()
     }
 }

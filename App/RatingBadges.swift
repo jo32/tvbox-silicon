@@ -120,6 +120,9 @@ extension RatingValue.Site {
 struct RatingBadge: View {
     let value: RatingValue
     let size: CGFloat
+    #if os(iOS)
+    @Environment(\.displayScale) private var scale
+    #endif
     var body: some View {
         let shape = value.site.shape
         HStack(spacing: size * 0.26) {
@@ -142,11 +145,35 @@ struct RatingBadge: View {
             context.draw(context.resolve(Image(value.site.asset).resizable().interpolation(.high)),
                          in: CGRect(origin: .zero, size: size))
         }
+        #elseif os(iOS)
+        // A bitmap drawn once per logo and size: the SVG drawn again for every badge that scrolled into view cost
+        // Discover's rows frames as they appeared.
+        let shape = value.site.shape
+        Image(uiImage: RatingLogoCache.image(value.site.asset, size: CGSize(width: size * shape.height * shape.aspect, height: size * shape.height), scale: scale))
+            .resizable()
         #else
         Image(value.site.asset).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         #endif
     }
 }
+
+#if os(iOS)
+/// The rating sites' SVG logos as bitmaps at the size they are shown, drawn once each.
+@MainActor enum RatingLogoCache {
+    private static var images: [String: UIImage] = [:]
+
+    static func image(_ asset: String, size: CGSize, scale: CGFloat) -> UIImage {
+        let key = "\(asset) \(size.width)x\(size.height)@\(scale)"
+        if let image = images[key] { return image }
+        guard let logo = UIImage(named: asset), size.width > 0, size.height > 0 else { return UIImage() }
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = scale
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in logo.draw(in: CGRect(origin: .zero, size: size)) }
+        images[key] = image
+        return image
+    }
+}
+#endif
 
 /// A title's scores on one line, never wrapped and never cut: what doesn't fit is dropped from the end, the least wanted
 /// first (`RatingValue.all`). `limit` caps it further, as on poster cards.

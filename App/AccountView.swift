@@ -114,7 +114,8 @@ struct AccountView: View {
         }
         #else
         SettingsPage(title: L10n.text("Account"), symbol: "person.crop.circle",
-                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"), content: content)
+                     subtitle: accounts.account?.displayName ?? L10n.text("Sign in to count your feedback"),
+                     glassCards: true, content: content)
         #endif
     }
 
@@ -243,7 +244,8 @@ struct AccountView: View {
     // MARK: Signed in
 
     private func memberCard(_ account: Account) -> MemberCard {
-        let tier: MemberCard.Tier = accounts.isPro ? .pro(until: accounts.isLifetime ? nil : accounts.proUntil) : .member
+        let tier: MemberCard.Tier = accounts.isPro ? .pro(until: accounts.isLifetime ? nil : accounts.proUntil)
+            : accounts.isCore ? .core(until: accounts.isCoreLifetime ? nil : accounts.coreUntil) : .member
         return MemberCard(name: account.displayName, providers: account.identities.map(\.provider),
                           points: account.points?.total ?? account.feedback.points, tier: tier,
                           memberSince: account.identities.map(\.created).min().map { Date(timeIntervalSince1970: $0) },
@@ -496,22 +498,32 @@ struct AccountView: View {
         if !account.feedback.issues.isEmpty {
             // One summary row: the list of messages opens on its own page, so a member with many
             // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
-            SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
-                            subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
-                feedbackPage(account.feedback)
+            SettingsGroup {
+                SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
+                                subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
+                    feedbackPage(account.feedback)
+                }
             }
         }
     }
 
-    private func feedbackPage(_ feedback: Account.Feedback) -> some View {
+    /// Not private: `-qaPage account-feedback` (QAAccountFeedback) opens it by itself.
+    func feedbackPage(_ feedback: Account.Feedback) -> some View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
-                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used)) {
-            SettingsGroup {
+                     subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
+            SettingsGroup(footer: feedbackNote(feedback)) {
                 ForEach(feedback.issues) { issue in
                     issueRow(issue)
                 }
             }
         }
+    }
+
+    /// What the Pro and Core tags on the list mean, when it has any.
+    private func feedbackNote(_ feedback: Account.Feedback) -> String? {
+        let kinds = Set(feedback.issues.compactMap { MemberTag.Kind(tier: $0.tier) })
+        if kinds.count > 1 { return L10n.text("Feedback from Pro and Core members is handled first.") }
+        return kinds.first?.note
     }
 
     /// Merged pull requests that count, and the account ID to put in a pull request's description.
@@ -571,7 +583,7 @@ struct AccountView: View {
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: statusSymbol(issue.status), tint: statusTint(issue.status),
                                 title: issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title,
-                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)") {
+                                subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)", tag: MemberTag.Kind(tier: issue.tier)) {
             StatusPill(text: statusText(issue.status), tint: statusTint(issue.status))
         }
         #if os(tvOS)
@@ -746,12 +758,7 @@ struct AccountHeaderRow: View {
                     HStack(spacing: 6) {
                         Text(accounts.account?.displayName ?? L10n.text("Sign In"))
                             .font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                        if accounts.isPro {
-                            Text(L10n.text("Pro")).font(.caption.weight(.bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(LinearGradient(colors: [Color(red: 1, green: 0.72, blue: 0.2), Color(red: 1, green: 0.5, blue: 0.2)],
-                                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
-                        }
+                        if accounts.isPro { MemberTag(kind: .pro) } else if accounts.isCore { MemberTag(kind: .core) }
                     }
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -830,6 +837,20 @@ struct AccountSettingsRow: View {
             return accounts.proAvailable ? L10n.text("Feedback points and Pro codes") : L10n.text("Feedback points")
         }
         let points = L10n.text("%lld points", account.feedback.points)
-        return accounts.isPro ? "\(L10n.text("Pro")) · \(points)" : points
+        return accounts.isPro ? "\(L10n.text("Pro")) · \(points)" : accounts.isCore ? "\(L10n.text("Core")) · \(points)" : points
     }
 }
+
+#if DEBUG
+/// `-qaPage account-feedback` (with `-qaAccounts` and `-qaAccountToken`): Settings › Account › Your Feedback by itself,
+/// to see its rows (the Pro tag) without a tap.
+struct QAAccountFeedback: View {
+    @State private var accounts = AccountStore.shared
+    var body: some View {
+        Group {
+            if let account = accounts.account { AccountView().feedbackPage(account.feedback) } else { ProgressView() }
+        }
+        .task { await accounts.refresh() }
+    }
+}
+#endif

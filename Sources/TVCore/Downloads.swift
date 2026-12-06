@@ -130,7 +130,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 @MainActor @Observable public final class DownloadLibrary {
     public static let shared = DownloadLibrary()
     /// Addresses of downloaded episodes for the player: `tvbox-download://<id>`.
-    public static let scheme = "tvbox-download"
+    nonisolated public static let scheme = "tvbox-download"
 
     public private(set) var items: [DownloadItem] = [] {
         didSet {
@@ -267,7 +267,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             if existing.status == .failed || existing.status == .paused { resume(existing.id) }
             return existing
         }
-        let item = DownloadItem(id: UUID().uuidString.lowercased(), title: title, episode: source.episodeName, poster: poster,
+        let item = DownloadItem(id: UUID().uuidString.lowercased(), title: title, episode: source.episodeName, poster: poster.flatMap(PosterResource.storable),
                                 posterHeaders: posterHeaders, source: source, created: Date())
         items.append(item)
         save()

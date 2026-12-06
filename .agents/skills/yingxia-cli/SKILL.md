@@ -76,6 +76,8 @@ Useful options:
 - `run --raw` prints only the spider's JSON (pipe it to a file or `jq`); `--verbose` also prints the spider's log.
 - `check --json` prints machine-readable results; `--output <dir>` writes `results.json` plus each call's params,
   log and error in `<dir>/evidence/<site>/`. Read those instead of guessing.
+- In those results `ok` is always a Boolean: `true` passed, `false` failed (`failed` names the stage, `error` says why).
+  A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
 - `check` exits 0 only when every checked source passed. Check a few sources at a time (`--site`, `--only <text>`);
   a big subscription takes minutes.
 - `--timeout <seconds>` per call (default 60).

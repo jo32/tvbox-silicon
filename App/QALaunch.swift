@@ -161,6 +161,11 @@ enum QALaunch {
                 await store.importSubscription(address: address)
             }
         }
+        // `-qaSubscriptionOff <url>` switches that subscription off, for its card's "Off" line.
+        if let off = UserDefaults.standard.string(forKey: "qaSubscriptionOff"),
+           let entry = store.subscriptions.first(where: { $0.address == off && $0.enabled }) {
+            await store.setSubscription(entry, enabled: false)
+        }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
@@ -214,6 +219,12 @@ enum QALaunch {
                 if !store.favorites.contains(item) { store.favorites.toggle(item) }
             }
         }
+        #if os(iOS)
+        // `-qaAutoScroll <delay>` scrolls the open page's biggest list up and down for 20 s after that many seconds and
+        // writes the late frames to Library/Caches/qa-scroll.txt (the Novels meter, `QAScroller`, for any page).
+        let scrollDelay = UserDefaults.standard.double(forKey: "qaAutoScroll")
+        if scrollDelay > 0 { Task { try? await Task.sleep(for: .seconds(scrollDelay)); QAScroller.shared.start() } }
+        #endif
         if let section { store.section = section }
         if let page, page.hasPrefix("search:") {
             // Let the tab settle first: switching sections suspends a search that is already running.
@@ -442,6 +453,9 @@ enum QALaunch {
         } else if section == self.section, page == "plex-link" {
             // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
+        } else if section == self.section, page == "loading-animation" {
+            // Settings › Playback › Loading Animation.
+            LoadingAnimationSettingsView()
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
         } else if section == self.section, page == "tag-style" {
@@ -449,6 +463,9 @@ enum QALaunch {
             PlaybackTagStyleView()
         } else if section == self.section, page == "danmaku-style" {
             DanmakuSettingsView()
+        } else if section == self.section, let page, page.hasPrefix("danmaku-server:") {
+            // `-qaPage danmaku-server:<address>` (Apple TV): that server's own page, to see where focus lands (#4492).
+            QADanmakuServerPage(address: String(page.dropFirst("danmaku-server:".count)))
         } else if section == self.section, page == "book-sources" {
             NovelSourcesView()
         } else if section == self.section, page == "app-icon" {
@@ -466,7 +483,7 @@ enum QALaunch {
             CacheSettingsView()
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
-            SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill") { AppLockSettingsSection() }
+            SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill", glassCards: true) { AppLockSettingsSection() }
         } else if section == self.section, let page, page.hasPrefix("backup") || page.hasPrefix("subscriptions-") {
             // `-qaPage backup`, `backup-webdav`, `backup-restore`, `backup-file:<path>`, `subscriptions-export|import`:
             // Settings › Backup & Restore and its pages (App/BackupViews.swift).
@@ -477,6 +494,9 @@ enum QALaunch {
         } else if section == self.section, page == "account" {
             // `-qaPage account`: Settings › Account; `-qaAccounts <url>` for a local server (yingxia-accounts test/serve.mjs).
             AccountView()
+        } else if section == self.section, page == "account-feedback" {
+            // `-qaPage account-feedback`: Settings › Account › Your Feedback (with `-qaAccounts` and `-qaAccountToken`).
+            QAAccountFeedback()
         } else if section == self.section, page == "pro-testflight" {
             // `-qaPage pro-testflight`: Settings › Account › Join Yingxia Pro on TestFlight (with `-qaAccounts` and `-qaAccountToken`).
             #if !os(tvOS)
@@ -569,7 +589,14 @@ enum QALaunch {
                 }
             case "alist-add": QASheet { AListServerForm(server: AListServer(name: "", address: "")) {} }
             case "runtime": RuntimeView()
-            case "watchnow-edit": WatchNowEditor()
+            case "watchnow-edit":
+                #if os(iOS)
+                // With `-qaEditing 1`, in Edit: the rows' drag handles and delete buttons (#4506).
+                if UserDefaults.standard.bool(forKey: "qaEditing") { WatchNowEditor().environment(\.editMode, .constant(.active)) }
+                else { WatchNowEditor() }
+                #else
+                WatchNowEditor()
+                #endif
             #if !os(tvOS)
             // `-qaPage arrange-subscriptions`: Settings › Arrange Subscriptions.
             case "arrange-subscriptions": ArrangeSubscriptionsView()
@@ -675,7 +702,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

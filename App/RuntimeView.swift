@@ -17,7 +17,7 @@ struct RuntimeView: View {
     @State private var error: String?
     private let runtime = JarRuntime()
     var body: some View {
-        SettingsPage(title: L10n.text("JAR Runtime"), symbol: "cpu") {
+        SettingsPage(title: L10n.text("JAR Runtime"), symbol: "cpu", glassCards: true) {
             #if os(iOS) || os(tvOS)
             SettingsGroup(title: L10n.text("On-device Plugin Runtime"),
                           footer: L10n.text("Plugin sources run on this device without a server. First use prepares and caches the required classes. Some Android features are not supported.") + supportNote) {
@@ -49,9 +49,15 @@ struct RuntimeView: View {
                 SettingsLinkRow(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
             }
             if busy {
-                HStack(spacing: 8) { ProgressView().appControlSize(.small); Text(L10n.text("Working…")).foregroundStyle(.secondary); ElapsedTime() }
+                SettingsGroup {
+                    HStack(spacing: 8) { ProgressView().appControlSize(.small); Text(L10n.text("Working…")).foregroundStyle(.secondary); ElapsedTime() }
+                }
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber) }
+            if let error {
+                SettingsGroup {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber)
+                }
+            }
         }
     }
     private var probeSummary: String? {

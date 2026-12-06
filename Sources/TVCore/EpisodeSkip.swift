@@ -32,6 +32,16 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         return (duration - outroLength)...(duration - min(outroTail, outroLength))
     }
 
+    /// Where the players' progress bars mark the intro's end and the outro's start (#4420), in seconds: none while
+    /// skipping is off, and only the times this video has room for.
+    public func barMarks(duration: Double) -> [Double] {
+        guard enabled, duration.isFinite, duration > 0 else { return [] }
+        var marks: [Double] = []
+        if introEnd > 0, introEnd < duration { marks.append(introEnd) }
+        if let outro = outro(in: duration) { marks.append(outro.lowerBound) }
+        return marks
+    }
+
     /// Any times the video has room for, as long as the intro ends before the outro starts. Limits on their length
     /// (five minutes, a quarter of the video, 60% left between) refused the right times for short episodes, such as
     /// an anime's 90-second opening in a 12-minute episode (#1003).

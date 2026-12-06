@@ -42,7 +42,9 @@ extension Store {
 
     func load(_ client: CatalogClient) {
         let key = Self.key(client)
-        if let home = homes[key], Date().timeIntervalSince(home.date) < 600 { return }
+        // A failed load asks again the next time the row shows, not after ten minutes: the script runtime stopped while the
+        // app was away failed every source row at once, and they said "nothing to show" though the sources worked (#4609).
+        if let home = homes[key], !home.failed, Date().timeIntervalSince(home.date) < 600 { return }
         guard loading.insert(key).inserted else { return }
         Task {
             defer { loading.remove(key) }
