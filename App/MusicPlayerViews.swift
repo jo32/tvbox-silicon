@@ -543,6 +543,8 @@ struct MusicChannelsView: View {
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
     @Environment(Store.self) private var store
+    // Present from the page root: Form sections are flattened into multiple rows.
+    @State private var editingLyricsMirror = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     #endif
@@ -585,10 +587,11 @@ struct MusicSettingsView: View {
                     }
                 }
             }
-            MusicOnlineLyricsSection()
+            MusicOnlineLyricsSection { editingLyricsMirror = true }
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
+        .fullScreenCover(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         #else
         MusicSheet(title: L10n.text("Music Settings"), symbol: "slider.horizontal.3") {
             Form {
@@ -626,7 +629,7 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
-                MusicOnlineLyricsSection()
+                MusicOnlineLyricsSection { editingLyricsMirror = true }
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }
@@ -634,6 +637,7 @@ struct MusicSettingsView: View {
             .formStyle(.grouped)
             #endif
         }
+        .sheet(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         #endif
     }
 
