@@ -2584,7 +2584,6 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).
-"Match This Title…" = "この作品を選ぶ…";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "作品は特定できましたが、シーズンまたはエピソード番号を確認できませんでした。オープニングとエンディングの時間を手動で設定してください。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "この動画は TMDB の作品と紐づいていないため、調べられません。";
 "No intro or outro times found for this episode." = "このエピソードのオープニングとエンディングの時間は見つかりませんでした。";

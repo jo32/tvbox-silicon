@@ -221,15 +221,10 @@ final class PlaybackHistoryTests: XCTestCase {
             }
             try await start(session, skipScope: firstKey)
             try await waitUntil { session.onlineSkipStatus == .unmatched }
-            let firstMatch = try XCTUnwrap(session.onlineSkipMatch)
-            XCTAssertEqual(firstMatch.key, firstKey)
-            XCTAssertEqual(firstMatch.title, "Series")
 
             try await start(session, episode: "18", skipScope: nextKey)
             try await waitUntil { session.onlineSkipStatus == .unmappedEpisode }
             session.player.pause()
-            let nextMatch = try XCTUnwrap(session.onlineSkipMatch)
-            XCTAssertEqual(nextMatch.key, nextKey)
             let readsBeforeRetry = requestedEpisodes.count
             session.lookUpSkipsOnlineNow()
             XCTAssertEqual(requestedEpisodes.count, readsBeforeRetry + 1)
@@ -238,7 +233,6 @@ final class PlaybackHistoryTests: XCTestCase {
 
             session.stop()
             let readsBeforeStopRetry = requestedEpisodes.count
-            XCTAssertNil(session.onlineSkipMatch, "Stopping must clear the picker context")
             session.lookUpSkipsOnlineNow()
             XCTAssertEqual(requestedEpisodes.count, readsBeforeStopRetry)
             XCTAssertEqual(session.onlineSkipStatus, .off)
