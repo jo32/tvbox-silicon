@@ -78,6 +78,12 @@ function report(r, verbose) {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
         for (const line of (r.diag ?? []).filter(l => verbose || !l.startsWith('TAIL|')).slice(0, verbose ? 20 : 3)) out(dim(`       ${line}`));
     }
+    // One verdict per line, so a single dead line never masquerades as a dead source (#4735).
+    if (r.lines?.length > 1 || (verbose && r.lines?.length)) {
+        const mark = l => l.ok ? (l.partial ? yellow('?') : green('✓')) : red('✗');
+        const detail = l => l.media ?? l.sniff ?? l.error ?? '';
+        out(dim(`       lines: ${r.lines.map(l => `${mark(l)} ${l.flag}=${String(detail(l)).slice(0, 40)}`).join('  ')}`));
+    }
 }
 
 function writeEvidence(dir, sub, results) {

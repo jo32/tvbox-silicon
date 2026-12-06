@@ -27,6 +27,20 @@ export function episodesOf(item) {
     return episodes;
 }
 
+// One sample per line (flag), in source order, capped like the other bounded loops in this pipeline. The old check
+// only ever played episodes[0] — the first line's first episode — so a dead first line failed the whole source even
+// when the other lines worked. Sampling each line lets check report per-line results and pass on a working line.
+export function lineSamples(episodes) {
+    const seen = new Set(), samples = [];
+    for (const ep of episodes) {
+        if (seen.has(ep.flag)) continue;
+        seen.add(ep.flag);
+        samples.push(ep);
+        if (samples.length === 4) break;
+    }
+    return samples;
+}
+
 // What kind of media the first bytes are: the app's players care (AVPlayer plays HLS/MP4; MKV/FLV need the app's own paths).
 export function sniffMedia(data, url) {
     const head = data.subarray(0, 16), text = data.subarray(0, 64).toString('latin1').replace(/^\xef\xbb\xbf/, '').trimStart();
@@ -44,7 +58,7 @@ export function sniffMedia(data, url) {
     return /\.m3u8|do=m3u8/i.test(url) ? `HLS? (no #EXTM3U; starts ${start})` : `unknown (starts ${start})`;
 }
 
-export async function checkSite(site, context, { onStage, record: base = {}, callerFactory = createCaller } = {}) {
+export async function checkSite(site, context, { onStage, record: base = {}, callerFactory = createCaller, fetcher = fetchBytes } = {}) {
     const record = { key: site.key, name: site.name, type: site.type, api: site.api, runtime: runtimeOf(site), kind: kindOf(site), stages: {}, calls: [], ...base };
     const started = Date.now();
     if (record.runtime === 'unsupported') {
@@ -109,37 +123,66 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         }
         if (!episodes.length) throw last ?? new Failure('detail has no playable episodes');
         stage = 'play';
-        const { flag, id } = episodes[0];
-        const played = site.type === 3 || site.type === 4 ? await call({ play: id, flag, detailID: String(video.vod_id) }) : { url: id };
-        let url = played.url;
-        const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
-        if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
-            // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
-            // everything up to here works, but the last step needs a browser, so it can't be checked from here.
-            record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
-            if (typeof url === 'string') record.playUrlFull = url;
-            note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
+        // Check one episode from every line, not just episodes[0] (#4735). A source's lines vary in quality: a dead
+        // first line (token, web page) used to fail the whole source, and a live first line hid dead ones. Each line
+        // is judged on its own; the source passes if any line yields media, and every line's verdict is reported.
+        const samples = lineSamples(episodes), lineResults = [];
+        let winner, sniffed, lastError;
+        for (const { flag, id } of samples) {
+            const label = flag || 'default';
+            try {
+                const played = site.type === 3 || site.type === 4 ? await call({ play: id, flag, detailID: String(video.vod_id) }) : { url: id };
+                let url = played.url;
+                const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
+                if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
+                    // Needs the app's web sniffer: this line is reachable but can't be verified from here.
+                    const sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
+                    const fullUrl = typeof url === 'string' ? url : undefined;
+                    lineResults.push({ flag: label, ok: true, partial: true, sniff });
+                    sniffed ??= { sniff, fullUrl };
+                    continue;
+                }
+                let qualities;
+                if (Array.isArray(url)) { qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
+                if (typeof url !== 'string' || !/^https?:/i.test(url)) {
+                    const detail = played.errMsg || played.msg;
+                    throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
+                }
+                stage = 'media';
+                let data, status;
+                try { ({ data, status } = await fetcher(url, { headers: playHeaders(site, played), timeout: 25000, limit: 4096 })); }
+                catch (error) { throw new Failure(error.status ? `media URL returned HTTP ${error.status}` : `media URL failed: ${error.message}`); }
+                const media = sniffMedia(data, url);
+                if (media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
+                if (media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${media.slice(6)}"`);
+                lineResults.push({ flag: label, ok: true, media });
+                winner ??= { url, media, status, played, qualities, proxy: /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url) };
+            } catch (failure) {
+                lastError = failure;
+                lineResults.push({ flag: label, ok: false, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}` });
+            }
+            stage = 'play';
+        }
+        record.lines = lineResults;
+        if (winner) {
+            record.playUrlFull = winner.url;
+            record.media = winner.media;
+            if (winner.qualities) record.qualities = winner.qualities;
+            note('play', winner.url.slice(0, 110));
+            note('media', `HTTP ${winner.status}, ${record.media}`);
+            if (winner.proxy) record.proxy = 'served by the spider\'s own local proxy';
+            record.ok = true;
+        } else if (sniffed) {
+            // No verifiable media line, but at least one line is reachable through the app's sniffer.
+            record.sniff = sniffed.sniff;
+            if (sniffed.fullUrl) record.playUrlFull = sniffed.fullUrl;
+            note('play', `${String(sniffed.fullUrl).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
             record.ok = true;
             record.partial = true;
-            return finish();
+        } else {
+            const bad = lineResults.filter(l => !l.ok).map(l => `${l.flag}: ${l.error}`).join('; ');
+            throw lastError ?? new Failure(`no line could be played${bad ? ` (${bad})` : ''}`);
         }
-        if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
-        if (typeof url !== 'string' || !/^https?:/i.test(url)) {
-            const detail = played.errMsg || played.msg;
-            throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
-        }
-        record.playUrlFull = url;
-        note('play', url.slice(0, 110));
-        if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
-        stage = 'media';
-        let data, status;
-        try { ({ data, status } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 25000, limit: 4096 })); }
-        catch (error) { throw new Failure(error.status ? `media URL returned HTTP ${error.status}` : `media URL failed: ${error.message}`); }
-        record.media = sniffMedia(data, url);
-        note('media', `HTTP ${status}, ${record.media}`);
-        if (record.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
-        if (record.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${record.media.slice(6)}"`);
-        record.ok = true;
     } catch (failure) {
         Object.assign(record, { ok: false, failed: stage, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, code: failure.code, diag: failure.diag ?? [] });
     } finally { caller?.close(); }
