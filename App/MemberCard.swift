@@ -330,6 +330,8 @@ struct AccountAvatar: View {
 struct EarnTile: View {
     let symbol: String
     let tint: Color
+    /// The Kubai still drawn instead of the symbol (in the tint's colour).
+    let artwork: String
     let title: String
     let detail: String
     let earned: Int
@@ -337,11 +339,13 @@ struct EarnTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 30, height: 30)
-                    .background(tint.opacity(0.16), in: Circle())
+                KubaiArt(artwork: artwork, side: 30) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 30, height: 30)
+                        .background(tint.opacity(0.16), in: Circle())
+                }
                 Spacer(minLength: 6)
                 Text(verbatim: earned > 0 ? "+\(earned.formatted())" : earned.formatted())
                     .font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
