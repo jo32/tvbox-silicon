@@ -847,8 +847,13 @@ import CoreAudio
               !LocalMediaServer.shared.serves(url) else { return false }
         let loopback = ["127.0.0.1", "localhost"].contains(url.host() ?? "")
         let status = transfer.httpStatus ?? item?.errorLog()?.events.last?.errorStatusCode
+        #if os(tvOS)
+        let onDemandPlaylist = !isLive && !loopback && url.pathExtension.lowercased() == "m3u8"
+        #else
+        let onDemandPlaylist = false
+        #endif
         let chosen: String
-        if !gatewayOnly, HLSProxy.recovers(failure) { chosen = "hls-proxy" }
+        if !gatewayOnly, HLSProxy.recovers(failure, onDemandPlaylist: onDemandPlaylist) { chosen = "hls-proxy" }
         else if loopback, HLSProxy.gatewayFailure(failure) || [502, 503, 504].contains(status ?? 0) { chosen = "plugin-again" }
         else { return false }
         rungTried = true; rung = chosen; retrying(via: chosen)
