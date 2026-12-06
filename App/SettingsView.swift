@@ -2195,6 +2195,10 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            add(.playbackRow("downloadsPortrait"), title: L10n.text("Portrait Playback for Offline Downloads"), section: secPlayback,
+                keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"])
+        }
         add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
             keywords: ["hold", "speed", "长按", "倍速"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
@@ -2476,6 +2480,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
@@ -2504,6 +2509,18 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.onlineSkipTimes")
                 .settingsAnchor(.playbackRow("lookUpTimes"))
+            }
+            // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                SettingsGroup(footer: L10n.text("Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation.")) {
+                    Toggle(isOn: $portraitOfflinePlayback) {
+                        FormLabel(symbol: "rectangle.portrait", tint: .purple,
+                                  title: L10n.text("Portrait Playback for Offline Downloads"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.downloadsPortraitPlayback")
+                    .settingsAnchor(.playbackRow("downloadsPortrait"))
+                }
             }
             // Few groups with short rows: one card per switch, each with its own long note, read as a stack of
             // fragments, and a long title pushed the switch's row to two lines.
