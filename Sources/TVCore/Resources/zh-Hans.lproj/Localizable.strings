@@ -518,6 +518,8 @@
 "The server closed the connection early." = "服务器提前断开了连接。";
 "Not enough storage: this needs %@ more, and %@ is free." = "存储空间不足：还需要 %@，当前可用 %@。";
 "Offline Cache" = "离线缓存";
+"Portrait Playback for Offline Downloads" = "离线缓存竖屏播放";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "独立播放器会以竖屏打开已下载的视频；在线点播和直播的方向不受影响。";
 "This cached video is no longer on this device." = "此缓存已不在本设备上。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ 已不在你的订阅中，无法继续缓存。";
 "Nothing Cached" = "没有缓存";

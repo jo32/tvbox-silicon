@@ -326,6 +326,7 @@ struct MobilePlayerView: View {
         .animation(waiting?.starting == true ? .easeInOut(duration: 0.4) : nil, value: waiting?.starting)
         .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
             guard !decidedCacheOrientation, layout == .screen, channel.url.scheme == DownloadLibrary.scheme,
+                  !DownloadPortraitPlayback.startsPortrait(for: channel.url),
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact,
                   size.width > 0, size.height > 0 else { return }
             decidedCacheOrientation = true

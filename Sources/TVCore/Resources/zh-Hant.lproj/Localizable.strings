@@ -518,6 +518,8 @@
 "The server closed the connection early." = "伺服器提前中斷了連線。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
+"Portrait Playback for Offline Downloads" = "離線快取直向播放";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "獨立播放器會以直向開啟已下載的影片；線上點播與直播的方向不受影響。";
 "This cached video is no longer on this device." = "此快取已不在本裝置上。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ 已不在你的訂閱中，無法繼續快取。";
 "Nothing Cached" = "沒有快取";

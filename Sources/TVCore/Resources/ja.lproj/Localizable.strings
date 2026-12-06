@@ -518,6 +518,8 @@
 "The server closed the connection early." = "サーバーが接続を途中で切断しました。";
 "Not enough storage: this needs %@ more, and %@ is free." = "空き容量が足りません：あと %@ 必要ですが、空きは %@ です。";
 "Offline Cache" = "オフラインキャッシュ";
+"Portrait Playback for Offline Downloads" = "オフライン保存した動画を縦向きで再生";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "ダウンロードした動画は独立プレーヤーで縦向きに開きます。オンライン動画とライブ配信の向きは変わりません。";
 "This cached video is no longer on this device." = "このキャッシュはこのデバイスにありません。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ はサブスクリプションにないため、キャッシュを続行できません。";
 "Nothing Cached" = "キャッシュはありません";
