@@ -457,7 +457,7 @@ struct MusicRepeatBadge: View {
         Menu {
             MusicRepeatPicker(music: music, inline: true)
             Divider()
-            Toggle(L10n.text("Compact"), systemImage: "text.badge.xmark", isOn: $iconOnly)
+            Toggle(L10n.text("Icon Only"), systemImage: "text.badge.xmark", isOn: $iconOnly)
         } label: {
             Group {
                 if iconOnly {
