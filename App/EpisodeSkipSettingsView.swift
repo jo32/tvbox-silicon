@@ -79,6 +79,10 @@ struct EpisodeSkipSettingsView: View {
                             .settingsSwitch()
                             .accessibilityIdentifier("player.skip.online")
                         OnlineSkipStatusRow(status: video.onlineSkipStatus)
+                        if video.onlineSkipStatus == .unmatched, TMDBMatch.enabled, let match = video.onlineSkipMatch {
+                            OnlineSkipMatchButton(session: video, matchKey: match.key, title: match.title)
+                                .id(match.key)
+                        }
                     } footer: {
                         Text(L10n.text("Looks up this episode's intro and outro in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Times found fill the empty fields below; until you save them they only offer Skip."))
                     }
@@ -200,6 +204,35 @@ struct EpisodeSkipSettingsView: View {
                 .autocorrectionDisabled()
                 #endif
         }
+    }
+}
+
+/// Correct a missing title without leaving the paused player (#4416). A deliberate choice restarts the lookup after
+/// the picker closes; cancelling leaves it alone. The key also prevents an old sheet from restarting another video.
+private struct OnlineSkipMatchButton: View {
+    let session: PlaybackSession
+    let matchKey: String
+    let title: String
+    @State private var lookup = TMDBLookup()
+    @State private var prepared = false
+    @State private var choosing = false
+    @State private var changed = false
+
+    var body: some View {
+        Button(L10n.text("Match This Title…")) { choosing = true }
+            .disabled(!prepared)
+            .accessibilityIdentifier("player.skip.matchTitle")
+            .task {
+                _ = await lookup.prepare(key: matchKey)
+                if !Task.isCancelled { prepared = true }
+            }
+            .sheet(isPresented: $choosing, onDismiss: {
+                guard changed, session.onlineSkipMatch?.key == matchKey else { return }
+                changed = false
+                session.lookUpSkipsOnlineNow()
+            }) {
+                TMDBPicker(lookup: lookup, title: title, didChoose: { changed = true })
+            }
     }
 }
 
