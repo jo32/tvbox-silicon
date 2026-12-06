@@ -412,6 +412,16 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(!MusicQueue.isAtEnd(position: .nan, duration: 190))
 }
 
+/// A FLAC stream's clock running on past the song's length after a seek (#2346): only well past it is the song over.
+@Test func aClockFarPastTheLengthCountsAsTheEnd() {
+    #expect(MusicQueue.isPastEnd(position: 264.7, duration: 261.6))
+    #expect(MusicQueue.isPastEnd(position: 294.9, duration: 261.6))
+    #expect(!MusicQueue.isPastEnd(position: 262.5, duration: 261.6))
+    #expect(!MusicQueue.isPastEnd(position: 120, duration: 261.6))
+    #expect(!MusicQueue.isPastEnd(position: 10, duration: nil))
+    #expect(!MusicQueue.isPastEnd(position: .nan, duration: 190))
+}
+
 /// A cover found for a song while it plays (#3865) replaces every queued copy of it, and nothing else moves.
 @Test func widenReplacesTheQueuedCopiesOfASong() {
     let a = MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"])
