@@ -115,6 +115,10 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(HLSProxy.recovers(failure(NSURLErrorDomain, -1002, under: failure("CoreMediaErrorDomain", -1002))))
     #expect(HLSProxy.recovers(failure("CoreMediaErrorDomain", -12642)))
     #expect(HLSProxy.recovers(failure("AVFoundationErrorDomain", -11848, under: failure("CoreMediaErrorDomain", -15517))))
+    let onDemandFailure = failure("CoreMediaErrorDomain", -12718)
+    #expect(!HLSProxy.recovers(onDemandFailure))
+    #expect(HLSProxy.recovers(failure("AVFoundationErrorDomain", -11800, under: onDemandFailure), onDemandPlaylist: true))
+    #expect(!HLSProxy.recovers(failure(NSOSStatusErrorDomain, -12718), onDemandPlaylist: true))
     // An expired link, a missing file, a refused codec: asking again through the proxy changes nothing.
     #expect(!HLSProxy.recovers(failure(NSURLErrorDomain, -1102, under: failure("CoreMediaErrorDomain", -12660))))
     #expect(!HLSProxy.recovers(failure(NSURLErrorDomain, -1100, under: failure("CoreMediaErrorDomain", -12938))))
