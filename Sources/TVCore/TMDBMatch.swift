@@ -63,14 +63,16 @@ public enum TMDBMatch {
     }
 
     /// Sources whose videos aren't on TMDB: the recommended sources that say so (`yingxia.tmdb` false: short dramas,
-    /// uploads), and music sources. Each subscription picks its own keys, so a music source is known by its spider
-    /// (csp_MusicGuard); never by its name, which would skip video sources that happen to use such a word.
+    /// uploads), and music, audiobook and radio sources. Each subscription picks its own keys, so such a source is known by
+    /// its spider (csp_MusicGuard, csp_Tingshu275Guard); never by its name, which would skip video sources that happen to
+    /// use such a word. An audiobook's novel was matched to a same-named anime or drama (#1240).
     public static func skipsSource(key: String, api: String) -> Bool {
         skipsSource(recommended: CloudSources.site(where: { $0.key == key }), api: api)
     }
     static func skipsSource(recommended site: Site?, api: String) -> Bool {
         if let site, case .bool(false)? = site.yingxia["tmdb"] { return true }
-        return api.localizedCaseInsensitiveContains("music")
+        if api.localizedCaseInsensitiveContains("music") { return true }
+        return AudioSources.audioClasses.contains { api.localizedCaseInsensitiveContains($0) }
     }
 
     /// Labels a source puts on AI-generated videos and short dramas, which aren't on TMDB: in the category
