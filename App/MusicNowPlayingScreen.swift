@@ -13,6 +13,7 @@ struct MusicNowPlayingScreen: View {
     enum Panel: Hashable { case lyrics, queue }
     @Environment(Store.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @State private var tint = Color(white: 0.24)
@@ -361,10 +362,16 @@ struct MusicNowPlayingScreen: View {
             .lineLimit(1)
             SleepTimerBadge(item: music.sleepItem)
             Spacer(minLength: 0)
-            if music.activeRepeat != .off { MusicRepeatBadge(music: music) }
+            // Up Next has its own repeat button, so this one steps aside while the queue is open.
+            if panel != .queue, music.offersRepeat {
+                MusicRepeatButton(music: music)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+            }
         }
         .animation(.smooth, value: SleepTimer.shared.isOn)
-        .animation(.smooth, value: music.activeRepeat)
+        .animation(.smooth, value: panel)
+        // A fixed height: the repeat button's larger tap area overhangs the row instead of pushing the transport down,
+        // so the page doesn't move when the queue opens or for an audiobook, which has no repeat.
         .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
         .padding(.top, 2)
     }
@@ -431,52 +438,73 @@ struct MusicNowPlayingScreen: View {
     }
 }
 
-/// Repeat Off, All or One: a submenu in Now Playing's menu, or the options themselves (`inline`) in the badge's (#3907).
+/// Repeat Off, All or One: a submenu in Now Playing's menu (#3907).
 struct MusicRepeatPicker: View {
     let music: MusicPlaybackSession
-    var inline = false
 
     var body: some View {
-        let picker = Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
+        Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
             ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
         } label: {
             Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
         }
-        if inline { picker.pickerStyle(.inline) } else { picker.pickerStyle(.menu) }
+        .pickerStyle(.menu)
     }
 }
 
-/// Repeat All or One, shown under the scrubber while it is on, so a song set to repeat says so on the page (#3907).
-/// Tapping it offers the three modes.
-struct MusicRepeatBadge: View {
+/// The repeat mode under the scrubber, always shown: a tap moves Off to All to One and back to Off (#4871).
+/// Off is drawn as two arrows pointing right, so it reads apart from Repeat All.
+private struct MusicRepeatButton: View {
+    private static let iconSize: CGFloat = 15
     let music: MusicPlaybackSession
-    /// Hide the badge's text, leaving its icon, to keep Now Playing clean (#4684).
-    @AppStorage("musicRepeatBadgeIconOnly") private var iconOnly = false
 
     var body: some View {
-        Menu {
-            MusicRepeatPicker(music: music, inline: true)
-            Divider()
-            Toggle(L10n.text("Icon Only"), systemImage: "text.badge.xmark", isOn: $iconOnly)
-        } label: {
-            Group {
-                if iconOnly {
-                    Image(systemName: music.activeRepeat.symbol)
-                } else {
-                    Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
-                }
-            }
-            .font(.caption.weight(.semibold)).lineLimit(1)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(.white.opacity(0.1), in: Capsule())
+        Button { music.cycleRepeat() } label: {
+            symbol
+                .foregroundStyle(.white)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.
-        .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("Repeat"))
         .accessibilityValue(music.activeRepeat.label)
+        .accessibilityHint(L10n.text("Switches to %@.", music.activeRepeat.next.label))
         .accessibilityIdentifier("music.repeatBadge")
-        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+    }
+
+    @ViewBuilder private var symbol: some View {
+        if music.activeRepeat == .off {
+            let arrowScale = Self.iconSize / 12
+            Canvas { context, size in
+                let lineWidth = 1.34 * arrowScale
+                let start = lineWidth / 2
+                let tip = size.width
+                let headBase = tip - 4 * arrowScale
+                let headHalfHeight = 3 * arrowScale
+                let cornerRadius = 0.65 * arrowScale
+                var shafts = Path()
+                var heads = Path()
+                for centerY in [size.height / 4, size.height * 3 / 4] {
+                    let center = CGPoint(x: headBase, y: centerY)
+                    let top = CGPoint(x: headBase, y: centerY - headHalfHeight)
+                    let point = CGPoint(x: tip, y: centerY)
+                    let bottom = CGPoint(x: headBase, y: centerY + headHalfHeight)
+                    shafts.move(to: CGPoint(x: start, y: centerY))
+                    shafts.addLine(to: CGPoint(x: headBase + start, y: centerY))
+                    heads.move(to: center)
+                    heads.addArc(tangent1End: top, tangent2End: point, radius: cornerRadius)
+                    heads.addArc(tangent1End: point, tangent2End: bottom, radius: cornerRadius)
+                    heads.addArc(tangent1End: bottom, tangent2End: center, radius: cornerRadius)
+                    heads.closeSubpath()
+                }
+                context.stroke(shafts, with: .foreground, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                context.fill(heads, with: .foreground)
+            }
+            .frame(width: 13 * arrowScale, height: 12 * arrowScale)
+        } else {
+            Image(systemName: music.activeRepeat.symbol)
+                .font(.system(size: Self.iconSize, weight: .semibold))
+        }
     }
 }
 

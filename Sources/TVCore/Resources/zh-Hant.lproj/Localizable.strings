@@ -3525,4 +3525,4 @@
 "Your free tries of %@ are used up." = "%@的免費試用次數已用完。";
 "%@ %d" = "%@ %d";
 ", " = "，";
-"Icon Only" = "僅顯示圖示";
+"Switches to %@." = "切換到%@。";
