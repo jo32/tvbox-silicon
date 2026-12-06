@@ -1505,13 +1505,15 @@ struct DownloadPicker: View {
     var added: (Int) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
+    /// Shows the popup with the full folder cached episodes are saved in.
+    @State private var showsDownloadLocation = false
     private var library: DownloadLibrary { .shared }
     private func source(_ episode: Episode) -> DownloadSource { DownloadSource(site: site, videoID: video.id, episode: episode) }
     private var available: [Episode] { episodes.filter { library.item(for: source($0)).map { $0.status == .failed } ?? true } }
     #if os(macOS)
     /// The checklist's natural height, so the sheet fits a few episodes instead of a fixed, mostly empty box.
     @State private var listHeight: CGFloat = 0
-    var body: some View { macBody.task { await library.measure() } }
+    var body: some View { macBody.task { await library.measure() }.downloadLocationAlert(isPresented: $showsDownloadLocation) }
     #else
     var body: some View { regularBody }
 
@@ -1553,6 +1555,7 @@ struct DownloadPicker: View {
             .padding(.horizontal, -40)
             #endif
             .tvFocusSection()
+            downloadLocationRow.tvFocusSection()
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 Button(L10n.text("Cancel")) { dismiss() }.controlButton()
@@ -1570,6 +1573,7 @@ struct DownloadPicker: View {
         .background { Backdrop() }
         #endif
         .task { await library.measure() }
+        .downloadLocationAlert(isPresented: $showsDownloadLocation)
     }
     #endif
 
@@ -1583,6 +1587,26 @@ struct DownloadPicker: View {
             Label(selection.isEmpty ? L10n.text("Cache") : L10n.text("Cache %lld", selection.count), systemImage: "arrow.down.circle.fill")
         }
         .controlButton(prominent: true).disabled(selection.isEmpty)
+    }
+
+    /// Where the chosen episodes will be saved, with a button that opens a popup showing the full path.
+    private var downloadLocationRow: some View {
+        Button { showsDownloadLocation = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                Text(L10n.text("Saved to %@", DownloadLibrary.displayPath(for: library.root)))
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Image(systemName: "info.circle")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Where cached files are saved"))
+        .accessibilityValue(DownloadLibrary.displayPath(for: library.root))
+        .accessibilityIdentifier("download.location")
     }
 
     #if os(macOS)
@@ -1613,6 +1637,7 @@ struct DownloadPicker: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(max(listHeight, 56), 380))
             Divider()
+            downloadLocationRow.padding(.horizontal, 20).padding(.top, 10)
             HStack(spacing: 10) {
                 Toggle(L10n.text("Select All"), isOn: Binding(
                     get: { !available.isEmpty && available.allSatisfy { selection.contains($0.id) } },
@@ -1758,6 +1783,46 @@ struct DownloadPicker: View {
         .glassRow()
         .disabled(locked)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+private extension View {
+    /// A popup showing where cached episodes are saved: the full folder path, what it means on this
+    /// device, and a way to copy it (on the Mac, to open it in Finder instead).
+    func downloadLocationAlert(isPresented: Binding<Bool>) -> some View {
+        alert(L10n.text("Where cached files are saved"), isPresented: isPresented) {
+            #if !os(tvOS)
+            Button(L10n.text("Copy")) {
+                let path = DownloadLibrary.shared.root.path
+                #if os(macOS)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(path, forType: .string)
+                #else
+                UIPasteboard.general.string = path
+                #endif
+            }
+            #endif
+            #if os(macOS)
+            Button(L10n.text("Show in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([DownloadLibrary.shared.root])
+            }
+            #endif
+            Button(L10n.text("Done"), role: .cancel) {}
+        } message: {
+            Text(DownloadLibrary.shared.root.path + "\n\n" + downloadLocationNote)
+        }
+    }
+
+    /// What the folder means on this device: only the Mac has a Finder to open it in, and on
+    /// iPhone and iPad the files stay inside the app.
+    private var downloadLocationNote: String {
+        #if os(tvOS)
+        L10n.text("On Apple TV, cached files live in Caches and the system may clear them when space runs low.")
+        #elseif os(macOS)
+        L10n.text("Open the folder in Finder to see the downloaded files.")
+        #else
+        L10n.text("Cached files stay inside the app. Open them from Offline Cache.")
+        #endif
     }
 }
 

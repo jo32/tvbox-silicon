@@ -574,6 +574,12 @@
 "1 episode added to the cache." = "已将 1 集加入缓存。";
 "%lld episodes added to the cache." = "已将 %lld 集加入缓存。";
 "Show Cache" = "查看缓存";
+"Where cached files are saved" = "缓存文件保存在哪里";
+"Saved to %@" = "保存至 %@";
+"Show in Finder" = "在访达中显示";
+"On Apple TV, cached files live in Caches and the system may clear them when space runs low." = "在 Apple TV 上，缓存文件保存在 Caches 中，空间不足时系统可能会清理它们。";
+"Open the folder in Finder to see the downloaded files." = "在访达中打开该文件夹，即可查看已下载的文件。";
+"Cached files stay inside the app. Open them from Offline Cache." = "缓存文件保存在应用内，请在“离线缓存”中查看。";
 "Browse Sources" = "浏览点播源";
 "%@ available on this device" = "本机可用 %@";
 

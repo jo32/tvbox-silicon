@@ -246,6 +246,15 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     library.pause(item.id)
 }
 
+/// The download folder as the cache picker shows it: the home folder shortened to `~`, and a path
+/// outside the home folder left alone.
+@Test func downloadFolderShortensTheHomeFolderToTilde() {
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    #expect(DownloadLibrary.displayPath(for: URL(fileURLWithPath: home + "/Library/Application Support/Yingxia/Downloads"))
+            == "~/Library/Application Support/Yingxia/Downloads")
+    #expect(DownloadLibrary.displayPath(for: URL(fileURLWithPath: "/tmp/Downloads")) == "/tmp/Downloads")
+}
+
 /// #2363: a saved episode named like its show reads once, as it does online.
 @Test func savedEpisodeTitleShowsADuplicatedNameOnce() throws {
     let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])

@@ -575,6 +575,12 @@
 "1 episode added to the cache." = "1 episode added to the cache.";
 "%lld episodes added to the cache." = "%lld episodes added to the cache.";
 "Show Cache" = "Show Cache";
+"Where cached files are saved" = "Where cached files are saved";
+"Saved to %@" = "Saved to %@";
+"Show in Finder" = "Show in Finder";
+"On Apple TV, cached files live in Caches and the system may clear them when space runs low." = "On Apple TV, cached files live in Caches and the system may clear them when space runs low.";
+"Open the folder in Finder to see the downloaded files." = "Open the folder in Finder to see the downloaded files.";
+"Cached files stay inside the app. Open them from Offline Cache." = "Cached files stay inside the app. Open them from Offline Cache.";
 "Browse Sources" = "Browse Sources";
 "%@ available on this device" = "%@ available on this device";
 

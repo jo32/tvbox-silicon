@@ -574,6 +574,12 @@
 "1 episode added to the cache." = "1 エピソードをキャッシュに追加しました。";
 "%lld episodes added to the cache." = "%lld エピソードをキャッシュに追加しました。";
 "Show Cache" = "キャッシュを表示";
+"Where cached files are saved" = "キャッシュファイルの保存場所";
+"Saved to %@" = "%@ に保存";
+"Show in Finder" = "Finder で表示";
+"On Apple TV, cached files live in Caches and the system may clear them when space runs low." = "Apple TV では、キャッシュファイルは Caches に保存され、空き容量が不足するとシステムによって削除される場合があります。";
+"Open the folder in Finder to see the downloaded files." = "Finder でフォルダを開くと、ダウンロードしたファイルを確認できます。";
+"Cached files stay inside the app. Open them from Offline Cache." = "キャッシュファイルはアプリ内に保存されます。「オフラインキャッシュ」から開いてください。";
 "Browse Sources" = "配信ソースを見る";
 "%@ available on this device" = "このデバイスの空き容量 %@";
 

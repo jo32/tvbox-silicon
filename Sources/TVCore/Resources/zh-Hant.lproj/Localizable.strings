@@ -574,6 +574,12 @@
 "1 episode added to the cache." = "已將 1 集加入快取。";
 "%lld episodes added to the cache." = "已將 %lld 集加入快取。";
 "Show Cache" = "查看快取";
+"Where cached files are saved" = "快取檔案儲存在哪裡";
+"Saved to %@" = "儲存至 %@";
+"Show in Finder" = "在 Finder 中顯示";
+"On Apple TV, cached files live in Caches and the system may clear them when space runs low." = "在 Apple TV 上，快取檔案儲存在 Caches 中，空間不足時系統可能會將其清除。";
+"Open the folder in Finder to see the downloaded files." = "在 Finder 中開啟該資料夾，即可查看已下載的檔案。";
+"Cached files stay inside the app. Open them from Offline Cache." = "快取檔案保留在 App 內，請在「離線快取」中查看。";
 "Browse Sources" = "瀏覽隨選來源";
 "%@ available on this device" = "本機可用 %@";
 

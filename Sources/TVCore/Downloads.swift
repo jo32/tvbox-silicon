@@ -257,6 +257,14 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         #endif
     }
 
+    /// The downloads folder as shown to the viewer: the home folder shortened to `~`, so the Mac's
+    /// `~/Library/Application Support/…/Downloads` fits on one line. The full path stays in `root`.
+    public static func displayPath(for url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        guard url.path.hasPrefix(home + "/") else { return url.path }
+        return "~" + url.path.dropFirst(home.count)
+    }
+
     // MARK: Queue
 
     /// Adds an episode to the queue. Already downloaded or queued episodes are left as they are;
