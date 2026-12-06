@@ -226,15 +226,18 @@ import UniformTypeIdentifiers
         source = platform.isEmpty ? L10n.text("Danmaku Service") : episode.source.isEmpty ? anime.sourceTitle : episode.sourceTitle
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
         cacheCurrent(resolver: resolver, ticket: ticket)
-        if let context = automaticContext, !siblings.isEmpty, !resolver.isCustomServer {
+        // A show with no episode list still leaves the picked episode to remember: with no
+        // siblings the pick was silently forgotten and the next episode searched again (#4830).
+        let listed = siblings.isEmpty ? [episode] : siblings
+        if let context = automaticContext, !resolver.isCustomServer {
             // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
             // a title already matched there. Saved under the platform instead, the next episode searched again.
             resolver.remember(DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
-                tracks: siblings.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) }),
+                tracks: listed.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) }),
                 for: context, ticket: ticket, picked: true)
-        } else if let context = automaticContext, !siblings.isEmpty {
+        } else if let context = automaticContext {
             let provider = DanmakuProvider(source: platform)
-            let selectedTracks = siblings.filter { sibling in
+            let selectedTracks = listed.filter { sibling in
                 let siblingSource = sibling.source.isEmpty ? anime.source : sibling.source
                 return provider == .automatic ? siblingSource == platform : DanmakuProvider(source: siblingSource) == provider
             }
@@ -244,7 +247,7 @@ import UniformTypeIdentifiers
                     title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform),
                 for: context, ticket: ticket, picked: true)
         }
-        if let context = automaticContext, !siblings.isEmpty {
+        if let context = automaticContext {
             // Picked on this server: one picked on another before no longer goes first (`DanmakuChain`).
             for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer { other.forgetPick(context) }
         }
