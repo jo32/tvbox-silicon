@@ -8,7 +8,7 @@ public enum TMDBCalendar {
 
     /// Series by where they're made (the Worker's REGIONS).
     public enum Region: String, Codable, CaseIterable, Hashable, Sendable {
-        case cn, hktw, us, jp, kr, gb
+        case all, cn, hktw, us, jp, kr, gb
         /// The viewer's own, by the app's language.
         public static var preferred: Region {
             switch L10n.resolvedLanguage() {

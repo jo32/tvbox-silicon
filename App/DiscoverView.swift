@@ -29,7 +29,7 @@ import TVCore
         let pending = Self.feeds.filter { refresh || pages[$0] == nil }
         async let metadata = try? TMDBCatalog.collections()
         async let anime = try? TMDBCalendar.week(.anime)
-        async let series = try? TMDBCalendar.week(.tv)
+        async let series = try? TMDBCalendar.week(.tv, region: .all)
         await withTaskGroup(of: (TMDBCatalog.Feed, TMDBCatalog.Page?).self) { group in
             for feed in pending {
                 group.addTask { (feed, try? await TMDBCatalog.page(feed)) }
