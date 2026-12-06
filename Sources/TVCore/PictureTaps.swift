@@ -90,11 +90,24 @@ public enum SkipInterval {
     }
 }
 
-/// How the picture meets the screen (#952, #1111), as in Infuse and VLC: whole inside it, filling it and cropped, or
-/// stretched to its shape. Pinching moves between Fit and Fill; the choice stays for the next video.
+/// How the picture meets the screen: fitted, cropped to fill, or stretched to the screen.
 public enum VideoFill: String, CaseIterable, Sendable {
     case fit, fill, stretch
     public static let key = "player.videoFill"
+}
+
+/// The shape of the picture before it is sized to the screen.
+public enum PictureAspect: String, CaseIterable, Sendable {
+    case original, widescreen, standard
+    public static let key = "player.pictureAspect"
+
+    public var ratio: CGFloat? {
+        switch self {
+        case .original: nil
+        case .widescreen: 16.0 / 9.0
+        case .standard: 4.0 / 3.0
+        }
+    }
 }
 
 /// What two taps on the picture do (#3360). Play or pause unless chosen otherwise: skipping by accident was the

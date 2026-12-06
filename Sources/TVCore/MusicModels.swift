@@ -51,6 +51,9 @@ public struct MusicTrack: Identifiable, Hashable, Codable, Sendable {
     public var artwork: URL?
     public var tags: Set<MusicVersionTag>
     public var ids: [MusicPlatform: String]
+    /// QQ's numeric song ID, alongside the MID used for playback. AMLL submissions may list either one.
+    /// Optional so songs saved before it was kept still decode.
+    public var qqSongID: String?
     /// Why entries from different catalogs were taken as one recording, for diagnostics.
     public var evidence: [String]
     /// Set for an episode of a TVBox source (an audiobook's chapter, #289): it plays from the source, not a catalog.

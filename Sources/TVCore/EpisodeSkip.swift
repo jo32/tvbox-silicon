@@ -1,6 +1,8 @@
 import Foundation
 
 public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
+    /// Local title times changed; cloud adoption deliberately does not post this notification.
+    public static let changed = Notification.Name("EpisodeSkipSettings.changed")
     public var enabled: Bool
     public var introEnd: Double
     /// Store the distance from the end so episodes with different lengths remain usable.
@@ -146,9 +148,52 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         guard let data = try? JSONEncoder().encode(self) else { return }
         defaults.set(data, forKey: "episodeSkip.v1." + scope)
         defaults.set(enabled, forKey: "episodeSkip.auto.v2")
+        NotificationCenter.default.post(name: Self.changed, object: defaults)
     }
     public static func remove(scope: String, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: "episodeSkip.v1." + scope)
+        NotificationCenter.default.post(name: Self.changed, object: defaults)
+    }
+
+    /// Only a title's times travel: `enabled` is the device's global automatic-skipping preference.
+    public struct Times: Codable, Equatable, Sendable {
+        public var introEnd: Double
+        public var outroLength: Double
+        public var introStart: Double
+        public var outroTail: Double
+
+        init(_ settings: EpisodeSkipSettings) {
+            introEnd = settings.introEnd; outroLength = settings.outroLength
+            introStart = settings.introStart; outroTail = settings.outroTail
+        }
+
+        var settings: EpisodeSkipSettings {
+            EpisodeSkipSettings(introEnd: introEnd, outroLength: outroLength, introStart: introStart, outroTail: outroTail)
+        }
+    }
+
+    /// The same subscription/source/title identity as playback history, never an episode's stream URL.
+    public static func syncValues(defaults: UserDefaults = .standard) -> [String: Times] {
+        let prefix = "episodeSkip.v1."
+        var values: [String: Times] = [:]
+        for (key, data) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            let scope = String(key.dropFirst(prefix.count))
+            guard let parts = try? JSONDecoder().decode([String].self, from: Data(scope.utf8)), parts.count == 3,
+                  let data = data as? Data, let settings = try? JSONDecoder().decode(Self.self, from: data) else { continue }
+            values[scope] = Times(settings)
+        }
+        return values
+    }
+
+    /// Replaces scoped times after a ledger merge, including removals, without touching either global key.
+    public static func adopt(_ items: [CloudSyncItem<Times>], defaults: UserDefaults = .standard) {
+        let next = Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let current = syncValues(defaults: defaults)
+        for scope in current.keys where next[scope] == nil { defaults.removeObject(forKey: "episodeSkip.v1." + scope) }
+        for (scope, times) in next where current[scope] != times {
+            guard let data = try? JSONEncoder().encode(times.settings) else { continue }
+            defaults.set(data, forKey: "episodeSkip.v1." + scope)
+        }
     }
 
     /// `scope` under a subscription's new address when it was saved under `old`; nil when it belongs to another one.
@@ -174,6 +219,7 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
             if defaults.object(forKey: prefix + scope) == nil { defaults.set(value, forKey: prefix + scope) }
             defaults.removeObject(forKey: key)
         }
+        NotificationCenter.default.post(name: Self.changed, object: defaults)
     }
 }
 

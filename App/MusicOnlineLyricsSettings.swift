@@ -4,7 +4,7 @@ import TVCore
 /// Online word timings are optional; a custom mirror is saved only after its template is valid.
 struct MusicOnlineLyricsSection: View {
     @Environment(Store.self) private var store
-    @State private var editingMirror = false
+    let editMirror: () -> Void
 
     private var enabled: Binding<Bool> {
         Binding(get: { store.music.onlineLyricsSettings.enabled },
@@ -24,18 +24,22 @@ struct MusicOnlineLyricsSection: View {
             #if os(tvOS)
             TVSettingsSection(title: L10n.text("TTML Lyrics"), footer: note) {
                 TVSettingsToggle(title: L10n.text("Online TTML Lyrics"), isOn: enabled)
-                TVSettingsAction(title: L10n.text("AMLL TTML DB Address"), value: source) { editingMirror = true }
+                TVSettingsAction(title: L10n.text("AMLL TTML DB Address"), value: source) { editMirror() }
+                    .accessibilityIdentifier("music.lyrics.address")
+                    .accessibilityValue(source)
             }
             #else
             Section {
                 Toggle(L10n.text("Online TTML Lyrics"), isOn: enabled).settingsSwitch()
-                Button { editingMirror = true } label: {
+                Button { editMirror() } label: {
                     HStack {
                         Text(L10n.text("AMLL TTML DB Address"))
                         Spacer()
                         Text(source).foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityIdentifier("music.lyrics.address")
+                .accessibilityValue(source)
                 Link("AMLL TTML DB", destination: URL(string: "https://github.com/amll-dev/amll-ttml-db")!)
             } header: {
                 Text(L10n.text("TTML Lyrics"))
@@ -44,15 +48,10 @@ struct MusicOnlineLyricsSection: View {
             }
             #endif
         }
-        #if os(tvOS)
-        .fullScreenCover(isPresented: $editingMirror) { MusicLyricsMirrorEditor() }
-        #else
-        .sheet(isPresented: $editingMirror) { MusicLyricsMirrorEditor() }
-        #endif
     }
 }
 
-private struct MusicLyricsMirrorEditor: View {
+struct MusicLyricsMirrorEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
@@ -69,8 +68,12 @@ private struct MusicLyricsMirrorEditor: View {
                 TVSettingsSection(footer: note) {
                     TVSettingsField(title: L10n.text("Mirror Address"), text: $draft,
                                     emptyValue: L10n.text("Official AMLL Service"))
+                        .accessibilityIdentifier("music.lyrics.mirror")
+                        .accessibilityValue(draft)
                     TVSettingsAction(title: L10n.text("Save")) { save() }.disabled(!valid)
+                        .accessibilityIdentifier("music.lyrics.save")
                     TVSettingsAction(title: L10n.text("Use Official Service")) { draft = ""; save() }
+                        .accessibilityIdentifier("music.lyrics.official")
                 }
                 if !valid {
                     TVSettingsSection {
@@ -84,6 +87,7 @@ private struct MusicLyricsMirrorEditor: View {
                 Form {
                     Section {
                         TextField(L10n.text("Mirror Address"), text: $draft)
+                            .accessibilityIdentifier("music.lyrics.mirror")
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
@@ -96,7 +100,9 @@ private struct MusicLyricsMirrorEditor: View {
                     } footer: { Text(note) }
                     Section {
                         Button(L10n.text("Save")) { save() }.disabled(!valid)
+                            .accessibilityIdentifier("music.lyrics.save")
                         Button(L10n.text("Use Official Service")) { draft = ""; save() }
+                            .accessibilityIdentifier("music.lyrics.official")
                     }
                 }
                 #if os(macOS)

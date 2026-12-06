@@ -54,6 +54,10 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 
 Each entry in `results.json` has a Boolean `ok`. `ok: true` means the check reached a successful outcome; `partial: true` means it reached playback but the CLI could not inspect media bytes because the source needs the app's web sniffer or parse lines. Partial results still count as a successful command exit, but are reported separately from full-pipeline passes. Failed checks have `ok: false`.
 
+`check` plays the first episode of each line (`vod_play_from` flag), up to 3 lines, and `lines` in `results.json` holds one verdict per line: `flag`, `ok`, `partial: true` for a line that needs the web sniffer, `media` for one that played, `stage` and `error` for one that failed. A source passes when any line plays (`partial` only when every working line needs the sniffer) and fails when every line fails; the top-level `playUrlFull`, `media` and `sniff` describe the first line that worked.
+
+For a `partial` source `check` also fetches the first 64 KB of the page that line points at, once, and `sniffProbe` says whether it mentions a `.m3u8` or `.mp4` link (or why the page could not be fetched). It is a hint for whether the app's sniffer is likely to find a video there, not proof that it plays, and it never changes the verdict.
+
 `<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
 csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
 comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.

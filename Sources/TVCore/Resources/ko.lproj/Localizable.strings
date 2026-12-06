@@ -519,6 +519,8 @@
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
+"Portrait Playback for Offline Downloads" = "오프라인 다운로드 동영상을 세로로 재생";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "다운로드한 동영상은 독립 플레이어에서 세로 화면으로 열립니다. 온라인 동영상과 실시간 방송 방향은 변경되지 않습니다.";
 "This cached video is no longer on this device." = "이 캐시된 동영상은 더 이상 이 기기에 없습니다.";
 "%@ is no longer in your subscription, so caching can't continue." = "%@이(가) 더 이상 구독에 없으므로 캐시를 계속할 수 없습니다.";
 "Nothing Cached" = "캐시된 항목 없음";
@@ -1087,6 +1089,8 @@
 "Back %@ seconds" = "%@초 뒤로";
 "Forward %@ seconds" = "%@초 앞으로";
 "Picture Size" = "화면 크기";
+"Picture Aspect Ratio" = "화면 비율";
+"Original Aspect Ratio" = "원본 비율";
 "Fit" = "맞추기";
 "Fill" = "채우기";
 "Stretch" = "늘이기";
@@ -2580,6 +2584,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "TheIntroDB, IntroDB, TheOtherDB에서 TV 회차나 영화의 오프닝 및 엔딩 시간을 찾습니다. 이 서비스에는 재생 중인 콘텐츠가 전달됩니다. 찾은 시간에는 ‘건너뛰기’ 버튼만 표시되며 자동으로 건너뛰지 않습니다.";
 
 // What the online intro and outro lookup found (#2653).
+"This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "작품은 연결되었지만 시즌 또는 회차 번호를 확인할 수 없습니다. 오프닝 및 엔딩 시간을 직접 설정하세요.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "이 비디오는 TMDB 작품과 일치하지 않으므로 찾을 내용이 없습니다.";
 "No intro or outro times found for this episode." = "이 회차의 오프닝 및 엔딩 시간을 찾을 수 없습니다.";
 "Intro" = "오프닝";
@@ -3072,6 +3077,7 @@
 "Paste any of these links; Yingxia works out what it is." = "다음 링크 중 무엇이든 붙여넣으면 Yingxia가 종류를 알아서 판단합니다.";
 "Paste the address of a TVBox subscription or an M3U playlist, or pick a file." = "TVBox 구독이나 M3U 재생목록의 주소를 붙여넣거나 파일을 선택하세요.";
 "Several at once" = "여러 개를 한 번에";
+"Turn several on or off" = "여러 개를 켜고 끄기";
 "Sign Out of %@" = "%@에서 로그아웃";
 "Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality." = "시청하는 동영상 및 라이브 방송 플랫폼에 로그인하면 팔로잉 목록을 사용하고 더 높은 화질로 볼 수 있습니다.";
 "Sources & Accounts" = "소스 및 계정";
@@ -3086,6 +3092,9 @@
 "What You Can Add" = "추가할 수 있는 항목";
 "Your Library" = "보관함";
 "Your Telegram channels" = "내 Telegram 채널";
+"Drives & Servers" = "드라이브 및 서버";
+"Your drives and media servers" = "내 드라이브 및 미디어 서버";
+"Telegram channel" = "Telegram 채널";
 "source" = "소스";
 "sources" = "소스";
 "subscription" = "구독";

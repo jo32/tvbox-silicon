@@ -119,13 +119,20 @@ import CoreAudio
         case waiting
         /// The video has no TMDB title (yet), so there is nothing to ask the services.
         case unmatched
+        /// The title is known, but its season or episode cannot be mapped safely.
+        case unmappedEpisode
         case looking
         /// What the services had: no skips when none had times for this episode.
         case found(PlaybackSkipLookup.Snapshot)
     }
     private(set) var onlineSkipStatus = OnlineSkipStatus.off
     /// Looks the playing episode up now, not at its next time sample: the sheet holds samples back while it is open.
+    /// A missing identity is read again after the viewer corrects it, including a kept "not found" answer (#4416).
     func lookUpSkipsOnlineNow() {
+        if onlineSkipStatus == .unmatched || onlineSkipStatus == .unmappedEpisode {
+            skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
+            skipLookupStarted = false; remoteSkips = []
+        }
         skipLookupNotBefore = .distantPast
         loadRemoteSkipsIfNeeded(duration: duration)
     }
@@ -264,7 +271,7 @@ import CoreAudio
             guard !Task.isCancelled else { return }
             guard let media = PlaybackSkipLookup.Media(match: match, details: details, episodeName: episodeName, duration: duration) else {
                 // A title without a season and episode the services can name.
-                if let self, self.skipLookupRevision == revision { self.onlineSkipStatus = .unmatched }
+                if let self, self.skipLookupRevision == revision { self.onlineSkipStatus = .unmappedEpisode }
                 return
             }
             for await snapshot in PlaybackSkipLookup.lookup(media) {
@@ -840,8 +847,13 @@ import CoreAudio
               !LocalMediaServer.shared.serves(url) else { return false }
         let loopback = ["127.0.0.1", "localhost"].contains(url.host() ?? "")
         let status = transfer.httpStatus ?? item?.errorLog()?.events.last?.errorStatusCode
+        #if os(tvOS)
+        let onDemandPlaylist = !isLive && !loopback && url.pathExtension.lowercased() == "m3u8"
+        #else
+        let onDemandPlaylist = false
+        #endif
         let chosen: String
-        if !gatewayOnly, HLSProxy.recovers(failure) { chosen = "hls-proxy" }
+        if !gatewayOnly, HLSProxy.recovers(failure, onDemandPlaylist: onDemandPlaylist) { chosen = "hls-proxy" }
         else if loopback, HLSProxy.gatewayFailure(failure) || [502, 503, 504].contains(status ?? 0) { chosen = "plugin-again" }
         else { return false }
         rungTried = true; rung = chosen; retrying(via: chosen)

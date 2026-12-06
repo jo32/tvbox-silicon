@@ -193,6 +193,41 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(FileManager.default.fileExists(atPath: root.appending(path: "downloads.json").path))
 }
 
+@MainActor @Test func cachedEpisodePickerKeepsLinesAndExcludesUnfinishedDownloads() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    func item(_ id: String, videoID: String, episodeID: String, name: String, flag: String,
+              status: DownloadItem.Status) -> DownloadItem {
+        let episode = Episode(id: episodeID, name: name, address: "https://example.com/\(id).mp4", flag: flag)
+        return DownloadItem(id: id, title: "Show", episode: name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: videoID, episode: episode), created: Date(),
+                            status: status, media: status == .completed ? "media.mp4" : nil)
+    }
+    let downloads = [
+        item("episode-1", videoID: "show", episodeID: "1", name: "Episode 1", flag: "Main", status: .completed),
+        item("episode-2-main", videoID: "show", episodeID: "2", name: "Episode 2", flag: "Main", status: .completed),
+        item("episode-2-alt", videoID: "show", episodeID: "2", name: "Episode 2", flag: "Alternate", status: .completed),
+        item("episode-3", videoID: "show", episodeID: "3", name: "Episode 3", flag: "Main", status: .completed),
+        item("episode-4", videoID: "show", episodeID: "4", name: "Episode 4", flag: "Main", status: .paused),
+        item("other-show", videoID: "other", episodeID: "1", name: "Episode 1", flag: "Main", status: .completed),
+    ]
+    for download in downloads where download.status == .completed {
+        let folder = root.appending(path: download.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("mp4".utf8).write(to: folder.appending(path: "media.mp4"))
+    }
+    try JSONEncoder().encode(downloads).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+
+    let episodes = library.completedEpisodes(inShowOf: URL(string: "tvbox-download://episode-2-main")!)
+    #expect(Set(episodes.map(\.id)) == ["episode-1", "episode-2-main", "episode-2-alt", "episode-3"])
+    #expect(Set(episodes.filter { $0.source.episodeID == "2" }.map(\.source.flag)) == ["Main", "Alternate"])
+    #expect(episodes.allSatisfy { $0.status == .completed })
+    #expect(library.completedEpisodes(inShowOf: URL(string: "https://example.com/video")!).isEmpty)
+}
+
 @MainActor @Test func downloadsAtATimeCanBeChanged() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
