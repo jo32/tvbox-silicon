@@ -129,7 +129,11 @@ import XCTest
         let remote = XCUIRemote.shared
         for _ in 0..<40 where !element.hasFocus {
             let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            remote.press(focused.exists && element.frame.midY < focused.frame.midY ? .up : .down)
+            if focused.exists, abs(element.frame.midY - focused.frame.midY) < 10 {
+                remote.press(element.frame.midX < focused.frame.midX ? .left : .right)
+            } else {
+                remote.press(focused.exists && element.frame.midY < focused.frame.midY ? .up : .down)
+            }
         }
         XCTAssertTrue(element.hasFocus, "The remote could not focus \(element.identifier): \(app.debugDescription)")
         remote.press(.select)
