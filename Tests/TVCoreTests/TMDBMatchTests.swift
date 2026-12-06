@@ -113,6 +113,13 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.skipsSource(key: "q", api: "https://x/music.js"))
         #expect(!TMDBMatch.skipsSource(key: "Bili", api: "csp_BiliGuard"))
         #expect(!TMDBMatch.skipsSource(key: "光影", api: "csp_T4Guard"))
+        // Audio-only spiders serve nothing TMDB lists either (#1240).
+        #expect(TMDBMatch.skipsSource(key: "q", api: "csp_TingShu"))
+        #expect(TMDBMatch.skipsSource(key: "q", api: "csp_XiMaLaYa"))
+        #expect(TMDBMatch.skipsSource(key: "q", api: "csp_AudioBook"))
+        #expect(TMDBMatch.skipsSource(key: "q", api: "csp_Tingshu275Guard"))
+        // A source named for listening, on a video spider, is still looked up: names are never read.
+        #expect(!TMDBMatch.skipsSource(key: "有声小说", api: "csp_XBPQ"))
     }
 
     @Test func progressLinesDecode() throws {

@@ -180,6 +180,39 @@ class NetTests(unittest.TestCase):
         self.assertIn('Invalid request options', self.spider.net.req(self.origin, {'buffer': 7})['error'])
         self.assertIn('Invalid request options', self.spider.net.req(self.origin, {'method': 'GET', 'data': {'a': 1}})['error'])
 
+    def test_req_accepts_a_certificate_no_root_vouches_for(self):
+        # FongMi's OkHttp under this API trusts any certificate; API hosts with self-signed certificates, or chains
+        # through a root certifi lacks but Apple and Android keep, rely on that.
+        import datetime, ssl
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import NameOID
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'untrusted.test')])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                       .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+                       .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+        (self.path / 'cert.pem').write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+        (self.path / 'key.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                              serialization.NoEncryption()))
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.path / 'cert.pem', self.path / 'key.pem')
+        secure = ThreadingHTTPServer(('127.0.0.1', 0), self.server.RequestHandlerClass)
+        secure.daemon_threads = True
+        secure.socket = context.wrap_socket(secure.socket, server_side=True)
+        threading.Thread(target=secure.serve_forever, daemon=True).start()
+        try:
+            origin = 'https://127.0.0.1:%d' % secure.server_address[1]
+            response = self.spider.net.req(origin + '/echo', {'method': 'post', 'body': 'a=1', 'buffer': 3,
+                                                              'headers': {'Content-Type': 'application/x-www-form-urlencoded'}})
+            self.assertEqual(response['code'], 200, response.get('error'))
+            self.assertEqual(json.loads(response['content'])['body'], 'a=1')
+            self.assertEqual(self.spider.net.json(origin + '/echo')['method'], 'GET')
+        finally:
+            secure.shutdown(); secure.server_close()
+
     def test_bodies_and_params(self):
         net = self.spider.net
         sent = json.loads(net.req(self.origin + '/echo', {'method': 'post', 'data': {'a': 1}})['content'])
