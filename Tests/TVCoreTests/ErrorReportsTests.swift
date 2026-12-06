@@ -51,13 +51,40 @@ import Testing
     let old = QuitContext(launch: "old", started: 1, saved: 2)
     defaults.set(try JSONEncoder().encode(old), forKey: ErrorReports.contextKey)
 
-    #expect(ErrorReports(defaults: defaults, contextStore: store, directory: directory).previousContext == old)
+    let first = ErrorReports(defaults: defaults, contextStore: store, directory: directory)
+    #expect(first.previousContext == old)
+    first.settle()
     #expect(defaults.object(forKey: ErrorReports.contextKey) == nil)
 
     let new = QuitContext(launch: "new", started: 3, saved: 4)
     store.set(try JSONEncoder().encode(new), forKey: ErrorReports.contextKey)
-    #expect(ErrorReports(defaults: defaults, contextStore: store, directory: directory).previousContext == new)
+    let second = ErrorReports(defaults: defaults, contextStore: store, directory: directory)
+    #expect(second.previousContext == new)
+    second.settle()
     #expect(defaults.object(forKey: ErrorReports.contextKey) == nil)
+}
+
+/// Making the reporter writes nothing to the app's settings on the calling thread: `shared` is first made on a background
+/// queue while the main thread waits for it, and such a write waits on SwiftUI's update on the main thread (740a3745efff).
+@Test func makingTheReporterLeavesTheAppsSettingsToTheWriter() throws {
+    final class Recording: UserDefaults {
+        let caller = Thread.current
+        var removedOnCaller = false
+        override func removeObject(forKey key: String) {
+            if Thread.current === caller { removedOnCaller = true }
+            super.removeObject(forKey: key)
+        }
+    }
+    let suite = "error-reports-test-\(UUID().uuidString)", contextSuite = suite + "-context"
+    let defaults = try #require(Recording(suiteName: suite)), store = UserDefaults(suiteName: contextSuite)!
+    defer { defaults.removePersistentDomain(forName: suite); store.removePersistentDomain(forName: contextSuite) }
+    defaults.set(try JSONEncoder().encode(QuitContext(launch: "old", started: 1, saved: 2)), forKey: ErrorReports.contextKey)
+
+    let reports = ErrorReports(defaults: defaults, contextStore: store, directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite))
+    #expect(!defaults.removedOnCaller)
+    reports.settle()
+    #expect(defaults.object(forKey: ErrorReports.contextKey) == nil)
+    #expect(reports.previousContext?.launch == "old")
 }
 
 @Test func errorReportsKeepCodesApartAndVaryingNumbersTogether() {
