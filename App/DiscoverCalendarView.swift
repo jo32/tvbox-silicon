@@ -8,14 +8,14 @@ struct DiscoverCalendarView: View {
     @State private var weeks: [String: TMDBCalendar.Week]
     @State private var failed = Set<String>()
     @State private var kind: TMDBCalendar.Kind
-    @State private var region = TMDBCalendar.Region.preferred
+    @State private var region = TMDBCalendar.Region.all
     /// The day picked, by date; today until the viewer picks another.
     @State private var picked: [String: String] = [:]
 
     init(initial: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:], kind: TMDBCalendar.Kind = .anime) {
         var weeks: [String: TMDBCalendar.Week] = [:]
         if let anime = initial[.anime] { weeks[Self.key(.anime, .preferred)] = anime }
-        if let series = initial[.tv] { weeks[Self.key(.tv, .preferred)] = series }
+        if let series = initial[.tv] { weeks[Self.key(.tv, .all)] = series }
         _weeks = State(initialValue: weeks)
         _kind = State(initialValue: kind)
     }
@@ -506,6 +506,7 @@ extension TMDBCalendar.Kind {
 extension TMDBCalendar.Region {
     var title: String {
         switch self {
+        case .all: L10n.text("All")
         case .cn: L10n.text("Chinese Series")
         case .hktw: L10n.text("Hong Kong & Taiwan Series")
         case .us: L10n.text("American Series")
