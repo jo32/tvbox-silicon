@@ -108,7 +108,7 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["drive", "builtin.telegram.rmdj33"])
 }
 
-@Test func telegramSubscriptionGivesItsCardToTheTelegramGroup() {
+@Test func telegramChannelCardOpensItsChannelNotRecommended() throws {
     let origin = URL(string: "https://t.me/RMDJ33")!
     let telegram = TelegramSource.subscription("RMDJ33", origin: origin)
     let channel = telegram.sites[0]
@@ -120,18 +120,32 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     let mainEntry = entry(mainOrigin.absoluteString, name: "One", enabled: true)
     let channelEntry = entry(origin.absoluteString, name: "", enabled: true)
     let documents = [mainOrigin.absoluteString: main, origin.absoluteString: telegram]
-    let groups = SourceGroups.make(entries: [mainEntry, channelEntry], documents: documents, builtIns: [drive, channel],
-                                   builtInOrigin: mainOrigin, mergedSites: [drive, channel], pinOrder: [],
-                                   userHidden: { _ in false }, includeHidden: false, jarURL: nil)
-    // The channel has no group of its own: its source is already in Telegram, so its card must stand down instead
-    // of falling back to Recommended, which would open the main subscription's sources under a "t.me" title.
+    let make = { (pins: [Site], hidden: (Site) -> Bool) in
+        SourceGroups.make(entries: [mainEntry, channelEntry], documents: documents, builtIns: [drive, channel],
+                          builtInOrigin: mainOrigin, mergedSites: [drive, channel], pinOrder: pins,
+                          userHidden: hidden, includeHidden: false, jarURL: nil)
+    }
+    let groups = make([], { _ in false })
     #expect(groups.map(\.id) == ["builtIn", "telegram"])
-    #expect(!groups.contains { $0.id == channelEntry.address })
-    #expect(SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, hasFolders: false))
-    #expect(!SubscriptionFiling.away(entry: mainEntry, groups: groups, document: main, hasFolders: false))
-    // Turned off, its source leaves the group and its card comes back so it can be turned on again.
-    let off = entry(origin.absoluteString, name: "", enabled: false)
-    #expect(!SubscriptionFiling.away(entry: off, groups: groups, document: telegram, hasFolders: false))
+    // Its card stays, named for the channel rather than "t.me", and opens the group its channel is in, never the
+    // Recommended sources another subscription brings.
+    #expect(channelEntry.title == "@RMDJ33")
+    #expect(!SubscriptionFiling.bringsBuiltIns(channelEntry, document: telegram))
+    #expect(SubscriptionFiling.bringsBuiltIns(mainEntry, document: main))
+    let card = try #require(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: groups))
+    #expect(card.opens.id == "telegram")
+    #expect(card.sites.map(\.key) == [channel.key])
+    #expect(SubscriptionFiling.card(for: mainEntry, document: main, groups: groups)?.opens.id == "builtIn")
+    // Pinned or hidden, the channel is found where it went.
+    #expect(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: make([channel], { _ in false }))?.opens.id == "pinned")
+    #expect(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: make([], { $0.key == channel.key }))?.opens.id == "hidden")
+    // Turned off, it opens its settings, as any subscription that's off does.
+    #expect(SubscriptionFiling.card(for: entry(origin.absoluteString, name: "", enabled: false), document: telegram, groups: groups) == nil)
+    // A channel's card never gives way to the viewer's groups, so it can always be turned off or removed.
+    #expect(!SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, hasFolders: true))
+    // The name the viewer gave it, or a channel read through a mirror, still reads well.
+    #expect(entry(origin.absoluteString, name: "Dramas", enabled: true).title == "Dramas")
+    #expect(entry("https://t.me/s/RMDJ33", name: "", enabled: true).title == "@RMDJ33")
 }
 
 @Test func filingASubscriptionIntoAViewerGroupStillStandsItsCardDown() throws {
@@ -142,6 +156,40 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     let subscription = entry(copy.origin.absoluteString, name: "One", enabled: true)
     #expect(SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: true))
     #expect(!SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: false))
+}
+
+@Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
+    let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+    let server = CloudFilesSource.site(.alist(emby))
+    let quark = CloudFilesSource.site(.quark)
+    let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: [
+        "key": .string("drive"), "searchable": .number(1), "yingxia": .object(["builtin": .bool(true)]),
+    ])
+    let channel = TelegramSource.subscription("RMDJ33", origin: URL(string: "https://t.me/RMDJ33")!).sites[0]
+    let origin = URL(string: "https://one.example/a.json")!
+    let make = { (builtIns: [Site], pins: [Site], hidden: (Site) -> Bool, folders: [SourceFolder]) in
+        SourceGroups.make(entries: [], documents: [:], builtIns: builtIns, builtInOrigin: origin,
+                          mergedSites: builtIns, pinOrder: pins, userHidden: hidden,
+                          includeHidden: false, jarURL: nil, folders: folders, folderKey: { $0.key })
+    }
+    let all = [server, drive, channel, quark]
+    let groups = make(all, [], { _ in false }, [])
+    // Recommended keeps only what comes with Yingxia; the viewer's drives and servers follow it, then Telegram.
+    #expect(groups.map(\.id) == ["builtIn", "cloudFiles", "telegram"])
+    #expect(groups[0].sites.map(\.key) == ["drive"])
+    #expect(groups[1].title == "Drives & Servers")
+    #expect(groups[1].sites.map(\.key) == [server.key, quark.key])
+    // Without drives or servers there is no such group; without Yingxia's own sources it stands alone.
+    #expect(make([drive], [], { _ in false }, []).map(\.id) == ["builtIn"])
+    #expect(make([server], [], { _ in false }, []).map(\.id) == ["cloudFiles"])
+    // Hiding, pinning and the viewer's own groups still take drive sources out of it, as they do Recommended's.
+    #expect(make([server, drive], [], { $0.key == server.key }, []).map(\.id) == ["builtIn", "hidden"])
+    #expect(make([server, drive], [server], { _ in false }, []).map(\.id) == ["pinned", "builtIn"])
+    let mine = SourceFolder(id: "mine", name: "Mine", keys: [server.key])
+    #expect(make([server, quark], [], { _ in false }, [mine]).map(\.id) == ["cloudFiles", SourceGroup.folderID("mine")])
+    // Watch Now's row keeps them with the built-in sources, as before.
+    let row = SourceGroups.homeRow(pinned: [], builtIn: [server, drive, quark], groups: groups)
+    #expect(row.map(\.key) == [server.key, drive.key, quark.key, channel.key])
 }
 
 @Test func homeRowKeepsPinsAndBuiltInsThenFollowsTheDirectory() {
@@ -159,6 +207,24 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     ]
     let row = SourceGroups.homeRow(pinned: [pin], builtIn: [firstBuiltIn, secondBuiltIn], groups: groups)
     #expect(row.map(\.key) == ["pin", "built-a", "built-b", "later", "earlier"])
+}
+
+// #4255: with Arrange Sources on, the viewer's order wins for the whole Watch Now row, pinned and built-in sources too;
+// sources it hasn't seen yet follow in the row's own order.
+@Test @MainActor func homeRowFollowsTheViewersOwnOrder() {
+    let defaults = UserDefaults(suiteName: "homeRowOrder-\(UUID().uuidString)")!
+    let origin = URL(string: "https://sub.example/config.json")!
+    let pin = source("pin"), builtIn = source("built"), a = source("a"), b = source("b"), fresh = source("fresh")
+    let groups = [
+        SourceGroup(kind: .builtIn, title: "Recommended", sites: [builtIn]),
+        SourceGroup(kind: .subscription("one"), title: "One", sites: [a, b, fresh]),
+    ]
+    let order = SourceOrder(defaults: defaults)
+    order.save([b, a, builtIn, pin], origin: origin)
+    let row = SourceGroups.homeRow(pinned: [pin], builtIn: [builtIn], groups: groups) { order.arrange($0, origin: origin) }
+    #expect(row.map(\.key) == ["b", "a", "built", "pin", "fresh"])
+    // Off, the row keeps pinned, then built-in, then the sources page.
+    #expect(SourceGroups.homeRow(pinned: [pin], builtIn: [builtIn], groups: groups).map(\.key) == ["pin", "built", "a", "b", "fresh"])
 }
 
 @Test func droppingAGroupMovesItTowardTheTarget() {

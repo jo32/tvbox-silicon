@@ -19,6 +19,26 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.42",
+          "buildVersion": "81",
+          "date": "2026-12-06",
+          "localizedDescription": "• 全新“正在播放”样式\n• 经典播放控件\n• 在线逐字歌词\n• 过期链接自动续上\n• Pro 会员专属\n• 更多改进\n\n• New Now Playing Styles\n• Classic Player Controls\n• Online Word-by-Word Lyrics\n• Expired Links Renew Automatically\n• For Pro Members\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.42/Yingxia-1.8.42-ios.ipa",
+          "size": 212620433,
+          "sha256": "65c8e501f168af42a7b2175bb4a78925d45427a1e5d0e2f6d87baac02d711825",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.41",
+          "buildVersion": "80",
+          "date": "2026-12-05",
+          "localizedDescription": "• 全新“现在观看”\n• 双指缩放画面\n• 进度预览与片头片尾标记\n• 播放器内的节目单\n• 始终显示时间和电量\n• 继续观看已缓存的剧集\n• 评分更全，图片更快\n• 受 Cloudflare 保护的 Python 源\n• 逐字歌词\n• 更多改进\n\n• New Watch Now Look\n• Pinch to Zoom\n• Scrub Preview and Intro Marks\n• Program Guide in the Player\n• Always Show Time and Battery\n• Continue Cached Shows\n• More Ratings, Faster Pictures\n• Python Sources Behind Cloudflare\n• Word-by-Word Lyrics\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.41/Yingxia-1.8.41-ios.ipa",
+          "size": 200604450,
+          "sha256": "abe70e3181b379fb0ae2aee36c5e5d5f7b6248b2d9badc8a203a6a0bef0144ee",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.40",
           "buildVersion": "79",
           "date": "2026-12-04",
@@ -46,26 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.38/Yingxia-1.8.38-ios.ipa",
           "size": 195744137,
           "sha256": "3293cace83b5ef3907f11ed3c6e1c46de773164f61041f41bc146b120fbbfe64",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.37",
-          "buildVersion": "76",
-          "date": "2026-12-01",
-          "localizedDescription": "• 按影片搜索\n• 播放器里的字幕设置\n• 更可靠的全局搜索\n• 更流畅的发现和现在观看\n• 播放改进\n• 更多修复\n\n• Search by Title\n• Subtitle Settings in the Player\n• More Reliable Global Search\n• Smoother Discover and Watch Now\n• Playback Improvements\n• More Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.37/Yingxia-1.8.37-ios.ipa",
-          "size": 190386947,
-          "sha256": "7aac5597ec5d2cb3a6a21e05335fda6a6c935cead8309d8276c0f9401564ae70",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.36",
-          "buildVersion": "74",
-          "date": "2026-12-01",
-          "localizedDescription": "• 在其他来源中搜索\n• 直播间的刷新和画质按钮\n• 播放器更顺手\n• 订阅启动时更新\n• Telegram 频道：夸克线路和推广过滤\n• 小说搜索：当前书源、按作者\n• 设置重新整理\n• 弹幕改进\n• 更多修复\n\n• Search Other Sources\n• Refresh and Quality for live rooms\n• Player controls your way\n• Subscriptions update on launch\n• Telegram channels: Quark lines and a promo filter\n• Novel search: this source, or by author\n• Settings, reorganized\n• Better danmaku\n• More fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.36/Yingxia-1.8.36-ios.ipa",
-          "size": 190102249,
-          "sha256": "902ab4501801178bf8427ee5e92fd001a4d35214a5a4deb6dd216a140c93b85a",
           "minOSVersion": "17.0"
         }
       ],

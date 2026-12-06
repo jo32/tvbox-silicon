@@ -60,7 +60,7 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in bringsBuiltIns(entry) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .telegram, .folder: !group.sites.isEmpty
+            case .pinned, .cloudFiles, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
             case .subscription, .hidden: false
             }
@@ -71,7 +71,7 @@ struct SourcesLibraryView: View {
             VStack(alignment: .leading, spacing: LibraryMetrics.sectionSpacing) {
                 LibraryHero(sourceCount: sites.count, subscriptionCount: store.subscriptions.count, liveCount: store.allLiveSources.count,
                             drivesConnected: CloudProvider.shown(store).filter { $0.isSignedIn(accounts) }.count,
-                            unavailable: sites.filter { store.health(of: $0) == .failing }.count,
+                            sites: sites,
                             importing: store.importing,
                             browse: { open { SitesView() } }, add: openAdd,
                             jump: { section in
@@ -703,9 +703,7 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.hiddenSources")
                 }
                 if !sites.isEmpty {
-                    RouteLink { SourceCheckView() } label: {
-                        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
-                    }
+                    RouteLink { SourceCheckView() } label: { CheckSourcesRow() }
                     .tileButton()
                     .accessibilityIdentifier("sources.check")
                 }
@@ -1033,12 +1031,26 @@ enum LibraryMetrics {
 
 /// The library at a glance: how many sources, from how many subscriptions and drives, a fan of their icons, and the
 /// three things done most: browse them all, add one, refresh.
+/// The Manage row for Check Sources. Its value changes with every answer while a check runs, so it is read in the row's
+/// own body: read in the page's, each answer rebuilt the whole Sources page (#4481, #4507).
+private struct CheckSourcesRow: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        LibraryRow(symbol: "k-circle-check-green", tint: .green, title: L10n.text("Check Sources"), value: store.sourceCheckSummary)
+    }
+}
+
 private struct LibraryHero: View {
+    @Environment(Store.self) private var store
     let sourceCount: Int
     let subscriptionCount: Int
     let liveCount: Int
     let drivesConnected: Int
-    let unavailable: Int
+    /// The sources, to count the ones not responding here rather than in the page: every answer a source gives can change
+    /// that count, and read by the page it rebuilt the whole Sources page each time, which jumped where it was scrolled
+    /// to while Check Sources ran (#4481, #4507, #4435). Now only the banner redraws.
+    let sites: [Site]
+    private var unavailable: Int { sites.filter { store.health(of: $0) == .failing }.count }
     let importing: Bool
     let browse: () -> Void
     let add: () -> Void
@@ -1479,12 +1491,16 @@ private struct SubscriptionCard: View {
                     .font(LibraryFont.caption)
                     .lineLimit(1)
                 }
-                // The refresh time gets its own line: beside the counts a long name squeezes it out (#3576).
-                status(copy: copy, ink: ink)
-                    .font(LibraryFont.caption)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            // The same priority as the status: the two share a narrow card (a phone with large text), so neither the name
+            // nor the time is cut to its first and last glyph (#4606). Where the status fits in half the row it stays whole.
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
+            // problem never hides the time. It shares the row with the name (both priority 1) rather than taking it all.
+            status(copy: copy, ink: ink)
+                .font(LibraryFont.caption)
+                .layoutPriority(1)
             #if !os(tvOS)
             Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             #endif
@@ -1526,24 +1542,41 @@ private struct SubscriptionCard: View {
             .foregroundStyle(ink.primary.opacity(0.8))
     }
 
-    /// A coloured dot and a few words: when it was refreshed, or what's wrong.
+    /// A coloured dot and a few words: what's wrong, if anything, then when the list was last fetched. The time is the
+    /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
+    /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
         let failing = sites.filter { store.health(of: $0) == .failing }.count
-        let (color, text): (Color, String) = if store.subscriptionErrors[entry.address] != nil {
+        let date = copy?.importedAt
+        let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
             (Brand.amber, L10n.text("Couldn't refresh"))
         } else if !entry.enabled {
             (.gray, L10n.text("Off"))
         } else if failing > 0 {
             (Brand.amber, L10n.text("%lld not responding", failing))
-        } else if let date = copy?.importedAt {
-            (.green, L10n.text("Updated %@", date.formatted(.relative(presentation: .named))))
         } else {
-            (.gray, L10n.text("Not loaded yet"))
+            nil
         }
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).foregroundStyle(ink.secondary)
+        let (color, text): (Color, String) = if let issue { issue }
+            else if let date { (.green, L10n.text("Updated %@", relative(date))) }
+            else { (.gray, L10n.text("Not loaded yet")) }
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(text).foregroundStyle(ink.secondary)
+            }
+            // Under a problem, the time on a line of its own.
+            if issue != nil, let date {
+                Text(L10n.text("Updated %@", relative(date))).foregroundStyle(ink.secondary.opacity(0.8))
+            }
         }
+        .lineLimit(1)
+        .multilineTextAlignment(.trailing)
+    }
+
+    /// "8 sec. ago": the short form, so the end of the card stays narrow.
+    private func relative(_ date: Date) -> String {
+        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 }
 
@@ -1558,7 +1591,7 @@ enum SubscriptionText {
     }
 }
 
-/// A group the app makes itself (Pinned, Recommended, Telegram), drawn like a subscription.
+/// A group the app makes itself (Pinned, Recommended, Drives & Servers, Telegram), drawn like a subscription.
 private struct CollectionCard: View {
     @Environment(\.isFocused) private var isFocused
     let group: SourceGroup
@@ -1595,6 +1628,7 @@ private struct CollectionCard: View {
         switch group.kind {
         case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
         case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
+        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
         case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
         default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
         }

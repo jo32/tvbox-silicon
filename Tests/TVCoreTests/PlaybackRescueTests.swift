@@ -30,6 +30,37 @@ struct PlaybackRescueTests {
         #expect(PlaybackRescue.trouble(proxied(400)) == nil)
     }
 
+    // MARK: Copies left in tmp
+
+    @Test func removesTheCopiesEarlierLaunchesLeftBehind() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "rescue-leftovers-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let me = getpid()
+        let names = [
+            "oldFormat": "rescue-042F44FF-6454-4D88-89AA-1BE213A08795.bin",
+            "digitsOnly": "rescue-12345678-6454-4D88-89AA-1BE213A08795.bin",
+            "mineClosed": "rescue-\(me)-0B1E3A55-0D4C-4B8B-9F5E-3C2D1A0B9E8F.bin",
+            "mineOpen": "rescue-\(me)-7C6A2E10-41D2-4C55-8E0F-6A4B3C2D1E0F.bin",
+            "running": "rescue-1-2F4E6A8C-1B3D-4F5A-9C7E-0A2B4C6D8E0F.bin",
+            "unrelated": "rescue-notes.txt",
+            // Another app's files in a Mac's shared tmp, named much like ours.
+            "otherApp": "rescue-notes.bin",
+            "otherAppNumbered": "rescue-42-backup.bin",
+        ]
+        for name in names.values { try Data(repeating: 1, count: 4096).write(to: folder.appending(path: name)) }
+        let others: Set<String> = [names["mineOpen"]!, names["running"]!, names["unrelated"]!, names["otherApp"]!, names["otherAppNumbered"]!]
+        // Older-style copies used within the day may belong to an older version still playing them.
+        let early = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!])
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == others.union([names["oldFormat"]!, names["digitsOnly"]!]))
+        #expect(early >= 4096)
+        let freed = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!], now: Date().addingTimeInterval(2 * 86400))
+        let left = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        // Gone: copies from before names carried a process, and this process's closed ones. Never another app's.
+        #expect(left == others)
+        #expect(freed >= 2 * 4096)
+    }
+
     // MARK: What a link sends
 
     @Test func sniffsWhatTheLinkSends() {
@@ -174,6 +205,41 @@ struct PlaybackRescueTests {
         }
     }
 
+    @Test(arguments: [3, 180]) func carriesAnAudioPESAcrossThePictureCut(firstPayloadSize: Int) throws {
+        var cutter = TSCutter()
+        let start: Int64 = 900_000
+        let audio = [UInt8]([0, 0, 1, 0xC0, 0, 200, 0x80, 0x80, 5]) + TS.pts(start + 176_400)
+            + [UInt8](repeating: 0xCD, count: 192)
+        let head = TS.packet(pid: 0x101, start: true, payload: Array(audio.prefix(firstPayloadSize)))
+        let tail = TS.packet(pid: 0x101, start: false, payload: Array(audio.dropFirst(firstPayloadSize).prefix(180)))
+        let end = audio.dropFirst(firstPayloadSize + 180)
+        let remainder = end.isEmpty ? [] : TS.packet(pid: 0x101, start: false, payload: Array(end))
+        let first = TS.program() + TS.pictures(count: 50, keyEvery: 50, from: start)
+        let nextKey = Array(TS.pictures(count: 1, keyEvery: 50, from: start + 180_000).prefix(376))
+        let nextRun = TS.pictures(count: 51, keyEvery: 49, from: start + 183_600)
+        let runs = try cutter.feed(Data(first + head + nextKey + tail + remainder + nextRun))
+        #expect(runs.count == 2)
+        let before = try #require(runs.first)
+        let after = try #require(runs.last)
+        #expect(before.file.range(of: Data(head)) == nil)
+        #expect(after.file.range(of: Data(head + tail + remainder)) != nil)
+    }
+
+    /// Sound in PES packets of unbounded length (0) has no end to wait for: it stays with its pictures, as it did
+    /// before lengths were followed.
+    @Test(arguments: [UInt8(0), 10]) func keepsEachPicturesSoundInItsRun(audioLength: UInt8) throws {
+        var cutter = TSCutter()
+        let runs = try cutter.feed(Data(TS.program() + TS.pictures(count: 150, keyEvery: 50, from: 0, audioLength: audioLength)))
+        #expect(runs.count == 2)
+        for run in runs {
+            let starts = stride(from: 0, to: run.file.count, by: 188).filter { offset in
+                let header = run.file.startIndex + offset
+                return run.file[header + 1] == 0x41 && run.file[header + 2] == 0x01
+            }
+            #expect(starts.count == 50)
+        }
+    }
+
     @Test func aJumpInTimeBeginsADiscontinuity() throws {
         var cutter = TSCutter()
         var runs = try cutter.feed(Data(TS.program() + TS.pictures(count: 150, keyEvery: 50, from: 0)))
@@ -245,7 +311,7 @@ private enum TS {
 
     /// Pictures at 25 per second, each a PES on PID 0x100 and a little sound on 0x101. Every `keyEvery`th carries
     /// its parameter sets (or, `flagged`, only the random access indicator).
-    static func pictures(count: Int, keyEvery: Int, from start: Int64, flagged: Bool = false) -> [UInt8] {
+    static func pictures(count: Int, keyEvery: Int, from start: Int64, flagged: Bool = false, audioLength: UInt8 = 10) -> [UInt8] {
         var bytes: [UInt8] = []
         for index in 0..<count {
             let time = start + Int64(index) * 3600
@@ -253,7 +319,7 @@ private enum TS {
             let nal: [UInt8] = key && !flagged ? [0, 0, 0, 1, 0x09, 0xF0, 0, 0, 0, 1, 0x67, 0x42] : [0, 0, 0, 1, 0x09, 0xF0, 0, 0, 0, 1, 0x41, 0x9A]
             bytes += packet(pid: 0x100, start: true, randomAccess: key && flagged, payload: [0, 0, 1, 0xE0, 0, 0, 0x80, 0x80, 5] + pts(time) + nal)
             bytes += packet(pid: 0x100, start: false, payload: [UInt8](repeating: 0xAB, count: 100))
-            bytes += packet(pid: 0x101, start: true, payload: [0, 0, 1, 0xC0, 0, 0, 0x80, 0x80, 5] + pts(time) + [0xFF, 0xF1])
+            bytes += packet(pid: 0x101, start: true, payload: [0, 0, 1, 0xC0, 0, audioLength, 0x80, 0x80, 5] + pts(time) + [0xFF, 0xF1])
         }
         return bytes
     }

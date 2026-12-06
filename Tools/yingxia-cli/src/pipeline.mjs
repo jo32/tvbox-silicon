@@ -44,7 +44,7 @@ export function sniffMedia(data, url) {
     return /\.m3u8|do=m3u8/i.test(url) ? `HLS? (no #EXTM3U; starts ${start})` : `unknown (starts ${start})`;
 }
 
-export async function checkSite(site, context, { onStage, record: base = {} } = {}) {
+export async function checkSite(site, context, { onStage, record: base = {}, callerFactory = createCaller } = {}) {
     const record = { key: site.key, name: site.name, type: site.type, api: site.api, runtime: runtimeOf(site), kind: kindOf(site), stages: {}, calls: [], ...base };
     const started = Date.now();
     if (record.runtime === 'unsupported') {
@@ -58,7 +58,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
         return result.result;
     };
     try {
-        caller = await createCaller({ ...context, site });
+        caller = await callerFactory({ ...context, site });
         if (caller.note) record.engine = caller.note;
         let home;
         try { home = await call(site.type === 4 ? { filter: 'true' } : {}); }
@@ -117,8 +117,10 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
             // everything up to here works, but the last step needs a browser, so it can't be checked from here.
             record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
+            if (typeof url === 'string') record.playUrlFull = url;
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
-            record.ok = 'partial';
+            record.ok = true;
+            record.partial = true;
             return finish();
         }
         if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
@@ -126,6 +128,7 @@ export async function checkSite(site, context, { onStage, record: base = {} } = 
             const detail = played.errMsg || played.msg;
             throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
         }
+        record.playUrlFull = url;
         note('play', url.slice(0, 110));
         if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
         stage = 'media';

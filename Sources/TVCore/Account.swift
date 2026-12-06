@@ -36,6 +36,8 @@ public struct Account: Codable, Sendable, Equatable {
             /// open, fixed (a reported bug), adopted (a suggested idea), closed, declined or duplicate.
             public var status: String
             public var sent: Double
+            /// "pro" or "core": has that label (a Pro or Core member's, taken first). Nil for neither, and from a server from before.
+            public var tier: String?
             public var id: Int { number }
         }
         public var sent: Int
@@ -126,6 +128,9 @@ public struct Account: Codable, Sendable, Equatable {
     public var name: String
     public var identities: [Identity]
     public var pro: Pro
+    /// Core: Pro's feedback perks (more messages a day, taken first) given by the developer, without Pro. Nil from a
+    /// server from before.
+    public var core: Pro?
     public var entitlement: Entitlement?
     public var feedback: Feedback
     public var points: Points?

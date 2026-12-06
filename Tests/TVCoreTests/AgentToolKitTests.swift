@@ -151,7 +151,7 @@ import Testing
                                   // The assistant's own switches: it must never turn itself off or stop asking first.
                                   "AgentSettings.enabledKey", "AgentSettings.asksKey", "AgentSettings.chatGPTSignInKey"]
     #expect(!catalog.contains("AgentSettings.") && !catalog.contains("\"assistant."), "The assistant can't change its own settings")
-    let storage = try NSRegularExpression(pattern: #"@AppStorage\(([A-Za-z."_]+)"#)
+    let storage = try NSRegularExpression(pattern: #"@(?:AppStorage|StoredSetting)\(([A-Za-z."_]+)"#)
     var missing: [String] = []
     for page in pages {
         let text = try String(contentsOf: root.appending(path: page), encoding: .utf8)

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import TVCore
 
@@ -64,5 +65,30 @@ struct MobilePiPStateTests {
         #expect(!state.floating)
         let shouldStop = state.shouldStopOnAppActive()
         #expect(shouldStop)
+    }
+}
+
+@Suite("Floating window return")
+struct FloatingReturnTests {
+    private func episode(_ number: Int) -> Channel {
+        Channel(name: "Show · Episode \(number)", group: "Line", url: URL(string: "https://example.com/\(number).mp4")!)
+    }
+
+    /// Back on the episode it floated with: the player links it to the episode list again (#4519). Before, a watch page
+    /// kept the window's links, so the queue moved on without the page.
+    @Test func sameEpisodeIsLinkedAgain() {
+        #expect(FloatingReturn.decide(reached: episode(97), shown: episode(97), playing: episode(97)) == .relink)
+    }
+
+    /// The queue moved the window on to episode 98 while the page still shows 97: the page moves on to 98. Linked to 97,
+    /// the queue asked for the episode after 97 and queued 98 again behind itself (AVFoundation -11828, #4519).
+    @Test func laterEpisodeIsFollowed() {
+        #expect(FloatingReturn.decide(reached: episode(98), shown: episode(97), playing: episode(97)) == .follow)
+    }
+
+    /// The window's return button already made 98 the episode playing: the player's own change to it links it.
+    @Test func laterEpisodeAlreadyPlayingWaitsForThePlayer() {
+        #expect(FloatingReturn.decide(reached: episode(98), shown: episode(97), playing: episode(98)) == .wait)
+        #expect(FloatingReturn.decide(reached: episode(98), shown: episode(97), playing: nil) == .wait)
     }
 }

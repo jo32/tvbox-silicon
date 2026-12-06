@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.40'
-    CURRENT_PROJECT_VERSION: '79'
+    MARKETING_VERSION: '1.8.42'
+    CURRENT_PROJECT_VERSION: '81'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -249,9 +249,12 @@ targets:
       # The App Group alone; release scripts pass Config/iOS/iCloud.entitlements and the like (each with the group).
       ICLOUD_ENTITLEMENTS: Config/iOS/App.entitlements
       CODE_SIGN_ENTITLEMENTS: $(ICLOUD_ENTITLEMENTS)
-      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      # The Yingxia Pro app swaps these (Scripts/testflight-upload.sh): Black Gold is its own icon, Pocket an alternate.
+      YINGXIA_APP_ICON: AppIcon
       # Keep in step with AppIconChoice (App/AppIcons.swift).
-      ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-MediaPocketGray AppIcon-MediaLayers AppIcon-PlayTriangle AppIcon-SealMusic AppIcon-ShibaManga AppIcon-CatCinema AppIcon-AnimalTrio AppIcon-Panda AppIcon-Arc AppIcon-Classic AppIcon-Aurora AppIcon-Porcelain AppIcon-Obsidian AppIcon-Azure AppIcon-Daybreak AppIcon-Iris AppIcon-Lagoon AppIcon-RoseQuartz AppIcon-Citrus AppIcon-Cosmic
+      YINGXIA_ALTERNATE_ICONS: AppIcon-MediaPocketGray AppIcon-MediaLayers AppIcon-PlayTriangle AppIcon-SealMusic AppIcon-ShibaManga AppIcon-CatCinema AppIcon-AnimalTrio AppIcon-Panda AppIcon-Arc AppIcon-Classic AppIcon-Aurora AppIcon-Porcelain AppIcon-Obsidian AppIcon-Azure AppIcon-Daybreak AppIcon-Iris AppIcon-Lagoon AppIcon-RoseQuartz AppIcon-Citrus AppIcon-Cosmic AppIcon-BlackGold AppIcon-Pink
+      ASSETCATALOG_COMPILER_APPICON_NAME: $(YINGXIA_APP_ICON)
+      ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: $(YINGXIA_ALTERNATE_ICONS)
       TARGETED_DEVICE_FAMILY: '1,2'
     info:
       properties:
@@ -389,7 +392,7 @@ targets:
         # which App Store Connect refuses for tvOS (ITMS-90471, "missing the Alternate Icon asset").
         # Keep in step with AppIconChoice (App/AppIcons.swift) and the iOS list above.
         CFBundleIcons:
-          CFBundleAlternateIcons: [AppIcon-MediaPocketGray, AppIcon-MediaLayers, AppIcon-PlayTriangle, AppIcon-SealMusic, AppIcon-ShibaManga, AppIcon-CatCinema, AppIcon-AnimalTrio, AppIcon-Panda, AppIcon-Arc, AppIcon-Classic, AppIcon-Aurora, AppIcon-Porcelain, AppIcon-Obsidian, AppIcon-Azure, AppIcon-Daybreak, AppIcon-Iris, AppIcon-Lagoon, AppIcon-RoseQuartz, AppIcon-Citrus, AppIcon-Cosmic]
+          CFBundleAlternateIcons: [AppIcon-MediaPocketGray, AppIcon-MediaLayers, AppIcon-PlayTriangle, AppIcon-SealMusic, AppIcon-ShibaManga, AppIcon-CatCinema, AppIcon-AnimalTrio, AppIcon-Panda, AppIcon-Arc, AppIcon-Classic, AppIcon-Aurora, AppIcon-Porcelain, AppIcon-Obsidian, AppIcon-Azure, AppIcon-Daybreak, AppIcon-Iris, AppIcon-Lagoon, AppIcon-RoseQuartz, AppIcon-Citrus, AppIcon-Cosmic, AppIcon-BlackGold, AppIcon-Pink]
   # Home Screen, desktop, Lock Screen and Control Center widgets (Docs/widgets.md). Links WidgetData only: none of
   # TVCore's runtimes. The two platforms' extensions share every source.
   YingxiaWidgets-iOS:

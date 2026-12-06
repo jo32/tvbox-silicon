@@ -136,7 +136,8 @@ struct NovelExploreBrowse: View {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"), message: L10n.text("This source has no explore lists. Search it instead."))
             }
         }
-        .task { await load() }
+        // Once: `.task` runs again each time the page shows, as on Back from a book (#4360).
+        .task { if kinds == nil { await load() } }
     }
 
     private func load() async {
@@ -263,6 +264,9 @@ struct NovelBookGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// The list whose books are shown. `.task(id:)` runs again each time the grid shows, and Back from a book emptied the
+    /// list, loaded it again and lost the place it was scrolled to (#4360); a new list (another tab) still starts over.
+    @State private var shownID: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -276,7 +280,11 @@ struct NovelBookGrid: View {
             if books.isEmpty, loading, failure == nil { ProgressView().padding(.top, 60) }
             footer
         }
-        .task(id: id) { await reset() }
+        .task(id: id) {
+            guard shownID != id || books.isEmpty else { return }
+            shownID = id
+            await reset()
+        }
     }
 
     @ViewBuilder private var footer: some View {
