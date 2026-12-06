@@ -13,11 +13,15 @@ import re
 import sys
 import threading
 import traceback
+import builtins
+import importlib
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+from types import ModuleType
 from urllib.parse import parse_qsl, urljoin, urlsplit
+from uuid import uuid4
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'site-packages')]
@@ -144,12 +148,35 @@ def envelope(error):
     return {'error': f'{type(error).__name__}: {error}', 'errorCode': 'script_error'}
 
 
-def load_source(name, path):
+def load_source(name, path, session, dependency=None):
     loader = SourceFileLoader(name, path)
     module = module_from_spec(spec_from_loader(name, loader))
-    sys.modules[name] = module
-    loader.exec_module(module)
-    return cancellation.bind(module)
+    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
+    with session.module_lock:
+        if session.modules_closed:
+            raise RuntimeError('Source modules are closed')
+        sys.modules[name] = session.owned_modules[name] = module
+        if dependency is not None:
+            # As upstream's loader, publish the partial object before running source code.
+            # A helper can join a worker that imports itself or a previously loaded peer.
+            session.modules[dependency] = module
+            session.pending_modules.pop(dependency).set()
+    try:
+        loader.exec_module(module)
+        cancellation.bind(module)
+        with session.module_lock:
+            if session.modules_closed:
+                raise RuntimeError('Source modules are closed')
+        return module
+    except BaseException:
+        with session.module_lock:
+            if sys.modules.get(name) is module:
+                del sys.modules[name]
+            if session.owned_modules.get(name) is module:
+                del session.owned_modules[name]
+            if dependency is not None and session.modules.get(dependency) is module:
+                del session.modules[dependency]
+        raise
 
 
 def proxy_failure_status(error):
@@ -358,6 +385,18 @@ class Session:
         self.runtime.load_module = self.load_dependency
         self.runtime.site_key = str(request.get('key') or '')
         self.modules = {}  # this source's loadModule/getDependence modules
+        self.declared_dependencies = set()
+        self.module_name = 'tvbox_spider_' + uuid4().hex  # independent even for two versions of one API
+        self.owned_modules = {}
+        self.module_lock = threading.Lock()  # guards registration/cleanup, never source execution or HTTP
+        self.pending_modules = {}  # name -> event: same-name callers wait only until an object is published
+        self.modules_closed = False
+        # Only source code receives this view. Third-party libraries keep the real importlib,
+        # and imports of its ordinary submodules keep their normal module identity.
+        self.source_importlib = ModuleType('importlib')
+        self.source_importlib.__dict__.update(vars(importlib))
+        self.source_importlib.import_module = self.import_module
+        self.source_importlib.__getattr__ = lambda name: getattr(importlib, name)
         if process_wide:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
@@ -365,32 +404,77 @@ class Session:
         try:
             self.spider = self.initialize()
         except BaseException:
-            self.server.shutdown()
-            self.server.server_close()
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            finally:
+                self.close_modules()
             raise
 
     def load_dependency(self, name):
         """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile. Each source loads its own:
         one interpreter runs many sources on iOS and tvOS."""
-        module = self.modules.get(name)
-        if module is not None:
+        while True:
+            with self.module_lock:
+                if self.modules_closed:
+                    raise RuntimeError('Source modules are closed')
+                module = self.modules.get(name)
+                if module is not None:
+                    return module
+                if name in sys.modules and not hasattr(sys.modules[name], '__tvbox_source__'):
+                    return sys.modules[name]  # a bundled library; never owned or removed by this session
+                if not re.fullmatch(r'[\w.-]{1,80}', name):
+                    raise ValueError('Invalid module name: ' + name)
+                pending = self.pending_modules.get(name)
+                if pending is None:
+                    pending = self.pending_modules[name] = threading.Event()
+                    break
+            pending.wait()  # release the session lock so cached/other helpers and close can proceed
+        try:
+            folder = os.path.join(self.profile, 'modules')
+            os.makedirs(folder, exist_ok=True)
+            address = urljoin(self.request['api'], name + '.py')
+            path = os.path.join(folder, sha256(address.encode()).hexdigest() + '.py')
+            if not os.path.exists(path):
+                response = requests.get(address, headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
+                response.raise_for_status()
+                with open(path, 'wb') as stream:
+                    stream.write(response.content)
+            qualified = self.module_name + '_dependency_' + sha256(name.encode()).hexdigest()[:16]
+            module = load_source(qualified, path, self, name)
+            module.__tvbox_source__ = self.request['api']
             return module
-        if name in sys.modules and not hasattr(sys.modules[name], '__tvbox_source__'):
-            return sys.modules[name]  # a bundled library
-        if not re.fullmatch(r'[\w.-]{1,80}', name):
-            raise ValueError('Invalid module name: ' + name)
-        folder = os.path.join(self.profile, 'modules')
-        os.makedirs(folder, exist_ok=True)
-        address = urljoin(self.request['api'], name + '.py')
-        path = os.path.join(folder, sha256(address.encode()).hexdigest() + '.py')
-        if not os.path.exists(path):
-            response = requests.get(address, headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
-            response.raise_for_status()
-            with open(path, 'wb') as stream:
-                stream.write(response.content)
-        module = self.modules[name] = load_source(name, path)
-        module.__tvbox_source__ = self.request['api']
-        return module
+        finally:
+            with self.module_lock:
+                if self.pending_modules.get(name) is pending:
+                    del self.pending_modules[name]
+                    pending.set()  # downloading/compiling failed before an object was published
+
+    def import_dependency(self, name, globals=None, locals=None, fromlist=(), level=0):
+        # These are sibling .py files, not remote packages. Keep ordinary/third-party imports
+        # unchanged, and keep this hook in each source/helper's builtins for later method calls.
+        if not level and '.' not in name and (name in self.declared_dependencies or name in self.modules or name in self.pending_modules):
+            module = self.load_dependency(name)
+        else:
+            module = builtins.__import__(name, globals, locals, fromlist, level)
+        return self.source_importlib if module is importlib else module
+
+    def import_module(self, name, package=None):
+        if '.' not in name and (name in self.declared_dependencies or name in self.modules or name in self.pending_modules):
+            return self.load_dependency(name)
+        return importlib.import_module(name, package)
+
+    def close_modules(self):
+        with self.module_lock:
+            self.modules_closed = True
+            for name, module in self.owned_modules.items():
+                if sys.modules.get(name) is module:
+                    del sys.modules[name]
+            self.owned_modules.clear()
+            self.modules.clear()
+            for pending in self.pending_modules.values():
+                pending.set()
+            self.pending_modules.clear()
 
     def start_proxy(self):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), type('SourceProxyHandler', (ProxyHandler,), {'session': self}))
@@ -401,7 +485,7 @@ class Session:
 
     def initialize(self):
         request = self.request
-        module = load_source('tvbox_spider_' + sha256(request['api'].encode()).hexdigest()[:16], request['script'])
+        module = load_source(self.module_name, request['script'], self)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
         spider_class = module.Spider
@@ -421,8 +505,10 @@ class Session:
         if not extension:
             extension = dict(parse_qsl(urlsplit(request['api']).query)).get('extend', '')
         instance.extend = extension
-        for name in instance.getDependence() or []:
-            self.load_dependency(str(name))
+        dependencies = [str(name) for name in instance.getDependence() or []]
+        self.declared_dependencies.update(dependencies)
+        for name in dependencies:
+            self.load_dependency(name)
         instance.init(extension)
         return instance
 
@@ -480,16 +566,23 @@ class Session:
         return {'result': result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)}
 
     def close(self):
+        if self.modules_closed:
+            return
         try:
-            self.spider.destroy()
-        except Exception as error:
-            log('PY_DESTROY_FAILED', error)
-        net = self.spider.__dict__.get('_net')
-        if net is not None:
-            net.close()
-        if self.server:
-            self.server.shutdown()
-            self.server.server_close()
+            try:
+                self.spider.destroy()
+            except Exception as error:
+                log('PY_DESTROY_FAILED', error)
+            net = self.spider.__dict__.get('_net')
+            if net is not None:
+                net.close()
+        finally:
+            try:
+                if self.server:
+                    self.server.shutdown()
+                    self.server.server_close()
+            finally:
+                self.close_modules()
 
 
 class _Slot:
