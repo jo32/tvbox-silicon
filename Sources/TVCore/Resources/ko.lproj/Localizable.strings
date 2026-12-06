@@ -519,6 +519,8 @@
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
+"Portrait Playback for Offline Downloads" = "오프라인 다운로드 동영상을 세로로 재생";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "다운로드한 동영상은 독립 플레이어에서 세로 화면으로 열립니다. 온라인 동영상과 실시간 방송 방향은 변경되지 않습니다.";
 "This cached video is no longer on this device." = "이 캐시된 동영상은 더 이상 이 기기에 없습니다.";
 "%@ is no longer in your subscription, so caching can't continue." = "%@이(가) 더 이상 구독에 없으므로 캐시를 계속할 수 없습니다.";
 "Nothing Cached" = "캐시된 항목 없음";
