@@ -1,7 +1,12 @@
-#if os(macOS)
+#if os(macOS) || os(iOS) || os(tvOS)
 import SwiftUI
 import TVCore
+#if os(iOS)
+import AVFoundation
+import AVKit
+#endif
 
+#if os(macOS)
 /// The Studio skin: light and soft, in black, greys and one red. A dial around the cover (drag it to move through the song) over
 /// round Previous, Play and Next; beside it the time, large, the song as a waveform with a red NOW line, Shuffle and Repeat as two
 /// cards with red switches, and the volume on a ruler. Laid out at one size and scaled to the window.
@@ -26,13 +31,13 @@ struct MusicStudioNowPlaying<Menu: View>: View {
             // transport and the volume beside Shuffle and Repeat (as tall as those two).
             VStack(spacing: Self.gap) {
                 HStack(alignment: .top, spacing: 64) {
-                    StudioTurntable(side: Self.deck)
+                    StudioTurntable(side: Self.deck, volume: Self.volume(music))
                     info(music).frame(width: Self.right, height: Self.deck)
                 }
                 HStack(alignment: .top, spacing: 64) {
                     VStack(spacing: 14) {
                         transport(music)
-                        StudioVolume()
+                        StudioVolume(level: Self.volume(music))
                     }
                     .frame(width: Self.deck, height: Self.lower)
                     modes(music).frame(width: Self.right, height: Self.lower)
@@ -48,14 +53,11 @@ struct MusicStudioNowPlaying<Menu: View>: View {
         .background { backdrop }
     }
 
-    private var backdrop: some View {
-        ZStack {
-            Studio.ground
-            RadialGradient(colors: [.white.opacity(0.85), .white.opacity(0)], center: .init(x: 0.3, y: 0.15), startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color(red: 0.86, green: 0.86, blue: 0.92).opacity(0.7), .clear], center: .init(x: 0.85, y: 0.95), startRadius: 0, endRadius: 700)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+    private var backdrop: some View { StudioBackdrop() }
+
+    /// The Mac's volume is the player's own, under the system's.
+    private static func volume(_ music: MusicPlaybackSession) -> Binding<Double> {
+        Binding(get: { music.volume }, set: { music.volume = $0 })
     }
 
     // MARK: The right column
@@ -67,7 +69,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(music.track?.title ?? "").font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                    Text(MusicMacNowPlaying.byline(music.track)).font(.system(size: 13)).foregroundStyle(Studio.grey).lineLimit(1)
+                    Text(MusicSkinParts.byline(music.track)).font(.system(size: 13)).foregroundStyle(Studio.grey).lineLimit(1)
                 }
                 Spacer(minLength: 16)
                 Button { showsQueue.toggle() } label: {
@@ -160,22 +162,42 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     }
 }
 
+#endif
+
 /// The Studio skin's colours.
 private enum Studio {
     static var red: Color { Color(red: 0.93, green: 0.2, blue: 0.2) }
     static var ink: Color { Color(white: 0.07) }
     static var grey: Color { Color(white: 0.55) }
     static var ground: Color { Color(red: 0.925, green: 0.925, blue: 0.94) }
+
+    static func speaker(_ level: Double) -> String {
+        level <= 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+}
+
+/// The light ground, lit from the top left.
+private struct StudioBackdrop: View {
+    var body: some View {
+        ZStack {
+            Studio.ground
+            RadialGradient(colors: [.white.opacity(0.85), .white.opacity(0)], center: .init(x: 0.3, y: 0.15), startRadius: 0, endRadius: 900)
+            RadialGradient(colors: [Color(red: 0.86, green: 0.86, blue: 0.92).opacity(0.7), .clear], center: .init(x: 0.85, y: 0.95), startRadius: 0, endRadius: 700)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
 }
 
 /// The time large, minutes in black and the seconds in grey, as a clock face shows the hour and minutes.
 private struct StudioTime: View {
     let seconds: Double
+    var size: CGFloat = 100
     var body: some View {
         let total = Int(max(0, seconds.isFinite ? seconds : 0).rounded(.down))
         (Text("\(total / 60)").foregroundStyle(Studio.ink)
             + Text(String(format: ":%02d", total % 60)).foregroundStyle(Color(white: 0.6)))
-            .font(.system(size: 100, weight: .semibold)).monospacedDigit().tracking(-4.5)
+            .font(.system(size: size, weight: .semibold)).monospacedDigit().tracking(-size * 0.045)
             .lineLimit(1)
             .contentTransition(.numericText())
             .accessibilityLabel(MusicTime.text(seconds))
@@ -208,6 +230,7 @@ private struct StudioKnob: View {
 private struct StudioRoundButton: View {
     let symbol: String
     let label: String
+    var diameter: CGFloat = 54
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -215,15 +238,17 @@ private struct StudioRoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: diameter / 3, weight: .semibold))
                 .foregroundStyle(Studio.ink)
                 .opacity(enabled ? (hovering ? 1 : 0.8) : 0.3)
-                .frame(width: 54, height: 54)
-                .background { StudioKnob(diameter: 54) }
+                .frame(width: diameter, height: diameter)
+                .background { StudioKnob(diameter: diameter) }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        #if !os(tvOS)
         .onHover { hovering = $0 }
+        #endif
         .help(L10n.text(label))
         .accessibilityLabel(L10n.text(label))
     }
@@ -257,6 +282,14 @@ private struct StudioSwitch: View {
 private struct StudioWaveform: View {
     @Environment(Store.self) private var store
     @Environment(\.displayScale) private var displayScale
+    /// The lyrics' lines over the wave, the room they take, and the line being sung's size.
+    var lyricLines = 3
+    var lyricsHeight: CGFloat = 92
+    var currentSize: CGFloat = 19
+    var minWave: CGFloat = 76
+    var inset: CGFloat = 18
+    /// The time and what's left under the wave; left out where the layout shows them large already.
+    var showsTimes = true
     /// While dragging: the time in the song under the pointer.
     @State private var dragging: Double?
     private static let pitch: Float = 7
@@ -267,9 +300,9 @@ private struct StudioWaveform: View {
         let shown = dragging ?? (music.seekingTo ?? music.position)
         VStack(alignment: .leading, spacing: 0) {
             // The lyrics over the wave: the line being sung large, the ones before and after in grey.
-            MusicSkinLyrics(lines: 3, before: 1, size: 13, currentSize: 19, lit: Studio.ink, dim: Color(white: 0.6),
+            MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Color(white: 0.6),
                             empty: music.track?.album ?? L10n.text("No Lyrics"))
-                .frame(height: 92, alignment: .top)
+                .frame(height: lyricsHeight, alignment: .top)
                 .clipped()
             GeometryReader { proxy in
                 let size = proxy.size
@@ -293,6 +326,7 @@ private struct StudioWaveform: View {
                     .frame(width: size.width, height: size.height)
                 }
                 .contentShape(.rect)
+                #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard total > 0 else { return }
@@ -302,18 +336,21 @@ private struct StudioWaveform: View {
                         if let dragging { music.seek(to: dragging) }
                         dragging = nil
                     })
+                #endif
             }
-            .frame(minHeight: 76, maxHeight: .infinity)
+            .frame(minHeight: minWave, maxHeight: .infinity)
             .padding(.top, 2)
-            HStack {
-                Text(MusicTime.text(shown))
-                Spacer()
-                Text("-" + MusicTime.text(max(0, total - shown)) + " / " + (total > 0 ? MusicTime.text(total) : "--:--"))
+            if showsTimes {
+                HStack {
+                    Text(MusicTime.text(shown))
+                    Spacer()
+                    Text("-" + MusicTime.text(max(0, total - shown)) + " / " + (total > 0 ? MusicTime.text(total) : "--:--"))
+                }
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Color(white: 0.5))
+                .padding(.top, 6)
             }
-            .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Color(white: 0.5))
-            .padding(.top, 6)
         }
-        .padding(18)
+        .padding(inset)
         .background { StudioCard(radius: 26) }
         .onAppear { MusicAudioLevels.shared.begin(music.player) }
         .onDisappear { MusicAudioLevels.shared.end() }
@@ -389,6 +426,9 @@ private struct StudioQueue: View {
         .foregroundStyle(Studio.ink)
         .environment(\.colorScheme, .light)
         .presentationBackground(Color(white: 0.975))
+        #if os(iOS)
+        .presentationCompactAdaptation(.popover)
+        #endif
     }
 
     private func row(_ track: MusicTrack, index: Int, current: Int, music: MusicPlaybackSession) -> some View {
@@ -423,32 +463,33 @@ private struct StudioQueue: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        #if !os(tvOS)
         .onHover { inside in
             if inside { hovered = index } else if hovered == index { hovered = nil }
         }
+        #endif
     }
 }
 
 /// The volume on a ruler: ticks, a red marker where it is set, the percentage; drag along it. The speaker mutes and unmutes.
 private struct StudioVolume: View {
-    @Environment(Store.self) private var store
+    @Binding var level: Double
     @State private var before: Double?
 
     var body: some View {
-        @Bindable var music = store.music
         HStack(spacing: 10) {
             Button {
-                if music.volume > 0 { before = music.volume; music.volume = 0 } else { music.volume = before ?? 0.6 }
+                if level > 0 { before = level; level = 0 } else { level = before ?? 0.6 }
             } label: {
-                Image(systemName: MusicMacVolume.symbol(music.volume)).font(.system(size: 14, weight: .medium))
+                Image(systemName: Studio.speaker(level)).font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Color(white: 0.3))
                     .frame(width: 40, height: 40)
                     .background { StudioKnob(diameter: 40) }
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(L10n.text(music.volume > 0 ? "Mute" : "Unmute"))
-            .accessibilityLabel(L10n.text(music.volume > 0 ? "Mute" : "Unmute"))
+            .help(L10n.text(level > 0 ? "Mute" : "Unmute"))
+            .accessibilityLabel(L10n.text(level > 0 ? "Mute" : "Unmute"))
             GeometryReader { proxy in
                 let width = proxy.size.width
                 ZStack(alignment: .leading) {
@@ -464,26 +505,28 @@ private struct StudioVolume: View {
                             }
                         }
                     }
-                    let x = 10 + (width - 20) * music.volume
+                    let x = 10 + (width - 20) * level
                     Rectangle().fill(Studio.red).frame(width: 2, height: 26).offset(x: x - 1)
-                    Text("\(Int((music.volume * 100).rounded()))%")
+                    Text("\(Int((level * 100).rounded()))%")
                         .font(.system(size: 13, weight: .semibold)).monospacedDigit()
                         .fixedSize()
-                        .offset(x: music.volume > 0.8 ? x - 44 : x + 8)
+                        .offset(x: level > 0.8 ? x - 44 : x + 8)
                 }
                 .frame(height: 40)
                 .background { Capsule().fill(Color(white: 0.9)).shadow(color: .white, radius: 1, y: 1) }
                 .contentShape(.rect)
+                #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    music.volume = min(1, max(0, (value.location.x - 10) / max(1, width - 20)))
+                    level = min(1, max(0, (value.location.x - 10) / max(1, width - 20)))
                 })
+                #endif
             }
             .frame(height: 40)
             .accessibilityElement()
             .accessibilityLabel(L10n.text("Volume"))
-            .accessibilityValue("\(Int((music.volume * 100).rounded()))%")
+            .accessibilityValue("\(Int((level * 100).rounded()))%")
             .accessibilityAdjustableAction { direction in
-                music.volume = min(1, max(0, music.volume + (direction == .increment ? 0.1 : -0.1)))
+                level = min(1, max(0, level + (direction == .increment ? 0.1 : -0.1)))
             }
         }
         .padding(6)
@@ -500,6 +543,10 @@ private struct StudioVolume: View {
 private struct StudioTurntable: View {
     @Environment(Store.self) private var store
     let side: CGFloat
+    /// What the knob turns: the player's own volume on the Mac, the system's on the iPhone.
+    @Binding var volume: Double
+    /// Apple TV leaves the volume to the TV: no ticks or turning there.
+    var showsKnob = true
     @State private var dragging: Double?
 
     // The design's units: the body, the box every rendered layer fills (the body and its shadows), the record, the arm's base
@@ -558,7 +605,7 @@ private struct StudioTurntable: View {
                 .rotationEffect(.radians(turn), anchor: UnitPoint(x: (Self.pivot.x - Self.canvas.minX) / Self.canvas.width,
                                                                   y: (Self.pivot.y - Self.canvas.minY) / Self.canvas.height))
                 .offset(x: (Self.canvas.minX - Self.body.minX) * scale, y: (Self.canvas.minY - Self.body.minY) * scale)
-            volumeKnob(music)
+            if showsKnob { volumeKnob() }
             // Where the needle is, in the song, while dragging.
             if let dragging {
                 Text(MusicTime.text(dragging * total))
@@ -569,12 +616,14 @@ private struct StudioTurntable: View {
         .frame(width: side, height: side, alignment: .topLeading)
         .compositingGroup()
         .contentShape(.rect)
+        #if !os(tvOS)
         .gesture(DragGesture(minimumDistance: 2)
             .onChanged { value in dragging = songFraction(at: value.location) }
             .onEnded { value in
                 if total > 0 { music.seek(to: songFraction(at: value.location) * total) }
                 dragging = nil
             })
+        #endif
         .animation(dragging == nil ? .spring(response: 0.8, dampingFraction: 0.86) : nil, value: turn)
         .help(L10n.text("Drag to Seek"))
         .accessibilityElement()
@@ -584,9 +633,9 @@ private struct StudioTurntable: View {
 
     /// The knob is the volume, as the ruler under the transport is: its ticks light up to it, a mark on the cap points at it,
     /// and turning it (drag around it) sets it.
-    private func volumeKnob(_ music: MusicPlaybackSession) -> some View {
+    private func volumeKnob() -> some View {
         let middle = place(Self.knob)
-        let level = min(1, max(0, music.volume))
+        let level = min(1, max(0, volume))
         let hit = 52 * scale
         return ZStack(alignment: .topLeading) {
             Canvas { context, _ in
@@ -610,19 +659,21 @@ private struct StudioTurntable: View {
             Color.clear
                 .frame(width: hit * 2, height: hit * 2)
                 .contentShape(Circle())
+                #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                     let dx = value.location.x - hit, dy = value.location.y - hit
                     guard hypot(dx, dy) > 5 * scale else { return }
                     let degrees = atan2(Double(dx), Double(-dy)) * 180 / .pi
-                    music.volume = degrees < 0 ? (degrees < -90 ? 1 : 0) : min(1, degrees / 90)
+                    volume = degrees < 0 ? (degrees < -90 ? 1 : 0) : min(1, degrees / 90)
                 })
+                #endif
                 .offset(x: middle.x - hit, y: middle.y - hit)
                 .help(L10n.text("Volume"))
                 .accessibilityElement()
                 .accessibilityLabel(L10n.text("Volume"))
                 .accessibilityValue("\(Int((level * 100).rounded()))%")
                 .accessibilityAdjustableAction { direction in
-                    music.volume = min(1, max(0, music.volume + (direction == .increment ? 0.1 : -0.1)))
+                    volume = min(1, max(0, volume + (direction == .increment ? 0.1 : -0.1)))
                 }
         }
     }
@@ -663,4 +714,250 @@ private struct StudioTurntable: View {
         return min(1, max(0, (Double(Self.outer) - reach) / Double(Self.outer - Self.inner)))
     }
 }
+
+#if os(iOS)
+/// The Studio skin on the iPhone and iPad, upright: the song and its buttons over the turntable (whose knob turns the
+/// system volume, as the side buttons do), the time, the lyrics over the dot wave, the transport, and Shuffle and Repeat.
+/// Laid out at one size and scaled to the screen, as on the Mac.
+struct MusicStudioPhone<Menu: View>: View {
+    @Environment(Store.self) private var store
+    let menu: Menu
+    /// Closes Now Playing where it covers the screen; nil in a sheet, which is swiped away.
+    let close: (() -> Void)?
+    @State private var showsQueue = false
+    @State private var system = MusicVolumeSlider.SystemSlider()
+    @State private var level = Double(AVAudioSession.sharedInstance().outputVolume)
+
+    private static var design: CGSize { CGSize(width: 390, height: 812) }
+    /// The turntable's side.
+    private static var deck: CGFloat { 296 }
+
+    var body: some View {
+        let music = store.music
+        let volume = Binding(get: { level }, set: { level = $0; system.set($0) })
+        GeometryReader { proxy in
+            let scale = min(1.15, proxy.size.width / Self.design.width, proxy.size.height / Self.design.height)
+            VStack(spacing: 0) {
+                header(music)
+                StudioTurntable(side: Self.deck, volume: volume).padding(.top, 14)
+                time(music).padding(.top, 12)
+                // The line before and the one being sung, which can take two lines.
+                StudioWaveform(lyricLines: 2, lyricsHeight: 70, currentSize: 16, minWave: 40, inset: 14, showsTimes: false)
+                    .frame(height: 178)
+                    .padding(.top, 8)
+                transport(music).padding(.top, 14)
+                modes(music).padding(.top, 14)
+            }
+            .padding(.horizontal, 16)
+            .frame(width: Self.design.width, height: Self.design.height, alignment: .top)
+            .scaleEffect(scale)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .foregroundStyle(Studio.ink)
+        .tint(Studio.red)
+        .background { StudioBackdrop() }
+        // The system's volume, read and set through a hidden volume view, as the standard player's slider does.
+        .background { MusicVolumeSlider.HiddenVolumeView(system: system).frame(width: 1, height: 1).opacity(0.01) }
+        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { level = Double($0) }
+        .environment(\.colorScheme, .light)
+        .presentationBackground(Studio.ground)
+    }
+
+    /// Close, the song, AirPlay, Up Next and the song's menu.
+    private func header(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 10) {
+            if let close { knob("chevron.down", label: "Close", action: close) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(music.track?.title ?? "").font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                Text(MusicSkinParts.byline(music.track)).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            StudioRoutePicker().frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
+            knob("list.bullet", label: "Up Next") { showsQueue = true }
+                .popover(isPresented: $showsQueue, arrowEdge: .top) { StudioQueue().environment(store) }
+            menu
+                .foregroundStyle(Studio.ink)
+                .tint(Studio.ink)
+                .frame(width: 36, height: 36)
+                .background { StudioKnob(diameter: 36) }
+        }
+        .frame(height: 40)
+    }
+
+    private func knob(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Studio.ink)
+                .frame(width: 36, height: 36)
+                .background { StudioKnob(diameter: 36) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text(label))
+    }
+
+    /// The time large, and what comes next beside it.
+    private func time(_ music: MusicPlaybackSession) -> some View {
+        let elapsed = music.seekingTo ?? music.position
+        let upcoming = MusicSkinParts.upcoming(music)
+        return HStack(alignment: .lastTextBaseline, spacing: 12) {
+            StudioTime(seconds: elapsed, size: 58)
+            Spacer(minLength: 0)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                }
+            }
+            .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey)
+            .multilineTextAlignment(.trailing).lineLimit(2)
+        }
+    }
+
+    private func transport(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 14) {
+            StudioRoundButton(symbol: "backward.fill", label: "Previous", diameter: 56) { music.previous() }
+            MusicSkinPlayButton(diameter: 68, fill: Studio.ink, ink: .white)
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
+            StudioRoundButton(symbol: "forward.fill", label: "Next", diameter: 56) { music.next() }.disabled(!music.canAdvance)
+        }
+        .padding(8)
+        .background { Capsule().fill(Color(white: 0.97)).shadow(color: .black.opacity(0.08), radius: 14, y: 8).shadow(color: .white, radius: 6, x: -3, y: -3) }
+    }
+
+    /// Shuffle, with the next song, and Repeat, as two small cards with red switches.
+    private func modes(_ music: MusicPlaybackSession) -> some View {
+        let next = MusicSkinParts.upcoming(music).first?.element
+        return HStack(spacing: 10) {
+            mode(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled, detail: next?.title ?? L10n.text("Nothing Up Next"),
+                 enabled: (music.queue?.tracks.count ?? 0) > 1) { music.toggleShuffle() }
+            mode(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
+                 detail: music.activeRepeat.label, enabled: music.offersRepeat) { music.cycleRepeat() }
+        }
+    }
+
+    private func mode(symbol: String, title: String, on: Bool, detail: String, enabled: Bool, toggle: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                Label(title, systemImage: symbol)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4)).lineLimit(1)
+                    .padding(.horizontal, 9).frame(height: 24)
+                    .background { Capsule().fill(Color(white: 0.95)).overlay { Capsule().strokeBorder(Color(white: 0.82), lineWidth: 0.5) } }
+                Spacer(minLength: 0)
+                StudioSwitch(on: on, action: toggle).disabled(!enabled).accessibilityLabel(title)
+            }
+            Text(detail).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { StudioCard(radius: 18) }
+    }
+}
+
+/// The system's AirPlay button, in Studio's greys.
+private struct StudioRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = UIColor(white: 0.3, alpha: 1)
+        view.activeTintColor = UIColor(red: 0.93, green: 0.2, blue: 0.2, alpha: 1)
+        view.prioritizesVideoDevices = false
+        return view
+    }
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+#endif
+
+#if os(tvOS)
+/// The Studio skin on Apple TV, behind AVKit's controls (which the remote works as everywhere): the turntable beside the
+/// song, its time, the lyrics over the dot wave, and Shuffle and Repeat as they're set in the transport bar. Nothing on it
+/// takes focus. Laid out at one size and scaled to the screen, as on the Mac.
+struct MusicStudioTV: View {
+    @Environment(Store.self) private var store
+    /// The transport bar's Lyrics switch.
+    let showsLyrics: Bool
+
+    private static var design: CGSize { CGSize(width: 1100, height: 620) }
+    private static var deck: CGFloat { 470 }
+    private static var gap: CGFloat { 60 }
+    private static var right: CGFloat { design.width - deck - gap - 100 }
+
+    var body: some View {
+        let music = store.music
+        GeometryReader { proxy in
+            let scale = min(proxy.size.width / Self.design.width, proxy.size.height / Self.design.height)
+            HStack(alignment: .center, spacing: Self.gap) {
+                StudioTurntable(side: Self.deck, volume: .constant(1), showsKnob: false)
+                info(music).frame(width: Self.right)
+            }
+            // A little above the middle: AVKit's transport bar comes up from the foot.
+            .offset(y: -14)
+            .frame(width: Self.design.width, height: Self.design.height)
+            .scaleEffect(scale)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .foregroundStyle(Studio.ink)
+        .tint(Studio.red)
+        .background { StudioBackdrop() }
+        .environment(\.colorScheme, .light)
+    }
+
+    private func info(_ music: MusicPlaybackSession) -> some View {
+        let upcoming = MusicSkinParts.upcoming(music)
+        let elapsed = music.seekingTo ?? music.position
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(music.track?.title ?? "").font(.system(size: 22, weight: .semibold)).lineLimit(1)
+            Text(MusicSkinParts.byline(music.track)).font(.system(size: 14)).foregroundStyle(Studio.grey).lineLimit(1).padding(.top, 3)
+            StudioTime(seconds: elapsed, size: 96).padding(.top, 6)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                } else {
+                    Text(" ")
+                }
+            }
+            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+            StudioWaveform(lyricLines: showsLyrics ? 3 : 0, lyricsHeight: showsLyrics ? 92 : 0, currentSize: 19, minWave: 70, inset: 18, showsTimes: false)
+                .frame(height: 210)
+                .padding(.top, 14)
+            HStack(spacing: 12) {
+                modeCard(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled,
+                         big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
+                         foot: upcoming.first?.element.artistLine ?? "")
+                modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
+                         big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0))
+            }
+            .frame(height: 92)
+            .padding(.top, 14)
+        }
+    }
+
+    /// As on the Mac, without the tap: Shuffle and Repeat are set in the transport bar.
+    private func modeCard(symbol: String, title: String, on: Bool, big: String, foot: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Label(title, systemImage: symbol)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4))
+                    .padding(.horizontal, 9).frame(height: 24)
+                    .background { Capsule().fill(Color(white: 0.95)).overlay { Capsule().strokeBorder(Color(white: 0.82), lineWidth: 0.5) } }
+                Spacer()
+                StudioSwitch(on: on) {}
+            }
+            Spacer(minLength: 0)
+            Text(big).font(.system(size: 20, weight: .semibold)).tracking(-0.5).lineLimit(1).minimumScaleFactor(0.7)
+            if !foot.isEmpty {
+                Label(foot, systemImage: "music.note").font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1).padding(.top, 3)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { StudioCard(radius: 22) }
+    }
+}
+#endif
 #endif
