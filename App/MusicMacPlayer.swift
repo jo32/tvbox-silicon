@@ -191,7 +191,7 @@ private struct MusicMacWindowControls: View {
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
 
     var body: some View {
-        let scheme = MusicMacNowPlaying.scheme(for: skin, system: system)
+        let scheme = MusicMacNowPlaying.scheme(for: MusicSkinAccess.shared.showing, system: system)
         HStack(spacing: 10) {
             MusicMacRoutePicker(player: store.music.player, color: scheme == .dark ? .white : .black)
                 .id(scheme)
@@ -351,7 +351,7 @@ struct MusicMacMenu: View {
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
-                ForEach(MusicPlayerSkin.allCases) { Text($0.name).tag($0) }
+                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
             } label: {
                 Label(L10n.text("Player Style"), systemImage: "paintpalette")
             }
@@ -422,21 +422,24 @@ struct MusicMacNowPlaying: View {
 
     var body: some View {
         let music = store.music
+        let showing = MusicSkinAccess.shared.showing
         Group {
-            switch skin {
+            switch showing {
             case .standard: standard(music)
             case .glass: MusicGlassNowPlaying(menu: menu)
             case .studio: MusicStudioNowPlaying(menu: menu)
             }
         }
-        .id(skin)
+        .id(showing)
         .transition(.opacity)
-        .animation(.smooth(duration: 0.35), value: skin)
+        .animation(.smooth(duration: 0.35), value: showing)
+        .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
+        .modifier(MusicSkinRefusalToast())
         .background {
             // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
             Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
-        .environment(\.colorScheme, Self.scheme(for: skin, system: system))
+        .environment(\.colorScheme, Self.scheme(for: showing, system: system))
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -587,14 +590,8 @@ struct MusicMacNowPlaying: View {
         }
     }
 
-    static func byline(_ track: MusicTrack?) -> String {
-        [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
-    }
+    static func byline(_ track: MusicTrack?) -> String { MusicSkinParts.byline(track) }
 
-    /// Some services ask to be named while their audio plays.
-    static func credit(_ music: MusicPlaybackSession) -> String? {
-        guard music.failure == nil, let provider = music.selection?.candidate.provider else { return nil }
-        return CloudMusic.current?.channel(provider)?.credit
-    }
+    static func credit(_ music: MusicPlaybackSession) -> String? { MusicSkinParts.credit(music) }
 }
 #endif
