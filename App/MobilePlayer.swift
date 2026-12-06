@@ -412,6 +412,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { showsGuide = true }
         }
+        // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
+        .task {
+            let delay = UserDefaults.standard.double(forKey: "qaPlayerSkip")
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { showsSkip = true }
+        }
         #endif
         .sheet(isPresented: $showsDanmakuList) {
             DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
