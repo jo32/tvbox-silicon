@@ -3508,3 +3508,11 @@
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "Controls Style";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
+"How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
+"Studio (Player Style)" = "Studio";
+"Glass and Studio are for Pro members." = "Glass and Studio are for Pro members.";
+"Your free tries are used up." = "Your free tries are used up.";
+"Free tries left: %@" = "Free tries left: %@";
+"Your free tries of %@ are used up." = "Your free tries of %@ are used up.";
+"%@ %d" = "%@ %d";
+", " = ", ";

@@ -196,28 +196,23 @@ struct CatalogRatings: View {
     var keepsFacts = false
     /// Bangumi's score, for the airing calendar's anime.
     var bangumi: Double? = nil
-    @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
 
     var body: some View {
-        let title = CatalogRatingTitle(item)
-        let douban = result?.0 == title ? result?.1 : nil
+        // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
+        // Read here, not in a task: a task set it a frame after the card appeared, so every card of a rail scrolling
+        // in was laid out twice.
+        let douban = CatalogRatingTitle(item).cachedDoubanScore()
         let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
             : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
-        // The clear spot is there when no score is yet, so the task below still runs and finds Douban's.
-        ZStack(alignment: .leading) {
-            Color.clear.frame(width: 0, height: 0)
-            Group {
-                if let facts {
-                    CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                                  factsColor: factsColor, keepsFacts: keepsFacts)
-                } else {
-                    RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
-                }
+        Group {
+            if let facts {
+                CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
+                              factsColor: factsColor, keepsFacts: keepsFacts)
+            } else {
+                RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
-            .accessibilityIdentifier("rating.\(item.key)")
         }
-        // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
-        .task(id: title) { result = title.cachedDoubanScore().map { (title, $0) } }
+        .accessibilityIdentifier("rating.\(item.key)")
     }
 }
 
