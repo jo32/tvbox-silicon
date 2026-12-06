@@ -488,8 +488,9 @@ import UniformTypeIdentifiers
         do { return .success(try await SubtitleDocument.loadAll(address: url, video: video)) } catch { return .failure(error) }
     }
 
-    /// The kinds of file the import panels offer: subtitle files and ZIP archives of them.
-    static let types: [UTType] = ["srt", "vtt", "ass", "ssa"].compactMap { UTType(filenameExtension: $0) } + [.zip, .plainText]
+    /// Some Files providers advertise SRT/ASS files as generic data rather than the extension's UTI.
+    /// Let those files reach the subtitle parser too; it still validates the content and enforces the size limit.
+    static let types: [UTType] = ["srt", "vtt", "ass", "ssa"].compactMap { UTType(filenameExtension: $0) } + [.zip, .plainText, .data]
     static func handles(_ url: URL) -> Bool { ["srt", "vtt", "ass", "ssa", "zip"].contains(url.pathExtension.lowercased()) }
     static let driveCopyNote = "The drive plays only a compressed copy of this video for this account, without its own subtitles. Use Search Online to add some."
 }
