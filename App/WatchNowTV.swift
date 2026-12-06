@@ -35,14 +35,15 @@ struct WatchNowTVPage: View {
                         // pill, as on Discover.
                         .padding(.top, entries.isEmpty ? 150 : 0)
                         .padding(.bottom, 60)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: DiscoverScrollKey.self, value: -geometry.frame(in: .named("watchNowScroll")).minY)
-                            }
-                        }
+                        // As Discover (#3412): the geometry reader only on tvOS 17, where there is no onScrollGeometryChange.
+                        .modifier(DiscoverScrollReader(space: "watchNowScroll"))
                     }
                     .coordinateSpace(name: "watchNowScroll")
-                    .modifier(DiscoverScrollObserver(offset: Binding(get: { hero.scrollY }, set: { hero.scrollY = $0 })))
+                    // Stops at the hero's foot, where the backdrop has faded out, as on Discover.
+                    .modifier(DiscoverScrollObserver { value in
+                        let y = min(value, heroHeight)
+                        if hero.scrollY != y { hero.scrollY = y }
+                    })
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                     #if DEBUG
@@ -555,7 +556,7 @@ struct WatchNowTVCategoryRail: View {
                     if let row {
                         ForEach(row.videos.prefix(20)) { video in
                             let cover = WatchNowTVCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
-                            if isIndex && !video.isFolder {
+                            if isIndex && video.namesTitle {
                                 Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                             } else {
                                 RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
@@ -606,11 +607,12 @@ struct WatchNowTVCategoryRail: View {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
                     } else { nil }
                     #else
-                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's.
+                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
+                    // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.
                     let paint: DiscoverPaint? = if let poster = details?.heroPoster ?? details?.poster {
                         await DiscoverPainter.shared.paint(poster)
                     } else if let poster = entry.context.poster {
-                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:])
+                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
                     } else { nil }
                     #endif
                     return (entry.id, details, paint)
@@ -625,6 +627,12 @@ struct WatchNowTVCategoryRail: View {
             }
         }
     }
+
+    #if os(iOS)
+    private nonisolated static let portraitHero = true
+    #else
+    private nonisolated static let portraitHero = false
+    #endif
 
     /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {

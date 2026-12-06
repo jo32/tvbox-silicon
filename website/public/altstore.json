@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.42",
+          "buildVersion": "81",
+          "date": "2026-12-06",
+          "localizedDescription": "• 全新“正在播放”样式\n• 经典播放控件\n• 在线逐字歌词\n• 过期链接自动续上\n• Pro 会员专属\n• 更多改进\n\n• New Now Playing Styles\n• Classic Player Controls\n• Online Word-by-Word Lyrics\n• Expired Links Renew Automatically\n• For Pro Members\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.42/Yingxia-1.8.42-ios.ipa",
+          "size": 212620433,
+          "sha256": "65c8e501f168af42a7b2175bb4a78925d45427a1e5d0e2f6d87baac02d711825",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.41",
           "buildVersion": "80",
           "date": "2026-12-05",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.38/Yingxia-1.8.38-ios.ipa",
           "size": 195744137,
           "sha256": "3293cace83b5ef3907f11ed3c6e1c46de773164f61041f41bc146b120fbbfe64",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.37",
-          "buildVersion": "76",
-          "date": "2026-12-01",
-          "localizedDescription": "• 按影片搜索\n• 播放器里的字幕设置\n• 更可靠的全局搜索\n• 更流畅的发现和现在观看\n• 播放改进\n• 更多修复\n\n• Search by Title\n• Subtitle Settings in the Player\n• More Reliable Global Search\n• Smoother Discover and Watch Now\n• Playback Improvements\n• More Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.37/Yingxia-1.8.37-ios.ipa",
-          "size": 190386947,
-          "sha256": "7aac5597ec5d2cb3a6a21e05335fda6a6c935cead8309d8276c0f9401564ae70",
           "minOSVersion": "17.0"
         }
       ],

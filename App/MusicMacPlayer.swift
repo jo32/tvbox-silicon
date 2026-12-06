@@ -57,6 +57,11 @@ struct MusicMacBar: View {
             guard !Self.qaOpened, let panel = UserDefaults.standard.string(forKey: "qaNowPlaying") else { return }
             Self.qaOpened = true
             open(panel == "queue" ? .queue : .lyrics)
+            // `-qaCloseNowPlaying <seconds>` closes it again after that long, to see what closing leaves behind.
+            let close = UserDefaults.standard.double(forKey: "qaCloseNowPlaying")
+            guard close > 0 else { return }
+            try? await Task.sleep(for: .seconds(close))
+            store.music.presentsPlayer = false
         }
         #endif
     }
@@ -152,7 +157,7 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
                 window.titlebarAppearsTransparent = true
             }
             window.titleVisibility = .hidden
-            let host = NSHostingView(rootView: MusicMacWindowControls().environment(store).environment(\.colorScheme, .dark))
+            let host = NSHostingView(rootView: MusicMacWindowControls().environment(store))
             host.frame.size = host.fittingSize
             let accessory = NSTitlebarAccessoryViewController()
             accessory.layoutAttribute = .trailing
@@ -182,10 +187,17 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
 /// AirPlay, volume and Close, in one glass capsule at the top right of Now Playing.
 private struct MusicMacWindowControls: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var system
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+
     var body: some View {
+        let scheme = MusicMacNowPlaying.scheme(for: MusicSkinAccess.shared.showing, system: system)
         HStack(spacing: 10) {
-            MusicMacRoutePicker(player: store.music.player, color: .white).frame(width: 20, height: 20).help(L10n.text("AirPlay"))
-            MusicMacVolume().frame(width: 140)
+            MusicMacRoutePicker(player: store.music.player, color: scheme == .dark ? .white : .black)
+                .id(scheme)
+                .frame(width: 20, height: 20).help(L10n.text("AirPlay"))
+            // Glass and Studio have their own volume in the player.
+            if skin == .standard { MusicMacVolume().frame(width: 140) }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
@@ -194,11 +206,12 @@ private struct MusicMacWindowControls: View {
             .help(L10n.text("Close"))
             .accessibilityLabel(L10n.text("Close"))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .padding(.horizontal, 12)
         .frame(height: 32)
         .glassSurface(.regular, in: Capsule())
         .padding(.trailing, 14).padding(.vertical, 10)
+        .environment(\.colorScheme, scheme)
     }
 }
 
@@ -297,8 +310,9 @@ struct MusicMacPlayButton: View {
 }
 
 /// The song's menu: what is playing and from where, Channels, lyrics timing, and Stop.
-private struct MusicMacMenu: View {
+struct MusicMacMenu: View {
     @Environment(Store.self) private var store
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @Binding var showsChannels: Bool
     @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
@@ -335,6 +349,13 @@ private struct MusicMacMenu: View {
                 Button(L10n.text("Choose Lyrics…")) { showsLyricsPicker = true }
             }
             Divider()
+            // Switches Now Playing's look in place; also in Music Settings.
+            Picker(selection: $skin) {
+                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+            } label: {
+                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+            }
+            .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
         } label: {
@@ -390,6 +411,8 @@ struct MusicMacRoutePicker: NSViewRepresentable {
 /// button or the bar's song closes it.
 struct MusicMacNowPlaying: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var system
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @State private var tint = Color(white: 0.22)
     @State private var showsChannels = false
     @State private var showsLyricsPicker = false
@@ -399,6 +422,50 @@ struct MusicMacNowPlaying: View {
 
     var body: some View {
         let music = store.music
+        let showing = MusicSkinAccess.shared.showing
+        Group {
+            switch showing {
+            case .standard: standard(music)
+            case .glass: MusicGlassNowPlaying(menu: menu)
+            case .studio: MusicStudioNowPlaying(menu: menu)
+            }
+        }
+        .id(showing)
+        .transition(.opacity)
+        .animation(.smooth(duration: 0.35), value: showing)
+        .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
+        .modifier(MusicSkinRefusalToast())
+        .background {
+            // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
+            Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+        }
+        .environment(\.colorScheme, Self.scheme(for: showing, system: system))
+        .task(id: music.track?.artwork) {
+            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { tint = color }
+        }
+        .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
+        .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
+    }
+
+    /// Standard is always dark, Studio always light; Glass follows the system and picks its ink from the cover.
+    static func scheme(for skin: MusicPlayerSkin, system: ColorScheme) -> ColorScheme {
+        switch skin {
+        case .standard: .dark
+        case .glass: system
+        case .studio: .light
+        }
+    }
+
+    private var menu: MusicMacMenu {
+        MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
+    }
+
+    /// The cover, the song and its controls on the left, the lyrics or Up Next on the right, on the cover's blurred colours.
+    private func standard(_ music: MusicPlaybackSession) -> some View {
         GeometryReader { proxy in
             let art = max(180, min(proxy.size.width * 0.28, proxy.size.height - 340, 400))
             HStack(spacing: max(48, proxy.size.width * 0.07)) {
@@ -425,39 +492,10 @@ struct MusicMacNowPlaying: View {
             .padding(.horizontal, max(56, proxy.size.width * 0.08)).padding(.top, 64).padding(.bottom, 72)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .overlay(alignment: .topTrailing) {
-            Button { music.presentsPlayer = false } label: {
-                Label(L10n.text("Close"), systemImage: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .frame(height: 34)
-                    .background(.white.opacity(0.16), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .help(L10n.text("Close"))
-            .accessibilityLabel(L10n.text("Close"))
-            .padding(.top, 64)
-            .padding(.trailing, 22)
-        }
-        .background {
-            // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
-            Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
-        }
         .overlay(alignment: .bottomTrailing) { panelSwitch(music).padding(.trailing, 22).padding(.bottom, 20) }
         .foregroundStyle(.white)
         .tint(.white)
         .background { backdrop(music) }
-        .environment(\.colorScheme, .dark)
-        .task(id: music.track?.artwork) {
-            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
-            withAnimation(.easeInOut(duration: 0.6)) { tint = color }
-        }
-        .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
-        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
-        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
-        .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
     }
 
     /// The cover's colour, then the cover itself blurred to a wash over it.
@@ -494,8 +532,7 @@ struct MusicMacNowPlaying: View {
                 Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
-                .background(.white.opacity(0.14), in: Circle())
+            menu.background(.white.opacity(0.14), in: Circle())
         }
     }
 
@@ -553,14 +590,8 @@ struct MusicMacNowPlaying: View {
         }
     }
 
-    static func byline(_ track: MusicTrack?) -> String {
-        [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
-    }
+    static func byline(_ track: MusicTrack?) -> String { MusicSkinParts.byline(track) }
 
-    /// Some services ask to be named while their audio plays.
-    static func credit(_ music: MusicPlaybackSession) -> String? {
-        guard music.failure == nil, let provider = music.selection?.candidate.provider else { return nil }
-        return CloudMusic.current?.channel(provider)?.credit
-    }
+    static func credit(_ music: MusicPlaybackSession) -> String? { MusicSkinParts.credit(music) }
 }
 #endif

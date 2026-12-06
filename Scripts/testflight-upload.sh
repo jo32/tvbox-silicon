@@ -103,6 +103,11 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
       case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
       # YINGXIA_APP_ID, not PRODUCT_BUNDLE_IDENTIFIER: it names the widget extension (<bundle>.widgets) and the App Group too.
       settings=(YINGXIA_APP_ID="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+      # Yingxia Pro's own icon is Black Gold (App/AppIcons.swift reads it back); Pocket, the others' own, is an alternate.
+      if [ "$platform" = Pro ]; then
+        alternates=$(sed -n 's/^ *YINGXIA_ALTERNATE_ICONS: //p' project.yml | head -1)
+        settings+=(YINGXIA_APP_ICON=AppIcon-BlackGold "YINGXIA_ALTERNATE_ICONS=AppIcon $(printf %s "$alternates" | sed 's/ *AppIcon-BlackGold//')")
+      fi
       ;;
     *) echo "unknown TF_PLATFORMS entry: $platform (iOS, tvOS, Beta or Pro)" >&2; exit 1 ;;
   esac
@@ -139,6 +144,10 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   got="$(plutil -extract CFBundleIdentifier raw "$info") $(plutil -extract CFBundleShortVersionString raw "$info") $(plutil -extract CFBundleVersion raw "$info")"
   want="$bundle $TESTFLIGHT_VERSION $BUILD"
   [ "$got" = "$want" ] || { echo "archive is \"$got\", expected \"$want\"" >&2; exit 1; }
+  if [ "$platform" = Pro ]; then
+    icon=$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$info")
+    [ "$icon" = AppIcon-BlackGold ] || { echo "Yingxia Pro's icon is $icon, expected AppIcon-BlackGold" >&2; exit 1; }
+  fi
   # The widget extension: the same version, the app's bundle ID plus .widgets, and only system frameworks.
   profiles="<key>$bundle</key><string>$profile</string>"
   if [ "$type" = ios ]; then

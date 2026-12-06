@@ -91,21 +91,92 @@ extension View {
     /// A row of player buttons in one glass capsule, as a toolbar groups its items. A glass circle for each button
     /// read as a string of loose bubbles.
     func chromeGroup(inset: CGFloat = 0) -> some View {
-        padding(inset).glassSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
+        padding(inset).playerSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
     }
 }
 #endif
+
+/// Settings › Playback › Controls Style: the player's buttons and labels on Liquid Glass, or Classic, with no glass at
+/// all: bare white symbols and text over the controls' dark shading, as players drew them before glass (#3453).
+/// Liquid Glass unless chosen. iPhone, iPad and Mac; Apple TV's controls are AVKit's own.
+enum PlayerControlsStyle: String, CaseIterable, Identifiable {
+    case glass, classic
+    static let key = "player.controlsStyle"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .glass: L10n.text("Liquid Glass")
+        case .classic: L10n.text("Classic")
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Classic player controls (`PlayerControlsStyle`): set by the player for everything in it.
+    @Entry var classicPlayerControls = false
+}
+
+extension View {
+    /// The glass behind a player's button or label, or none with Classic controls. `backed`: a label shown over the
+    /// picture on its own (the volume, a skip, a failure), which in Classic keeps a dark plate so it reads over a
+    /// bright picture; the controls themselves have the controls' shading behind them and only cast a soft shadow.
+    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false) -> some View {
+        modifier(PlayerSurface(style: style, shape: shape, backed: backed))
+    }
+
+    /// Passes the chosen `PlayerControlsStyle` down to the player's controls.
+    func playerControlsStyle() -> some View { modifier(PlayerControlsStyleReader()) }
+}
+
+private struct PlayerSurface<S: Shape>: ViewModifier {
+    let style: GlassStyle
+    let shape: S
+    let backed: Bool
+    @Environment(\.classicPlayerControls) private var classic
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if !classic {
+            content.glassSurface(style, in: shape)
+        } else if !style.isVisible {
+            // Inside a group, whose own surface casts the shadow.
+            content
+        } else if backed {
+            content.background(.black.opacity(0.55), in: shape)
+        } else {
+            content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
+        }
+    }
+}
+
+private struct PlayerControlsStyleReader: ViewModifier {
+    @StoredSetting(PlayerControlsStyle.key) private var style = PlayerControlsStyle.glass.rawValue
+    @Environment(\.glassControls) private var glassControls
+    func body(content: Content) -> some View {
+        let classic = style == PlayerControlsStyle.classic.rawValue
+        // The player's own buttons (Try Again, Switch Line) flat too; its sheets set their own.
+        content.environment(\.classicPlayerControls, classic).environment(\.glassControls, classic ? false : glassControls)
+    }
+}
 
 #if os(macOS)
 /// `chromeButton()` on the Mac: the bordered glass circle alone, or a plain button in a group's capsule.
 private struct MacChromeButton: ViewModifier {
     @Environment(\.chromeGrouped) private var grouped
+    @Environment(\.classicPlayerControls) private var classic
     @ViewBuilder func body(content: Content) -> some View {
         if grouped {
             content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 34, height: 34)
                 .playerBarButton()
+        } else if classic {
+            // Classic controls (`PlayerControlsStyle`): the bare symbol, with the hover circle a grouped one has.
+            content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .fixedSize()
+                .frame(width: 34, height: 34)
+                .playerBarButton()
+                .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
         } else {
             content.controlButton().buttonBorderShape(.circle).appControlSize(.large)
         }
@@ -1388,8 +1459,14 @@ struct PosterImage: View {
         artwork(shown)
         .contentShape(.rect)
         .task(id: Request(resource: resource, pixels: pixels, shape: shape)) {
-            bitmap = nil
+            // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
+            if bitmap != nil { bitmap = nil }
             guard let resource else { return }
+            // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set.
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape) {
+                if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
+                return
+            }
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
@@ -1972,13 +2049,14 @@ private struct ChromeButtonStyle: ButtonStyle {
     var reach: CGFloat = 0
     @Environment(\.isEnabled) private var enabled
     @Environment(\.chromeGrouped) private var grouped
+    @Environment(\.classicPlayerControls) private var classic
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline).foregroundStyle(.white)
             .frame(width: 44, height: 44)
             // In a button group the group's capsule is the glass; a pressed button lights up inside it.
-            .background { if grouped { Circle().fill(.white.opacity(configuration.isPressed ? 0.2 : 0)) } }
-            .glassSurface(grouped ? .identity : .regular.interactive(), in: Circle())
+            .background { if grouped || classic { Circle().fill(.white.opacity(configuration.isPressed ? 0.2 : 0)) } }
+            .playerSurface(grouped ? .identity : .regular.interactive(), in: Circle())
             .padding(reach)
             .contentShape(reach > 0 ? AnyShape(Rectangle()) : AnyShape(Circle()))
             .padding(-reach)

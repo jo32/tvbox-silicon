@@ -180,7 +180,8 @@ struct PlaybackWaitView: View {
         // don't jump when the controls come and go.
         return WaitLayout(card: picture, axis: size.width / 2, wordsTop: size.height / 2 + 34 + 22)
         #else
-        // AVKit spins its own wheel in the middle: the words stay low, above the transport bar.
+        // The words stay low, above the transport bar. AVKit's own wheel in the middle is hidden while they or the dots
+        // show (`TitleSafePlayerController.hidesLoadingIndicator`).
         return WaitLayout(card: picture, axis: size.width / 2, wordsBottom: bottomGap)
         #endif
     }
@@ -201,7 +202,7 @@ struct PlaybackWaitView: View {
                     .font(Self.pillFont)
                     .foregroundStyle(.white)
                     .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
-                    .glassSurface(.regular, in: Capsule())
+                    .playerSurface(.regular, in: Capsule(), backed: true)
                     if !layout.inlineCaption, let caption = caption(wait) {
                         caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
                             .multilineTextAlignment(.center).lineLimit(2)
@@ -252,8 +253,9 @@ struct PlaybackWaitView: View {
     private static let pillPadding: CGFloat = 16
     private static let markSize: CGFloat = 30
     private static let captionWidth: CGFloat = 900
-    /// Clears the transport bar, which tvOS shows by itself while a video loads (its scrubber sits about 175 pt up).
-    private static let bottomGap: CGFloat = 250
+    /// Clears the transport bar, which tvOS shows by itself while a video loads: its scrubber sits about 175 pt up, and
+    /// the row of round buttons over it reaches about 280 pt up, so the words and their small print end above that.
+    private static let bottomGap: CGFloat = 320
     #elseif os(macOS)
     private static let pillFont = Font.callout.weight(.medium)
     private static let captionFont = Font.footnote
