@@ -129,51 +129,58 @@ struct DiscoverView: View {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
+                    let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
+                    let heroFirst = sections.first == .hero
+                    VStack(alignment: .leading, spacing: 30) {
                         if waiting {
                             ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                         }
-                        ForEach(DiscoverSection.ordered(sectionOrder).filter(visible)) { section in
-                            sectionView(section, width: proxy.size.width)
-                        }
-                        if !model.failures.isEmpty || model.collectionsFailed {
-                            Button { Task { await model.load() } } label: {
-                                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                    #if !os(tvOS)
-                                    .font(.subheadline).frame(maxWidth: .infinity).padding()
-                                    #endif
+                        // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
+                        // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
+                        if heroFirst { sectionView(.hero, width: proxy.size.width) }
+                        LazyVStack(alignment: .leading, spacing: 30) {
+                            ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
+                                sectionView(section, width: proxy.size.width)
                             }
-                            #if os(tvOS)
-                            .controlButton().frame(maxWidth: .infinity)
-                            #else
-                            .buttonStyle(.plain)
-                            #endif
-                            .accessibilityIdentifier("discover.retry")
-                        }
-                        if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
-                            EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
-                                         // The failure row above already offers a retry.
-                                         action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
-                        }
-                        if !waiting {
-                            Button { editing = true } label: {
-                                Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                    #if !os(tvOS)
-                                    .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                    #endif
+                            if !model.failures.isEmpty || model.collectionsFailed {
+                                Button { Task { await model.load() } } label: {
+                                    Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                                        #if !os(tvOS)
+                                        .font(.subheadline).frame(maxWidth: .infinity).padding()
+                                        #endif
+                                }
+                                #if os(tvOS)
+                                .controlButton().frame(maxWidth: .infinity)
+                                #else
+                                .buttonStyle(.plain)
+                                #endif
+                                .accessibilityIdentifier("discover.retry")
                             }
-                            // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                            #if os(tvOS)
-                            .controlButton()
-                            #else
-                            .buttonStyle(.plain)
-                            #endif
-                            .frame(maxWidth: .infinity).padding(.top, 10)
-                            HStack(spacing: 8) {
-                                TMDBBadge()
-                                Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                            if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
+                                EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
+                                             // The failure row above already offers a retry.
+                                             action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
+                            }
+                            if !waiting {
+                                Button { editing = true } label: {
+                                    Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
+                                        #if !os(tvOS)
+                                        .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
+                                        #endif
+                                }
+                                // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
+                                #if os(tvOS)
+                                .controlButton()
+                                #else
+                                .buttonStyle(.plain)
+                                #endif
+                                .frame(maxWidth: .infinity).padding(.top, 10)
+                                HStack(spacing: 8) {
+                                    TMDBBadge()
+                                    Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                            }
                         }
                     }
                     .padding(.bottom, 28)

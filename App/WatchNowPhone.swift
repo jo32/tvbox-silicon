@@ -35,11 +35,15 @@ struct WatchNowPhonePage: View {
                 WatchNowPhoneBackdrop(state: hero, width: proxy.size.width, height: heroHeight)
                 ScrollViewReader { scroller in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
+                    // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
+                    // scrolled back into view.
+                    VStack(alignment: .leading, spacing: 30) {
                         if !entries.isEmpty {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
                         }
-                        rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
+                        LazyVStack(alignment: .leading, spacing: 30) {
+                            rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
+                        }
                     }
                     .padding(.top, entries.isEmpty ? 8 : 0)
                     .padding(.bottom, 28)
