@@ -288,8 +288,7 @@ struct SettingsCardContainer<Content: View>: View {
         VStack(spacing: 0) { content }
             .buttonStyle(PressableStyle())
             .settingsCard()
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .settingsCardRow()
         #else
         content
         #endif
@@ -1100,8 +1099,7 @@ struct FormSettingsView: View {
                 }
                 // Its own style per button, so each tile takes its own taps rather than the row's.
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
                 .settingsAnchor(.feedback)
             } header: {
                 Text(L10n.text("Help & Feedback"))
@@ -1617,8 +1615,7 @@ struct FormSettingsView: View {
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
                 .accessibilityIdentifier("settings.storage")
                 .settingsAnchor(.localCache)
         }
@@ -1643,8 +1640,7 @@ struct FormSettingsView: View {
                     .settingsAnchor(.trakt)
                 }
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
             }
         }
         // The app's own pages as a grid of tiles, as a place rather than four more rows.
@@ -1656,8 +1652,7 @@ struct FormSettingsView: View {
                 shortcut("k-sparkles-indigo", L10n.text("Assistant"), id: "settings.assistant", anchor: .assistant) { AssistantSettingsView() }
             }
             .buttonStyle(SettingsCardButtonStyle())
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .settingsCardRow()
         } header: {
             Text(L10n.text("General"))
         }
