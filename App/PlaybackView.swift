@@ -1876,14 +1876,26 @@ import CoreAudio
         SubtitleChoice.remember(description, for: subtitleScope)
     }
 
-    /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
+    /// A missing track may fall back for this episode. Only the viewer can change the remembered choice —
+    /// except Off on a file whose subtitles can't be turned off (#4656): the stored Off would disagree
+    /// with what's on screen forever, so the track that's actually showing is remembered instead.
     private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?) -> Bool {
         guard let preference = SubtitleChoice.preference(for: scope) else { return false }
         let option: AVMediaSelectionOption?
         switch preference {
         case .off:
             guard let tracks else { return true }
-            guard tracks.group.allowsEmptySelection else { return false }
+            guard tracks.group.allowsEmptySelection else {
+                // This file's subtitles can't be turned off: the group has no empty selection, so
+                // AVPlayer keeps its default track and the stored Off would disagree with what's
+                // on screen forever (#4656). Remember the track that's actually showing instead,
+                // so the stored state matches the picture.
+                if let selected = item.currentMediaSelection.selectedMediaOption(in: tracks.group),
+                   let index = tracks.options.firstIndex(of: selected) {
+                    SubtitleChoice.remember(tracks.descriptions[index], for: scope)
+                }
+                return true
+            }
             option = nil
         case .track(let choice):
             guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
