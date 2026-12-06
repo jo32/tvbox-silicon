@@ -4814,11 +4814,12 @@ extension VideoDetailView {
         }
     }
 
-    /// The file size of the only video, parsed from its file name. A single video has no episode card to carry the
-    /// size, so show it beside the Lines heading — with one line (#4762) or several (百度/夸克), both paths call this.
+    /// The file size of the only video, read from its file name ("18.4G"), when the name gives one. A single video has no
+    /// episode card to carry it, so it sits beside the Lines heading, with one line or several (#4762). It keeps its
+    /// width: a long line name gives way first.
     @ViewBuilder private var singleVideoSize: some View {
-        if let size = activeEpisodes.first.flatMap({ episodeDetails[$0.id]?.size }) {
-            Text(size).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+        if let size = activeEpisodes.first.flatMap({ episodeDetails[$0.id]?.size }), !size.isEmpty {
+            Text(size).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 .accessibilityIdentifier("watch.fileSize")
         }
     }
