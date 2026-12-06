@@ -48,25 +48,34 @@ struct MusicView: View {
     var body: some View {
         let search = store.musicSearch
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
-                #if os(tvOS)
-                let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !typed.isEmpty, typed != search.query {
-                    SearchQueryButton(query: typed) { remember(typed); search.search(typed, immediately: true) }
-                        .padding(.bottom, 12)
-                } else if typed.isEmpty {
-                    MusicNowPlayingButton()
+            ScrollViewReader { proxy in
+                LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    Color.clear.frame(height: 0).id("music.top")
+                    #if os(tvOS)
+                    let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !typed.isEmpty, typed != search.query {
+                        SearchQueryButton(query: typed) { remember(typed); search.search(typed, immediately: true) }
+                            .padding(.bottom, 12)
+                    } else if typed.isEmpty {
+                        MusicNowPlayingButton()
+                    }
+                    #endif
+                    recentSearches
+                    #if !os(macOS)
+                    if !search.query.isEmpty { kinds(search) }
+                    #endif
+                    if !search.query.isEmpty { filters(search) }
+                    content(search)
                 }
-                #endif
-                recentSearches
-                #if !os(macOS)
-                if !search.query.isEmpty { kinds(search) }
-                #endif
-                if !search.query.isEmpty { filters(search) }
-                content(search)
+                .glassRowInsets()
+                .pageContainer()
+                // Clearing Recently Played drops the Continue card and the list at once, so the lazy stack shrinks
+                // under a scrolled offset. On iOS 17 the leftover offset leaves the shelves cut off under the search
+                // bar with blank space below and no way to scroll back up (#5052). Return to the top when it empties.
+                .onChange(of: store.music.library.history.isEmpty) { _, empty in
+                    if empty { proxy.scrollTo("music.top", anchor: .top) }
+                }
             }
-            .glassRowInsets()
-            .pageContainer()
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
