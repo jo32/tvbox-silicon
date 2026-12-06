@@ -343,7 +343,9 @@ async function sendFresh(send, route, body) {
 async function call(instance, params) {
     const send = async (route, body) => {
         const init = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-        const ask = () => alive(instance, request(`http://127.0.0.1:${instance.port}${route}`, init));
+        // The control port is published before each worker has rebound: a call that arrives meanwhile waits for
+        // its own worker's rebind (at most its 2 s reply deadline), never for another bundle's.
+        const ask = async () => { await waitForRebind(instance); return alive(instance, request(`http://127.0.0.1:${instance.port}${route}`, init)); };
         // A refused connection means iOS took the bundle's socket back while the app was suspended, unless its worker ended.
         const { status, text } = await ask().catch(async error => {
             if (error.code !== 'ECONNREFUSED') throw error;
@@ -459,6 +461,7 @@ const control = http.createServer(async (req, res) => {
         instance.calls++;
         instance.usedAt = Date.now();
         try {
+            await waitForRebind(instance);
             await shareAccounts(instance, input.cloudAccounts, input.profile).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
             reply(await call(instance, input.params || {}));
         } finally {
