@@ -1,3 +1,8 @@
+// [INPUT]: 依赖 MusicResolver 查找音源，由 AVPlayer 播放音频。
+// [OUTPUT]: 提供音乐队列、播放控制和播放状态。
+// [POS]: 管理当前歌曲的首播查询与下一首的后台查询。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import AVFoundation
 import SwiftUI
 import TVCore
@@ -726,7 +731,8 @@ typealias MusicTrack = TVCore.MusicTrack
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
         task = Task {
             do {
-                let selection = try await resolver.select(track, preference: preference, cache: cache)
+                let selection = try await resolver.select(track, preference: preference, cache: cache,
+                                                          hedgeSlowLX: preference == .losslessOnly)
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
                 // A saved position only applies to a stream as long as the song, well before its end.
@@ -749,7 +755,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 metadata: track ?? selection.track, at: seconds, run: run)
         loadLyrics(for: selection)
         widen(after: selection)
-        Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "")")
+        Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "") catalog=\(selection.candidate.platform.rawValue)")
     }
 
     /// A song saved without a cover (#3865: a liked one, opened from Favorites) kept none, nor any catalog but its own,

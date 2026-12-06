@@ -1,3 +1,8 @@
+// [INPUT]: 订阅源脚本、QuickJS 会话与音乐通道健康记录。
+// [OUTPUT]: 导入洛雪音源，解析播放地址，并验证提前查询的音频。
+// [POS]: 音源共享通道预算。备用查询不淘汰脚本会话。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import Foundation
 
 /// LX Music (洛雪音乐) custom sources: scripts a listener imports that turn a catalog song ID into an
@@ -290,6 +295,8 @@ public actor LXSourceRuntime {
     public static let shared = LXSourceRuntime()
     private var sessions: [String: ScriptSession] = [:]
     private var recent: [String] = []
+    private var lookups: [String: Int] = [:]
+    private var speculative: Set<String> = []
     static let maximumSessions = 3
     /// A lookup's share of the resolver's eight seconds per channel.
     static let lookupSeconds: Double = 7.5
@@ -297,8 +304,12 @@ public actor LXSourceRuntime {
     public init() {}
 
     /// Runs `script` and answers what its `inited` event declared: LX catalog key → qualities.
-    func start(_ source: LXSource, script: String) async throws -> [String: [String]] {
-        close(source.id)
+    func start(_ source: LXSource, script: String, idleOnly: Bool = false) async throws -> [String: [String]] {
+        if idleOnly {
+            guard canStartWithoutEviction(source.id) else { throw LXLookupBusy() }
+        } else {
+            close(source.id)
+        }
         let info = String(decoding: (try? JSONEncoder().encode(source.info)) ?? Data("{}".utf8), as: UTF8.self)
         let profile = ScriptAssets.profiles.appendingPathComponent("lx-" + source.id, isDirectory: true)
         let session = try await ScriptSession.start(module: "assets://lx/lx.js", supplied: ["lx://script": script, "lx://info": info],
@@ -309,24 +320,48 @@ public actor LXSourceRuntime {
             let reason = envelope["value"]?["error"]?.string ?? envelope["error"]?.string ?? ""
             throw TVError.unsupported(L10n.text("The LX Music source did not start: %@", String(reason.prefix(200))))
         }
+        // 初始化期间，其他查询仍可占用会话槽位。
+        if idleOnly, !canStartWithoutEviction(source.id) {
+            session.close()
+            throw LXLookupBusy()
+        }
         keep(session, for: source.id)
         return sources.mapValues { $0.array?.compactMap(\.string) ?? [] }
     }
 
     /// The address `source` gives for one song.
-    func musicURL(_ source: LXSource, library: LXSourceLibrary, key: String, quality: String, musicInfo: [String: JSONValue]) async throws -> URL {
+    func musicURL(_ source: LXSource, library: LXSourceLibrary, key: String, quality: String, musicInfo: [String: JSONValue],
+                  idleOnly: Bool = false, admit: (@Sendable () async throws -> Void)? = nil) async throws -> URL {
+        // 每个备用查询占用一个空闲脚本。随后到达的查询等待释放，避免同时启动同一脚本。
+        if idleOnly {
+            guard lookups[source.id] == nil,
+                  sessions[source.id] != nil || canStartWithoutEviction(source.id) else { throw LXLookupBusy() }
+            speculative.insert(source.id)
+        } else {
+            while speculative.contains(source.id) { try await Task.sleep(for: .milliseconds(25)) }
+        }
+        lookups[source.id, default: 0] += 1
+        defer {
+            let left = (lookups[source.id] ?? 1) - 1
+            lookups[source.id] = left > 0 ? left : nil
+            if idleOnly { speculative.remove(source.id) }
+        }
+        try Task.checkCancellation()
+        try await admit?()
+        try Task.checkCancellation()
         let session: ScriptSession
         if let running = sessions[source.id] {
             session = running
             recent.removeAll { $0 == source.id }; recent.append(source.id)
         } else {
-            _ = try await start(source, script: try await library.script(for: source))
+            _ = try await start(source, script: try await library.script(for: source), idleOnly: idleOnly)
             guard let started = sessions[source.id] else { throw MusicProviderError.noResource }
             session = started
         }
         let input: JSONValue = .object(["source": .string(key), "quality": .string(quality), "musicInfo": .object(musicInfo)])
         let json = String(decoding: try JSONEncoder().encode(input), as: UTF8.self)
         let envelope = await session.evaluate("__lx.musicUrl(\(json))", within: Self.lookupSeconds)
+        try Task.checkCancellation()
         if let address = envelope["value"]?["url"]?.string, let url = URL(string: address), url.host() != nil { return url }
         // The script's own message can hold its API's address or key, so it is not passed on.
         if envelope["error"]?.string?.contains("interrupted") == true { throw MusicProviderError.timeout }
@@ -338,12 +373,18 @@ public actor LXSourceRuntime {
         recent.removeAll { $0 == id }
     }
 
+    private func canStartWithoutEviction(_ id: String) -> Bool {
+        sessions[id] == nil && recent.count < Self.maximumSessions
+    }
+
     private func keep(_ session: ScriptSession, for id: String) {
         sessions[id] = session
         recent.append(id)
         while recent.count > Self.maximumSessions { close(recent[0]) }
     }
 }
+
+private struct LXLookupBusy: Error {}
 
 /// The enabled LX sources as one channel: each source that covers the catalog is asked in turn.
 public struct LXMusicProvider: MusicStreamAlternatives {
@@ -377,23 +418,188 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         for source in await ordered(for: platform) where !skipping.contains(Self.upstream(source)) {
             guard let declared = source.sources[key],
                   let tier = LXSourceKey.quality(from: declared, for: quality) else { continue }
-            try Task.checkCancellation()
-            try await health.admit("lx")
-            let healthKey = Self.healthKey(source, platform), started = Date()
             do {
-                let url = try await runtime.musicURL(source, library: library, key: key, quality: tier, musicInfo: info)
-                await health.record(healthKey, error: nil)
-                return ResolvedMusicStream(url: url, claimedQuality: tier, upstream: Self.upstream(source))
+                return try await address(source, platform: platform, key: key, tier: tier, info: info)
             } catch {
                 failure = MusicProviderError(error)
-                // The channel's time ran out while this source was still thinking: that is this source's timeout, and the
-                // sources after it never got a turn.
-                let slow = failure == .cancelled && Date().timeIntervalSince(started) >= Self.slowAnswer
-                await health.record(healthKey, error: slow ? .timeout : failure)
+                if case .rateLimited = failure { throw failure }
                 if failure == .cancelled { throw failure }
             }
         }
         throw failure
+    }
+
+    private func address(_ source: LXSource, platform: MusicPlatform, key: String, tier: String, info: [String: JSONValue],
+                         idleOnly: Bool = false, race: Bool = false) async throws -> ResolvedMusicStream {
+        let healthKey = Self.healthKey(source, platform), started = Date()
+        do {
+            let url = try await runtime.musicURL(source, library: library, key: key, quality: tier, musicInfo: info,
+                                                 idleOnly: idleOnly) { try await health.admit("lx") }
+            await health.record(healthKey, error: nil)
+            return ResolvedMusicStream(url: url, claimedQuality: tier, upstream: Self.upstream(source))
+        } catch let busy as LXLookupBusy {
+            throw busy
+        } catch {
+            let failure = MusicProviderError(error)
+            if case .rateLimited = failure { throw failure }
+            // 竞速取消不计失败。顺序查询保留通道耗尽预算时对慢音源的记录。
+            let slow = !race && failure == .cancelled && Date().timeIntervalSince(started) >= Self.slowAnswer
+            await health.record(healthKey, error: slow ? .timeout : failure)
+            throw failure
+        }
+    }
+
+    private struct PlaybackLookup: Sendable {
+        let platform: MusicPlatform
+        let key: String
+        let info: [String: JSONValue]
+        var deadline: Date
+        let verify: @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult
+    }
+
+    private struct SourceTier: Sendable {
+        let source: LXSource
+        let tier: String
+        var declaresLossless: Bool { tier == "flac" || tier == "flac24bit" }
+    }
+
+    private enum PlaybackReply: Sendable {
+        case playable(MusicStreamCache.Entry)
+        case failed(MusicProviderError, hasAddress: Bool)
+    }
+
+    private enum PlaybackEvent: Sendable {
+        case delayElapsed
+        case reply(Int, PlaybackReply?)
+    }
+
+    /// 跨曲库时只提前查询一个空闲音源。忙碌的脚本不占用请求预算。
+    func resolveForParallelCatalog(_ songID: String, platform: MusicPlatform, track: MusicTrack, deadline: Date,
+                                   verify: @escaping @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult) async throws -> MusicStreamCache.Entry? {
+        try Task.checkCancellation()
+        let key = LXSourceKey.key(platform)
+        let lookup = PlaybackLookup(platform: platform, key: key,
+                                    info: LXSourceKey.musicInfo(songID: songID, platform: platform, track: track), deadline: deadline, verify: verify)
+        for source in sources where source.enabled {
+            try Task.checkCancellation()
+            guard let declared = source.sources[key], let tier = LXSourceKey.quality(from: declared, for: .lossless) else { continue }
+            let option = SourceTier(source: source, tier: tier)
+            guard option.declaresLossless, !(await health.failing(Self.healthKey(source, platform))) else { continue }
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { return nil }
+            let reply: PlaybackReply?
+            do {
+                reply = try await MusicHTTP.withTimeout(remaining) {
+                    await playbackReply(option, lookup: lookup, idleOnly: true, racing: true)
+                }
+            } catch {
+                try Task.checkCancellation()
+                return nil
+            }
+            try Task.checkCancellation()
+            guard let reply else { continue }
+            guard case .playable(let verified) = reply, deadline > Date(),
+                  verified.probe.format.isLossless, verified.probe.completeness == .complete else { return nil }
+            return verified
+        }
+        return nil
+    }
+
+    /// 同一目录下，首个无损音源响应慢时，只提前尝试一个无损备用音源。验证结果决定是否播放。
+    func resolveForForegroundPlayback(_ songID: String, platform: MusicPlatform, track: MusicTrack, deadline: Date,
+                                      verify: @escaping @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult) async throws -> MusicStreamCache.Entry? {
+        let key = LXSourceKey.key(platform)
+        let options = await ordered(for: platform).compactMap { source -> SourceTier? in
+            guard let declared = source.sources[key], let tier = LXSourceKey.quality(from: declared, for: .lossless) else { return nil }
+            return SourceTier(source: source, tier: tier)
+        }
+        guard options.count >= 2, options[0].declaresLossless, options[1].declaresLossless,
+              options[0].source.id != options[1].source.id,
+              !(await health.failing(Self.healthKey(options[0].source, platform))),
+              !(await health.failing(Self.healthKey(options[1].source, platform))) else { return nil }
+        let lookup = PlaybackLookup(platform: platform, key: key,
+                                    info: LXSourceKey.musicInfo(songID: songID, platform: platform, track: track), deadline: deadline, verify: verify)
+        let initialAddressDeadline = min(deadline, Date().addingTimeInterval(8))
+        let firstTwo = await firstPlaybackReplies(options[0], fallback: options[1], lookup: lookup)
+        var failure = MusicProviderError.noResource
+        var unplayable: MusicProviderError?
+        for (index, option) in options.enumerated() {
+            try Task.checkCancellation()
+            // 备用源优先验证成功时，保留其结果，不再等第一个源。
+            if index == 0, firstTwo[0] == nil, case .playable(let verified)? = firstTwo[1] { return verified }
+            let reply: PlaybackReply?
+            if let early = firstTwo[index] { reply = early }
+            else {
+                var sequential = lookup
+                if unplayable == nil { sequential.deadline = initialAddressDeadline }
+                reply = await playbackReply(option, lookup: sequential)
+            }
+            guard let reply else { continue }
+            switch reply {
+            case .playable(let verified): return verified
+            case .failed(let error, let hasAddress):
+                if hasAddress { unplayable = error }
+                else { failure = error }
+                if error == .cancelled { throw error }
+                if case .rateLimited = error { throw unplayable ?? error }
+            }
+        }
+        throw unplayable ?? failure
+    }
+
+    private static let foregroundFallbackDelay: Duration = .milliseconds(1_250)
+
+    private func firstPlaybackReplies(_ first: SourceTier, fallback: SourceTier, lookup: PlaybackLookup) async -> [Int: PlaybackReply] {
+        await withTaskGroup(of: PlaybackEvent.self) { group in
+            group.addTask { .reply(0, await playbackReply(first, lookup: lookup, racing: true)) }
+            group.addTask {
+                try? await Task.sleep(for: Self.foregroundFallbackDelay)
+                return .delayElapsed
+            }
+            var replies: [Int: PlaybackReply] = [:]
+            var startedFallback = false
+            for await event in group {
+                guard !Task.isCancelled else { group.cancelAll(); break }
+                switch event {
+                case .delayElapsed:
+                    guard lookup.deadline.timeIntervalSinceNow > 1 else { continue }
+                    startedFallback = true
+                    group.addTask { .reply(1, await playbackReply(fallback, lookup: lookup, idleOnly: true, racing: true)) }
+                case .reply(let index, let reply):
+                    if index == 0 {
+                        if case .playable(let verified)? = reply,
+                           !startedFallback || (verified.probe.format.isLossless && verified.probe.completeness == .complete) {
+                            group.cancelAll()
+                            return [0: .playable(verified)]
+                        }
+                        if !startedFallback { group.cancelAll(); return [0: reply].compactMapValues { $0 } }
+                    } else if case .playable(let verified)? = reply,
+                              verified.probe.format.isLossless, verified.probe.completeness == .complete {
+                        group.cancelAll()
+                        return [1: .playable(verified)]
+                    }
+                    replies[index] = reply
+                }
+            }
+            return replies
+        }
+    }
+
+    private func playbackReply(_ option: SourceTier, lookup: PlaybackLookup, idleOnly: Bool = false, racing: Bool = false) async -> PlaybackReply? {
+        var hasAddress = false
+        do {
+            let stream = try await MusicHTTP.withTimeout(min(8, lookup.deadline.timeIntervalSinceNow)) {
+                try await address(option.source, platform: lookup.platform, key: lookup.key, tier: option.tier, info: lookup.info,
+                                  idleOnly: idleOnly, race: racing)
+            }
+            hasAddress = true
+            let probe = try await lookup.verify(stream)
+            return .playable(.init(stream: stream, probe: probe))
+        } catch is LXLookupBusy {
+            return nil
+        } catch {
+            return .failed(MusicProviderError(error), hasAddress: hasAddress)
+        }
     }
 
     public static func upstream(_ source: LXSource) -> String { "lx:" + source.info.name }
