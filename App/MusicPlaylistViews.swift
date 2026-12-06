@@ -202,7 +202,7 @@ struct MusicPlaylistView: View {
                                  message: L10n.text("Add a song from its menu with Add to Playlist."))
                 }
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, removeFromPlaylist: { store.playlists.remove(track, from: id) }) {
+                    MusicTrackRowWithLike(track: track, removeFromPlaylist: { store.playlists.remove(track, from: id) }) {
                         store.music.play(MusicQueue(tracks: tracks, start: index, source: title))
                     }
                 }
