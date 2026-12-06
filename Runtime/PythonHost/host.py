@@ -12,6 +12,7 @@ import http.client
 import inspect
 import io
 import json
+import gzip
 import os
 import re
 import sys
@@ -40,6 +41,7 @@ import urllib3
 from base import spider as base
 import cancellation
 from cancellation import RequestScope, RequestStopped
+from base.proxy_children import MANIFEST_LIMIT, bind_manifest, bind_values, manifest_kind
 
 urllib3.disable_warnings()
 
@@ -324,12 +326,20 @@ def close_body(body):
             pass
 
 
-def buffered(body):
+def buffered(body, limit=None):
     """The whole body as bytes: what a range is cut from, and what the proxy keeps for the next range."""
     if isinstance(body, bytes):
+        if limit is not None and len(body) > limit:
+            raise ValueError('The Python media manifest exceeds the 2 MiB limit')
         return body
     try:
-        return b''.join(body_chunks(body))
+        chunks, size = [], 0
+        for chunk in body_chunks(body):
+            size += len(chunk)
+            if limit is not None and size > limit:
+                raise ValueError('The Python media manifest exceeds the 2 MiB limit')
+            chunks.append(chunk)
+        return b''.join(chunks)
     finally:
         close_body(body)
 
@@ -356,13 +366,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
             with session.cache_lock:
                 cached_path, response = session.cached_response
                 if cached_path != self.path:
-                    response = session.proxy_response(self.path)
+                    response = session.proxy_response(self.path, include_body=include_body or ranged)
                     # Spiders never see the player's Range, so a range is cut from the whole body, kept for the
                     # next one. Any other request for a body that arrives as a stream gets it as it arrives,
                     # outside this lock: a live stream may never end, and a movie needn't wait in memory.
                     if ranged or isinstance(response[3], bytes):
                         response = response[:3] + (buffered(response[3]),)
-                        if response[0] == 200 and len(response[3]) <= 512 * 1024 * 1024:
+                        if response[0] == 200 and not manifest_kind(response[1], response[3]) \
+                                and len(response[3]) <= 512 * 1024 * 1024:
                             session.cached_response = (self.path, response)
             status, mime, headers, data = response
         except Exception as error:
@@ -408,7 +419,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         """Sends a body that isn't bytes as it arrives: with the upstream's length when that is the length of what
         is sent (no content coding), otherwise in chunks. Ranges of it go through `answer`'s whole-body path."""
         length = None
-        if isinstance(body, requests.Response):
+        if isinstance(body, requests.Response) and not (status == 200 and manifest_kind(mime, body)):
             coding = body.headers.get('Content-Encoding', '').strip().lower()
             declared = body.headers.get('Content-Length', '').strip()
             if coding in ('', 'identity') and declared.isdigit():
@@ -614,7 +625,7 @@ class Session:
         instance.init(extension)
         return instance
 
-    def proxy_response(self, path):
+    def proxy_response(self, path, include_body=True):
         """Call the spider's localProxy and normalize its [status, mime, body, headers?, base64?] result. The body
         is bytes, or what the spider gave to be read on: an upstream response, a file or an iterator."""
         params = dict(parse_qsl(urlsplit(path).query, keep_blank_values=True))
@@ -631,13 +642,38 @@ class Session:
             # 200 whose error page the player (and the range cache) would take for the media.
             if status == 200 and body.status_code >= 400:
                 status = body.status_code
-            return status, mime, headers, body
-        if body is None:
+        elif body is None:
             body = b''
         elif isinstance(body, str):
             body = body.encode('utf-8')
         elif isinstance(body, (bytes, bytearray, memoryview)):
             body = bytes(body)
+        kind = manifest_kind(mime, body)
+        if status == 200 and kind:
+            coding = next((value for name, value in headers.items() if name.lower() == 'content-encoding'), '')
+            coding = ', '.join(str(item) for item in coding) if isinstance(coding, list) else str(coding)
+            coding = coding.strip().lower()
+            if isinstance(body, requests.Response):
+                response_coding = body.headers.get('Content-Encoding', coding).strip().lower()
+                if (body._content_consumed or hasattr(body.raw, 'stream')) and response_coding \
+                        and all(item.strip() in urllib3.response.HTTPResponse.CONTENT_DECODERS
+                                for item in response_coding.split(',')):
+                    coding = ''  # requests.iter_content already decodes this representation.
+            if coding in ('', 'identity', 'gzip', 'x-gzip'):
+                if include_body or isinstance(body, bytes):
+                    data = buffered(body, MANIFEST_LIMIT)
+                    if coding in ('gzip', 'x-gzip'):
+                        # Bound both encoded input and decoded output; gzip.decompress would expand without a limit.
+                        with gzip.GzipFile(fileobj=io.BytesIO(data)) as decoded:
+                            data = buffered(decoded.read(MANIFEST_LIMIT + 1), MANIFEST_LIMIT)
+                    body = bind_manifest(data, kind, self.runtime.proxy_url)
+                # A decoded/rebound body has its own length and representation validators.
+                # An unread streamed HEAD cannot promise the original length or validators either.
+                excluded = {'content-encoding', 'content-length', 'etag', 'content-md5', 'digest'}
+                headers = {name: value for name, value in headers.items() if name.lower() not in excluded}
+            # Unknown raw codings stay opaque: preserve their body, coding and representation metadata.
+            elif include_body or isinstance(body, bytes):
+                body = buffered(body, MANIFEST_LIMIT)
         return status, mime, headers, body
 
     def call(self, params):
@@ -665,6 +701,7 @@ class Session:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
+        result = bind_values(result, self.runtime.proxy_url)
         return {'result': result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)}
 
     def close(self):
