@@ -56,6 +56,7 @@ settings = {
     "PRODUCT_BUNDLE_IDENTIFIER": "com.tvbox.yingxia.qa.music-settings",
     "ENABLE_DEBUG_DYLIB": False,
     "GENERATE_INFOPLIST_FILE": True,
+    "ASSETCATALOG_COMPILER_APPICON_NAME": "",
 }
 properties = {"CFBundleDisplayName": "Music Settings UI QA", "UILaunchScreen": {},
               "NSAppTransportSecurity": {"NSAllowsArbitraryLoads": True}}
@@ -96,5 +97,10 @@ with open(output, "w") as file:
 PY
 xcodegen generate --spec "$OUT/project.yml"
 SIGNING=(CODE_SIGNING_ALLOWED=NO)
-if [[ "$PLATFORM" == macOS ]]; then SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO); fi
+if [[ "$PLATFORM" == macOS ]]; then
+  SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
+  # The isolated settings bundle does not need the production LAN receivers.
+  defaults write com.tvbox.yingxia.qa.music-settings playOnReceives -bool false
+  defaults write com.tvbox.yingxia.qa.music-settings bilibiliCastEnabled -bool false
+fi
 xcodebuild -jobs "${JOBS:-2}" -project "$OUT/MusicSettingsUI.xcodeproj" -scheme MusicSettingsAcceptance -destination "$DESTINATION" -derivedDataPath "$OUT/DerivedData" -resultBundlePath "$OUT/Results.xcresult" -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 360 -maximum-test-execution-time-allowance 360 "${SIGNING[@]}" -collect-test-diagnostics never test
