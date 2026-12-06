@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A catalog entry whose lyrics the listener can pick for a song (#3995): the lyrics found by themselves can belong to
@@ -112,8 +113,12 @@ public struct MusicLyricsPreferences: @unchecked Sendable {
     /// Seconds either way an offset can go.
     public static let offsetLimit = 10.0
     let defaults: UserDefaults
+    /// Imported TTML lyrics, each in its own file: too big for user defaults.
+    let imports: MusicImportedLyricsStore
 
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    public init(defaults: UserDefaults = .standard, imports: MusicImportedLyricsStore = .shared) {
+        self.defaults = defaults; self.imports = imports
+    }
 
     public func offset(for songID: String) -> Double {
         (defaults.dictionary(forKey: Self.offsetsKey) as? [String: Double])?[songID] ?? 0
@@ -140,8 +145,96 @@ public struct MusicLyricsPreferences: @unchecked Sendable {
 
     /// Nil goes back to the lyrics found by themselves.
     public func setChoice(_ candidate: MusicLyricsCandidate?, for songID: String) {
+        setImportedLyrics(nil, for: songID)
         var choices = defaults.dictionary(forKey: Self.choicesKey) as? [String: Data] ?? [:]
         choices[songID] = candidate.flatMap { try? JSONEncoder().encode($0) }
         defaults.set(choices, forKey: Self.choicesKey)
+    }
+
+    public func importedLyrics(for songID: String) -> MusicLyrics? { imports.lyrics(for: songID) }
+
+    /// Only a saved per-song import selects the import row, not lyrics that merely carry a file name.
+    public func hasImportedLyrics(for songID: String) -> Bool { imports.contains(songID) }
+
+    /// Keeps `lyrics` for the song in place of any lyrics picked from the catalogs; nil forgets them.
+    /// False when they are too big to keep.
+    @discardableResult public func setImportedLyrics(_ lyrics: MusicLyrics?, for songID: String) -> Bool {
+        guard imports.save(lyrics, for: songID) else { return false }
+        if lyrics != nil {
+            var choices = defaults.dictionary(forKey: Self.choicesKey) as? [String: Data] ?? [:]
+            choices.removeValue(forKey: songID)
+            defaults.set(choices, forKey: Self.choicesKey)
+        }
+        return true
+    }
+}
+
+/// Lyrics imported from TTML files (#4424): one JSON file per song in Application Support (Caches on tvOS, which
+/// imports nothing), named by a hash of the song's ID. Each file and the folder as a whole have a size limit; past
+/// the folder's, the oldest imports go first.
+public struct MusicImportedLyricsStore: Sendable {
+    public static let shared = MusicImportedLyricsStore(folder: defaultFolder)
+    static var defaultFolder: URL {
+        #if os(tvOS)
+        URL.cachesDirectory.appending(path: "com.tvbox.yingxia/ImportedLyrics", directoryHint: .isDirectory)
+        #else
+        URL.applicationSupportDirectory.appending(path: "com.tvbox.yingxia/ImportedLyrics", directoryHint: .isDirectory)
+        #endif
+    }
+    /// An import is at most 1 MB of TTML; its lyrics as JSON stay well under this.
+    public static let fileLimit = 2_000_000
+    public static let folderLimit = 50_000_000
+
+    let folder: URL
+    let folderLimit: Int
+
+    public init(folder: URL, folderLimit: Int = Self.folderLimit) {
+        self.folder = folder; self.folderLimit = folderLimit
+    }
+
+    func file(for songID: String) -> URL {
+        let name = SHA256.hash(data: Data(songID.utf8)).map { String(format: "%02x", $0) }.joined()
+        return folder.appending(path: name + ".json", directoryHint: .notDirectory)
+    }
+
+    public func contains(_ songID: String) -> Bool { FileManager.default.fileExists(atPath: file(for: songID).path) }
+
+    public func lyrics(for songID: String) -> MusicLyrics? {
+        let url = file(for: songID)
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Self.fileLimit,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(MusicLyrics.self, from: data)
+    }
+
+    /// Nil removes the song's import. False when the lyrics are over the file limit or can't be written.
+    @discardableResult public func save(_ lyrics: MusicLyrics?, for songID: String) -> Bool {
+        let url = file(for: songID)
+        guard let lyrics else {
+            try? FileManager.default.removeItem(at: url)
+            return true
+        }
+        guard let data = try? JSONEncoder().encode(lyrics), data.count <= Self.fileLimit else { return false }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch { return false }
+        trim(keeping: url)
+        return true
+    }
+
+    /// Removes the oldest imports until the folder is back under its limit, never the one just saved.
+    private func trim(keeping kept: URL) {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
+        var entries = files.compactMap { url -> (url: URL, size: Int, date: Date)? in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+            return (url, values.fileSize ?? 0, values.contentModificationDate ?? .distantPast)
+        }
+        var total = entries.reduce(0) { $0 + $1.size }
+        entries.sort { $0.date < $1.date }
+        for entry in entries where total > folderLimit && entry.url.lastPathComponent != kept.lastPathComponent {
+            try? FileManager.default.removeItem(at: entry.url)
+            total -= entry.size
+        }
     }
 }

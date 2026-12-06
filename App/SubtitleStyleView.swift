@@ -303,20 +303,24 @@ private struct FormSubtitleStylePage: View {
     private var form: some View {
         Form {
             Group {
-                Section {
+                SettingsCardSection {
                     Picker(L10n.text("Subtitles"), selection: $slot) {
                         ForEach(SubtitleStyle.Slot.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .disabled(adjusting)
                     .accessibilityIdentifier("subtitles.style.slot")
+                } header: {
+                    EmptyView()
+                } footer: {
+                    EmptyView()
                 }
                 playbackSection
                 hdrSection
                 textSection
                 effectsSection
                 if slot == .primary {
-                    Section {
+                    SettingsCardSection {
                         SubtitleAdjustmentRow(title: L10n.text("Primary Subtitle Delay"), value: $delay,
                                               range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0,
                                               identifier: "subtitles.style.delay", format: SubtitleDelay.title)
@@ -324,22 +328,25 @@ private struct FormSubtitleStylePage: View {
                         Text(L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu."))
                     }
                 }
-                Section {
+                SettingsCardSection {
                     SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Reset to Standard")) {
                         style = slot.standardStyle
                     }
                     .disabled(style == slot.standardStyle)
                     .accessibilityIdentifier("subtitles.style.reset")
+                } header: {
+                    EmptyView()
                 } footer: {
                     Text(L10n.text("Saves a separate style for each subtitle track and applies it to videos already playing. ASS keeps its authored fonts and effects; PGS uses size, position and opacity."))
                 }
             }
+            .environment(\.settingsGlassCards, true)
             .settingsRows()
         }
     }
 
     private var playbackSection: some View {
-        Section {
+        SettingsCardSection {
             Picker(L10n.text("Position"), selection: Binding(get: { SubtitleSpot.of(style) },
                                                           set: { if let spot = $0 { spot.apply(to: &style) } })) {
                 ForEach(SubtitleSpot.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
@@ -369,7 +376,7 @@ private struct FormSubtitleStylePage: View {
     }
 
     private var hdrSection: some View {
-        Section {
+        SettingsCardSection {
             Toggle(L10n.text("HDR Subtitles"), isOn: $style.hdrEnabled)
                 .accessibilityIdentifier("subtitles.style.hdr")
             SubtitleAdjustmentRow(title: L10n.text("HDR Subtitle Brightness"), value: $style.hdrBrightness,
@@ -377,13 +384,15 @@ private struct FormSubtitleStylePage: View {
                                   identifier: "subtitles.style.hdrBrightness", adjusting: $adjusting,
                                   format: { $0.formatted(.number.precision(.fractionLength(2))) + "×" })
                 .disabled(!style.hdrEnabled)
+        } header: {
+            EmptyView()
         } footer: {
             Text(L10n.text("Requires an HDR display. Brightness is a multiple of SDR white; SDR displays limit the result."))
         }
     }
 
     private var textSection: some View {
-        Section {
+        SettingsCardSection {
             Toggle(L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
                 .accessibilityIdentifier("subtitles.style.custom")
             Group {
@@ -413,11 +422,13 @@ private struct FormSubtitleStylePage: View {
                 Text(L10n.text("Traditional")).tag(NovelScript.traditional)
                 Text(L10n.text("Simplified")).tag(NovelScript.simplified)
             }
-        } header: { Text(L10n.text("Custom Style")) }
+        } header: { Text(L10n.text("Custom Style")) } footer: {
+            EmptyView()
+        }
     }
 
     private var effectsSection: some View {
-        Section {
+        SettingsCardSection {
             Picker(L10n.text("Text Edge"), selection: $style.edge) {
                 ForEach(SubtitleStyle.Edge.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -435,7 +446,9 @@ private struct FormSubtitleStylePage: View {
             }
             ColorPicker(L10n.text("Background Color"), selection: Binding(get: { style.backgroundRGBA.swiftUIColor },
                                                                          set: { style.backgroundColor = SubtitleStyle.RGBA($0) }), supportsOpacity: true)
-        } header: { Text(L10n.text("Effects")) }
+        } header: { Text(L10n.text("Effects")) } footer: {
+            EmptyView()
+        }
         .disabled(!style.usesCustomStyle)
     }
 
@@ -445,7 +458,7 @@ private struct FormSubtitleStylePage: View {
 }
 
 /// Precise steps, a slider and a reset, all operating on the same saved value.
-private struct SubtitleAdjustmentRow: View {
+struct SubtitleAdjustmentRow: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -698,7 +711,7 @@ private struct TVSubtitlePositioner: View {
 }
 
 /// A TV remote can step in either direction without cycling past the minimum.
-private struct TVSubtitleValuePage: View {
+struct TVSubtitleValuePage: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>

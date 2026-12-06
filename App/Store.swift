@@ -263,6 +263,7 @@ import TVCore
     private(set) var livePlugins = LivePlugins.shared.installed
     private(set) var lxSources = LXSourceLibrary.shared.sources
     @ObservationIgnored private var lxSourcesObserver: NSObjectProtocol?
+    @ObservationIgnored private var developerServerObserver: NSObjectProtocol?
     /// Every live source, hidden ones too: the subscription's (with the plugins' platforms), or the plugins' alone.
     var allLiveSources: [LiveSource] { subscription?.lives ?? livePluginPlatforms.map(\.source) }
     /// Live TV's sources: the ones the viewer hasn't hidden.
@@ -367,6 +368,7 @@ import TVCore
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         #if os(macOS) || os(iOS)
         WebSniff.install(WKWebSniffer())
+        CloudflareRelay.install(WKCloudflareSolver())
         #endif
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
@@ -397,6 +399,14 @@ import TVCore
         }
         lxSourcesObserver = NotificationCenter.default.addObserver(forName: LXSourceLibrary.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.lxSources = LXSourceLibrary.shared.sources }
+        }
+        // `yingxia serve`: a source developer saved a file, so their subscription loads again (DeveloperServer).
+        developerServerObserver = NotificationCenter.default.addObserver(forName: DeveloperServer.changed, object: nil, queue: .main) { [weak self] note in
+            guard let origin = note.object as? URL else { return }
+            MainActor.assumeIsolated {
+                guard let self, let entry = self.subscriptions.first(where: { self.documents[$0.address]?.origin == origin }) else { return }
+                Task { await self.refreshSubscription(entry) }
+            }
         }
         searchModel.order = sourceOrder
         DownloadLibrary.shared.resolver = { [weak self] item in
@@ -444,6 +454,7 @@ import TVCore
         }
         subscriptions = entries
         documents = copies
+        for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
             if let legacy, copies[legacyAddress] != nil { try? Self.save(legacy, to: file(for: entries[0])) }
@@ -808,7 +819,8 @@ import TVCore
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
     /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
-    /// A script picked on its own still imports as a spider, as before. Files that add nothing leave no copy behind.
+    /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
+    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
     func importSubscriptionFiles(_ files: [URL]) async {
         guard !files.isEmpty else { return }
         var copied: [URL] = []
@@ -826,13 +838,25 @@ import TVCore
             }
             copied.append(url)
         }
-        let scripts = ["js", "py"]
-        let imported = copied.first { !scripts.contains($0.pathExtension.lowercased()) } ?? copied[0]
-        let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-        await importSubscription(address: address)
-        if !known, !subscriptions.contains(where: { $0.address == address }) {
-            for url in copied { removeImportedFile(url.absoluteString) }
+        let targets = ImportedFiles.subscriptions(among: copied)
+        var failure: String?
+        var added = 0
+        for imported in targets {
+            let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
+            await importSubscription(address: address)
+            if let error = importError {
+                failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
+            } else {
+                added += 1
+            }
+            if !known, !subscriptions.contains(where: { $0.address == address }) {
+                // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
+                for url in targets.count == 1 ? copied : [imported] { removeImportedFile(url.absoluteString) }
+            }
         }
+        importError = failure
+        // Each spider is one source; the last import's notice only counted its own.
+        if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
     func refreshSubscriptions() async {
@@ -1033,11 +1057,15 @@ import TVCore
             }
         }
         saveSubscriptionList()
-        rebuildSubscription()
+        // A refresh brings new copies of the same subscriptions, so what is on screen stays: Update on Launch finishing
+        // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
+        // copies (`SearchModel.search` starts over when the subscription changes).
+        rebuildSubscription(resetting: false)
     }
     private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
         documents[entry.address] = value
         subscriptionErrors[entry.address] = nil
+        DeveloperServer.shared.follow(value)
         if persistsChanges, let data = try? JSONEncoder().encode(value) { try? Self.save(data, to: file(for: entry)) }
     }
     private func saveSubscriptionList() {
@@ -1163,7 +1191,7 @@ import TVCore
     /// App-wide preferences a backup carries: how the app looks and plays, not caches or sign-ins.
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
-        VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
     ]
 
     /// The open profile's library, through the objects the app shows.
@@ -1383,7 +1411,8 @@ import TVCore
 
     /// The Watch Now source row: pinned, then built-in, then the Telegram group, then the sources
     /// page's subscription order. Telegram channels ride with their group rather than the built-ins,
-    /// so the row reads the way the sources page does.
+    /// so the row reads the way the sources page does. With the viewer's own order on (Arrange Sources), that order
+    /// wins for the whole row (#4255).
     func recommendationSites(_ config: Subscription) -> [Site] {
         let stamp = currentSiteListStamp()
         if stamp == siteListStamp, let cached = recommendationCache { return cached }
@@ -1391,7 +1420,9 @@ import TVCore
         let pinned = leading.filter { pinnedSources.contains($0, origin: config.origin) }
         let builtIn = leading.filter { $0.isBuiltIn && !$0.isTelegram && !pinnedSources.contains($0, origin: config.origin) }
         let groups = sourceGroups(includeHidden: false)
-        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups)
+        let order = sourceOrder, origin = config.origin
+        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups,
+                                          arrange: order.enabled ? { order.arrange($0, origin: origin) } : nil)
         rememberSiteLists(stamp)
         recommendationCache = result
         return result
@@ -1777,11 +1808,11 @@ import TVCore
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
                 // and Try Again on that failure should play the quality kept before, not this one again.
                 let site = catalog.client.site.key
-                Task { [weak self] in
+                Task { [weak self, weak session] in
                     for _ in 0..<240 {
                         try? await Task.sleep(for: .milliseconds(500))
                         guard let self, self.playing == fresh else { return }
-                        if PlaybackSession.current?.showsPicture == true { return RememberedQuality.remember(choice.name, for: site) }
+                        if session?.showsPicture == true { return RememberedQuality.remember(choice.name, for: site) }
                     }
                 }
             } catch {
@@ -1816,9 +1847,33 @@ import TVCore
             } catch {
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "episode \(catalog.client.reportContext) flag=\(episode.flag)", error)
-                let reason = ErrorPresentation.reason(for: error)
-                self.episodeError = reason
-                failed?(reason)
+                // The plugin's line data for this title expired while the device slept (#4131, #4081), so every
+                // line of it failed and Next/Previous dead-ended, though Continue Watching played: resume asks for
+                // the details again. Do the same here, then try the episode's other lines, and only surface the
+                // first error when none of them plays (#3513).
+                let firstError = error
+                let context = PlaybackHistoryContext(origin: catalog.client.origin, site: catalog.client.site, video: catalog.video, episode: episode)
+                // Next, Previous or another episode of the same line may go on to another line as automatic line
+                // fallback does: never to a drive line that would ask to sign in. A line the viewer (or that fallback)
+                // chose is only asked for again.
+                let sameLine = episode.flag == channel.historyContext?.episodeFlag
+                let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+                let recovered = try? await EpisodeRecovery.recover(context, in: catalog.video,
+                                                                   otherLine: { sameLine && CloudDrive.canAutoPlay($0.flag, accounts: accounts) },
+                                                                   details: { try await catalog.client.detail(catalog.video.id) },
+                                                                   play: { await self.precached(try await catalog.client.playback($0)) })
+                guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
+                guard let recovered else {
+                    let reason = ErrorPresentation.reason(for: firstError)
+                    self.episodeError = reason
+                    failed?(reason)
+                    return
+                }
+                Diagnostics.shared.record(.info, "catalog", "episode \(catalog.client.reportContext) recovered"
+                                          + (recovered.episode.flag == episode.flag ? " on its line" : " on another line"))
+                // The fresh details go on to the player, so its later Next/Previous use the new list.
+                self.playing = self.catalogChannel(recovered.played, video: recovered.video, episode: recovered.episode,
+                                                   client: catalog.client, resumePosition: resume)
             }
         }
     }

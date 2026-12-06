@@ -1,6 +1,7 @@
 #if !os(tvOS)
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 
 /// Other lyrics for the song playing (#3995): QQ Music's and NetEase's entries for a search, the closest to the song
 /// first. Picking one shows its lyrics for this song from then on; Automatic goes back to the lyrics found by themselves.
@@ -16,6 +17,9 @@ struct MusicLyricsPicker: View {
     /// The entry whose lyrics are loading, and the one that turned out to have none.
     @State private var loading: String?
     @State private var failed: String?
+    @State private var importing = false
+    @State private var importSongID: String?
+    @State private var importFailed = false
 
     var body: some View {
         let music = store.music
@@ -36,9 +40,19 @@ struct MusicLyricsPicker: View {
                 Section {
                     Button { music.useFoundLyrics(); dismiss() } label: {
                         row(title: L10n.text("Automatic"), detail: L10n.text("The lyrics found for this song"), trailing: nil,
-                            checked: music.lyricsChoice == nil)
+                            checked: music.lyricsChoice == nil && !music.usesImportedLyrics)
                     }
                     .buttonStyle(.plain)
+                    Button {
+                        importSongID = music.track?.id
+                        importing = true
+                    } label: {
+                        row(title: L10n.text("Import TTML…"),
+                            detail: (music.usesImportedLyrics ? music.lyrics?.sourceName : nil) ?? L10n.text("Word timing from a local lyrics file"),
+                            trailing: nil, checked: music.usesImportedLyrics)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(music.track == nil || loading != nil)
                 }
                 Section {
                     if searched, results.isEmpty, !searching {
@@ -59,6 +73,35 @@ struct MusicLyricsPicker: View {
             #if os(macOS)
             .frame(minWidth: 520, minHeight: 520)
             #endif
+        }
+        .fileImporter(isPresented: $importing,
+                      allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml]) { result in
+            if case .failure(let error) = result {
+                if (error as? CocoaError)?.code != .userCancelled { importFailed = true }
+                return
+            }
+            guard case .success(let url) = result, let songID = importSongID else { return }
+            loading = "import"
+            Task {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() }; loading = nil }
+                do {
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    let data = try file.read(upToCount: 1_048_577) ?? Data()
+                    guard data.count <= 1_048_576, let text = String(data: data, encoding: .utf8),
+                          await music.importLyrics(text, name: url.lastPathComponent, for: songID) else {
+                        importFailed = true
+                        return
+                    }
+                    dismiss()
+                } catch { importFailed = true }
+            }
+        }
+        .alert(L10n.text("Unable to Import Lyrics"), isPresented: $importFailed) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing."))
         }
         .task {
             guard query.isEmpty, let track = music.track else { return }
@@ -141,40 +184,61 @@ struct MusicLyricsPicker: View {
 }
 
 #if os(iOS)
-/// Under the lyrics on the iPhone's Now Playing (#3995): the lines earlier or later by half a second, kept for the song
-/// (tapping the amount puts it back), and Choose Lyrics. Without timed lyrics only Choose Lyrics is there.
-struct MusicLyricsTools: View {
+/// The lyrics' timing on the iPhone's Now Playing (#3995), opened from its menu and gone again by itself, so it never
+/// sits over the lines: the lines earlier or later by half a second, kept for the song, and Reset once they moved.
+/// It goes after four seconds without a press, or as soon as the lyrics are scrolled or tapped.
+struct MusicLyricsTimingBar: View {
     let music: MusicPlaybackSession
-    let choose: () -> Void
+    @Binding var isPresented: Bool
+    /// Counts presses, so each one starts the four seconds again.
+    @State private var presses = 0
 
     var body: some View {
         HStack(spacing: 2) {
-            if music.lyrics?.synced == true {
-                button("minus", label: "Lyrics Later") { music.adjustLyrics(by: -0.5) }
-                Button { music.resetLyricsOffset() } label: {
-                    Text(music.lyricsOffset == 0 ? L10n.text("Lyrics Timing") : String(format: "%+.1f s", music.lyricsOffset))
-                        .font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1)
-                        .frame(minWidth: 58)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : String(format: "%+.1f s", music.lyricsOffset))
-                .accessibilityHint(L10n.text("Reset"))
-                button("plus", label: "Lyrics Earlier") { music.adjustLyrics(by: 0.5) }
-                Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 18).padding(.horizontal, 4)
+            step("minus", label: "Lyrics Later", by: -0.5)
+            VStack(spacing: 1) {
+                Text(L10n.text("Lyrics Timing")).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.6))
+                Text(offset).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText(value: music.lyricsOffset))
             }
-            button("text.magnifyingglass", label: "Choose Lyrics…", action: choose)
+            .lineLimit(1)
+            .frame(minWidth: 86)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : offset)
+            step("plus", label: "Lyrics Earlier", by: 0.5)
+            if music.lyricsOffset != 0 {
+                Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 22).padding(.horizontal, 2)
+                button("arrow.counterclockwise", label: "Reset") { music.resetLyricsOffset() }
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            }
         }
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 4)
-        .frame(height: 40)
-        .background(.white.opacity(0.14), in: Capsule())
-        .animation(.smooth, value: music.lyricsOffset)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .frame(height: 52)
+        .glassSurface(.regular, in: Capsule())
+        .animation(.smooth(duration: 0.25), value: music.lyricsOffset)
+        .task(id: presses) {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth) { isPresented = false }
+        }
+    }
+
+    private var offset: String {
+        music.lyricsOffset == 0 ? "0.0 s" : String(format: "%+.1f s", music.lyricsOffset)
+    }
+
+    private func step(_ symbol: String, label: String, by seconds: Double) -> some View {
+        button(symbol, label: label) { music.adjustLyrics(by: seconds) }
     }
 
     private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                .frame(width: 36, height: 36).contentShape(Circle())
+        Button {
+            presses += 1
+            action()
+        } label: {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                .frame(width: 42, height: 42).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))

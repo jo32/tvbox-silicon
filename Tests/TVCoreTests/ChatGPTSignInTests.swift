@@ -112,22 +112,35 @@ private func fakeAuthServer(_ host: String, _ auth: AgentLocked<FakeAuth>, grant
     }
 }
 
-/// Plays the browser: checks the authorize address, then follows the redirect to the app's listener.
-private func browser(_ auth: AgentLocked<FakeAuth>, query: @escaping @Sendable (URLComponents) -> [URLQueryItem]) -> @MainActor (URL) -> Void {
-    { url in
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-        let fields = Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { _, last in last }
-        auth.update { $0.challenge = fields["code_challenge"] ?? ""; $0.nonce = fields["nonce"] ?? "" }
-        Task.detached {
-            let plain = URLSession(configuration: .ephemeral)
-            var redirect = URLComponents(string: fields["redirect_uri"] ?? "")!
-            // Someone else's answer first: ignored, and the sign-in keeps waiting.
-            redirect.queryItems = [URLQueryItem(name: "code", value: "stolen"), URLQueryItem(name: "state", value: "wrong")]
-            _ = try? await plain.data(from: redirect.url!)
-            redirect.queryItems = query(components)
-            _ = try? await plain.data(from: redirect.url!)
-        }
-    }
+/// Hands a redirect back to the test instead of following it.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
+/// Plays the browser: checks the authorize address, then follows the redirect to the app's listener. When the listener
+/// sends the page on to another authorization (the retry after a refused code), the same browser goes there too, unless
+/// `follows` is off (the viewer closed the page). `visited` collects the authorize addresses the browser opened.
+private func browser(_ auth: AgentLocked<FakeAuth>, visited: AgentLocked<[URL]>? = nil, follows: Bool = true,
+                     query: @escaping @Sendable (URLComponents) -> [URLQueryItem]) -> @MainActor (URL) -> Void {
+    { url in Task.detached { await visit(url, auth, visited: visited, follows: follows, query: query) } }
+}
+
+private func visit(_ url: URL, _ auth: AgentLocked<FakeAuth>, visited: AgentLocked<[URL]>?, follows: Bool,
+                   query: @escaping @Sendable (URLComponents) -> [URLQueryItem]) async {
+    visited?.update { $0.append(url) }
+    let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+    let fields = Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { _, last in last }
+    auth.update { $0.challenge = fields["code_challenge"] ?? ""; $0.nonce = fields["nonce"] ?? "" }
+    let plain = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+    var redirect = URLComponents(string: fields["redirect_uri"] ?? "")!
+    // Someone else's answer first: ignored, and the sign-in keeps waiting.
+    redirect.queryItems = [URLQueryItem(name: "code", value: "stolen"), URLQueryItem(name: "state", value: "wrong")]
+    _ = try? await plain.data(from: redirect.url!)
+    redirect.queryItems = query(components)
+    guard let (_, response) = try? await plain.data(from: redirect.url!), let http = response as? HTTPURLResponse,
+          http.statusCode == 302, follows, let next = http.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:)) else { return }
+    await visit(next, auth, visited: visited, follows: follows, query: query)
 }
 
 private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
@@ -294,18 +307,20 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(signIn.clientID == "oaiapp_test" && signIn.status == .signedIn(email: "viewer@example.com"))
     }
 
-    /// OpenAI refused the first registration's code at once (#3756): the page is shown once more with the issued id
-    /// and that code signs in. A second refusal ends the sign-in, with the registration kept.
+    /// OpenAI refused the first registration's code at once (#3756): the authorization runs once more with the issued id
+    /// and that code signs in. It goes on in the same page (#4290, #4316): a new private sheet would ask for the
+    /// account again. A second refusal ends the sign-in, with the registration kept.
     @Test func refusedCodeRetriesOnce() async throws {
         let host = "auth-refused.agent.test"
         let auth = AgentLocked(FakeAuth(refuseCodes: 1))
         fakeAuthServer(host, auth)
         let signIn = make(host, ports: [18515, 18516])
-        let pages = AgentLocked<[URL]>([])
-        let open = browser(auth, query: callbackQuery)
+        let pages = AgentLocked<[URL]>([]), visited = AgentLocked<[URL]>([])
+        let open = browser(auth, visited: visited, query: callbackQuery)
         try await signIn.signIn { url in pages.update { $0.append(url) }; open(url) }
         #expect(signIn.status == .signedIn(email: "viewer@example.com"))
-        let shown = pages.get()
+        #expect(pages.get().count == 1)
+        let shown = visited.get()
         #expect(shown.count == 2)
         #expect(shown.first?.absoluteString.contains("client_id=dynamic_agent_client") == true)
         #expect(shown.last?.absoluteString.contains("client_id=oaiapp_test") == true)
@@ -315,6 +330,27 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         do { try await refused.signIn(open: browser(auth, query: callbackQuery)); Issue.record("refused passed") }
         catch let failure as AgentFailure { #expect(failure.code == "invalid_grant") }
         #expect(refused.clientID == "oaiapp_test" && refused.status == .signedOut)
+    }
+
+    /// The retry's page closed (#4290, #4316): the registration that gave the refused code is the chosen account's, so it
+    /// stays for the next attempt instead of making a new one, which OpenAI refused again every time.
+    @Test(.timeLimit(.minutes(1))) func closedRetryKeepsTheNewRegistration() async throws {
+        let host = "auth-retry-closed.agent.test"
+        let auth = AgentLocked(FakeAuth(refuseCodes: 1))
+        fakeAuthServer(host, auth)
+        let signIn = make(host, ports: [18535, 18536])
+        let task = Task { try await signIn.signIn(open: browser(auth, follows: false, query: callbackQuery)) }
+        for _ in 0..<3000 where auth.get().exchange.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(200))
+        signIn.cancelSignIn()
+        do { try await task.value; Issue.record("cancel passed") }
+        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
+        #expect(signIn.clientID == "oaiapp_test" && signIn.status == .signedOut)
+        // The next attempt signs in to it.
+        let visited = AgentLocked<[URL]>([])
+        try await signIn.signIn(open: browser(auth, visited: visited, query: callbackQuery))
+        #expect(signIn.status == .signedIn(email: "viewer@example.com"))
+        #expect(visited.get().first?.absoluteString.contains("client_id=oaiapp_test") == true)
     }
 
     @Test(.timeLimit(.minutes(1))) func cancelStopsTheWait() async throws {

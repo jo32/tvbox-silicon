@@ -44,15 +44,82 @@ struct SettingsGlow: View {
 }
 
 extension SettingsStyle {
-    /// Rows and cards on the glowing Settings page: the theme's row fill, a little see-through so the glow shows.
-    static var glassFill: Color { rowFill.opacity(0.7) }
+    /// A frosted surface on the Settings page, with a quiet edge on themes where the material needs definition.
+    static func glassPlate(radius: CGFloat, interactive: Bool = true) -> some View {
+        SettingsGlassPlate(radius: radius, interactive: interactive)
+    }
+    /// A row of a frosted card, edge to edge: the list clips a section's rows to its rounded shape, so they read as
+    /// one card while each stays a row (#4506). Material rather than glass, which would light every row's edge.
+    static var glassRow: some View { SettingsGlassRow() }
+}
+
+private struct SettingsGlassRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.settingsGlow) private var onGlow
+
+    var body: some View {
+        if onGlow {
+            // Over the main page's glow: a veil that keeps the glow's colour, as the glass cards around it do. The
+            // near-white frost below turned these cards flat white (grey in Dark Mode) beside the tinted glass, so they
+            // read as cards the glass hadn't reached. The glow is smooth, so a blur would show nothing.
+            Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.1 : 0.45))
+        } else {
+            // Light: near-white frost, so a card stands off the light canvas as the rows on other pages do; the bare
+            // material went grey there.
+            Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.05 : 0.75)).frostedSurface(in: Rectangle())
+        }
+    }
+}
+
+private struct SettingsGlassPlate: View {
+    let radius: CGFloat
+    let interactive: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.settingsCardLit) private var lit
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let style = interactive ? GlassStyle.regular.interactive() : .regular
+        shape.fill(.white.opacity(lit ? (colorScheme == .dark ? 0.1 : 0.3) : 0.035))
+            .animation(.smooth(duration: 0.2), value: lit)
+            .glassSurface(style, in: shape)
+            .overlay {
+                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.1), lineWidth: 1)
+            }
+            .contentShape(shape)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the rows are over the main Settings page's glow, among glass cards.
+    @Entry var settingsGlow = false
+    /// A card's button is pressed or under the pointer: the card's glass lights up.
+    @Entry var settingsCardLit = false
+}
+
+/// A Settings card as a button: under the pointer or pressed its glass lights up, and a press sinks it a little.
+/// LiftButtonStyle fades the whole label instead, which faded the card's glass and edge with it.
+struct SettingsCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { CardBody(configuration: configuration) }
+    private struct CardBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .environment(\.iconActive, configuration.isPressed || hovering)
+                .environment(\.settingsCardLit, configuration.isPressed || hovering)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.spring(response: 0.25, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
+    }
 }
 
 extension View {
     /// A card on the glowing Settings page.
     func settingsCard(radius: CGFloat = 24) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(SettingsStyle.glassFill, in: shape).contentShape(shape)
+        return background { SettingsStyle.glassPlate(radius: radius) }.contentShape(shape)
     }
 }
 
@@ -135,7 +202,9 @@ struct StorageUsageCard: View {
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .settingsCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .task {
@@ -229,20 +298,16 @@ struct ICloudSyncSettingsView: View {
     @Environment(Store.self) private var store
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     var body: some View {
-        Form {
-            Section {
+        SettingsPage(title: L10n.text("iCloud Sync"), symbol: "icloud.fill", glassCards: true) {
+            SettingsGroup(footer: SettingsNote.iCloud) {
                 Toggle(isOn: $syncsWithICloud) {
                     FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
                 }
                 .settingsSwitch()
                 .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
                 .accessibilityIdentifier("settings.iCloudSwitch")
-            } footer: {
-                Text(SettingsNote.iCloud)
             }
         }
-        .settingsRows()
-        .settingsForm(L10n.text("iCloud Sync"))
     }
 }
 #endif

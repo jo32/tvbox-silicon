@@ -1,2 +1,5 @@
 /whats-new /intro/?t=10 301
 /whats-new/ /intro/?t=10 301
+/cli.sh https://raw.githubusercontent.com/jo32/tvbox-silicon/main/Tools/yingxia-cli/install.sh 302
+/cli.ps1 https://raw.githubusercontent.com/jo32/tvbox-silicon/main/Tools/yingxia-cli/install.ps1 302
+/cli-skill.md https://raw.githubusercontent.com/jo32/tvbox-silicon/main/.agents/skills/yingxia-cli/SKILL.md 302

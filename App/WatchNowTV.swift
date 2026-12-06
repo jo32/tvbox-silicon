@@ -35,14 +35,15 @@ struct WatchNowTVPage: View {
                         // pill, as on Discover.
                         .padding(.top, entries.isEmpty ? 150 : 0)
                         .padding(.bottom, 60)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: DiscoverScrollKey.self, value: -geometry.frame(in: .named("watchNowScroll")).minY)
-                            }
-                        }
+                        // As Discover (#3412): the geometry reader only on tvOS 17, where there is no onScrollGeometryChange.
+                        .modifier(DiscoverScrollReader(space: "watchNowScroll"))
                     }
                     .coordinateSpace(name: "watchNowScroll")
-                    .modifier(DiscoverScrollObserver(offset: Binding(get: { hero.scrollY }, set: { hero.scrollY = $0 })))
+                    // Stops at the hero's foot, where the backdrop has faded out, as on Discover.
+                    .modifier(DiscoverScrollObserver { value in
+                        let y = min(value, heroHeight)
+                        if hero.scrollY != y { hero.scrollY = y }
+                    })
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                     #if DEBUG
@@ -131,7 +132,8 @@ private struct WatchNowTVBackdrop: View {
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY, trailer: nil, playsTrailer: false)
+        DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY, trailer: nil, playsTrailer: false,
+                         heroCover: true, coverFailed: state.coverFailed)
             .id(state.selected)
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: state.selected)
@@ -554,7 +556,7 @@ struct WatchNowTVCategoryRail: View {
                     if let row {
                         ForEach(row.videos.prefix(20)) { video in
                             let cover = WatchNowTVCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders)
-                            if isIndex && !video.isFolder {
+                            if isIndex && video.namesTitle {
                                 Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                             } else {
                                 RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
@@ -584,6 +586,9 @@ struct WatchNowTVCategoryRail: View {
     var paints: [String: DiscoverPaint] = [:]
     var details: [String: TMDBMatch.Details] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }
+    /// Titles whose cover could not be loaded.
+    var failed: Set<String> = []
+    var coverFailed: Bool { paint == nil && selected.map(failed.contains) == true }
 
     /// Artwork for each title, two at a time, the shown one first: on Apple TV the TMDB backdrop this device already has
     /// for it (from its page), else its own poster, blurred; on iPhone the TMDB cover, else its own. Never a new TMDB lookup.
@@ -602,11 +607,12 @@ struct WatchNowTVCategoryRail: View {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
                     } else { nil }
                     #else
-                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's.
+                    // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
+                    // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.
                     let paint: DiscoverPaint? = if let poster = details?.heroPoster ?? details?.poster {
                         await DiscoverPainter.shared.paint(poster)
                     } else if let poster = entry.context.poster {
-                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:])
+                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
                     } else { nil }
                     #endif
                     return (entry.id, details, paint)
@@ -616,11 +622,17 @@ struct WatchNowTVCategoryRail: View {
             for await (id, details, paint) in group {
                 guard !Task.isCancelled else { group.cancelAll(); break }
                 if let details { self.details[id] = details }
-                if let paint { paints[id] = paint }
+                if let paint { paints[id] = paint } else { failed.insert(id) }
                 if let entry = remaining.next() { enqueue(entry) }
             }
         }
     }
+
+    #if os(iOS)
+    private nonisolated static let portraitHero = true
+    #else
+    private nonisolated static let portraitHero = false
+    #endif
 
     /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {

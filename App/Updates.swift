@@ -340,7 +340,8 @@ struct ReleaseNotesView: View {
                 Button {} label: { featureRow(index, feature).padding(24).frame(maxWidth: .infinity, alignment: .leading) }
                     .buttonStyle(.card)
                 #else
-                featureRow(index, feature).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                // Plates in a row share its height: a shorter description leaves space at the bottom, not a shorter plate.
+                featureRow(index, feature).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 #endif
             }

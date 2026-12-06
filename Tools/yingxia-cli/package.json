@@ -1,0 +1,14 @@
+{
+  "name": "yingxia-cli",
+  "version": "0.1.0",
+  "description": "Develop and test TVBox sources with the runtimes the Yingxia app uses",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "bin": { "yingxia": "bin/yingxia.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {}
+}

@@ -19,7 +19,7 @@ struct ProTestFlightView: View {
     @FocusState private var codeFocused: Bool
 
     var body: some View {
-        SettingsPage(title: L10n.text("Yingxia Pro on TestFlight"), symbol: "airplane") {
+        SettingsPage(title: L10n.text("Yingxia Pro on TestFlight"), symbol: "airplane", glassCards: true) {
             introSection
             messages
             if let status {
@@ -37,7 +37,9 @@ struct ProTestFlightView: View {
                     }
                 }
             } else {
-                SettingsGroup { SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } } }
+                SettingsGroup {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again")) { Task { await load() } }
+                }
             }
         }
         .task { await load() }

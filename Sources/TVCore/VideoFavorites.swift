@@ -18,7 +18,7 @@ public struct VideoFavorite: Identifiable, Codable, Hashable, Sendable {
 
     public init(origin: URL, site: Site, video: Video) {
         self.origin = site.origin(or: origin); sourceKey = site.sourceKey; sourceName = site.name
-        videoID = video.id; name = video.name; poster = video.poster
+        videoID = video.id; name = video.name; poster = video.poster.flatMap(PosterResource.storable)
         posterHeaders = video.posterHeaders.isEmpty ? nil : video.posterHeaders
         year = video.year; remarks = video.remarks
     }
