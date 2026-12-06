@@ -16,6 +16,7 @@ import XCTest
     private func exerciseAddressEditor(language: String) throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "music", "-qaMusicSettings", "0", "-qaIsolatedData", "1",
+                               "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
                                "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(\(language))"]
         app.launch()
         defer { app.terminate() }
