@@ -1087,6 +1087,8 @@
 "Back %@ seconds" = "%@초 뒤로";
 "Forward %@ seconds" = "%@초 앞으로";
 "Picture Size" = "화면 크기";
+"Picture Aspect Ratio" = "화면 비율";
+"Original Aspect Ratio" = "원본 비율";
 "Fit" = "맞추기";
 "Fill" = "채우기";
 "Stretch" = "늘이기";
