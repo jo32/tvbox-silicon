@@ -1,6 +1,126 @@
 {
   "releases": [
     {
+      "version": "1.8.43",
+      "build": 82,
+      "date": "2026-12-07",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "opticaldisc",
+          "title": {
+            "en": "Turntable Player Style",
+            "zh-Hans": "黑胶唱机播放器样式",
+            "zh-Hant": "黑膠唱機播放器樣式",
+            "ja": "ターンテーブルのプレーヤースタイル",
+            "ko": "턴테이블 플레이어 스타일"
+          },
+          "detail": {
+            "en": "Now Playing has a new style, Turntable: a 3D record player with your queue beside it as a shelf of record sleeves, each made from the song's cover. On the Mac, iPhone and iPad, pick a record from the shelf to play it. Choose the style with the Player Style button on the Mac, iPhone, iPad and Apple TV. It's free for everyone.",
+            "zh-Hans": "“正在播放”新增“黑胶唱机”样式：一台 3D 唱机，旁边是由播放队列排成的唱片架，每张唱片封套都取自歌曲封面。在 Mac、iPhone 和 iPad 上，从唱片架上选一张即可播放。在 Mac、iPhone、iPad 和 Apple TV 上用“播放器样式”按钮选择。此样式所有用户均可免费使用。",
+            "zh-Hant": "「正在播放」新增「黑膠唱機」樣式：一台 3D 唱機，旁邊是由播放佇列排成的唱片架，每張唱片封套都取自歌曲封面。在 Mac、iPhone 和 iPad 上，從唱片架上選一張即可播放。在 Mac、iPhone、iPad 和 Apple TV 上用「播放器樣式」按鈕選擇。此樣式所有使用者皆可免費使用。",
+            "ja": "「再生中」に新しいスタイル「ターンテーブル」が加わりました。3D のレコードプレーヤーの隣に再生キューがレコード棚として並び、ジャケットは曲のカバーから作られます。Mac、iPhone、iPad では棚からレコードを選ぶと再生できます。Mac、iPhone、iPad、Apple TV で「プレーヤーのスタイル」ボタンから選べます。すべての方が無料で使えます。",
+            "ko": "'지금 재생 중'에 새 스타일 '턴테이블'이 추가되었습니다. 3D 레코드 플레이어 옆에 재생 대기열이 레코드 선반으로 놓이고, 각 재킷은 노래의 표지로 만들어집니다. Mac, iPhone, iPad에서는 선반에서 레코드를 골라 재생할 수 있습니다. Mac, iPhone, iPad, Apple TV에서 '플레이어 스타일' 버튼으로 고를 수 있습니다. 모든 사용자가 무료로 쓸 수 있습니다."
+          }
+        },
+        {
+          "symbol": "externaldrive",
+          "title": {
+            "en": "Drives and Servers in Cloud Drives",
+            "zh-Hans": "网盘与服务器归入“网盘”",
+            "zh-Hant": "網盤與伺服器歸入「網盤」",
+            "ja": "ドライブとサーバーは「クラウドドライブ」に",
+            "ko": "드라이브와 서버는 '클라우드 드라이브'로"
+          },
+          "detail": {
+            "en": "Your signed-in drives and media servers (Plex, SMB, Emby, Jellyfin, AList and more) are no longer mixed into Recommended. Each one has its own tile under Sources › Cloud Drives, and Global Search still searches them.",
+            "zh-Hans": "你登录的网盘和媒体服务器（Plex、SMB、Emby、Jellyfin、AList 等）不再混在“推荐”里。它们在“点播源 › 网盘”中各有一个图块，“全局搜索”仍会搜索它们。",
+            "zh-Hant": "你登入的網盤和媒體伺服器（Plex、SMB、Emby、Jellyfin、AList 等）不再混在「推薦」裡。它們在「隨選來源 › 網盤」中各有一個方塊，「全域搜尋」仍會搜尋它們。",
+            "ja": "サインインしたドライブやメディアサーバー（Plex、SMB、Emby、Jellyfin、AList など）が「おすすめ」に混ざらなくなりました。それぞれ「配信ソース › クラウドドライブ」に専用のタイルがあり、「横断検索」でも引き続き検索されます。",
+            "ko": "로그인한 드라이브와 미디어 서버(Plex, SMB, Emby, Jellyfin, AList 등)가 더 이상 '추천'에 섞이지 않습니다. 각각 '소스 › 클라우드 드라이브'에 자체 타일이 있으며, '통합 검색'에서도 계속 검색됩니다."
+          }
+        },
+        {
+          "symbol": "aspectratio",
+          "title": {
+            "en": "Picture Aspect Ratio",
+            "zh-Hans": "画面比例",
+            "zh-Hant": "畫面比例",
+            "ja": "画面の縦横比",
+            "ko": "화면 비율"
+          },
+          "detail": {
+            "en": "The iPhone and iPad player has a new Picture Aspect Ratio menu: keep the video's original shape, or show it at 16:9 or 4:3.",
+            "zh-Hans": "iPhone 和 iPad 播放器新增“画面比例”菜单：保持视频的原始比例，或以 16:9、4:3 显示。",
+            "zh-Hant": "iPhone 和 iPad 播放器新增「畫面比例」選單：保持影片的原始比例，或以 16:9、4:3 顯示。",
+            "ja": "iPhone と iPad のプレーヤーに「画面の縦横比」メニューが加わりました。動画の元の縦横比のまま、または 16:9、4:3 で表示できます。",
+            "ko": "iPhone과 iPad 플레이어에 '화면 비율' 메뉴가 추가되었습니다. 동영상의 원본 비율 그대로, 또는 16:9나 4:3으로 볼 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "arrow.down.circle",
+          "title": {
+            "en": "Better Offline Playback",
+            "zh-Hans": "离线播放更好用",
+            "zh-Hant": "離線播放更好用",
+            "ja": "オフライン再生が便利に",
+            "ko": "더 편해진 오프라인 재생"
+          },
+          "detail": {
+            "en": "Downloaded episodes now have Episodes in the player, so you can switch to another downloaded episode without leaving it, and they keep the source's danmaku. On iPhone, Settings › Playback › Portrait Playback for Offline Downloads opens downloaded videos in portrait.",
+            "zh-Hans": "播放已下载的剧集时，播放器中也有“选集”，不用退出即可切换到其他已下载的剧集，并保留片源的弹幕。在 iPhone 上，打开“设置 › 播放 › 离线缓存竖屏播放”后，下载的视频会以竖屏打开。",
+            "zh-Hant": "播放已下載的劇集時，播放器中也有「選集」，不必退出即可切換到其他已下載的劇集，並保留片源的彈幕。在 iPhone 上，開啟「設定 › 播放 › 離線快取直向播放」後，下載的影片會以直向開啟。",
+            "ja": "ダウンロードしたエピソードの再生中もプレーヤーに「エピソード」が表示され、再生を終えずにほかのダウンロード済みエピソードに切り替えられます。ソースの弾幕コメントも表示されます。iPhone では「設定 › 再生 › オフライン保存した動画を縦向きで再生」をオンにすると、ダウンロードした動画が縦向きで開きます。",
+            "ko": "다운로드한 에피소드를 재생할 때도 플레이어에 '회차'가 있어, 나가지 않고 다른 다운로드한 에피소드로 바꿀 수 있으며 소스의 탄막도 함께 나옵니다. iPhone에서는 '설정 › 재생 › 오프라인 다운로드 동영상을 세로로 재생'을 켜면 다운로드한 동영상이 세로 화면으로 열립니다."
+          }
+        },
+        {
+          "symbol": "icloud",
+          "title": {
+            "en": "Intro and Outro Times Sync",
+            "zh-Hans": "片头片尾时间同步",
+            "zh-Hant": "片頭片尾時間同步",
+            "ja": "オープニングとエンディングの時間を同期",
+            "ko": "오프닝·엔딩 시간 동기화"
+          },
+          "detail": {
+            "en": "The intro and outro times you set for a title now sync through iCloud to your other devices, like your watch history. Whether skipping is on stays each device's own choice.",
+            "zh-Hans": "你为某部作品设置的片头片尾时间，现在会像观看记录一样通过 iCloud 同步到你的其他设备。是否自动跳过仍由每台设备自己决定。",
+            "zh-Hant": "你為某部作品設定的片頭片尾時間，現在會像觀看記錄一樣透過 iCloud 同步到你的其他裝置。是否自動跳過仍由每台裝置自行決定。",
+            "ja": "作品ごとに設定したオープニングとエンディングの時間が、視聴履歴と同じように iCloud でほかのデバイスに同期されるようになりました。自動スキップのオン・オフは各デバイスの設定のままです。",
+            "ko": "작품마다 설정한 오프닝·엔딩 시간이 이제 시청 기록처럼 iCloud로 다른 기기에 동기화됩니다. 자동 건너뛰기 여부는 각 기기의 설정을 그대로 따릅니다."
+          },
+          "platforms": [
+            "ios",
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "More Improvements",
+            "zh-Hans": "更多改进",
+            "zh-Hant": "更多改進",
+            "ja": "そのほかの改善",
+            "ko": "기타 개선"
+          },
+          "detail": {
+            "en": "Music: FLAC streams start playing again, a song whose stream fails tries another catalog, and on iPhone a tap on the repeat icon under the scrubber switches between Off, All and One. Bilibili videos no longer stop after about 20 minutes, MKV episodes with an unusual sound track play, and 4K HLG live streams play smoothly. Discover and Watch Now scroll more smoothly, and Airing Schedule shows all regions by default. The file picker now recognizes .srt and .ass subtitles. Apple TV retries a video that fails to open, and the first launch after an update no longer hangs on some devices.",
+            "zh-Hans": "音乐：FLAC 在线音频可以正常播放了；某首歌的音频加载失败时，会改用其他曲库；在 iPhone 上，轻点进度条下方的重复图标即可在关闭、全部重复和单曲重复之间切换。哔哩哔哩视频不再在播放约 20 分钟后停止；音轨特殊的 MKV 剧集可以播放；4K HLG 直播流播放更流畅。“发现”和“现在观看”滚动更顺滑，“播出时间表”默认显示全部地区。文件选择器现在能识别 .srt 和 .ass 字幕。Apple TV 打开视频失败时会自动重试；更新后首次启动在部分设备上不再卡住。",
+            "zh-Hant": "音樂：FLAC 線上音訊可以正常播放了；某首歌的音訊載入失敗時，會改用其他曲庫；在 iPhone 上，輕點進度列下方的重複圖示即可在關閉、全部重複和單曲重複之間切換。嗶哩嗶哩影片不再在播放約 20 分鐘後停止；音軌特殊的 MKV 劇集可以播放；4K HLG 直播串流播放更流暢。「探索」和「立即觀看」捲動更順暢，「播出時間表」預設顯示全部地區。檔案選擇器現在能辨識 .srt 和 .ass 字幕。Apple TV 開啟影片失敗時會自動重試；更新後首次啟動在部分裝置上不再卡住。",
+            "ja": "ミュージック：ネットワーク上の FLAC が再び再生できるようになり、ストリームの読み込みに失敗した曲はほかのカタログで再生を試みます。iPhone では再生バーの下のリピートアイコンをタップすると、オフ、全曲、1曲が切り替わります。bilibili の動画が約20分で止まらなくなり、特殊な音声トラックの MKV エピソードも再生でき、4K HLG のライブ配信もなめらかに再生されます。「見つける」と「今すぐ観る」のスクロールがなめらかになり、「放送スケジュール」は初期状態ですべての地域を表示します。ファイルピッカーが .srt と .ass の字幕を認識するようになりました。Apple TV では開けなかった動画を自動で再試行し、アップデート後の初回起動で一部のデバイスが固まる問題も直りました。",
+            "ko": "음악: 네트워크 FLAC 음원이 다시 재생되고, 스트림을 불러오지 못한 노래는 다른 카탈로그에서 재생을 시도합니다. iPhone에서는 재생 막대 아래 반복 아이콘을 탭하면 끔, 전체, 한 곡이 차례로 바뀝니다. 빌리빌리 동영상이 약 20분 뒤 멈추지 않고, 특이한 오디오 트랙의 MKV 에피소드도 재생되며, 4K HLG 라이브 스트림도 부드럽게 재생됩니다. '둘러보기'와 '지금 보기' 스크롤이 더 부드러워졌고, '방영 일정'은 기본으로 전체 지역을 보여 줍니다. 파일 선택기가 .srt와 .ass 자막을 인식합니다. Apple TV는 열리지 않은 동영상을 자동으로 다시 시도하며, 업데이트 후 첫 실행 시 일부 기기에서 멈추던 문제도 해결되었습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.42",
       "build": 81,
       "date": "2026-12-06",
