@@ -332,7 +332,6 @@ struct MobilePlayerView: View {
             if size.width != size.height { PlayerOrientation.set(landscape: size.width > size.height) }
         }
         .onAppear {
-            migratePictureAspect()
             clock.attach(session.player)
             nowPlaying.start(session)
             nowPlaying.update(title: channel.name, session: session)
@@ -1425,16 +1424,6 @@ struct MobilePlayerView: View {
         .pickerStyle(.inline)
     }
 
-    private func migratePictureAspect() {
-        let defaults = UserDefaults.standard
-        guard let value = defaults.string(forKey: VideoFill.key),
-              let legacy = PictureAspect(rawValue: value), legacy != .original else { return }
-        if defaults.string(forKey: PictureAspect.key).flatMap(PictureAspect.init(rawValue:)) == nil {
-            pictureAspect = legacy
-        }
-        videoFill = .fit
-    }
-
     /// The item's own subtitles, then subtitle files beside the video or added now (#576), a second line, and the
     /// subtitle settings: in their own menu beside Danmaku (#3650), else in the options.
     private var subtitleItems: some View {
@@ -1884,13 +1873,16 @@ extension View {
 private struct PictureFrame: SwiftUI.Layout {
     let presentation: PicturePresentation
 
+    // The enhanced picture's surface is empty where video enhancement isn't supported, so there may be no subview:
+    // reading `subviews[0]` there crashed the player as it opened.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews[0].sizeThatFits(proposal)
+        subviews.first?.sizeThatFits(proposal) ?? proposal.replacingUnspecifiedDimensions()
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let picture = subviews.first else { return }
         let frame = presentation.frame(in: bounds)
-        subviews[0].place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        picture.place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
     }
 }
 
