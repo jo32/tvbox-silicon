@@ -983,8 +983,6 @@ extension View {
 
     private static func resolve(_ show: DownloadShow) async -> Entry? {
         guard !TMDBMatch.skipsSource(key: show.siteKey, api: "") else { return nil }
-        // A downloaded audiobook's novel must not be matched against a same-named anime or drama (#1240).
-        guard !AudioSources.isCandidate(name: show.sourceName, api: "") else { return nil }
         let store = TMDBMatchStore.shared, key = show.tmdbKey
         // Answers the download's own lookup found, kept apart from the page's: the page asks with the source's
         // details (year, synopsis, every episode), and its answer wins once it has one.
