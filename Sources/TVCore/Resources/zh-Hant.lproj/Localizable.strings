@@ -1086,6 +1086,8 @@
 "Back %@ seconds" = "倒轉 %@ 秒";
 "Forward %@ seconds" = "快轉 %@ 秒";
 "Picture Size" = "畫面尺寸";
+"Picture Aspect Ratio" = "畫面比例";
+"Original Aspect Ratio" = "原始比例";
 "Fit" = "符合螢幕";
 "Fill" = "填滿螢幕";
 "Stretch" = "拉伸";
