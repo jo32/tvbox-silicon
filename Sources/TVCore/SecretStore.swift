@@ -25,7 +25,7 @@ public struct KeychainSecretStore: SecretStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw SecretStoreError(status: status) }
         return result as? Data
@@ -33,17 +33,17 @@ public struct KeychainSecretStore: SecretStore {
 
     public func set(_ data: Data?, _ account: String) throws {
         guard let data else {
-            let status = SecItemDelete(base(account) as CFDictionary)
+            let status = Keychain.delete(base(account) as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw SecretStoreError(status: status) }
             return
         }
         // Updated in place, so a crash between a delete and an add can't lose the saved value.
         let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
-        var status = SecItemUpdate(base(account) as CFDictionary, changes as CFDictionary)
+        var status = Keychain.update(base(account) as CFDictionary, changes as CFDictionary)
         if status == errSecItemNotFound {
             var item = base(account)
             item.merge(changes) { $1 }
-            status = SecItemAdd(item as CFDictionary, nil)
+            status = Keychain.add(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw SecretStoreError(status: status) }
     }

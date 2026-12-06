@@ -18,6 +18,9 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     case glass
     /// Light and soft: a large time, a dial around the cover and the song as a waveform, in black, grey and red.
     case studio
+    /// A record player in 3D, with the queue as a shelf of sleeves beside it (MusicTurntableNowPlaying; MusicTurntableTV on
+    /// Apple TV).
+    case turntable
 
     static let key = "music.playerSkin"
     var id: String { rawValue }
@@ -28,21 +31,25 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         case .glass: L10n.text("Glass")
         // Its own key: "Studio" alone is a film's studio in the other languages (出品公司).
         case .studio: L10n.text("Studio (Player Style)")
+        case .turntable: L10n.text("Turntable")
         }
     }
 
-    /// Glass and Studio are Pro's (MusicSkinAccess).
+    /// All but Standard are Pro's (MusicSkinAccess).
     var proOnly: Bool { self != .standard }
 
-    /// The styles offered: all three where Pro can be had; Standard alone in App Store builds, which have no Pro (as
+    /// The styles offered: all of them where Pro can be had; Standard alone in App Store builds, which have no Pro (as
     /// the Pro app icons).
-    @MainActor static var offered: [MusicPlayerSkin] { AccountStore.shared.proAvailable ? allCases : [.standard] }
+    @MainActor static var offered: [MusicPlayerSkin] {
+        guard AccountStore.shared.proAvailable else { return [.standard] }
+        return allCases
+    }
 
     /// The style shown for a saved choice: one not offered shows as Standard.
     @MainActor static func shown(_ saved: MusicPlayerSkin) -> MusicPlayerSkin { offered.contains(saved) ? saved : .standard }
 }
 
-/// Glass and Studio are for Pro members. Anyone else gets three free tries of each: each time Now Playing opens in
+/// The styles but Standard are for Pro members. Anyone else gets three free tries of each: each time Now Playing opens in
 /// one of them uses one of its tries (switching back to a style already shown in this opening doesn't use another).
 /// After that, Now Playing shows Standard, says why once, and the choice goes back to Standard so it doesn't say so
 /// every time.
@@ -67,7 +74,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         let styles = MusicPlayerSkin.offered.filter(\.proOnly)
         let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
         let any = styles.contains { triesLeft($0) > 0 }
-        return L10n.text("Glass and Studio are for Pro members.") + " "
+        return L10n.text("Player styles other than Standard are for Pro members.") + " "
             + (any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up."))
     }
     @ObservationIgnored private var open = false
@@ -98,6 +105,11 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     private func admit(_ choice: MusicPlayerSkin) -> MusicPlayerSkin {
         let skin = MusicPlayerSkin.shown(choice)
         guard skin.proOnly, !AccountStore.shared.isPro, !triedThisOpening.contains(skin) else { return skin }
+        #if DEBUG
+        // A Mac QA run shares the real app's preferences (CFFIXED_USER_HOME doesn't move them): it uses no tries and
+        // never sets the choice back.
+        if UserDefaults.standard.bool(forKey: "qaIsolatedData") { return skin }
+        #endif
         let count = used[skin] ?? 0
         if count < Self.freeTries {
             used[skin] = count + 1
@@ -108,7 +120,7 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         refused = skin
         refusal = UUID()
         AccessibilityNotification.Announcement(
-            L10n.text("Glass and Studio are for Pro members.") + " " + L10n.text("Your free tries of %@ are used up.", skin.name)).post()
+            L10n.text("Player styles other than Standard are for Pro members.") + " " + L10n.text("Your free tries of %@ are used up.", skin.name)).post()
         UserDefaults.standard.set(MusicPlayerSkin.standard.rawValue, forKey: MusicPlayerSkin.key)
         return .standard
     }
@@ -144,7 +156,7 @@ struct MusicPlayerStyleButton: View {
     }
 }
 
-/// Over Now Playing, for a few seconds after a free try was refused: Glass and Studio are for Pro members.
+/// Over Now Playing, for a few seconds after a free try was refused: the styles but Standard are for Pro members.
 struct MusicSkinRefusalToast: ViewModifier {
     @State private var access = MusicSkinAccess.shared
 
@@ -183,7 +195,7 @@ struct MusicSkinRefusalToast: ViewModifier {
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(Color(red: 0.62, green: 0.4, blue: 0.95)))
             VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.text("Glass and Studio are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
+                Text(L10n.text("Player styles other than Standard are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
                 Text(L10n.text("Your free tries of %@ are used up.", access.refused.name)).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1).minimumScaleFactor(0.7)

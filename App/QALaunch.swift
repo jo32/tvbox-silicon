@@ -168,6 +168,10 @@ enum QALaunch {
         }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
+        // `-qaMusicDemo <n>` plays n made-up songs, all on this device (App/MusicQADemo.swift).
+        #if DEBUG
+        MusicQADemo.start(store)
+        #endif
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
         AppLock.shared.startQA(store)
         // `-qaOpenProfile <name>` opens that profile, adding it first if there is none by that name; `main` is the main one.

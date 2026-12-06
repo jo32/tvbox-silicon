@@ -96,7 +96,7 @@ public struct KeychainTraktTokenStore: TraktTokenStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else {
             if status != errSecItemNotFound { Diagnostics.shared.record(.warning, "trakt", "keychain read failed status=\(status)") }
             return nil
@@ -105,13 +105,13 @@ public struct KeychainTraktTokenStore: TraktTokenStore {
     }
 
     public func save(_ tokens: TraktTokens?) {
-        SecItemDelete(base as CFDictionary)
+        Keychain.delete(base as CFDictionary)
         guard let tokens, let data = try? JSONEncoder().encode(tokens) else { return }
         var item = base
         item[kSecValueData as String] = data
         // After the first unlock, so a video playing on after the screen locks can still check in.
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let status = Keychain.add(item as CFDictionary, nil)
         if status != errSecSuccess { Diagnostics.shared.record(.warning, "trakt", "keychain save failed status=\(status)") }
     }
 

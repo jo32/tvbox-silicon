@@ -434,8 +434,8 @@ typealias MusicTrack = TVCore.MusicTrack
         // `-qaMusicStayOnPage 1` keeps the list in view, for screenshots of the Now Playing card.
         if UserDefaults.standard.bool(forKey: "qaMusicStayOnPage") { presentsPlayer = false }
         #endif
-        #elseif os(iOS) && DEBUG
-        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the iPhone's player styles.
+        #elseif DEBUG
+        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the player styles.
         if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
         #endif
     }
@@ -708,6 +708,10 @@ typealias MusicTrack = TVCore.MusicTrack
         skipPass = EpisodeSkipPass()
         if let source = track.source { loadSource(source, track: track, at: resumeAt, run: run); return }
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        #if DEBUG
+        // `-qaMusicDemo <n>`'s made-up songs play their silence (App/MusicQADemo.swift).
+        if let demo = MusicQADemo.selection(for: track) { start(demo, at: nil, run: run); return }
+        #endif
         // A downloaded song plays from its file, with no channel to find.
         if let saved = MusicDownloadLibrary.shared.localSelection(for: track) {
             Diagnostics.shared.record(.info, "music", "play downloaded \(saved.probe.format.label)")
