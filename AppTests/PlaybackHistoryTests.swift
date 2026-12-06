@@ -23,10 +23,11 @@ final class PlaybackHistoryTests: XCTestCase {
         }
     }
 
-    @MainActor private func start(_ session: PlaybackSession, episode: String = "17", at position: Double = 20) async throws {
+    @MainActor private func start(_ session: PlaybackSession, episode: String = "17", at position: Double = 20,
+                                  skipScope: String? = nil) async throws {
         let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "clip", withExtension: "mp4"))
         session.player.isMuted = true
-        session.start(Channel(name: "History QA", url: clip, historyContext: context(episode), resumePosition: position))
+        session.start(Channel(name: "History QA", url: clip, skipScope: skipScope, historyContext: context(episode), resumePosition: position))
         try await waitUntil { session.player.timeControlStatus == .playing && session.player.currentTime().seconds >= position }
         XCTAssertNil(session.error)
     }
@@ -40,6 +41,33 @@ final class PlaybackHistoryTests: XCTestCase {
         let session = PlaybackSession()
         session.history = history
         return (session, history, file)
+    }
+
+    /// Preserve absent defaults as well as explicit values: these tests must not opt later tests into lookups.
+    @MainActor private func withOnlineSkipLookups(_ body: @MainActor () async throws -> Void) async rethrows {
+        let defaults = UserDefaults.standard
+        let keys = [TMDBMatch.key, PlaybackSkipLookup.enabledKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+        }
+        for key in keys { defaults.set(true, forKey: key) }
+        try await body()
+    }
+
+    private func onlineSkipAnswer(matched: Bool) throws -> TMDBMatch.Answer {
+        // IMDb prevents a details refresh; a missing TV season stops before any marker provider is called.
+        let json = matched ? #"""
+        {"status":"matched","match":{"mediaType":"tv","id":4416,"numbering":"season","confidence":1,"unmatched":""},
+         "numbering":"season","unmatched":"","candidates":[],
+         "details":{"mediaType":"tv","id":4416,"imdbID":"tt1234567","name":"Series","originalName":"Series",
+         "tagline":"","overview":"","genres":[],"voteCount":0,"countries":[],"cast":[],"crew":[],"networks":[],
+         "seasons":[],"link":"https://www.themoviedb.org/tv/4416"}}
+        """# : #"{"status":"notFound","numbering":"season","unmatched":"","candidates":[]}"#
+        return try JSONDecoder().decode(TMDBMatch.Answer.self, from: Data(json.utf8))
     }
 
     @MainActor func testPausedEpisodeCannotReplaceRemoteHistoryOnTimerOrStop() async throws {
@@ -97,5 +125,123 @@ final class PlaybackHistoryTests: XCTestCase {
         try await waitUntil { history.entries.first?.context.episodeID == "19" }
         session.stop()
         XCTAssertEqual(PlaybackHistory(file: file).entries.first?.context.episodeID, "19")
+    }
+
+    @MainActor func testOnlineSkipRetryReadsCorrectedNotFoundAnswer() async throws {
+        try await withOnlineSkipLookups {
+            let (session, _, file) = fixture()
+            defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+            let key = UUID().uuidString
+            let store = TMDBMatchStore.shared
+            await store.save(try onlineSkipAnswer(matched: false), for: key)
+            var keyReads = 0
+            session.skipMatchKey = { _ in keyReads += 1; return key }
+            try await start(session, skipScope: key)
+            try await waitUntil { session.onlineSkipStatus == .unmatched }
+            session.player.pause()
+            XCTAssertEqual(keyReads, 1)
+
+            await store.save(try onlineSkipAnswer(matched: true), for: key)
+            XCTAssertEqual(session.onlineSkipStatus, .unmatched, "Changing the cache alone must not restart a rejected lookup")
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(keyReads, 2, "An explicit retry must read the corrected identity")
+            XCTAssertEqual(session.onlineSkipStatus, .looking)
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(keyReads, 2, "A lookup already in progress must not be duplicated")
+            try await waitUntil { session.onlineSkipStatus == .unmappedEpisode }
+
+            // An identified title with no safe season/episode mapping must be retryable as well.
+            await store.save(try onlineSkipAnswer(matched: false), for: key)
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(keyReads, 3)
+            try await waitUntil { session.onlineSkipStatus == .unmatched }
+        }
+    }
+
+    @MainActor func testOnlineSkipRetryReadsCorrectedExplicitNoneChoice() async throws {
+        try await withOnlineSkipLookups {
+            let (session, _, file) = fixture()
+            defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+            let key = UUID().uuidString
+            let store = TMDBMatchStore.shared
+            await store.save(try onlineSkipAnswer(matched: true), for: key)
+            await store.choose(TMDBMatchStore.Choice.none, for: key)
+            var keyReads = 0
+            session.skipMatchKey = { _ in keyReads += 1; return key }
+            try await start(session, skipScope: key)
+            try await waitUntil { session.onlineSkipStatus == .unmatched }
+            session.player.pause()
+            XCTAssertEqual(keyReads, 1)
+
+            // The picker replaces "None of these" with a work; it must override the kept refusal.
+            await store.choose(.work(.tv, 4416, season: nil), for: key)
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(keyReads, 2)
+            try await waitUntil { session.onlineSkipStatus == .unmappedEpisode }
+            await store.choose(nil, for: key)
+        }
+    }
+
+    @MainActor func testOnlineSkipRetryCannotRestartWhenSwitchedOff() async throws {
+        try await withOnlineSkipLookups {
+            let (session, _, file) = fixture()
+            defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+            let key = UUID().uuidString
+            await TMDBMatchStore.shared.save(try onlineSkipAnswer(matched: false), for: key)
+            var keyReads = 0
+            session.skipMatchKey = { _ in keyReads += 1; return key }
+            try await start(session, skipScope: key)
+            try await waitUntil { session.onlineSkipStatus == .unmatched }
+            session.player.pause()
+
+            session.looksUpSkipsOnline = false
+            await TMDBMatchStore.shared.save(try onlineSkipAnswer(matched: true), for: key)
+            let readsBeforeRetry = keyReads
+            session.lookUpSkipsOnlineNow()
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(keyReads, readsBeforeRetry, "Retry must honor the online lookup switch before reading identity")
+            XCTAssertEqual(session.onlineSkipStatus, .off)
+            XCTAssertFalse(PlaybackSkipLookup.enabled)
+        }
+    }
+
+    @MainActor func testOnlineSkipRetryFollowsNewEpisodeAndClearsContextOnStop() async throws {
+        try await withOnlineSkipLookups {
+            let (session, _, file) = fixture()
+            defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+            let firstKey = UUID().uuidString, nextKey = UUID().uuidString
+            let store = TMDBMatchStore.shared
+            await store.save(try onlineSkipAnswer(matched: false), for: firstKey)
+            await store.save(try onlineSkipAnswer(matched: true), for: nextKey)
+            var requestedEpisodes: [String] = []
+            session.skipMatchKey = { channel in
+                guard let episode = channel.historyContext?.episodeID else { return nil }
+                requestedEpisodes.append(episode)
+                return episode == "17" ? firstKey : nextKey
+            }
+            try await start(session, skipScope: firstKey)
+            try await waitUntil { session.onlineSkipStatus == .unmatched }
+            let firstMatch = try XCTUnwrap(session.onlineSkipMatch)
+            XCTAssertEqual(firstMatch.key, firstKey)
+            XCTAssertEqual(firstMatch.title, "Series")
+
+            try await start(session, episode: "18", skipScope: nextKey)
+            try await waitUntil { session.onlineSkipStatus == .unmappedEpisode }
+            session.player.pause()
+            let nextMatch = try XCTUnwrap(session.onlineSkipMatch)
+            XCTAssertEqual(nextMatch.key, nextKey)
+            let readsBeforeRetry = requestedEpisodes.count
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(requestedEpisodes.count, readsBeforeRetry + 1)
+            XCTAssertEqual(requestedEpisodes.last, "18", "Retry must resolve the current episode, not its predecessor")
+            try await waitUntil { session.onlineSkipStatus == .unmappedEpisode }
+
+            session.stop()
+            let readsBeforeStopRetry = requestedEpisodes.count
+            XCTAssertNil(session.onlineSkipMatch, "Stopping must clear the picker context")
+            session.lookUpSkipsOnlineNow()
+            XCTAssertEqual(requestedEpisodes.count, readsBeforeStopRetry)
+            XCTAssertEqual(session.onlineSkipStatus, .off)
+        }
     }
 }

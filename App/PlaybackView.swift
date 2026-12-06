@@ -119,13 +119,26 @@ import CoreAudio
         case waiting
         /// The video has no TMDB title (yet), so there is nothing to ask the services.
         case unmatched
+        /// The title is known, but its season or episode cannot be mapped safely.
+        case unmappedEpisode
         case looking
         /// What the services had: no skips when none had times for this episode.
         case found(PlaybackSkipLookup.Snapshot)
     }
     private(set) var onlineSkipStatus = OnlineSkipStatus.off
+    /// The source title and cache key used by this episode, also for correcting a missing match in the skip sheet.
+    var onlineSkipMatch: (key: String, title: String)? {
+        guard let channel = skipChannel, let key = skipMatchKey?(channel) else { return nil }
+        return (key, channel.historyContext?.videoName ?? channel.name)
+    }
+
     /// Looks the playing episode up now, not at its next time sample: the sheet holds samples back while it is open.
+    /// A missing identity is read again after the viewer corrects it, including a kept "not found" answer (#4416).
     func lookUpSkipsOnlineNow() {
+        if onlineSkipStatus == .unmatched || onlineSkipStatus == .unmappedEpisode {
+            skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
+            skipLookupStarted = false; remoteSkips = []
+        }
         skipLookupNotBefore = .distantPast
         loadRemoteSkipsIfNeeded(duration: duration)
     }
@@ -264,7 +277,7 @@ import CoreAudio
             guard !Task.isCancelled else { return }
             guard let media = PlaybackSkipLookup.Media(match: match, details: details, episodeName: episodeName, duration: duration) else {
                 // A title without a season and episode the services can name.
-                if let self, self.skipLookupRevision == revision { self.onlineSkipStatus = .unmatched }
+                if let self, self.skipLookupRevision == revision { self.onlineSkipStatus = .unmappedEpisode }
                 return
             }
             for await snapshot in PlaybackSkipLookup.lookup(media) {

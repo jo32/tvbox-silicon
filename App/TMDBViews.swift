@@ -817,13 +817,17 @@ struct TMDBFooter: View {
 /// Choose the work by hand: the other candidates, a search of TMDB, or none.
 struct TMDBPicker: View {
     let lookup: TMDBLookup
+    /// Called for a deliberate choice, including None of These, but never for Cancel.
+    let didChoose: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query: String
     @State private var results: [TMDBMatch.SearchResult] = []
     @State private var searching = false
+    @State private var selecting = false
 
-    init(lookup: TMDBLookup, title: String) {
+    init(lookup: TMDBLookup, title: String, didChoose: @escaping () -> Void = {}) {
         self.lookup = lookup
+        self.didChoose = didChoose
         _query = State(initialValue: title)
     }
 
@@ -849,21 +853,23 @@ struct TMDBPicker: View {
                     }
                 }
                 Section {
-                    Button(L10n.text("None of These"), role: .destructive) { Task { await lookup.reject(); dismiss() } }
+                    Button(L10n.text("None of These"), role: .destructive) { select { await lookup.reject() } }
                 }
             }
             #if !os(tvOS)
             .pageSearchable(text: $query, prompt: L10n.text("Search TMDB"))
             #endif
             .onSearchSubmit { Task { await search() } }
-            .overlay { if searching { ProgressView() } }
+            .disabled(selecting)
+            .overlay { if searching || selecting { ProgressView() } }
             .navigationTitle(L10n.text("Not This Title?"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(selecting) } }
             .task { if lookup.candidates.isEmpty { await search() } }
         }
+        .interactiveDismissDisabled(selecting)
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 520)
         #endif
@@ -877,8 +883,15 @@ struct TMDBPicker: View {
         results = (try? await TMDBMatch.search(text)) ?? []
     }
 
+    /// Keep the picker open until the choice is saved: dismissing sooner can miss the recovery callback.
+    private func select(_ choose: @escaping () async -> Void) {
+        guard !selecting else { return }
+        selecting = true
+        Task { await choose(); didChoose(); dismiss() }
+    }
+
     private func row(name: String, year: Int?, type: TMDBMatch.MediaType, poster: URL?, choose: @escaping () async -> Void) -> some View {
-        Button { Task { await choose(); dismiss() } } label: {
+        Button { select(choose) } label: {
             HStack(spacing: 12) {
                 PosterImage(url: poster).frame(width: 44, height: 66).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
