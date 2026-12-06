@@ -15,6 +15,12 @@ esac
 OUT="build/PlaybackHistory-$PLATFORM"
 MAC_DEPENDENCIES=''
 MAC_ENTITLEMENTS=''
+WIDGET_SOURCES=''
+WIDGET_DEPENDENCIES=''
+if [[ "$PLATFORM" != tvOS ]]; then
+  WIDGET_SOURCES=$'      - path: ../../Widgets/Shared\n      - path: ../../Widgets/Resources'
+  WIDGET_DEPENDENCIES=$'      - package: TVCore\n        product: WidgetData'
+fi
 if [[ "$PLATFORM" == macOS ]]; then
   MAC_DEPENDENCIES=$'      - package: Sparkle\n      - package: ColorfulX'
   MAC_ENTITLEMENTS=$'    entitlements:\n      path: TestApp.entitlements\n      properties:\n        com.apple.security.app-sandbox: true\n        com.apple.security.network.client: true\n        com.apple.security.network.server: true'
@@ -81,11 +87,13 @@ $MAC_ENTITLEMENTS
     sources:
       - path: ../../App
         excludes: [TVBoxApp.swift]
+$WIDGET_SOURCES
       - path: TestApp.swift
       - path: RuntimeUnavailable.c
     dependencies:
       - package: TVCore
 $MAC_DEPENDENCIES
+$WIDGET_DEPENDENCIES
     settings:
       SWIFT_VERSION: '6.0'
       OTHER_SWIFT_FLAGS: \$(inherited) -Xfrontend -disable-dynamic-actor-isolation
