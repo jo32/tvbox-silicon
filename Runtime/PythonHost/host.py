@@ -34,7 +34,7 @@ import urllib3
 from base import spider as base
 import cancellation
 from cancellation import RequestScope, RequestStopped
-from proxy_children import MANIFEST_LIMIT, bind_manifest, bind_values, manifest_kind
+from base.proxy_children import MANIFEST_LIMIT, bind_manifest, bind_values, manifest_kind
 
 urllib3.disable_warnings()
 
