@@ -136,13 +136,18 @@ public struct MusicOnlineTTMLSource: Sendable {
         var unavailable = false
         for catalog in order {
             try Task.checkCancellation()
-            guard let id = track.ids[catalog], !id.isEmpty, id.utf8.count <= 512,
-                  let url = url(songID: id, platform: catalog) else { continue }
-            let result = try await get(url, platform: catalog, json: settings.template.isEmpty)
-            switch result {
-            case .found: return result
-            case .unavailable: unavailable = true
-            case .missing: break
+            var ids = track.ids[catalog].map { [$0] } ?? []
+            if catalog == .qq, let numericID = track.qqSongID, Int64(numericID).map({ $0 > 0 }) == true,
+               !ids.contains(numericID) { ids.append(numericID) }
+            for id in ids {
+                try Task.checkCancellation()
+                guard !id.isEmpty, id.utf8.count <= 512, let url = url(songID: id, platform: catalog) else { continue }
+                let result = try await get(url, platform: catalog, json: settings.template.isEmpty)
+                switch result {
+                case .found: return result
+                case .unavailable: unavailable = true
+                case .missing: break
+                }
             }
         }
         try Task.checkCancellation()
@@ -155,7 +160,42 @@ public struct MusicOnlineTTMLSource: Sendable {
             case .missing: break
             }
         }
+        // Older saved QQ songs have only a MID, sometimes no album for strict metadata matching.
+        // Resolve that exact MID, rather than guessing a recording by title or artist. A custom mirror
+        // remains isolated: it only receives IDs already held in the track.
+        if settings.template.isEmpty, track.qqSongID == nil, let mid = track.ids[.qq],
+           !mid.isEmpty, mid.utf8.count <= 512, Int64(mid) == nil {
+            let numericID = try await qqSongID(for: mid)
+            try Task.checkCancellation()
+            if let url = url(songID: numericID, platform: .qq) {
+                let result = try await get(url, platform: .qq, json: true)
+                switch result {
+                case .found: return result
+                case .unavailable: unavailable = true
+                case .missing: break
+                }
+            }
+        }
         return unavailable ? .unavailable : .missing
+    }
+
+    private func qqSongID(for mid: String) async throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "songinfo": ["module": "music.pf_song_detail_svr", "method": "get_song_detail_yqq",
+                         "param": ["song_mid": mid]],
+        ])
+        let url = MusicHTTP.url("https://u.y.qq.com/cgi-bin/musicu.fcg", [("data", String(decoding: data, as: UTF8.self))])
+        let request = MusicHTTP.request(url, timeout: 3, headers: ["Referer": "https://y.qq.com/"])
+        let response = try await MusicHTTP.withTimeout(3) { try await transport.send(request, limit: Self.jsonLimit + 1) }
+        try Task.checkCancellation()
+        guard (200..<300).contains(response.status), !response.truncated, response.body.count <= Self.jsonLimit,
+              let json = try? JSONDecoder().decode(JSONValue.self, from: response.body),
+              json["code"]?.int == 0, json[path: "songinfo", "code"]?.int == 0,
+              let song = json[path: "songinfo", "data", "track_info"], song["mid"]?.string == mid,
+              let id = song["id"]?.int, id > 0 else {
+            throw MusicProviderError.invalidResponse("QQ song details did not identify the requested MID")
+        }
+        return String(id)
     }
 
     private func url(songID: String, platform: MusicPlatform) -> URL? {
@@ -241,7 +281,7 @@ public struct MusicOnlineTTMLSource: Sendable {
         let ids = track.ids.sorted { $0.key.rawValue < $1.key.rawValue }.flatMap { [$0.key.rawValue, $0.value] }
         let values = [settings.template.isEmpty ? Self.api : settings.template, platform?.rawValue ?? "", track.title,
                       track.album ?? "", track.tags.sorted().map(\.rawValue).joined(separator: ","), String(track.artists.count)]
-            + track.artists.sorted() + [String(ids.count)] + ids
+            + track.artists.sorted() + [String(ids.count)] + ids + [track.qqSongID ?? ""]
         return values.map { "\($0.utf8.count):\($0)" }.joined()
     }
 

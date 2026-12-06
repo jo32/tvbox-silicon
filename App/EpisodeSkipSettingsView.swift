@@ -215,6 +215,9 @@ private struct OnlineSkipStatusRow: View {
         case .unmatched:
             Text(L10n.text("This video isn't matched to a TMDB title, so there is nothing to look up."))
                 .font(.footnote).foregroundStyle(.secondary)
+        case .unmappedEpisode:
+            Text(L10n.text("This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually."))
+                .font(.footnote).foregroundStyle(.secondary)
         case .found(let found) where found.skips.isEmpty:
             Text(L10n.text("No intro or outro times found for this episode.")).font(.footnote).foregroundStyle(.secondary)
         case .found(let found):
