@@ -1,6 +1,9 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: Settings building blocks
 // The pages under Settings are built from these, so they match the Settings page itself: the
@@ -3469,6 +3472,28 @@ struct LicensesView: View {
     }
 }
 
+#if os(iOS)
+/// The system share sheet, so Export Logs has a visible result on iOS too. Save to Files, AirDrop and the rest all
+/// work here, the same way the app's cached-media export presents its files.
+private struct LogExportShare: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct LogExportShareSheet: UIViewControllerRepresentable {
+    let share: LogExportShare
+    let finished: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [share.url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in finished() }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
+
 struct DiagnosticsView: View {
     @State private var entries: [LogEntry] = []
     @State private var level = "all"
@@ -3479,6 +3504,9 @@ struct DiagnosticsView: View {
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var selected: LogEntry?
+    #if os(iOS)
+    @State private var shareExport: LogExportShare?
+    #endif
     private var filtered: [LogEntry] {
         entries.reversed().filter {
             (level == "all" || $0.level.rawValue == level) &&
@@ -3527,6 +3555,11 @@ struct DiagnosticsView: View {
         .screenBackdrop()
         .screenTitle(L10n.text("Diagnostic Logs"))
         .sheet(item: $selected) { entry in DiagnosticDetail(entry: entry) }
+        #if os(iOS)
+        .sheet(item: $shareExport) { share in
+            LogExportShareSheet(share: share) { shareExport = nil }
+        }
+        #endif
         .task {
             await refresh()
             while !Task.isCancelled {
@@ -3662,6 +3695,10 @@ struct DiagnosticsView: View {
                 exportURL = try await Diagnostics.shared.export()
                 #if os(macOS)
                 if let exportURL { NSWorkspace.shared.activateFileViewerSelecting([exportURL]) }
+                #elseif os(iOS)
+                // On iOS export only wrote a file to the sandbox; nothing appeared on screen, so the
+                // button looked dead. Present the system share sheet so Export Logs has a visible result.
+                if let exportURL { shareExport = LogExportShare(url: exportURL) }
                 #endif
             } catch { self.error = error.localizedDescription }
         }
