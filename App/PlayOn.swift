@@ -221,7 +221,9 @@ struct PlayOnButton: View {
             #else
             Group {
                 if sending != nil { ProgressView().tint(.white) }
-                else { Image(systemName: "airplay.video").font(.airPlayGlyph) }
+                // With a receiver found this menu replaces AirPlayButton, whose mark is white. Give the glyph the
+                // same white so it reads beside the other chrome buttons instead of vanishing into the glass.
+                else { Image(systemName: "airplay.video").font(.airPlayGlyph).foregroundStyle(.white) }
             }
             .frame(width: 22, height: 22)
             #endif
