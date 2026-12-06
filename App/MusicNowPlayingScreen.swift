@@ -450,15 +450,25 @@ struct MusicRepeatPicker: View {
 /// Tapping it offers the three modes.
 struct MusicRepeatBadge: View {
     let music: MusicPlaybackSession
+    /// Hide the badge's text, leaving its icon, to keep Now Playing clean (#4684).
+    @AppStorage("musicRepeatBadgeIconOnly") private var iconOnly = false
 
     var body: some View {
         Menu {
             MusicRepeatPicker(music: music, inline: true)
+            Divider()
+            Toggle(L10n.text("Icon Only"), systemImage: "text.badge.xmark", isOn: $iconOnly)
         } label: {
-            Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
-                .font(.caption.weight(.semibold)).lineLimit(1)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(.white.opacity(0.1), in: Capsule())
+            Group {
+                if iconOnly {
+                    Image(systemName: music.activeRepeat.symbol)
+                } else {
+                    Label(music.activeRepeat.label, systemImage: music.activeRepeat.symbol)
+                }
+            }
+            .font(.caption.weight(.semibold)).lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(.white.opacity(0.1), in: Capsule())
         }
         .buttonStyle(.plain)
         // Off, All, One from the top wherever the menu opens, not turned upside down above the badge.
