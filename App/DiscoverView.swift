@@ -129,51 +129,58 @@ struct DiscoverView: View {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
+                    let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
+                    let heroFirst = sections.first == .hero
+                    VStack(alignment: .leading, spacing: 30) {
                         if waiting {
                             ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                         }
-                        ForEach(DiscoverSection.ordered(sectionOrder).filter(visible)) { section in
-                            sectionView(section, width: proxy.size.width)
-                        }
-                        if !model.failures.isEmpty || model.collectionsFailed {
-                            Button { Task { await model.load() } } label: {
-                                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                    #if !os(tvOS)
-                                    .font(.subheadline).frame(maxWidth: .infinity).padding()
-                                    #endif
+                        // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
+                        // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
+                        if heroFirst { sectionView(.hero, width: proxy.size.width) }
+                        DiscoverRows {
+                            ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
+                                sectionView(section, width: proxy.size.width)
                             }
-                            #if os(tvOS)
-                            .controlButton().frame(maxWidth: .infinity)
-                            #else
-                            .buttonStyle(.plain)
-                            #endif
-                            .accessibilityIdentifier("discover.retry")
-                        }
-                        if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
-                            EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
-                                         // The failure row above already offers a retry.
-                                         action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
-                        }
-                        if !waiting {
-                            Button { editing = true } label: {
-                                Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                    #if !os(tvOS)
-                                    .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                    #endif
+                            if !model.failures.isEmpty || model.collectionsFailed {
+                                Button { Task { await model.load() } } label: {
+                                    Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                                        #if !os(tvOS)
+                                        .font(.subheadline).frame(maxWidth: .infinity).padding()
+                                        #endif
+                                }
+                                #if os(tvOS)
+                                .controlButton().frame(maxWidth: .infinity)
+                                #else
+                                .buttonStyle(.plain)
+                                #endif
+                                .accessibilityIdentifier("discover.retry")
                             }
-                            // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                            #if os(tvOS)
-                            .controlButton()
-                            #else
-                            .buttonStyle(.plain)
-                            #endif
-                            .frame(maxWidth: .infinity).padding(.top, 10)
-                            HStack(spacing: 8) {
-                                TMDBBadge()
-                                Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                            if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
+                                EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
+                                             // The failure row above already offers a retry.
+                                             action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
+                            }
+                            if !waiting {
+                                Button { editing = true } label: {
+                                    Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
+                                        #if !os(tvOS)
+                                        .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
+                                        #endif
+                                }
+                                // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
+                                #if os(tvOS)
+                                .controlButton()
+                                #else
+                                .buttonStyle(.plain)
+                                #endif
+                                .frame(maxWidth: .infinity).padding(.top, 10)
+                                HStack(spacing: 8) {
+                                    TMDBBadge()
+                                    Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                            }
                         }
                     }
                     .padding(.bottom, 28)
@@ -184,7 +191,7 @@ struct DiscoverView: View {
                     .modifier(DiscoverScrollReader(space: "discoverScroll"))
                 }
                 .coordinateSpace(name: "discoverScroll")
-                .modifier(DiscoverScrollObserver(offset: Binding(get: { heroState.scrollY }, set: { value in
+                .modifier(DiscoverScrollObserver { value in
                     // Past the hero's foot the backdrop has faded out and nothing else follows the scroll: the offset
                     // stops there, so scrolling the shelves no longer draws the backdrop again on every frame (#3412).
                     let y = min(value, heroHeight)
@@ -192,7 +199,7 @@ struct DiscoverView: View {
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
                     let past = value > heroHeight - 140
                     if pastHero != past { pastHero = past }
-                })))
+                })
                 .scrollIndicators(.hidden)
                 #if DEBUG
                 .modifier(DiscoverQAAnchor())
@@ -597,7 +604,8 @@ struct DiscoverView: View {
             }
             #else
             DiscoverRail {
-                HStack(spacing: 13) {
+                // Lazy, as the other rails: an eager stack laid out every card of the row each time it scrolled in.
+                LazyHStack(spacing: 13) {
                     ForEach([TMDBCatalog.Feed.family, .animation, .kids], id: \.self) { feed in
                         RouteLink { DiscoverBrowseView(title: feed.title, filter: .genre(feed == .family ? 10751 : feed == .kids ? 10762 : 16, type: feed == .family ? .movie : .tv)) } label: {
                             HStack(spacing: 15) {
@@ -645,7 +653,7 @@ struct DiscoverView: View {
         }
         #else
         DiscoverRail {
-            HStack(spacing: 13) {
+            LazyHStack(spacing: 13) {
                 ForEach([TMDBCatalog.Feed.topTelevision, .topMovies], id: \.self) { feed in
                     RouteLink { DiscoverListView(feed: feed, initial: model.pages[feed]) } label: {
                         DiscoverRankingCard(feed: feed, items: Array(model.items(feed).prefix(15)), width: min(width - 33, 520))
@@ -749,7 +757,9 @@ struct DiscoverView: View {
             }.scrollClipDisabled().focusSection()
             #else
             DiscoverRail {
-                HStack(spacing: 13) {
+                // Lazy: each collection card holds a rail of its own, and an eager stack laid out every card and every
+                // title in them whenever the row scrolled into view (35-45 ms on an M5 simulator, many dropped frames).
+                LazyHStack(spacing: 13) {
                     ForEach(feeds, id: \.self) { feed in
                         if !model.items(feed).isEmpty {
                             DiscoverCollection(feed: feed, items: Array(model.items(feed).prefix(8)))
@@ -1218,15 +1228,18 @@ struct DiscoverScrollReader: ViewModifier {
     }
 }
 
+/// Hands the scroll offset to `action` on every change. An action, not a `Binding`: SwiftUI reads a binding's value
+/// whenever it updates the view holding it, so a getter reading the page's scroll state made the page depend on the
+/// offset, and every frame of a scroll evaluated it again.
 struct DiscoverScrollObserver: ViewModifier {
-    @Binding var offset: CGFloat
+    let action: (CGFloat) -> Void
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, tvOS 18, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
-            } action: { _, value in offset = value }
+            } action: { _, value in action(value) }
         } else {
-            content.onPreferenceChange(DiscoverScrollKey.self) { offset = $0 }
+            content.onPreferenceChange(DiscoverScrollKey.self) { action($0) }
         }
     }
 }
@@ -1328,7 +1341,7 @@ private struct DiscoverCollection: View {
                     }.frame(width: 450, height: 270).clipped()
                 }.buttonStyle(.plain)
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 27.5) {
+                    LazyHStack(alignment: .top, spacing: 27.5) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
                                 DiscoverTile(item: item, landscape: true).frame(width: 160)
@@ -2179,5 +2192,20 @@ private struct DiscoverLayoutEditor: View {
             .settingsSwitch()
             #endif
             .accessibilityIdentifier("discover.layout." + section.rawValue)
+    }
+}
+
+/// Discover's sections under the hero. On iPhone and iPad an eager stack: the page's rails are built once and kept, not
+/// built again every time one scrolls back into view (a rail of covers coming in cost about 20 ms, one late frame in
+/// three while scrolling). Each rail stays a lazy row, so only its first covers are built. tvOS and the Mac keep the lazy
+/// stack.
+private struct DiscoverRows<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 30) { content }
+        #else
+        LazyVStack(alignment: .leading, spacing: 30) { content }
+        #endif
     }
 }

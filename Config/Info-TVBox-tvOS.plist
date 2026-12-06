@@ -32,6 +32,8 @@
 			<string>AppIcon-RoseQuartz</string>
 			<string>AppIcon-Citrus</string>
 			<string>AppIcon-Cosmic</string>
+			<string>AppIcon-BlackGold</string>
+			<string>AppIcon-Pink</string>
 		</array>
 	</dict>
 	<key>CFBundleIdentifier</key>

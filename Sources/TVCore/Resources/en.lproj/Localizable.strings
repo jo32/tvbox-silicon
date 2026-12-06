@@ -3389,6 +3389,17 @@
 "Choose Lyrics" = "Choose Lyrics";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML Lyrics";
+"Online TTML Lyrics" = "Online TTML Lyrics";
+"AMLL TTML DB Address" = "AMLL TTML DB Address";
+"Official AMLL Service" = "Official AMLL Service";
+"Custom Mirror" = "Custom Mirror";
+"Mirror Address" = "Mirror Address";
+"Use Official Service" = "Use Official Service";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
+"Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
 "Import TTML…" = "Import TTML…";
 "Word timing from a local lyrics file" = "Word timing from a local lyrics file";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";
@@ -3476,6 +3487,32 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "Player Style";
+"Glass" = "Glass";
+"Glass Tint in Light Mode" = "Glass Tint in Light Mode";
+"Glass Tint in Dark Mode" = "Glass Tint in Dark Mode";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read.";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "How Now Playing looks when it fills the window. It's also in the song's More menu.";
+"Ends in %@" = "Ends in %@";
+"Next song in %@" = "Next song in %@";
+"Drag to Seek" = "Drag to Seek";
+"Now" = "Now";
+"Mute" = "Mute";
+"Unmute" = "Unmute";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "Black Gold";
+"Black Gold and Pink are for Pro members." = "Black Gold and Pink are for Pro members.";
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "Controls Style";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
+"How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
+"Studio (Player Style)" = "Studio";
+"Glass and Studio are for Pro members." = "Glass and Studio are for Pro members.";
+"Your free tries are used up." = "Your free tries are used up.";
+"Free tries left: %@" = "Free tries left: %@";
+"Your free tries of %@ are used up." = "Your free tries of %@ are used up.";
+"%@ %d" = "%@ %d";
+", " = ", ";

@@ -14,13 +14,14 @@ struct MusicPlayerScreen: View {
     @State private var showsLyrics = true
     /// The song's music video, once found: the transport bar offers it, for singing along (#3715).
     @State private var video: MusicVideo?
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
 
     var body: some View {
         let music = store.music
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
                         music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
-                        video?.url.absoluteString ?? ""]
+                        video?.url.absoluteString ?? "", skin.rawValue]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
@@ -134,6 +135,14 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         if music.canSkip {
             items.append(SkipTimesMenu.make(music.skipSettings, set: { music.applySkipSettings($0) }, mark: { music.markSkip(intro: $0) }))
         }
+        // How this screen looks; also in Music Settings.
+        let skin = MusicPlayerSkin.shown(MusicPlayerSkin(rawValue: UserDefaults.standard.string(forKey: MusicPlayerSkin.key) ?? "") ?? .standard)
+        let styles = MusicPlayerSkin.offered.map { style in
+            UIAction(title: style.name, state: style == skin ? .on : .off) { _ in
+                UserDefaults.standard.set(style.rawValue, forKey: MusicPlayerSkin.key)
+            } as UIMenuElement
+        }
+        items.append(UIMenu(title: L10n.text("Player Style"), image: UIImage(systemName: "paintpalette"), children: styles))
         items.append(SleepTimer.shared.uiMenu(item: music.sleepItem))
         controller.transportBarCustomMenuItems = items
     }
@@ -147,11 +156,29 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
 /// the cover with the song, or beside its lyrics.
 private struct MusicTVContent: View {
     @Environment(Store.self) private var store
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     let showsLyrics: Bool
 
     var body: some View {
+        // The style picked in Music Settings › Player Style, or the transport bar.
+        let showing = MusicSkinAccess.shared.showing
+        Group {
+            switch showing {
+            case .glass: MusicGlassTV(showsLyrics: showsLyrics)
+            case .studio: MusicStudioTV(showsLyrics: showsLyrics)
+            case .standard: standard
+            }
+        }
+        .id(showing)
+        .transition(.opacity)
+        .animation(.smooth(duration: 0.35), value: showing)
+        .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
+        .modifier(MusicSkinRefusalToast())
+    }
+
+    private var standard: some View {
         let music = store.music
-        ZStack {
+        return ZStack {
             MusicTVBackdrop(artwork: music.track?.artwork)
             VStack(spacing: 0) {
                 Text(music.queue?.source ?? music.track?.album ?? L10n.text("Music"))

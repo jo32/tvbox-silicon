@@ -3389,6 +3389,17 @@
 "Choose Lyrics" = "选择歌词";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML 歌词";
+"Online TTML Lyrics" = "在线 TTML 歌词";
+"AMLL TTML DB Address" = "AMLL TTML DB 地址";
+"Official AMLL Service" = "AMLL 官方服务";
+"Custom Mirror" = "自定义镜像";
+"Mirror Address" = "镜像地址";
+"Use Official Service" = "使用官方服务";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "自动从 AMLL TTML DB 获取逐字歌词，未找到匹配时使用原有歌词。手动导入和选择的歌词优先。";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服务。镜像须填写 HTTPS 地址，用 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。镜像仅按歌曲 ID 查找。";
+"Enter an HTTPS address containing %s, or leave it empty." = "请输入包含 %s 的 HTTPS 地址，或留空。";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "启用后，会向歌词提供方发送歌曲 ID。官方服务还可能接收歌曲标题以查找匹配歌词。";
 "Import TTML…" = "导入 TTML…";
 "Word timing from a local lyrics file" = "使用本地歌词文件中的逐字时间";
 "Unable to Import Lyrics" = "无法导入歌词";
@@ -3476,6 +3487,32 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "播放器样式";
+"Glass" = "玻璃";
+"Glass Tint in Light Mode" = "浅色模式下的玻璃色调";
+"Glass Tint in Dark Mode" = "深色模式下的玻璃色调";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "玻璃的色调深浅。调低能透出更多封面，调高文字更易读。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "“正在播放”铺满窗口时的外观。也可以在歌曲的“更多”菜单里切换。";
+"Ends in %@" = "%@ 后结束";
+"Next song in %@" = "%@ 后播放下一首";
+"Drag to Seek" = "拖动以跳转";
+"Now" = "现在";
+"Mute" = "静音";
+"Unmute" = "取消静音";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "黑金";
+"Black Gold and Pink are for Pro members." = "黑金和粉红图标仅限 Pro 会员使用。";
 "Liquid Glass" = "液态玻璃";
 "Controls Style" = "控件样式";
 "Classic draws the player's buttons without Liquid Glass." = "“经典”会去掉播放器按钮的液态玻璃效果。";
+"How Now Playing looks. It's also in the song's More menu." = "“正在播放”的外观。也可以在歌曲的“更多”菜单里切换。";
+"Studio (Player Style)" = "录音室";
+"Glass and Studio are for Pro members." = "玻璃和录音室样式仅限 Pro 会员使用。";
+"Your free tries are used up." = "免费试用次数已用完。";
+"Free tries left: %@" = "剩余免费试用次数：%@";
+"Your free tries of %@ are used up." = "%@的免费试用次数已用完。";
+"%@ %d" = "%@ %d";
+", " = "，";
