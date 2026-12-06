@@ -41,6 +41,8 @@ import Observation
     private static let sourceKey = "searchSource"
     /// With this on, a chosen source is the whole search: the others are never asked (#3307).
     public static let restrictsKey = "searchRestrictsToSource"
+    /// 按来源: the results as each source's own, under a row of source chips (`GlobalSearchView`); off, one card per work.
+    public static let bySourceKey = "searchBySource"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     private var generation = UUID()
@@ -252,6 +254,16 @@ import Observation
         return sites.filter { $0.id == chosen }
     }
 
+    /// The source chosen in an earlier search, for this one to show again. Only where the page shows that choice: with
+    /// the source chips (by source), or as the whole search (`restrictsKey`). By title has no chips, so a chip kept from
+    /// an earlier search, or from a build before By Title, narrowed the results to that one source with nothing on the
+    /// page to say so or undo it: hundreds of results counted, a few or none shown, or "Searching…" until that one
+    /// source answered (#5065, #5075, #5107).
+    static func carriedChoice(_ defaults: UserDefaults = .standard) -> String? {
+        guard defaults.bool(forKey: bySourceKey) || defaults.bool(forKey: restrictsKey) else { return nil }
+        return defaults.string(forKey: sourceKey)
+    }
+
     public static func eligible(_ sites: [Site], jarURL: URL?, excluding hidden: (Site) -> Bool) -> [Site] {
         var seen = Set<String>()
         return sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && !hidden($0) && seen.insert($0.id).inserted }
@@ -276,7 +288,7 @@ import Observation
         paused = eligible.filter { SourceHealth.shared.paused($0, origin: config.origin, now: now) }
         let held = Set(paused.map(\.id))
         var sites = eligible.filter { !held.contains($0.id) }
-        let preferred = UserDefaults.standard.string(forKey: Self.sourceKey)
+        let preferred = Self.carriedChoice()
         selectedSource = sites.contains { $0.id == preferred } ? preferred : nil; scrollID = nil
         // #3307: with the chosen-source restriction on, the chosen source is the whole search and the others are
         // never asked, so a long list of them answers in the time of one. A chosen source that isn't in this
