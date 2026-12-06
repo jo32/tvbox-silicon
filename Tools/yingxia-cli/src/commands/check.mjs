@@ -12,7 +12,8 @@ import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 export const help = `yingxia check [subscription|spider file] [options]
 
 Runs each source the way a viewer uses it: home → category → (search) → detail → play → the first bytes of the
-media. Exit code 0 when every checked source passes.
+media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
+line plays. Exit code 0 when every checked source passes.
 
 Options:
   --device mac|iphone|tv       which app's runtimes to check against (default mac)
@@ -77,6 +78,11 @@ function report(r, verbose) {
     else {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
         for (const line of (r.diag ?? []).filter(l => verbose || !l.startsWith('TAIL|')).slice(0, verbose ? 20 : 3)) out(dim(`       ${line}`));
+    }
+    // One verdict per line (flag) when a source has several, so a dead line shows next to the ones that play (#4735).
+    if (r.lines?.length > 1 || (verbose && r.lines?.length)) {
+        const mark = l => l.ok ? (l.partial ? yellow('?') : green('✓')) : red('✗');
+        out(dim(`       lines: ${r.lines.map(l => `${mark(l)} ${l.flag || 'default'} ${String(l.media ?? l.sniff ?? l.error ?? '').slice(0, 48)}`).join(' · ')}`));
     }
 }
 

@@ -78,6 +78,9 @@ Useful options:
   log and error in `<dir>/evidence/<site>/`. Read those instead of guessing.
 - In those results `ok` is always a Boolean: `true` passed, `false` failed (`failed` names the stage, `error` says why).
   A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
+- `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the
+  results (and the `lines:` row under a source in the output) gives each line's verdict, so a dead line shows even when
+  the source passes.
 - `check` exits 0 only when every checked source passed. Check a few sources at a time (`--site`, `--only <text>`);
   a big subscription takes minutes.
 - `--timeout <seconds>` per call (default 60).
@@ -119,6 +122,7 @@ Apple runtime instead of the emulation.
 | `[play] … 还没有配置夸克 Cookie` and similar | the source needs a cloud drive signed in (Quark, UC, …) in its own config page; not fixable from the CLI |
 | `SNIF … play needs the app's web sniffer (parse=1 …)` | everything works; the last step plays through the app's web sniffer or parse lines, which only the app has. Counts as passing. |
 | `[media] the play URL serves a web page` / `answered text` | `play` returned a page or an error text, not a video |
+| `[play] all 3 lines failed: <line>: …; <line>: …` | every line tried failed; each line's own reason follows (and is in `lines`) |
 | `TypeError: … not a function` or `ReferenceError` with `--device iphone` only | Node-only JavaScript; see section 4 |
 | `ModuleNotFoundError … not in Yingxia's iOS Python` | a Python module iOS doesn't have; see section 4 |
 
