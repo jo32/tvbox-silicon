@@ -59,8 +59,13 @@ struct RootView: View {
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
-    // Untyped so it can hold both More-tab sections and Route pages, with one stable `openRoute` for its life (#272).
-    @State private var moreStack = RoutePath()
+    /// Navigation paths live here rather than in each tab's `@State`: `TabView` rebuilds its pages (iOS 17's
+    /// `.id(tabs)`, and a tab whose identity changes), which dropped the stack and sent the viewer back to the
+    /// first page after playing a video and switching tabs. RootView lives for the app's whole time in memory.
+    @State private var sectionPaths = SectionPaths()
+    /// The More tab's stack, untyped so it can hold both More sections and `Route` pages, with one stable
+    /// `openRoute` for its life (#272).
+    private var moreStack: RoutePath { sectionPaths.path(for: .more) }
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
@@ -77,8 +82,11 @@ struct RootView: View {
     @Namespace private var nowPlayingZoom
     #endif
     #if os(macOS)
-    /// Pushed pages in the detail column. Cleared on section change: the stack keeps them when its root is replaced.
-    @State private var detailPath = NavigationPath()
+    /// Pushed pages in the detail column, one stack per section, so going back to a section keeps its place.
+    private var detailPath: Binding<NavigationPath> {
+        Binding(get: { sectionPaths.path(for: store.section).path },
+                set: { sectionPaths.path(for: store.section).path = $0 })
+    }
     @State private var nowPlayingShown = false
     @State private var hidesToolbar = false
     #if os(macOS)
@@ -136,16 +144,16 @@ struct RootView: View {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
-                MacSidebar(reselect: { detailPath = NavigationPath() })
+                MacSidebar(reselect: { sectionPaths.path(for: store.section).path = NavigationPath() })
                     .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
                 // The stack stays put across sections. Rebuilding it resets the sidebar column, so a
                 // section change collapsed the sidebar while the new page was still a placeholder.
-                NavigationStack(path: $detailPath) { content(store.section).musicBar().routeDestinations() }
-                    .environment(\.openRoute, RouteOpener { detailPath.append($0) })
+                NavigationStack(path: detailPath) { content(store.section).musicBar().routeDestinations() }
+                    .environment(\.openRoute, RouteOpener { sectionPaths.path(for: store.section).path.append($0) })
                     // A page the assistant opened, for the section on screen.
-                    .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
+                    .agentPages(accepts: { $0 == store.section }) { sectionPaths.path(for: store.section).path.append($0) }
                     .overlay { ThemedTitleBand() }
             }
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
@@ -155,7 +163,7 @@ struct RootView: View {
                 // Editing ends first. Send Feedback puts the cursor in its message, and on macOS 15 its page stayed over the
                 // section picked in the sidebar, which showed only after Back (#3692; macOS 26 pops it either way).
                 NSApp.keyWindow?.makeFirstResponder(nil)
-                detailPath = NavigationPath()
+                // Each section keeps its own stack now, so switching sections no longer clears it.
             }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
@@ -297,29 +305,23 @@ struct RootView: View {
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
-                if phoneTabs && section != .incognito && inMore.contains(section) {
+                guard phoneTabs, section != .incognito, inMore.contains(section) else { return }
+                if previous == .more {
+                    // From a page of More's own (Search Sources on a Discover detail, say), the section
+                    // joins the stack it came from, so Back returns to that page, not the More list.
                     moreSection = section
-                    if previous == .more {
-                        // From a page of More's own (Search Sources on a Discover detail, say), the section
-                        // joins the stack it came from, so Back returns to that page, not the More list.
-                        moreStack.path.append(section)
-                    } else {
-                        moreStack.path = NavigationPath([section])
-                    }
-                    store.section = .more
+                    moreStack.path.append(section)
+                } else {
+                    openInMore(section)
                 }
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
-                if phoneTabs && inMore.contains(store.section) {
-                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
-                }
+                if phoneTabs && inMore.contains(store.section) { openInMore(store.section) }
             }
             .onChange(of: phoneTabs) { _, phone in
                 if !phone && store.section == .more { store.section = moreStack.path.isEmpty ? .settings : moreSection }
-                else if phone && inMore.contains(store.section) {
-                    moreSection = store.section; moreStack.path = NavigationPath([store.section]); store.section = .more
-                }
+                else if phone && inMore.contains(store.section) { openInMore(store.section) }
             }
             #endif
     }
@@ -428,7 +430,7 @@ struct RootView: View {
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
-        } else { RouteStack(section: item) { content(item).tvDefaultControls() } }
+        } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
 
     /// The sections the More tab shows, whose pages the assistant opens on its stack.
@@ -442,12 +444,23 @@ struct RootView: View {
         #endif
     }
 
-    #if os(tvOS)
+    /// Opens `section` in More. Pages already on More's stack are kept when the viewer returns from another tab,
+    /// so a video's detail page is still there after playback; only a first visit starts from the section root.
     private func openInMore(_ section: AppSection) {
-        guard section != .incognito, tvMore.contains(section) else { return }
-        moreSection = section; moreStack.path = NavigationPath([section]); store.section = .more
+        guard section != .incognito else { return }
+        #if os(tvOS)
+        guard tvMore.contains(section) else { return }
+        #elseif os(iOS)
+        guard phoneTabs, inMore.contains(section) else { return }
+        #endif
+        if moreSection == section, !moreStack.path.isEmpty {
+            store.section = .more
+            return
+        }
+        moreSection = section
+        moreStack.path = NavigationPath([section])
+        store.section = .more
     }
-    #endif
 
     @ViewBuilder private func tabLabel(_ item: AppSection) -> some View {
         #if os(tvOS)
@@ -801,16 +814,20 @@ extension EnvironmentValues {
     @Entry var openRoute: RouteOpener? = nil
 }
 
-/// A tab's stack, with its own path so pages can be pushed from code (`openRoute`).
+/// A tab's stack. Its path is owned by RootView's `SectionPaths`, not by this view's `@State`: `TabView`
+/// rebuilds its pages when the tab set changes, which dropped the path on the way back from a video.
 private struct RouteStack<Root: View>: View {
     @Environment(Store.self) private var store
-    @State private var stack = RoutePath()
+    @Bindable var stack: RoutePath
     /// The tab's section, whose pages the assistant opens here (`agentPages`).
     private let section: AppSection
     private let root: Root
-    init(section: AppSection, @ViewBuilder root: () -> Root) { self.section = section; self.root = root() }
+    init(section: AppSection, stack: RoutePath, @ViewBuilder root: () -> Root) {
+        self.section = section
+        self.stack = stack
+        self.root = root()
+    }
     var body: some View {
-        @Bindable var stack = stack
         NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
@@ -820,9 +837,22 @@ private struct RouteStack<Root: View>: View {
 }
 
 /// A stack's path, and the one `openRoute` that pushes onto it for the stack's whole life.
-@MainActor @Observable private final class RoutePath {
+@MainActor @Observable fileprivate final class RoutePath {
     var path = NavigationPath()
     @ObservationIgnored private(set) lazy var opener = RouteOpener { [weak self] in self?.path.append($0) }
+}
+
+/// Every section's navigation path, kept in RootView so switching tabs does not throw away the pages left on
+/// another tab. `NavigationPath` carries `Route` closures, so this is memory-only: restarting starts at the root.
+/// A plain class: only `RoutePath.path` is observed, and looking up a section here never triggers a view update.
+@MainActor private final class SectionPaths {
+    private var stored: [AppSection: RoutePath] = [:]
+    func path(for section: AppSection) -> RoutePath {
+        if let existing = stored[section] { return existing }
+        let path = RoutePath()
+        stored[section] = path
+        return path
+    }
 }
 
 /// Pushes a page onto a stack's path (`openRoute`). An object rather than a closure: SwiftUI can't compare closures,
