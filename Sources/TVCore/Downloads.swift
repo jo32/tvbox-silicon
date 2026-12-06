@@ -130,7 +130,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 @MainActor @Observable public final class DownloadLibrary {
     public static let shared = DownloadLibrary()
     /// Addresses of downloaded episodes for the player: `tvbox-download://<id>`.
-    public static let scheme = "tvbox-download"
+    nonisolated public static let scheme = "tvbox-download"
 
     public private(set) var items: [DownloadItem] = [] {
         didSet {
