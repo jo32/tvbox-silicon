@@ -15,12 +15,27 @@ import XCTest
 
     private func exerciseAddressEditor(language: String) throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-qaSection", "music", "-qaMusicSettings", "1", "-qaIsolatedData", "1",
+        app.launchArguments = ["-qaSection", "music", "-qaMusicSettings", "0", "-qaIsolatedData", "1",
                                "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(\(language))"]
         app.launch()
         defer { app.terminate() }
+        // Open the real entry point; an automatic QA presentation could reopen a dismissed parent.
+        let settings = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
+                                                       "music.settings", "Music Settings", "音乐设置")).firstMatch
+        let entryExists = settings.waitForExistence(timeout: 60)
+        if !entryExists {
+            capture("00-missing-settings-entry-\(language)", app)
+            print(app.debugDescription)
+        }
+        XCTAssertTrue(entryExists, "The Music Settings entry did not appear")
+        try activate(settings, in: app)
         let address = app.buttons["music.lyrics.address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 60), "Music Settings did not open")
+        let settingsOpened = address.waitForExistence(timeout: 20)
+        if !settingsOpened {
+            capture("00-settings-did-not-open-\(language)", app)
+            print(app.debugDescription)
+        }
+        XCTAssertTrue(settingsOpened, "Music Settings did not open after clicking its entry")
         capture("01-settings-\(language)", app)
 
         // Start from the official service using the actual editor action.
@@ -129,7 +144,7 @@ import XCTest
         let remote = XCUIRemote.shared
         for _ in 0..<40 where !element.hasFocus {
             let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            if focused.exists, abs(element.frame.midY - focused.frame.midY) < 10 {
+            if focused.exists, abs(element.frame.midX - focused.frame.midX) > abs(element.frame.midY - focused.frame.midY) {
                 remote.press(element.frame.midX < focused.frame.midX ? .left : .right)
             } else {
                 remote.press(focused.exists && element.frame.midY < focused.frame.midY ? .up : .down)

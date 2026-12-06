@@ -97,4 +97,4 @@ PY
 xcodegen generate --spec "$OUT/project.yml"
 SIGNING=(CODE_SIGNING_ALLOWED=NO)
 if [[ "$PLATFORM" == macOS ]]; then SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO); fi
-xcodebuild -project "$OUT/MusicSettingsUI.xcodeproj" -scheme MusicSettingsAcceptance -destination "$DESTINATION" -derivedDataPath "$OUT/DerivedData" -resultBundlePath "$OUT/Results.xcresult" -parallel-testing-enabled NO "${SIGNING[@]}" -collect-test-diagnostics never test
+xcodebuild -jobs "${JOBS:-2}" -project "$OUT/MusicSettingsUI.xcodeproj" -scheme MusicSettingsAcceptance -destination "$DESTINATION" -derivedDataPath "$OUT/DerivedData" -resultBundlePath "$OUT/Results.xcresult" -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 360 -maximum-test-execution-time-allowance 360 "${SIGNING[@]}" -collect-test-diagnostics never test
