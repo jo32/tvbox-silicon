@@ -247,7 +247,7 @@ struct MusicView: View {
                 MusicTopResults(search: search) { playResults(from: $0) }
                 #endif
             } else if search.kind == .songs || search.kind == .artists {
-                ForEach(search.results) { track in MusicTrackRow(track: track) { playResults(from: track) } }
+                ForEach(search.results) { track in MusicTrackRowWithLike(track: track) { playResults(from: track) } }
             } else {
                 ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
             }
@@ -407,7 +407,7 @@ private struct MusicHome: View {
                 if let collection = entry.collection {
                     MusicCollectionRow(collection: collection) { library.remove(entry) }
                 } else if let track = entry.track {
-                    MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                    MusicTrackRowWithLike(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
                 }
             }
             if library.history.count > 20 {
@@ -540,6 +540,45 @@ struct MusicTrackRow: View {
             }
         }
         .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
+    }
+}
+
+/// A song row with a tappable heart beside it (#5108): liking a song no longer needs opening its menu.
+/// The heart sits beside the row, not inside it, because the row itself is a Button and a nested Button
+/// would not take the tap. This is the same HStack the Liked Songs page already uses for its heart.
+struct MusicTrackRowWithLike: View {
+    let track: MusicTrack
+    /// Its place in an album or playlist, shown instead of the cover.
+    var number: Int?
+    /// In Recently Played: takes this song out of it, from the row's menu.
+    var removeFromHistory: (() -> Void)?
+    /// On a playlist's page: takes this song out of the playlist, from the row's menu.
+    var removeFromPlaylist: (() -> Void)?
+    /// In Cached Songs: exports the saved copy from the row's menu.
+    var export: (() -> Void)?
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            MusicTrackRow(track: track, number: number, showsFavoriteMark: Self.showsFavoriteMark,
+                          removeFromHistory: removeFromHistory, removeFromPlaylist: removeFromPlaylist,
+                          export: export, action: action)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            #if !os(tvOS)
+            FavoriteHeartButton(item: .music(track), name: track.title)
+                .fixedSize()
+            #endif
+        }
+    }
+
+    /// On Apple TV the remote cannot reach a heart beside a row, so the row keeps its static heart
+    /// mark and Unlike stays in the row's menu.
+    private static var showsFavoriteMark: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
     }
 }
 
@@ -795,7 +834,7 @@ struct MusicArtistView: View {
                 MusicSongTable(tracks: tracks) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
                 #else
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+                    MusicTrackRowWithLike(track: track) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
                 }
                 #endif
             }
@@ -885,7 +924,7 @@ struct MusicCollectionView: View {
                 }
                 #else
                 ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
-                    MusicTrackRow(track: track, number: index + 1) {
+                    MusicTrackRowWithLike(track: track, number: index + 1) {
                         store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
                     }
                 }
@@ -1031,18 +1070,10 @@ struct MusicLikedView: View {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Matching Songs"))
                 }
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    HStack(spacing: 10) {
-                        MusicTrackRow(track: track, showsFavoriteMark: false) {
-                            store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // The row's own menu has Unlike, which is how the remote removes it.
-                        #if !os(tvOS)
-                        FavoriteHeartButton(item: .music(track), name: track.title)
-                            .fixedSize()
-                        #endif
+                    MusicTrackRowWithLike(track: track) {
+                        store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
                     }
-                }
+                        
             }
             .glassRowInsets()
             .pageContainer()
@@ -1196,7 +1227,7 @@ struct MusicRecentlyPlayedView: View {
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                        MusicTrackRowWithLike(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
                     }
                 }
             }
