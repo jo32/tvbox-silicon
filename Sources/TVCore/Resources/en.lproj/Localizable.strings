@@ -2587,6 +2587,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.";
 
 // What the online intro and outro lookup found (#2653).
+"Match This Title…" = "Match This Title…";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "This video isn't matched to a TMDB title, so there is nothing to look up.";
 "No intro or outro times found for this episode." = "No intro or outro times found for this episode.";
