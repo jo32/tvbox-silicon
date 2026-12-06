@@ -488,13 +488,19 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     // MARK: Playback
 
+    /// Finished episodes of the show a download belongs to, including the same episode saved from different lines.
+    public func completedEpisodes(inShowOf url: URL) -> [DownloadItem] {
+        guard url.scheme == Self.scheme, let id = url.host(), let current = item(id: id) else { return [] }
+        return DownloadItem.inEpisodeOrder(completedItems.filter {
+            $0.status == .completed && $0.source.siteKey == current.source.siteKey && $0.source.videoID == current.source.videoID
+        })
+    }
+
     /// The finished download `offset` places from the one `url` plays, among its show's saved episodes in the
     /// order Downloads lists them: what the player's Previous and Next reach, and what plays on after it.
     public func neighbor(of url: URL, offset: Int) -> DownloadItem? {
-        guard url.scheme == Self.scheme, let id = url.host(), let current = item(id: id) else { return nil }
-        let show = DownloadItem.inEpisodeOrder(items.filter {
-            $0.status == .completed && $0.source.siteKey == current.source.siteKey && $0.source.videoID == current.source.videoID
-        })
+        let show = completedEpisodes(inShowOf: url)
+        guard let id = url.host() else { return nil }
         guard let index = show.firstIndex(where: { $0.id == id }), show.indices.contains(index + offset) else { return nil }
         return show[index + offset]
     }

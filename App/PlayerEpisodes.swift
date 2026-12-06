@@ -63,18 +63,34 @@ struct PlayerEpisodesSheet: View {
 
     /// A video of several episodes, or of several lines.
     @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
-        (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
+        if channel.url.scheme == DownloadLibrary.scheme {
+            return DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url).count > 1
+        }
+        return (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
     }
 
     /// The episode playing now: the next one may have started by itself while the sheet was open.
     private var playing: Channel {
-        store.playing.flatMap { store.catalog(for: $0) != nil ? $0 : nil } ?? channel
+        store.playing.flatMap {
+            $0.url.scheme == DownloadLibrary.scheme || store.catalog(for: $0) != nil ? $0 : nil
+        } ?? channel
+    }
+
+    private var cachedEpisodes: [DownloadItem] {
+        guard playing.url.scheme == DownloadLibrary.scheme else { return [] }
+        return DownloadLibrary.shared.completedEpisodes(inShowOf: playing.url)
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let catalog = store.catalog(for: playing) {
+                if playing.url.scheme == DownloadLibrary.scheme {
+                    if cachedEpisodes.count > 1 {
+                        cachedContent(cachedEpisodes)
+                    } else {
+                        Color.clear.onAppear { dismiss() }
+                    }
+                } else if let catalog = store.catalog(for: playing) {
                     content(catalog)
                 } else {
                     // The video stopped playing behind the sheet.
@@ -98,7 +114,91 @@ struct PlayerEpisodesSheet: View {
         #endif
         // The chosen episode is playing: the sheet has done its job.
         .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
-        .task(id: store.catalog(for: playing)?.video.id) { await lookUp() }
+        .task(id: store.catalog(for: playing)?.video.id) {
+            guard playing.url.scheme != DownloadLibrary.scheme else { return }
+            await lookUp()
+        }
+    }
+
+    private func cachedContent(_ allItems: [DownloadItem]) -> some View {
+        let current = allItems.first { $0.id == playing.url.host() }
+        var seen = Set<String>()
+        let flags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
+        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.source.flag ?? flags.first ?? ""
+        let items = allItems.filter { $0.source.flag == flag }
+        let pages = EpisodePages.pages(count: items.count)
+        let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(current?.title ?? playing.name).font(.headline).lineLimit(1)
+                    Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button { reversesEpisodes.toggle() } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
+                            .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Reverse Order"))
+                    .accessibilityLabel(L10n.text("Reverse Order"))
+                    .accessibilityAddTraits(reversesEpisodes ? .isSelected : [])
+                }
+                if flags.count > 1 {
+                    SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
+                        selectedFlag = $0; page = nil
+                    }
+                    .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                    .padding(.horizontal, -16)
+                }
+                if let shownPage {
+                    EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
+                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                        .padding(.horizontal, -16)
+                }
+                cachedGrid(shownPage.map { Array(items[pages[$0]]) } ?? items, current: current?.id)
+            }
+            .padding(16)
+        }
+        .modifier(OpensAtEpisode(current?.id))
+        .id("cached|\(flag)|\(shownPage ?? -1)")
+    }
+
+    private func cachedGrid(_ items: [DownloadItem], current: String?) -> some View {
+        let titles = Dictionary(items.map { ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.episode))) },
+                                uniquingKeysWith: { first, _ in first })
+        // Sized as the online sheet's tiles are (`grid`). The line is the strip above, as there, not a second line on
+        // every tile.
+        let short = (titles.values.map(\.count).max() ?? 0) <= 6
+        let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.episode, withDetail: false) }
+        let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
+        let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
+        let shown = reversesEpisodes ? items.reversed() : items
+        let columns = rows ? [GridItem(.flexible(), alignment: .top)]
+            : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(shown) { item in
+                let title = titles[item.id] ?? item.episode
+                let isCurrent = item.id == current
+                Button {
+                    guard !isCurrent else { dismiss(); return }
+                    picked = true
+                    store.playing = store.savedChannel(item)
+                } label: {
+                    EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                }
+                .buttonStyle(.plain)
+                .id(item.id)
+                .accessibilityLabel(item.episode)
+                .accessibilityValue(item.source.flag)
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                .accessibilityIdentifier("player.episodes.cached.\(item.id)")
+            }
+        }
+        .scrollTargetLayout()
     }
 
     private func content(_ catalog: PlaybackCatalog) -> some View {
