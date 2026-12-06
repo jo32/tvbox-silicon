@@ -22,6 +22,7 @@ struct PlaybackView: View {
     #if os(iOS)
     @State private var session: PlaybackSession
     @State private var pip: PictureInPicture
+    @State private var downloadPortraitTransition = DownloadPortraitPlayback.Transition()
 
     /// A video still playing in Picture in Picture after its player closed, or handed off across an iPhone Duo fold
     /// transition (#1967, #2103), comes back to the new player as it is.
@@ -267,6 +268,7 @@ struct PlaybackView: View {
             }
             showOnStart()
             ExternalDisplay.shared.attach(session.player, subtitles: session.subtitles)
+            updateDownloadPortrait(for: channel)
             #else
             startCatalogPlayback(session, channel: channel, store: store); showOnStart()
             #endif
@@ -308,7 +310,13 @@ struct PlaybackView: View {
             if !Task.isCancelled { toggleFullScreen() }
         }
         #endif
-        .onChange(of: channel) { _, channel in startCatalogPlayback(session, channel: channel, store: store); showOnStart(opening: false) }
+        .onChange(of: channel) { _, channel in
+            startCatalogPlayback(session, channel: channel, store: store)
+            #if os(iOS)
+            updateDownloadPortrait(for: channel)
+            #endif
+            showOnStart(opening: false)
+        }
         #if os(tvOS) && DEBUG
         // `-qaClosePlayer <seconds>`: the player closes after that long, as the remote's Back does (#2691 QA).
         .task {
@@ -326,7 +334,9 @@ struct PlaybackView: View {
         .onChange(of: session.showsPicture) { _, showing in
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
-            PlayerOrientation.set(landscape: session.pictureLandscape ?? true)
+            let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
+                ? false : (session.pictureLandscape ?? true)
+            PlayerOrientation.set(landscape: landscape)
         }
         .onAppear { watch?.opened(session) }
         #endif
@@ -430,6 +440,27 @@ struct PlaybackView: View {
 
     /// The video's lines and episodes for the player's Episodes menu and info-panel tab: nil for one episode.
     private var episodeChoices: EpisodeChoices? {
+        if channel.url.scheme == DownloadLibrary.scheme {
+            let items = DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url)
+            guard items.count > 1 else { return nil }
+            let episodes = items.map { Episode(id: $0.id, name: $0.episode, address: "", flag: $0.source.flag) }
+            var seen = Set<String>()
+            let flags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+            let labels = Dictionary(uniqueKeysWithValues: items.map {
+                ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.episode)))
+            })
+            let store = store, channel = channel
+            return EpisodeChoices(
+                key: "cached:\(items.map(\.id).joined(separator: ","))",
+                lines: flags.map { flag in (flag, episodes.filter { $0.flag == flag }) },
+                labels: labels, current: channel.url.host(),
+                busy: false,
+                select: { episode in
+                    guard let item = items.first(where: { $0.id == episode.id }) else { return }
+                    store.playing = store.savedChannel(item)
+                },
+                panel: { AnyView(TVPlayerEpisodesPanel(channel: channel).environment(store)) })
+        }
         guard let catalog = store.catalog(for: channel), catalog.video.episodes.count > 1 else { return nil }
         let episodes = catalog.video.episodes
         var seen = Set<String>()
@@ -653,6 +684,19 @@ struct PlaybackView: View {
     private var playerLayout: MobilePlayerLayout {
         guard let watch else { return .screen }
         return watch.fullScreen ? .pageFullScreen : .inline
+    }
+
+    @MainActor private func updateDownloadPortrait(for channel: Channel) {
+        guard watch == nil else { return }
+        // Only where the player turns the screen: an iPhone's, not iPad's or iPhone Duo's inner display.
+        let turns = playerLayout == .screen && PlayerOrientation.available
+            && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
+        let enabled = turns && UserDefaults.standard.bool(forKey: DownloadPortraitPlayback.key)
+        switch downloadPortraitTransition.update(for: channel.url, enabled: enabled) {
+        case .portrait: PlayerOrientation.set(landscape: false)
+        case .refresh: PlayerOrientation.refresh()
+        case nil: break
+        }
     }
 
     /// Back: closes the player; on a watch page, leaves Full Screen, or the page.

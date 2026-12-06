@@ -81,6 +81,13 @@ public enum DanmakuSource {
         lock.withLock { tracks[url.absoluteString] != nil || feeds[url.absoluteString] != nil }
     }
 
+    /// The raw comment feed registered for an address, if any — for a cached copy to
+    /// re-register under its own address (#4819). A Bilibili feed registers as a cid
+    /// track, not a feed, so this is nil for those; their cid travels with the download.
+    public static func feed(for url: URL) -> String? {
+        lock.withLock { feeds[url.absoluteString]?.feed }
+    }
+
     /// The comments for a media address in time order, or nil when it has none.
     public static func comments(for url: URL, session: URLSession = .shared) async -> [Danmaku]? {
         if let track = lock.withLock({ tracks[url.absoluteString] }) {

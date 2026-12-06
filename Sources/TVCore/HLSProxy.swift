@@ -810,11 +810,14 @@ public actor HLSProxy {
     /// that didn't come in 20 s (-12884), one AVPlayer can't read (-1002, -12642, -12645, -16170, -12646, -15517,
     /// -15519), a master playlist too slow before its long download timer (-16839), or an HTTP 400 for an address
     /// AVPlayer sent with a space or a Chinese character in it (-16845).
-    public static func recovers(_ error: Error?) -> Bool {
+    public static func recovers(_ error: Error?, onDemandPlaylist: Bool = false) -> Bool {
         let codes: Set<Int> = [-12884, -1002, -12642, -12645, -16170, -12646, -15517, -15519, -16839]
         var current = error as NSError?
         while let error = current {
             if ["CoreMediaErrorDomain", NSOSStatusErrorDomain].contains(error.domain), codes.contains(error.code) { return true }
+            // On a tvOS VOD startup failure (-12718), try fetching the playlist and resolving its
+            // redirects and segment addresses through the proxy before AVPlayer opens it again.
+            if onDemandPlaylist, error.domain == "CoreMediaErrorDomain", error.code == -12718 { return true }
             if error.domain == "CoreMediaErrorDomain", error.code == -16845, error.localizedDescription.contains("HTTP 400") { return true }
             if error.domain == NSURLErrorDomain, error.code == NSURLErrorUnsupportedURL { return true }
             current = error.userInfo[NSUnderlyingErrorKey] as? NSError

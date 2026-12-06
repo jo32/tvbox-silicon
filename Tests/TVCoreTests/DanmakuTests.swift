@@ -176,6 +176,19 @@ struct CastMediaDanmakuTests {
         #expect(DanmakuSource.has(feed))
     }
 
+    @Test func feedForReturnsTheRegisteredFeed() {
+        // A cached copy re-registers the feed under its own address (#4819); a Bilibili feed
+        // registers as a cid track instead, so it reads back nil and its cid covers it.
+        let stream = URL(string: "https://example.com/\(UUID().uuidString)/stream.m3u8")!
+        let bilibili = URL(string: "https://example.com/\(UUID().uuidString)/bili.m3u8")!
+        #expect(DanmakuSource.feed(for: stream) == nil)
+        #expect(DanmakuSource.register(stream, feed: "https://example.com/comments.xml", duration: nil))
+        #expect(DanmakuSource.feed(for: stream) == "https://example.com/comments.xml")
+        #expect(DanmakuSource.register(bilibili, feed: "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=4347", duration: nil))
+        #expect(DanmakuSource.feed(for: bilibili) == nil)
+        #expect(DanmakuSource.has(bilibili))
+    }
+
     @Test func castMp4AddressesNameTheirPart() {
         let cast = URL(string: "http://14.17.92.11/upgcxcode/88/70/42500557088/42500557088-1-192.mp4?e=x&ua=tvproj")!
         #expect(DanmakuSource.registerBilibiliMedia(cast) && DanmakuSource.has(cast))
