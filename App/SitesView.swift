@@ -3628,6 +3628,7 @@ struct VideoDetailView: View {
     }
     /// Douban rates films and series, not the short dramas, uploads and music TMDB's lookup skips.
     private func doubanApplies(_ detail: Video) -> Bool {
+        guard !AudioSources.isCandidate(client.site) else { return false }
         guard !TMDBMatch.skipsSource(key: client.site.key, api: client.site.api) else { return false }
         let request = TMDBMatch.Request(video: detail, listVideo: video,
                                         source: TMDBMatch.SourceRef(key: client.site.key, name: client.site.name))
