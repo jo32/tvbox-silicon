@@ -225,6 +225,21 @@ struct PlaybackRescueTests {
         #expect(after.file.range(of: Data(head + tail + remainder)) != nil)
     }
 
+    /// Sound in PES packets of unbounded length (0) has no end to wait for: it stays with its pictures, as it did
+    /// before lengths were followed.
+    @Test(arguments: [UInt8(0), 10]) func keepsEachPicturesSoundInItsRun(audioLength: UInt8) throws {
+        var cutter = TSCutter()
+        let runs = try cutter.feed(Data(TS.program() + TS.pictures(count: 150, keyEvery: 50, from: 0, audioLength: audioLength)))
+        #expect(runs.count == 2)
+        for run in runs {
+            let starts = stride(from: 0, to: run.file.count, by: 188).filter { offset in
+                let header = run.file.startIndex + offset
+                return run.file[header + 1] == 0x41 && run.file[header + 2] == 0x01
+            }
+            #expect(starts.count == 50)
+        }
+    }
+
     @Test func aJumpInTimeBeginsADiscontinuity() throws {
         var cutter = TSCutter()
         var runs = try cutter.feed(Data(TS.program() + TS.pictures(count: 150, keyEvery: 50, from: 0)))
@@ -296,7 +311,7 @@ private enum TS {
 
     /// Pictures at 25 per second, each a PES on PID 0x100 and a little sound on 0x101. Every `keyEvery`th carries
     /// its parameter sets (or, `flagged`, only the random access indicator).
-    static func pictures(count: Int, keyEvery: Int, from start: Int64, flagged: Bool = false) -> [UInt8] {
+    static func pictures(count: Int, keyEvery: Int, from start: Int64, flagged: Bool = false, audioLength: UInt8 = 10) -> [UInt8] {
         var bytes: [UInt8] = []
         for index in 0..<count {
             let time = start + Int64(index) * 3600
@@ -304,7 +319,7 @@ private enum TS {
             let nal: [UInt8] = key && !flagged ? [0, 0, 0, 1, 0x09, 0xF0, 0, 0, 0, 1, 0x67, 0x42] : [0, 0, 0, 1, 0x09, 0xF0, 0, 0, 0, 1, 0x41, 0x9A]
             bytes += packet(pid: 0x100, start: true, randomAccess: key && flagged, payload: [0, 0, 1, 0xE0, 0, 0, 0x80, 0x80, 5] + pts(time) + nal)
             bytes += packet(pid: 0x100, start: false, payload: [UInt8](repeating: 0xAB, count: 100))
-            bytes += packet(pid: 0x101, start: true, payload: [0, 0, 1, 0xC0, 0, 10, 0x80, 0x80, 5] + pts(time) + [0xFF, 0xF1])
+            bytes += packet(pid: 0x101, start: true, payload: [0, 0, 1, 0xC0, 0, audioLength, 0x80, 0x80, 5] + pts(time) + [0xFF, 0xF1])
         }
         return bytes
     }

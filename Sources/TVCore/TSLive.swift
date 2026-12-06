@@ -80,6 +80,8 @@ struct TSCutter: LiveCutter {
         var packets = Data()
     }
     private var pendingPES: [Int: PES] = [:]
+    /// Tracks whose PES packets have no length: they go into runs as they come, whatever the next tables say.
+    private var unboundedPIDs: Set<Int> = []
     private var run = Data()
     private var runStart: Int64?
     private var lastPTS: Int64?
@@ -149,6 +151,7 @@ struct TSCutter: LiveCutter {
                     clockPID = video.pid; hasVideo = true; videoHEVC = video.type == 0x24
                     // Private PES also carries DVB AC-3 (stream type 0x06).
                     boundedPIDs = Set(streams.filter { Self.audioTypes.contains($0.type) || $0.type == 0x06 }.map(\.pid))
+                        .subtracting(unboundedPIDs)
                     pendingPES = pendingPES.filter { boundedPIDs.contains($0.key) }
                 } else if let audio = streams.first(where: { Self.audioTypes.contains($0.type) }) {
                     clockPID = audio.pid; hasVideo = false
@@ -211,7 +214,13 @@ struct TSCutter: LiveCutter {
             if pes.header.count == 6 {
                 guard pes.header.starts(with: [0, 0, 1]) else { return }
                 let length = Int(pes.header[4]) << 8 | Int(pes.header[5])
-                guard length > 0 else { return }
+                guard length > 0 else {
+                    // Unbounded: no end to wait for, so this track goes into runs as it comes, as every track did
+                    // before lengths were followed.
+                    unboundedPIDs.insert(pid); boundedPIDs.remove(pid)
+                    run.append(pes.packets)
+                    return
+                }
                 pes.remaining = length + 6 - received - payload.count
             }
         }

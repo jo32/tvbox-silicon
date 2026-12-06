@@ -262,8 +262,18 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private var renewals = 0
     static let renewalsInARow = 3
     private var segments: [Segment] = []
-    private var pending: [(index: Int, run: FLVSegmenter.Run)] = []
+    /// A cut being repackaged, in the order it came.
+    private struct Cut {
+        var index: Int
+        var run: FLVSegmenter.Run
+        var output: Task<HLSRemux.Output, Error>
+    }
+    private var pending: [Cut] = []
     private var processing: Task<Void, Never>?
+    /// Cuts refused before the first was published because their audio track could not be read.
+    private var unreadableAudio = 0
+    /// After this many such cuts the stream plays without sound, as it did before audio was checked.
+    static let unreadableAudioBeforeSilence = 2
     private var nextCut = 0
     private var lastCut: Int?
     private var rejected: Error?
@@ -476,40 +486,66 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     }
 
     private func add(_ runs: [FLVSegmenter.Run]) {
+        let device = device, requiresAudio = kind == "ts"
         lock.withLock {
             guard !closed else { return }
             for run in runs {
-                pending.append((nextCut, run))
+                // Repackaged side by side as they come, as before: a picture that is converted (tone mapped or
+                // deinterlaced) can take longer than its own length, and one at a time would fall behind.
+                let file = run.file
+                let output = Task.detached(priority: .userInitiated) {
+                    try HLSRemux.repackage(file, device: device, requireSourceAudio: requiresAudio)
+                }
+                pending.append(Cut(index: nextCut, run: run, output: output))
                 nextCut += 1
             }
-            if pending.count > Self.kept { pending.removeFirst(pending.count - Self.kept) }
+            if pending.count > Self.kept {
+                pending.prefix(pending.count - Self.kept).forEach { $0.output.cancel() }
+                pending.removeFirst(pending.count - Self.kept)
+            }
             if processing == nil {
                 processing = Task.detached(priority: .userInitiated) { [weak self] in
-                    self?.repackagePending()
+                    await self?.publishPending()
                 }
             }
         }
     }
 
-    /// Publish only playable segments. A failed cut may be followed by good data on the same connection.
-    private func repackagePending() {
+    /// Publish only playable segments, in order. A failed cut may be followed by good data on the same connection.
+    private func publishPending() async {
         while !Task.isCancelled {
-            let item = lock.withLock { () -> (index: Int, run: FLVSegmenter.Run)? in
+            let cut = lock.withLock { () -> Cut? in
                 if pending.isEmpty || closed {
                     processing = nil
                     return nil
                 }
                 return pending.removeFirst()
             }
-            guard let (sourceIndex, run) = item else { wake(); return }
+            guard let cut else { wake(); return }
+            let sourceIndex = cut.index, run = cut.run
             do {
-                let output = try HLSRemux.repackage(run.file, device: device, requireSourceAudio: kind == "ts")
+                let output: HLSRemux.Output
+                do { output = try await cut.output.value }
+                catch let error where HLSRemux.unreadableAudio(error) && playsWithoutUnreadableAudio() {
+                    // An audio track the stream lists but never fills (or that can't be read): play the picture.
+                    output = try HLSRemux.repackage(run.file, device: device)
+                }
                 try publish(output, run: run, sourceIndex: sourceIndex)
             } catch {
                 Diagnostics.shared.record(.warning, "remux", "\(kind) live skipped segment \(sourceIndex): \(Diagnostics.describe(error))")
                 lock.withLock { rejected = error }
             }
             wake()
+        }
+    }
+
+    /// Whether a cut whose audio can't be read is published without it: once the stream plays without sound, or
+    /// when the first cuts all had such audio. A stream playing with sound skips the cut instead.
+    private func playsWithoutUnreadableAudio() -> Bool {
+        lock.withLock {
+            if !segments.isEmpty { return !tracks.contains(1) }
+            unreadableAudio += 1
+            return unreadableAudio > Self.unreadableAudioBeforeSilence
         }
     }
 
@@ -610,7 +646,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     func close() {
         let (task, network, processing) = lock.withLock { () -> (URLSessionDataTask?, URLSession?, Task<Void, Never>?) in
             closed = true
-            defer { pending = []; segments = []; initializations = [:]; self.processing = nil }
+            defer { pending.forEach { $0.output.cancel() }; pending = []; segments = []; initializations = [:]; self.processing = nil }
             return (self.task, self.network, self.processing)
         }
         watchdog?.cancel()
