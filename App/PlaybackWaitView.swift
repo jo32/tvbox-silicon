@@ -32,7 +32,7 @@ struct PlaybackWait: Equatable {
     /// When the wait began, if it began before this view (see `PlaybackWaitView.init`).
     var since: Date? = nil
     let state: @MainActor (TimeInterval) -> PlaybackWait
-    /// Fades in, but goes at once: the first frame takes its place with no crossfade.
+    /// Fades in, but goes at once: the start's wait leaves through its dots by itself (`PlaybackWaitLayer`).
     static let transition = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
     var view: some View {
         PlaybackWaitView(artwork: artwork, starting: starting, showsWords: showsWords, appearAfter: appearAfter, since: since, state: state).id(starting)
@@ -50,6 +50,10 @@ struct PlaybackWaitView: View {
     let state: @MainActor (TimeInterval) -> PlaybackWait
     @State private var started: Date
     @State private var poster: CGImage?
+    /// Settings › Playback › Loading Animation, read once a wait begins.
+    @State private var pattern = DotPattern.current
+    /// Classic (`LoadingStyle`): the spinner and the light sweep from before the dots.
+    @State private var classic = LoadingStyle.isClassic
 
     /// A view made again mid-wait (the Mac's player view is remade when its controls come) picks up where the last one
     /// was: the wait's own start, and the cover already decoded, in its first frame. Starting over, the cover went and
@@ -109,24 +113,34 @@ struct PlaybackWaitView: View {
         .clipped()
     }
 
-    /// The artwork filling the whole player, blurred, whatever its shape; a dark band with the light passing over it
-    /// where the picture will be when there is none.
-    @ViewBuilder private func artwork(in size: CGSize, picture: CGRect) -> some View {
-        if let poster {
-            Color.black.overlay {
-                Image(decorative: poster, scale: 1).resizable().scaledToFill()
-                    .blur(radius: max(16, min(size.width, size.height) * 0.04), opaque: true)
-                    .overlay(Color.black.opacity(0.3))
-            }
-            .frame(width: size.width, height: size.height).clipped()
-            .transition(.opacity)
-        } else {
-            ZStack {
+    /// The artwork filling the whole player, blurred, whatever its shape, or plain black when
+    /// there is none (Classic: a dark band where the picture will be); either way the chosen pattern's dots breathe across the whole player (`BreathingField`).
+    private func artwork(in size: CGSize, picture: CGRect) -> some View {
+        ZStack {
+            if let poster {
+                Color.black.overlay {
+                    Image(decorative: poster, scale: 1).resizable().scaledToFill()
+                        .blur(radius: max(16, min(size.width, size.height) * 0.04), opaque: true)
+                        .overlay(Color.black.opacity(0.3))
+                }
+                .frame(width: size.width, height: size.height).clipped()
+                .transition(.opacity)
+            } else {
                 Color.black
-                LinearGradient(colors: [Color(white: 0.15), Color(white: 0.06)], startPoint: .top, endPoint: .bottom)
-                    .overlay { if !reduceMotion { LightSweep() } }
-                    .frame(width: picture.width, height: picture.height).clipped()
-                    .position(x: picture.midX, y: picture.midY)
+                // Classic marks where the picture will be with a lighter band; the dots fill the player on plain black.
+                if classic {
+                    LinearGradient(colors: [Color(white: 0.15), Color(white: 0.06)], startPoint: .top, endPoint: .bottom)
+                        .overlay { if !reduceMotion { LightSweep() } }
+                        .frame(width: picture.width, height: picture.height).clipped()
+                        .position(x: picture.midX, y: picture.midY)
+                }
+            }
+            if !classic {
+                // Over the whole player, not just where the picture will be: in portrait that left a band of dots
+                // across the middle of a blurred screen.
+                BreathingField(pattern: pattern)
+                    .frame(width: size.width, height: size.height)
+                    .position(x: size.width / 2, y: size.height / 2)
             }
         }
     }
@@ -166,7 +180,8 @@ struct PlaybackWaitView: View {
         // don't jump when the controls come and go.
         return WaitLayout(card: picture, axis: size.width / 2, wordsTop: size.height / 2 + 34 + 22)
         #else
-        // AVKit spins its own wheel in the middle: the words stay low, above the transport bar.
+        // The words stay low, above the transport bar. AVKit's own wheel in the middle is hidden while they or the dots
+        // show (`TitleSafePlayerController.hidesLoadingIndicator`).
         return WaitLayout(card: picture, axis: size.width / 2, wordsBottom: bottomGap)
         #endif
     }
@@ -178,7 +193,8 @@ struct PlaybackWaitView: View {
             let stack = VStack(spacing: 10) {
                 if let wait {
                     HStack(spacing: 10) {
-                        ProgressView().appControlSize(.small).tint(.white)
+                        if classic { ProgressView().appControlSize(.small).tint(.white) }
+                        else { BreathingDots(size: Self.markSize, color: .white) }
                         // A new message replaces the old with a soft blur rather than two lines crossing.
                         line(wait, inline: layout.inlineCaption).lineLimit(1)
                             .id("\(wait.message)|\(wait.caption ?? "")|\(wait.suggestsLines)").transition(.blurReplace)
@@ -186,7 +202,7 @@ struct PlaybackWaitView: View {
                     .font(Self.pillFont)
                     .foregroundStyle(.white)
                     .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
-                    .glassSurface(.regular, in: Capsule())
+                    .playerSurface(.regular, in: Capsule(), backed: true)
                     if !layout.inlineCaption, let caption = caption(wait) {
                         caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
                             .multilineTextAlignment(.center).lineLimit(2)
@@ -235,23 +251,27 @@ struct PlaybackWaitView: View {
     private static let pillFont = Font.callout.weight(.medium)
     private static let captionFont = Font.caption
     private static let pillPadding: CGFloat = 16
+    private static let markSize: CGFloat = 30
     private static let captionWidth: CGFloat = 900
-    /// Clears the transport bar, which tvOS shows by itself while a video loads (its scrubber sits about 175 pt up).
-    private static let bottomGap: CGFloat = 250
+    /// Clears the transport bar, which tvOS shows by itself while a video loads: its scrubber sits about 175 pt up, and
+    /// the row of round buttons over it reaches about 280 pt up, so the words and their small print end above that.
+    private static let bottomGap: CGFloat = 320
     #elseif os(macOS)
     private static let pillFont = Font.callout.weight(.medium)
     private static let captionFont = Font.footnote
     private static let pillPadding: CGFloat = 10
+    private static let markSize: CGFloat = 16
     private static let captionWidth: CGFloat = 520
     #else
     private static let pillFont = Font.subheadline.weight(.medium)
     private static let captionFont = Font.footnote
     private static let pillPadding: CGFloat = 11
+    private static let markSize: CGFloat = 18
     private static let captionWidth: CGFloat = 520
     #endif
 }
 
-/// A wait's small print, under its words or spinner: how the download goes, then the last steps, the newest brightest.
+/// A wait's small print, under its words or loading mark: how the download goes, then the last steps, the newest brightest.
 struct WaitDetails: View {
     var detail: String?
     var steps: [String] = []
@@ -268,7 +288,8 @@ struct WaitDetails: View {
     }
 }
 
-/// A soft band of warm light that crosses the artwork every few seconds, as if the picture were developing.
+/// Classic's wait (`LoadingStyle`): a soft band of warm light that crosses the artwork every few seconds, as if the
+/// picture were developing.
 private struct LightSweep: View {
     private static let light = Color(red: 1, green: 0.93, blue: 0.83)
     var body: some View {

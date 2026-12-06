@@ -189,3 +189,17 @@ func aRealDanmuAPIServerFindsCommentsByTitleAndByPage() async throws {
     #expect(page.comments.count > 1000)
     #expect(page.source == DanmakuProvider.tencent.title)
 }
+
+/// #4492: adding a server must not probe it - a cold-starting danmu_api can be slow on its first request.
+/// `normalized` does the local format check only; `check` stays the opt-in network test.
+@Test func addingAServerDoesNotRequireANetworkProbe() throws {
+    let down = "https://down.example/api/v2"
+    let normalized = try DanmakuService.normalized(down)
+    #expect(normalized == "https://down.example")
+    let name = "danmaku.servers.test.\(UUID().uuidString)"
+    let suite = try #require(UserDefaults(suiteName: name))
+    defer { suite.removePersistentDomain(forName: name) }
+    try DanmakuService.save(servers: [normalized], defaults: suite)
+    // The saved list doesn't consult the server; a slow host would fail a check but is still addable.
+    #expect(DanmakuService.servers(defaults: suite) == [normalized])
+}

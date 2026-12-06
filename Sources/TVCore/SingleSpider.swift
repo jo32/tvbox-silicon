@@ -62,6 +62,16 @@ public enum ImportedFiles {
         #endif
     }
 
+    /// Which of several picked files are added as subscriptions. With a subscription among them (a JSON, a playlist),
+    /// only the first one is: scripts picked alongside it are its supporting files, which a bare `api` like `视频.js`
+    /// needs beside it (#2902). Picked on their own, every script is a spider of its own (#4408).
+    public static func subscriptions(among files: [URL]) -> [URL] {
+        if let subscription = files.first(where: { !isScript($0) }) { return [subscription] }
+        return files
+    }
+
+    static func isScript(_ file: URL) -> Bool { ["js", "py"].contains(file.pathExtension.lowercased()) }
+
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
     public static func add(_ file: URL) throws -> URL {
         let name = file.lastPathComponent.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
@@ -126,9 +136,11 @@ public enum ImportedFiles {
     static func data(at url: URL) throws -> Data? {
         guard let file = file(for: url) else { return nil }
         guard let data = try? Data(contentsOf: file) else {
-            // A config added as a file can name files beside it (`./py/x.py`), and only the config itself was added.
-            // That isn't a file from another device, so it says what is missing instead.
-            guard url.pathComponents.filter({ $0 != "/" }).count > 1 else { throw TVError.unsupported(missingMessage) }
+            // A config added as a file can name files beside it (`./x.js`, `./py/x.py`), and only the config itself was
+            // added. That isn't a file from another device, so it says what is missing instead. A file right beside the
+            // config has a one-part address like a file added on its own, and said "hasn't reached this device" (#4153).
+            // A subscription's own file missing here, one added on another device, never gets this far: its row says so
+            // and it isn't loaded (`Store.fetch`, #842), so what is read here is a file a loaded config names.
             throw TVError.unsupported(L10n.text("This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead.", "." + url.path(percentEncoded: false)))
         }
         return data
@@ -137,6 +149,7 @@ public enum ImportedFiles {
     /// What a file's address says when its copy isn't here. The subscription list follows the viewer to their other
     /// devices through iCloud, and a file's copy only when it is small (`syncedTexts`, #1235), so this is nearly always a
     /// large file, or one still on its way, added on another device (#842).
+    /// Shown on a subscription's row, before anything is read from it.
     public static var missingMessage: String {
         L10n.text("This file hasn't reached this device. A small file added on another device syncs through iCloud; for a large one, use a web address instead.")
     }

@@ -5,6 +5,10 @@ import VideoToolbox
 /// The frame above the seek bar's handle for a stream (#1600). `AVAssetImageGenerator` makes frames from files only;
 /// for HLS a second reader of the same stream, never played, seeks to where the finger is and hands over one frame.
 public enum ScrubPreview {
+    /// Settings › Playback › Scrub Preview Thumbnails (#4280): off, a slide or a drag shows only the bar and the time,
+    /// and no frame is made.
+    public static let thumbnailsKey = "player.scrubThumbnails"
+
     /// How far apart a stream's frames are asked for: about 240 across the video, 2 to 10 seconds. Each one is a
     /// segment to fetch, and a finger's smallest move on a film's bar is seconds anyway.
     public static func step(duration: Double) -> Double {

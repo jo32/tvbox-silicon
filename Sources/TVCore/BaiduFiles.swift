@@ -3,8 +3,10 @@ import Foundation
 /// Baidu Netdisk through the web API its own pages use (`pan.baidu.com/api/…`), signed in with the cookies (BDUSS,
 /// STOKEN) saved under Cloud Drive Accounts, the same sign-in plugins get. Files and folders are known by their
 /// path, as the drive itself names them. Videos play as the drive's own HLS copy (`/api/streaming`): Baidu slows
-/// down downloads of the original for accounts without a membership, but streams its copy at full speed, in the
-/// best quality the account may play. Everything else, and a video with no copy, plays from the original file.
+/// down downloads of the original for accounts without SVIP, but streams its copy at full speed, in the best
+/// quality the account may play (1080p at most). An SVIP account downloads originals at full speed, so its videos
+/// play the file itself, in 4K with HDR and every track. Everything else, and a video with no copy, plays from the
+/// original file.
 actor BaiduFiles {
     static let shared = BaiduFiles()
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
@@ -19,6 +21,8 @@ actor BaiduFiles {
     static let qualities = ["M3U8_AUTO_1080", "M3U8_AUTO_720", "M3U8_AUTO_480"]
     /// The longest an account without a membership is asked to wait before the copy plays (`adTime`).
     static let longestWait = 30
+    /// How long an account's membership is trusted before it's asked again.
+    static let membershipLifetime: TimeInterval = 3600
     /// Upper bound on the redirects `send` follows itself, before URLSession's own -1007 would fire.
     static let redirectLimit = 8
 
@@ -28,6 +32,8 @@ actor BaiduFiles {
     /// The saved cookie the jar was built from; signing in again starts a new jar.
     private var signedIn = ""
     private var jar = CookieJar()
+    /// Whether the sign-in it was asked for is an SVIP, and when it was asked.
+    private var membership: (cookie: String, svip: Bool, asked: Date)?
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Int) async throws -> Void)? = nil) {
@@ -76,8 +82,22 @@ actor BaiduFiles {
         return CloudFile(id: path, name: name, isFolder: folder, size: folder ? 0 : number(item["size"]) ?? 0, modified: modified)
     }
 
-    /// A video plays as the drive's HLS copy when it has one; otherwise, and for songs, the original file.
+    /// A video plays as the drive's HLS copy when it has one; otherwise, and for songs, the original file. An SVIP
+    /// account plays a video's original when the app can play it, and the copy only when the original can't be had.
     func stream(_ path: String, name: String) async throws -> URL {
+        if CloudFile.kind(of: name) == .video, CloudFile.playsOriginal(name), await isSVIP() {
+            do {
+                let source = try await original(path, name: name)
+                Diagnostics.shared.record(.info, "files", "baidu SVIP: playing the original")
+                return CloudStreams.register(source) { [self] in try? await original(path, name: name) }
+            } catch CloudFilesError.signInRequired(let drive) {
+                // The copy would ask with the same sign-in: say so rather than fail twice.
+                throw CloudFilesError.signInRequired(drive)
+            } catch {
+                Diagnostics.shared.record(.info, "files", "baidu SVIP original failed, trying the HLS copy: \(error.localizedDescription)")
+                return CloudStreams.registerPlaylist(try await playlist(path), headers: headers)
+            }
+        }
         if CloudFile.kind(of: name) == .video {
             do {
                 let copy = try await playlist(path)
@@ -132,6 +152,22 @@ actor BaiduFiles {
             }
         }
         throw last
+    }
+
+    /// Whether the signed-in account is an SVIP (`/api/loginStatus`: `login_info.is_svip` 1, or `vip_type` 2 as Baidu's
+    /// open API names SVIP), asked once an hour per sign-in. An answer that can't be had counts as no: the copy plays,
+    /// as it always did.
+    func isSVIP() async -> Bool {
+        let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
+        if let membership, membership.cookie == saved, -membership.asked.timeIntervalSinceNow < Self.membershipLifetime {
+            return membership.svip
+        }
+        guard let answer = try? await json("/loginStatus", []) else { return false }
+        let info = answer["login_info"] as? [String: Any]
+        let svip = Self.number(info?["is_svip"]) == 1 || Self.number(info?["vip_type"]) == 2
+        membership = (saved, svip, Date())
+        Diagnostics.shared.record(.info, "files", "baidu membership svip=\(svip)")
+        return svip
     }
 
     /// The original file's download link, which Baidu hands to its own clients' User-Agent.

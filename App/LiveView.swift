@@ -748,7 +748,7 @@ struct FavoritesView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
                 ForEach(store.favorites.liveChannels) { channel in
                     // The other favorite channels are the ones to switch through in the player (#1010).
-                    ChannelCard(channel: channel) { store.watchFavorite($0) }
+                    ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
                 }
             }
         }
@@ -1034,6 +1034,8 @@ struct ChannelCard: View {
     @Environment(Store.self) private var store
     @Environment(\.stripDrag) private var drag
     let channel: Channel
+    /// Whether the card shows if the channel is on the air: the Favorites page does, where a room can be off.
+    var showsStatus = false
     /// How the card plays its channel, when it is one of a list to switch through (#1010).
     var play: ((Channel) -> Void)? = nil
     var body: some View {
@@ -1051,8 +1053,13 @@ struct ChannelCard: View {
                             // How quickly it answers, with Response Times on (#3843).
                             ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
                         }
-                        // What's on now, when the playlist has a guide (#802).
-                        NowOnText(channel: channel, otherwise: channel.displayGroup).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 0) {
+                            // On the air or not, for a live room on the Favorites page.
+                            if showsStatus, LiveStatusProbe.probes(channel) { LiveStatusBadge(channel: channel) }
+                            // What's on now, when the playlist has a guide (#802).
+                            NowOnText(channel: channel, otherwise: channel.displayGroup).lineLimit(1)
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())

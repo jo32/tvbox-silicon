@@ -37,6 +37,10 @@ int tvs_ass_event_count(const TVSRenderer *renderer);
 /// big (0: the frame's). Returns 1 with `image` when it differs from the last render, 0 when it is the same (and
 /// `image` is untouched), -1 on failure.
 int tvs_ass_render(TVSRenderer *renderer, int64_t time, int width, int height, int videoWidth, int videoHeight, TVSImage *image);
+/// As `tvs_ass_render`, with the picture `insetTop`, `insetBottom`, `insetLeft` and `insetRight` pixels in from the frame's edges (#4187):
+/// the script's sizes and positioned signs count from the picture, and its dialogue may sit in the space around it.
+int tvs_ass_render_inset(TVSRenderer *renderer, int64_t time, int width, int height, int videoWidth, int videoHeight,
+                         int insetTop, int insetBottom, int insetLeft, int insetRight, TVSImage *image);
 
 #ifdef __cplusplus
 }

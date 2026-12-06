@@ -903,7 +903,7 @@
 "Choose your tabs and their order." = "탭과 순서를 선택하세요.";
 "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More." = "드래그하여 순서를 변경합니다. 탭 막대에는 최대 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
 "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More." = "드래그하여 순서를 변경합니다. 여기에서는 탭 막대에 최대 7개, 휴대폰을 접었을 때는 4개 섹션이 들어가며 나머지는 ‘더 보기’에 있습니다.";
-"Drag to reorder. The tab bar and the sidebar show sections in this order." = "드래그하여 순서를 변경합니다. 탭 막대와 사이드바에 이 순서대로 섹션이 표시됩니다.";
+"Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit." = "드래그하여 순서를 변경합니다. 사이드바에는 모든 섹션이 이 순서대로 표시되고, 상단 탭 막대에는 앞에서부터 들어가는 만큼 표시됩니다.";
 "Add" = "추가";
 "Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, AList 서버의 주소를 붙여넣으세요.";
 "Up to Date" = "최신 상태";
@@ -998,6 +998,11 @@
 "Your feedback is now issue #%lld on GitHub." = "피드백이 GitHub의 이슈 #%lld(으)로 등록되었습니다.";
 "Send Another" = "하나 더 보내기";
 "Your Feedback" = "내 피드백";
+"Feedback from Pro members is handled first." = "Pro 회원의 피드백은 우선 처리됩니다.";
+"Core" = "Core";
+"Yingxia Core" = "Yingxia Core";
+"Feedback from Core members is handled first." = "Core 회원의 피드백은 우선 처리됩니다.";
+"Feedback from Pro and Core members is handled first." = "Pro 및 Core 회원의 피드백은 우선 처리됩니다.";
 "%lld sent · %lld adopted" = "%lld개 보냄 · %lld개 채택됨";
 "Received" = "접수됨";
 "Replied" = "답변 있음";
@@ -1226,6 +1231,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "화면을 미러링하거나 녹화하는 동안에는 Dolby Vision 비디오를 재생할 수 없습니다. 미러링 또는 녹화를 중지한 다음 다시 시도하세요.";
 "This device can't play this Dolby Vision video. Try another line." = "이 기기에서는 이 Dolby Vision 비디오를 재생할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This device couldn't show this video's picture, only its sound. Try another line." = "이 기기에서 이 비디오의 화면을 표시할 수 없어 소리만 재생되었습니다. 다른 회선을 사용해 보세요.";
+"The video kept loading but didn't play on this device. Try another line." = "비디오를 계속 불러왔지만 이 기기에서 재생되지 않았습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "이 Dolby Vision 비디오를 재생하려면 HDR이 필요합니다. Apple TV를 SDR로 유지하면서 재생하려면 ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜세요. 그러면 이러한 비디오를 재생하는 동안에만 TV가 HDR로 전환됩니다.";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "이 기기에서 이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용하거나, ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜서 HDR로 재생하세요.";
@@ -1914,6 +1920,7 @@
 "Turn Off" = "끄기";
 "Turn On" = "켜기";
 "Douban" = "Douban";
+"Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
 "Restart Now" = "지금 재시작";
@@ -2380,7 +2387,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "이 프로필의 구독, 즐겨찾기, 이어서 보기 및 검색 기록이 이 기기에서 삭제됩니다.";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "프로필마다 구독, 즐겨찾기, 이어서 보기, 팔로잉 중인 프로그램, 검색 기록이 따로 있습니다. iCloud와 동기화되는 것은 기본 프로필뿐이며, 다운로드, 계정, 설정은 공유됩니다.";
 "Built-in Danmaku Services" = "기본 제공 탄막 서비스";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때마다 테스트합니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "탄막이 있는 서버를 찾을 때까지 순서대로 요청합니다. 자체 호스팅한 danmu_api 등 Dandanplay 호환 서버를 루트 주소 또는 /api/v2로 끝나는 API 접두사로 추가하세요. 경로에 포함된 토큰도 지원됩니다. 서버를 추가할 때 강제로 테스트하지 않으며, 원할 때 언제든 「테스트」를 누를 수 있습니다. 탄막을 가져오기 위해 소스의 공식 회차 페이지가 추가한 서버로 전송됩니다. 주소는 이 기기에만 저장됩니다.";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "iQIYI, Tencent Video, Youku, Mango TV 또는 Bilibili의 회차 링크를 붙여넣으세요.";
 "No comments were found for this link." = "이 링크에서 탄막을 찾을 수 없습니다.";
 "Search On" = "검색 대상";
@@ -2452,6 +2459,7 @@
 "This Telegram post is no longer in the channel's public preview." = "이 Telegram 게시물은 더 이상 채널의 공개 미리보기에 없습니다.";
 "This Telegram post has no playable video." = "이 Telegram 게시물에는 재생할 수 있는 비디오가 없습니다.";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "이 동영상은 너무 커서 Telegram 공개 웹 미리보기에서 제공되지 않으므로 Yingxia에서 재생할 수 없습니다. Telegram 앱에서 시청하세요.";
+"Too large to play" = "용량 초과";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "이 회선은 재생 가능한 비디오가 아니라 클라우드 드라이브 공유 링크입니다. 해당 드라이브의 앱에서 링크를 열어 파일을 내 드라이브에 저장한 다음 ‘클라우드 파일’에서 재생하세요.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk가 공유 파일 목록을 반환하지 않았습니다. 링크가 만료되었을 수 있습니다.";
 "This Baidu share has no video Yingxia can play." = "이 Baidu 공유에는 Yingxia에서 재생할 수 있는 비디오가 없습니다.";
@@ -2516,6 +2524,8 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";
 "Battery Percentage" = "배터리 퍼센트";
+"Always Show" = "항상 표시";
+"Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
 "Select episodes to delete" = "삭제할 회차 선택";
@@ -2534,6 +2544,11 @@
 "Date" = "날짜";
 "No programs to replay on this date." = "이 날짜에 다시 볼 수 있는 프로그램이 없습니다.";
 "This program can no longer be replayed." = "이 프로그램은 더 이상 다시 볼 수 없습니다.";
+// Live TV: the program guide in the player (#4170).
+"Replaying" = "다시 보는 중";
+"No Programs" = "프로그램 없음";
+"The program guide has nothing for this channel on this date." = "편성표에 이 채널의 이 날짜 프로그램이 없습니다.";
+"Choose a program that has ended to replay it." = "방송이 끝난 프로그램을 선택하면 다시 볼 수 있습니다.";
 
 "Search results reached the memory limit. Try a more specific search." = "검색 결과가 메모리 한도에 도달했습니다. 검색어를 더 구체적으로 입력해 보세요.";
 
@@ -3258,6 +3273,10 @@
 "Hide Response Times" = "응답 시간 숨기기";
 "%lld ms" = "%lld밀리초";
 "No Response" = "응답 없음";
+"On Air" = "방송 중";
+"Off Air" = "방송 중 아님";
+"On-Air Badges" = "방송 상태 배지";
+"With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "방송 상태 배지를 켜면 즐겨찾기한 라이브 방에 방송 중인지 표시됩니다.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "라이브 TV에는 건너뛸 구간이 없으므로, 두 번 탭이 '앞뒤로 건너뛰기'일 때는 아무 동작도 하지 않습니다.";
 "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 밖의 곳에서는 아무 동작도 하지 않습니다.";
 "Low" = "낮음";
@@ -3368,12 +3387,30 @@
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
 "Choose Lyrics" = "가사 선택";
+
+// Word-timed lyrics import.
+"TTML Lyrics" = "TTML 가사";
+"Online TTML Lyrics" = "온라인 TTML 가사";
+"AMLL TTML DB Address" = "AMLL TTML DB 주소";
+"Official AMLL Service" = "AMLL 공식 서비스";
+"Custom Mirror" = "사용자 지정 미러";
+"Mirror Address" = "미러 주소";
+"Use Official Service" = "공식 서비스 사용";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "AMLL TTML DB에서 단어별 타이밍 가사를 자동으로 찾습니다. 일치하는 가사가 없으면 기존 가사를 사용합니다. 가져오거나 직접 선택한 가사가 우선됩니다.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "비워 두면 AMLL 공식 서비스를 사용합니다. 미러에는 곡 ID를 나타내는 %s가 포함된 HTTPS 주소가 필요합니다. %p는 ncm-lyrics 또는 qq-lyrics로 대체됩니다. 미러에서는 곡 ID로만 검색합니다.";
+"Enter an HTTPS address containing %s, or leave it empty." = "%s가 포함된 HTTPS 주소를 입력하거나 비워 두세요.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "활성화하면 가사 제공업체에 곡 ID를 전송합니다. 공식 서비스는 일치하는 가사를 찾기 위해 곡 제목도 받을 수 있습니다.";
+"Import TTML…" = "TTML 가져오기…";
+"Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
+"Unable to Import Lyrics" = "가사를 가져올 수 없음";
+"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "같은 곡이 재생되는 동안 1 MB 미만의 UTF-8 TTML 파일을 선택하세요.";
 "Choose Lyrics…" = "가사 선택…";
 "Song title or artist" = "곡 제목 또는 아티스트";
 "The lyrics found for this song" = "이 곡에 자동으로 찾은 가사";
 "Pick the entry that matches the song playing. It is kept for this song." = "재생 중인 곡과 맞는 항목을 고르세요. 이 곡에는 계속 그 가사가 쓰입니다.";
 "No lyrics in this entry." = "이 항목에는 가사가 없습니다.";
 "Lyrics Timing" = "가사 타이밍";
+"Lyrics Timing…" = "가사 타이밍…";
 "Fine Playback Speed" = "세부 재생 속도";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
 "Dark Theme" = "다크 테마";
@@ -3399,3 +3436,83 @@
 "Downloading the %@ model… %@" = "%@ 모델 다운로드 중… %@";
 "Couldn't download the %@ model" = "%@ 모델을 다운로드하지 못했습니다";
 "Upscaling pages with %@" = "%@(으)로 페이지를 업스케일하는 중";
+
+/* Settings › Playback › Loading Animation */
+"Loading Animation" = "로딩 애니메이션";
+"Pattern" = "패턴";
+"Reveal" = "나타나는 방식";
+"Matching Pattern" = "패턴에 맞춤";
+"Shown in the player while a video gets ready. The video then comes in through the dots." = "동영상을 준비하는 동안 플레이어에 표시되고, 이후 동영상이 점들 사이로 나타납니다.";
+"How the video comes in. Matching Pattern uses the one named under each pattern." = "동영상이 나타나는 방식입니다. ‘패턴에 맞춤’은 각 패턴 아래에 적힌 방식을 사용합니다.";
+"Ripple" = "물결";
+"Breath" = "숨결";
+"Double Helix" = "이중 나선";
+"Grain" = "입자";
+"Spiral Arms" = "나선 팔";
+"Smoke" = "연기";
+"Plasma" = "플라스마";
+"Light Band" = "빛의 띠";
+"Snowflakes" = "눈송이";
+"Lens" = "어안";
+"Halftone" = "망점";
+"Unzip" = "지퍼";
+"Denoise" = "노이즈 제거";
+"Spiral Wipe" = "나선 와이프";
+"Dissolve" = "디졸브";
+"Interference" = "간섭";
+"Stream" = "스트림";
+"Cell Bloom" = "셀 개화";
+"Breathing" = "호흡 속도";
+"Reveal Time" = "표시 시간";
+"Dot Spacing" = "점 간격";
+"Dot Size" = "점 크기";
+"Noise Scale" = "노이즈 크기";
+"Dot Glow" = "점 광채";
+"Dots" = "도트";
+"Classic: the spinners from before, in the player and while covers load." = "클래식: 이전의 로딩 표시를 사용합니다. 플레이어와 커버를 불러오는 동안 적용됩니다.";
+"Each pattern keeps its own values." = "값은 패턴마다 따로 저장됩니다.";
+"Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
+"Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더(여러 개를 한 번에 선택 가능).";
+"Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
+
+"Test Server" = "서버 테스트";
+"Server responded to the test." = "서버가 테스트에 응답했습니다.";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "서버가 준비되면 테스트하세요. 첫 응답이 느려도 저장에는 영향이 없습니다.";
+"Test" = "테스트";
+"Check These Again" = "이 소스들 다시 검사";
+"Checking again %lld of %lld" = "다시 검사 중 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "다시 검사: %lld개 응답 · %lld개 여전히 응답 없음";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "플레이어 스타일";
+"Glass" = "글라스";
+"Glass Tint in Light Mode" = "라이트 모드의 유리 색조";
+"Glass Tint in Dark Mode" = "다크 모드의 유리 색조";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "유리 색조의 농도입니다. 낮추면 커버가 더 비치고, 높이면 글자를 읽기 쉬워집니다.";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "지금 재생 중 화면이 창을 가득 채울 때의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
+"Ends in %@" = "%@ 후 종료";
+"Next song in %@" = "%@ 후 다음 곡";
+"Drag to Seek" = "드래그하여 이동";
+"Now" = "지금";
+"Mute" = "음소거";
+"Unmute" = "음소거 해제";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "블랙 골드";
+"Black Gold and Pink are for Pro members." = "블랙 골드와 핑크는 Pro 회원 전용입니다.";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "컨트롤 스타일";
+"Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
+"How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
+"Studio (Player Style)" = "스튜디오";
+"Glass and Studio are for Pro members." = "글라스와 스튜디오는 Pro 회원 전용입니다.";
+"Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
+"Free tries left: %@" = "남은 무료 체험 횟수: %@";
+"Your free tries of %@ are used up." = "%@ 무료 체험 횟수를 모두 사용했습니다.";
+"%@ %d" = "%@ %d";
+", " = ", ";

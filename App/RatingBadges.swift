@@ -5,7 +5,7 @@ import TVCore
 /// marks as vector art in Assets.xcassets/Ratings (sources in Docs/THIRD_PARTY_NOTICES.md); nothing is fetched.
 struct RatingValue: Hashable, Identifiable {
     enum Site: Hashable {
-        case douban, imdb, tmdb, trakt, metacritic, letterboxd
+        case douban, bangumi, imdb, tmdb, trakt, metacritic, letterboxd
         case tomatometer(fresh: Bool)
         case popcornmeter(upright: Bool)
     }
@@ -17,11 +17,13 @@ struct RatingValue: Hashable, Identifiable {
 
     private static func decimal(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
 
-    /// Every score known for a title, most wanted first: Douban for our viewers, then IMDb and Trakt, Rotten Tomatoes,
-    /// TMDB, Metacritic and Letterboxd. A row drops from the end what doesn't fit (`RatingBadgeRow`).
-    static func all(tmdb: Double?, douban: DoubanRating.Score?, external: ExternalRatings?) -> [RatingValue] {
+    /// Every score known for a title, most wanted first: Douban for our viewers (the device's, else the Worker's), then
+    /// Bangumi's for anime, IMDb and Trakt, Rotten Tomatoes, TMDB, Metacritic and Letterboxd. A row drops from the end
+    /// what doesn't fit (`RatingBadgeRow`).
+    static func all(tmdb: Double?, douban: DoubanRating.Score?, external: ExternalRatings?, bangumi: Double? = nil) -> [RatingValue] {
         var values: [RatingValue] = []
-        if let douban { values.append(.douban(douban)) }
+        if let douban = Self.douban(douban, external) { values.append(douban) }
+        if let bangumi = bangumi.flatMap(Self.bangumi) { values.append(bangumi) }
         if let imdb = external?.imdb { values.append(RatingValue(site: .imdb, score: decimal(imdb.rating), name: L10n.text("IMDb"))) }
         if let trakt = external?.trakt { values.append(.trakt(trakt)) }
         if let tomatoes = external?.rottenTomatoes {
@@ -40,18 +42,35 @@ struct RatingValue: Hashable, Identifiable {
         return values
     }
 
-    /// What a poster card has room for: Douban, then IMDb (else TMDB), then Trakt.
-    static func compact(tmdb: Double?, douban: DoubanRating.Score?, external: ExternalRatings?) -> [RatingValue] {
+    /// What a poster card has room for: Douban, Bangumi's for anime, then IMDb (else TMDB), then Trakt; a title with
+    /// fewer than two of those gets the others' (Rotten Tomatoes, Metacritic, Letterboxd), so as many cards as can
+    /// show a score.
+    static func compact(tmdb: Double?, douban: DoubanRating.Score?, external: ExternalRatings?, bangumi: Double? = nil) -> [RatingValue] {
         var values: [RatingValue] = []
-        if let douban { values.append(.douban(douban)) }
+        if let douban = Self.douban(douban, external) { values.append(douban) }
+        if let bangumi = bangumi.flatMap(Self.bangumi) { values.append(bangumi) }
         if let imdb = external?.imdb { values.append(RatingValue(site: .imdb, score: decimal(imdb.rating), name: L10n.text("IMDb"))) }
         else if let tmdb = tmdb.flatMap(Self.tmdb) { values.append(tmdb) }
         if let trakt = external?.trakt { values.append(.trakt(trakt)) }
+        if values.count < 2 {
+            let others = all(tmdb: nil, douban: nil, external: external).filter { value in
+                ![.imdb, .trakt, .douban].contains(value.site) && !values.contains(value)
+            }
+            values += others.prefix(2 - values.count)
+        }
         return values
     }
 
     static func douban(_ score: DoubanRating.Score) -> RatingValue {
         RatingValue(site: .douban, score: decimal(score.value), label: score.caption)
+    }
+    /// The device's Douban score, else the one the Worker read.
+    static func douban(_ score: DoubanRating.Score?, _ external: ExternalRatings?) -> RatingValue? {
+        if let score { return .douban(score) }
+        return external?.douban.map { RatingValue(site: .douban, score: decimal($0.rating), name: L10n.text("Douban")) }
+    }
+    static func bangumi(_ rating: Double) -> RatingValue? {
+        rating > 0 ? RatingValue(site: .bangumi, score: decimal(rating), name: L10n.text("Bangumi")) : nil
     }
     static func tmdb(_ rating: Double) -> RatingValue? {
         rating > 0 ? RatingValue(site: .tmdb, score: decimal(rating), name: L10n.text("TMDB")) : nil
@@ -69,6 +88,7 @@ extension RatingValue.Site {
     var asset: String {
         switch self {
         case .douban: "RatingDouban"
+        case .bangumi: "RatingBangumi"
         case .imdb: "RatingIMDb"
         case .tmdb: "RatingTMDB"
         case .trakt: "RatingTrakt"
@@ -84,6 +104,7 @@ extension RatingValue.Site {
     var shape: (aspect: CGFloat, height: CGFloat) {
         switch self {
         case .douban: (1, 0.92)
+        case .bangumi: (1, 0.96)
         case .imdb: (575 / 289.83, 0.92)
         case .tmdb: (190.24 / 81.52, 0.8)
         case .trakt: (1, 0.96)
@@ -99,6 +120,9 @@ extension RatingValue.Site {
 struct RatingBadge: View {
     let value: RatingValue
     let size: CGFloat
+    #if os(iOS)
+    @Environment(\.displayScale) private var scale
+    #endif
     var body: some View {
         let shape = value.site.shape
         HStack(spacing: size * 0.26) {
@@ -121,11 +145,35 @@ struct RatingBadge: View {
             context.draw(context.resolve(Image(value.site.asset).resizable().interpolation(.high)),
                          in: CGRect(origin: .zero, size: size))
         }
+        #elseif os(iOS)
+        // A bitmap drawn once per logo and size: the SVG drawn again for every badge that scrolled into view cost
+        // Discover's rows frames as they appeared.
+        let shape = value.site.shape
+        Image(uiImage: RatingLogoCache.image(value.site.asset, size: CGSize(width: size * shape.height * shape.aspect, height: size * shape.height), scale: scale))
+            .resizable()
         #else
         Image(value.site.asset).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         #endif
     }
 }
+
+#if os(iOS)
+/// The rating sites' SVG logos as bitmaps at the size they are shown, drawn once each.
+@MainActor enum RatingLogoCache {
+    private static var images: [String: UIImage] = [:]
+
+    static func image(_ asset: String, size: CGSize, scale: CGFloat) -> UIImage {
+        let key = "\(asset) \(size.width)x\(size.height)@\(scale)"
+        if let image = images[key] { return image }
+        guard let logo = UIImage(named: asset), size.width > 0, size.height > 0 else { return UIImage() }
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = scale
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in logo.draw(in: CGRect(origin: .zero, size: size)) }
+        images[key] = image
+        return image
+    }
+}
+#endif
 
 /// A title's scores on one line, never wrapped and never cut: what doesn't fit is dropped from the end, the least wanted
 /// first (`RatingValue.all`). `limit` caps it further, as on poster cards.
@@ -182,6 +230,8 @@ struct CardFactsLine: View {
     var firstFactOnly = false
     var factsColor = Color.primary.opacity(0.56)
     var badgeColor = Color.primary.opacity(0.8)
+    /// The facts are cut short beside one badge rather than given up for it (a followed series' next episode).
+    var keepsFacts = false
 
     var body: some View {
         let badges = Array(values.prefix(2))
@@ -191,24 +241,32 @@ struct CardFactsLine: View {
             text(facts).lineLimit(1)
         } else {
             ViewThatFits(in: .horizontal) {
-                ForEach(Self.candidates(facts.count, badges.count), id: \.self) { pair in
+                ForEach(Self.candidates(facts.count, badges.count, keepsFacts: keepsFacts), id: \.self) { pair in
                     HStack(spacing: size * 0.4) {
                         if pair[0] > 0 { text(Array(facts.prefix(pair[0])) + [""]).fixedSize() }
                         row(Array(badges.prefix(pair[1])))
                     }
                 }
-                text(facts).lineLimit(1)
+                // The last view is what shows when none fits: the facts cut short beside one badge, or the facts alone.
+                if keepsFacts, !facts.isEmpty {
+                    HStack(spacing: size * 0.4) {
+                        text(facts).lineLimit(1)
+                        row(Array(badges.prefix(1)))
+                    }
+                } else {
+                    text(facts).lineLimit(1)
+                }
             }
         }
     }
 
     /// (facts, badges) to try, the fullest first.
-    static func candidates(_ facts: Int, _ badges: Int) -> [[Int]] {
+    static func candidates(_ facts: Int, _ badges: Int, keepsFacts: Bool = false) -> [[Int]] {
         var list: [[Int]] = []
         for count in stride(from: badges, through: 1, by: -1) {
             for kept in stride(from: facts, through: min(facts, 1), by: -1) { list.append([kept, count]) }
         }
-        if facts > 0 { list.append([0, 1]) }
+        if facts > 0, !keepsFacts { list.append([0, 1]) }
         return list
     }
 
