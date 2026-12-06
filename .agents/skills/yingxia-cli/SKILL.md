@@ -78,7 +78,7 @@ Useful options:
   log and error in `<dir>/evidence/<site>/`. Read those instead of guessing.
 - In those results `ok` is always a Boolean: `true` passed, `false` failed (`failed` names the stage, `error` says why).
   A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
-- `check` plays the first episode of each line (up to 4) and passes a source when any line plays; `lines` in the
+- `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the
   results (and the `lines:` row under a source in the output) gives each line's verdict, so a dead line shows even when
   the source passes.
 - `check` exits 0 only when every checked source passed. Check a few sources at a time (`--site`, `--only <text>`);

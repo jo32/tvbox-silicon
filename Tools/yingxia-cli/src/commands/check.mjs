@@ -12,7 +12,7 @@ import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 export const help = `yingxia check [subscription|spider file] [options]
 
 Runs each source the way a viewer uses it: home → category → (search) → detail → play → the first bytes of the
-media. It plays the first episode of each line (up to 4) and lists each line's verdict; a source passes when any
+media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
 line plays. Exit code 0 when every checked source passes.
 
 Options:
