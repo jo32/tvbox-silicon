@@ -118,6 +118,19 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             // everything up to here works, but the last step needs a browser, so it can't be checked from here.
             record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
             if (typeof url === 'string') record.playUrlFull = url;
+            if (typeof url === 'string' && /^https?:/i.test(url)) {
+                // The verdict stays partial either way, but a target page that already carries
+                // a .m3u8/.mp4 link is far more likely to play in the app's sniffer than one
+                // that does not (#4922). One light fetch, reference only; a failed probe
+                // never fails the check.
+                try {
+                    const { data } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 10000, limit: 65536 });
+                    const text = data.toString('latin1');
+                    record.sniffProbe = /\.m3u8/i.test(text) ? 'target page contains .m3u8'
+                        : /\.mp4/i.test(text) ? 'target page contains .mp4'
+                        : 'no .m3u8/.mp4 found in the first 64 KB of the target page';
+                } catch (error) { record.sniffProbe = `target page could not be fetched: ${error.message}`; }
+            }
             note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
             record.ok = true;
             record.partial = true;

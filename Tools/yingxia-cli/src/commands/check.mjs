@@ -72,7 +72,7 @@ export default async function check(argv) {
 
 function report(r, verbose) {
     const label = String(r.name ?? r.key).slice(0, 24).padEnd(24);
-    if (r.partial === true) out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})`)}`);
+    if (r.partial === true) out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})${r.sniffProbe ? ` · ${r.sniffProbe}` : ''}`)}`);
     else if (r.ok) out(`${green('PASS')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · ${r.media ?? ''}`)}`);
     else {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
