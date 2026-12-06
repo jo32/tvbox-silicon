@@ -134,6 +134,7 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                     verdict.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
                     if (typeof url === 'string') verdict.playUrlFull = url;
                     verdict.ok = true; verdict.partial = true;
+                    Object.defineProperty(verdict, 'headers', { value: playHeaders(site, played) }); // for the page probe below, not the results
                     continue;
                 }
                 if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
@@ -176,7 +177,13 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             : `${good.length + sniffed.length} of ${verdicts.length} lines play${sniffed.length ? ` (${sniffed.length} through the web sniffer)` : ''}${failed ? `, ${failed} failed` : ''}`);
         if (firstGood.media) { record.media = firstGood.media; note('media', `HTTP ${firstGood.status}, ${firstGood.media}`); }
         record.ok = true;
-        if (!good.length) record.partial = true;
+        if (!good.length) {
+            record.partial = true;
+            // The verdict stays partial either way, but a target page that already carries a .m3u8/.mp4 link is far more
+            // likely to play in the app's sniffer than one that does not (#4922). One light fetch of the first working
+            // line's page, a hint only; a failed probe never fails the check. Only `check` asks for it (context.probeSniffPage).
+            if (context.probeSniffPage && /^https?:/i.test(record.playUrlFull ?? '')) record.sniffProbe = await probeSniffTarget(record.playUrlFull, firstGood.headers);
+        }
     } catch (failure) {
         Object.assign(record, { ok: false, failed: stage, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, code: failure.code, diag: failure.diag ?? [] });
     } finally { caller?.close(); }
@@ -193,6 +200,17 @@ function detailFailure(message, log = '') {
     return network.length
         ? new Failure(`${message}; upstream network request failed: ${network[0]}`, { code: 'source_network', diag: network })
         : new Failure(message);
+}
+
+// Does the page a web-sniffer line points at mention a .m3u8/.mp4 link in its first 64 KB? Reference only (#4922).
+export async function probeSniffTarget(url, headers = {}) {
+    try {
+        const { data } = await fetchBytes(url, { headers, timeout: 10000, limit: 65536 });
+        const text = data.toString('latin1');
+        return /\.m3u8/i.test(text) ? 'target page contains .m3u8'
+            : /\.mp4/i.test(text) ? 'target page contains .mp4'
+            : 'no .m3u8/.mp4 found in the first 64 KB of the target page';
+    } catch (error) { return `target page could not be fetched: ${error.status ? `HTTP ${error.status}` : error.message}`; }
 }
 
 function safePath(url) { try { return new URL(url).pathname; } catch { return ''; } }
