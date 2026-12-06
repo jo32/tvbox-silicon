@@ -154,11 +154,19 @@ import XCTest
                 XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue,
                 "Select All", "全选"
             )).firstMatch
-            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: selectAll)
-            let ready = selectAll.waitForExistence(timeout: 4) && XCTWaiter.wait(for: [hittable], timeout: 3) == .completed
-            if !ready { capture("00-native-select-all-missing", app) }
-            let action = try XCTUnwrap(ready ? selectAll : nil, "Native Select All is unavailable: \(app.debugDescription)")
-            action.tap()
+            let appeared = selectAll.waitForExistence(timeout: 8)
+            if !appeared { capture("00-native-select-all-missing", app) }
+            let action = try XCTUnwrap(appeared ? selectAll : nil, "Native Select All is unavailable: \(app.debugDescription)")
+            let menuFrame = action.frame
+            XCTAssertFalse(menuFrame.isEmpty, "Native Select All has no visible bounds")
+            XCTAssertTrue(app.frame.contains(menuFrame), "Native Select All is outside the app")
+            if action.isHittable {
+                action.tap()
+            } else {
+                // iOS can expose a visible edit-menu item as non-hittable.
+                // Use its actual bounds; the raw empty/value checks below still apply.
+                action.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             field.typeText(XCUIKeyboardKey.delete.rawValue)
             let remaining = try XCTUnwrap(field.value as? String)
             XCTAssertTrue(remaining.isEmpty || remaining == field.placeholderValue, "Select All + Delete left text: \(remaining)")
