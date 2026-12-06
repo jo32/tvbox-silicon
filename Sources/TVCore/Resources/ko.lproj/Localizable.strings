@@ -2584,7 +2584,6 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "TheIntroDB, IntroDB, TheOtherDB에서 TV 회차나 영화의 오프닝 및 엔딩 시간을 찾습니다. 이 서비스에는 재생 중인 콘텐츠가 전달됩니다. 찾은 시간에는 ‘건너뛰기’ 버튼만 표시되며 자동으로 건너뛰지 않습니다.";
 
 // What the online intro and outro lookup found (#2653).
-"Match This Title…" = "이 작품 연결…";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "작품은 연결되었지만 시즌 또는 회차 번호를 확인할 수 없습니다. 오프닝 및 엔딩 시간을 직접 설정하세요.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "이 비디오는 TMDB 작품과 일치하지 않으므로 찾을 내용이 없습니다.";
 "No intro or outro times found for this episode." = "이 회차의 오프닝 및 엔딩 시간을 찾을 수 없습니다.";
