@@ -73,6 +73,15 @@ struct TSCutter: LiveCutter {
     private var clockPID: Int?
     private var videoHEVC = false
     private var hasVideo = false
+    private var boundedPIDs: Set<Int> = []
+    private struct PES {
+        var header = Data()
+        var remaining: Int?
+        var packets = Data()
+    }
+    private var pendingPES: [Int: PES] = [:]
+    /// Tracks whose PES packets have no length: they go into runs as they come, whatever the next tables say.
+    private var unboundedPIDs: Set<Int> = []
     private var run = Data()
     private var runStart: Int64?
     private var lastPTS: Int64?
@@ -123,7 +132,10 @@ struct TSCutter: LiveCutter {
             payload = base + 5 + length
         }
         guard control & 0x01 != 0, payload < bytes.endIndex else {
-            if started { run.append(bytes) }
+            if started {
+                if pendingPES[pid] != nil { pendingPES[pid]?.packets.append(bytes) }
+                else { run.append(bytes) }
+            }
             return nil
         }
         let body = bytes[payload...]
@@ -137,10 +149,20 @@ struct TSCutter: LiveCutter {
             if let streams = Self.streams(body) {
                 if let video = streams.first(where: { Self.videoTypes.contains($0.type) }) {
                     clockPID = video.pid; hasVideo = true; videoHEVC = video.type == 0x24
+                    // Private PES also carries DVB AC-3 (stream type 0x06).
+                    boundedPIDs = Set(streams.filter { Self.audioTypes.contains($0.type) || $0.type == 0x06 }.map(\.pid))
+                        .subtracting(unboundedPIDs)
+                    pendingPES = pendingPES.filter { boundedPIDs.contains($0.key) }
                 } else if let audio = streams.first(where: { Self.audioTypes.contains($0.type) }) {
                     clockPID = audio.pid; hasVideo = false
+                    boundedPIDs.removeAll()
+                    pendingPES.removeAll()
                 }
             }
+            return nil
+        }
+        if boundedPIDs.contains(pid) {
+            if started { appendPES(bytes, payload: body, pid: pid, starts: unitStart) }
             return nil
         }
         guard let clockPID, pid == clockPID, unitStart, let pts = Self.pts(body) else {
@@ -155,6 +177,7 @@ struct TSCutter: LiveCutter {
                 // The times began again or jumped (the relay reconnected to its source): a discontinuity.
                 closed = cut(end: last)
                 pendingDiscontinuity = true
+                pendingPES.removeAll()
                 started = false
             }
         }
@@ -174,6 +197,35 @@ struct TSCutter: LiveCutter {
         lastPTS = pts
         run.append(bytes)
         return closed
+    }
+
+    /// A picture keyframe can arrive between two TS packets of the same audio PES. Only completed PES packets
+    /// go into a run, so the next run gets the whole packet instead of leaving an unreadable tail in both.
+    private mutating func appendPES(_ packet: Data, payload: Data, pid: Int, starts: Bool) {
+        let previous = pendingPES.removeValue(forKey: pid)
+        guard var pes = starts ? PES() : previous else { return }
+        pes.packets.append(packet)
+        if let remaining = pes.remaining {
+            pes.remaining = remaining - payload.count
+        } else {
+            // An adaptation field can leave only part of the six-byte PES header in the first TS packet.
+            let received = pes.header.count
+            pes.header.append(payload.prefix(6 - received))
+            if pes.header.count == 6 {
+                guard pes.header.starts(with: [0, 0, 1]) else { return }
+                let length = Int(pes.header[4]) << 8 | Int(pes.header[5])
+                guard length > 0 else {
+                    // Unbounded: no end to wait for, so this track goes into runs as it comes, as every track did
+                    // before lengths were followed.
+                    unboundedPIDs.insert(pid); boundedPIDs.remove(pid)
+                    run.append(pes.packets)
+                    return
+                }
+                pes.remaining = length + 6 - received - payload.count
+            }
+        }
+        if let remaining = pes.remaining, remaining <= 0 { run.append(pes.packets) }
+        else { pendingPES[pid] = pes }
     }
 
     private mutating func cut(end: Int64) -> FLVSegmenter.Run? {
