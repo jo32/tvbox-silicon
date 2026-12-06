@@ -193,10 +193,24 @@ import UIKit
         prepare()
         // Sections can appear or hide between messages (a subscription added, the App Store gate): offer what's there now.
         if let store, let conversation, !conversation.isRunning { conversation.toolbox.replace(with: tools(store)) }
-        guard model.isEmpty else { conversation?.send(words); return }
+        guard model.isEmpty else { conversation?.send(words); holdWhileAnswering(); return }
         Task {
             await resolveModel()
             conversation?.send(words)
+            holdWhileAnswering()
+        }
+    }
+
+    /// Background time while an answer comes: iOS closed the request's connection a few seconds after the app left
+    /// the screen, and the answer failed with a lost connection (url-1005 in #4858's log). The system gives about
+    /// 30 seconds, enough for most answers; held until the turn is over.
+    private let grace = BackgroundGrace(name: "Assistant")
+    private func holdWhileAnswering() {
+        guard isRunning else { return }
+        grace.hold()
+        Task { [weak self] in
+            while let self, self.isRunning { try? await Task.sleep(for: .milliseconds(500)) }
+            self?.grace.release()
         }
     }
 
@@ -262,6 +276,7 @@ import UIKit
         if demo != nil { demo?.failure = nil; return }
         #endif
         conversation?.retry()
+        holdWhileAnswering()
     }
 
     // MARK: System prompt
