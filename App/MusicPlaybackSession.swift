@@ -12,6 +12,10 @@ typealias MusicTrack = TVCore.MusicTrack
 /// into the history, and where listening is gets saved, to continue later.
 /// A new song, or Stop, cancels everything for the old one, so a late answer never plays.
 @MainActor @Observable final class MusicPlaybackSession: SkipTimesEditing {
+    #if DEBUG && !os(tvOS)
+    /// `-qaNowPlayingCycles` has run (it runs once).
+    private static var qaCycled = false
+    #endif
     enum Phase: Equatable {
         case idle
         /// Finding a channel.
@@ -437,6 +441,23 @@ typealias MusicTrack = TVCore.MusicTrack
         #elseif DEBUG
         // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the player styles.
         if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
+        // `-qaNowPlayingCycles <n>` then closes and opens it again n times (6 s open, 7 s closed) and leaves it closed, to see
+        // that a style lets its memory go when the player closes. Once per launch.
+        let cycles = UserDefaults.standard.integer(forKey: "qaNowPlayingCycles")
+        if cycles > 0, !Self.qaCycled {
+            Self.qaCycled = true
+            Task { @MainActor in
+                for round in 1...cycles {
+                    try? await Task.sleep(for: .seconds(6))
+                    presentsPlayer = false
+                    try? await Task.sleep(for: .seconds(4))
+                    print("[perf] closed \(round)")
+                    // Time to read the memory while it's closed.
+                    try? await Task.sleep(for: .seconds(3))
+                    if round < cycles { presentsPlayer = true }
+                }
+            }
+        }
         #endif
     }
 
