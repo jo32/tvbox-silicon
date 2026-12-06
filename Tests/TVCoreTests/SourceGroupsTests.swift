@@ -108,6 +108,56 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["drive", "builtin.telegram.rmdj33"])
 }
 
+@Test func telegramChannelCardOpensItsChannelNotRecommended() throws {
+    let origin = URL(string: "https://t.me/RMDJ33")!
+    let telegram = TelegramSource.subscription("RMDJ33", origin: origin)
+    let channel = telegram.sites[0]
+    var driveRaw: [String: JSONValue] = ["key": .string("drive"), "searchable": .number(1)]
+    driveRaw["yingxia"] = .object(["builtin": .bool(true)])
+    let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: driveRaw)
+    let mainOrigin = URL(string: "https://one.example/a.json")!
+    let main = Subscription(origin: mainOrigin, importedAt: Date(), sites: [drive], lives: [], raw: [:])
+    let mainEntry = entry(mainOrigin.absoluteString, name: "One", enabled: true)
+    let channelEntry = entry(origin.absoluteString, name: "", enabled: true)
+    let documents = [mainOrigin.absoluteString: main, origin.absoluteString: telegram]
+    let make = { (pins: [Site], hidden: (Site) -> Bool) in
+        SourceGroups.make(entries: [mainEntry, channelEntry], documents: documents, builtIns: [drive, channel],
+                          builtInOrigin: mainOrigin, mergedSites: [drive, channel], pinOrder: pins,
+                          userHidden: hidden, includeHidden: false, jarURL: nil)
+    }
+    let groups = make([], { _ in false })
+    #expect(groups.map(\.id) == ["builtIn", "telegram"])
+    // Its card stays, named for the channel rather than "t.me", and opens the group its channel is in, never the
+    // Recommended sources another subscription brings.
+    #expect(channelEntry.title == "@RMDJ33")
+    #expect(!SubscriptionFiling.bringsBuiltIns(channelEntry, document: telegram))
+    #expect(SubscriptionFiling.bringsBuiltIns(mainEntry, document: main))
+    let card = try #require(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: groups))
+    #expect(card.opens.id == "telegram")
+    #expect(card.sites.map(\.key) == [channel.key])
+    #expect(SubscriptionFiling.card(for: mainEntry, document: main, groups: groups)?.opens.id == "builtIn")
+    // Pinned or hidden, the channel is found where it went.
+    #expect(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: make([channel], { _ in false }))?.opens.id == "pinned")
+    #expect(SubscriptionFiling.card(for: channelEntry, document: telegram, groups: make([], { $0.key == channel.key }))?.opens.id == "hidden")
+    // Turned off, it opens its settings, as any subscription that's off does.
+    #expect(SubscriptionFiling.card(for: entry(origin.absoluteString, name: "", enabled: false), document: telegram, groups: groups) == nil)
+    // A channel's card never gives way to the viewer's groups, so it can always be turned off or removed.
+    #expect(!SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, hasFolders: true))
+    // The name the viewer gave it, or a channel read through a mirror, still reads well.
+    #expect(entry(origin.absoluteString, name: "Dramas", enabled: true).title == "Dramas")
+    #expect(entry("https://t.me/s/RMDJ33", name: "", enabled: true).title == "@RMDJ33")
+}
+
+@Test func filingASubscriptionIntoAViewerGroupStillStandsItsCardDown() throws {
+    let copy = try document("https://one.example/a.json", keys: ["show"])
+    var site = try #require(copy.sites.first)
+    site.provenance = SourceProvenance(origin: copy.origin, spider: nil)
+    let group = SourceGroup(kind: .folder("mine"), title: "Mine", sites: [site])
+    let subscription = entry(copy.origin.absoluteString, name: "One", enabled: true)
+    #expect(SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: true))
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: false))
+}
+
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
     let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
     let server = CloudFilesSource.site(.alist(emby))
