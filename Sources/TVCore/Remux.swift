@@ -189,7 +189,15 @@ public enum Remux {
     /// the file was closed meanwhile.
     public static func relisten(_ url: URL) async throws -> URL? {
         guard let id = identifier(url), RemuxStore.shared.contains(id) else { return nil }
-        return try await RemuxServer.shared.base(replacing: url).appending(path: "\(id)/master.m3u8")
+        let name = url.lastPathComponent == FLVLiveSession.implicitHLGMaster ? FLVLiveSession.implicitHLGMaster : "master.m3u8"
+        return try await RemuxServer.shared.base(replacing: url).appending(path: "\(id)/\(name)")
+    }
+
+    static func masterWithoutHLG(for url: URL) -> URL? {
+        guard url.lastPathComponent == "master.m3u8",
+              let id = identifier(url), let stream = RemuxStore.shared.stream(id) as? FLVLiveSession,
+              stream.masterWithoutHLG != nil else { return nil }
+        return url.deletingLastPathComponent().appending(path: FLVLiveSession.implicitHLGMaster)
     }
 
     /// Stops reading and writing the file behind `url`.
@@ -748,7 +756,9 @@ actor RemuxServer {
             // A live stream's playlist is read again before it is answered.
             Task {
                 var text: String?
-                if name == "master" { text = stream.master } else if let track = Int(name) { text = await stream.playlist(track) }
+                if name == "master" { text = stream.master }
+                else if file == FLVLiveSession.implicitHLGMaster { text = (stream as? FLVLiveSession)?.masterWithoutHLG }
+                else if let track = Int(name) { text = await stream.playlist(track) }
                 guard let text else { return send(connection, status: 404) }
                 send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")
             }
