@@ -132,6 +132,14 @@ public struct MusicQueue: Codable, Equatable, Sendable {
         guard let duration, duration > endStallMargin, position.isFinite else { return false }
         return position >= duration - endStallMargin
     }
+
+    /// After a seek, a FLAC stream opened without exact timing runs its clock up to 3 s ahead of the sound, past the
+    /// song's length, and never posts its end (#2346). Its clock that far past the length means the sound is over.
+    public static let clockLead: Double = 3
+    public static func isPastEnd(position: Double, duration: Double?) -> Bool {
+        guard let duration, duration > 0, position.isFinite else { return false }
+        return position >= duration + clockLead
+    }
 }
 
 /// Whether the queue plays once, again from the top, or the same song again; stored by the player.

@@ -13,6 +13,10 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
         /// The viewer's Telegram channels, on their own instead of mixed into Recommended:
         /// they are added one channel at a time, and read differently from every other source.
         case telegram
+        /// The viewer's cloud drives and media servers from Cloud Files (Quark, Baidu, Emby, Jellyfin, Plex, fnOS, AList…),
+        /// each a "My <drive>" source: theirs, not sources included with Yingxia, so not in Recommended (#3597), yet on
+        /// the Sources page beside it to switch between quickly (#3188).
+        case cloudFiles
         /// A group the viewer made (`SourceFolders`), by its id.
         case folder(String)
         /// The sources the viewer hid, last on the page.
@@ -31,6 +35,7 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
         case .builtIn: "builtIn"
         case .subscription(let address): address
         case .telegram: "telegram"
+        case .cloudFiles: "cloudFiles"
         case .folder(let id): Self.folderID(id)
         case .hidden: "hidden"
         }
@@ -39,7 +44,7 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
 
 public enum SourceGroups {
     /// `folders` are the viewer's own groups (#3670), and `folderKey` a source's key in them: a source in one leaves
-    /// Recommended, Telegram or its subscription's group for it. A pinned source stays pinned.
+    /// Recommended, Drives & Servers, Telegram or its subscription's group for it. A pinned source stays pinned.
     public static func make(entries: [SubscriptionEntry], documents: [String: Subscription], builtIns: [Site], builtInOrigin: URL, mergedSites: [Site], pinOrder: [Site], userHidden: (Site) -> Bool, includeHidden: Bool, jarURL: URL?,
                             folders: [SourceFolder] = [], folderKey: (Site) -> String = { _ in "" }) -> [SourceGroup] {
         func isPinned(_ site: Site, fallback: URL) -> Bool {
@@ -59,8 +64,12 @@ public enum SourceGroups {
         let pinnedSites = pinOrder.filter(eligible)
         if !pinnedSites.isEmpty { groups.append(SourceGroup(kind: .pinned, title: "Pinned Group", sites: pinnedSites)) }
         let telegramSites = builtIns.filter { $0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
-        let builtInSites = builtIns.filter { !$0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
+        // Drives and media servers stay built-in sources (searched, run in-process), but they are the viewer's own, not
+        // sources included with Yingxia: they get their own group right after Recommended.
+        let builtInSites = builtIns.filter { !$0.isTelegram && !$0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
+        let cloudFilesSites = builtIns.filter { $0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
         if !builtInSites.isEmpty { groups.append(SourceGroup(kind: .builtIn, title: "Recommended", sites: builtInSites)) }
+        if !cloudFilesSites.isEmpty { groups.append(SourceGroup(kind: .cloudFiles, title: "Drives & Servers", sites: cloudFilesSites)) }
         if !telegramSites.isEmpty { groups.append(SourceGroup(kind: .telegram, title: "Telegram", sites: telegramSites)) }
         if !filing.isEmpty {
             var seen = Set<String>()
@@ -92,10 +101,14 @@ public enum SourceGroups {
     /// Telegram channels follow the sources page's Telegram group, and every other source follows
     /// the sources page: one subscription after another, in that page's order.
     /// Hidden sources stay in their group on the sources page and do not join this row.
-    public static func homeRow(pinned: [Site], builtIn: [Site], groups: [SourceGroup]) -> [Site] {
+    /// `arrange` is the viewer's own order (Arrange Sources) while it is on: then it orders the whole row, pinned and
+    /// built-in sources too, as it does the sources page and search (#4255). Sources it hasn't seen keep their places
+    /// after the ones it has.
+    public static func homeRow(pinned: [Site], builtIn: [Site], groups: [SourceGroup], arrange: (([Site]) -> [Site])? = nil) -> [Site] {
         let placed = Set((pinned + builtIn).map(\.id))
         let directory = groups.filter { $0.kind != .hidden }.flatMap(\.sites)
-        return pinned + builtIn + directory.filter { !placed.contains($0.id) }
+        let row = pinned + builtIn + directory.filter { !placed.contains($0.id) }
+        return arrange?(row) ?? row
     }
 }
 

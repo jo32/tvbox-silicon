@@ -21,7 +21,21 @@ interface Env {
   GITHUB_TOKEN?: string;
   // Local tests only (.dev.vars): a stand-in for https://api.github.com.
   GITHUB_API?: string;
+  // The accounts Worker (yingxia-accounts, private repo, src/procheck.ts), through a service binding: whether an
+  // install is signed in to a Pro member's account (paid) or a Core member's (given Pro's feedback perks by the
+  // developer). Missing or failing means neither.
+  ACCOUNTS?: {
+    installTier(install: string): Promise<Tier | null>;
+    // Pro and Core members' issues that have neither label yet, newest first, with the label each gets; and telling
+    // it they now have it.
+    issuesToLabel(limit: number): Promise<{ issue: number; label: Tier }[]>;
+    markLabeled(issues: { issue: number; label: Tier }[]): Promise<void>;
+  };
 }
+
+// Pro (paid) or Core (given by the developer): the same feedback perks, and a label of their own on the issue.
+type Tier = "pro" | "core";
+const TIERS = new Set<unknown>(["pro", "core"]);
 
 const MAX_BODY = 64 * 1024;
 const MAX_ITEMS = 50;
@@ -106,8 +120,20 @@ const FEEDBACK_MAX = 5000;
 // (#1581, #1485). The per-install cap keeps one person from using it up.
 const FEEDBACK_PER_INSTALL = 5;
 const FEEDBACK_PER_DAY = 300;
+// Pro and Core members: more of their own, and the everyone cap never turns them away. Their issues get the `pro` or
+// `core` label, which the developer's triage takes first.
+const PRO_FEEDBACK_PER_INSTALL = 20;
 // FEEDBACK_LIMITER's, in wrangler.jsonc.
 const FEEDBACK_PER_MINUTE = 2;
+
+// Whether the install belongs to a Pro or Core member. Never holds feedback up: a slow or failing check is neither.
+async function installTier(env: Env, install: string): Promise<Tier | null> {
+  if (!env.ACCOUNTS) return null;
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000));
+  const accounts = env.ACCOUNTS;
+  const answer = Promise.resolve().then(() => accounts.installTier(install)).then((tier) => (TIERS.has(tier) ? tier : null), () => null);
+  return Promise.race([answer, timeout]);
+}
 
 // Which cap refused it, how many it allows and in how many seconds one more fits, so the app can say so
 // (`Feedback.refusal` in Sources/TVCore/Feedback.swift).
@@ -128,7 +154,7 @@ const megabytes = (size: number) => `${(size / MB).toFixed(1)} MB`;
 // The issue is public. Its first line is the title, @names stay text instead of notifying strangers
 // (a zero-width space after the @), and the details come from the app, never from the install ID.
 // Pictures show in it and videos are linked; a log is only mentioned: its address stays private.
-export function issue(body: any, attached: Attached[] = []) {
+export function issue(body: any, attached: Attached[] = [], tier: Tier | null = null) {
   const message = text(body?.message, FEEDBACK_MAX).replace(/\r\n?/g, "\n").trim().replace(/@(?=[A-Za-z0-9_-])/g, "@​");
   const line = (message.split("\n").find((row) => row.trim()) ?? "").trim();
   const title = line.length > 80 ? line.slice(0, 79).trimEnd() + "…" : line;
@@ -150,7 +176,7 @@ export function issue(body: any, attached: Attached[] = []) {
   return {
     title,
     body: `${message}${shown}\n\n---\n\n${details.join("\n")}\n\n<sub>Sent from Settings → Send Feedback in the app.</sub>`,
-    labels: LABELS[body?.kind] ?? [],
+    labels: [...(LABELS[body?.kind] ?? []), ...(tier ? [tier] : [])],
   };
 }
 
@@ -180,11 +206,14 @@ async function feedback(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: 400 });
   }
   const now = Math.floor(Date.now() / 1000);
+  const tier = await installTier(env, install);
+  const pro = tier !== null;
+  const perInstall = pro ? PRO_FEEDBACK_PER_INSTALL : FEEDBACK_PER_INSTALL;
   const sent = await env.DB.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(install = ?), 0) AS mine FROM feedback WHERE received >= ?")
     .bind(install, now - 86400).first<{ everyone: number; mine: number }>();
-  if (sent && (sent.mine >= FEEDBACK_PER_INSTALL || sent.everyone >= FEEDBACK_PER_DAY)) {
-    const mine = sent.mine >= FEEDBACK_PER_INSTALL;
-    const max = mine ? FEEDBACK_PER_INSTALL : FEEDBACK_PER_DAY;
+  if (sent && (sent.mine >= perInstall || (!pro && sent.everyone >= FEEDBACK_PER_DAY))) {
+    const mine = sent.mine >= perInstall;
+    const max = mine ? perInstall : FEEDBACK_PER_DAY;
     // The max-th newest message still counted: once it is a day old, one more fits.
     const oldest = await env.DB.prepare(
       `SELECT received FROM feedback WHERE ${mine ? "install = ? AND " : ""}received >= ? ORDER BY received DESC LIMIT 1 OFFSET ?`,
@@ -205,7 +234,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       .map((row) => ({ id: row.id, kind: row.kind, size: row.size, url: `${env.FILES_URL}/${row.key}` }));
   }
 
-  const response = await github(env, "/issues", { method: "POST", body: JSON.stringify(issue(body, attached)) });
+  const response = await github(env, "/issues", { method: "POST", body: JSON.stringify(issue(body, attached, tier)) });
   if (!response.ok) return new Response(null, { status: 502 });
   const posted: any = await response.json();
   const number = whole(posted.number, Number.MAX_SAFE_INTEGER);
@@ -218,7 +247,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
       : []),
   ]);
-  return Response.json({ number: posted.number, url: posted.html_url }, { status: 201 });
+  return Response.json({ number: posted.number, url: posted.html_url, tier }, { status: 201 });
 }
 
 const MB = 1024 * 1024;
@@ -237,6 +266,9 @@ const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 // In any 24 hours: per install, and everyone's bytes together.
 const UPLOADS_PER_INSTALL = 30;
 const UPLOAD_BYTES_PER_INSTALL = 300 * MB;
+// Pro and Core members (installTier): more of their own, and the everyone cap never turns them away.
+const PRO_UPLOADS_PER_INSTALL = 100;
+const PRO_UPLOAD_BYTES_PER_INSTALL = 1024 * MB;
 const UPLOAD_BYTES_PER_DAY = 5 * 1024 * MB;
 // UPLOAD_LIMITER's, in wrangler.jsonc.
 const UPLOADS_PER_MINUTE = 10;
@@ -260,15 +292,17 @@ async function upload(request: Request, env: Env): Promise<Response> {
   if (length > rule.max) return Response.json({ max: rule.max }, { status: 413 });
 
   const now = Math.floor(Date.now() / 1000);
+  const pro = (await installTier(env, install)) !== null;
+  const files = pro ? PRO_UPLOADS_PER_INSTALL : UPLOADS_PER_INSTALL;
   const sent = await env.DB.prepare(
     `SELECT COALESCE(SUM(size), 0) AS everyone, COALESCE(SUM(install = ?), 0) AS files,
        COALESCE(SUM(CASE WHEN install = ? THEN size ELSE 0 END), 0) AS bytes, MIN(CASE WHEN install = ? THEN received END) AS oldest
      FROM uploads WHERE received >= ?`,
   ).bind(install, install, install, now - 86400).first<{ everyone: number; files: number; bytes: number; oldest: number | null }>();
-  if (sent && (sent.files >= UPLOADS_PER_INSTALL || sent.bytes + length > UPLOAD_BYTES_PER_INSTALL)) {
-    return tooMany("uploads", UPLOADS_PER_INSTALL, sent.oldest ? Math.max(60, sent.oldest + 86400 - now) : 3600);
+  if (sent && (sent.files >= files || sent.bytes + length > (pro ? PRO_UPLOAD_BYTES_PER_INSTALL : UPLOAD_BYTES_PER_INSTALL))) {
+    return tooMany("uploads", files, sent.oldest ? Math.max(60, sent.oldest + 86400 - now) : 3600);
   }
-  if (sent && sent.everyone + length > UPLOAD_BYTES_PER_DAY) return tooMany("everyone", FEEDBACK_PER_DAY, 3600);
+  if (!pro && sent && sent.everyone + length > UPLOAD_BYTES_PER_DAY) return tooMany("everyone", FEEDBACK_PER_DAY, 3600);
 
   const id = crypto.randomUUID();
   const key = `${rule.folder}/${id}.${extension}`;
@@ -325,7 +359,9 @@ async function status(number: number, env: Env, origin: string) {
   let result = null;
   if (found && !found.pull_request && found.labels?.some((label: any) => label?.name === "feedback")) {
     if (!comments.ok) return undefined;
-    result = { number, state: state(found), replies: replies(await comments.json()) };
+    // tier: from a Pro or Core member (its label), so taken first; the app tags it.
+    const labels = new Set(found.labels.map((label: any) => label?.name));
+    result = { number, state: state(found), replies: replies(await comments.json()), tier: labels.has("pro") ? "pro" : labels.has("core") ? "core" : null };
   }
   await caches.default.put(key, Response.json(result, { headers: { "cache-control": `max-age=${REPLIES_CACHE}` } }));
   return result;
@@ -388,6 +424,26 @@ async function contributorList(request: Request, env: Env): Promise<Response> {
   return result;
 }
 
+// Pro and Core members' other feedback (sent before, from another install or the Telegram group) gets their label too,
+// so all of theirs is tagged in the app and taken first. The accounts Worker knows whose issues they are.
+// A few at a time (each is a request): the cron comes back every 15 minutes.
+const PRO_LABELS_PER_RUN = 40;
+// In wrangler.jsonc's crons, next to the daily cleanup.
+const PRO_LABEL_CRON = "*/15 * * * *";
+
+async function labelProIssues(env: Env) {
+  if (!env.ACCOUNTS || !env.GITHUB_TOKEN) return;
+  const issues = await env.ACCOUNTS.issuesToLabel(PRO_LABELS_PER_RUN);
+  const done: { issue: number; label: Tier }[] = [];
+  for (const item of issues) {
+    if (!TIERS.has(item?.label) || !Number.isSafeInteger(item?.issue)) continue;
+    const response = await github(env, `/issues/${item.issue}/labels`, { method: "POST", body: JSON.stringify({ labels: [item.label] }) });
+    // Gone issues are done too, or they would be asked about forever.
+    if (response.ok || response.status === 404 || response.status === 410) done.push(item);
+  }
+  if (done.length) await env.ACCOUNTS.markLabeled(done);
+}
+
 const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Response>]> = {
   "/v1/reports": ["POST", receive],
   "/v1/feedback": ["POST", feedback],
@@ -404,7 +460,11 @@ export default {
     if (request.method !== method) return new Response(null, { status: 405, headers: { allow: method } });
     return handle(request, env);
   },
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
+    if (controller.cron === PRO_LABEL_CRON) {
+      await labelProIssues(env).catch((problem) => console.error(`pro labels: ${problem}`));
+      return;
+    }
     const now = Math.floor(Date.now() / 1000);
     const old = now - KEEP_DAYS * 86400;
     await env.DB.batch([

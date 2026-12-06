@@ -20,8 +20,11 @@ struct SearchSourcesEditor: View {
     private var groups: [SourceGroup] {
         var seen = Set<Site.ID>()
         return store.sourceGroups(includeHidden: false).compactMap { group in
-            // A pinned source is in its own subscription's group too.
-            guard group.kind != .pinned, group.kind != .hidden else { return nil }
+            // Pinned sources live only in the pinned group: `SourceGroups.make` keeps them out of their
+            // subscription's group, so skipping it here hid them from this editor — and a switch of the
+            // rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
+            // Hidden sources are never searched, so their group stays out.
+            guard group.kind != .hidden else { return nil }
             var group = group
             group.sites = group.sites.filter { $0.searchable && seen.insert($0.id).inserted }
             return group.sites.isEmpty ? nil : group
@@ -55,57 +58,96 @@ struct SearchSourcesEditor: View {
     }
 
     #if os(tvOS)
+    /// Two columns, as in Settings: the page and how many sources it asks on the left, the rule and the sources on the
+    /// right. Each group has one Select All / Deselect All beside its name and count, and a source's tick leads its row.
     private var tvBody: some View {
         let groups = groups
-        return NavigationStack {
+        let all = groups.flatMap(\.sites)
+        return HStack(alignment: .top, spacing: 64) {
+            tvSummary(on: all.count(where: included), total: all.count)
+                .frame(width: 330, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, 64)
+                .tvFocusSection()
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text("Ticked sources are searched. Hidden sources are never searched."))
-                        .font(.system(size: 24)).foregroundStyle(.secondary).padding(.bottom, 12)
-                    ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
-                        Button { setMode(mode, groups) } label: {
-                            TVSettingsRowLabel(title: title(mode), detail: note(mode)) {
-                                if scope.mode == mode { Image(systemName: "checkmark").font(.system(size: 28, weight: .semibold)) }
-                            }
-                        }
-                        .glassRow()
-                        .accessibilityAddTraits(scope.mode == mode ? [.isSelected] : [])
-                    }
-                    if scope.isLimited {
-                        TVSettingsAction(title: L10n.text("Search Every Source")) { scope.reset() }
-                    }
-                    ForEach(groups) { group in
-                        let on = group.sites.filter(included)
-                        Text(L10n.text(group.title)).font(.system(size: 31, weight: .semibold)).lineLimit(1)
-                            .padding(.top, 20).padding(.bottom, 6)
-                            .accessibilityAddTraits(.isHeader)
-                        HStack(spacing: 16) {
-                            TVSettingsAction(title: L10n.text("Select All")) { set(group.sites, true) }.disabled(on.count == group.sites.count)
-                            TVSettingsAction(title: L10n.text("Deselect All")) { set(group.sites, false) }.disabled(on.isEmpty)
-                        }
-                        .focusSection()
-                        ForEach(group.sites) { site in
-                            let searched = included(site)
-                            let label = SourceLabel(site.name)
-                            Button { set([site], !searched) } label: {
-                                TVSettingsRowLabel(title: label.parts[0], detail: label.parts.count > 1 ? label.parts.dropFirst().joined(separator: " · ") : nil,
-                                                   value: searched ? nil : L10n.text("Not Searched")) {
-                                    Image(systemName: searched ? "checkmark.circle.fill" : "circle").font(.system(size: 30))
+                VStack(alignment: .leading, spacing: 40) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
+                            Button { setMode(mode, groups) } label: {
+                                TVSettingsRowLabel(title: title(mode), detail: note(mode)) {
+                                    if scope.mode == mode { Image(systemName: "checkmark").font(.system(size: 28, weight: .semibold)) }
                                 }
                             }
                             .glassRow()
-                            .accessibilityAddTraits(searched ? [.isSelected] : [])
-                            .accessibilityIdentifier("search.sources.row." + site.key)
+                            .accessibilityAddTraits(scope.mode == mode ? [.isSelected] : [])
                         }
                     }
+                    ForEach(groups) { group in tvGroup(group) }
                 }
                 .glassRowInsets()
+                .padding(.vertical, 48)
             }
-            .screenTitle(L10n.text("Sources to Search"))
-            .screenBackdrop()
+            .tvFocusSection()
         }
-        .frame(width: 1100, height: 800)
+        .padding(.leading, 64)
+        .padding(.trailing, 24)
+        .frame(width: 1240, height: 800)
+        .screenBackdrop()
         .onExitCommand { dismiss() }
+    }
+
+    private func tvSummary(on: Int, total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: "checklist").font(.system(size: 60, weight: .medium)).foregroundStyle(.secondary)
+            Text(L10n.text("Sources to Search")).font(.system(size: 46, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(L10n.text("Ticked sources are searched. Hidden sources are never searched."))
+                .font(.system(size: 24)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(total)"))
+                .font(.system(size: 26, weight: .semibold)).monospacedDigit()
+                .padding(.top, 14)
+            if scope.isLimited {
+                Button(L10n.text("Search Every Source")) { scope.reset() }
+                    .font(.system(size: 24, weight: .medium))
+                    .glassPill()
+                    .padding(.top, 6)
+            }
+        }
+    }
+
+    private func tvGroup(_ group: SourceGroup) -> some View {
+        let on = group.sites.count(where: included)
+        let allOn = on == group.sites.count
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 14) {
+                Text(L10n.text(group.title)).font(.system(size: 31, weight: .semibold)).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(on)/\(group.sites.count)").font(.system(size: 24)).monospacedDigit().foregroundStyle(.secondary)
+                Spacer(minLength: 24)
+                // One switch for the group: tick them all, or untick them all once they are.
+                Button(L10n.text(allOn ? "Deselect All" : "Select All")) { set(group.sites, !allOn) }
+                    .font(.system(size: 22, weight: .medium))
+                    .glassPill()
+            }
+            .padding(.leading, 28)
+            .padding(.bottom, 8)
+            ForEach(group.sites) { site in
+                let searched = included(site)
+                let label = SourceLabel(site.name)
+                Button { set([site], !searched) } label: {
+                    HStack(spacing: 22) {
+                        Image(systemName: searched ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 32))
+                            .foregroundStyle(searched ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                        TVSettingsRowLabel(title: label.parts[0], detail: label.parts.count > 1 ? label.parts.dropFirst().joined(separator: " · ") : nil)
+                            .foregroundStyle(searched ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    }
+                }
+                .glassRow()
+                .accessibilityValue(L10n.text(searched ? "On" : "Not Searched"))
+                .accessibilityAddTraits(searched ? [.isSelected] : [])
+                .accessibilityIdentifier("search.sources.row." + site.key)
+            }
+        }
     }
     #else
     private var pageBody: some View {

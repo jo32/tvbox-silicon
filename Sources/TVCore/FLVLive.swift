@@ -234,7 +234,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         var discontinuity: Bool
         /// The segment beginning its discontinuity, which names its initialization segment.
         var run: Int
-        var output: Task<HLSRemux.Output, Error>
+        var output: HLSRemux.Output
     }
 
     /// Segments listed in the playlist; a few more are kept for a player that is behind.
@@ -244,8 +244,10 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
 
     let id = UUID().uuidString.lowercased()
     let live = true
+    static let implicitHLGMaster = "master-implicit-hlg.m3u8"
     private(set) var copiesHDR = false
     private(set) var master = ""
+    private(set) var masterWithoutHLG: String?
     private let url: URL
     private let headers: [String: String]
     private let device: RemuxPlan.Device
@@ -260,6 +262,21 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private var renewals = 0
     static let renewalsInARow = 3
     private var segments: [Segment] = []
+    /// A cut being repackaged, in the order it came.
+    private struct Cut {
+        var index: Int
+        var run: FLVSegmenter.Run
+        var output: Task<HLSRemux.Output, Error>
+    }
+    private var pending: [Cut] = []
+    private var processing: Task<Void, Never>?
+    /// Cuts refused before the first was published because their audio track could not be read.
+    private var unreadableAudio = 0
+    /// After this many such cuts the stream plays without sound, as it did before audio was checked.
+    static let unreadableAudioBeforeSilence = 2
+    private var nextCut = 0
+    private var lastCut: Int?
+    private var rejected: Error?
     private var next = 0
     private var discontinuities = 0
     private var initializations: [Int: [Int: Data]] = [:]
@@ -303,8 +320,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             task.resume()
         }
         let first = try await firstSegment()
-        let output = try await first.output.value
-        describe(output, at: first.index)
+        let output = first.output
+        describe(output, duration: first.duration)
         Diagnostics.shared.record(.info, "remux", "\(kind) live open host=\(url.host() ?? "-") video=\(output.video) audio=\(output.audio ?? "-") size=\(output.width)x\(output.height) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
@@ -323,7 +340,10 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private func firstSegment() async throws -> Segment {
         let deadline = Date().addingTimeInterval(20)
         while true {
-            let (segment, failure) = lock.withLock { (segments.first, ended) }
+            try Task.checkCancellation()
+            let (segment, failure) = lock.withLock {
+                (segments.first, finished && processing == nil ? rejected ?? ended : nil)
+            }
             if let segment { return segment }
             if let failure { throw failure }
             if Date() > deadline { throw TVError.unsupported(L10n.text("The live stream sent no picture.")) }
@@ -387,8 +407,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             return
         }
         guard !runs.isEmpty else { return }
-        runs.forEach(add)
-        wake()
+        add(runs)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -414,7 +433,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     /// under way is kept, and the cutter set to take the stream up again after it.
     private func renewing(after error: Error?) -> Int? {
         let (renewal, tail) = lock.withLock { () -> (Int?, FLVSegmenter.Run?) in
-            guard renew != nil, !closed, response == nil, !segments.isEmpty, renewals < Self.renewalsInARow else { return (nil, nil) }
+            guard renew != nil, !closed, response == nil, nextCut > 0, renewals < Self.renewalsInARow else { return (nil, nil) }
             if let ended {
                 guard case TVError.http = ended else { return (nil, nil) } // Not FLV after all, or too big: no address helps.
             } else if let error, (error as? URLError).map({ $0.code == .cancelled }) ?? true {
@@ -423,7 +442,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             renewals += 1; ended = nil
             return (renewals, cutter.resume())
         }
-        if let tail { add(tail); wake() }
+        if let tail { add([tail]) }
         return renewal
     }
 
@@ -466,21 +485,95 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
-    private func add(_ run: FLVSegmenter.Run) {
-        let device = device
-        let file = run.file
-        let output = Task.detached(priority: .userInitiated) { try HLSRemux.repackage(file, device: device) }
+    private func add(_ runs: [FLVSegmenter.Run]) {
+        let device = device, requiresAudio = kind == "ts"
         lock.withLock {
             guard !closed else { return }
+            for run in runs {
+                // Repackaged side by side as they come, as before: a picture that is converted (tone mapped or
+                // deinterlaced) can take longer than its own length, and one at a time would fall behind.
+                let file = run.file
+                let output = Task.detached(priority: .userInitiated) {
+                    try HLSRemux.repackage(file, device: device, requireSourceAudio: requiresAudio)
+                }
+                pending.append(Cut(index: nextCut, run: run, output: output))
+                nextCut += 1
+            }
+            if pending.count > Self.kept {
+                pending.prefix(pending.count - Self.kept).forEach { $0.output.cancel() }
+                pending.removeFirst(pending.count - Self.kept)
+            }
+            if processing == nil {
+                processing = Task.detached(priority: .userInitiated) { [weak self] in
+                    await self?.publishPending()
+                }
+            }
+        }
+    }
+
+    /// Publish only playable segments, in order. A failed cut may be followed by good data on the same connection.
+    private func publishPending() async {
+        while !Task.isCancelled {
+            let cut = lock.withLock { () -> Cut? in
+                if pending.isEmpty || closed {
+                    processing = nil
+                    return nil
+                }
+                return pending.removeFirst()
+            }
+            guard let cut else { wake(); return }
+            let sourceIndex = cut.index, run = cut.run
+            do {
+                let output: HLSRemux.Output
+                do { output = try await cut.output.value }
+                catch let error where HLSRemux.unreadableAudio(error) && playsWithoutUnreadableAudio() {
+                    // An audio track the stream lists but never fills (or that can't be read): play the picture.
+                    output = try HLSRemux.repackage(run.file, device: device)
+                }
+                try publish(output, run: run, sourceIndex: sourceIndex)
+            } catch {
+                Diagnostics.shared.record(.warning, "remux", "\(kind) live skipped segment \(sourceIndex): \(Diagnostics.describe(error))")
+                lock.withLock { rejected = error }
+            }
+            wake()
+        }
+    }
+
+    /// Whether a cut whose audio can't be read is published without it: once the stream plays without sound, or
+    /// when the first cuts all had such audio. A stream playing with sound skips the cut instead.
+    private func playsWithoutUnreadableAudio() -> Bool {
+        lock.withLock {
+            if !segments.isEmpty { return !tracks.contains(1) }
+            unreadableAudio += 1
+            return unreadableAudio > Self.unreadableAudioBeforeSilence
+        }
+    }
+
+    private func publish(_ output: HLSRemux.Output, run: FLVSegmenter.Run, sourceIndex: Int) throws {
+        try lock.withLock {
+            guard !closed else { return }
+            guard output.media[0]?.isEmpty == false, output.initializations[0]?.isEmpty == false else {
+                throw TVError.unsupported("no picture in live segment")
+            }
+            let hasAudio = output.media[1]?.isEmpty == false && output.initializations[1]?.isEmpty == false
+            let previous = segments.last?.output
+            guard hasAudio || (output.audio == nil && !tracks.contains(1)) else {
+                throw TVError.unsupported("no audio in live segment")
+            }
+            if previous == nil { tracks = hasAudio ? [0, 1] : [0] }
+            let changedAudio = previous.map { $0.audio != output.audio || $0.audioProfile != output.audioProfile } ?? false
+            let discontinuity = lastCut.map { sourceIndex != $0 + 1 || run.discontinuity || changedAudio } ?? false
+            lastCut = sourceIndex
+            rejected = nil
             let index = next
             next += 1
-            let runStart = run.discontinuity || segments.isEmpty ? index : (segments.last?.run ?? index)
-            segments.append(Segment(index: index, duration: run.duration, discontinuity: run.discontinuity && index > 0, run: runStart, output: output))
+            let runStart = discontinuity ? index : (segments.last?.run ?? index)
+            if runStart == index { initializations[runStart] = output.initializations }
+            segments.append(Segment(index: index, duration: run.duration, discontinuity: discontinuity, run: runStart, output: output))
             target = max(target, Int(run.duration.rounded(.up)))
             while segments.count > Self.kept {
                 let gone = segments.removeFirst()
                 if gone.discontinuity { discontinuities += 1 }
-                gone.output.cancel()
             }
             let runs = Set(segments.map(\.run))
             initializations = initializations.filter { runs.contains($0.key) }
@@ -489,24 +582,27 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
 
     // MARK: Serving
 
-    private func describe(_ first: HLSRemux.Output, at position: Int) {
+    private func describe(_ first: HLSRemux.Output, duration: Double) {
         let audio = first.media[1] != nil
         copiesHDR = first.transfer == 16 || first.transfer == 18
-        lock.withLock {
-            tracks = audio ? [0, 1] : [0]
-            if let run = segments.first(where: { $0.index == position })?.run { initializations[run] = first.initializations }
-        }
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7"]
         if audio {
             lines.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"1.m3u8\"")
         }
-        var attributes = ["BANDWIDTH=8000000"]
+        let bytes = max(first.bytes, first.media.values.reduce(0) { $0 + $1.count })
+        let bandwidth = max(8_000_000, HLSRemuxSession.bandwidth(bytes: bytes, seconds: duration, width: first.width, height: first.height))
+        var attributes = ["BANDWIDTH=\(bandwidth)"]
         if first.width > 0 { attributes.append("RESOLUTION=\(first.width)x\(first.height)") }
         if copiesHDR { attributes.append("VIDEO-RANGE=\(first.transfer == 16 ? "PQ" : "HLG")") }
         if audio { attributes.append("AUDIO=\"audio\"") }
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
         master = lines.joined(separator: "\n") + "\n"
+        if kind == "ts", first.transfer == 18, first.picture == "hevc" {
+            // Some AVPlayer configurations reject the HLG-only variant before requesting its media.
+            // Let AVPlayer read HLG from the same HEVC initialization segment on the second attempt.
+            masterWithoutHLG = master.replacingOccurrences(of: ",VIDEO-RANGE=HLG", with: "")
+        }
     }
 
     /// A track's live playlist: the newest segments. The first answer waits for three, or ten seconds' worth when
@@ -514,7 +610,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     func playlist(_ track: Int) async -> String? {
         lock.withLock { asked = Date() }
         let deadline = Date().addingTimeInterval(12)
-        while lock.withLock({ segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && !finished }), Date() < deadline { await wait(seconds: 1) }
+        while lock.withLock({ segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && (!finished || processing != nil) }),
+              Date() < deadline { await wait(seconds: 1) }
         return lock.withLock { () -> String? in
             guard tracks.contains(track), !segments.isEmpty else { return nil }
             let shown = Array(segments.suffix(Self.listed))
@@ -528,37 +625,34 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
                 lines.append(String(format: "#EXTINF:%.3f,", segment.duration))
                 lines.append("\(track)-\(segment.index).m4s")
             }
-            if finished { lines.append("#EXT-X-ENDLIST") }
+            if finished && processing == nil { lines.append("#EXT-X-ENDLIST") }
             return lines.joined(separator: "\n") + "\n"
         }
     }
 
     func initialization(track: Int, index: Int) async throws -> Data {
-        let (cached, member) = lock.withLock { (initializations[index], segments.first { $0.run == index }) }
-        if let data = cached?[track] { return data }
-        guard let member else { throw TVError.unsupported("no such initialization") }
-        let fresh = try await member.output.value.initializations
-        lock.withLock { initializations[index] = fresh }
-        guard let data = fresh[track] else { throw TVError.unsupported("no track \(track)") }
+        guard let data = lock.withLock({ initializations[index]?[track] }) else {
+            throw TVError.unsupported("no such initialization")
+        }
         return data
     }
 
     func segment(track: Int, index: Int) async throws -> Data {
         guard let segment = lock.withLock({ segments.first { $0.index == index } }) else { throw TVError.unsupported("no such segment") }
-        guard let data = try await segment.output.value.media[track] else { throw TVError.unsupported("segment \(index) has no track \(track)") }
+        guard let data = segment.output.media[track] else { throw TVError.unsupported("segment \(index) has no track \(track)") }
         return data
     }
 
     func close() {
-        let (task, network, outputs) = lock.withLock { () -> (URLSessionDataTask?, URLSession?, [Task<HLSRemux.Output, Error>]) in
+        let (task, network, processing) = lock.withLock { () -> (URLSessionDataTask?, URLSession?, Task<Void, Never>?) in
             closed = true
-            defer { segments = []; initializations = [:] }
-            return (self.task, self.network, segments.map(\.output))
+            defer { pending.forEach { $0.output.cancel() }; pending = []; segments = []; initializations = [:]; self.processing = nil }
+            return (self.task, self.network, self.processing)
         }
         watchdog?.cancel()
         task?.cancel()
         network?.invalidateAndCancel()
-        outputs.forEach { $0.cancel() }
+        processing?.cancel()
         wake()
     }
 }

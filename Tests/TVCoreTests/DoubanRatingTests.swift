@@ -3,6 +3,16 @@ import Testing
 @testable import TVCore
 
 @Suite struct DoubanRatingTests {
+    @Test func aCacheWriteIsReadableAtOnceAndSavedOffTheLock() throws {
+        let key = "test-\(UUID().uuidString)"
+        DoubanRating.Cache.write(key, DoubanRating.Entry(score: nil, date: Date(), lasts: 60))
+        #expect(DoubanRating.Cache.read(key) != nil)
+        DoubanRating.Cache.waitForPendingSave()
+        let data = try #require(UserDefaults.standard.data(forKey: "douban.ratings"))
+        let saved = try JSONDecoder().decode([String: DoubanRating.Entry].self, from: data)
+        #expect(saved[key] != nil)
+    }
+
     @Test func readsTheIDWikidataGives() {
         let json = #"{"head":{"vars":["d"]},"results":{"bindings":[{"d":{"type":"literal","value":"1889243"}}]}}"#
         #expect(DoubanRating.parseID(Data(json.utf8)) == "1889243")

@@ -518,6 +518,8 @@
 "The server closed the connection early." = "服务器提前断开了连接。";
 "Not enough storage: this needs %@ more, and %@ is free." = "存储空间不足：还需要 %@，当前可用 %@。";
 "Offline Cache" = "离线缓存";
+"Portrait Playback for Offline Downloads" = "离线缓存竖屏播放";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "独立播放器会以竖屏打开已下载的视频；在线点播和直播的方向不受影响。";
 "This cached video is no longer on this device." = "此缓存已不在本设备上。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ 已不在你的订阅中，无法继续缓存。";
 "Nothing Cached" = "没有缓存";
@@ -997,6 +999,11 @@
 "Your feedback is now issue #%lld on GitHub." = "你的反馈已成为 GitHub 上的问题 #%lld。";
 "Send Another" = "再发一条";
 "Your Feedback" = "我的反馈";
+"Feedback from Pro members is handled first." = "Pro 会员的反馈会优先处理。";
+"Core" = "Core";
+"Yingxia Core" = "映匣 Core";
+"Feedback from Core members is handled first." = "Core 成员的反馈会优先处理。";
+"Feedback from Pro and Core members is handled first." = "Pro 和 Core 成员的反馈会优先处理。";
 "%lld sent · %lld adopted" = "已发送 %lld 条 · 已采纳 %lld 条";
 "Received" = "已收到";
 "Replied" = "已回复";
@@ -1084,6 +1091,8 @@
 "Back %@ seconds" = "后退 %@ 秒";
 "Forward %@ seconds" = "前进 %@ 秒";
 "Picture Size" = "画面尺寸";
+"Picture Aspect Ratio" = "画面比例";
+"Original Aspect Ratio" = "原始比例";
 "Fit" = "适应屏幕";
 "Fill" = "填满屏幕";
 "Stretch" = "拉伸";
@@ -1229,6 +1238,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "屏幕正在镜像或录制，杜比视界视频无法播放。请停止镜像或录屏后重试。";
 "This device can't play this Dolby Vision video. Try another line." = "此设备无法播放这个杜比视界视频，请尝试其他线路。";
 "This device couldn't show this video's picture, only its sound. Try another line." = "此设备无法显示这个视频的画面，只有声音。请尝试其他线路。";
+"The video kept loading but didn't play on this device. Try another line." = "视频一直在加载，但在此设备上无法播放。请尝试其他线路。";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "这是杜比视界视频，需要 HDR 才能播放。若想让 Apple TV 保持 SDR 又能播放，请打开“设置 › 视频与音频 › 匹配内容 › 匹配动态范围”：电视只在播放这类视频时切换到 HDR。";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "此设备无法将这个杜比视界视频转换为 SDR，请尝试其他线路。";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "无法将这个杜比视界视频转换为 SDR。请尝试其他线路，或打开“设置 › 视频与音频 › 匹配内容 › 匹配动态范围”以 HDR 播放。";
@@ -2384,7 +2394,7 @@
 "Its subscriptions, favorites, Continue Watching and search history are deleted from this device." = "它的订阅、收藏、继续观看和搜索记录会从这台设备上删除。";
 "Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared." = "每个用户都有自己的订阅、收藏、继续观看、追剧和搜索记录。只有主用户通过 iCloud 同步；离线缓存、账号和设置在各用户间共用。";
 "Built-in Danmaku Services" = "内置弹幕服务";
-"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. Each one is tested when added. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "按顺序询问各服务器，直到某个服务器有弹幕。可添加兼容弹弹play 的服务器（如自建的 danmu_api），填写根地址或以 /api/v2 结尾的 API 前缀；支持路径中的 token。添加时会先测试。为获取弹幕，片源提供的官方剧集页面会发送给你添加的服务器。地址仅保存在本设备上。";
+"Servers are asked in order until one has comments. Add a Dandanplay-compatible server, such as a self-hosted danmu_api, by its root or an API prefix ending in /api/v2; a token in the path is supported. A server is saved without a forced test; use Test on it whenever you like. Official episode pages from the source are sent to servers you add, to fetch their comments. Addresses are saved only on this device." = "按顺序询问各服务器，直到某个服务器有弹幕。可添加兼容弹弹play 的服务器（如自建的 danmu_api），填写根地址或以 /api/v2 结尾的 API 前缀；支持路径中的 token。添加时不会强制测试，随时可点「测试」。为获取弹幕，片源提供的官方剧集页面会发送给你添加的服务器。地址仅保存在本设备上。";
 "Paste an episode link from iQIYI, Tencent Video, Youku, Mango TV or Bilibili." = "请粘贴爱奇艺、腾讯视频、优酷、芒果TV 或哔哩哔哩的剧集链接。";
 "No comments were found for this link." = "此链接没有找到弹幕。";
 "Search On" = "搜索服务器";
@@ -2456,6 +2466,7 @@
 "This Telegram post is no longer in the channel's public preview." = "这条 Telegram 帖子已不在频道的公开预览中。";
 "This Telegram post has no playable video." = "这条 Telegram 帖子没有可播放的视频。";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "这个视频太大，Telegram 的公开网页预览不提供，所以映匣无法播放。请在 Telegram App 里观看。";
+"Too large to play" = "视频过大";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "这条线路是网盘分享链接，不是可播放的视频。请用对应网盘的 App 打开链接，把文件转存到自己的网盘，然后从「网盘文件」中播放。";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "百度网盘没有返回该分享的文件列表，链接可能已失效。";
 "This Baidu share has no video Yingxia can play." = "这个百度分享里没有映匣能播放的视频。";
@@ -3082,6 +3093,8 @@
 "What You Can Add" = "可以添加什么";
 "Your Library" = "你的资料库";
 "Your Telegram channels" = "你的 Telegram 频道";
+"Drives & Servers" = "网盘与服务器";
+"Your drives and media servers" = "你的网盘和媒体服务器";
 "source" = "个来源";
 "sources" = "个来源";
 "subscription" = "个订阅";
@@ -3382,6 +3395,17 @@
 "Choose Lyrics" = "选择歌词";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML 歌词";
+"Online TTML Lyrics" = "在线 TTML 歌词";
+"AMLL TTML DB Address" = "AMLL TTML DB 地址";
+"Official AMLL Service" = "AMLL 官方服务";
+"Custom Mirror" = "自定义镜像";
+"Mirror Address" = "镜像地址";
+"Use Official Service" = "使用官方服务";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "自动从 AMLL TTML DB 获取逐字歌词，未找到匹配时使用原有歌词。手动导入和选择的歌词优先。";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服务。镜像须填写 HTTPS 地址，用 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。镜像仅按歌曲 ID 查找。";
+"Enter an HTTPS address containing %s, or leave it empty." = "请输入包含 %s 的 HTTPS 地址，或留空。";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "启用后，会向歌词提供方发送歌曲 ID。官方服务还可能接收歌曲标题以查找匹配歌词。";
 "Import TTML…" = "导入 TTML…";
 "Word timing from a local lyrics file" = "使用本地歌词文件中的逐字时间";
 "Unable to Import Lyrics" = "无法导入歌词";
@@ -3418,6 +3442,84 @@
 "Downloading the %@ model… %@" = "正在下载 %@ 模型… %@";
 "Couldn't download the %@ model" = "%@ 模型下载失败";
 "Upscaling pages with %@" = "正在用 %@ 超分页面";
+
+/* Settings › Playback › Loading Animation */
+"Loading Animation" = "加载动画";
+"Pattern" = "图案";
+"Reveal" = "出现方式";
+"Matching Pattern" = "跟随图案";
+"Shown in the player while a video gets ready. The video then comes in through the dots." = "视频准备期间显示在播放器中，随后视频透过圆点出现。";
+"How the video comes in. Matching Pattern uses the one named under each pattern." = "视频出现的方式。“跟随图案”使用每个图案下标注的方式。";
+"Ripple" = "涟漪";
+"Breath" = "呼吸";
+"Double Helix" = "双螺旋";
+"Grain" = "颗粒";
+"Spiral Arms" = "旋臂";
+"Smoke" = "烟雾";
+"Plasma" = "等离子";
+"Light Band" = "光带";
+"Snowflakes" = "雪花";
+"Lens" = "鱼眼";
+"Halftone" = "网点";
+"Unzip" = "拉链";
+"Denoise" = "降噪";
+"Spiral Wipe" = "螺旋擦除";
+"Dissolve" = "溶解";
+"Interference" = "干涉";
+"Stream" = "逐行";
+"Cell Bloom" = "细胞绽放";
+"Breathing" = "呼吸速度";
+"Reveal Time" = "显现时长";
+"Dot Spacing" = "圆点间距";
+"Dot Size" = "圆点大小";
+"Noise Scale" = "噪声尺度";
+"Dot Glow" = "圆点光晕";
+"Dots" = "圆点";
+"Classic: the spinners from before, in the player and while covers load." = "经典：使用以前的加载圈，包括播放器和封面加载时。";
+"Each pattern keeps its own values." = "每种图案各自保存这些数值。";
 "Load Pictures and Info Through Yingxia" = "通过映匣服务器加载图片和资料";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "通过映匣在 Cloudflare 上的服务器获取 TMDB 和豆瓣的图片，以及豆瓣和 IMDb 的资料，在屏蔽这些网站的网络下也能加载。服务器连不上时会直接加载。视频始终直接播放。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表，或 Python（.py）、JavaScript（.js）爬虫，可以一次选多个。";
+"Scrub Preview Thumbnails" = "进度预览缩略图";
+"Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";
+
+"Test Server" = "测试服务器";
+"Server responded to the test." = "服务器测试通过。";
+"Test when the server is ready; a slow first reply won't stop it being saved." = "服务器就绪后可随时测试；首次响应慢也不会影响保存。";
+"Test" = "测试";
+"Check These Again" = "重新检测这些源";
+"Checking again %lld of %lld" = "正在重新检测 %lld/%lld";
+"Checked again: %lld responding · %lld still not responding" = "重新检测：%lld 个恢复响应 · %lld 个仍无响应";
+"Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "播放器样式";
+"Glass" = "玻璃";
+"Glass Tint in Light Mode" = "浅色模式下的玻璃色调";
+"Glass Tint in Dark Mode" = "深色模式下的玻璃色调";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "玻璃的色调深浅。调低能透出更多封面，调高文字更易读。";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "“正在播放”铺满窗口时的外观。也可以在歌曲的“更多”菜单里切换。";
+"Ends in %@" = "%@ 后结束";
+"Next song in %@" = "%@ 后播放下一首";
+"Drag to Seek" = "拖动以跳转";
+"Now" = "现在";
+"Mute" = "静音";
+"Unmute" = "取消静音";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "黑金";
+"Black Gold and Pink are for Pro members." = "黑金和粉红图标仅限 Pro 会员使用。";
+"Liquid Glass" = "液态玻璃";
+"Controls Style" = "控件样式";
+"Classic draws the player's buttons without Liquid Glass." = "“经典”会去掉播放器按钮的液态玻璃效果。";
+"How Now Playing looks. It's also in the song's More menu." = "“正在播放”的外观。也可以在歌曲的“更多”菜单里切换。";
+"Studio (Player Style)" = "录音室";
+"Glass and Studio are for Pro members." = "玻璃和录音室样式仅限 Pro 会员使用。";
+"Your free tries are used up." = "免费试用次数已用完。";
+"Free tries left: %@" = "剩余免费试用次数：%@";
+"Your free tries of %@ are used up." = "%@的免费试用次数已用完。";
+"%@ %d" = "%@ %d";
+", " = "，";
+"Icon Only" = "仅显示图标";

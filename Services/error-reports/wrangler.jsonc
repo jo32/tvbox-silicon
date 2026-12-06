@@ -23,8 +23,12 @@
   // yingxia/feedback/ (public, linked from the issues) and yingxia/feedback-logs/ (random names, deleted after 30 days).
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "megaportal-downloads" }],
   // Feedback becomes an issue here. The token is a secret: wrangler secret put GITHUB_TOKEN.
+  // Whether feedback comes from a Pro member (more messages and uploads a day, the `pro` label on the issue). Not on
+  // the internet: an RPC entrypoint of the accounts Worker. Deploy that one first.
+  "services": [{ "binding": "ACCOUNTS", "service": "yingxia-accounts", "entrypoint": "ProCheck" }],
   "vars": { "FILES_URL": "https://download.getmegaportal.com", "FEEDBACK_REPO": "jo32/tvbox-silicon" },
-  // Daily: drop reports older than 30 days, and uploads no feedback took within a day.
-  "triggers": { "crons": ["17 3 * * *"] },
+  // Daily: drop reports older than 30 days, and uploads no feedback took within a day. Every 15 minutes: the `pro` label
+  // on Pro members' earlier feedback (PRO_LABEL_CRON in src/index.ts).
+  "triggers": { "crons": ["17 3 * * *", "*/15 * * * *"] },
   "observability": { "enabled": false }
 }
