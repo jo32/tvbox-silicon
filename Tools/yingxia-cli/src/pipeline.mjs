@@ -6,7 +6,7 @@ import { fetchBytes } from './fetch.mjs';
 import { stageOf } from './session.mjs';
 
 // How many lines (flags) of a source check plays: the first episode of each.
-const MAX_LINES = 4;
+const MAX_LINES = 3;
 const num = value => { const n = parseInt(value || 0, 10); return Number.isNaN(n) ? 1 : n; };
 
 export function playHeaders(site, played) {
@@ -114,7 +114,7 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         // A source can carry several lines (flags) for one episode, and only the first line was
         // ever played: a dead first line failed the whole source, while a live first line hid
         // dead lines behind it (#4735). Play the first episode of each distinct line instead (up to
-        // 4), report each line's verdict, and pass the source when any line plays. Play calls go one
+        // 3), report each line's verdict, and pass the source when any line plays. Play calls go one
         // at a time through the spider; each line's media probe runs while the next line is asked for.
         const byFlag = new Map();
         for (const episode of episodes) if (!byFlag.has(episode.flag)) byFlag.set(episode.flag, episode);
