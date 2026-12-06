@@ -761,9 +761,10 @@ private struct GlassDotField: View {
     var body: some View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: pitch, noiseScale: noiseScale)
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
-                let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
-                paint(proxy.size).mask {
+            // Only the dots move: the blurred cover is drawn once, outside the clock (inside it, it was blurred again each frame).
+            paint(proxy.size).mask {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
+                    let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
                     Rectangle()
                         .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
                 }
