@@ -2587,6 +2587,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "在 TheIntroDB、IntroDB 和 TheOtherDB 中查找剧集或电影的片头片尾时间，这些服务会因此得知你在播放什么。它们的时间只显示“跳过”按钮，不会自动跳过。";
 
 // What the online intro and outro lookup found (#2653).
+"This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "已匹配到作品，但无法确认季或集数。请手动设置片头片尾时间。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "这个视频没有匹配到 TMDB 作品，所以无法查找。";
 "No intro or outro times found for this episode." = "没有找到这一集的片头片尾时间。";
 "Intro" = "片头";
@@ -3079,6 +3080,7 @@
 "Paste any of these links; Yingxia works out what it is." = "粘贴以下任意一种链接，映匣会自动识别。";
 "Paste the address of a TVBox subscription or an M3U playlist, or pick a file." = "粘贴 TVBox 订阅或 M3U 播放列表的地址，或选择文件。";
 "Several at once" = "一次移除多个";
+"Turn several on or off" = "一次开关多个";
 "Sign Out of %@" = "退出 %@";
 "Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality." = "登录你常看的视频和直播平台，同步关注并获得更高画质。";
 "Sources & Accounts" = "来源与账号";
@@ -3093,6 +3095,9 @@
 "What You Can Add" = "可以添加什么";
 "Your Library" = "你的资料库";
 "Your Telegram channels" = "你的 Telegram 频道";
+"Drives & Servers" = "网盘与服务器";
+"Your drives and media servers" = "你的网盘和媒体服务器";
+"Telegram channel" = "Telegram 频道";
 "source" = "个来源";
 "sources" = "个来源";
 "subscription" = "个订阅";

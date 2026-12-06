@@ -52,6 +52,7 @@ public struct QQMusicCatalog: MusicCatalogSource {
         track.genre = song["genre"]?.int.flatMap(MusicGenre.init(qqCode:))
         track.language = song["language"]?.int.flatMap(MusicLanguage.init(qqCode:))
         if !albumMid.isEmpty { track.albumIDs = [.qq: albumMid] }
+        if let songID = song["id"]?.int, songID > 0 { track.qqSongID = String(songID) }
         return track
     }
 }

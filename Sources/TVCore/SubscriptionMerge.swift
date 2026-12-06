@@ -125,12 +125,14 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         self.address = address; self.name = name; self.enabled = enabled
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
-    /// raw.githubusercontent.com, so a GitHub address reads as its repository.
+    /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
     public var title: String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name.isEmpty else { return name }
         guard let url = URL(string: address), let host = url.host() else { return address }
         if ImportedFiles.isImported(address) { return url.lastPathComponent }
+        // A public Telegram channel by its handle, not as "t.me" with the channel under it (#4559).
+        if let channel = TelegramSource.channel(url) { return "@" + channel }
         let parts = url.pathComponents.filter { $0 != "/" }
         let place = host == "raw.githubusercontent.com" && parts.count > 2 ? parts[0] + "/" + parts[1]
             : host.hasPrefix("www.") ? String(host.dropFirst(4)) : host

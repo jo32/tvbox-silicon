@@ -119,6 +119,7 @@ public enum MusicMatching {
                 if let index = merged.firstIndex(where: { Set($0.ids.keys).isDisjoint(with: platforms) && sameRecording($0, track) != nil }) {
                     let evidence = sameRecording(merged[index], track) ?? []
                     merged[index].ids.merge(track.ids) { old, _ in old }
+                    merged[index].qqSongID = merged[index].qqSongID ?? track.qqSongID
                     merged[index].duration = merged[index].duration ?? track.duration
                     merged[index].artwork = merged[index].artwork ?? track.artwork
                     merged[index].album = merged[index].album ?? track.album
