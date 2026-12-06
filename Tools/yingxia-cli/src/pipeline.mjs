@@ -5,6 +5,8 @@ import { runtimeOf, kindOf } from './subscription.mjs';
 import { fetchBytes } from './fetch.mjs';
 import { stageOf } from './session.mjs';
 
+// How many lines (flags) of a source check plays: the first episode of each.
+const MAX_LINES = 4;
 const num = value => { const n = parseInt(value || 0, 10); return Number.isNaN(n) ? 1 : n; };
 
 export function playHeaders(site, played) {
@@ -109,55 +111,95 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         }
         if (!episodes.length) throw last ?? new Failure('detail has no playable episodes');
         stage = 'play';
-        const { flag, id } = episodes[0];
-        const played = site.type === 3 || site.type === 4 ? await call({ play: id, flag, detailID: String(video.vod_id) }) : { url: id };
-        let url = played.url;
-        const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
-        if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
-            // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
-            // everything up to here works, but the last step needs a browser, so it can't be checked from here.
-            record.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
-            if (typeof url === 'string') record.playUrlFull = url;
-            if (typeof url === 'string' && /^https?:/i.test(url)) {
-                // The verdict stays partial either way, but a target page that already carries
-                // a .m3u8/.mp4 link is far more likely to play in the app's sniffer than one
-                // that does not (#4922). One light fetch, reference only; a failed probe
-                // never fails the check.
-                try {
-                    const { data } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 10000, limit: 65536 });
-                    const text = data.toString('latin1');
-                    record.sniffProbe = /\.m3u8/i.test(text) ? 'target page contains .m3u8'
-                        : /\.mp4/i.test(text) ? 'target page contains .mp4'
-                        : 'no .m3u8/.mp4 found in the first 64 KB of the target page';
-                } catch (error) { record.sniffProbe = `target page could not be fetched: ${error.message}`; }
-            }
-            note('play', `${String(url).slice(0, 90)} (needs the app's web sniffer or parse lines)`);
-            record.ok = true;
-            record.partial = true;
-            return finish();
+        // A source can carry several lines (flags) for one episode, and only the first line was
+        // ever played: a dead first line failed the whole source, while a live first line hid
+        // dead lines behind it (#4735). Play the first episode of each distinct line instead (up to
+        // 4), report each line's verdict, and pass the source when any line plays. Play calls go one
+        // at a time through the spider; each line's media probe runs while the next line is asked for.
+        const byFlag = new Map();
+        for (const episode of episodes) if (!byFlag.has(episode.flag)) byFlag.set(episode.flag, episode);
+        const lines = [...byFlag.values()].slice(0, MAX_LINES);
+        const verdicts = [], probes = [];
+        const failLine = (verdict, at, failure) => Object.assign(verdict, { ok: false, stage: at, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, failure });
+        for (const episode of lines) {
+            const verdict = { flag: episode.flag, episode: episode.name || episode.id };
+            verdicts.push(verdict);
+            try {
+                const played = site.type === 3 || site.type === 4 ? await call({ play: episode.id, flag: episode.flag, detailID: String(video.vod_id) }) : { url: episode.id };
+                let url = played.url;
+                const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
+                if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
+                    // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
+                    // everything up to here works, but the last step needs a browser, so it can't be checked from here.
+                    verdict.sniff = `parse=${played.parse ?? 0} jx=${played.jx ?? 0}${played.playUrl ? ' playUrl' : ''}`;
+                    if (typeof url === 'string') verdict.playUrlFull = url;
+                    verdict.ok = true; verdict.partial = true;
+                    Object.defineProperty(verdict, 'headers', { value: playHeaders(site, played) }); // for the page probe below, not the results
+                    continue;
+                }
+                if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
+                if (typeof url !== 'string' || !/^https?:/i.test(url)) {
+                    const detail = played.errMsg || played.msg;
+                    throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
+                }
+                verdict.playUrlFull = url;
+                if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) verdict.proxy = 'served by the spider\'s own local proxy';
+                probes.push((async () => {
+                    try {
+                        let data, status;
+                        try { ({ data, status } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 25000, limit: 4096 })); }
+                        catch (error) { throw new Failure(error.status ? `media URL returned HTTP ${error.status}` : `media URL failed: ${error.message}`); }
+                        verdict.media = sniffMedia(data, url);
+                        verdict.status = status;
+                        if (verdict.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
+                        if (verdict.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${verdict.media.slice(6)}"`);
+                        verdict.ok = true;
+                    } catch (failure) { failLine(verdict, 'media', failure); }
+                })());
+            } catch (failure) { failLine(verdict, 'play', failure); }
         }
-        if (Array.isArray(url)) { record.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
-        if (typeof url !== 'string' || !/^https?:/i.test(url)) {
-            const detail = played.errMsg || played.msg;
-            throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
+        await Promise.all(probes);
+        const good = verdicts.filter(v => v.ok && !v.partial), sniffed = verdicts.filter(v => v.ok && v.partial);
+        record.lines = verdicts.map(({ failure, ...verdict }) => verdict);
+        const firstGood = good[0] ?? sniffed[0];
+        if (!firstGood) {
+            // Every line failed: a one-line source fails exactly as before; with several lines the first line's stage and
+            // code stand for the source, and the error lists every line.
+            const [first] = verdicts;
+            stage = first.stage;
+            if (verdicts.length === 1) throw first.failure;
+            throw new Failure(`all ${verdicts.length} lines failed: ${verdicts.map(v => `${v.flag || 'default'}: ${v.error}`).join('; ')}`, { code: first.failure.code, diag: first.failure.diag });
         }
-        record.playUrlFull = url;
-        note('play', url.slice(0, 110));
-        if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) record.proxy = 'served by the spider\'s own local proxy';
-        stage = 'media';
-        let data, status;
-        try { ({ data, status } = await fetchBytes(url, { headers: playHeaders(site, played), timeout: 25000, limit: 4096 })); }
-        catch (error) { throw new Failure(error.status ? `media URL returned HTTP ${error.status}` : `media URL failed: ${error.message}`); }
-        record.media = sniffMedia(data, url);
-        note('media', `HTTP ${status}, ${record.media}`);
-        if (record.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
-        if (record.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${record.media.slice(6)}"`);
+        for (const field of ['playUrlFull', 'sniff', 'qualities', 'proxy']) if (firstGood[field] !== undefined) record[field] = firstGood[field];
+        const failed = verdicts.length - good.length - sniffed.length;
+        note('play', verdicts.length === 1
+            ? (firstGood.partial ? `${String(firstGood.playUrlFull).slice(0, 90)} (needs the app's web sniffer or parse lines)` : String(firstGood.playUrlFull).slice(0, 110))
+            : `${good.length + sniffed.length} of ${verdicts.length} lines play${sniffed.length ? ` (${sniffed.length} through the web sniffer)` : ''}${failed ? `, ${failed} failed` : ''}`);
+        if (firstGood.media) { record.media = firstGood.media; note('media', `HTTP ${firstGood.status}, ${firstGood.media}`); }
         record.ok = true;
+        if (!good.length) {
+            record.partial = true;
+            // The verdict stays partial either way, but a target page that already carries a .m3u8/.mp4 link is far more
+            // likely to play in the app's sniffer than one that does not (#4922). One light fetch of the first working
+            // line's page, a hint only; a failed probe never fails the check. Only `check` asks for it (context.probeSniffPage).
+            if (context.probeSniffPage && /^https?:/i.test(record.playUrlFull ?? '')) record.sniffProbe = await probeSniffTarget(record.playUrlFull, firstGood.headers);
+        }
     } catch (failure) {
         Object.assign(record, { ok: false, failed: stage, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, code: failure.code, diag: failure.diag ?? [] });
     } finally { caller?.close(); }
     return finish();
     function finish() { record.seconds = Math.round((Date.now() - started) / 100) / 10; return record; }
+}
+
+// Does the page a web-sniffer line points at mention a .m3u8/.mp4 link in its first 64 KB? Reference only (#4922).
+export async function probeSniffTarget(url, headers = {}) {
+    try {
+        const { data } = await fetchBytes(url, { headers, timeout: 10000, limit: 65536 });
+        const text = data.toString('latin1');
+        return /\.m3u8/i.test(text) ? 'target page contains .m3u8'
+            : /\.mp4/i.test(text) ? 'target page contains .mp4'
+            : 'no .m3u8/.mp4 found in the first 64 KB of the target page';
+    } catch (error) { return `target page could not be fetched: ${error.status ? `HTTP ${error.status}` : error.message}`; }
 }
 
 function safePath(url) { try { return new URL(url).pathname; } catch { return ''; } }

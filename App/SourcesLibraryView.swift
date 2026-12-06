@@ -57,10 +57,10 @@ struct SourcesLibraryView: View {
     @ViewBuilder private var library: some View {
         let groups = store.sourceGroups(includeHidden: false)
         // Recommended is a subscription's own sources when one brings them; then its card stands for that group.
-        let ownsBuiltIns = store.subscriptions.contains { entry in bringsBuiltIns(entry) }
+        let ownsBuiltIns = store.subscriptions.contains { entry in SubscriptionFiling.bringsBuiltIns(entry, document: store.documents[entry.address]) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .telegram, .folder: !group.sites.isEmpty
+            case .pinned, .cloudFiles, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
             case .subscription, .hidden: false
             }
@@ -354,19 +354,19 @@ struct SourcesLibraryView: View {
                     }
                     // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
                     ForEach(store.subscriptions.filter { !store.isFiledAway($0, groups: groups) }) { entry in
-                        subscriptionCard(entry, group: groups.first { $0.id == entry.address }
-                                         ?? (bringsBuiltIns(entry) ? groups.first { $0.kind == .builtIn } : nil))
+                        // A Telegram channel's card opens the group its channel is in (#4559).
+                        subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                     }
                 }
             }
         }
     }
 
-    private func subscriptionCard(_ entry: SubscriptionEntry, group: SourceGroup?) -> some View {
-        let card = SubscriptionCard(entry: entry, sites: group?.sites ?? [])
+    private func subscriptionCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        let card = SubscriptionCard(entry: entry, sites: opening?.sites ?? [])
         return Group {
             // A list that's on and loaded opens on its sources; one that's off, failed or empty on its settings.
-            if entry.enabled, let group, !group.sites.isEmpty {
+            if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
                 RouteLink { SitesView(only: group.id) } label: { card }
             } else {
                 RouteLink { Self.settingsPage(entry) } label: { card }
@@ -406,11 +406,6 @@ struct SourcesLibraryView: View {
             #endif
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
-    }
-
-    /// Whether the subscription is the one whose sources the app lists as Recommended.
-    private func bringsBuiltIns(_ entry: SubscriptionEntry) -> Bool {
-        entry.enabled && store.documents[entry.address]?.sites.contains(where: \.isBuiltIn) == true
     }
 
     /// A subscription's own page: on or off, name, address, refresh, order and Remove.
@@ -1530,7 +1525,10 @@ private struct SubscriptionCard: View {
     private func detail(live: Bool, loaded: Bool) -> String {
         if ImportedFiles.isImported(entry.address) { return L10n.text("Added from a file") }
         var parts: [String] = []
-        if loaded { parts.append(live ? L10n.text("Live playlist") : L10n.text("TVBox subscription")) }
+        if loaded {
+            parts.append(live ? L10n.text("Live playlist")
+                : SubscriptionFiling.isTelegramChannel(store.documents[entry.address]) ? L10n.text("Telegram channel") : L10n.text("TVBox subscription"))
+        }
         if let file = name.file { parts.append(file) } else if let host = URL(string: entry.address)?.host() { parts.append(host) }
         return parts.joined(separator: " · ")
     }
@@ -1591,7 +1589,7 @@ enum SubscriptionText {
     }
 }
 
-/// A group the app makes itself (Pinned, Recommended, Telegram), drawn like a subscription.
+/// A group the app makes itself (Pinned, Recommended, Drives & Servers, Telegram), drawn like a subscription.
 private struct CollectionCard: View {
     @Environment(\.isFocused) private var isFocused
     let group: SourceGroup
@@ -1628,6 +1626,7 @@ private struct CollectionCard: View {
         switch group.kind {
         case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
         case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
+        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
         case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
         default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
         }

@@ -167,6 +167,16 @@ public enum PlaybackRescue {
     /// Whether `url` is an address `open` returned that is still open.
     public static func owns(_ url: URL) -> Bool { lock.withLock { opened[url] != nil } }
 
+    /// Retry a rejected HLG variant on the same session, letting the player read its range from the HEVC track.
+    public static func retryWithoutHLGAttribute(_ url: URL) -> URL? {
+        guard let alternate = Remux.masterWithoutHLG(for: url) else { return nil }
+        return lock.withLock {
+            guard let entry = opened.removeValue(forKey: url) else { return nil }
+            opened[alternate] = entry
+            return alternate
+        }
+    }
+
     /// Closes what `open` opened for `url`; any other address is left alone.
     public static func stop(_ url: URL) {
         guard let entry = lock.withLock({ opened.removeValue(forKey: url) }) else { return }

@@ -1,8 +1,36 @@
+import Foundation
 import Testing
 import TVCore
 
 @Suite("Player orientation policy")
 struct OrientationPolicyTests {
+    @Test func downloadedVideosOnlyStartInPortraitWhenTheSettingIsEnabled() throws {
+        let suiteName = "DownloadPortraitPlaybackTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let download = URL(string: "\(DownloadLibrary.scheme)://episode")!
+        let online = URL(string: "https://example.com/video.mp4")!
+        let live = URL(string: "https://example.com/live.m3u8")!
+        #expect(!DownloadPortraitPlayback.startsPortrait(for: download, defaults: defaults))
+
+        defaults.set(true, forKey: DownloadPortraitPlayback.key)
+        #expect(DownloadPortraitPlayback.startsPortrait(for: download, defaults: defaults))
+        #expect(!DownloadPortraitPlayback.startsPortrait(for: online, defaults: defaults))
+        #expect(!DownloadPortraitPlayback.startsPortrait(for: live, defaults: defaults))
+    }
+
+    @Test func switchingFromOfflinePortraitToOnlineRefreshesOrientationOnce() {
+        var transition = DownloadPortraitPlayback.Transition()
+        let download = URL(string: "\(DownloadLibrary.scheme)://episode")!
+        let online = URL(string: "https://example.com/video.mp4")!
+        let live = URL(string: "https://example.com/live.m3u8")!
+
+        #expect(transition.update(for: download, enabled: true) == .portrait)
+        #expect(transition.update(for: online, enabled: true) == .refresh)
+        #expect(transition.update(for: live, enabled: true) == nil)
+    }
+
     @Test func watchPageHoldsPortraitAndReleasesWithoutForcingPortrait() {
         var policy = OrientationPolicy()
         #expect(policy.allowed == .allButUpsideDown)
