@@ -70,7 +70,9 @@ public enum TMDBMatch {
     }
     static func skipsSource(recommended site: Site?, api: String) -> Bool {
         if let site, case .bool(false)? = site.yingxia["tmdb"] { return true }
-        return api.localizedCaseInsensitiveContains("music")
+        if api.localizedCaseInsensitiveContains("music") { return true }
+        // Audio-only spiders (audiobooks, radio) serve nothing TMDB lists either (#1240).
+        return AudioSources.audioClasses.contains { api.localizedCaseInsensitiveContains($0) }
     }
 
     /// Labels a source puts on AI-generated videos and short dramas, which aren't on TMDB: in the category
