@@ -424,7 +424,6 @@ public struct MusicResolver: Sendable {
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds))
                         let item = Found(candidate: candidate, stream: stream, probe: probe, order: order); order += 1
                         found.append(item)
-                        // The wanted kind of audio, complete: nothing left to compare.
                         let wanted = preference.wantsLossless ? probe.format.isLossless : !probe.format.isLossless
                         if wanted && probe.completeness == .complete { group.cancelAll(); return (item, alternateTrack) }
                     case .failure(let error):
@@ -437,8 +436,9 @@ public struct MusicResolver: Sendable {
             if let (winner, alternateTrack) = winner {
                 let asked = Set(attempts.map(\.candidate.id)).union(excluding)
                 if let alternateTrack {
-                    // 先返回的备用通道打断首选时，首选仍可用于播放失败后的恢复。
-                    let untried = await pending(for: alternateTrack, asked: asked).queue
+                    // 保留被取消的首选通道，并追加已匹配的曲库。
+                    let known = await pending(for: alternateTrack, asked: asked).queue
+                    let untried = await companionChannels(after: known, lookup: lookup, done: looked.isDone, track: alternateTrack, asked: asked)
                     return selection(alternateTrack, winner, degraded: false, attempts: attempts, untried: untried)
                 }
                 let untried = await companionChannels(after: queue, lookup: lookup, done: looked.isDone, track: current, asked: asked)
