@@ -21,8 +21,8 @@ extension Store {
         return withAnimation(.smooth) { sourceFolders.create(named: name, with: site.map { [$0] } ?? [], origin: config.origin) }
     }
 
-    /// A subscription whose every source is shown in another group gives its card to that group. Its sources' menus,
-    /// Settings and Remove Subscriptions still open the subscription itself.
+    /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which
+    /// is the point of the groups. Its sources' menus still open it.
     func isFiledAway(_ entry: SubscriptionEntry, groups: [SourceGroup]) -> Bool {
         SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address], hasFolders: !sourceFolders.isEmpty)
     }
