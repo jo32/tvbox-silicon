@@ -79,11 +79,17 @@ public final class ErrorReports: @unchecked Sendable {
         self.previousLaunch = defaults.string(forKey: Self.onScreenKey)
         // Earlier builds kept it with the app's settings: read once, then gone from there.
         let legacy = store === defaults ? nil : defaults.data(forKey: Self.contextKey)
-        if legacy != nil { defaults.removeObject(forKey: Self.contextKey) }
         self.previousContext = (store.data(forKey: Self.contextKey) ?? legacy).flatMap { try? JSONDecoder().decode(QuitContext.self, from: $0) }
         let now = Int(Date().timeIntervalSince1970)
         self.context = QuitContext(launch: Self.launch, started: now, saved: now)
+        // Removed on the writer, not here: `shared` is first made on Diagnostics' queue while the main thread waits for it
+        // in the scenePhase onChange, and a write to the app's settings waits on SwiftUI, so the first launch after an
+        // update from build 78 or older hung until the watchdog ended it (740a3745efff, 25c6a3b683c8).
+        if legacy != nil { contextWriter.async { self.defaults.removeObject(forKey: Self.contextKey) } }
     }
+
+    /// Waits for the context writes queued so far (tests).
+    func settle() { contextWriter.sync {} }
 
     public var enabled: Bool { defaults.object(forKey: Self.key) as? Bool ?? true }
 
