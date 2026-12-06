@@ -297,6 +297,12 @@ import TVCore
         list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["speed", "fine", "0.1", "倍速", "精细"]))
+        // The player's buttons on Liquid Glass or Classic (#3453), on the Mac and iPhone/iPad Playback pages.
+        list.append(texts("player_controls_style", PlayerControlsStyle.key, "Controls Style", page: playback,
+                          standard: PlayerControlsStyle.glass.rawValue,
+                          choices: { PlayerControlsStyle.allCases.map { ($0.rawValue, $0.title) } },
+                          anchor: AppTools.platform == "macOS" ? "playback.controlsStyle" : "playback",
+                          keywords: ["controls", "buttons", "liquid glass", "classic", "控件", "按钮", "液态玻璃", "经典"]))
         #endif
         list.append(numbers("subtitle_search_time_limit", SubtitleSearchPolicy.timeLimitKey, "Search Time Limit", page: subtitles,
                             standard: SubtitleSearchPolicy.defaultTimeLimit, choices: { SubtitleSearchPolicy.timeLimits },
