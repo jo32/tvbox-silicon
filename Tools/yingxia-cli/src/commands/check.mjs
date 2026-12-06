@@ -60,7 +60,7 @@ export default async function check(argv) {
         }
     }));
     if (options.output) writeEvidence(options.output, sub, results);
-    const passed = results.filter(r => r.ok === true).length, sniffed = results.filter(r => r.ok === 'partial').length;
+    const passed = results.filter(r => r.ok === true && r.partial !== true).length, sniffed = results.filter(r => r.partial === true).length;
     if (options.json) out(JSON.stringify(results.map(({ calls, ...r }) => r), null, 2));
     else {
         out('');
@@ -72,7 +72,7 @@ export default async function check(argv) {
 
 function report(r, verbose) {
     const label = String(r.name ?? r.key).slice(0, 24).padEnd(24);
-    if (r.ok === 'partial') out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})`)}`);
+    if (r.partial === true) out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})`)}`);
     else if (r.ok) out(`${green('PASS')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · ${r.media ?? ''}`)}`);
     else {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
