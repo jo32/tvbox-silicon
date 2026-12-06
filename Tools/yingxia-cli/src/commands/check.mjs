@@ -12,7 +12,8 @@ import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 export const help = `yingxia check [subscription|spider file] [options]
 
 Runs each source the way a viewer uses it: home → category → (search) → detail → play → the first bytes of the
-media. Exit code 0 when every checked source passes.
+media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
+line plays. Exit code 0 when every checked source passes.
 
 Options:
   --device mac|iphone|tv       which app's runtimes to check against (default mac)
@@ -45,7 +46,7 @@ export default async function check(argv) {
         warnUnsandboxed(sandboxKind(), sandbox);
     }
     const context = { origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox, keywords: options.keyword, exact: options.simulator ?? (options.exact ? true : undefined),
-        timeout: Number(options.timeout ?? 0) || undefined };
+        timeout: Number(options.timeout ?? 0) || undefined, probeSniffPage: true };
     const results = new Array(chosen.length);
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(workers, chosen.length) }, async () => {
@@ -72,11 +73,16 @@ export default async function check(argv) {
 
 function report(r, verbose) {
     const label = String(r.name ?? r.key).slice(0, 24).padEnd(24);
-    if (r.partial === true) out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})`)}`);
+    if (r.partial === true) out(`${yellow('SNIF')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · play needs the app's web sniffer (${r.sniff})${r.sniffProbe ? ` · ${r.sniffProbe} (a hint only, not proof it plays)` : ''}`)}`);
     else if (r.ok) out(`${green('PASS')} ${label} ${dim(`${r.kind ?? ''} ${r.seconds}s · ${r.media ?? ''}`)}`);
     else {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
         for (const line of (r.diag ?? []).filter(l => verbose || !l.startsWith('TAIL|')).slice(0, verbose ? 20 : 3)) out(dim(`       ${line}`));
+    }
+    // One verdict per line (flag) when a source has several, so a dead line shows next to the ones that play (#4735).
+    if (r.lines?.length > 1 || (verbose && r.lines?.length)) {
+        const mark = l => l.ok ? (l.partial ? yellow('?') : green('✓')) : red('✗');
+        out(dim(`       lines: ${r.lines.map(l => `${mark(l)} ${l.flag || 'default'} ${String(l.media ?? l.sniff ?? l.error ?? '').slice(0, 48)}`).join(' · ')}`));
     }
 }
 

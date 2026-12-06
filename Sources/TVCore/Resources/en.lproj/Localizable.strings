@@ -2587,6 +2587,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.";
 
 // What the online intro and outro lookup found (#2653).
+"This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "This video isn't matched to a TMDB title, so there is nothing to look up.";
 "No intro or outro times found for this episode." = "No intro or outro times found for this episode.";
 "Intro" = "Intro";
@@ -3079,6 +3080,7 @@
 "Paste any of these links; Yingxia works out what it is." = "Paste any of these links; Yingxia works out what it is.";
 "Paste the address of a TVBox subscription or an M3U playlist, or pick a file." = "Paste the address of a TVBox subscription or an M3U playlist, or pick a file.";
 "Several at once" = "Several at once";
+"Turn several on or off" = "Turn several on or off";
 "Sign Out of %@" = "Sign Out of %@";
 "Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality." = "Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality.";
 "Sources & Accounts" = "Sources & Accounts";
@@ -3093,6 +3095,9 @@
 "What You Can Add" = "What You Can Add";
 "Your Library" = "Your Library";
 "Your Telegram channels" = "Your Telegram channels";
+"Drives & Servers" = "Drives & Servers";
+"Your drives and media servers" = "Your drives and media servers";
+"Telegram channel" = "Telegram channel";
 "source" = "source";
 "sources" = "sources";
 "subscription" = "subscription";
