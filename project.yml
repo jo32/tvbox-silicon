@@ -154,8 +154,8 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
-          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV and WebM are
-          # declared below for systems that don't know them.
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM and .vob
+          # are declared below for systems that don't know them.
           - CFBundleTypeName: Video or Audio File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -173,6 +173,33 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [webm]
               public.mime-type: [video/webm]
+          # Files the app reads that the system doesn't know, so the file pickers, Files and Finder treat them as
+          # their kind rather than as unknown data: subtitles (App/ExternalSubtitles.swift), TTML lyrics
+          # (App/MusicLyricsPicker.swift) and DVD video objects, which Remux plays. Text rather than plain text, so
+          # the Subscription File type above doesn't claim the subtitles.
+          - UTTypeIdentifier: com.jo32.yingxia.subrip
+            UTTypeDescription: SubRip Subtitles
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [srt]
+              public.mime-type: [application/x-subrip]
+          - UTTypeIdentifier: com.jo32.yingxia.substation-alpha
+            UTTypeDescription: SubStation Alpha Subtitles
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [ass, ssa]
+              public.mime-type: [text/x-ssa]
+          - UTTypeIdentifier: com.jo32.yingxia.ttml
+            UTTypeDescription: Timed Text Markup
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [ttml]
+              public.mime-type: [application/ttml+xml]
+          - UTTypeIdentifier: com.jo32.yingxia.vob
+            UTTypeDescription: DVD Video Object
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [vob]
         # Sparkle (App/MacUpdater.swift) picks the appcast for the package in code. Every update must be signed
         # with this key (private half: ~/.sparkle/yingxia_ed25519.key on the release Mac), and so must the appcast.
         SUPublicEDKey: GH90e0snzIFHgk1wn+91KyrD6jbOnOu7sC7GJPWdG6c=
@@ -296,8 +323,8 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
-          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM and AVCHD's
-          # .m2ts/.mts are declared below, as iOS doesn't know them (#3847).
+          # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM, AVCHD's
+          # .m2ts/.mts (#3847), .iso and .vob are declared below, as iOS doesn't know them.
           - CFBundleTypeName: Video or Audio File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -321,6 +348,41 @@ targets:
             UTTypeConformsTo: [public.movie]
             UTTypeTagSpecification:
               public.filename-extension: [m2ts, mts]
+          # Files the app reads that the system doesn't know, so the file pickers, Files and Finder treat them as
+          # their kind rather than as unknown data: subtitles (App/ExternalSubtitles.swift), TTML lyrics
+          # (App/MusicLyricsPicker.swift) and DVD video objects, which Remux plays. Text rather than plain text, so
+          # the Subscription File type above doesn't claim the subtitles.
+          - UTTypeIdentifier: com.jo32.yingxia.subrip
+            UTTypeDescription: SubRip Subtitles
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [srt]
+              public.mime-type: [application/x-subrip]
+          - UTTypeIdentifier: com.jo32.yingxia.substation-alpha
+            UTTypeDescription: SubStation Alpha Subtitles
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [ass, ssa]
+              public.mime-type: [text/x-ssa]
+          - UTTypeIdentifier: com.jo32.yingxia.ttml
+            UTTypeDescription: Timed Text Markup
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [ttml]
+              public.mime-type: [application/ttml+xml]
+          - UTTypeIdentifier: com.jo32.yingxia.vob
+            UTTypeDescription: DVD Video Object
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [vob]
+          # macOS's own identifier for disc images, which iOS doesn't know, so .iso files (Sources/TVCore/DiscImage.swift)
+          # are offered by the Video or Audio File type above.
+          - UTTypeIdentifier: public.iso-image
+            UTTypeDescription: ISO Disc Image
+            UTTypeConformsTo: [public.disk-image]
+            UTTypeTagSpecification:
+              public.filename-extension: [iso]
+              public.mime-type: [application/x-iso9660-image]
         LSSupportsOpeningDocumentsInPlace: true
         # The App Group shared with the widgets (Sources/WidgetData/WidgetStorage.swift).
         YingxiaAppGroup: $(YINGXIA_APP_GROUP)
