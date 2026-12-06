@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -384,7 +385,7 @@ class ProxyChildrenTests(unittest.TestCase):
         script = r'''
 import json, sys, time
 sys.path.insert(0, sys.argv[1])
-from proxy_children import bind_manifest
+from base.proxy_children import bind_manifest
 kind = sys.argv[2]
 proxy = 'http://127.0.0.1:54321/py-proxy?do=py'
 timings = []
@@ -484,6 +485,96 @@ print(json.dumps({'kind': kind, 'timings': timings}))
                 self.assertEqual(actual, status)
                 self.assertEqual(body, b'#EXTM3U\nproxy://?kind=child\n')
                 self.assertTrue(response.raw.closed_event.wait(1))
+
+
+class PackagedPythonHostTests(unittest.TestCase):
+    def start_host(self, folder, job):
+        # -I prevents the source tree/PYTHONPATH from hiding a missing packaged module.
+        packages = folder / 'site-packages'
+        if not packages.exists():
+            packages.symlink_to(ROOT / 'build/PythonHost/site-packages', target_is_directory=True)
+        job.mkdir(parents=True)
+        spider = job / 'fixture.py'
+        spider.write_text('''from base.spider import Spider as Base
+class Spider(Base):
+    def playerContent(self, flag, ident, vip):
+        return {'parse': 0, 'url': 'proxy://kind=packaged'}
+''')
+        request = job / 'request.json'
+        request.write_text(json.dumps({'script': str(spider), 'api': 'https://fixture.invalid/spider.py',
+                                       'cache': str(job), 'key': 'packaged'}))
+        done = subprocess.run([sys.executable, '-I', '-B', str(folder / 'host.py'), '--serve', str(request)],
+                              input=json.dumps({'id': 'play', 'params': {'play': 'fixture'}}) + '\n',
+                              capture_output=True, text=True, cwd=job, timeout=10)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(json.loads((job / 'ready.json').read_text()), {'ready': True})
+        answer = json.loads((job / 'responses/play.json').read_text())
+        self.assertNotIn('error', answer)
+        url = urlsplit(json.loads(answer['result'])['url'])
+        self.assertEqual((url.scheme, url.hostname, url.path, url.query),
+                         ('http', '127.0.0.1', '/py-proxy', 'kind=packaged'))
+        self.assertGreater(url.port, 0)
+
+    def copy_host(self, script, stage, folder):
+        folder.mkdir(parents=True)
+        # Run the production Python-host copy statements, without downloading runtimes or invoking builds.
+        commands = [line for line in script.read_text().splitlines()
+                    if line.startswith('cp ') and 'Runtime/PythonHost/' in line]
+        env = {**os.environ, 'REPO': str(ROOT), 'DEST': str(stage), 'STAGE': str(stage)}
+        done = subprocess.run(['bash', '-eu', '-c', '\n'.join(commands)], cwd=ROOT,
+                              env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_existing_host_copy_routes_start_from_their_assembled_files(self):
+        # Both app-host assembly scripts must carry every host import through their recursive base copy.
+        for relative, target in [('Scripts/build-python-host.sh', ''),
+                                 ('Scripts/build-apple-python.sh', 'PythonHost')]:
+            with self.subTest(route=relative), tempfile.TemporaryDirectory() as temporary:
+                job = Path(temporary)
+                stage = job / 'stage'
+                folder = stage / target
+                self.copy_host(ROOT / relative, stage, folder)
+                self.start_host(folder, job / 'job')
+
+    @unittest.skipUnless((ROOT / 'Tools/yingxia-cli/scripts/package.sh').exists(),
+                         'CLI release route is absent from this source revision')
+    def test_cli_release_copy_starts_the_assembled_python_host(self):
+        # The release bundle formerly omitted proxy_children and the Python demo exited before ready.json.
+        with tempfile.TemporaryDirectory() as temporary:
+            job = Path(temporary)
+            stage = job / 'stage'
+            folder = stage / 'hosts/python'
+            self.copy_host(ROOT / 'Tools/yingxia-cli/scripts/package.sh', stage, folder)
+            self.start_host(folder, job / 'job')
+
+    @unittest.skipUnless((ROOT / 'Tools/yingxia-cli/src/paths.mjs').exists() and shutil.which('node'),
+                         'CLI development route or Node is unavailable in this source revision')
+    def test_cli_development_sync_starts_the_assembled_python_host(self):
+        # Run the actual checkout layout assembler in an isolated repo, with no preassembled host sources.
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            shutil.copytree(ROOT / 'Runtime/PythonHost', repo / 'Runtime/PythonHost')
+            for relative in ('Tools/yingxia-cli/src/paths.mjs', 'Runtime/ScriptHost/host.mjs',
+                             'Runtime/sandbox/spider.sb'):
+                target = repo / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / relative, target)
+            built = repo / 'build/PythonHost'
+            built.mkdir(parents=True)
+            (built / 'python').symlink_to(Path(sys.executable).resolve().parents[1], target_is_directory=True)
+            (built / 'site-packages').symlink_to(ROOT / 'build/PythonHost/site-packages', target_is_directory=True)
+            script = '''import { pathToFileURL } from 'node:url';
+const { layout } = await import(pathToFileURL(process.argv[1]).href);
+process.stdout.write(JSON.stringify(layout()));'''
+            env = dict(os.environ)
+            env.pop('YINGXIA_HOME', None)
+            done = subprocess.run(['node', '--input-type=module', '-e', script,
+                                   str(repo / 'Tools/yingxia-cli/src/paths.mjs')], cwd=repo,
+                                  env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            layout = json.loads(done.stdout)
+            self.assertEqual(layout['kind'], 'checkout')
+            self.start_host(Path(layout['pythonHost']), repo / 'job')
 
 
 if __name__ == '__main__':
