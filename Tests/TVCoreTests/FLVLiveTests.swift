@@ -205,6 +205,35 @@ extension FLVLiveTests {
     }
 }
 
+extension FLVLiveTests {
+    /// A TS stream whose program lists an audio track that never comes plays its picture without sound, as before
+    /// audio was checked, instead of refusing every cut.
+    @Test func aListedAudioTrackThatNeverComesPlaysWithoutSound() async throws {
+        let resource = try #require(Bundle.module.url(forResource: "remux-h264-mp2", withExtension: "ts", subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: resource)
+        var silent = Data()
+        for offset in stride(from: 0, to: data.count, by: 188) {
+            let packet = data[(data.startIndex + offset)..<(data.startIndex + offset + 188)]
+            let pid = Int(packet[packet.startIndex + 1] & 0x1F) << 8 | Int(packet[packet.startIndex + 2])
+            if pid != 0x101 { silent.append(packet) }
+        }
+        let run = FLVSegmenter.Run(file: silent, start: 0, duration: 2, discontinuity: false)
+        let server = try await LiveServer.start(["/stream": Data([0])])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/stream"))
+        let session = FLVLiveSession(url: url, headers: [:], device: RemuxSession.device(), cutter: FixedCuts(runs: [run, run, run, run]))
+        defer { session.close() }
+
+        try await session.start()
+        let playlist = try #require(await session.playlist(0))
+        // The first two cuts wait for sound (FLVLiveSession.unreadableAudioBeforeSilence); then the picture plays.
+        #expect(playlist.split(separator: "\n").filter { $0.hasSuffix(".m4s") } == ["0-0.m4s", "0-1.m4s"])
+        #expect(!playlist.contains("#EXT-X-DISCONTINUITY\n"))
+        #expect(await session.playlist(1) == nil)
+        #expect(!session.master.contains("AUDIO="))
+    }
+}
+
 private struct FixedCuts: LiveCutter {
     var runs: [FLVSegmenter.Run]
     var name: String { "ts" }

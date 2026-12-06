@@ -148,6 +148,14 @@ public enum HLSRemux {
         var media: [Int: Data] = [:]
     }
 
+    static let unreadableAudioMessage = "no usable audio configuration in live segment"
+
+    /// Whether `repackage` refused a segment for `requireSourceAudio`.
+    static func unreadableAudio(_ error: Error) -> Bool {
+        if case TVError.unsupported(let message) = error { return message == unreadableAudioMessage }
+        return false
+    }
+
     /// Repackages one segment's bytes: the picture (H.264 or HEVC) and the first audio, copied when Apple devices
     /// decode it, else converted (`RemuxPlan.videoTrack`): 4:2:2 or deeper-than-10-bit HEVC is re-encoded to 4:2:0
     /// Main10, so an iPhone that lists the track but shows no picture gets one. An HDR picture is tone mapped to SDR
@@ -202,7 +210,7 @@ public enum HLSRemux {
         }
         guard let video else { throw TVError.unsupported("no H.264 or HEVC picture in \(output.format)") }
         if requireSourceAudio, hasSourceAudio, audio == nil {
-            throw TVError.unsupported("no usable audio configuration in live segment")
+            throw TVError.unsupported(unreadableAudioMessage)
         }
         var tracks = [video] + (audio.map { [$0] } ?? [])
         guard let cursor = tvm_cursor_create(input, &tracks, Int32(tracks.count), RemuxSession.offset) else {
