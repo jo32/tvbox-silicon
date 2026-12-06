@@ -12,16 +12,21 @@ import http.client
 import inspect
 import io
 import json
+import gzip
 import os
 import re
 import sys
 import threading
 import traceback
+import builtins
+import importlib
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+from types import ModuleType
 from urllib.parse import parse_qsl, urljoin, urlsplit
+from uuid import uuid4
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'site-packages')]
@@ -36,6 +41,7 @@ import urllib3
 from base import spider as base
 import cancellation
 from cancellation import RequestScope, RequestStopped
+from base.proxy_children import MANIFEST_LIMIT, bind_manifest, bind_values, manifest_kind
 
 urllib3.disable_warnings()
 
@@ -246,12 +252,35 @@ def envelope(error):
     return {'error': f'{type(error).__name__}: {error}', 'errorCode': 'script_error'}
 
 
-def load_source(name, path):
+def load_source(name, path, session, dependency=None):
     loader = SourceFileLoader(name, path)
     module = module_from_spec(spec_from_loader(name, loader))
-    sys.modules[name] = module
-    loader.exec_module(module)
-    return cancellation.bind(module)
+    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
+    with session.module_lock:
+        if session.modules_closed:
+            raise RuntimeError('Source modules are closed')
+        sys.modules[name] = session.owned_modules[name] = module
+        if dependency is not None:
+            # As upstream's loader, publish the partial object before running source code.
+            # A helper can join a worker that imports itself or a previously loaded peer.
+            session.modules[dependency] = module
+            session.pending_modules.pop(dependency).set()
+    try:
+        loader.exec_module(module)
+        cancellation.bind(module)
+        with session.module_lock:
+            if session.modules_closed:
+                raise RuntimeError('Source modules are closed')
+        return module
+    except BaseException:
+        with session.module_lock:
+            if sys.modules.get(name) is module:
+                del sys.modules[name]
+            if session.owned_modules.get(name) is module:
+                del session.owned_modules[name]
+            if dependency is not None and session.modules.get(dependency) is module:
+                del session.modules[dependency]
+        raise
 
 
 def proxy_failure_status(error):
@@ -297,12 +326,20 @@ def close_body(body):
             pass
 
 
-def buffered(body):
+def buffered(body, limit=None):
     """The whole body as bytes: what a range is cut from, and what the proxy keeps for the next range."""
     if isinstance(body, bytes):
+        if limit is not None and len(body) > limit:
+            raise ValueError('The Python media manifest exceeds the 2 MiB limit')
         return body
     try:
-        return b''.join(body_chunks(body))
+        chunks, size = [], 0
+        for chunk in body_chunks(body):
+            size += len(chunk)
+            if limit is not None and size > limit:
+                raise ValueError('The Python media manifest exceeds the 2 MiB limit')
+            chunks.append(chunk)
+        return b''.join(chunks)
     finally:
         close_body(body)
 
@@ -329,13 +366,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
             with session.cache_lock:
                 cached_path, response = session.cached_response
                 if cached_path != self.path:
-                    response = session.proxy_response(self.path)
+                    response = session.proxy_response(self.path, include_body=include_body or ranged)
                     # Spiders never see the player's Range, so a range is cut from the whole body, kept for the
                     # next one. Any other request for a body that arrives as a stream gets it as it arrives,
                     # outside this lock: a live stream may never end, and a movie needn't wait in memory.
                     if ranged or isinstance(response[3], bytes):
                         response = response[:3] + (buffered(response[3]),)
-                        if response[0] == 200 and len(response[3]) <= 512 * 1024 * 1024:
+                        if response[0] == 200 and not manifest_kind(response[1], response[3]) \
+                                and len(response[3]) <= 512 * 1024 * 1024:
                             session.cached_response = (self.path, response)
             status, mime, headers, data = response
         except Exception as error:
@@ -381,7 +419,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         """Sends a body that isn't bytes as it arrives: with the upstream's length when that is the length of what
         is sent (no content coding), otherwise in chunks. Ranges of it go through `answer`'s whole-body path."""
         length = None
-        if isinstance(body, requests.Response):
+        if isinstance(body, requests.Response) and not (status == 200 and manifest_kind(mime, body)):
             coding = body.headers.get('Content-Encoding', '').strip().lower()
             declared = body.headers.get('Content-Length', '').strip()
             if coding in ('', 'identity') and declared.isdigit():
@@ -460,6 +498,18 @@ class Session:
         self.runtime.load_module = self.load_dependency
         self.runtime.site_key = str(request.get('key') or '')
         self.modules = {}  # this source's loadModule/getDependence modules
+        self.declared_dependencies = set()
+        self.module_name = 'tvbox_spider_' + uuid4().hex  # independent even for two versions of one API
+        self.owned_modules = {}
+        self.module_lock = threading.Lock()  # guards registration/cleanup, never source execution or HTTP
+        self.pending_modules = {}  # name -> event: same-name callers wait only until an object is published
+        self.modules_closed = False
+        # Only source code receives this view. Third-party libraries keep the real importlib,
+        # and imports of its ordinary submodules keep their normal module identity.
+        self.source_importlib = ModuleType('importlib')
+        self.source_importlib.__dict__.update(vars(importlib))
+        self.source_importlib.import_module = self.import_module
+        self.source_importlib.__getattr__ = lambda name: getattr(importlib, name)
         if process_wide:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
@@ -467,32 +517,77 @@ class Session:
         try:
             self.spider = self.initialize()
         except BaseException:
-            self.server.shutdown()
-            self.server.server_close()
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            finally:
+                self.close_modules()
             raise
 
     def load_dependency(self, name):
         """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile. Each source loads its own:
         one interpreter runs many sources on iOS and tvOS."""
-        module = self.modules.get(name)
-        if module is not None:
+        while True:
+            with self.module_lock:
+                if self.modules_closed:
+                    raise RuntimeError('Source modules are closed')
+                module = self.modules.get(name)
+                if module is not None:
+                    return module
+                if name in sys.modules and not hasattr(sys.modules[name], '__tvbox_source__'):
+                    return sys.modules[name]  # a bundled library; never owned or removed by this session
+                if not re.fullmatch(r'[\w.-]{1,80}', name):
+                    raise ValueError('Invalid module name: ' + name)
+                pending = self.pending_modules.get(name)
+                if pending is None:
+                    pending = self.pending_modules[name] = threading.Event()
+                    break
+            pending.wait()  # release the session lock so cached/other helpers and close can proceed
+        try:
+            folder = os.path.join(self.profile, 'modules')
+            os.makedirs(folder, exist_ok=True)
+            address = urljoin(self.request['api'], name + '.py')
+            path = os.path.join(folder, sha256(address.encode()).hexdigest() + '.py')
+            if not os.path.exists(path):
+                response = requests.get(address, headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
+                response.raise_for_status()
+                with open(path, 'wb') as stream:
+                    stream.write(response.content)
+            qualified = self.module_name + '_dependency_' + sha256(name.encode()).hexdigest()[:16]
+            module = load_source(qualified, path, self, name)
+            module.__tvbox_source__ = self.request['api']
             return module
-        if name in sys.modules and not hasattr(sys.modules[name], '__tvbox_source__'):
-            return sys.modules[name]  # a bundled library
-        if not re.fullmatch(r'[\w.-]{1,80}', name):
-            raise ValueError('Invalid module name: ' + name)
-        folder = os.path.join(self.profile, 'modules')
-        os.makedirs(folder, exist_ok=True)
-        address = urljoin(self.request['api'], name + '.py')
-        path = os.path.join(folder, sha256(address.encode()).hexdigest() + '.py')
-        if not os.path.exists(path):
-            response = requests.get(address, headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
-            response.raise_for_status()
-            with open(path, 'wb') as stream:
-                stream.write(response.content)
-        module = self.modules[name] = load_source(name, path)
-        module.__tvbox_source__ = self.request['api']
-        return module
+        finally:
+            with self.module_lock:
+                if self.pending_modules.get(name) is pending:
+                    del self.pending_modules[name]
+                    pending.set()  # downloading/compiling failed before an object was published
+
+    def import_dependency(self, name, globals=None, locals=None, fromlist=(), level=0):
+        # These are sibling .py files, not remote packages. Keep ordinary/third-party imports
+        # unchanged, and keep this hook in each source/helper's builtins for later method calls.
+        if not level and '.' not in name and (name in self.declared_dependencies or name in self.modules or name in self.pending_modules):
+            module = self.load_dependency(name)
+        else:
+            module = builtins.__import__(name, globals, locals, fromlist, level)
+        return self.source_importlib if module is importlib else module
+
+    def import_module(self, name, package=None):
+        if '.' not in name and (name in self.declared_dependencies or name in self.modules or name in self.pending_modules):
+            return self.load_dependency(name)
+        return importlib.import_module(name, package)
+
+    def close_modules(self):
+        with self.module_lock:
+            self.modules_closed = True
+            for name, module in self.owned_modules.items():
+                if sys.modules.get(name) is module:
+                    del sys.modules[name]
+            self.owned_modules.clear()
+            self.modules.clear()
+            for pending in self.pending_modules.values():
+                pending.set()
+            self.pending_modules.clear()
 
     def start_proxy(self):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), type('SourceProxyHandler', (ProxyHandler,), {'session': self}))
@@ -503,7 +598,7 @@ class Session:
 
     def initialize(self):
         request = self.request
-        module = load_source('tvbox_spider_' + sha256(request['api'].encode()).hexdigest()[:16], request['script'])
+        module = load_source(self.module_name, request['script'], self)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
         spider_class = module.Spider
@@ -523,12 +618,14 @@ class Session:
         if not extension:
             extension = dict(parse_qsl(urlsplit(request['api']).query)).get('extend', '')
         instance.extend = extension
-        for name in instance.getDependence() or []:
-            self.load_dependency(str(name))
+        dependencies = [str(name) for name in instance.getDependence() or []]
+        self.declared_dependencies.update(dependencies)
+        for name in dependencies:
+            self.load_dependency(name)
         instance.init(extension)
         return instance
 
-    def proxy_response(self, path):
+    def proxy_response(self, path, include_body=True):
         """Call the spider's localProxy and normalize its [status, mime, body, headers?, base64?] result. The body
         is bytes, or what the spider gave to be read on: an upstream response, a file or an iterator."""
         params = dict(parse_qsl(urlsplit(path).query, keep_blank_values=True))
@@ -545,13 +642,38 @@ class Session:
             # 200 whose error page the player (and the range cache) would take for the media.
             if status == 200 and body.status_code >= 400:
                 status = body.status_code
-            return status, mime, headers, body
-        if body is None:
+        elif body is None:
             body = b''
         elif isinstance(body, str):
             body = body.encode('utf-8')
         elif isinstance(body, (bytes, bytearray, memoryview)):
             body = bytes(body)
+        kind = manifest_kind(mime, body)
+        if status == 200 and kind:
+            coding = next((value for name, value in headers.items() if name.lower() == 'content-encoding'), '')
+            coding = ', '.join(str(item) for item in coding) if isinstance(coding, list) else str(coding)
+            coding = coding.strip().lower()
+            if isinstance(body, requests.Response):
+                response_coding = body.headers.get('Content-Encoding', coding).strip().lower()
+                if (body._content_consumed or hasattr(body.raw, 'stream')) and response_coding \
+                        and all(item.strip() in urllib3.response.HTTPResponse.CONTENT_DECODERS
+                                for item in response_coding.split(',')):
+                    coding = ''  # requests.iter_content already decodes this representation.
+            if coding in ('', 'identity', 'gzip', 'x-gzip'):
+                if include_body or isinstance(body, bytes):
+                    data = buffered(body, MANIFEST_LIMIT)
+                    if coding in ('gzip', 'x-gzip'):
+                        # Bound both encoded input and decoded output; gzip.decompress would expand without a limit.
+                        with gzip.GzipFile(fileobj=io.BytesIO(data)) as decoded:
+                            data = buffered(decoded.read(MANIFEST_LIMIT + 1), MANIFEST_LIMIT)
+                    body = bind_manifest(data, kind, self.runtime.proxy_url)
+                # A decoded/rebound body has its own length and representation validators.
+                # An unread streamed HEAD cannot promise the original length or validators either.
+                excluded = {'content-encoding', 'content-length', 'etag', 'content-md5', 'digest'}
+                headers = {name: value for name, value in headers.items() if name.lower() not in excluded}
+            # Unknown raw codings stay opaque: preserve their body, coding and representation metadata.
+            elif include_body or isinstance(body, bytes):
+                body = buffered(body, MANIFEST_LIMIT)
         return status, mime, headers, body
 
     def call(self, params):
@@ -579,19 +701,27 @@ class Session:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
+        result = bind_values(result, self.runtime.proxy_url)
         return {'result': result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)}
 
     def close(self):
+        if self.modules_closed:
+            return
         try:
-            self.spider.destroy()
-        except Exception as error:
-            log('PY_DESTROY_FAILED', error)
-        net = self.spider.__dict__.get('_net')
-        if net is not None:
-            net.close()
-        if self.server:
-            self.server.shutdown()
-            self.server.server_close()
+            try:
+                self.spider.destroy()
+            except Exception as error:
+                log('PY_DESTROY_FAILED', error)
+            net = self.spider.__dict__.get('_net')
+            if net is not None:
+                net.close()
+        finally:
+            try:
+                if self.server:
+                    self.server.shutdown()
+                    self.server.server_close()
+            finally:
+                self.close_modules()
 
 
 class _Slot:
@@ -647,8 +777,12 @@ def handle(text):
                         slot.session = Session(request)
                     response = slot.session.call(request.get('params') or {})
                 finally:
+                    # HTTP cancellation wakes the read, but capacity belongs to actual work until it leaves.
+                    scope.drain(stopping=sys.exc_info()[0] is not None)
                     slot.lock.release()
+                scope.check()
             finally:
+                scope.drain(stopping=sys.exc_info()[0] is not None)
                 with _slots_lock:
                     slot.users -= 1
     # SystemExit too: a spider's sys.exit() or exit() must not reach ApplePython.c, whose PyErr_Print

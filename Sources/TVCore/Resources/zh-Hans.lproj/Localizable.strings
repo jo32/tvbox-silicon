@@ -3518,3 +3518,4 @@
 "Your free tries of %@ are used up." = "%@的免费试用次数已用完。";
 "%@ %d" = "%@ %d";
 ", " = "，";
+"Icon Only" = "仅显示图标";
