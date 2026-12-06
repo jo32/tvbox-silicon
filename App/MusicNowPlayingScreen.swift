@@ -37,8 +37,10 @@ struct MusicNowPlayingScreen: View {
                     .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
+                // The close button always: swipes are disabled here (they turn the deck), so in a sheet
+                // (iPad, iPhone before iOS 26) without it there is no way out but Stop or switching style (#5124).
                 MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
-                                         close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                                         close: { music.presentsPlayer = false })
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()

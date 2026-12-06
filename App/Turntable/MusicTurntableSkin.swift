@@ -160,7 +160,8 @@ import AVKit
 struct MusicTurntableNowPlaying<Menu: View>: View {
     @Environment(Store.self) private var store
     let menu: Menu
-    /// Closes Now Playing where it covers the screen; nil in a sheet or a window.
+    /// Closes Now Playing; nil only in a Mac window. On iOS it is always passed: a swipe down can't
+    /// close this style, sheet or not (#5124).
     var close: (() -> Void)? = nil
     @State private var director = TurntableDirector()
     @State private var tint = Color(white: 0.24)
