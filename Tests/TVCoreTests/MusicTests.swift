@@ -695,6 +695,36 @@ private func checkForegroundAlternate(alreadyMatched: Bool, primaryCooling: Bool
     #expect(choice.untried.contains { $0.provider == .vkeys && $0.songID == "qqmid" })
 }
 
+@Test(.timeLimit(.minutes(1))) func foregroundWinnerPreservesNewlyMatchedRecoveryChannels() async throws {
+    var track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    track.ids[.netease] = "5257"
+    let miguAnswered = TestSignal()
+    let primary = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(30))
+        return stream("/flac/16/44100/257")
+    }
+    let netease = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in
+        await miguAnswered.wait()
+        return stream("/flac/16/44100/257")
+    }
+    let migu = FakeProvider(id: .lx, platforms: [.migu]) { _ in
+        Issue.record("A newly matched recovery channel was tried before the known alternate")
+        return stream("/flac/16/44100/257")
+    }
+    let matching = FakeCatalog(platform: .migu) { _ in
+        defer { miguAnswered.fire() }
+        return [MusicTrack(platform: .migu, songID: "miguid", title: "寻找", artists: ["范玮琪"], duration: 257)]
+    }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.netease, .gdstudio), .init(.migu, .lx)], primaries: 0)
+    let resolver = MusicResolver(routes: routes, providers: [primary, netease, migu], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [matching]), lookupDelay: 0)
+    let choice = try await resolver.select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.platform == .netease && choice.probe.format.isLossless)
+    #expect(choice.attempts.map(\.candidate.platform) == [.netease])
+    #expect(choice.untried.map(\.platform) == [.qq, .migu])
+    #expect(choice.untried.last?.songID == "miguid")
+}
+
 @Test(arguments: ["lossy", "preview", "different", "cooling"])
 func foregroundAlternateCannotDisplaceQQWithAnUnverifiedResult(scenario: String) async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
