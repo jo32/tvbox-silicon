@@ -4691,11 +4691,16 @@ extension VideoDetailView {
                         }
                         if embed != nil { embeddedSource }
                     } else if flags.count > 1 {
-                        Text(L10n.text("Lines")).font(.headline)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(L10n.text("Lines")).font(.headline)
+                            // With one video but several lines, no episode card carries the size (#4762).
+                            singleVideoSize
+                        }
                     } else if flags.count == 1, !activeFlag.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(L10n.text("Lines")).font(.headline)
                             singleLineName
+                            singleVideoSize
                         }
                     }
                     watchLines
@@ -4805,6 +4810,15 @@ extension VideoDetailView {
         if flags.count == 1, !activeFlag.isEmpty {
             Text(SourceLabel(activeFlag).text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 .accessibilityIdentifier("watch.lineName")
+        }
+    }
+
+    /// The file size of the only video, parsed from its file name. A single video has no episode card to carry the
+    /// size, so show it beside the Lines heading — with one line (#4762) or several (百度/夸克), both paths call this.
+    @ViewBuilder private var singleVideoSize: some View {
+        if let size = activeEpisodes.first.flatMap({ episodeDetails[$0.id]?.size }) {
+            Text(size).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                .accessibilityIdentifier("watch.fileSize")
         }
     }
 
