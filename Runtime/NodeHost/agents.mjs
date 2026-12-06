@@ -62,14 +62,17 @@ http.Agent.prototype.getName = function (options = {}) {
 };
 
 // nodejs-mobile's V8 runs without a JIT, so it has no WebAssembly, and Node 18's fetch (undici) needs it.
-export function request(url, { method = 'GET', headers = {}, body, timeout = 60_000 } = {}, redirects = 5) {
+export function request(url, { method = 'GET', headers = {}, body, timeout = 60_000, signal, headersForRequest } = {}, redirects = 5) {
     return new Promise((resolve, reject) => {
         const target = new URL(url);
         if (body !== undefined) headers = { ...headers, 'content-length': Buffer.byteLength(body) };
-        const req = (target.protocol === 'https:' ? https : http).request(target, { method, headers, timeout }, res => {
+        // A worker completion ID belongs to one HTTP handler. Derive those headers for each hop, and pass only the
+        // original headers into redirects so a predecessor's ID never aliases its target or reaches another server.
+        const outgoing = headersForRequest ? headersForRequest(target, headers) : headers;
+        const req = (target.protocol === 'https:' ? https : http).request(target, { method, headers: outgoing, timeout, signal }, res => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
                 res.resume();
-                resolve(request(new URL(res.headers.location, target).href, { method, headers, body, timeout }, redirects - 1));
+                resolve(request(new URL(res.headers.location, target).href, { method, headers, body, timeout, signal, headersForRequest }, redirects - 1));
                 return;
             }
             const chunks = [];
