@@ -147,7 +147,7 @@ struct GlobalSearchView: View {
     private var aiScope: String { merged ? "*" : "\(bySource)|\(model.selectedSource ?? "")" }
     /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
     /// the page shows one card per work and no source chips: a card already says which sources have it.
-    @AppStorage("searchBySource") private var bySource = false
+    @AppStorage(SearchModel.bySourceKey) private var bySource = false
     /// One card per work: by title, over every source.
     private var merged: Bool { !bySource && model.selectedSource == nil }
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
