@@ -60,7 +60,7 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in bringsBuiltIns(entry) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .telegram, .folder: !group.sites.isEmpty
+            case .pinned, .cloudFiles, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
             case .subscription, .hidden: false
             }
@@ -1591,7 +1591,7 @@ enum SubscriptionText {
     }
 }
 
-/// A group the app makes itself (Pinned, Recommended, Telegram), drawn like a subscription.
+/// A group the app makes itself (Pinned, Recommended, Drives & Servers, Telegram), drawn like a subscription.
 private struct CollectionCard: View {
     @Environment(\.isFocused) private var isFocused
     let group: SourceGroup
@@ -1628,6 +1628,7 @@ private struct CollectionCard: View {
         switch group.kind {
         case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
         case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
+        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
         case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
         default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
         }

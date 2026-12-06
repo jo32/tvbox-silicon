@@ -108,6 +108,40 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["drive", "builtin.telegram.rmdj33"])
 }
 
+@Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
+    let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+    let server = CloudFilesSource.site(.alist(emby))
+    let quark = CloudFilesSource.site(.quark)
+    let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: [
+        "key": .string("drive"), "searchable": .number(1), "yingxia": .object(["builtin": .bool(true)]),
+    ])
+    let channel = TelegramSource.subscription("RMDJ33", origin: URL(string: "https://t.me/RMDJ33")!).sites[0]
+    let origin = URL(string: "https://one.example/a.json")!
+    let make = { (builtIns: [Site], pins: [Site], hidden: (Site) -> Bool, folders: [SourceFolder]) in
+        SourceGroups.make(entries: [], documents: [:], builtIns: builtIns, builtInOrigin: origin,
+                          mergedSites: builtIns, pinOrder: pins, userHidden: hidden,
+                          includeHidden: false, jarURL: nil, folders: folders, folderKey: { $0.key })
+    }
+    let all = [server, drive, channel, quark]
+    let groups = make(all, [], { _ in false }, [])
+    // Recommended keeps only what comes with Yingxia; the viewer's drives and servers follow it, then Telegram.
+    #expect(groups.map(\.id) == ["builtIn", "cloudFiles", "telegram"])
+    #expect(groups[0].sites.map(\.key) == ["drive"])
+    #expect(groups[1].title == "Drives & Servers")
+    #expect(groups[1].sites.map(\.key) == [server.key, quark.key])
+    // Without drives or servers there is no such group; without Yingxia's own sources it stands alone.
+    #expect(make([drive], [], { _ in false }, []).map(\.id) == ["builtIn"])
+    #expect(make([server], [], { _ in false }, []).map(\.id) == ["cloudFiles"])
+    // Hiding, pinning and the viewer's own groups still take drive sources out of it, as they do Recommended's.
+    #expect(make([server, drive], [], { $0.key == server.key }, []).map(\.id) == ["builtIn", "hidden"])
+    #expect(make([server, drive], [server], { _ in false }, []).map(\.id) == ["pinned", "builtIn"])
+    let mine = SourceFolder(id: "mine", name: "Mine", keys: [server.key])
+    #expect(make([server, quark], [], { _ in false }, [mine]).map(\.id) == ["cloudFiles", SourceGroup.folderID("mine")])
+    // Watch Now's row keeps them with the built-in sources, as before.
+    let row = SourceGroups.homeRow(pinned: [], builtIn: [server, drive, quark], groups: groups)
+    #expect(row.map(\.key) == [server.key, drive.key, quark.key, channel.key])
+}
+
 @Test func homeRowKeepsPinsAndBuiltInsThenFollowsTheDirectory() {
     let pin = source("pin")
     let firstBuiltIn = source("built-a")
