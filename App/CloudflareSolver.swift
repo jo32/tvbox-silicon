@@ -10,17 +10,49 @@ import WebKit
 /// request, so the window never outlasts the request that opened it.
 final class WKCloudflareSolver: CloudflareSolving {
     func solve(url: URL, userAgent: String) async -> CloudflareClearance? {
-        await withCheckedContinuation { continuation in
-            Task { @MainActor in
-                CloudflareCheck(url: url, userAgent: userAgent) { continuation.resume(returning: $0) }.start()
+        let box = CloudflareCheckBox()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                Task { @MainActor in
+                    let check = CloudflareCheck(url: url, userAgent: userAgent) { continuation.resume(returning: $0) }
+                    check.start()
+                    // Cancellation can land before the check exists; then it is cancelled as soon as it does,
+                    // instead of running out its 55 seconds for a request nobody waits on (#5086).
+                    if box.set(check) { check.cancel() }
+                }
             }
+        } onCancel: {
+            box.cancel()
         }
+    }
+}
+
+/// Hands the check to the cancellation handler, which can fire before the check exists or after it has ended.
+private final class CloudflareCheckBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var check: CloudflareCheck?
+    private var cancelled = false
+
+    /// Records the check; true when cancellation already arrived and the caller must cancel it now.
+    func set(_ check: CloudflareCheck) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        self.check = check
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock(); cancelled = true; let check = self.check; lock.unlock()
+        if let check { Task { @MainActor in check.cancel() } }
     }
 }
 
 @MainActor
 private final class CloudflareCheck {
+    /// One check at a time (#5086): the window a check comes forward in can only be answered once anyway, and a
+    /// pile of hidden web views running out their 55 seconds helps no source. Later checks wait in `waiting`,
+    /// unloaded and without a stage window, in the order they arrived.
     private static var running: [CloudflareCheck] = []
+    private static var waiting: [CloudflareCheck] = []
     private static let tick: UInt64 = 500_000_000
     /// Ticks out of sight before a check that is still showing comes forward, and before giving up.
     private static let hiddenTicks = 12, totalTicks = 110
@@ -28,7 +60,7 @@ private final class CloudflareCheck {
     private let url: URL
     private let host: String
     private let webView: WKWebView
-    private let stage = SniffStage()
+    private var stage: SniffStage?
     private var challenge: SniffChallenge?
     private var finish: ((CloudflareClearance?) -> Void)?
     private var clock: Task<Void, Never>?
@@ -44,7 +76,16 @@ private final class CloudflareCheck {
     }
 
     func start() {
+        if Self.running.isEmpty { begin() } else { Self.waiting.append(self) }
+    }
+
+    /// Cancelling ends the check as closing its window does: no clearance, and the next check takes its place.
+    func cancel() { end(nil) }
+
+    private func begin() {
         Self.running.append(self)
+        let stage = SniffStage()
+        self.stage = stage
         stage.attach(webView)
         webView.load(URLRequest(url: url))
         clock = Task { [weak self] in
@@ -86,12 +127,21 @@ private final class CloudflareCheck {
         guard let finish else { return }
         self.finish = nil
         clock?.cancel()
+        clock = nil
         challenge?.dismiss()
         challenge = nil
         webView.stopLoading()
         webView.removeFromSuperview()
-        stage.close()
+        stage?.close()
+        stage = nil
+        let wasRunning = Self.running.contains { $0 === self }
         Self.running.removeAll { $0 === self }
+        Self.waiting.removeAll { $0 === self }
+        // Only a running check frees the place; a waiting one that is cancelled leaves the queue as it was.
+        if wasRunning, let next = Self.waiting.first {
+            Self.waiting.removeFirst()
+            next.begin()
+        }
         finish(result)
     }
 }
