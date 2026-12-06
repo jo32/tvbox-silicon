@@ -44,7 +44,8 @@ struct MusicNowPlayingScreen: View {
                     .interactiveDismissDisabled()
                     .presentationBackground(.black)
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
-                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                // The whole square takes the tap, not just the three dots (#4969): a menu answers only where its label is.
+                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)
             } else {
