@@ -667,7 +667,10 @@ struct PlaybackView: View {
 
     @MainActor private func updateDownloadPortrait(for channel: Channel) {
         guard watch == nil else { return }
-        let enabled = UserDefaults.standard.bool(forKey: DownloadPortraitPlayback.key)
+        // Only where the player turns the screen: an iPhone's, not iPad's or iPhone Duo's inner display.
+        let turns = playerLayout == .screen && PlayerOrientation.available
+            && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
+        let enabled = turns && UserDefaults.standard.bool(forKey: DownloadPortraitPlayback.key)
         switch downloadPortraitTransition.update(for: channel.url, enabled: enabled) {
         case .portrait: PlayerOrientation.set(landscape: false)
         case .refresh: PlayerOrientation.refresh()
