@@ -1,6 +1,6 @@
 #!/bin/bash
 # Exercise the production address row and nested editor in a separate QA bundle.
-# Usage: bash Scripts/test-music-settings-ui.sh <macOS|iOS|tvOS> [simulator UUID]
+# Usage: bash Scripts/test-music-settings-ui.sh macOS | <iOS|tvOS> <QA simulator UUID>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PLATFORM="${1:?Expected macOS, iOS or tvOS}"
@@ -13,25 +13,8 @@ case "$PLATFORM" in
     python3 -u Scripts/qa-server.py --port 8776 > "$OUT/server.log" 2>&1 &
     QA_SERVER_PID=$!
     trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
-    SIMULATOR_ID="${2:-}"
-    if [[ -z "$SIMULATOR_ID" ]]; then
-      mkdir -p "$OUT"
-      xcrun simctl list devices available --json > "$OUT/devices.json"
-      SIMULATOR_ID="$(python3 - "$PLATFORM" "$OUT/devices.json" <<'PY'
-import json, sys
-platform, path = sys.argv[1:]
-with open(path) as file:
-    runtimes = json.load(file)["devices"]
-candidates = [(runtime, device) for runtime, devices in runtimes.items()
-              if f".SimRuntime.{platform}-" in runtime
-              for device in devices if device.get("isAvailable")]
-candidates.sort(key=lambda pair: (pair[0], "iPhone" in pair[1]["name"]), reverse=True)
-if not candidates:
-    raise SystemExit(f"No available {platform} simulator")
-print(candidates[0][1]["udid"])
-PY
-)"
-    fi
+    # A throwaway QA simulator only: never pick one, which could be a simulator in use for other testing.
+    SIMULATOR_ID="${2:?Usage: Scripts/test-music-settings-ui.sh <iOS|tvOS> <QA simulator UUID>}"
     xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
     xcrun simctl bootstatus "$SIMULATOR_ID" -b
     DESTINATION="platform=$PLATFORM Simulator,id=$SIMULATOR_ID"
