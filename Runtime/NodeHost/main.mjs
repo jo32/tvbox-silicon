@@ -168,6 +168,7 @@ const wanted = slot => [...slot.owners].some(operation => !operation.controller.
 const underFiveGB = os.totalmem() < 5 * 2 ** 30;
 const workerLimit = Math.max(1, Number(process.env.YINGXIA_NODE_WORKERS) || (underFiveGB ? 2 : Infinity));
 const running = new Set(); // instances whose worker is up and not being ended
+const workers = new Set(); // also includes workers whose bundle has not finished starting
 async function makeRoom(slot) {
     const giveUp = Date.now() + 20_000;
     while (running.size >= workerLimit) {
@@ -228,9 +229,11 @@ async function start({ bundle, api, profile }, slot) {
         for (const finish of instance.requests.values()) finish();
         instance.requests.clear();
         running.delete(instance);
+        workers.delete(instance);
         log('CATPAW_WORKER_EXIT', bundle, code);
         resolve();
     }));
+    workers.add(instance);
     try {
         instance.port = await alive(instance, new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('The CatPawOpen server did not start')), 25_000);
@@ -307,7 +310,7 @@ async function workerRequest(instance, route, init, operation) {
 }
 // Sends something every running bundle needs to know: a changed proxy, the messages server's new port.
 function tell(message) {
-    for (const pending of bundles.values()) pending.then(instance => { if (!instance.exited) instance.worker.postMessage(message); }, () => { });
+    for (const instance of workers) if (!instance.exited) instance.worker.postMessage(message);
 }
 let proxy = null, proxyKey = 'null';
 function useProxy(value) {
@@ -394,12 +397,15 @@ async function call(instance, params, operation) {
     operation.controller.signal.throwIfAborted();
     const send = async (route, body) => {
         const init = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-        const ask = () => workerRequest(instance, route, init, operation);
+        // The control port is published before each worker has rebound: a call that arrives meanwhile waits for
+        // its own worker's rebind (at most its 2 s reply deadline), never for another bundle's.
+        const ask = async () => { await waitForRebind(instance); return workerRequest(instance, route, init, operation); };
         // A refused connection means iOS took the bundle's socket back while the app was suspended, unless its worker ended.
         const { status, text } = await ask().catch(async error => {
             if (error.code !== 'ECONNREFUSED') throw error;
             if (instance.exited) throw stopped(instance);
             await relisten();
+            await waitForRebind(instance);
             return ask();
         });
         if (status < 200 || status >= 300) {
@@ -450,9 +456,10 @@ async function call(instance, params, operation) {
 // playing when iOS suspended the app asks again there (#485). The address as it is when no bundle had its port.
 async function relocate(address) {
     const url = new URL(address);
-    for (const pending of bundles.values()) {
-        const instance = await pending.catch(() => null);
-        if (!instance?.ports.includes(Number(url.port))) continue;
+    for (const instance of workers) {
+        if (instance.exited || !instance.port || !instance.ports.includes(Number(url.port))) continue;
+        await waitForRebind(instance);
+        if (instance.exited || !instance.port) return address;
         url.port = String(instance.port);
         return url.toString();
     }
@@ -466,11 +473,11 @@ async function relocate(address) {
 // is ended, and its next call starts it afresh, without those links. True when it was ended.
 async function restartBehind(address, olderThan) {
     const port = Number(new URL(address).port);
-    for (const [bundle, pending] of bundles) {
-        const instance = await pending.catch(() => null);
-        if (!instance?.ports.includes(port)) continue;
+    for (const instance of workers) {
+        if (!instance.port || !instance.ports.includes(port)) continue;
         if (instance.exited || Date.now() - instance.startedAt < olderThan) return false;
-        if (bundles.get(bundle) === pending) bundles.delete(bundle);
+        const bundle = instance.bundle;
+        if (bundles.get(bundle) === instance.slot.pending) bundles.delete(bundle);
         running.delete(instance);
         log('CATPAW_RESTART', bundle);
         await instance.worker.terminate();
@@ -526,6 +533,7 @@ const control = http.createServer(async (req, res) => {
         instance.calls++;
         instance.usedAt = Date.now();
         try {
+            await waitForRebind(instance);
             await shareAccounts(instance, input.cloudAccounts, input.profile, operation).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
             reply(await call(instance, input.params || {}, operation));
         } finally {
@@ -548,36 +556,84 @@ function announce() {
 // iOS takes back the listening sockets of a suspended app, and they then refuse connections. EmbeddedNodeHost
 // appends a line to `relistenFile` when the control port refuses it; every server then listens on a new port.
 let relistening = null;
+let relistenRequested = false;
 function relisten() {
+    relistenRequested = true;
     relistening ??= (async () => {
-        const listen = server => new Promise(resolve => { server.close(); server.listen(0, '127.0.0.1', resolve); });
-        for (const pending of bundles.values()) {
-            const instance = await pending.catch(() => null);
-            if (!instance || instance.exited) continue;
-            const port = await relistenWorker(instance).catch(error => log('CATPAW_RELISTEN', error.message));
-            if (!port) continue;
-            instance.port = port;
-            instance.ports.push(port);
-        }
-        await listen(messages);
-        tell({ messagesPort: messages.address().port });
-        await listen(control);
-        announce();
-        log('CATPAW_RELISTEN', control.address().port);
+        do {
+            relistenRequested = false;
+            // A pending bundle or a worker stuck in source code must not delay the host's new control port,
+            // or a healthy source's recovery. Each instance owns its recovery and its bounded worker reply.
+            for (const instance of workers) if (!instance.exited) relistenInstance(instance);
+            const listen = server => new Promise((resolve, reject) => {
+                const ready = () => { server.off('error', failed); resolve(); };
+                const failed = error => { server.off('listening', ready); reject(error); };
+                server.once('error', failed);
+                server.once('listening', ready);
+                server.close();
+                server.listen(0, '127.0.0.1');
+            });
+            await listen(messages);
+            tell({ messagesPort: messages.address().port });
+            await listen(control);
+            announce();
+            log('CATPAW_RELISTEN', control.address().port);
+            // A later wake gets its own published generation even while an old worker is still timing out.
+        } while (relistenRequested);
     })().finally(() => { relistening = null; });
     return relistening;
+}
+function relistenInstance(instance) {
+    const previous = instance.relistening;
+    const recovery = (async () => {
+        try {
+            if (previous) await previous;
+            if (instance.exited) return;
+            const reply = await relistenWorker(instance);
+            if (reply.pending || instance.exited) return; // No socket yet: it will start on a fresh one.
+            instance.port = reply.port;
+            for (const port of [reply.previousPort, reply.port]) {
+                if (port && !instance.ports.includes(port)) instance.ports.push(port);
+            }
+        } catch (error) {
+            log('CATPAW_RELISTEN', instance.bundle, error.message);
+            // This instance cannot recover. Stop routing old addresses to it, and let the next call start it afresh.
+            instance.port = 0;
+            instance.ports = [];
+            if (bundles.get(instance.bundle) === instance.slot.pending) bundles.delete(instance.bundle);
+            await instance.worker.terminate();
+        }
+    })().finally(() => { if (instance.relistening === recovery) instance.relistening = null; });
+    instance.relistening = recovery;
+    return recovery;
+}
+async function waitForRebind(instance) {
+    while (instance.relistening) await instance.relistening;
 }
 let asked = 0;
 function relistenWorker(instance) {
     const id = ++asked;
-    return alive(instance, new Promise((resolve, reject) => {
-        instance.worker.on('message', function answer(reply) {
+    return new Promise((resolve, reject) => {
+        const worker = instance.worker;
+        const finish = (error, reply) => {
+            clearTimeout(timer);
+            worker.off('message', answer);
+            worker.off('exit', ended);
+            error ? reject(error) : resolve(reply);
+        };
+        const answer = reply => {
             if (reply.relistened !== id) return;
-            instance.worker.off('message', answer);
-            reply.error ? reject(new Error(reply.error)) : resolve(reply.port);
-        });
-        instance.worker.postMessage({ relisten: id });
-    }));
+            const valid = reply.pending || Number.isInteger(reply.port) && reply.port > 0 && reply.port <= 65535;
+            finish(reply.error || !valid ? new Error(reply.error || 'Invalid source listener port') : null, reply);
+        };
+        const ended = () => finish(stopped(instance));
+        const timer = setTimeout(() => finish(new Error('The source did not rebind its listener')), 2000);
+        timer.unref();
+        worker.on('message', answer);
+        worker.once('exit', ended);
+        if (instance.exited) return ended();
+        try { worker.postMessage({ relisten: id }); } catch (error) { finish(error); }
+    });
 }
 fs.watch(relistenFile, () => relisten().catch(error => log('CATPAW_RELISTEN', error?.stack || String(error))));
 control.on('error', error => log('CATPAW_CONTROL', error?.stack || String(error)));

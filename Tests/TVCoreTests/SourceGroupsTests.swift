@@ -125,6 +125,24 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(row.map(\.key) == ["pin", "built-a", "built-b", "later", "earlier"])
 }
 
+// #4255: with Arrange Sources on, the viewer's order wins for the whole Watch Now row, pinned and built-in sources too;
+// sources it hasn't seen yet follow in the row's own order.
+@Test @MainActor func homeRowFollowsTheViewersOwnOrder() {
+    let defaults = UserDefaults(suiteName: "homeRowOrder-\(UUID().uuidString)")!
+    let origin = URL(string: "https://sub.example/config.json")!
+    let pin = source("pin"), builtIn = source("built"), a = source("a"), b = source("b"), fresh = source("fresh")
+    let groups = [
+        SourceGroup(kind: .builtIn, title: "Recommended", sites: [builtIn]),
+        SourceGroup(kind: .subscription("one"), title: "One", sites: [a, b, fresh]),
+    ]
+    let order = SourceOrder(defaults: defaults)
+    order.save([b, a, builtIn, pin], origin: origin)
+    let row = SourceGroups.homeRow(pinned: [pin], builtIn: [builtIn], groups: groups) { order.arrange($0, origin: origin) }
+    #expect(row.map(\.key) == ["b", "a", "built", "pin", "fresh"])
+    // Off, the row keeps pinned, then built-in, then the sources page.
+    #expect(SourceGroups.homeRow(pinned: [pin], builtIn: [builtIn], groups: groups).map(\.key) == ["pin", "built", "a", "b", "fresh"])
+}
+
 @Test func droppingAGroupMovesItTowardTheTarget() {
     let displayed = ["jia", "yi", "bing"]
     #expect(SubscriptionOrder.moving("jia", onto: "bing", in: displayed) == ["yi", "bing", "jia"])

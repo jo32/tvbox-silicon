@@ -30,6 +30,37 @@ struct PlaybackRescueTests {
         #expect(PlaybackRescue.trouble(proxied(400)) == nil)
     }
 
+    // MARK: Copies left in tmp
+
+    @Test func removesTheCopiesEarlierLaunchesLeftBehind() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "rescue-leftovers-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let me = getpid()
+        let names = [
+            "oldFormat": "rescue-042F44FF-6454-4D88-89AA-1BE213A08795.bin",
+            "digitsOnly": "rescue-12345678-6454-4D88-89AA-1BE213A08795.bin",
+            "mineClosed": "rescue-\(me)-0B1E3A55-0D4C-4B8B-9F5E-3C2D1A0B9E8F.bin",
+            "mineOpen": "rescue-\(me)-7C6A2E10-41D2-4C55-8E0F-6A4B3C2D1E0F.bin",
+            "running": "rescue-1-2F4E6A8C-1B3D-4F5A-9C7E-0A2B4C6D8E0F.bin",
+            "unrelated": "rescue-notes.txt",
+            // Another app's files in a Mac's shared tmp, named much like ours.
+            "otherApp": "rescue-notes.bin",
+            "otherAppNumbered": "rescue-42-backup.bin",
+        ]
+        for name in names.values { try Data(repeating: 1, count: 4096).write(to: folder.appending(path: name)) }
+        let others: Set<String> = [names["mineOpen"]!, names["running"]!, names["unrelated"]!, names["otherApp"]!, names["otherAppNumbered"]!]
+        // Older-style copies used within the day may belong to an older version still playing them.
+        let early = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!])
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == others.union([names["oldFormat"]!, names["digitsOnly"]!]))
+        #expect(early >= 4096)
+        let freed = RelaySpool.removeLeftovers(in: folder, keeping: [names["mineOpen"]!], now: Date().addingTimeInterval(2 * 86400))
+        let left = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        // Gone: copies from before names carried a process, and this process's closed ones. Never another app's.
+        #expect(left == others)
+        #expect(freed >= 2 * 4096)
+    }
+
     // MARK: What a link sends
 
     @Test func sniffsWhatTheLinkSends() {

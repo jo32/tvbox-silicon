@@ -11,6 +11,9 @@ struct PhoneTabs: Equatable {
     static let labelsKey = "phoneTabLabels"
     /// Whether the tab bar shrinks to the current tab while scrolling down (iOS 26). On unless switched off (#1098).
     static let collapsesKey = "phoneTabBarCollapses"
+    /// iPad (iOS 18+): whether the viewer last left the adaptable tab view as the top bar rather than the sidebar, so the
+    /// next launch opens the same way (#4117). Recorded by RootView whenever the app leaves the foreground.
+    static let ipadTopBarKey = "ipadStartsInTopBar"
     static let barSlots = 4
     /// iPhone Duo's inner display (regular both ways): its side tab bar has room for seven before More.
     static let wideBarSlots = 7
@@ -461,7 +464,7 @@ private struct TabBarEditor: View {
     }
 
     private var footerText: String {
-        L10n.text(sidebar ? "Drag to reorder. The tab bar and the sidebar show sections in this order."
+        L10n.text(sidebar ? "Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit."
                   : slots > PhoneTabs.barSlots
                   ? "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More."
                   : "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More.")

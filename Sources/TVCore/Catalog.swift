@@ -161,6 +161,10 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// Whether this names a title, rather than a list (a folder) or a plugin setting (`action`). An index source's
+    /// titles are searched for across sources; its lists and settings open, as TVBox runs `Spider.action` before
+    /// anything else (a drive source's 网盘配置 had searched for its own name).
+    public var namesTitle: Bool { action == nil && !isFolder }
     /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
     /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
     static func tagIDs(_ text: String) -> [String: String]? {
@@ -348,7 +352,7 @@ public struct CatalogClient: Sendable {
         parts.queryItems = (parts.queryItems ?? []).filter { values[$0.name] == nil } + values.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // A query item keeps `+`, which servers read as a space: escape it in the filters (base64 has `+`).
         parts.percentEncodedQueryItems = parts.percentEncodedQueryItems?.map { item in
-            params[item.name] == nil || !["ext", "f"].contains(item.name) ? item
+            values[item.name] == nil || !["ext", "extend", "f"].contains(item.name) ? item
                 : URLQueryItem(name: item.name, value: item.value?.replacingOccurrences(of: "+", with: "%2B"))
         }
         guard let url = parts.url else { throw TVError.invalidURL }
@@ -360,8 +364,12 @@ public struct CatalogClient: Sendable {
         do {
             let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
+            DeveloperServer.shared.call(site: site, origin: origin, params: params, seconds: started.duration(to: .now).seconds, answer: json, error: nil)
             return json
         } catch {
+            if !(error is CancellationError) {
+                DeveloperServer.shared.call(site: site, origin: origin, params: params, seconds: started.duration(to: .now).seconds, answer: nil, error: error)
+            }
             // #3521: a line that won't play is that line's, or the viewer's drive account's (Quark full or signed out,
             // a UC transfer timing out), not the source's. Two such lines in a row paused a cloud-drive source in
             // Global Search for hours, while its search answered every time it was asked on its own page.

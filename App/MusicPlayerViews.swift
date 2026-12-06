@@ -413,6 +413,7 @@ struct MusicLyricsScriptPicker: View {
 /// own position binding; scrolling by hand works, and the next line brings the view back.
 struct MusicLyricLines: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let lyrics: MusicLyrics
     let current: Int?
     let size: CGFloat
@@ -424,34 +425,38 @@ struct MusicLyricLines: View {
             LazyVStack(alignment: .leading, spacing: size * 0.8) {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     let active = lyrics.synced && index == current
+                    let wordTimed = lyrics.synced && line.words?.isEmpty == false
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: size, weight: .bold))
-                            .foregroundStyle(.white.opacity(active || !lyrics.synced ? 1 : 0.32))
+                        MusicLyricText(line: line, fontSize: size, active: active, synced: lyrics.synced, color: .white, music: store.music)
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize, weight: .semibold)).foregroundStyle(.white.opacity(active ? 0.7 : 0.25))
                         }
                         #else
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: size, weight: active ? .bold : .semibold))
-                            .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                        if active, line.words?.isEmpty == false {
+                            // Only the line being sung lights up word by word; every other line looks as LRC lines do.
+                            MusicLyricText(line: line, fontSize: size, active: true, synced: true, color: .primary, music: store.music)
+                        } else {
+                            Text(line.text.isEmpty ? "♪" : line.text)
+                                .font(.system(size: size, weight: active ? .bold : .semibold))
+                                .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
+                        }
                         if let translation = line.translation {
                             Text(translation).font(.system(size: translationSize)).foregroundStyle(active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         }
                         #endif
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(active ? 1.03 : 1, anchor: .leading)
-                    .animation(.easeOut(duration: 0.25), value: active)
+                    .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: .leading)
+                    .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.25)), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
                     #endif
                     .id(index)
                 }
-                Text(L10n.text("Lyrics from %@", lyrics.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
+                Text(L10n.text("Lyrics from %@", lyrics.sourceName ?? lyrics.platform.name)).font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
             }
             .scrollTargetLayout()
             .padding(.horizontal, Layout.gutter * 1.5).padding(.vertical, 40)
@@ -462,7 +467,8 @@ struct MusicLyricLines: View {
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
         .onChange(of: current) { _, index in
             guard let index else { return }
-            withAnimation(.smooth(duration: 0.45)) { scrolled = index }
+            let wordTimed = lyrics.lines.indices.contains(index) && lyrics.lines[index].words?.isEmpty == false
+            withAnimation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.65, dampingFraction: 0.9) : .smooth(duration: 0.45))) { scrolled = index }
         }
     }
 }
@@ -537,6 +543,9 @@ struct MusicChannelsView: View {
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
     @Environment(Store.self) private var store
+    #if os(tvOS)
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    #endif
 
     /// The channels the recommended sources list, each with the services it plays from; none are part of the app.
     private static var channels: [CloudMusic.Channel] { CloudMusic.current?.channels ?? [] }
@@ -559,6 +568,13 @@ struct MusicSettingsView: View {
                     music.preferences.quality = choices[((choices.firstIndex(of: music.preferences.quality) ?? 0) + 1) % choices.count]
                 }
             }
+            // How Now Playing looks; also in the player's transport bar.
+            TVSettingsSection(footer: AccountStore.shared.isPro ? nil : MusicSkinAccess.shared.note) {
+                TVSettingsAction(title: L10n.text("Player Style"), value: MusicPlayerSkin.shown(skin).name) {
+                    let choices = MusicPlayerSkin.offered
+                    skin = choices[((choices.firstIndex(of: MusicPlayerSkin.shown(skin)) ?? 0) + 1) % choices.count]
+                }
+            }
             if !Self.channels.isEmpty {
                 TVSettingsSection(title: L10n.text("Channels"), footer: Self.channelNotes.joined(separator: "\n\n")) {
                     ForEach(Self.channels) { channel in
@@ -569,6 +585,7 @@ struct MusicSettingsView: View {
                     }
                 }
             }
+            MusicOnlineLyricsSection()
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
@@ -582,6 +599,7 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(Self.qualityNote)
                 }
+                MusicPlayerStyleSection()
                 if !Self.channels.isEmpty {
                     Section {
                         ForEach(Self.channels) { channel in
@@ -608,6 +626,7 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
+                MusicOnlineLyricsSection()
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }

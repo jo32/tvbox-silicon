@@ -64,6 +64,13 @@ struct RootView: View {
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
+    @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
+    /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
+    @AppStorage(IPadTopBar.storageKey) private var storedTopBar = ""
+    /// The window's width, for how many tabs the iPad's top bar has room for.
+    @State private var tabsWidth: CGFloat = 0
+    @Environment(\.scenePhase) private var scenePhase
     /// The size classes the tab set is built for, a moment behind the window's: see `followsSizeClasses`.
     @State private var tabSizeClasses: TabSizeClasses?
     /// Now Playing zooms out of the mini player on an iPhone (`musicNowPlaying`).
@@ -272,6 +279,7 @@ struct RootView: View {
             #endif
             #if os(iOS)
             .minimizesTabBarOnScroll(collapsesTabBar && !expandsTabBar)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsWidth = $0 }
             .background {
                 if #available(iOS 26, *), collapsesTabBar, phoneTabs {
                     TabBarScrollUpWatcher { expandTabBar() }
@@ -356,6 +364,9 @@ struct RootView: View {
 
     @ViewBuilder private var tabView: some View {
         if #available(iOS 18, tvOS 26, *) {
+            #if os(iOS)
+            let topBar = phoneTabs ? tabs : self.topBar
+            #endif
             TabView(selection: tabSelection) {
                 ForEach(tabs) { item in
                     // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
@@ -364,12 +375,25 @@ struct RootView: View {
                     Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
                         #if os(iOS)
                         .badge(tabBadge(item))
+                        // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
+                        // which lists every section, and the viewer can drag them into the bar (#4116).
+                        .customizationID(item.rawValue)
+                        .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
+                        .customizationBehavior(.disabled, for: .sidebar)
                         #endif
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
+            .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
+            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
+            // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
+            // open the same way next time. Phones ignore the placement and have no sidebar to record.
+            .defaultAdaptableTabBarPlacement(startsInTopBar ? .tabBar : .automatic)
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active, let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
             #endif
         } else {
             // tvOS 17 and iOS 17 have no Tab or sidebar: the classic tab bar, along the top on Apple TV and at the
@@ -443,6 +467,20 @@ struct RootView: View {
     private func tabBadge(_ item: AppSection) -> Text? {
         if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
         return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
+    }
+
+    /// iPad, full width: the sections the top bar shows until the viewer changes it, the first of the sidebar's order
+    /// that fit. With every section it scrolled sideways (#4116).
+    private var topBar: [AppSection] { Array(sections.prefix(IPadTopBar.slots(sections, width: tabsWidth))) }
+
+    /// iPadOS's own changes to the top bar, kept across launches for the order they were made to: once Edit Tab Bar changes
+    /// the order, they go and the bar starts again from its first sections. A section shown or hidden keeps them.
+    @available(iOS 18, *)
+    private var topBarCustomization: Binding<TabViewCustomization>? {
+        guard !phoneTabs else { return nil }
+        let order = PhoneTabs.sidebar(stored: storedTabs).map(\.rawValue)
+        return Binding(get: { IPadTopBar.customization(storedTopBar, order: order) },
+                       set: { storedTopBar = IPadTopBar.stored($0, order: order) })
     }
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
@@ -831,6 +869,72 @@ private struct TabBarTint: ViewModifier {
     func body(content: Content) -> some View {
         let palette = ColorThemes.shared.current.palette
         content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
+    }
+}
+#endif
+
+#if os(iOS)
+/// The iPad's top bar (iOS 18 and later, full width). Given every section, it scrolled sideways (#4116): it starts with the
+/// first sections of the sidebar's order that fit, and iPadOS lets the viewer drag others in from the sidebar. Those
+/// changes are kept with the order they were made to, so a new order from Edit Tab Bar starts the bar afresh.
+enum IPadTopBar {
+    static let storageKey = "ipadTopBarCustomization"
+
+    /// How many of `sections`, in order, fit in the top bar of a window this wide. iPadOS 18.2 and 27.2 draw a tab as its
+    /// title in 17-point type plus 32 points, and the bar, its sidebar button included, grows to 402 points on windows up
+    /// to the 11-inch iPads' portrait width and to 543 on the 13-inch's; past that it scrolls. Wider windows are taken as
+    /// the 13-inch's, so they get no more than fit there.
+    @MainActor static func slots(_ sections: [AppSection], width: CGFloat) -> Int {
+        let room: CGFloat = width < 1000 ? 335 : 475
+        let font = UIFont.systemFont(ofSize: UIFontMetrics.default.scaledValue(for: 17), weight: .semibold)
+        var used: CGFloat = 0
+        for (index, section) in sections.enumerated() {
+            used += ceil((section.title as NSString).size(withAttributes: [.font: font]).width) + 32
+            if used > room { return max(index, 1) }
+        }
+        return sections.count
+    }
+
+    @available(iOS 18, *)
+    private struct Saved: Codable {
+        var order: [String]
+        var customization: TabViewCustomization
+    }
+
+    @available(iOS 18, *)
+    static func customization(_ stored: String, order: [String]) -> TabViewCustomization {
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)), saved.order == order else { return TabViewCustomization() }
+        return saved.customization
+    }
+
+    @available(iOS 18, *)
+    static func stored(_ customization: TabViewCustomization, order: [String]) -> String {
+        guard let data = try? JSONEncoder().encode(Saved(order: order, customization: customization)) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Which way an iPad's adaptable tab view is showing (#4117).
+@MainActor enum AdaptableTabPlacement {
+    /// True for the top bar, false for the sidebar, nil where there's no choice to record: a phone, iOS 17, or a
+    /// compact-width window (Split View), where neither is shown.
+    static func showsTopBar() -> Bool? {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                guard let tabs = tabBarController(in: window.rootViewController),
+                      tabs.traitCollection.horizontalSizeClass == .regular, tabs.mode != .tabBar else { continue }
+                return tabs.sidebar.isHidden
+            }
+        }
+        return nil
+    }
+
+    private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {
+        guard let controller else { return nil }
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children { if let tabs = tabBarController(in: child) { return tabs } }
+        return nil
     }
 }
 #endif
