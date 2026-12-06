@@ -212,16 +212,19 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertEqual(session.lyricsTime, 0.5, accuracy: 0.03)
     }
 
-    @MainActor func testImportedLyricsSurviveARejectedReplacement() async throws {
+    @MainActor func testImportedLyricsSurviveOnlineSettingsAndARejectedReplacement() async throws {
         let defaults = UserDefaults.standard
-        let savedChoices = defaults.object(forKey: MusicLyricsPreferences.choicesKey)
+        let savedDefaults = [MusicOnlineTTMLSettings.enabledKey, MusicOnlineTTMLSettings.mirrorTemplateKey,
+                             MusicLyricsPreferences.choicesKey].map { ($0, defaults.object(forKey: $0)) }
         let audio = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         let session = MusicPlaybackSession(library: MusicLibrary(file: nil))
         var songID: String?
         defer {
             session.stop()
-            if let savedChoices { defaults.set(savedChoices, forKey: MusicLyricsPreferences.choicesKey) }
-            else { defaults.removeObject(forKey: MusicLyricsPreferences.choicesKey) }
+            for (key, value) in savedDefaults {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
             if let songID { MusicLyricsPreferences().setImportedLyrics(nil, for: songID) }
             try? FileManager.default.removeItem(at: audio)
         }
@@ -239,6 +242,7 @@ final class MusicLyricsRenderingTests: XCTestCase {
         imported.sourceName = "Listener.ttml"
         songID = track.id
         XCTAssertTrue(MusicLyricsPreferences().setImportedLyrics(imported, for: track.id))
+        session.onlineLyricsSettings = MusicOnlineTTMLSettings()
         session.player.isMuted = true
         session.play(MusicQueue(tracks: [track]), stream: Channel(name: "Local audio", url: audio))
 
@@ -266,9 +270,34 @@ final class MusicLyricsRenderingTests: XCTestCase {
         session.player.pause()
         assertImportedLyrics()
 
-        // A rejected file reloads the song's lyrics: the existing import must come back and clear the spinner.
+        session.onlineLyricsSettings.enabled = true
+        try await waitForImportedLyrics()
+        assertImportedLyrics()
+        session.onlineLyricsSettings.mirrorTemplate = "https://mirror.invalid/%p/%s.ttml"
+        try await waitForImportedLyrics()
+        assertImportedLyrics()
+
+        // A settings reload is queued on the main actor. Rejecting an import before it runs
+        // invalidates that load's revision; the existing import must reload and clear the spinner.
+        session.onlineLyricsSettings.enabled = false
+        XCTAssertTrue(session.lyricsLoading)
         let accepted = await session.importLyrics("not a TTML document", name: "Broken.ttml", for: track.id)
         XCTAssertFalse(accepted)
+        try await waitForImportedLyrics()
+        XCTAssertFalse(session.lyricsLoading)
+        assertImportedLyrics()
+        XCTAssertEqual(MusicLyricsPreferences().importedLyrics(for: track.id)?.sourceName, "Listener.ttml")
+
+        // One timed word fits the TTML input limit, but JSON keeps its text in both the line and word.
+        // This reaches storage rejection after parsing, with another settings reload still queued.
+        let oversizedText = "<tt><body><p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">"
+            + String(repeating: "x", count: 1_010_000) + "</span></p></body></tt>"
+        let oversizedLyrics = try XCTUnwrap(MusicLyrics.parseTTML(oversizedText, platform: .ext))
+        XCTAssertGreaterThan(try JSONEncoder().encode(oversizedLyrics).count, MusicImportedLyricsStore.fileLimit)
+        session.onlineLyricsSettings.enabled = true
+        XCTAssertTrue(session.lyricsLoading)
+        let stored = await session.importLyrics(oversizedText, name: "TooLarge.ttml", for: track.id)
+        XCTAssertFalse(stored)
         try await waitForImportedLyrics()
         XCTAssertFalse(session.lyricsLoading)
         assertImportedLyrics()

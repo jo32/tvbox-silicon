@@ -63,9 +63,22 @@ typealias MusicTrack = TVCore.MusicTrack
             rescriptLyrics()
         }
     }
+    var onlineLyricsSettings = MusicOnlineTTMLSettings.load() {
+        didSet {
+            guard onlineLyricsSettings != oldValue else { return }
+            onlineLyricsSettings.save()
+            reloadAutomaticLyrics()
+        }
+    }
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
-    var presentsPlayer = false
+    var presentsPlayer = false {
+        // Each opening in Glass or Studio is one of a free member's tries.
+        didSet {
+            guard presentsPlayer != oldValue else { return }
+            if presentsPlayer { MusicSkinAccess.shared.opened() } else { MusicSkinAccess.shared.closed() }
+        }
+    }
     /// What the Mac's Now Playing shows beside the cover.
     var nowPlayingPanel: MusicNowPlayingPanel = .lyrics
     /// Off, the whole queue again, or the one song again; remembered across launches.
@@ -375,7 +388,10 @@ typealias MusicTrack = TVCore.MusicTrack
         found.sourceName = name
         let shown = await inAppScript(found, songID: songID)
         guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
-        guard lyricsPreferences.setImportedLyrics(found, for: songID) else { return false }
+        guard lyricsPreferences.setImportedLyrics(found, for: songID) else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         lyricsChoice = nil
         lyricsTask?.cancel()
         lyricsScriptTask?.cancel()
@@ -416,6 +432,9 @@ typealias MusicTrack = TVCore.MusicTrack
         // `-qaMusicStayOnPage 1` keeps the list in view, for screenshots of the Now Playing card.
         if UserDefaults.standard.bool(forKey: "qaMusicStayOnPage") { presentsPlayer = false }
         #endif
+        #elseif os(iOS) && DEBUG
+        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the iPhone's player styles.
+        if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
         #endif
     }
 
@@ -773,6 +792,8 @@ typealias MusicTrack = TVCore.MusicTrack
         if precise { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
+        // The Studio skin's wave reads the sound from it while it shows.
+        MusicAudioLevels.shared.playing(item)
         #if os(tvOS)
         // AVKit's transport bar and info panel show the song from these.
         item.externalMetadata = Self.metadata(for: track)
@@ -900,15 +921,38 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask?.cancel()
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
-        let loader = MusicLyricsLoader()
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
         let track = selection.track, platform = selection.candidate.platform, revision = lyricsChoiceRevision
         lyricsTask = Task {
-            // Lyrics the listener picked or imported come first, even before a saved song's own (#3995).
-            var found = await self.chosenLyrics(for: songID) ?? saved
-            if found == nil, !Task.isCancelled, self.lyricsChoiceRevision == revision {
-                found = await loader.lyrics(for: track, playing: platform)
+            // Lyrics the listener picked come first, even before a saved song's own (#3995).
+            if let chosen = await self.chosenLyrics(for: songID) {
+                _ = await self.showLoadedLyrics(chosen, songID: songID, revision: revision)
+                return
             }
-            _ = await self.showLoadedLyrics(found, songID: songID, revision: revision)
+            guard !Task.isCancelled, self.lyricsChoiceRevision == revision else { return }
+            // Show saved/catalog lyrics as soon as they arrive. A slow TTML server never holds them up.
+            await withTaskGroup(of: (online: Bool, lyrics: MusicLyrics?).self) { group in
+                group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform)) }
+                group.addTask {
+                    if let saved { return (false, saved) }
+                    return (false, await loader.catalogLyrics(for: track, playing: platform))
+                }
+                var showedLyrics = false
+                for await result in group {
+                    guard !Task.isCancelled, self.lyricsChoiceRevision == revision, self.lyricsFor == songID else {
+                        group.cancelAll()
+                        return
+                    }
+                    guard let found = result.lyrics else { continue }
+                    guard await self.showLoadedLyrics(found, songID: songID, revision: revision) else {
+                        group.cancelAll()
+                        return
+                    }
+                    showedLyrics = true
+                    if result.online { group.cancelAll(); break }
+                }
+                if !showedLyrics { _ = await self.showLoadedLyrics(nil, songID: songID, revision: revision) }
+            }
         }
     }
 
@@ -992,10 +1036,14 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask?.cancel()
         lyricsLoading = true
         let songID = track.id, revision = lyricsChoiceRevision
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
         lyricsTask = Task {
             var lyrics = await self.chosenLyrics(for: songID)
             if lyrics == nil, !MusicSourceSong.guesses(for: track).isEmpty {
-                lyrics = await MusicSourceSong.lyrics(for: track, duration: duration)
+                lyrics = await MusicSourceSong.lyrics(for: track, duration: duration, loader: loader,
+                    onCatalogLyrics: { [weak self] baseline in
+                        _ = await self?.showLoadedLyrics(baseline, songID: songID, revision: revision)
+                    })
             }
             _ = await self.showLoadedLyrics(lyrics, songID: songID, revision: revision)
         }
