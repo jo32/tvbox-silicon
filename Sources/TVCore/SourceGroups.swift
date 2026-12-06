@@ -112,6 +112,46 @@ public enum SourceGroups {
     }
 }
 
+/// A subscription's card on the Sources page: which group it opens, and when it gives way to the viewer's own groups.
+public enum SubscriptionFiling {
+    /// Whether the subscription brings the sources the app lists as Recommended. A Telegram channel's source and a drive's
+    /// are built in too, but they go to the Telegram and Drives & Servers groups, so neither counts: a channel added as a
+    /// subscription would otherwise take Recommended's card away and open it under its own name.
+    public static func bringsBuiltIns(_ entry: SubscriptionEntry, document: Subscription?) -> Bool {
+        entry.enabled && document?.sites.contains { $0.isBuiltIn && !$0.isTelegram && !$0.isCloudFiles } == true
+    }
+
+    /// A public Telegram channel added as a subscription (`https://t.me/<channel>`): its only source is the channel's.
+    public static func isTelegramChannel(_ document: Subscription?) -> Bool {
+        guard let document, !document.sites.isEmpty else { return false }
+        return document.sites.allSatisfy(\.isTelegram)
+    }
+
+    /// The group a turned-on subscription's card opens, and the sources of its own there. Its own group; for a Telegram
+    /// channel, the group its channel shows in (Telegram, Pinned, one of the viewer's or Hidden), as a channel's source
+    /// joins no subscription's group; for the subscription that brings Yingxia's sources, Recommended. Nil when there is
+    /// none: the card then opens the subscription's settings.
+    public static func card(for entry: SubscriptionEntry, document: Subscription?, groups: [SourceGroup]) -> (opens: SourceGroup, sites: [Site])? {
+        if entry.enabled, let own = groups.first(where: { $0.id == entry.address }) { return (own, own.sites) }
+        guard entry.enabled, let document else { return nil }
+        if isTelegramChannel(document) {
+            let keys = Set(document.sites.map(\.key))
+            guard let group = groups.first(where: { $0.sites.contains { keys.contains($0.key) } }) else { return nil }
+            return (group, group.sites.filter { keys.contains($0.key) })
+        }
+        guard bringsBuiltIns(entry, document: document), let builtIn = groups.first(where: { $0.kind == .builtIn }) else { return nil }
+        return (builtIn, builtIn.sites)
+    }
+
+    /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which is
+    /// the point of the groups (#3670). Its sources' menus still open it. `hasFolders` says whether the viewer made any.
+    public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, hasFolders: Bool) -> Bool {
+        guard entry.enabled, hasFolders, !groups.contains(where: { $0.id == entry.address }), let document,
+              !document.sites.contains(where: \.isBuiltIn) else { return false }
+        return groups.contains { group in group.folderID != nil && group.sites.contains { $0.provenance?.origin == document.origin } }
+    }
+}
+
 public enum SubscriptionOrder {
     /// The displayed addresses after `address` is dropped onto the header of `target`. Dropping onto an
     /// earlier header inserts before it, onto a later header inserts after it. Indexes are from before the removal.
