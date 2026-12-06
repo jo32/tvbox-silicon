@@ -319,6 +319,16 @@ public final class CloudDriveBridge implements AutoCloseable {
     /** The port of the TVBox-style {@code /proxy} server (9978 unless taken), or -1 when none could be opened. */
     public static synchronized int standardPort() { return standard == null ? -1 : standard.getAddress().getPort(); }
 
+    /** Whether something already answers on a loopback port: a connect that succeeds means taken. */
+    private static boolean occupied(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 100);
+            return true;
+        } catch (IOException refused) {
+            return false;
+        }
+    }
+
     /**
      * TVBox serves plugin proxies at 127.0.0.1:9978 (or the next free port up to 9999), and plugins
      * find it by asking /proxy?do=ck for "ok". Without it they build addresses with port -1 inside
@@ -327,6 +337,10 @@ public final class CloudDriveBridge implements AutoCloseable {
     private static synchronized void startStandardPort() {
         if (standard != null) return;
         for (int port = 9978; port <= 9999; port++) {
+            // Another app may already serve this port, and the JDK server sets SO_REUSEADDR, so
+            // the bind below would succeed anyway and shadow its loopback traffic (#4491: JSTV
+            // on :9988 answered 404 from this server). Skip any port something already answers on.
+            if (occupied(port)) continue;
             HttpServer candidate;
             try { candidate = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16); }
             catch (IOException busy) { continue; }
