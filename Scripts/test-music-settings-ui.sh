@@ -8,6 +8,11 @@ OUT="build/MusicSettingsUI-$PLATFORM"
 case "$PLATFORM" in
   macOS) DESTINATION='platform=macOS' ;;
   iOS|tvOS)
+    mkdir -p "$OUT"
+    # Let the fixture start while the simulator performs its first boot.
+    python3 -u Scripts/qa-server.py --port 8776 > "$OUT/server.log" 2>&1 &
+    QA_SERVER_PID=$!
+    trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
     SIMULATOR_ID="${2:-}"
     if [[ -z "$SIMULATOR_ID" ]]; then
       mkdir -p "$OUT"
@@ -35,11 +40,16 @@ PY
 esac
 mkdir -p "$OUT"
 if [[ "$PLATFORM" != macOS ]]; then
-  python3 Scripts/qa-server.py --port 8776 > "$OUT/server.log" 2>&1 &
-  QA_SERVER_PID=$!
-  trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
-  curl --fail --silent --show-error --max-time 2 --retry 10 --retry-delay 1 --retry-connrefused \
-    http://127.0.0.1:8776/empty-config.json > /dev/null
+  # Cold runners need more than ten seconds to initialize Python and the fixture.
+  # Require an actual response; the server's startup banner is not a readiness signal.
+  if ! curl --noproxy '*' --fail --silent --show-error --connect-timeout 2 --max-time 5 \
+    --retry 60 --retry-delay 2 --retry-max-time 120 --retry-connrefused \
+    http://127.0.0.1:8776/empty-config.json > /dev/null; then
+    cat "$OUT/server.log" >&2
+    ps -p "$QA_SERVER_PID" -o pid,etime,state,command >&2 || true
+    exit 1
+  fi
+  kill -0 "$QA_SERVER_PID"
 fi
 printf '%s\n' "$DESTINATION" > "$OUT/destination.txt"
 cat > "$OUT/RuntimeUnavailable.c" <<'C'
