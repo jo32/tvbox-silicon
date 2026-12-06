@@ -157,11 +157,11 @@ test('a line that plays media beats an earlier web-sniffer line (#4735)', async 
     } finally { server.close(); }
 });
 
-test('check plays the first episode of at most 4 lines (#4735)', async () => {
+test('check plays the first episode of at most 3 lines (#4735)', async () => {
     const { factory, plays } = linesCaller(['A', 'B', 'C', 'D', 'E', 'F'], () => ({ url: 'https://example.test/watch?id=1', parse: 1 }));
     const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
     assert.equal(result.ok, true);
     assert.equal(result.partial, true);
-    assert.deepEqual(plays, ['A-1', 'B-1', 'C-1', 'D-1']);
-    assert.equal(result.lines.length, 4);
+    assert.deepEqual(plays, ['A-1', 'B-1', 'C-1']);
+    assert.equal(result.lines.length, 3);
 });
