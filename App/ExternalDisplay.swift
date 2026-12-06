@@ -30,9 +30,9 @@ import UIKit
 
     private weak var player: AVPlayer?
     private weak var subtitles: SubtitleCues?
-    /// The player's Picture Size (Fit, Fill or Stretch), so a display of another shape can be filled too (#1151).
-    var gravity: AVLayerVideoGravity = .resizeAspect {
-        didSet { picture?.gravity = gravity }
+    /// Apply the player's picture size and aspect ratio to the connected display's own bounds.
+    var presentation = PicturePresentation() {
+        didSet { picture?.presentation = presentation }
     }
     private var window: UIWindow?
     private var picture: ExternalDisplayViewController?
@@ -86,7 +86,7 @@ import UIKit
             Diagnostics.shared.record(.info, "player", "external display connected \(Int(scene.screen.bounds.width))×\(Int(scene.screen.bounds.height))")
         }
         picture?.player = player
-        picture?.gravity = gravity
+        picture?.presentation = presentation
         picture?.subtitles = subtitles
         window?.isHidden = false
     }
@@ -100,18 +100,18 @@ import UIKit
 
 /// What the external display shows: the player's picture, with no controls of its own.
 private final class ExternalDisplayViewController: UIViewController {
-    private let display = PlayerLayerDisplay()
+    private let display = PlayerLayerUIView()
 
     var player: AVPlayer? {
         get { display.playerLayer.player }
         set { display.playerLayer.player = newValue }
     }
 
-    var gravity: AVLayerVideoGravity {
-        get { display.playerLayer.videoGravity }
-        set {
-            guard newValue != display.playerLayer.videoGravity else { return }
-            display.playerLayer.videoGravity = newValue
+    var presentation = PicturePresentation() {
+        didSet {
+            guard presentation != oldValue else { return }
+            display.playerLayer.videoGravity = presentation.gravity
+            if isViewLoaded { view.setNeedsLayout() }
             showSubtitles()
         }
     }
@@ -126,10 +126,14 @@ private final class ExternalDisplayViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        display.frame = view.bounds
-        display.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.clipsToBounds = true
         view.addSubview(display)
         showSubtitles()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        display.frame = presentation.frame(in: view.bounds)
     }
 
     private func showSubtitles() {
@@ -141,8 +145,10 @@ private final class ExternalDisplayViewController: UIViewController {
             overlay = nil
             return
         }
-        let root = AnyView(SubtitleOverlay(cues: subtitles, fills: gravity == .resizeAspectFill, stretches: gravity == .resize)
-            .ignoresSafeArea())
+        let root = AnyView(SubtitleOverlay(cues: subtitles, fills: presentation.fill == .fill,
+                                             stretches: presentation.stretchesToScreen,
+                                             keepsFitSize: presentation.aspect != .original,
+                                             aspectRatio: presentation.aspect.ratio).ignoresSafeArea())
         if let overlay {
             overlay.rootView = root
             return
@@ -157,11 +163,6 @@ private final class ExternalDisplayViewController: UIViewController {
         host.didMove(toParent: self)
         overlay = host
     }
-}
-
-private final class PlayerLayerDisplay: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
-    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 
 /// A view in the player screen that registers the external-display accessory (iOS 27). The registration lives

@@ -186,7 +186,7 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
 @Test func catalogAnswersParse() throws {
     let qq = try JSONDecoder().decode(JSONValue.self, from: Data("""
     {"code":0,"req":{"code":0,"data":{"body":{"item_song":[
-      {"mid":"004Z8Ihr0JIu5s","name":"七里香","title":"七里香","singer":[{"name":"周杰伦","mid":"0025NhlN2yWrP4"}],
+      {"id":4834066,"mid":"004Z8Ihr0JIu5s","name":"七里香","title":"七里香","singer":[{"name":"周杰伦","mid":"0025NhlN2yWrP4"}],
        "album":{"mid":"003DFRzD192KKD","name":"七里香"},"interval":299,"time_public":"2004-08-03","genre":1,"language":0},
       {"mid":"002ZKnKQ34rbZu","name":"七里香","title":"七里香 (Live)","singer":[{"name":"周杰伦"}],"album":{"mid":"","name":"无与伦比"},"interval":302,
        "time_public":"","genre":66,"language":7},
@@ -197,6 +197,17 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(tracks[0].id == "qq:004Z8Ihr0JIu5s" && tracks[0].duration == 299 && tracks[0].artists == ["周杰伦"])
     #expect(tracks[0].artwork?.absoluteString == "https://y.gtimg.cn/music/photo_new/T002R300x300M000003DFRzD192KKD.jpg")
     #expect(tracks[1].tags == [.live] && tracks[1].artwork == nil)
+    #expect(tracks[0].qqSongID == "4834066" && tracks[1].qqSongID == nil)
+    #expect(try JSONDecoder().decode(MusicTrack.self, from: JSONEncoder().encode(tracks[0])) == tracks[0])
+    // Missing the new field is the format of existing favorites and playback history.
+    let old = MusicTrack(platform: .qq, songID: "old-mid", title: "Old song", artists: ["Artist"])
+    let saved = try JSONEncoder().encode(old)
+    let oldJSON = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+    #expect(oldJSON["qqSongID"] == nil)
+    #expect(try JSONDecoder().decode(MusicTrack.self, from: saved).qqSongID == nil)
+    let neteaseCopy = MusicTrack(platform: .netease, songID: "copy", title: "七里香", artists: ["周杰伦"], duration: 299)
+    let merged = MusicMatching.merge([[neteaseCopy], [tracks[0]]])
+    #expect(merged.count == 1 && merged[0].qqSongID == "4834066" && merged[0].ids[.qq] == "004Z8Ihr0JIu5s")
     // Year, genre and language for the search filters (#649); codes QQ doesn't name are left out.
     #expect(tracks[0].year == 2004 && tracks[0].genre == .pop && tracks[0].language == .mandarin)
     #expect(tracks[1].year == nil && tracks[1].genre == nil && tracks[1].language == nil)
