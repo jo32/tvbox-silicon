@@ -14,6 +14,7 @@ struct MusicNowPlayingScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var panel: Panel?
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
@@ -27,6 +28,71 @@ struct MusicNowPlayingScreen: View {
 
     var body: some View {
         let music = store.music
+        Group {
+            // The style picked in Music Settings › Player Style, upright; sideways, the standard layout's two columns.
+            if MusicSkinAccess.shared.showing == .studio && !sideways {
+                MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)) },
+                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                    .preferredColorScheme(Self.coversScreen ? .light : nil)
+                    .presentationDragIndicator(.visible)
+            } else if MusicSkinAccess.shared.showing == .glass && !sideways {
+                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                                close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                    .presentationDragIndicator(.visible)
+            } else {
+                standard(music)
+            }
+        }
+        .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
+        .modifier(MusicSkinRefusalToast())
+        .task(id: music.track?.artwork) {
+            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { tint = color }
+            // The next song's cover, decoded ahead, is there the moment the song changes.
+            if let queue = music.queue, queue.hasNext, let next = queue.tracks[queue.index + 1].artwork, next != url {
+                _ = await PosterPalette.image(next)
+            }
+        }
+        // Closed through what presents it, not `dismiss`: on iOS 17 the sheet's dismiss action came back changed on
+        // every update, so this page was read again without end, frozen with its memory climbing until the system
+        // stopped the app (#1813, #1215).
+        .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .musicVideoLookup(music.track, into: $video)
+        #if DEBUG
+        .onAppear {
+            // `-qaNowPlayingLandscape 1` turns the simulator's iPhone sideways, for the two-column layout (#4228).
+            if UserDefaults.standard.bool(forKey: "qaNowPlayingLandscape") {
+                Task { try? await Task.sleep(for: .seconds(1)); PlayerOrientation.set(landscape: true) }
+            }
+            switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
+            case "lyrics": panel = .lyrics
+            // `-qaNowPlaying choose-lyrics` opens Choose Lyrics over the lyrics (#3995).
+            case "choose-lyrics":
+                panel = .lyrics
+                Task { try? await Task.sleep(for: .seconds(2)); showsLyricsPicker = true }
+            // `-qaNowPlaying lyrics-timing` opens the timing as the menu does; it shows once timed lyrics are there
+            // (with `-qaLyricsPick <n>`, after picking that entry in Choose Lyrics).
+            case "lyrics-timing":
+                panel = .lyrics
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    if UserDefaults.standard.integer(forKey: "qaLyricsPick") > 0 { showsLyricsPicker = true }
+                    withAnimation(.smooth) { showsTiming = true }
+                }
+            case "queue": panel = .queue
+            default: break
+            }
+        }
+        #endif
+        .onChange(of: panel) { _, _ in showsTiming = false }
+        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
+        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
+        .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
+    }
+
+    /// The cover, the song and its controls on the cover's blurred colours, as Music lays them out.
+    private func standard(_ music: MusicPlaybackSession) -> some View {
         Group {
             if sideways {
                 landscape(music)
@@ -81,50 +147,6 @@ struct MusicNowPlayingScreen: View {
         .preferredColorScheme(Self.coversScreen ? .dark : nil)
         .presentationDragIndicator(.visible)
         .presentationBackground { backdrop }
-        .task(id: music.track?.artwork) {
-            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
-            withAnimation(.easeInOut(duration: 0.6)) { tint = color }
-            // The next song's cover, decoded ahead, is there the moment the song changes.
-            if let queue = music.queue, queue.hasNext, let next = queue.tracks[queue.index + 1].artwork, next != url {
-                _ = await PosterPalette.image(next)
-            }
-        }
-        // Closed through what presents it, not `dismiss`: on iOS 17 the sheet's dismiss action came back changed on
-        // every update, so this page was read again without end, frozen with its memory climbing until the system
-        // stopped the app (#1813, #1215).
-        .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
-        .musicVideoLookup(music.track, into: $video)
-        #if DEBUG
-        .onAppear {
-            // `-qaNowPlayingLandscape 1` turns the simulator's iPhone sideways, for the two-column layout (#4228).
-            if UserDefaults.standard.bool(forKey: "qaNowPlayingLandscape") {
-                Task { try? await Task.sleep(for: .seconds(1)); PlayerOrientation.set(landscape: true) }
-            }
-            switch UserDefaults.standard.string(forKey: "qaNowPlaying") {
-            case "lyrics": panel = .lyrics
-            // `-qaNowPlaying choose-lyrics` opens Choose Lyrics over the lyrics (#3995).
-            case "choose-lyrics":
-                panel = .lyrics
-                Task { try? await Task.sleep(for: .seconds(2)); showsLyricsPicker = true }
-            // `-qaNowPlaying lyrics-timing` opens the timing as the menu does; it shows once timed lyrics are there
-            // (with `-qaLyricsPick <n>`, after picking that entry in Choose Lyrics).
-            case "lyrics-timing":
-                panel = .lyrics
-                Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    if UserDefaults.standard.integer(forKey: "qaLyricsPick") > 0 { showsLyricsPicker = true }
-                    withAnimation(.smooth) { showsTiming = true }
-                }
-            case "queue": panel = .queue
-            default: break
-            }
-        }
-        #endif
-        .onChange(of: panel) { _, _ in showsTiming = false }
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
-        .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
-        .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
-        .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
     /// An iPhone turned sideways: in its few hundred points of height the portrait stack's controls alone left the
@@ -246,66 +268,80 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
-            Menu {
-                if let track = music.track {
-                    FavoriteMenuButton(item: .music(track), name: track.title)
-                    Button { showsSongInfo = true } label: {
-                        Label(L10n.text("Song Info"), systemImage: "info.circle")
-                    }
-                    MusicPlaylistMenu(tracks: [track])
-                    MusicArtistMenu(track: track)
-                    MusicAlbumMenu(track: track)
-                    if let video { MusicVideoButton(video: video, track: track) }
-                    Button { showsLyricsPicker = true } label: {
-                        Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
-                    }
-                    if music.lyrics?.synced == true {
-                        Button {
-                            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
-                            withAnimation(.smooth) { showsTiming = true }
-                        } label: {
-                            Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
-                        }
-                    }
-                    // Traditional or Simplified, whatever the app is read in (#3987).
-                    if music.lyricsHaveChinese {
-                        Menu {
-                            MusicLyricsScriptPicker().pickerStyle(.inline)
-                        } label: {
-                            Label(L10n.text("Chinese Script"), systemImage: "character")
-                        }
-                    }
-                    Divider()
-                }
-                if music.sourceStream != nil {
-                    Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
-                } else {
-                    Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
-                }
-                // A book's intro and outro, for all its chapters (#1486); never a song's.
-                if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
-                // An audiobook's chapters play faster or slower (#2540); songs have no speed.
-                if music.isAudiobook {
-                    Menu(L10n.text("Playback Speed")) {
-                        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                            ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                }
-                if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
-                // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
-                if music.offersRepeat { MusicRepeatPicker(music: music) }
-                SleepTimerMenu(item: music.sleepItem)
-                Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
-            } label: {
+            moreMenu(music) {
                 Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
             }
-            .accessibilityLabel(L10n.text("More"))
-            .environment(\.openRoute, .underNowPlaying(store))
         }
         .padding(.bottom, compact ? 14 : 0)
+    }
+
+    /// The song's menu, behind the look's own button.
+    private func moreMenu<Face: View>(_ music: MusicPlaybackSession, @ViewBuilder label: () -> Face) -> some View {
+        Menu {
+            if let track = music.track {
+                FavoriteMenuButton(item: .music(track), name: track.title)
+                Button { showsSongInfo = true } label: {
+                    Label(L10n.text("Song Info"), systemImage: "info.circle")
+                }
+                MusicPlaylistMenu(tracks: [track])
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
+                if let video { MusicVideoButton(video: video, track: track) }
+                Button { showsLyricsPicker = true } label: {
+                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                }
+                if music.lyrics?.synced == true {
+                    Button {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(.smooth) { showsTiming = true }
+                    } label: {
+                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
+                    }
+                }
+                // Traditional or Simplified, whatever the app is read in (#3987).
+                if music.lyricsHaveChinese {
+                    Menu {
+                        MusicLyricsScriptPicker().pickerStyle(.inline)
+                    } label: {
+                        Label(L10n.text("Chinese Script"), systemImage: "character")
+                    }
+                }
+                Divider()
+            }
+            if music.sourceStream != nil {
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+            } else {
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+            }
+            // A book's intro and outro, for all its chapters (#1486); never a song's.
+            if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
+            // An audiobook's chapters play faster or slower (#2540); songs have no speed.
+            if music.isAudiobook {
+                Menu(L10n.text("Playback Speed")) {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
+            if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+            // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+            if music.offersRepeat { MusicRepeatPicker(music: music) }
+            // The look of this screen; also in Music Settings.
+            Picker(selection: $skin) {
+                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+            } label: {
+                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+            }
+            .pickerStyle(.menu)
+            SleepTimerMenu(item: music.sleepItem)
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+        } label: {
+            label()
+        }
+        .accessibilityLabel(L10n.text("More"))
+        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.

@@ -72,7 +72,13 @@ typealias MusicTrack = TVCore.MusicTrack
     }
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
-    var presentsPlayer = false
+    var presentsPlayer = false {
+        // Each opening in Glass or Studio is one of a free member's tries.
+        didSet {
+            guard presentsPlayer != oldValue else { return }
+            if presentsPlayer { MusicSkinAccess.shared.opened() } else { MusicSkinAccess.shared.closed() }
+        }
+    }
     /// What the Mac's Now Playing shows beside the cover.
     var nowPlayingPanel: MusicNowPlayingPanel = .lyrics
     /// Off, the whole queue again, or the one song again; remembered across launches.
@@ -426,6 +432,9 @@ typealias MusicTrack = TVCore.MusicTrack
         // `-qaMusicStayOnPage 1` keeps the list in view, for screenshots of the Now Playing card.
         if UserDefaults.standard.bool(forKey: "qaMusicStayOnPage") { presentsPlayer = false }
         #endif
+        #elseif os(iOS) && DEBUG
+        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the iPhone's player styles.
+        if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
         #endif
     }
 
@@ -783,10 +792,8 @@ typealias MusicTrack = TVCore.MusicTrack
         if precise { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
-        #if os(macOS)
-        // The Studio waveform and the Glass meter read the sound from it while they show.
+        // The Studio skin's wave reads the sound from it while it shows.
         MusicAudioLevels.shared.playing(item)
-        #endif
         #if os(tvOS)
         // AVKit's transport bar and info panel show the song from these.
         item.externalMetadata = Self.metadata(for: track)
