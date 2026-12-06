@@ -1086,6 +1086,8 @@ struct MusicGlassPhone<Menu: View>: View {
                     .clipShape(shape)
             }
             .padding(.top, -60)
+            // Drawing only: it reaches 60 points up into the clear glass, over Up Next, and took its taps (#4969, #5055).
+            .allowsHitTesting(false)
         }
     }
 
