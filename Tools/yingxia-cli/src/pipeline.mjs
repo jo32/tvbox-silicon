@@ -89,6 +89,20 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                 videos = found.list || [];
                 if (videos.length) { note('search', `${videos.length} results for ${keyword} (no home page: search-only source)`); break; }
             }
+        } else if (site.searchable !== 0 && site.searchable !== '0' && site.searchable !== false) {
+            // Home/category produced videos, but viewers search too: exercise search once so a
+            // broken searchContent (raises, or fails on the app's calling convention) cannot pass
+            // unseen just because the home page works. An empty result is noted, not failed —
+            // the default keywords may simply have no match on a working source.
+            stage = 'search';
+            const keyword = (context.keywords ?? ['爱', '我的'])[0];
+            try {
+                const found = await call({ wd: keyword, pg: '1', quick: 'false' });
+                note('search', `${(found.list || []).length} results for ${keyword}`);
+            } catch (failure) {
+                if (failure.code !== 'empty') throw failure;
+                note('search', `no results for ${keyword}`);
+            }
         }
         if (!videos.length) {
             const why = classes.length ? 'home/category empty' : 'no categories';
