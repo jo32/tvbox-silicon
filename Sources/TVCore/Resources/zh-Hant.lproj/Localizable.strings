@@ -518,6 +518,8 @@
 "The server closed the connection early." = "伺服器提前中斷了連線。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
+"Portrait Playback for Offline Downloads" = "離線快取直向播放";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "獨立播放器會以直向開啟已下載的影片；線上點播與直播的方向不受影響。";
 "This cached video is no longer on this device." = "此快取已不在本裝置上。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ 已不在你的訂閱中，無法繼續快取。";
 "Nothing Cached" = "沒有快取";
@@ -1086,6 +1088,8 @@
 "Back %@ seconds" = "倒轉 %@ 秒";
 "Forward %@ seconds" = "快轉 %@ 秒";
 "Picture Size" = "畫面尺寸";
+"Picture Aspect Ratio" = "畫面比例";
+"Original Aspect Ratio" = "原始比例";
 "Fit" = "符合螢幕";
 "Fill" = "填滿螢幕";
 "Stretch" = "拉伸";
@@ -3086,6 +3090,9 @@
 "What You Can Add" = "可以新增什麼";
 "Your Library" = "你的資料庫";
 "Your Telegram channels" = "你的 Telegram 頻道";
+"Drives & Servers" = "網盤與伺服器";
+"Your drives and media servers" = "你的網盤和媒體伺服器";
+"Telegram channel" = "Telegram 頻道";
 "source" = "個來源";
 "sources" = "個來源";
 "subscription" = "個訂閱";

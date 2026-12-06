@@ -518,6 +518,8 @@
 "The server closed the connection early." = "服务器提前断开了连接。";
 "Not enough storage: this needs %@ more, and %@ is free." = "存储空间不足：还需要 %@，当前可用 %@。";
 "Offline Cache" = "离线缓存";
+"Portrait Playback for Offline Downloads" = "离线缓存竖屏播放";
+"Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "独立播放器会以竖屏打开已下载的视频；在线点播和直播的方向不受影响。";
 "This cached video is no longer on this device." = "此缓存已不在本设备上。";
 "%@ is no longer in your subscription, so caching can't continue." = "%@ 已不在你的订阅中，无法继续缓存。";
 "Nothing Cached" = "没有缓存";
@@ -1089,6 +1091,8 @@
 "Back %@ seconds" = "后退 %@ 秒";
 "Forward %@ seconds" = "前进 %@ 秒";
 "Picture Size" = "画面尺寸";
+"Picture Aspect Ratio" = "画面比例";
+"Original Aspect Ratio" = "原始比例";
 "Fit" = "适应屏幕";
 "Fill" = "填满屏幕";
 "Stretch" = "拉伸";
@@ -3089,6 +3093,9 @@
 "What You Can Add" = "可以添加什么";
 "Your Library" = "你的资料库";
 "Your Telegram channels" = "你的 Telegram 频道";
+"Drives & Servers" = "网盘与服务器";
+"Your drives and media servers" = "你的网盘和媒体服务器";
+"Telegram channel" = "Telegram 频道";
 "source" = "个来源";
 "sources" = "个来源";
 "subscription" = "个订阅";
