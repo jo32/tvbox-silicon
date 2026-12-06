@@ -152,7 +152,7 @@ public struct KeychainAppPasscodeStore: AppPasscodeStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return .missing }
         guard status == errSecSuccess, let data = result as? Data else {
             Diagnostics.shared.record(.warning, "app-lock", "keychain read failed status=\(status)")
@@ -162,13 +162,13 @@ public struct KeychainAppPasscodeStore: AppPasscodeStore {
     }
 
     public func save(_ passcode: AppPasscode?) {
-        SecItemDelete(base as CFDictionary)
+        Keychain.delete(base as CFDictionary)
         guard let passcode, let data = try? JSONEncoder().encode(passcode) else { return }
         var item = base
         item[kSecValueData as String] = data
         // After the first unlock, so a launch in the background (a download, music) can still read it.
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let status = Keychain.add(item as CFDictionary, nil)
         if status != errSecSuccess { Diagnostics.shared.record(.warning, "app-lock", "keychain save failed status=\(status)") }
     }
 

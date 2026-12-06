@@ -194,19 +194,19 @@ public struct KeychainSubtitleCredentials: SubtitleCredentialStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         if status != errSecSuccess, status != errSecItemNotFound { Diagnostics.shared.record(.warning, "subtitles", "keychain read failed status=\(status)") }
         guard status == errSecSuccess, let data = result as? Data else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     }
 
     public func set(_ values: [String: String], for provider: String) {
-        SecItemDelete(base(provider) as CFDictionary)
+        Keychain.delete(base(provider) as CFDictionary)
         guard !values.isEmpty, let data = try? JSONEncoder().encode(values) else { return }
         var item = base(provider)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let status = Keychain.add(item as CFDictionary, nil)
         if status != errSecSuccess { Diagnostics.shared.record(.warning, "subtitles", "keychain save failed status=\(status)") }
     }
 
