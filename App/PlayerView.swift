@@ -217,6 +217,11 @@ struct PlaybackView: View {
         // The home indicator fades with the controls while the picture fills the screen (#650); a swipe up
         // brings it back first, as in other video apps. A watch page's player leaves it to the page.
         .persistentSystemOverlays(playerLayout != .inline && !chromeVisible ? .hidden : .automatic)
+        // Full screen, the status bar stays hidden whatever the controls do — and from the root of the
+        // presented screen, not only from the player view inside it: the inner `.statusBarHidden` in
+        // MobilePlayerView evidently doesn't reach the presentation on iOS 27 (#4909). A watch page's
+        // player leaves it to the page, as before.
+        .statusBarHidden(playerLayout != .inline)
         #else
         .preferredColorScheme(.dark)
         #endif
