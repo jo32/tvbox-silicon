@@ -205,3 +205,65 @@ test('check plays the first episode of at most 3 lines (#4735)', async () => {
     assert.deepEqual(plays, ['A-1', 'B-1', 'C-1']);
     assert.equal(result.lines.length, 3);
 });
+
+// A source whose home page has videos; `search` decides what its search call does.
+function searchCaller(search) {
+    const calls = [];
+    let created = 0;
+    const factory = async () => {
+        created += 1;
+        return {
+            async call(params) {
+                calls.push(params);
+                if (params.wd !== undefined) return search(params);
+                if (params.ac === 'detail') return { result: { list: [{ vod_play_from: 'A', vod_play_url: 'Ep 1$ep-1' }] }, ms: 1, log: '' };
+                if (params.play !== undefined) return { result: { url: 'https://example.test/watch?id=1', parse: 1 }, ms: 1, log: '' };
+                return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+            },
+            close() { },
+        };
+    };
+    return { factory, calls, created: () => created };
+}
+
+test('a source whose home page works still searches once, and a failed search is only a warning (#4980)', async () => {
+    const { Failure } = await import('../src/callers.mjs');
+    const { factory, calls } = searchCaller(() => { throw new Failure('searchContent raised'); });
+    const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, true);
+    assert.equal(result.failed, undefined);
+    assert.deepEqual(result.search, { ok: false, keyword: '爱', error: 'searchContent raised' });
+    assert.deepEqual(result.warnings, ['search for 爱 failed: searchContent raised']);
+    assert.equal(calls.filter(params => params.wd !== undefined).length, 1);
+    assert.ok(calls.some(params => params.play !== undefined), 'play is still checked');
+});
+
+test('a search that times out gets a fresh host, so detail and play are not stuck behind it (#4980)', async () => {
+    const { Failure } = await import('../src/callers.mjs');
+    const { factory, calls, created } = searchCaller(() => { throw new Failure('timed out after 60s', { code: 'timeout' }); });
+    const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, true);
+    assert.equal(result.search.ok, false);
+    assert.equal(created(), 2);
+    assert.ok(calls.some(params => params.play !== undefined));
+});
+
+test('a search with results, or with none, adds no warning; searchable 0 skips it (#4980)', async () => {
+    const found = searchCaller(() => ({ result: { list: [{ vod_id: 'a' }, { vod_id: 'b' }] }, ms: 1, log: '' }));
+    const withResults = await checkSite(multiSite, { ...multiContext, keywords: ['test'] }, { callerFactory: found.factory });
+    assert.deepEqual(withResults.search, { ok: true, keyword: 'test', results: 2 });
+    assert.equal(withResults.warnings, undefined);
+
+    const { Failure } = await import('../src/callers.mjs');
+    const none = searchCaller(() => { throw new Failure('plugin returned empty result', { code: 'empty' }); });
+    const empty = await checkSite(multiSite, multiContext, { callerFactory: none.factory });
+    assert.equal(empty.ok, true);
+    assert.deepEqual(empty.search, { ok: true, keyword: '爱', results: 0 });
+    assert.equal(empty.warnings, undefined);
+
+    const skipped = searchCaller(() => { throw new Error('must not search'); });
+    const unsearchable = await checkSite({ ...multiSite, searchable: 0 }, multiContext, { callerFactory: skipped.factory });
+    assert.equal(unsearchable.ok, true);
+    assert.equal(unsearchable.search, undefined);
+    assert.equal(skipped.calls.filter(params => params.wd !== undefined).length, 0);
+});

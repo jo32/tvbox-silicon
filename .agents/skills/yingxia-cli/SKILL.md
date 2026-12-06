@@ -81,6 +81,9 @@ Useful options:
 - `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the
   results (and the `lines:` row under a source in the output) gives each line's verdict, so a dead line shows even when
   the source passes.
+- When home works, `check` also searches once with the first keyword. A failed search is only a warning
+  (`warning: search for … failed` under the source; `search: {ok: false, error}` and `warnings` in the results): it
+  never fails the source, so look at it separately. `search: {ok: true, results: 0}` just means no match.
 - `check` exits 0 only when every checked source passed. Check a few sources at a time (`--site`, `--only <text>`);
   a big subscription takes minutes.
 - `--timeout <seconds>` per call (default 60).
@@ -121,6 +124,7 @@ Apple runtime instead of the emulation.
 | `[detail] detail returned no list` / `has no playable episodes` | `detail` answered but without `list[0].vod_play_url` |
 | `[play] … 还没有配置夸克 Cookie` and similar | the source needs a cloud drive signed in (Quark, UC, …) in its own config page; not fixable from the CLI |
 | `SNIF … play needs the app's web sniffer (parse=1 …)` | everything works; the last step plays through the app's web sniffer or parse lines, which only the app has. Counts as passing. The `target page contains .m3u8` / `no .m3u8/.mp4 found` note after it (`sniffProbe` in the results) is a hint from one light fetch of that page, not proof it plays. |
+| `warning: search for 爱 failed: …` under a `PASS` | home, detail and play work, but `searchContent` fails; viewers searching this source get nothing. Fix it with `run … search <keyword>` |
 | `[media] the play URL serves a web page` / `answered text` | `play` returned a page or an error text, not a video |
 | `[play] all 3 lines failed: <line>: …; <line>: …` | every line tried failed; each line's own reason follows (and is in `lines`) |
 | `TypeError: … not a function` or `ReferenceError` with `--device iphone` only | Node-only JavaScript; see section 4 |
