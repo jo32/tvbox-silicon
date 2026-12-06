@@ -354,6 +354,9 @@ import TVCore
                          anchor: "playback", available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone }))
+        list.append(flag("downloads_portrait_playback", DownloadPortraitPlayback.key, "Portrait Playback for Offline Downloads",
+                         page: playback, standard: false, anchor: "playback",
+                         keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"], available: { _ in phone }))
         #endif
         #if os(macOS)
         list.append(texts("player_window_size", MacPlayerWindowSize.key, "Default Window Size", page: playback,
