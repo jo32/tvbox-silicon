@@ -2075,6 +2075,10 @@ import CoreAudio
             var channel = channel
             var liveQualities: [StreamQuality] = [], liveQuality: Int?
             if let (platform, id) = LiveCatalog.room(channel.url), let chat = LiveChats.make(platform, room: id, address: channel.url) { self.listen(chat, generation: activeGeneration) }
+            #if DEBUG
+            // `-qaFakeChat <per second>`: made-up chat on any video, as a busy live room's comes in (#4501, #5041, #5010).
+            if QAFakeChat.rate > 0 { self.listen(QAFakeChat(), generation: activeGeneration) }
+            #endif
             if LiveCatalog.isRoom(channel.url) {
                 self.note(L10n.text("Finding the live stream"))
                 do { (channel, liveQualities, liveQuality) = try await LiveCatalog.resolve(channel) }
