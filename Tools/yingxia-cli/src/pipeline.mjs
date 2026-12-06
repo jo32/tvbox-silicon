@@ -91,6 +91,24 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                 videos = found.list || [];
                 if (videos.length) { note('search', `${videos.length} results for ${keyword} (no home page: search-only source)`); break; }
             }
+        } else if (site.searchable !== 0 && site.searchable !== '0' && site.searchable !== false) {
+            // Home or category gave videos, but viewers search these sources too (#4980): search once with the first
+            // keyword, so a broken searchContent shows up. Only a warning (`search`, `warnings`): a failed search never
+            // fails the source or keeps detail and play from being checked. No results is fine: the keyword may not match.
+            const keyword = (context.keywords ?? ['爱', '我的'])[0];
+            try {
+                const found = await call({ wd: keyword, pg: '1', quick: 'false' });
+                record.search = { ok: true, keyword, results: (found?.list || []).length };
+            } catch (failure) {
+                if (failure.code === 'empty') record.search = { ok: true, keyword, results: 0 };
+                else {
+                    record.search = { ok: false, keyword, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}` };
+                    (record.warnings ??= []).push(`search for ${keyword} failed: ${record.search.error}`);
+                    // A host still busy with the timed-out search would hold detail and play up behind it.
+                    if (failure.code === 'timeout') { caller.close(); caller = await callerFactory({ ...context, site }); }
+                }
+            }
+            note('search', record.search.ok ? `${record.search.results} results for ${keyword}` : `failed (a warning only): ${record.search.error}`);
         }
         if (!videos.length) {
             const why = classes.length ? 'home/category empty' : 'no categories';
