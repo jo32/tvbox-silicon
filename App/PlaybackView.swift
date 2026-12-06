@@ -1019,6 +1019,16 @@ import CoreAudio
     private func rescueFailed(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
         guard let rung = rescueAttempt.rung, let origin = rescueAttempt.origin, url == rescueAttempt.address, !rescueAttempt.ready else { return false }
         if let code = Self.urlErrorCode(failure), [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(code) { return false }
+        if Self.refusedVariant(failure), let alternate = PlaybackRescue.retryWithoutHLGAttribute(url) {
+            detachItem(); observation = nil
+            rescueAttempt.address = alternate
+            rescueAttempt.rung = "rescue-ts-implicit-hlg"
+            if automatic == url { automatic = alternate }
+            retrying(via: "rescue-ts-implicit-hlg")
+            Diagnostics.shared.record(.warning, "player", "rescue retrying HLG using HEVC metadata host=\(origin.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
+            configure(channel, url: alternate, generation: active)
+            return true
+        }
         if Self.unsupportedFormat(failure) || Self.refusedFile(failure) { return false }
         Diagnostics.shared.record(.warning, "player", "rescue failed rung=\(rung) host=\(origin.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
         detachItem(); observation = nil
@@ -1083,9 +1093,9 @@ import CoreAudio
             do {
                 if let adapter { fresh = try await adapter.relisten(url) }
                 else {
-                    fresh = Remux.isRemuxed(url) ? try await Remux.relisten(url)
+                    fresh = PlaybackRescue.owns(url) ? try await PlaybackRescue.relisten(url)
+                        : Remux.isRemuxed(url) ? try await Remux.relisten(url)
                         : LocalMediaServer.shared.serves(url) ? try await LocalMediaServer.shared.relisten(url)
-                        : PlaybackRescue.owns(url) ? try await PlaybackRescue.relisten(url)
                         : try await EmbeddedJarHost.shared.recoverProxy(url)
                 }
             }
@@ -2683,7 +2693,7 @@ import CoreAudio
             let refused = Self.refusedLink(failure, log: item.errorLog())
             let network = Self.networkFailure(failure)
             Task { @MainActor [weak self] in
-                guard let self, self.generation == activeGeneration else { return }
+                guard let self, self.generation == activeGeneration, self.item === item else { return }
                 self.hasTimeline = timeline
                 if status == .readyToPlay {
                     if self.isLive { self.liveReadyAt = .now }
@@ -2759,7 +2769,7 @@ import CoreAudio
             let refused = Self.refusedLink(failure, log: item?.errorLog())
             let logStatus = item?.errorLog()?.events.last?.errorStatusCode
             Task { @MainActor [weak self] in
-                guard let self, self.generation == activeGeneration else { return }
+                guard let self, let item, self.generation == activeGeneration, self.item === item else { return }
                 if self.recoverLoopback(Self.urlErrorCode(failure), channel: channel, url: url, generation: activeGeneration) { return }
                 if self.resumeAfterDrop(failure, channel: channel, url: url, generation: activeGeneration) { return }
                 let host = self.transfer.host ?? channel.url.host()
