@@ -196,28 +196,23 @@ struct CatalogRatings: View {
     var keepsFacts = false
     /// Bangumi's score, for the airing calendar's anime.
     var bangumi: Double? = nil
-    @State private var result: (CatalogRatingTitle, DoubanRating.Score)?
 
     var body: some View {
-        let title = CatalogRatingTitle(item)
-        let douban = result?.0 == title ? result?.1 : nil
+        // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
+        // Read here, not in a task: a task set it a frame after the card appeared, so every card of a rail scrolling
+        // in was laid out twice.
+        let douban = CatalogRatingTitle(item).cachedDoubanScore()
         let values = compact ? RatingValue.compact(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
             : RatingValue.all(tmdb: item.tmdbScore, douban: douban, external: item.ratings, bangumi: bangumi)
-        // The clear spot is there when no score is yet, so the task below still runs and finds Douban's.
-        ZStack(alignment: .leading) {
-            Color.clear.frame(width: 0, height: 0)
-            Group {
-                if let facts {
-                    CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                                  factsColor: factsColor, keepsFacts: keepsFacts)
-                } else {
-                    RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
-                }
+        Group {
+            if let facts {
+                CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
+                              factsColor: factsColor, keepsFacts: keepsFacts)
+            } else {
+                RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
-            .accessibilityIdentifier("rating.\(item.key)")
         }
-        // Cards read the device's scores only: a grid of them asking Douban gets the address limited (`cachedScore`).
-        .task(id: title) { result = title.cachedDoubanScore().map { (title, $0) } }
+        .accessibilityIdentifier("rating.\(item.key)")
     }
 }
 
@@ -1251,6 +1246,8 @@ struct TMDBArtwork: View {
     var aspect: Binding<CGFloat?>? = nil
     /// Request headers for hosts that want them (Bilibili's covers, shown large on Apple TV's video page).
     var headers: [String: String] = [:]
+    /// Called when the image cannot be loaded, so callers can fall back to text (#4564).
+    var onFailure: (() -> Void)? = nil
     @State private var loaded: (url: URL, image: CGImage)?
     private static let cache: NSCache<NSURL, Box> = {
         let cache = NSCache<NSURL, Box>()
@@ -1278,7 +1275,9 @@ struct TMDBArtwork: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
             if let cached = Self.cached(url) { show(cached); return }
-            guard let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers), !Task.isCancelled else { return }
+            let decoded = await Self.load(url, maxPixels: maxPixels, headers: headers)
+            guard !Task.isCancelled else { return }
+            guard let decoded else { onFailure?(); return }
             withAnimation(.easeOut(duration: 0.3)) { show(decoded) }
         }
     }

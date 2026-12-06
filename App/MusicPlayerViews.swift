@@ -425,6 +425,7 @@ struct MusicLyricLines: View {
             LazyVStack(alignment: .leading, spacing: size * 0.8) {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     let active = lyrics.synced && index == current
+                    let wordTimed = lyrics.synced && line.words?.isEmpty == false
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
@@ -447,8 +448,8 @@ struct MusicLyricLines: View {
                         #endif
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(active && !reduceMotion ? 1.03 : 1, anchor: .leading)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: active)
+                    .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: .leading)
+                    .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.25)), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .onTapGesture { if lyrics.synced { store.music.seek(toLyric: line) } }
@@ -466,7 +467,8 @@ struct MusicLyricLines: View {
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
         .onChange(of: current) { _, index in
             guard let index else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { scrolled = index }
+            let wordTimed = lyrics.lines.indices.contains(index) && lyrics.lines[index].words?.isEmpty == false
+            withAnimation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.65, dampingFraction: 0.9) : .smooth(duration: 0.45))) { scrolled = index }
         }
     }
 }
@@ -541,6 +543,9 @@ struct MusicChannelsView: View {
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
     @Environment(Store.self) private var store
+    #if os(tvOS)
+    @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    #endif
 
     /// The channels the recommended sources list, each with the services it plays from; none are part of the app.
     private static var channels: [CloudMusic.Channel] { CloudMusic.current?.channels ?? [] }
@@ -563,6 +568,13 @@ struct MusicSettingsView: View {
                     music.preferences.quality = choices[((choices.firstIndex(of: music.preferences.quality) ?? 0) + 1) % choices.count]
                 }
             }
+            // How Now Playing looks; also in the player's transport bar.
+            TVSettingsSection(footer: AccountStore.shared.isPro ? nil : MusicSkinAccess.shared.note) {
+                TVSettingsAction(title: L10n.text("Player Style"), value: MusicPlayerSkin.shown(skin).name) {
+                    let choices = MusicPlayerSkin.offered
+                    skin = choices[((choices.firstIndex(of: MusicPlayerSkin.shown(skin)) ?? 0) + 1) % choices.count]
+                }
+            }
             if !Self.channels.isEmpty {
                 TVSettingsSection(title: L10n.text("Channels"), footer: Self.channelNotes.joined(separator: "\n\n")) {
                     ForEach(Self.channels) { channel in
@@ -573,6 +585,7 @@ struct MusicSettingsView: View {
                     }
                 }
             }
+            MusicOnlineLyricsSection()
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
@@ -586,6 +599,7 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(Self.qualityNote)
                 }
+                MusicPlayerStyleSection()
                 if !Self.channels.isEmpty {
                     Section {
                         ForEach(Self.channels) { channel in
@@ -612,6 +626,7 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
+                MusicOnlineLyricsSection()
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }

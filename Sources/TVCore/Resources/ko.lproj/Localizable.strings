@@ -1231,6 +1231,7 @@
 "Dolby Vision video can't play while the screen is mirrored or recorded. Stop mirroring or recording, then try again." = "화면을 미러링하거나 녹화하는 동안에는 Dolby Vision 비디오를 재생할 수 없습니다. 미러링 또는 녹화를 중지한 다음 다시 시도하세요.";
 "This device can't play this Dolby Vision video. Try another line." = "이 기기에서는 이 Dolby Vision 비디오를 재생할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This device couldn't show this video's picture, only its sound. Try another line." = "이 기기에서 이 비디오의 화면을 표시할 수 없어 소리만 재생되었습니다. 다른 회선을 사용해 보세요.";
+"The video kept loading but didn't play on this device. Try another line." = "비디오를 계속 불러왔지만 이 기기에서 재생되지 않았습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video needs HDR. To keep your Apple TV in SDR and still play it, turn on Settings › Video and Audio › Match Content › Match Dynamic Range: the TV then switches to HDR only while such a video plays." = "이 Dolby Vision 비디오를 재생하려면 HDR이 필요합니다. Apple TV를 SDR로 유지하면서 재생하려면 ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜세요. 그러면 이러한 비디오를 재생하는 동안에만 TV가 HDR로 전환됩니다.";
 "This Dolby Vision video couldn't be converted to SDR on this device. Try another line." = "이 기기에서 이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용해 보세요.";
 "This Dolby Vision video couldn't be converted to SDR. Try another line, or turn on Settings › Video and Audio › Match Content › Match Dynamic Range to play it in HDR." = "이 Dolby Vision 비디오를 SDR로 변환할 수 없습니다. 다른 회선을 사용하거나, ‘설정 › 비디오 및 오디오 › 콘텐츠 일치 › 다이내믹 레인지 일치’를 켜서 HDR로 재생하세요.";
@@ -2458,6 +2459,7 @@
 "This Telegram post is no longer in the channel's public preview." = "이 Telegram 게시물은 더 이상 채널의 공개 미리보기에 없습니다.";
 "This Telegram post has no playable video." = "이 Telegram 게시물에는 재생할 수 있는 비디오가 없습니다.";
 "Telegram's public web preview doesn't serve this video because it is too large, so Yingxia can't play it. Watch it in the Telegram app." = "이 동영상은 너무 커서 Telegram 공개 웹 미리보기에서 제공되지 않으므로 Yingxia에서 재생할 수 없습니다. Telegram 앱에서 시청하세요.";
+"Too large to play" = "용량 초과";
 "This line is a cloud-drive share link, not a playable video. Open it in the drive's app, save the file to your own drive, then play it from Cloud Files." = "이 회선은 재생 가능한 비디오가 아니라 클라우드 드라이브 공유 링크입니다. 해당 드라이브의 앱에서 링크를 열어 파일을 내 드라이브에 저장한 다음 ‘클라우드 파일’에서 재생하세요.";
 "Baidu Netdisk didn't return the share's file list. The link may have expired." = "Baidu Netdisk가 공유 파일 목록을 반환하지 않았습니다. 링크가 만료되었을 수 있습니다.";
 "This Baidu share has no video Yingxia can play." = "이 Baidu 공유에는 Yingxia에서 재생할 수 있는 비디오가 없습니다.";
@@ -3387,6 +3389,17 @@
 "Choose Lyrics" = "가사 선택";
 
 // Word-timed lyrics import.
+"TTML Lyrics" = "TTML 가사";
+"Online TTML Lyrics" = "온라인 TTML 가사";
+"AMLL TTML DB Address" = "AMLL TTML DB 주소";
+"Official AMLL Service" = "AMLL 공식 서비스";
+"Custom Mirror" = "사용자 지정 미러";
+"Mirror Address" = "미러 주소";
+"Use Official Service" = "공식 서비스 사용";
+"Automatically find word-timed lyrics in AMLL TTML DB. If no match is available, keep the existing lyrics. Imported and chosen lyrics take priority." = "AMLL TTML DB에서 단어별 타이밍 가사를 자동으로 찾습니다. 일치하는 가사가 없으면 기존 가사를 사용합니다. 가져오거나 직접 선택한 가사가 우선됩니다.";
+"Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "비워 두면 AMLL 공식 서비스를 사용합니다. 미러에는 곡 ID를 나타내는 %s가 포함된 HTTPS 주소가 필요합니다. %p는 ncm-lyrics 또는 qq-lyrics로 대체됩니다. 미러에서는 곡 ID로만 검색합니다.";
+"Enter an HTTPS address containing %s, or leave it empty." = "%s가 포함된 HTTPS 주소를 입력하거나 비워 두세요.";
+"When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "활성화하면 가사 제공업체에 곡 ID를 전송합니다. 공식 서비스는 일치하는 가사를 찾기 위해 곡 제목도 받을 수 있습니다.";
 "Import TTML…" = "TTML 가져오기…";
 "Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
 "Unable to Import Lyrics" = "가사를 가져올 수 없음";
@@ -3474,3 +3487,32 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "이동할 소스를 선택하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "소스를 드래그하여 순서를 변경하세요. 위에 있는 소스를 먼저 검색하며, 해당 결과가 먼저 표시됩니다. '지금 보기'의 소스도 이 순서로 표시됩니다.";
+
+/* Music: player styles (App/MusicPlayerSkins.swift) */
+"Player Style" = "플레이어 스타일";
+"Glass" = "글라스";
+"Glass Tint in Light Mode" = "라이트 모드의 유리 색조";
+"Glass Tint in Dark Mode" = "다크 모드의 유리 색조";
+"How strongly the glass is tinted. Less shows more of the cover; more keeps the text easier to read." = "유리 색조의 농도입니다. 낮추면 커버가 더 비치고, 높이면 글자를 읽기 쉬워집니다.";
+"How Now Playing looks when it fills the window. It's also in the song's More menu." = "지금 재생 중 화면이 창을 가득 채울 때의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
+"Ends in %@" = "%@ 후 종료";
+"Next song in %@" = "%@ 후 다음 곡";
+"Drag to Seek" = "드래그하여 이동";
+"Now" = "지금";
+"Mute" = "음소거";
+"Unmute" = "음소거 해제";
+
+/* App icons: the Pro icons (App/AppIcons.swift) */
+"Black Gold" = "블랙 골드";
+"Black Gold and Pink are for Pro members." = "블랙 골드와 핑크는 Pro 회원 전용입니다.";
+"Liquid Glass" = "Liquid Glass";
+"Controls Style" = "컨트롤 스타일";
+"Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
+"How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
+"Studio (Player Style)" = "스튜디오";
+"Glass and Studio are for Pro members." = "글라스와 스튜디오는 Pro 회원 전용입니다.";
+"Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
+"Free tries left: %@" = "남은 무료 체험 횟수: %@";
+"Your free tries of %@ are used up." = "%@ 무료 체험 횟수를 모두 사용했습니다.";
+"%@ %d" = "%@ %d";
+", " = ", ";

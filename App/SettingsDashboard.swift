@@ -55,11 +55,19 @@ extension SettingsStyle {
 
 private struct SettingsGlassRow: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.settingsGlow) private var onGlow
 
     var body: some View {
-        // Light: near-white frost, so a card stands off the light canvas as the rows on other pages do; the bare
-        // material went grey there.
-        Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.05 : 0.75)).frostedSurface(in: Rectangle())
+        if onGlow {
+            // Over the main page's glow: a veil that keeps the glow's colour, as the glass cards around it do. The
+            // near-white frost below turned these cards flat white (grey in Dark Mode) beside the tinted glass, so they
+            // read as cards the glass hadn't reached. The glow is smooth, so a blur would show nothing.
+            Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.1 : 0.45))
+        } else {
+            // Light: near-white frost, so a card stands off the light canvas as the rows on other pages do; the bare
+            // material went grey there.
+            Rectangle().fill(.white.opacity(colorScheme == .dark ? 0.05 : 0.75)).frostedSurface(in: Rectangle())
+        }
     }
 }
 
@@ -67,16 +75,43 @@ private struct SettingsGlassPlate: View {
     let radius: CGFloat
     let interactive: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.settingsCardLit) private var lit
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let style = interactive ? GlassStyle.regular.interactive() : .regular
-        shape.fill(.white.opacity(0.035))
+        shape.fill(.white.opacity(lit ? (colorScheme == .dark ? 0.1 : 0.3) : 0.035))
+            .animation(.smooth(duration: 0.2), value: lit)
             .glassSurface(style, in: shape)
             .overlay {
                 shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.1), lineWidth: 1)
             }
             .contentShape(shape)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the rows are over the main Settings page's glow, among glass cards.
+    @Entry var settingsGlow = false
+    /// A card's button is pressed or under the pointer: the card's glass lights up.
+    @Entry var settingsCardLit = false
+}
+
+/// A Settings card as a button: under the pointer or pressed its glass lights up, and a press sinks it a little.
+/// LiftButtonStyle fades the whole label instead, which faded the card's glass and edge with it.
+struct SettingsCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { CardBody(configuration: configuration) }
+    private struct CardBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .environment(\.iconActive, configuration.isPressed || hovering)
+                .environment(\.settingsCardLit, configuration.isPressed || hovering)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.spring(response: 0.25, dampingFraction: 1), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
     }
 }
 

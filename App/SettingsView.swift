@@ -901,7 +901,8 @@ extension View {
             // .scrollContent does not reliably narrow it, leaving the rows stuck to the left (#2900).
             // Cap the form at the reading width and centre it over a full-bleed canvas - the same
             // frame+backdrop pattern the More page uses. iPhone is already narrower, so unchanged.
-            form.frame(maxWidth: Layout.settingsWidth)
+            form.environment(\.settingsGlow, glow)
+                .frame(maxWidth: Layout.settingsWidth)
                 .frame(maxWidth: .infinity)
                 .background {
                     Backdrop()
@@ -984,10 +985,6 @@ struct FormSettingsView: View {
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    #if os(tvOS)
-    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
-    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
-    #endif
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1002,6 +999,7 @@ struct FormSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
@@ -1101,7 +1099,7 @@ struct FormSettingsView: View {
                     }
                 }
                 // Its own style per button, so each tile takes its own taps rather than the row's.
-                .buttonStyle(PressableStyle())
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .settingsAnchor(.feedback)
@@ -1215,23 +1213,6 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
-                #if os(tvOS)
-                Toggle(isOn: $backStaysInApp) {
-                    FormLabel(symbol: "arrow.uturn.backward", tint: .gray, title: L10n.text("Back Stays in the App"),
-                              subtitle: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave."))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.backStaysInApp")
-                .settingsAnchor(.backStaysInApp)
-                // A Back meant to hide the transport bar, pressed once too often, stopped the video (#1907, #2456).
-                Toggle(isOn: $backTwiceToStop) {
-                    FormLabel(symbol: "stop.circle", tint: .gray, title: L10n.text("Press Back Twice to Stop"),
-                              subtitle: L10n.text("While a video plays, the first Back says a second one stops it."))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.backTwiceToStop")
-                .settingsAnchor(.backStaysInApp)
-                #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
@@ -1320,6 +1301,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.playerWindowSize")
                 .settingsAnchor(.playerWindowSize)
+                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+                Picker(selection: $controlsStyle) {
+                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
+                              subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
+                }
+                .accessibilityIdentifier("settings.controlsStyle")
+                .settingsAnchor(.playbackRow("controlsStyle"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -1626,7 +1616,7 @@ struct FormSettingsView: View {
         // What the app keeps on this device; opens Local Cache.
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
-                .tint(.primary)
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .accessibilityIdentifier("settings.storage")
@@ -1652,7 +1642,7 @@ struct FormSettingsView: View {
                     .accessibilityIdentifier("settings.trakt")
                     .settingsAnchor(.trakt)
                 }
-                .buttonStyle(LiftButtonStyle())
+                .buttonStyle(SettingsCardButtonStyle())
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
@@ -1665,7 +1655,7 @@ struct FormSettingsView: View {
                 shortcut("k-palette-purple", L10n.text("Appearance"), id: "settings.appearance", anchor: .appearance) { AppearanceSettingsView() }
                 shortcut("k-sparkles-indigo", L10n.text("Assistant"), id: "settings.assistant", anchor: .assistant) { AssistantSettingsView() }
             }
-            .buttonStyle(LiftButtonStyle())
+            .buttonStyle(SettingsCardButtonStyle())
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         } header: {
@@ -2213,6 +2203,9 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
+            subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
+            keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
         add(.playbackRow("scrubThumbnails"), title: L10n.text("Scrub Preview Thumbnails"), section: secPlayback,
             keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
@@ -2288,12 +2281,6 @@ private extension FormSettingsView {
             keywords: ["language", "locale", "chinese", "english", "japanese", "语言", "中文", "英文"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
-        #if os(tvOS)
-        add(.backStaysInApp, title: L10n.text("Back Stays in the App"), section: secGeneral,
-            keywords: ["back", "menu", "exit", "quit", "leave", "返回", "退出", "返回键",
-                       // The row under it, Press Back Twice to Stop, scrolls to the same place.
-                       "twice", "stop", "player", "两次", "误触", "停止播放"])
-        #endif
         #endif
 
         #if os(macOS)
@@ -2315,6 +2302,9 @@ private extension FormSettingsView {
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
             keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
+        add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
+            subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
+            keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -2462,6 +2452,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
+    @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -2682,7 +2673,16 @@ struct PlaybackSettingsView: View {
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
-            SettingsGroup {
+            // The note under the group: as a subtitle, it pushed the picker's value onto a line of its own.
+            SettingsGroup(footer: L10n.text("Classic draws the player's buttons without Liquid Glass.")) {
+                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+                Picker(selection: $controlsStyle) {
+                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"))
+                }
+                .accessibilityIdentifier("settings.controlsStyle")
+                .settingsAnchor(.playbackRow("controlsStyle"))
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                     .accessibilityIdentifier("settings.loadingAnimation")
                     .settingsAnchor(.playbackRow("loadingAnimation"))
@@ -3829,6 +3829,8 @@ struct TVSettingsView: View {
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
+    @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
+    @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
 
@@ -3875,6 +3877,13 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
+            }
+            // Back on the remote (#1907, #2456): staying in the app, and not stopping a video by accident.
+            TVSettingsSection(footer: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave.") + " " + L10n.text("While a video plays, the first Back says a second one stops it.")) {
+                TVSettingsToggle(title: L10n.text("Back Stays in the App"), isOn: $backStaysInApp)
+                    .accessibilityIdentifier("settings.backStaysInApp")
+                TVSettingsToggle(title: L10n.text("Press Back Twice to Stop"), isOn: $backTwiceToStop)
+                    .accessibilityIdentifier("settings.backTwiceToStop")
             }
             TVSettingsSection(footer: MediaBadgeSetting.note) {
                 TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
@@ -3946,6 +3955,7 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Send Error Reports"), isOn: $sendsErrorReports)
                     .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
                 TVSettingsToggle(title: L10n.text("Look Up Titles on TMDB"), isOn: $looksUpTMDB)
+                TVSettingsToggle(title: L10n.text("Keep the Source's Own Intro"), isOn: $keepsSourceIntro)
                 TVSettingsToggle(title: L10n.text("Load Pictures and Info Through Yingxia"), isOn: $proxiesMetadata)
             }
             if updates.available.isEmpty, Updates.channel != .none { updateSection }
