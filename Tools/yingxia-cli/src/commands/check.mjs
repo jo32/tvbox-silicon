@@ -11,9 +11,10 @@ import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia check [subscription|spider file] [options]
 
-Runs each source the way a viewer uses it: home → category → (search) → detail → play → the first bytes of the
+Runs each source the way a viewer uses it: home → category → search → detail → play → the first bytes of the
 media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
-line plays. Exit code 0 when every checked source passes.
+line plays. When home or category already has videos it still searches once with the first keyword: a failed
+search is only a warning, never a failed source. Exit code 0 when every checked source passes.
 
 Options:
   --device mac|iphone|tv       which app's runtimes to check against (default mac)
@@ -21,7 +22,8 @@ Options:
   --only <text>                only sources whose entry contains the text (repeatable)
   --runtime js|python|jar|catpaw|api   only sources of this runtime (repeatable)
   --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator)
-  --keyword <text>             search keyword for search-only sources (repeatable; default 爱, 我的)
+  --keyword <text>             search keyword (repeatable; default 爱, 我的): search-only sources try each in turn,
+                               the others search once with the first
   --output <dir>               write results.json and each call's log there
   --json                       print results as JSON
   --verbose                    print each stage as it passes
@@ -62,11 +64,13 @@ export default async function check(argv) {
     }));
     if (options.output) writeEvidence(options.output, sub, results);
     const passed = results.filter(r => r.ok === true && r.partial !== true).length, sniffed = results.filter(r => r.partial === true).length;
+    const searchFailed = results.filter(r => r.search?.ok === false).length;
     if (options.json) out(JSON.stringify(results.map(({ calls, ...r }) => r), null, 2));
     else {
         out('');
         out((passed + sniffed === results.length ? green : passed ? yellow : red)(`${passed}/${results.length} sources passed the full pipeline`)
-            + (sniffed ? yellow(`, ${sniffed} more up to play (they need the app's web sniffer)`) : '') + (options.output ? dim(` · details in ${options.output}`) : ''));
+            + (sniffed ? yellow(`, ${sniffed} more up to play (they need the app's web sniffer)`) : '')
+            + (searchFailed ? yellow(` · search failed on ${searchFailed} (a warning)`) : '') + (options.output ? dim(` · details in ${options.output}`) : ''));
     }
     return passed + sniffed === results.length ? 0 : 1;
 }
@@ -79,6 +83,8 @@ function report(r, verbose) {
         out(`${red('FAIL')} ${label} ${dim(`[${r.failed}]`)} ${String(r.error).slice(0, 140)}`);
         for (const line of (r.diag ?? []).filter(l => verbose || !l.startsWith('TAIL|')).slice(0, verbose ? 20 : 3)) out(dim(`       ${line}`));
     }
+    // Warnings never change the verdict: a search that failed on a source whose home page works (#4980).
+    for (const warning of r.warnings ?? []) out(yellow(`       warning: ${String(warning).slice(0, 140)}`));
     // One verdict per line (flag) when a source has several, so a dead line shows next to the ones that play (#4735).
     if (r.lines?.length > 1 || (verbose && r.lines?.length)) {
         const mark = l => l.ok ? (l.partial ? yellow('?') : green('✓')) : red('✗');
