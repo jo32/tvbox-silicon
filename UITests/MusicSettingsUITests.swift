@@ -155,14 +155,40 @@ import XCTest
         XCTAssertTrue(element.waitForExistence(timeout: 20), "Missing control: \(element)")
         #if os(tvOS)
         let remote = XCUIRemote.shared
+        let focusPredicate = NSPredicate(format: "hasFocus == true")
+        let sidebar = app.collectionViews.containing(.button, identifier: "music.note").firstMatch
         for _ in 0..<40 where !element.hasFocus {
-            let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            if focused.exists, abs(element.frame.midX - focused.frame.midX) > abs(element.frame.midY - focused.frame.midY) {
-                remote.press(element.frame.midX < focused.frame.midX ? .left : .right)
+            // Sidebar cells overlap content horizontally; enter Music before using geometry.
+            if sidebar.exists {
+                let sidebarFocus = sidebar.cells.matching(focusPredicate).firstMatch
+                let musicCell = sidebar.cells.containing(.button, identifier: "music.note").firstMatch
+                if sidebarFocus.exists && musicCell.exists {
+                    if musicCell.hasFocus {
+                        remote.press(.right)
+                    } else {
+                        remote.press(musicCell.frame.midY < sidebarFocus.frame.midY ? .up : .down)
+                    }
+                    continue
+                }
+            }
+            let focused = app.descendants(matching: .any).matching(focusPredicate).firstMatch
+            guard focused.exists else {
+                remote.press(.right) // Enter content from the tab sidebar.
+                continue
+            }
+            let target = element.frame, current = focused.frame
+            let sharesColumn = target.minX < current.maxX && current.minX < target.maxX
+            let sharesRow = target.minY < current.maxY && current.minY < target.maxY
+            if sharesColumn && !sharesRow {
+                // A wide search field has a distant center but overlaps the button below it.
+                remote.press(target.midY < current.midY ? .up : .down)
+            } else if abs(target.midX - current.midX) > abs(target.midY - current.midY) {
+                remote.press(target.midX < current.midX ? .left : .right)
             } else {
-                remote.press(focused.exists && element.frame.midY < focused.frame.midY ? .up : .down)
+                remote.press(target.midY < current.midY ? .up : .down)
             }
         }
+        if !element.hasFocus { capture("00-could-not-focus-\(element.identifier)", app) }
         XCTAssertTrue(element.hasFocus, "The remote could not focus \(element.identifier): \(app.debugDescription)")
         remote.press(.select)
         #elseif os(macOS)
