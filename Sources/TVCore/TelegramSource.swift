@@ -86,7 +86,7 @@ public enum TelegramSource {
         if searching {
             // Telegram already matched the query. A second local title/text filter would drop the
             // matches whose keyword sits in a link label or in the description instead (#2556).
-            return ["list": .array(shown.map { .object(videoFields($0)) }), "pagecount": .number(posts.isEmpty ? page : 1000)]
+            return ["list": .array(shown.map { .object(videoFields($0)) }), "pagecount": .number(Double(posts.isEmpty ? page : 1000))]
         }
         return try homeResponse(shown, page: page)
     }
