@@ -4457,8 +4457,13 @@ private struct TVPlayURLPage: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown on iOS and macOS before the reader expands the section: six, two full rows of a phone's three.
+    /// Grid cards shown before the reader expands the section: two full rows — a phone's three across,
+    /// a Mac's five (#5371).
+    #if os(macOS)
+    static let gridPreview = 10
+    #else
     static let gridPreview = 6
+    #endif
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -4620,8 +4625,13 @@ struct ContributorsSection: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown on iOS and macOS before the reader expands the section: six, two full rows of a phone's three.
+    /// Grid cards shown before the reader expands the section: two full rows — a phone's three across,
+    /// a Mac's five (#5371).
+    #if os(macOS)
+    static let gridPreview = 10
+    #else
     static let gridPreview = 6
+    #endif
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
