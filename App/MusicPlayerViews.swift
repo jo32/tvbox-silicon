@@ -674,6 +674,7 @@ struct MusicSheet<Content: View>: View {
             .padding(.horizontal, 20).padding(.vertical, 14)
             Divider()
             content
+                .padding(.horizontal, 20)
         }
         .frame(minWidth: 480, minHeight: 420)
         #else
