@@ -58,6 +58,8 @@ struct HomeView: View {
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
     private var showsFavorites: Bool { store.watchNowLayout.shows(HomeSection.favorites.rawValue) }
+    /// Liked songs stay in Music's Liked Songs, not Watch Now's Favorites row (#4914); the Favorites page still lists them.
+    private var homeFavorites: [FavoriteItem] { store.visibleFavorites.filter { $0.kind != .music } }
     private var showsLiveTV: Bool { store.watchNowLayout.shows(HomeSection.liveTV.rawValue) }
 
     private var classic: some View {
@@ -109,7 +111,7 @@ struct HomeView: View {
         (showsContinueWatching && !store.continueWatching.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
-            || (showsFavorites && !store.visibleFavorites.isEmpty)
+            || (showsFavorites && !homeFavorites.isEmpty)
             || (showsLiveTV && !store.liveSources.isEmpty)
     }
 
@@ -142,7 +144,7 @@ struct HomeView: View {
             if store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) { pinnedSources(config) }
         case .recommendations: RecommendationsView(config: config)
         case .favorites:
-            if !store.visibleFavorites.isEmpty { favorites }
+            if !homeFavorites.isEmpty { favorites }
         case .liveTV:
             if !store.liveSources.isEmpty { playlists(config).id("live") }
         }
@@ -164,7 +166,7 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))
             }
-            if showsFavorites, !store.visibleFavorites.isEmpty {
+            if showsFavorites, !homeFavorites.isEmpty {
                 loadingSection(HomeSection.favorites.title, action: { openSection(.favorites) }) { cardRow }
             }
             if showsLiveTV, !store.liveSources.isEmpty {
@@ -342,7 +344,7 @@ struct HomeView: View {
             SectionHeader(title: L10n.text("Favorites")) { openSection(.favorites) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(Array(store.visibleFavorites.prefix(12))) { item in
+                    ForEach(Array(homeFavorites.prefix(12))) { item in
                         HomeFavoriteCard(item: item).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
