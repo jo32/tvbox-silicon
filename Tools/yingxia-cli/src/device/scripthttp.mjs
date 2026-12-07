@@ -36,7 +36,7 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs, signal })
             const location = response.headers.get('location');
             if (follow && location && [301, 302, 303, 307, 308].includes(response.status)) {
                 await response.arrayBuffer().catch(() => { });
-                if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
+                if ((response.status === 303 && method !== 'GET' && method !== 'HEAD') || ((response.status === 301 || response.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
                 current = new URL(location, current);
                 continue;
             }
