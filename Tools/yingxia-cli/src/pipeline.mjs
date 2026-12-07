@@ -214,6 +214,7 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                         catch (error) { throw new Failure(error.status ? `media URL returned HTTP ${error.status}` : `media URL failed: ${error.message}`); }
                         verdict.media = sniffMedia(data, url);
                         verdict.status = status;
+                        if (!data.length) throw new Failure('media URL returned no bytes');
                         if (verdict.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
                         if (verdict.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${verdict.media.slice(6)}"`);
                         verdict.ok = true;

@@ -131,11 +131,13 @@ test('web-sniffer checks expose partial as a separate Boolean field', async () =
     assert.equal(closed, true);
 });
 
-// A local server for media probes: /hls answers a playlist, /dead answers 404.
+// A local server for media probes: a playlist, empty responses, and a missing file.
 async function mediaServer() {
     const { createServer } = await import('node:http');
     const server = createServer((req, res) => {
         if (req.url.startsWith('/hls')) { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); res.end('#EXTM3U\n#EXT-X-VERSION:3\n'); }
+        else if (req.url === '/empty.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); res.end(); }
+        else if (req.url === '/no-content.mp4') { res.writeHead(204); res.end(); }
         else { res.writeHead(404); res.end('not found'); }
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -157,6 +159,36 @@ function linesCaller(flags, playFor) {
 
 const multiSite = { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' };
 const multiContext = { origin: new URL('https://example.test/tvbox.json') };
+
+for (const [status, path] of [[200, '/empty.mp4'], [204, '/no-content.mp4']]) {
+    test(`a media response with HTTP ${status} but no bytes fails the check`, async () => {
+        const server = await mediaServer();
+        try {
+            const { factory } = linesCaller(['A'], () => ({ url: `${server.base}${path}` }));
+            const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+            assert.equal(result.ok, false);
+            assert.equal(result.failed, 'media');
+            assert.equal(result.error, 'media URL returned no bytes');
+            assert.equal(result.lines[0].ok, false);
+            assert.equal(result.lines[0].stage, 'media');
+            assert.equal(result.lines[0].error, result.error);
+        } finally { server.close(); }
+    });
+}
+
+test('an empty first line fails while a second line with media still passes', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A', 'B'], flag => ({ url: `${server.base}${flag === 'A' ? '/empty.mp4' : '/hls/index.m3u8'}` }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.match(result.playUrlFull, /\/hls\//);
+        assert.deepEqual(result.lines.map(l => [l.flag, l.ok, l.stage]), [['A', false, 'media'], ['B', true, undefined]]);
+        assert.equal(result.lines[0].error, 'media URL returned no bytes');
+    } finally { server.close(); }
+});
 
 test('a dead first line does not fail a source whose second line plays media (#4735)', async () => {
     const server = await mediaServer();
