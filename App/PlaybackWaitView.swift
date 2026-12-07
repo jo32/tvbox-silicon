@@ -31,22 +31,28 @@ struct PlaybackWait: Equatable {
     var appearAfter: TimeInterval = 0
     /// When the wait began, if it began before this view (see `PlaybackWaitView.init`).
     var since: Date? = nil
+    /// Whether the other lines are a live channel's, for the player that owns the sheet to open.
+    var linesInChannelList = false
+    /// Opens the Episodes or Channel List sheet, where the player offers one; nil leaves the hint as words.
+    var openLines: (() -> Void)? = nil
     let state: @MainActor (TimeInterval) -> PlaybackWait
     /// Fades in, but goes at once: the start's wait leaves through its dots by itself (`PlaybackWaitLayer`).
     static let transition = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
     var view: some View {
-        PlaybackWaitView(artwork: artwork, starting: starting, showsWords: showsWords, appearAfter: appearAfter, since: since, state: state).id(starting)
+        PlaybackWaitView(artwork: artwork, starting: starting, showsWords: showsWords, appearAfter: appearAfter,
+                         since: since, openLines: openLines, state: state).id(starting)
     }
 }
 
 /// While a video gets ready: its artwork across the whole player, blurred, and one line of words over it. It sits in
 /// the player's content overlay, under AVKit's own controls, so a tap still reaches them, and nothing of it covers
-/// their rows.
+/// their rows. Only the line hint itself takes a tap, when the player gives it somewhere to go (#5117).
 struct PlaybackWaitView: View {
     let artwork: PlaybackArtwork
     let starting: Bool
     var showsWords = true
     var appearAfter: TimeInterval = 0
+    var openLines: (() -> Void)? = nil
     let state: @MainActor (TimeInterval) -> PlaybackWait
     @State private var started: Date
     @State private var poster: CGImage?
@@ -59,11 +65,12 @@ struct PlaybackWaitView: View {
     /// was: the wait's own start, and the cover already decoded, in its first frame. Starting over, the cover went and
     /// faded back and the words hid again, as if the video had loaded and then gone back to waiting.
     init(artwork: PlaybackArtwork, starting: Bool, showsWords: Bool = true, appearAfter: TimeInterval = 0, since: Date? = nil,
-         state: @escaping @MainActor (TimeInterval) -> PlaybackWait) {
+         openLines: (() -> Void)? = nil, state: @escaping @MainActor (TimeInterval) -> PlaybackWait) {
         self.artwork = artwork
         self.starting = starting
         self.showsWords = showsWords
         self.appearAfter = appearAfter
+        self.openLines = openLines
         self.state = state
         _started = State(initialValue: since ?? Date())
         _poster = State(initialValue: starting ? artwork.poster.flatMap { PosterPalette.cachedImage($0, headers: artwork.headers) } : nil)
@@ -76,15 +83,17 @@ struct PlaybackWaitView: View {
             let layout = Self.layout(size: proxy.size, picture: picture)
             ZStack {
                 if starting {
+                    Group {
                     // Behind an error only the colours stay, so the message has the stage to itself.
                     if showsWords { artwork(in: proxy.size, picture: picture) } else { ambient }
+                }
+                .allowsHitTesting(false)
                 }
                 if showsWords { words(in: proxy.size, layout: layout) }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
         .environment(\.colorScheme, .dark)
         .task(id: artwork.poster) {
             guard starting, poster == nil, let url = artwork.poster else { return }
@@ -192,40 +201,56 @@ struct PlaybackWaitView: View {
             let wait = elapsed >= appearAfter ? state(elapsed) : nil
             let stack = VStack(spacing: 10) {
                 if let wait {
-                    HStack(spacing: 10) {
-                        if classic { ProgressView().appControlSize(.small).tint(.white) }
-                        else { BreathingDots(size: Self.markSize, color: .white) }
-                        // A new message replaces the old with a soft blur rather than two lines crossing.
-                        line(wait, inline: layout.inlineCaption).lineLimit(1)
-                            .id("\(wait.message)|\(wait.caption ?? "")|\(wait.suggestsLines)").transition(.blurReplace)
-                    }
-                    .font(Self.pillFont)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
-                    .playerSurface(.regular, in: Capsule(), backed: true)
-                    if !layout.inlineCaption, let caption = caption(wait) {
-                        caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
-                            .multilineTextAlignment(.center).lineLimit(2)
-                            .frame(maxWidth: Self.captionWidth)
-                            .transition(.opacity)
-                    }
+                    message(wait, layout: layout)
                     if wait.detail != nil || !wait.steps.isEmpty {
                         WaitDetails(detail: wait.detail, steps: Array(wait.steps.suffix(layout.inlineCaption ? 1 : 2)))
                             .frame(maxWidth: Self.captionWidth)
                             .transition(.opacity)
+                            .allowsHitTesting(false)
                     }
                 }
             }
             .animation(.smooth(duration: 0.45), value: wait)
             .padding(.horizontal, 24)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: wait?.suggestsLines == true && openLines != nil ? .contain : .combine)
             VStack(spacing: 0) {
-                if let top = layout.wordsTop { Color.clear.frame(height: top) } else { Spacer(minLength: 0) }
+                if let top = layout.wordsTop { Spacer(minLength: 0).frame(height: top) } else { Spacer(minLength: 0) }
                 stack
-                if layout.wordsTop == nil { Color.clear.frame(height: layout.wordsBottom) } else { Spacer(minLength: 0) }
+                if layout.wordsTop == nil { Spacer(minLength: 0).frame(height: layout.wordsBottom) } else { Spacer(minLength: 0) }
             }
             .frame(width: size.width, height: size.height)
             .offset(x: layout.axis - size.width / 2)
+        }
+    }
+
+    @ViewBuilder private func message(_ wait: PlaybackWait, layout: WaitLayout) -> some View {
+        let content = VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                if classic { ProgressView().appControlSize(.small).tint(.white) }
+                else { BreathingDots(size: Self.markSize, color: .white) }
+                // A new message replaces the old with a soft blur rather than two lines crossing.
+                line(wait, inline: layout.inlineCaption).lineLimit(1)
+                    .id("\(wait.message)|\(wait.caption ?? "")|\(wait.suggestsLines)").transition(.blurReplace)
+            }
+            .font(Self.pillFont)
+            .foregroundStyle(.white)
+            .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
+            .playerSurface(.regular, in: Capsule(), backed: true)
+            if !layout.inlineCaption, let caption = caption(wait) {
+                caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
+                    .multilineTextAlignment(.center).lineLimit(2)
+                    .frame(maxWidth: Self.captionWidth)
+                    .transition(.opacity)
+            }
+        }
+        // The whole message is a button (#5117) when it suggests another line.
+        // No contentShape: the pill and caption take the tap, the gap between them does not.
+        if wait.suggestsLines, let openLines {
+            Button(action: openLines) { content }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("player.wait.openLines")
+        } else {
+            content.allowsHitTesting(false)
         }
     }
 
