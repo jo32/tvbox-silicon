@@ -1640,11 +1640,10 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
-            // One line, so a title that wrapped would not make its card taller than the rest of the row — but cut in
-            // the middle, not at the tail: the season number usually sits at the end of the title, and a tail cut
-            // hid exactly that (#3244). This changes a deliberate one-line choice, but only where the cut falls.
+            // Two lines, with the second line's space always reserved, so a long title wraps instead of
+      // being cut in the middle and every card in the row keeps the same height (#4233).
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(1).truncationMode(.middle).cardCaption()
+                .lineLimit(2, reservesSpace: true).cardCaption()
         }
     }
     private var measuredAspect: Binding<CGFloat?>? {
