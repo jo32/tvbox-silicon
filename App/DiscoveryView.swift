@@ -182,7 +182,9 @@ struct GlobalSearchView: View {
     private var posters: [SearchPoster] { listing.posters }
     /// The results on the page, and how many loosely related ones are kept behind "Show Other Results".
     private var listing: (posters: [SearchPoster], others: Int) {
-        Self.resultsList(matches: model.matches, batches: model.batches, selectedSource: model.selectedSource,
+        // One chosen source shows all its cards, also those waiting on disk once the memory window filled (#4932).
+        let matches = model.selectedSource.map { id in model.matches.filter { $0.id == id }.map(model.complete) } ?? model.matches
+        return Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
                          keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
     }
 
@@ -276,7 +278,7 @@ struct GlobalSearchView: View {
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
         return [all] + ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
-                             count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
+                             count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
                              dot: store.health(of: site).warning, site: site)
         }
     }
@@ -1308,11 +1310,6 @@ private extension View {
         buttonStyle(QuietPillStyle(selected: selected))
         #endif
     }
-}
-
-private func uniqueVideos(_ videos: [Video]) -> [Video] {
-    var seen = Set<String>()
-    return videos.filter { seen.insert($0.id).inserted }
 }
 
 struct RecommendationsView: View {
