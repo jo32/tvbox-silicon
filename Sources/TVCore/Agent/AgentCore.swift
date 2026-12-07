@@ -208,3 +208,45 @@ public struct APIKeyConnection: Codable, Equatable, Sendable {
     public init(baseURL: URL, wire: Wire) { self.baseURL = baseURL; self.wire = wire }
     public static let openAI = APIKeyConnection(baseURL: URL(string: "https://api.openai.com/v1")!, wire: .responses)
 }
+
+/// Ready-made API key connections. Every preset speaks a wire format the app already implements, so it needs no
+/// per-provider client: the preset fills in the server and API, and the viewer only supplies the key.
+public enum APIKeyProvider: String, Codable, CaseIterable, Sendable, Identifiable {
+    case openAI, deepSeek, claude, kimi, qwen, glm, openRouter, custom
+
+    public var id: String { rawValue }
+
+    /// The preset's endpoint and wire format. `custom` keeps whatever the viewer typed.
+    public var connection: APIKeyConnection? {
+        switch self {
+        case .openAI: return .openAI
+        case .deepSeek: return APIKeyConnection(baseURL: URL(string: "https://api.deepseek.com")!, wire: .chatCompletions)
+        case .claude: return APIKeyConnection(baseURL: URL(string: "https://api.anthropic.com/v1")!, wire: .chatCompletions)
+        case .kimi: return APIKeyConnection(baseURL: URL(string: "https://api.moonshot.cn/v1")!, wire: .chatCompletions)
+        case .qwen: return APIKeyConnection(baseURL: URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1")!, wire: .chatCompletions)
+        case .glm: return APIKeyConnection(baseURL: URL(string: "https://open.bigmodel.cn/api/paas/v4")!, wire: .chatCompletions)
+        case .openRouter: return APIKeyConnection(baseURL: URL(string: "https://openrouter.ai/api/v1")!, wire: .chatCompletions)
+        case .custom: return nil
+        }
+    }
+
+    /// The key's usual prefix, offered as the field's placeholder.
+    public var keyPlaceholder: String {
+        switch self {
+        case .claude: return "sk-ant-…"
+        case .openRouter: return "sk-or-…"
+        case .qwen, .glm: return "…"
+        default: return "sk-…"
+        }
+    }
+}
+
+public extension APIKeyConnection {
+    /// The matching preset, or `custom` for a hand-edited endpoint or wire format.
+    var provider: APIKeyProvider {
+        APIKeyProvider.allCases.first {
+            guard let preset = $0.connection else { return false }
+            return preset.baseURL.absoluteString == baseURL.absoluteString && preset.wire == wire
+        } ?? .custom
+    }
+}
