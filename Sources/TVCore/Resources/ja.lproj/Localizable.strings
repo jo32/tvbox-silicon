@@ -2761,6 +2761,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "接続方法";
 "Connection" = "接続";
+"Provider" = "プロバイダ";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "プロバイダを選ぶとサーバと API 形式が自動入力されます。キーを貼り付けてください。キーはこのデバイスのキーチェーンにだけ保存され、同期されません。";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "既定の Qwen エンドポイントは北京リージョンです。他のリージョンやワークスペース固有のアドレスを使う場合は「サーバ」を変更してください。";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude の OpenAI 互換エンドポイントは strict なツールスキーマ設定を無視するため、ツール呼び出しが不安定になることがあります。";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "OpenAI の Responses または Chat Completions API に対応するサーバならどれでも使えます。キーはこのデバイスのキーチェーンにだけ保存され、同期されません。";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI、またはその API に対応したサーバ。キーはこのデバイスのキーチェーンにだけ保存され、同期されません。";
 "Using ChatGPT plan" = "ChatGPT プランを使用中";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "ChatGPT プランとその利用上限を使います。サインインは OpenAI のページで行うので、このアプリがパスワードを知ることはありません。";

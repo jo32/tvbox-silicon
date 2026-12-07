@@ -83,6 +83,12 @@ struct MobilePlayerView: View {
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
     @State private var showsGuide = false
+    private var waitingWithLines: PlaybackWaitContent? {
+        guard var content = waiting else { return nil }
+        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        return content
+    }
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -260,8 +266,6 @@ struct MobilePlayerView: View {
                 } stall: { waiting in
                     WaitSpinner(status: waiting.state)
                 }
-            } else {
-                PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }.playerBleed(true)
             }
             if pip.active { pipPlaceholder }
             if playingOn != nil { Color.black.playerBleed(!inline) }
@@ -280,6 +284,11 @@ struct MobilePlayerView: View {
             // it, so the controls never came back and there was no way out but leaving the app (#729, #766, #767).
             .transaction { $0.animation = nil }
             .accessibilityHidden(true)
+            // The full-screen wait over the gestures: everything but the line hint lets touches through (#5117).
+            // Not over the PiP or Play On placeholders, which covered it when it sat under them.
+            if !inline && !pip.active && playingOn == nil {
+                PlaybackWaitLayer(waiting: waitingWithLines) { $0.view } stall: { $0.view }.playerBleed(true)
+            }
             if mountsVolume {
                 MusicVolumeSlider.HiddenVolumeView(system: systemVolume).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
@@ -359,6 +368,7 @@ struct MobilePlayerView: View {
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) }
             playingOn = nil
             // Played here again (the Lock Screen, say): the TV stops, as Play Here would.
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
@@ -366,8 +376,11 @@ struct MobilePlayerView: View {
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
-        .onChange(of: session.boost == nil) { _, ended in if ended { boost = nil; keyboardBoost = false } }
-        .onChange(of: clock.item) { endBoost() }
+        .onChange(of: session.boost == nil) { _, ended in if ended, boost?.locked != true { boost = nil; keyboardBoost = false } }
+        // A kept speed carries into the next episode (#4626); one that wasn't kept ends here.
+        .onChange(of: clock.item) {
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) } else { endBoost() }
+        }
         .onChange(of: zoomOwner) { old, new in zoomOwnerChanged(from: old, to: new) }
         .onChange(of: store.resolvingEpisode?.name) { _, name in
             if let name { askedEpisode = name; showEpisodeFailure(nil) }
