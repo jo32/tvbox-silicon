@@ -19,17 +19,34 @@ import AVKit
     /// Whether the stage moves: the view draws while it does, and stops while it's still (TurntableStage.Pace).
     private(set) var pace = TurntableStage.Pace.moving
     /// The shelf: beside the deck on a wide view, under it on a tall one. Out until put away with the Records button.
-    var browsing = true { didSet { if browsing { lyrics = false } } }
+    var browsing = true { didSet { if browsing { lyrics = false }; savePanel() } }
     /// The lyrics, in the shelf's place: one or the other.
-    var lyrics = false { didSet { if lyrics { browsing = false } } }
+    var lyrics = false { didSet { if lyrics { browsing = false }; savePanel() } }
     /// The record in front of the shelf.
     private(set) var focused = 0
     @ObservationIgnored private var tracks: [MusicTrack] = []
     @ObservationIgnored private var requested: Set<String> = []
+    /// Whether the panel beside the deck (records, lyrics, or neither) is the viewer's saved choice. The phone and
+    /// Mac player remember it, so minimizing and reopening does not bring the shelf back (#5123); Apple TV's panel
+    /// follows its transport bar instead.
+    @ObservationIgnored private let remembersPanel: Bool
+    private static let panelKey = "music.turntable.panel"
 
     /// Nothing is built here: SwiftUI makes a new director each time the player's page is read again (it keeps only the first),
-    /// so the work waits for `load`.
-    init() {}
+    /// so the work waits for `load`. Only the saved panel is read.
+    init(remembersPanel: Bool = false) {
+        self.remembersPanel = remembersPanel
+        guard remembersPanel else { return }
+        switch UserDefaults.standard.string(forKey: Self.panelKey) {
+        case "deck": browsing = false
+        case "lyrics": browsing = false; lyrics = true
+        default: break
+        }
+    }
+    private func savePanel() {
+        guard remembersPanel else { return }
+        UserDefaults.standard.set(lyrics ? "lyrics" : browsing ? "records" : "deck", forKey: Self.panelKey)
+    }
     /// Reads the model and builds the stage on another thread.
     func load() async {
         guard stage == nil, !failed else { return }
@@ -163,7 +180,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     /// Closes Now Playing; nil only in a Mac window. On iOS it is always passed: a swipe down can't
     /// close this style, sheet or not (#5124).
     var close: (() -> Void)? = nil
-    @State private var director = TurntableDirector()
+    @State private var director = TurntableDirector(remembersPanel: true)
     @State private var tint = Color(white: 0.24)
     @State private var topInset: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
