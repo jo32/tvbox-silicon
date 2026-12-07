@@ -1635,12 +1635,13 @@ struct MobilePlayerView: View {
     /// The speed, by the seek bar: a tap lists them all, from a quarter to four times. At normal speed it says "Speed"
     /// (倍速), as video apps label it: a bare "1×" didn't read as a button, so 1.25× seemed missing (#3939).
     private var speedButton: some View {
-        let playing = PlaybackSpeed.playable(speed, limit: session.speedLimit)
+        // A kept boost is the speed playing, so the button says that (#4622).
+        let playing = session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit)
         return Menu { speedPicker } label: {
             HStack(spacing: 4) {
                 Text(playing == 1 && speed == 1 ? L10n.text("Speed") : Self.speedLabel(playing))
                 // Slower than chosen: the video can't play that fast (`PlaybackSession.speedLimit`).
-                if playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
+                if session.boost == nil, playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
             }
             .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
             .lineLimit(1).fixedSize()
