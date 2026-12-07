@@ -126,13 +126,16 @@ import XCTest
 
     private func launch(fixture: String = "results") throws -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-qaSection", "music", "-qaMusicDemo", "2", "-qaMusicPresent", "1",
-                               "-qaNowPlaying", "lyrics", "-qaTTMLSearchFixture", fixture, "-qaIsolatedData", "1",
+        app.launchArguments = ["-qaSection", "music", "-qaMusicDemo", "2",
+                               "-qaTTMLSearchFixture", fixture, "-qaIsolatedData", "1",
                                "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
                                "-musicOnlineTTMLEnabled", "0", "-AppleLanguages", "(en)"]
         #if !os(macOS)
-        app.launchArguments += ["-qaSubscription", "http://127.0.0.1:8776/empty-config.json"]
+        app.launchArguments += ["-qaMusicPresent", "1", "-qaNowPlaying", "lyrics",
+                                "-qaSubscription", "http://127.0.0.1:8776/empty-config.json"]
         #endif
+        // On macOS use the real bottom-bar menu. qaMusicPresent followed by qaNowPlaying
+        // can open and immediately toggle the same player closed during its window animation.
         app.launch()
         try openPicker(in: app)
         // Test runs can share Application Support, so clean up any prior interrupted run.
@@ -145,12 +148,18 @@ import XCTest
     private func openPicker(in app: XCUIApplication) throws {
         #if os(macOS)
         app.activate()
+        try requireNavigation(app.wait(for: .runningForeground, timeout: 10),
+                              "The app did not become the foreground application", in: app)
+        // A later launch can restore only the process. Command-N must produce a real main window
+        // before looking for playback controls; waiting for More cannot diagnose a missing window.
         if !app.windows.firstMatch.waitForExistence(timeout: 5) { app.typeKey("n", modifierFlags: .command) }
+        try requireNavigation(app.windows.firstMatch.waitForExistence(timeout: 15),
+                              "The app did not open a main window", in: app)
         #endif
         try activateVisibleButton("More", in: app)
-        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Choose Lyrics…")).firstMatch
-        try activate(entry, in: app)
-        XCTAssertTrue(app.textFields["music.lyricsPicker.query"].waitForExistence(timeout: 15))
+        try activateVisibleButton("Choose Lyrics…", in: app)
+        try requireNavigation(app.textFields["music.lyricsPicker.query"].waitForExistence(timeout: 15),
+                              "Choose Lyrics did not open the picker", in: app)
     }
 
     private func closePicker(in app: XCUIApplication) throws {
@@ -222,20 +231,68 @@ import XCTest
 
     private func activateVisibleButton(_ label: String, in app: XCUIApplication) throws {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.contains { $0.isHittable }
+            self.visibleControl(label, in: app) != nil
         }, object: app)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed, "No visible \(label) button")
-        let button = try XCTUnwrap(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.first { $0.isHittable })
-        try activate(button, in: app)
+        try requireNavigation(XCTWaiter.wait(for: [ready], timeout: 15) == .completed,
+                              "No visible \(label) control", in: app)
+        let control = try XCTUnwrap(visibleControl(label, in: app))
+        try activate(control, in: app)
+    }
+
+    private func visibleControl(_ label: String, in app: XCUIApplication) -> XCUIElement? {
+        // SwiftUI Menu is a native menu/pop-up button on macOS, and its entries are menu items.
+        // Query interactive types directly so a matching text node or hidden parent cannot win.
+        #if os(macOS)
+        let queries = [app.menuButtons, app.popUpButtons, app.buttons, app.menuItems]
+        #else
+        let queries = [app.buttons]
+        #endif
+        let matching = NSPredicate(format: "identifier == %@ OR label == %@", label, label)
+        for query in queries {
+            if let control = query.matching(matching).allElementsBoundByIndex.first(where: { $0.isEnabled && $0.isHittable }) {
+                return control
+            }
+        }
+        return nil
     }
 
     private func activate(_ element: XCUIElement, in app: XCUIApplication) throws {
-        XCTAssertTrue(element.waitForExistence(timeout: 15), "Missing UI element: \(element)")
+        try requireNavigation(element.waitForExistence(timeout: 15), "Missing UI element: \(element)", in: app)
         #if os(macOS)
         element.click()
         #else
         element.tap()
         #endif
+    }
+
+    private enum NavigationFailure: Error { case unavailable(String) }
+
+    private func requireNavigation(_ available: Bool, _ message: String, in app: XCUIApplication,
+                                   file: StaticString = #filePath, line: UInt = #line) throws {
+        guard available else {
+            // Keep evidence before XCTest stops this test or a caller terminates the app.
+            captureNavigationFailure(message, app)
+            XCTFail(message, file: file, line: line)
+            throw NavigationFailure.unavailable(message)
+        }
+    }
+
+    private func captureNavigationFailure(_ message: String, _ app: XCUIApplication) {
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "00-navigation-failure-screen"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        var details = "\(message)\nApp state: \(app.state.rawValue)\nArguments: \(app.launchArguments)\n\n\(app.debugDescription)"
+        details += "\nWindows:\n\(app.windows.debugDescription)\nButtons:\n\(app.buttons.debugDescription)"
+        #if os(macOS)
+        details += "\nMenu buttons:\n\(app.menuButtons.debugDescription)\nPop-up buttons:\n\(app.popUpButtons.debugDescription)"
+        details += "\nMenu items:\n\(app.menuItems.debugDescription)"
+        #endif
+        let accessibility = XCTAttachment(string: details)
+        accessibility.name = "00-navigation-failure-accessibility"
+        accessibility.lifetime = .keepAlways
+        add(accessibility)
+        print(details)
     }
 
     private func capture(_ name: String, _ app: XCUIApplication) {
