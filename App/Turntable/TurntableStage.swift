@@ -14,7 +14,7 @@ struct TurntableRecord: Equatable, Sendable {
 }
 
 /// What the stage shows, set from the main thread; the render loop reads a copy each frame.
-struct TurntableInputs: Sendable {
+struct TurntableInputs: Equatable, Sendable {
     var records: [TurntableRecord] = []
     /// The song playing: the record that belongs on the platter.
     var current: Int?
@@ -68,8 +68,24 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     let scene = SCNScene()
     let cameraNode = SCNNode()
 
+    /// How much of the stage is moving. Moving: the shelf, the camera, the lid, the arm or a record in flight. Spinning: only
+    /// the platter turns (a song plays, everything else at rest), so the shelf's caption stays put. Still: nothing to draw that
+    /// isn't on screen already (paused and settled), so the view stops drawing until something changes; any input wakes it.
+    enum Pace: Sendable { case moving, spinning, still }
+    /// Hears the pace change, on the main thread.
+    var onPace: (@MainActor (Pace) -> Void)?
+    /// Lighter drawing for a phone or tablet's battery: no ambient-occlusion or bloom passes and a smaller, softer-sampled
+    /// shadow map. The deck looks the same at a glance; each frame costs far less.
+    private let light: Bool
+    /// What the last frame found moving (the render loop's own).
+    private var found = Pace.moving
+    /// Frames in a row with nothing moving, before the stage calls itself still.
+    private static let calmFrames = 12
+
     private let lock = OSAllocatedUnfairLock(initialState: State())
     private struct State {
+        var pace = Pace.moving
+        var calm = 0
         var inputs = TurntableInputs()
         var covers: [String: CGImage] = [:]
         var coversVersion = 0
@@ -150,6 +166,8 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     private var lidBox: (low: SIMD3<Float>, high: SIMD3<Float>, angle: Float)?
     private var sleeves: [Int: SCNNode] = [:]
     private var sleeveIDs: [Int: String] = [:]
+    /// Each sleeve's place in the column as last posed (its distance from the front, its lean, the caption's room).
+    private var posed: [Int: SIMD3<Float>] = [:]
     private var appliedCovers = -1
     private var labelFor: String?
     private var labelHasCover = false
@@ -192,7 +210,8 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         return low.x <= high.x ? (low, high) : (.zero, SIMD3(0.31, 0.003, 0.31))
     }
 
-    init(model: GLBModel) {
+    init(model: GLBModel, light: Bool = false) {
+        self.light = light
         let root = model.root
         func find(_ name: String) -> SCNNode? { root.childNode(withName: name, recursively: true) }
         deck = find("Turntable") ?? SCNNode()
@@ -257,14 +276,16 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     var inputs: TurntableInputs {
         get { lock.withLock { $0.inputs } }
         set {
-            lock.withLock { state in
-                let followed = state.inputs.current
+            let changed = lock.withLock { state -> Bool in
+                let old = state.inputs, followed = state.inputs.current
                 state.inputs = newValue
                 // A new song brings the shelf back to it, unless the viewer is holding it.
                 if newValue.current != followed { state.followsCurrent = true }
                 if state.followsCurrent, !state.dragging, let current = newValue.current { state.scrollTarget = Double(current) }
                 state.scrollTarget = min(max(state.scrollTarget, 0), Double(max(0, newValue.records.count - 1)))
+                return old != newValue
             }
+            if changed { wake() }
         }
     }
 
@@ -272,6 +293,30 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         lock.withLock { state in
             state.covers[id] = image
             state.coversVersion += 1
+        }
+        wake()
+    }
+
+    /// Lets a cover go: sleeves far from the front of the shelf and from the song playing don't need theirs.
+    func dropCover(_ id: String) {
+        lock.withLock { _ = $0.covers.removeValue(forKey: id) }
+    }
+
+    /// Something changed: the view draws again (if it had stopped) until everything has settled.
+    private func wake() {
+        let stopped = lock.withLock { state -> Bool in
+            state.calm = 0
+            defer { state.pace = .moving }
+            return state.pace != .moving
+        }
+        if stopped { report() }
+    }
+
+    /// Tells the view the pace it has now (read again on the main thread, as a wake may have come since).
+    private func report() {
+        DispatchQueue.main.async { [self] in
+            let pace = lock.withLock { $0.pace }
+            MainActor.assumeIsolated { onPace?(pace) }
         }
     }
 
@@ -298,6 +343,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             state.scroll = next
             state.scrollTarget = next
         }
+        wake()
     }
 
     /// The drag ended, moving at a number of records a second: the shelf coasts and settles on a record.
@@ -308,6 +354,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             let coast = state.scroll + max(-12, min(12, velocity * 0.32))
             state.scrollTarget = min(max(coast.rounded(), 0), last)
         }
+        wake()
     }
 
     /// Turns the deck around (degrees; positive turns it to the left, as a hand pushing its right side away would) and tips
@@ -317,6 +364,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             state.orbitYaw = (state.orbitYaw + Float(yaw)).truncatingRemainder(dividingBy: 360)
             state.orbitPitch = max(-26, min(30, state.orbitPitch + Float(pitch)))
         }
+        wake()
     }
 
     /// Shows a record in front of the shelf.
@@ -325,6 +373,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             state.followsCurrent = state.inputs.current == index
             state.scrollTarget = Double(min(max(index, 0), max(0, state.inputs.records.count - 1)))
         }
+        wake()
     }
 
     /// What a node under the pointer belongs to.
@@ -346,11 +395,22 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     // MARK: The frame
 
     func renderer(_ renderer: any SCNSceneRenderer, updateAtTime time: TimeInterval) {
-        let step = lastTime.map { Float(min(0.1, max(0, time - $0))) } ?? 1.0 / 60
+        // After the loop stood still, the first frame moves one frame on, not by the time it stood.
+        let step = lastTime.map { time - $0 > 0.25 ? 1.0 / 60 : Float(max(0, time - $0)) } ?? 1.0 / 60
         lastTime = time
         let viewport = renderer.currentViewport
         drawnAspect = viewport.width > 0 && viewport.height > 0 ? Double(viewport.width / viewport.height) : nil
         advance(by: step)
+        // Moving again: at once. Calmer: after a dozen frames in a row, so one quiet frame mid-glide doesn't count.
+        let found = found
+        let changed = lock.withLock { state -> Bool in
+            state.calm = found == .moving ? 0 : state.calm + 1
+            let next = found == .moving ? .moving : state.calm >= Self.calmFrames ? found : state.pace
+            guard next != state.pace else { return false }
+            state.pace = next
+            return true
+        }
+        if changed { report() }
     }
 
     /// Moves everything on by a time step (seconds).
@@ -379,15 +439,19 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         scene.rootNode.opacity = CGFloat(turnFade * turnFade * (3 - 2 * turnFade))
         let wanted = inputs.current.flatMap { inputs.records.indices.contains($0) ? inputs.records[$0].id : nil }
 
-        stepDeck(dt, wanted: wanted, inputs: inputs)
-        stepArm(dt, inputs: inputs, wanted: wanted)
+        let deckMoves = stepDeck(dt, wanted: wanted, inputs: inputs)
+        let armMoves = stepArm(dt, inputs: inputs, wanted: wanted)
         let index = inputs.records.firstIndex { $0.id == seatedID }
-        layoutCamera(dt, inputs: inputs, orbit: SIMD2(state.orbitYaw, state.orbitPitch))
+        let viewMoves = layoutCamera(dt, inputs: inputs, orbit: SIMD2(state.orbitYaw, state.orbitPitch))
+        let newCovers = appliedCovers != state.coversVersion
         layoutShelf(dt, scroll: Float(state.scroll), inputs: inputs, covers: state.covers, coversVersion: state.coversVersion)
         placeDisc(index: index, inputs: inputs, covers: state.covers)
         poseDeck()
         let caption = measureCaption(aspect: Float(max(0.3, min(3, inputs.aspect))))
         lock.withLock { $0.caption = caption }
+        let moving = deckMoves || armMoves || viewMoves || newCovers || state.dragging || state.scroll != state.scrollTarget
+            || turnHold > 0 || turnFade < 1
+        found = moving ? .moving : platterVelocity != 0 ? .spinning : .still
     }
 
     private var seatedID: String? {
@@ -397,7 +461,8 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         }
     }
 
-    private func stepDeck(_ dt: Float, wanted: String?, inputs: TurntableInputs) {
+    /// Moves the record, the lid and the platter on; whether the record or the lid is moving (the platter's turn is apart).
+    private func stepDeck(_ dt: Float, wanted: String?, inputs: TurntableInputs) -> Bool {
         // A record goes on or comes off only with the arm parked and the lid all the way up.
         let lidUp = lidAngle < Self.lidWide + 3, armHome = armYaw > -0.6 && armPitch > -0.6
         switch phase {
@@ -439,10 +504,14 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         let spin = seated && inputs.playing && needleDown
         let target = spin ? Self.platterSpeed : 0
         platterVelocity += (target - platterVelocity) * (1 - exp(-dt * (spin ? 3.5 : 1.1)))
+        // Run down to a standstill: an easing never quite gets there, and the stage would never be still.
+        if abs(target - platterVelocity) < 0.002 { platterVelocity = target }
         platterAngle = (platterAngle + platterVelocity * dt).truncatingRemainder(dividingBy: 2 * .pi)
+        return swapping || lidAngle != lidTarget
     }
 
-    private func stepArm(_ dt: Float, inputs: TurntableInputs, wanted: String?) {
+    /// Moves the arm and the stylus guard on; whether either is moving.
+    private func stepArm(_ dt: Float, inputs: TurntableInputs, wanted: String?) -> Bool {
         let playingHere: Bool = if case .seated(let id) = phase { id == wanted } else { false }
         let yawTarget = playingHere ? yaw(for: Float(inputs.progress)) : 0
         let atYaw = abs(armYaw - yawTarget) < 0.35
@@ -455,7 +524,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             let speed = min(22, max(1.5, abs(distance) * 4))
             armYaw = approach(armYaw, yawTarget, rate: speed, dt: dt)
         }
-        guardAngle = approach(guardAngle, armYaw < -1.5 ? Self.guardOpen : 0, rate: 240, dt: dt)
+        let guardTarget = armYaw < -1.5 ? Self.guardOpen : 0
+        guardAngle = approach(guardAngle, guardTarget, rate: 240, dt: dt)
+        return armPitch != pitchTarget || armYaw != yawTarget || guardAngle != guardTarget
     }
 
     // MARK: Posing
@@ -602,6 +673,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             spare.append(node)
             sleeves[index] = nil
             sleeveIDs[index] = nil
+            posed[index] = nil
         }
         for index in visible {
             let record = inputs.records[index]
@@ -622,6 +694,10 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
                 sleeveIDs[index] = record.id
             }
             let d = Float(index) - scroll
+            // Where it was last frame (the shelf at rest, while a song plays): nothing to do.
+            let pose = SIMD3(d, lean[record.id] ?? 0, captionGap)
+            guard posed[index] != pose else { continue }
+            posed[index] = pose
             node.simdTransform = shelfTransform(d, lean: lean[record.id] ?? 0)
             // The cover print is unlit (dress): a little dimmer as it folds away. The card is lit by the shelf's lights.
             let face = CGColor(gray: CGFloat(1 - 0.16 * min(1, abs(d)) - 0.03 * max(0, abs(d) - 1)), alpha: 1)
@@ -763,6 +839,12 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         camera.screenSpaceAmbientOcclusionRadius = 0.04
         camera.screenSpaceAmbientOcclusionNormalThreshold = 0.3
         camera.screenSpaceAmbientOcclusionDepthThreshold = 0.05
+        if light {
+            // Each is a full-screen pass every frame: at a phone's 3x pixels they cost more than the deck itself. The bloom
+            // is faint (only the brightest glints pass 1.6) and the shadow already grounds the deck.
+            camera.bloomIntensity = 0
+            camera.screenSpaceAmbientOcclusionIntensity = 0
+        }
         cameraNode.camera = camera
         cameraNode.name = "camera"
         scene.rootNode.addChildNode(cameraNode)
@@ -771,7 +853,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     /// The camera looks down on the deck from front left, far enough that the deck fits the room the controls leave. Browsing,
     /// the deck moves right and the shelf stands in the left of the view, between the camera and the deck, facing the camera;
     /// it's placed from the camera, so it keeps its place on screen while the camera glides.
-    private func layoutCamera(_ dt: Float, inputs: TurntableInputs, orbit: SIMD2<Float>) {
+    /// Places the camera, the lights that turn with it and the shelf; whether any of them moved.
+    private func layoutCamera(_ dt: Float, inputs: TurntableInputs, orbit: SIMD2<Float>) -> Bool {
+        let before = (cameraNode.simdTransform, shelf.simdTransform, shelf.opacity)
         let aspect = Float(max(0.3, min(3, inputs.aspect)))
         let portrait = aspect < 1
         // Facing left, toward the shelf: the camera stands to the deck's front right, looking down on it.
@@ -838,6 +922,14 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         shelf.simdScale = SIMD3(repeating: place.w / (sleeveSize.x * Self.sleeveScale))
         shelf.opacity = CGFloat(max(0, 1 - shelfSlide * 1.4))
         shelf.isHidden = shelfSlide > 0.98
+        // Moving by less than a hundredth of a millimetre a frame, the easing has as good as arrived (well under a pixel).
+        func moved(_ a: simd_float4x4, _ b: simd_float4x4) -> Bool {
+            let d = a - b
+            return max(simd_reduce_max(abs(d.columns.0)), simd_reduce_max(abs(d.columns.1)), simd_reduce_max(abs(d.columns.2)),
+                       simd_reduce_max(abs(d.columns.3))) > 2e-6
+        }
+        return reshaping > 0 || moved(before.0, cameraNode.simdTransform) || moved(before.1, shelf.simdTransform)
+            || abs(before.2 - shelf.opacity) > 0.001
     }
 
     /// The front sleeve's foot, projected: its middle and its width, as shares of the view.
@@ -921,6 +1013,12 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         light.shadowMapSize = CGSize(width: 2048, height: 2048)
         light.shadowSampleCount = 16
         light.shadowRadius = 8
+        if self.light {
+            // A quarter of the pixels, half the samples; the radius halves with the map, so the shadow is as soft.
+            light.shadowMapSize = CGSize(width: 1024, height: 1024)
+            light.shadowSampleCount = 8
+            light.shadowRadius = 4
+        }
         light.shadowColor = CGColor(gray: 0, alpha: 0.55)
         light.zNear = 0.2
         light.zFar = 4

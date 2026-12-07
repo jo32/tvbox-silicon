@@ -435,6 +435,9 @@ extension TMDBMatch {
 
 /// Answers on this device by source and video, so a page opened again shows its details at once (a few days, then the
 /// Worker is asked again), and the work the viewer chose for a video, kept until they change it.
+///
+/// The answers are rows of the lookups database in Caches (`LookupDatabase`), read one at a time: opening a title page
+/// no longer decodes every kept answer with its details (up to 600) and writes them all back.
 public actor TMDBMatchStore {
     public static let shared = TMDBMatchStore()
 
@@ -444,55 +447,55 @@ public actor TMDBMatchStore {
         case none
     }
 
-    struct Entry: Codable {
+    struct Entry {
         let answer: TMDBMatch.Answer
         let saved: Date
     }
 
-    private let cacheURL: URL
+    private let opener: @Sendable () -> Database?
+    /// Opened on first use, off the caller's thread.
+    private lazy var database: Database? = opener()
     private let choicesURL: URL
-    private var entries: [String: Entry]?
     private var choices: [String: Choice]?
-    private static let limit = 600
+    static let limit = 600
 
-    init(cacheURL: URL? = nil, choicesURL: URL? = nil) {
-        let fileManager = FileManager.default
-        self.cacheURL = cacheURL ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "tmdb-matches.json")
-        self.choicesURL = choicesURL ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "tmdb-choices.json")
+    /// `database`: where answers are kept (nil keeps none). The viewer's choices stay a small JSON file in Application
+    /// Support (`choicesURL`).
+    init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, choicesURL: URL? = nil) {
+        opener = database
+        self.choicesURL = choicesURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "tmdb-choices.json")
     }
 
     public static func key(source: String, video: String) -> String { "\(source)|\(video)" }
 
     public func answer(for key: String, now: Date = Date()) -> TMDBMatch.Answer? {
-        guard let entry = loadEntries()[key] else { return nil }
+        guard let entry = entry(key) else { return nil }
         // A match stands a week; "not found" and an open choice are asked again the next day.
         let keep: TimeInterval = entry.answer.status == .matched ? 7 * 86400 : 86400
         return now.timeIntervalSince(entry.saved) < keep ? entry.answer : nil
     }
 
     /// The last answer kept for the video, however old: a downloaded video shows its match offline too (#653).
-    public func kept(for key: String) -> TMDBMatch.Answer? { loadEntries()[key]?.answer }
+    public func kept(for key: String) -> TMDBMatch.Answer? { entry(key)?.answer }
 
+    /// Keeps the answer; past `limit` answers, the oldest saved go.
     public func save(_ answer: TMDBMatch.Answer, for key: String, now: Date = Date()) {
-        var entries = loadEntries()
-        entries[key] = Entry(answer: answer, saved: now)
-        if entries.count > Self.limit {
-            for old in entries.sorted(by: { $0.value.saved < $1.value.saved }).prefix(entries.count - Self.limit) { entries[old.key] = nil }
+        database?.writeLater { db in
+            try db.execute("INSERT OR REPLACE INTO tmdb_matches(key, saved, answer) VALUES (?, ?, ?)",
+                           [.text(key), .real(now.timeIntervalSince1970), .blob(try JSONEncoder().encode(answer))])
+            try LookupDatabase.cap("tmdb_matches", by: "saved", to: Self.limit, db)
         }
-        self.entries = entries
-        write(entries, to: cacheURL)
     }
 
     /// A kept match with newer details (a series' new episodes). It keeps when it was saved: the match still expires.
     public func update(_ details: TMDBMatch.Details, for key: String) -> TMDBMatch.Answer? {
-        var entries = loadEntries()
-        guard let entry = entries[key], entry.answer.status == .matched else { return nil }
+        guard let entry = entry(key), entry.answer.status == .matched else { return nil }
         let old = entry.answer
         let answer = TMDBMatch.Answer(status: old.status, match: old.match, season: old.season, numbering: old.numbering,
                                       unmatched: old.unmatched, candidates: old.candidates, details: details)
-        entries[key] = Entry(answer: answer, saved: entry.saved)
-        self.entries = entries
-        write(entries, to: cacheURL)
+        database?.writeLater { db in
+            try db.execute("UPDATE tmdb_matches SET answer = ? WHERE key = ?", [.blob(try JSONEncoder().encode(answer)), .text(key)])
+        }
         return answer
     }
 
@@ -502,14 +505,15 @@ public actor TMDBMatchStore {
         var choices = loadChoices()
         choices[key] = choice
         self.choices = choices
-        write(choices, to: choicesURL)
+        try? FileManager.default.createDirectory(at: choicesURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(choices).write(to: choicesURL, options: .atomic)
     }
 
-    private func loadEntries() -> [String: Entry] {
-        if let entries { return entries }
-        let value = (try? Data(contentsOf: cacheURL)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-        entries = value
-        return value
+    private func entry(_ key: String) -> Entry? {
+        guard let row = try? database?.read({ db in
+            try db.query("SELECT saved, answer FROM tmdb_matches WHERE key = ?", [.text(key)]) { ($0.double(0), $0.data(1)) }.first
+        }), let data = row.1, let answer = try? JSONDecoder().decode(TMDBMatch.Answer.self, from: data) else { return nil }
+        return Entry(answer: answer, saved: Date(timeIntervalSince1970: row.0))
     }
 
     private func loadChoices() -> [String: Choice] {
@@ -519,8 +523,6 @@ public actor TMDBMatchStore {
         return value
     }
 
-    private func write<T: Encodable>(_ value: T, to url: URL) {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(value).write(to: url, options: .atomic)
-    }
+    /// How many answers are kept, for tests.
+    func count() -> Int { (try? database?.read { try $0.scalar("SELECT count(*) FROM tmdb_matches") ?? 0 }) ?? 0 }
 }

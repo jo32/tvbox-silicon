@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-shield-check-gray.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
