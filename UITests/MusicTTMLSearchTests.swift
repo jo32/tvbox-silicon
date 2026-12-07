@@ -252,6 +252,7 @@ import XCTest
         }, object: field)
         try requireNavigation(XCTWaiter.wait(for: [editing], timeout: 5) == .completed,
                               "The lyrics query did not gain keyboard focus", in: app)
+        XCTAssertFalse(result(in: app).exists, "Focusing the query must not submit a TTML search")
         field.typeKey("a", modifierFlags: .command)
         field.typeText(text)
         #else
