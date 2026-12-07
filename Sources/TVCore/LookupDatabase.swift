@@ -2,8 +2,7 @@ import Foundation
 
 /// Answers looked up elsewhere and kept to ask less, in one SQLite file in Caches (`Database`): TMDB matches for title
 /// pages (`TMDBMatchStore`), Douban scores (`DoubanRating.Cache`), Cloud Files' posters (`CloudPosters`), the comic
-/// reader's cache index (`MangaImageIndex`), how each source has been answering (`SourceHealth`) and live TV guides
-/// (`GuideStore`). One row
+/// reader's cache index (`MangaImageIndex`) and how each source has been answering (`SourceHealth`). One row
 /// per answer, read when it is asked for and written on its own: no store holds or rewrites the whole cache any more.
 /// Disposable: a file that can't be opened is started afresh.
 enum LookupDatabase {
@@ -38,19 +37,6 @@ enum LookupDatabase {
         CREATE TABLE manga_image_sweeps(id INTEGER PRIMARY KEY CHECK (id = 0), at REAL NOT NULL);
         CREATE TABLE source_health(key TEXT PRIMARY KEY, failures INTEGER NOT NULL, last_success REAL, last_failure REAL,
                                    cooldown_until REAL, latency REAL, latest REAL NOT NULL) WITHOUT ROWID;
-        """),
-        // Live TV guides (`GuideStore`): an XMLTV guide's programmes per channel key and exact id (`exact` = 1), each
-        // list once; per-channel (DIYP) days. Keys are hashes: no address or header is written.
-        Database.Migration(3, sql: """
-        CREATE TABLE guides(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, saved REAL NOT NULL, lookback REAL NOT NULL, wanted BLOB NOT NULL);
-        CREATE INDEX guides_saved ON guides(saved);
-        CREATE TABLE guide_lists(guide INTEGER NOT NULL REFERENCES guides(id) ON DELETE CASCADE, list INTEGER NOT NULL,
-                                 programmes BLOB NOT NULL, PRIMARY KEY(guide, list));
-        CREATE TABLE guide_channels(guide INTEGER NOT NULL REFERENCES guides(id) ON DELETE CASCADE, exact INTEGER NOT NULL,
-                                    name TEXT NOT NULL, list INTEGER NOT NULL, PRIMARY KEY(guide, exact, name)) WITHOUT ROWID;
-        CREATE TABLE guide_days(key TEXT PRIMARY KEY, saved REAL NOT NULL, ended REAL NOT NULL, programmes BLOB NOT NULL);
-        CREATE INDEX guide_days_saved ON guide_days(saved);
-        CREATE TABLE guide_sweeps(id INTEGER PRIMARY KEY CHECK (id = 0), at REAL NOT NULL);
         """)]
 
     /// Where these caches were kept before (build 82 and earlier): whole JSON files and a UserDefaults key.

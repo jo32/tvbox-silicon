@@ -1,9 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// The live TV guides `ProgramGuides` loaded, kept in `LookupDatabase` so that a relaunch reads them from disk instead
-/// of downloading and parsing an XMLTV file again (up to 60 MB), or asking a per-channel (DIYP) server again for every
-/// day it already answered.
+/// The live TV guides `ProgramGuides` loaded, kept in a SQLite file of their own in Caches (`Guides.sqlite`, next to
+/// `LookupDatabase`'s), so that a relaunch reads them from disk instead of downloading and parsing an XMLTV file again
+/// (up to 60 MB), or asking a per-channel (DIYP) server again for every day it already answered.
 ///
 /// - XMLTV: a row per guide in `guides` (when it was loaded, its lookback and the channels it was asked for), and its
 ///   programmes per channel key and per exact id in `guide_channels`, the lists themselves once each in `guide_lists`.
@@ -11,13 +11,38 @@ import Foundation
 ///   (three hours) and covers the ask: the same channels or more, the same lookback or longer.
 /// - DIYP: a row per address and day in `guide_days`. A day fetched after it ended doesn't change any more and is kept a
 ///   week, for catch-up; one fetched before it ended, three hours.
+/// - Their own file: saving a big guide takes the connection for a while (half a second for 2,000 channels), and the
+///   TMDB, Douban, poster and comic lookups in `LookupDatabase` don't wait behind it. Disposable: a file that can't be
+///   opened is started afresh.
 ///
 /// Rows are keyed by a SHA-256 of the address, the headers it is asked with (an account's token or cookie) and the
 /// day: neither the headers nor the address, with its query, is written. Without the database (it couldn't be opened, a
 /// read failed) `ProgramGuides` asks the network as it did before. Reads run on the caller's thread, `ProgramGuides`'
 /// actor, never the main one; writes run later on the database's queue.
 final class GuideStore: @unchecked Sendable {
-    static let shared = GuideStore()
+    static let shared = GuideStore(database: sharedDatabase)
+
+    /// The app's file, opened on first use; nil only when neither Caches nor the temporary folder can hold it.
+    private static let sharedDatabase: Database? = open(url: Database.url(name: "Guides", location: .caches))
+        ?? open(url: FileManager.default.temporaryDirectory.appending(path: "Guides-\(UUID().uuidString).sqlite"))
+
+    static func open(url: URL) -> Database? {
+        try? Database(url: url, disposable: true, migrations: migrations)
+    }
+
+    /// An XMLTV guide's programmes per channel key and exact id (`exact` = 1), each list once; per-channel (DIYP) days.
+    /// Keys are hashes: no address or header is written.
+    static let migrations = [Database.Migration(1, sql: """
+        CREATE TABLE guides(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, saved REAL NOT NULL, lookback REAL NOT NULL, wanted BLOB NOT NULL);
+        CREATE INDEX guides_saved ON guides(saved);
+        CREATE TABLE guide_lists(guide INTEGER NOT NULL REFERENCES guides(id) ON DELETE CASCADE, list INTEGER NOT NULL,
+                                 programmes BLOB NOT NULL, PRIMARY KEY(guide, list));
+        CREATE TABLE guide_channels(guide INTEGER NOT NULL REFERENCES guides(id) ON DELETE CASCADE, exact INTEGER NOT NULL,
+                                    name TEXT NOT NULL, list INTEGER NOT NULL, PRIMARY KEY(guide, exact, name)) WITHOUT ROWID;
+        CREATE TABLE guide_days(key TEXT PRIMARY KEY, saved REAL NOT NULL, ended REAL NOT NULL, programmes BLOB NOT NULL);
+        CREATE INDEX guide_days_saved ON guide_days(saved);
+        CREATE TABLE guide_sweeps(id INTEGER PRIMARY KEY CHECK (id = 0), at REAL NOT NULL);
+        """)]
 
     /// A guide read back from disk.
     struct Kept {
@@ -49,7 +74,7 @@ final class GuideStore: @unchecked Sendable {
     private let sweepLock = NSLock()
 
     /// `database` is opened on first use, off the main thread.
-    init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, lifetime: TimeInterval = 3 * 3600) {
+    init(database: @escaping @autoclosure @Sendable () -> Database?, lifetime: TimeInterval = 3 * 3600) {
         opener = database
         self.lifetime = lifetime
     }

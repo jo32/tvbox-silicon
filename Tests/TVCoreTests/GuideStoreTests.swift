@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import TVCore
 
-/// Live TV guides kept across launches (`GuideStore`, rows of `LookupDatabase`).
+/// Live TV guides kept across launches (`GuideStore`, in a file of their own).
 private final class GuideFolder {
     let url = FileManager.default.temporaryDirectory.appending(path: "guidestore-\(UUID().uuidString)", directoryHint: .isDirectory)
     init() { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: url) }
-    var database: URL { url.appending(path: "Lookups.sqlite") }
-    func open() -> Database? { LookupDatabase.open(url: database) }
+    var database: URL { url.appending(path: "Guides.sqlite") }
+    func open() -> Database? { GuideStore.open(url: database) }
 }
 
 /// Serves the XMLTV guide or DIYP day registered for a host, and counts requests by host.
@@ -187,7 +187,7 @@ private func flush(_ database: Database) { _ = try? database.read { _ in } }
     let folder = GuideFolder()
     // A file that can't be opened (its folder is a file), and one without the guide tables.
     try Data().write(to: folder.url.appending(path: "blocked"))
-    let unopenable = LookupDatabase.open(url: folder.url.appending(path: "blocked/Lookups.sqlite"))
+    let unopenable = GuideStore.open(url: folder.url.appending(path: "blocked/Guides.sqlite"))
     #expect(unopenable == nil)
     let empty = try Database(url: folder.url.appending(path: "empty.sqlite"), disposable: true, migrations: [])
     for (index, store) in [GuideStore(database: unopenable), GuideStore(database: empty)].enumerated() {
