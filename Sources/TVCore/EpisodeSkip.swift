@@ -120,7 +120,8 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
 
     public static func load(scope: String, defaults: UserDefaults = .standard) -> Self {
         // Do not migrate a global time into every work: it belongs to an unknown previous film.
-        var value = defaults.data(forKey: "episodeSkip.v1." + scope).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
+        let data = EpisodeSkipStore.for(defaults).map { $0.data(scope) } ?? defaults.data(forKey: titlePrefix + scope)
+        var value = data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
         value.enabled = isAutomatic(defaults: defaults)
         return value
     }
@@ -146,12 +147,12 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
 
     public func save(scope: String, defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        defaults.set(data, forKey: "episodeSkip.v1." + scope)
+        if let store = EpisodeSkipStore.for(defaults) { store.set([scope: data]) } else { defaults.set(data, forKey: Self.titlePrefix + scope) }
         defaults.set(enabled, forKey: "episodeSkip.auto.v2")
         NotificationCenter.default.post(name: Self.changed, object: defaults)
     }
     public static func remove(scope: String, defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: "episodeSkip.v1." + scope)
+        if let store = EpisodeSkipStore.for(defaults) { store.set([scope: nil]) } else { defaults.removeObject(forKey: titlePrefix + scope) }
         NotificationCenter.default.post(name: Self.changed, object: defaults)
     }
 
@@ -174,12 +175,10 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
 
     /// The same subscription/source/title identity as playback history, never an episode's stream URL.
     public static func syncValues(defaults: UserDefaults = .standard) -> [String: Times] {
-        let prefix = "episodeSkip.v1."
         var values: [String: Times] = [:]
-        for (key, data) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
-            let scope = String(key.dropFirst(prefix.count))
+        for (scope, data) in saved(defaults) {
             guard let parts = try? JSONDecoder().decode([String].self, from: Data(scope.utf8)), parts.count == 3,
-                  let data = data as? Data, let settings = try? JSONDecoder().decode(Self.self, from: data) else { continue }
+                  let settings = try? JSONDecoder().decode(Self.self, from: data) else { continue }
             values[scope] = Times(settings)
         }
         return values
@@ -189,11 +188,56 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
     public static func adopt(_ items: [CloudSyncItem<Times>], defaults: UserDefaults = .standard) {
         let next = Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })
         let current = syncValues(defaults: defaults)
-        for scope in current.keys where next[scope] == nil { defaults.removeObject(forKey: "episodeSkip.v1." + scope) }
+        var changes: [String: Data?] = [:]
+        for scope in current.keys where next[scope] == nil { changes[scope] = .some(nil) }
         for (scope, times) in next where current[scope] != times {
             guard let data = try? JSONEncoder().encode(times.settings) else { continue }
-            defaults.set(data, forKey: "episodeSkip.v1." + scope)
+            changes[scope] = data
         }
+        write(changes, defaults: defaults)
+    }
+
+    /// Where each title's times are kept: rows of the profile's `UserDatabase` once `keep(in:for:)` named it, else
+    /// one UserDefaults key per title.
+    static let titlePrefix = "episodeSkip.v1."
+
+    /// Every title's saved times by scope, as saved.
+    static func saved(_ defaults: UserDefaults) -> [String: Data] {
+        if let store = EpisodeSkipStore.for(defaults) { return store.all() }
+        var values: [String: Data] = [:]
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(titlePrefix) {
+            if let data = value as? Data { values[String(key.dropFirst(titlePrefix.count))] = data }
+        }
+        return values
+    }
+
+    /// Saves or (nil) removes titles' times, all at once.
+    static func write(_ changes: [String: Data?], defaults: UserDefaults) {
+        guard !changes.isEmpty else { return }
+        if let store = EpisodeSkipStore.for(defaults) { return store.set(changes) }
+        for (scope, data) in changes {
+            if let data { defaults.set(data, forKey: titlePrefix + scope) } else { defaults.removeObject(forKey: titlePrefix + scope) }
+        }
+    }
+
+    /// Keeps the titles' times saved with `defaults` in the `UserDatabase` at `database` from now on, copying the
+    /// UserDefaults keys there the first time (and leaving them as they are, for an older build); nil goes back to
+    /// the keys. A file that can't be opened keeps the keys too.
+    ///
+    /// Not on Apple TV: there the database lives in Caches, which the system may empty, while UserDefaults is kept, and
+    /// the times are few and small.
+    public static func keep(in database: URL?, for defaults: UserDefaults) {
+        #if os(tvOS)
+        return
+        #else
+        EpisodeSkipStore.attach(database, to: defaults)
+        #endif
+    }
+
+    /// Forgets every title's times (QA's fresh player settings).
+    public static func removeAllTitles(defaults: UserDefaults) {
+        write(saved(defaults).mapValues { _ -> Data? in nil }, defaults: defaults)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(titlePrefix) { defaults.removeObject(forKey: key) }
     }
 
     /// `scope` under a subscription's new address when it was saved under `old`; nil when it belongs to another one.
@@ -213,13 +257,80 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
     /// Moves the intro and outro times saved for a subscription's videos to its new address. Times already saved
     /// under the new one stay.
     public static func moveOrigin(from old: URL, to new: URL, defaults: UserDefaults = .standard) {
-        let prefix = "episodeSkip.v1."
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
-            guard let scope = rescope(String(key.dropFirst(prefix.count)), from: old, to: new) else { continue }
-            if defaults.object(forKey: prefix + scope) == nil { defaults.set(value, forKey: prefix + scope) }
-            defaults.removeObject(forKey: key)
+        let saved = saved(defaults)
+        var changes: [String: Data?] = [:]
+        for (key, value) in saved {
+            guard let scope = rescope(key, from: old, to: new) else { continue }
+            if saved[scope] == nil, changes[scope] ?? nil == nil { changes[scope] = value }
+            if changes[key] == nil { changes[key] = .some(nil) }
         }
+        write(changes, defaults: defaults)
         NotificationCenter.default.post(name: Self.changed, object: defaults)
+    }
+}
+
+/// Each title's skip times in a profile's `UserDatabase`: all in memory (a few hundred small values), so the player
+/// reads them without waiting on the file, and each change written as rows in the background.
+final class EpisodeSkipStore: @unchecked Sendable {
+    private let database: Database
+    let url: URL
+    private let lock = NSLock()
+    private var values: [String: Data]
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var stores: [ObjectIdentifier: (defaults: UserDefaults, store: EpisodeSkipStore)] = [:]
+
+    /// The store `defaults`' titles are kept in; nil keeps them in `defaults`.
+    static func `for`(_ defaults: UserDefaults) -> EpisodeSkipStore? {
+        lock.withLock { stores[ObjectIdentifier(defaults)]?.store }
+    }
+
+    static func attach(_ url: URL?, to defaults: UserDefaults) {
+        let key = ObjectIdentifier(defaults)
+        guard let url else { return lock.withLock { stores[key] = nil } }
+        if lock.withLock({ stores[key]?.store.url == url.standardizedFileURL }) { return }
+        let store = UserDatabase.open(url).flatMap { EpisodeSkipStore(database: $0, url: url.standardizedFileURL, importing: defaults) }
+        lock.withLock { stores[key] = store.map { (defaults, $0) } }
+    }
+
+    private init?(database: Database, url: URL, importing defaults: UserDefaults) {
+        self.database = database; self.url = url
+        let prefix = EpisodeSkipSettings.titlePrefix
+        do {
+            values = try database.write { db in
+                try UserDatabase.importOnce("episodeSkip", db) {
+                    for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+                        guard let data = value as? Data else { continue }
+                        try db.execute("INSERT OR REPLACE INTO skip_times(scope, settings) VALUES (?, ?)", [.text(String(key.dropFirst(prefix.count))), .blob(data)])
+                    }
+                }
+                var values: [String: Data] = [:]
+                for (scope, data) in try db.query("SELECT scope, settings FROM skip_times", [], { ($0.string(0), $0.data(1)) }) {
+                    if let scope, let data { values[scope] = data }
+                }
+                return values
+            }
+        } catch {
+            Diagnostics.shared.record(.error, "database", "skip times read failed, keeping them in defaults: \(error)")
+            return nil
+        }
+    }
+
+    func data(_ scope: String) -> Data? { lock.withLock { values[scope] } }
+    func all() -> [String: Data] { lock.withLock { values } }
+
+    /// Saves or (nil) removes these titles' times: at once here, in one transaction on the file soon after.
+    func set(_ changes: [String: Data?]) {
+        lock.withLock { for (scope, data) in changes { values[scope] = data } }
+        database.writeLater { db in
+            for (scope, data) in changes {
+                if let data {
+                    try db.execute("INSERT OR REPLACE INTO skip_times(scope, settings) VALUES (?, ?)", [.text(scope), .blob(data)])
+                } else {
+                    try db.execute("DELETE FROM skip_times WHERE scope = ?", [.text(scope)])
+                }
+            }
+        }
     }
 }
 
