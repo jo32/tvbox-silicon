@@ -187,6 +187,10 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(make([server, drive], [server], { _ in false }, []).map(\.id) == ["pinned", "builtIn"])
     let mine = SourceFolder(id: "mine", name: "Mine", keys: [server.key])
     #expect(make([server, quark], [], { _ in false }, [mine]).map(\.id) == ["cloudFiles", SourceGroup.folderID("mine")])
+    // A pinned source moved into the viewer's group shows there, not in Pinned (#5187).
+    let filedPin = make([server, drive], [server], { _ in false }, [mine])
+    #expect(filedPin.map(\.id) == ["builtIn", SourceGroup.folderID("mine")])
+    #expect(filedPin[1].sites.map(\.key) == [server.key])
     // Watch Now's row keeps them with the built-in sources, as before.
     let row = SourceGroups.homeRow(pinned: [], builtIn: [server, drive, quark], groups: groups)
     #expect(row.map(\.key) == [server.key, drive.key, quark.key, channel.key])

@@ -55,7 +55,7 @@ Yingxia (映匣) plays your TVBox subscriptions the way an Apple app should: liv
 | 🛟 **Your subscriptions, kept safe** | Import TVBox JSON subscriptions by URL, several at once, merged into one list of sources. A failed refresh never wipes the last working copy. |
 | 🔄 **Stays up to date** | The Mac app updates itself. TestFlight keeps the iPhone, iPad and Apple TV apps current. |
 | 🔒 **Private by design** | No account and no tracking. Subscriptions and history sync through your own iCloud by default (you can turn this off in Settings); only anonymous error reports are sent, and you can turn them off. |
-| 🌏 **Speaks your language** | English, Japanese, and Traditional and Simplified Chinese, following your system setting. |
+| 🌏 **Speaks your language** | English, Japanese, Traditional and Simplified Chinese, and Korean, following your system setting. |
 
 <p align="center">
   <img src="Docs/images/live.webp" alt="Live TV guide on Apple TV" width="280">

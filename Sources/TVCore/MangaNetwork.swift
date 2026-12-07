@@ -85,6 +85,19 @@ enum MangaHTTP {
             throw URLError(.notConnectedToInternet)
         }
         #endif
+        do {
+            return try await readOnce(request, maximumBytes: maximumBytes)
+        } catch let error as URLError where error.code == .networkConnectionLost && ["GET", "HEAD"].contains(request.httpMethod ?? "GET") {
+            // A connection the site closed while the app sat idle or in the background can still be handed out, and the
+            // first requests on it fail with "The network connection was lost" (-1005): every page of a chapter opened
+            // then could fail at once (#5308). The same request goes through on a new connection; asked once more, as
+            // Apple advises for this error. Only requests that change nothing are repeated.
+            try Task.checkCancellation()
+            return try await readOnce(request, maximumBytes: maximumBytes)
+        }
+    }
+
+    private static func readOnce(_ request: URLRequest, maximumBytes: Int?) async throws -> (Data, URLResponse) {
         guard let maximumBytes else { return try await session.data(for: request) }
         try Task.checkCancellation()
         return try await BoundedRead(limit: max(0, maximumBytes)).run(request, in: session)

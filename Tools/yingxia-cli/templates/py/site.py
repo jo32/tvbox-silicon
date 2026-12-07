@@ -11,7 +11,7 @@ HOST = 'https://example.com'
 
 class Spider(BaseSpider):
     def getName(self):
-        return '{{name}}'
+        return {{nameJSON}}
 
     def init(self, extend=''):
         pass

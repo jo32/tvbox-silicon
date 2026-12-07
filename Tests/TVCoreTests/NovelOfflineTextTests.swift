@@ -22,3 +22,22 @@ import Testing
     NovelBooks.trim(root, limit: 700)
     #expect(try manager.contentsOfDirectory(atPath: root.path).sorted() == ["new"])
 }
+
+/// #4387: the cache page lists the saved text and can delete it all; a book's table of contents is
+/// space, but not a chapter.
+@Test func novelSavedTextCountsChaptersAndClearsAll() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "novel-text-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let manager = FileManager.default
+    let book = root.appending(path: "book")
+    try manager.createDirectory(at: book, withIntermediateDirectories: true)
+    try Data(count: 100).write(to: book.appending(path: "toc.json"))
+    try Data(count: 400).write(to: book.appending(path: "0-abc.json"))
+    try Data(count: 600).write(to: book.appending(path: "1-def.json"))
+    let saved = NovelBooks.savedText(in: root)
+    #expect(saved.chapters == 2)
+    #expect(saved.bytes == 1_100)
+    NovelBooks.clearSavedText(in: root)
+    #expect(try manager.contentsOfDirectory(atPath: root.path).isEmpty)
+    #expect(NovelBooks.savedText(in: root).chapters == 0)
+}

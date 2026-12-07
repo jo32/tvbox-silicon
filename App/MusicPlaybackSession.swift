@@ -94,28 +94,33 @@ typealias MusicTrack = TVCore.MusicTrack
     var volume: Double = UserDefaults.standard.object(forKey: "musicVolume") == nil ? 1 : UserDefaults.standard.double(forKey: "musicVolume") {
         didSet { cancelSleepFade(); player.volume = Float(volume); UserDefaults.standard.set(volume, forKey: "musicVolume") }
     }
-    /// How fast audiobook chapters play; songs always play at 1× (#2540). Remembered across launches.
+    /// How fast listening chapters play; songs always play at 1× (#2540). Remembered across launches.
     private(set) var audiobookSpeed: Double = {
         let saved = UserDefaults.standard.double(forKey: "musicAudiobookSpeed")
         return saved > 0 ? saved : 1
     }()
-    /// Whether the track playing is an audiobook's chapter, the only thing with a speed (#2540).
+    /// Whether the track playing is a novel audiobook's chapter (a Legado book source's).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
+    /// Whether the track playing offers a speed: everything a source sent here — an audiobook's chapter,
+    /// a radio or podcast episode, a TVBox listening source's — and never a song, whose source is nil.
+    /// #2540's speed covered only novel audiobooks, so a TVBox audiobook source, the report's own path,
+    /// never showed the menu and always played at 1× (#4986, #4873).
+    var offersSpeed: Bool { track?.source != nil }
     /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
     /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
     var offersRepeat: Bool { !isAudiobook }
     /// The repeat that applies to what plays now.
     var activeRepeat: MusicRepeatMode { offersRepeat ? repeatMode : .off }
-    /// The speed the track playing goes at: the audiobook speed for a chapter, 1x for a song.
-    var playbackRate: Double { isAudiobook ? audiobookSpeed : 1 }
+    /// The speed the track playing goes at: the chosen speed for a listening chapter, 1x for a song.
+    var playbackRate: Double { offersSpeed ? audiobookSpeed : 1 }
 
-    /// The speed audiobook chapters play at. `play()` takes `defaultRate`, so a new chapter picks it up;
+    /// The speed listening chapters play at. `play()` takes `defaultRate`, so a new chapter picks it up;
     /// a chapter already playing switches at once. Songs are never affected: the picker only shows
-    /// for audiobooks, and a new track resets the rate in `loadCurrent`.
+    /// where a speed is offered, and a new track resets the rate in `loadCurrent`.
     func setAudiobookSpeed(_ speed: Double) {
         audiobookSpeed = speed
         UserDefaults.standard.set(speed, forKey: "musicAudiobookSpeed")
-        guard isAudiobook else { return }
+        guard offersSpeed else { return }
         player.defaultRate = Float(speed)
         if player.rate != 0 { player.rate = Float(speed) }
     }
@@ -243,7 +248,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The player's settings and observers, again for each new player.
     private func configurePlayer() {
         player.volume = Float(volume)
-        player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
+        player.defaultRate = offersSpeed ? Float(audiobookSpeed) : 1
         // AirPlay gets the sound this player makes, not the stream's address. Allowed to, AVPlayer hands the address
         // to a receiver that can play video, and an Android TV box's AirPlay app then plays the FLAC itself: with
         // static on some songs, or not at all (-11870, "external playback not supported for asset") (#376).
@@ -705,9 +710,9 @@ typealias MusicTrack = TVCore.MusicTrack
         cancelSleepFade()
         guard let track else { return }
         lyricsChoiceRevision += 1
-        // An audiobook's chapters play at the chosen speed, songs at 1× (#2540): play() takes
+        // Listening chapters play at the chosen speed, songs at 1× (#2540): play() takes
         // defaultRate, so set it before the new item is set.
-        player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
+        player.defaultRate = offersSpeed ? Float(audiobookSpeed) : 1
         let run = UUID(); generation = run
         cued = false
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()

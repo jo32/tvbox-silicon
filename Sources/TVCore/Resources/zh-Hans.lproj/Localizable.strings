@@ -1622,7 +1622,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "网站正在限制访问频率，请稍等一分钟后再试。";
 "The site asked to slow down. Continuing in %d s…" = "网站要求放慢请求，%d 秒后继续…";
 "Browse Comics" = "浏览漫画";
-"Add comic sources in Settings › Comic Sources to read comics here." = "在 设置 › 漫画源 中添加漫画源后，即可在这里看漫画。";
+"Add comic sources under Sources › Comic Sources to read comics here." = "在 点播源 › 漫画源 中添加漫画源后，即可在这里看漫画。";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "已添加 Venera 漫画源列表（%lld 个源）。请在“漫画源”中选择要安装的源。";
 "This address is now a comic source list. Add it again to use it for Manga." = "该地址现在是漫画源列表。重新添加后可用于漫画。";
 "Remove Source List" = "移除源列表";
@@ -1632,12 +1632,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@ 拒绝你所在地区的访问（HTTP %lld）。应用无法绕过，请换一个源。";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@ 要求进行应用无法通过的浏览器验证（HTTP %lld）。请在此源的设置中换一个域名，或换一个源。";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@ 正在限制请求（HTTP %lld）。请等一分钟再试。";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@ 需要登录（HTTP %lld）。请在 设置 › 漫画源 中登录。";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@ 找不到此页面（HTTP %lld）。此源可能已过时，请在 设置 › 漫画源 中检查更新。";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@ 需要登录（HTTP %lld）。请在 点播源 › 漫画源 中登录。";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@ 找不到此页面（HTTP %lld）。此源可能已过时，请在 点播源 › 漫画源 中检查更新。";
 "%@ is having problems (HTTP %lld). Try again later." = "%@ 出现故障（HTTP %lld）。请稍后再试。";
 "%@ refused the request (HTTP %lld)." = "%@ 拒绝了请求（HTTP %lld）。";
 "Couldn't reach %@. The site may be down or blocked on your network." = "无法连接 %@。网站可能已关闭，或在你的网络中被屏蔽。";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "此源需要登录。请在 设置 › 漫画源 中登录。";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "此源需要登录。请在 点播源 › 漫画源 中登录。";
 "The source said: %@" = "源返回的信息：%@";
 
 /* Subtitle Style (#547) */
@@ -2069,7 +2069,7 @@
 "Title or author" = "书名或作者";
 "Turn All Off" = "全部关闭";
 "Turn All On" = "全部开启";
-"Turn on book sources in Settings › Book Sources to read here." = "在“设置 › 书源”中开启书源后即可在此阅读。";
+"Turn on book sources under Sources › Book Sources to read here." = "在“点播源 › 书源”中开启书源后即可在此阅读。";
 "You've reached the latest chapter." = "已经是最新一章了。";
 "Your sources have no explore pages. Search for a title or an author." = "你的书源没有发现页。请搜索书名或作者。";
 "Searches the %lld switched-on sources in %@." = "搜索“%2$@”中 %1$lld 个已开启的书源。";
@@ -2764,6 +2764,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "连接方式";
 "Connection" = "连接";
+"Provider" = "服务商";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "选择服务商后会自动填入服务器和接口格式，再粘贴密钥。密钥只保存在这台设备的钥匙串里，不会同步。";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "默认的 Qwen 接口位于北京地域。其他地域或工作区专用地址请修改“服务器”。";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude 的 OpenAI 兼容接口会忽略严格工具结构设置，工具调用可能不够稳定。";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "任何支持 OpenAI Responses 或 Chat Completions 接口的服务器均可。密钥只保存在这台设备的钥匙串里，不会同步。";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI，或任何兼容其接口的服务器。密钥只保存在这台设备的钥匙串里，不会同步。";
 "Using ChatGPT plan" = "使用 ChatGPT 套餐";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "使用你的 ChatGPT 套餐，并受其用量限制。登录在 OpenAI 的页面上完成，本应用不会看到你的密码。";
@@ -3272,6 +3277,10 @@
 "No Cached Comics" = "没有已缓存的漫画";
 "Cache chapters from a comic's page to read them without a connection." = "在漫画页面缓存章节，没有网络也能阅读。";
 "Delete all cached comics?" = "删除所有已缓存的漫画？";
+"Cached Books" = "已缓存小说";
+"Delete Cached Books" = "删除已缓存小说";
+"Delete all cached books?" = "删除所有已缓存的小说？";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "阅读时保存的章节文字，没有网络也能打开。超过 256 MB 后，最久未读的书会先被清理。";
 "Getting the page list…" = "正在获取页面列表…";
 "%lld of %lld pages" = "%lld / %lld 页";
 "Comic Page" = "漫画详情";

@@ -39,8 +39,10 @@ struct MusicNowPlayingScreen: View {
                     .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
+                // The close button always: swipes are disabled here (they turn the deck), so in a sheet
+                // (iPad, iPhone before iOS 26) without it there is no way out but Stop or switching style (#5124).
                 MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40).contentShape(.rect) },
-                                         close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                                         close: { music.presentsPlayer = false })
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
@@ -326,8 +328,8 @@ struct MusicNowPlayingScreen: View {
             }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
-            // An audiobook's chapters play faster or slower (#2540); songs have no speed.
-            if music.isAudiobook {
+            // Listening chapters play faster or slower (#2540); songs have no speed.
+            if music.offersSpeed {
                 Menu(L10n.text("Playback Speed")) {
                     Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
                         ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }

@@ -2,7 +2,7 @@
   "sites": [
     {
       "key": "{{key}}",
-      "name": "{{name}}",
+      "name": {{nameJSON}},
       "type": 3,
       "api": "./{{key}}.py",
       "searchable": 1,

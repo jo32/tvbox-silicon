@@ -96,8 +96,9 @@ function writeEvidence(dir, sub, results) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'subscription.json'), sub.raw);
     fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(results.map(({ calls, ...r }) => r), null, 1));
-    for (const r of results) {
-        const folder = path.join(dir, 'evidence', String(r.key).replace(/[^\w.-]/g, '_'));
+    for (const [index, r] of results.entries()) {
+        // Keep sanitized keys distinct and leave room for the index in the directory name.
+        const folder = path.join(dir, 'evidence', `${index + 1}-${String(r.key).replace(/[^\w.-]/g, '_').slice(0, 200)}`);
         (r.calls ?? []).forEach((c, i) => {
             fs.mkdirSync(folder, { recursive: true });
             const prefix = path.join(folder, `${i + 1}-${c.stage}`);
