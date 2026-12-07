@@ -1622,7 +1622,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "The site is limiting requests right now. Wait a minute, then try again.";
 "The site asked to slow down. Continuing in %d s…" = "The site asked to slow down. Continuing in %d s…";
 "Browse Comics" = "Browse Comics";
-"Add comic sources in Settings › Comic Sources to read comics here." = "Add comic sources in Settings › Comic Sources to read comics here.";
+"Add comic sources under Sources › Comic Sources to read comics here." = "Add comic sources under Sources › Comic Sources to read comics here.";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.";
 "This address is now a comic source list. Add it again to use it for Manga." = "This address is now a comic source list. Add it again to use it for Manga.";
 "Remove Source List" = "Remove Source List";
@@ -1632,12 +1632,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source.";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source.";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again.";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources.";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources.";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources.";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources.";
 "%@ is having problems (HTTP %lld). Try again later." = "%@ is having problems (HTTP %lld). Try again later.";
 "%@ refused the request (HTTP %lld)." = "%@ refused the request (HTTP %lld).";
 "Couldn't reach %@. The site may be down or blocked on your network." = "Couldn't reach %@. The site may be down or blocked on your network.";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "This source needs you to sign in. Sign in under Settings › Comic Sources.";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "This source needs you to sign in. Sign in under Sources › Comic Sources.";
 "The source said: %@" = "The source said: %@";
 
 /* Subtitle Style (#547) */
@@ -2069,7 +2069,7 @@
 "Title or author" = "Title or author";
 "Turn All Off" = "Turn All Off";
 "Turn All On" = "Turn All On";
-"Turn on book sources in Settings › Book Sources to read here." = "Turn on book sources in Settings › Book Sources to read here.";
+"Turn on book sources under Sources › Book Sources to read here." = "Turn on book sources under Sources › Book Sources to read here.";
 "You've reached the latest chapter." = "You've reached the latest chapter.";
 "Your sources have no explore pages. Search for a title or an author." = "Your sources have no explore pages. Search for a title or an author.";
 "Searches the %lld switched-on sources in %@." = "Searches the %lld switched-on sources in %@.";
