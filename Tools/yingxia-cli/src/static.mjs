@@ -11,8 +11,14 @@ const TYPES = { '.json': 'application/json; charset=utf-8', '.js': 'text/javascr
 export function startStatic(root, { host = '127.0.0.1', port = 0, virtual = {}, hooks = {}, onRequest } = {}) {
     root = path.resolve(root);
     const server = http.createServer(async (request, response) => {
-        const url = new URL(request.url, 'http://x');
-        const name = decodeURIComponent(url.pathname);
+        let url, name;
+        try {
+            url = new URL(request.url, 'http://x');
+            name = decodeURIComponent(url.pathname);
+        } catch {
+            response.writeHead(400, { 'Content-Type': 'text/plain' }).end('bad request');
+            return;
+        }
         response.setHeader('Access-Control-Allow-Origin', '*');
         response.setHeader('Cache-Control', 'no-store');
         try {
