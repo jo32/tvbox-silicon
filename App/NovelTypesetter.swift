@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import os
 import TVCore
 #if os(macOS)
 import AppKit
@@ -136,13 +137,14 @@ private extension NovelPlatformFont {
 /// The reader's typefaces. Songti and Kaiti come with macOS; iPhone, iPad and Apple TV download them from Apple the
 /// first time they are picked, setting the text in the system font until they arrive.
 enum NovelFontChoice: String, CaseIterable, Identifiable {
-    case system, songti, kaiti
+    case system, songti, kaiti, custom
     var id: String { rawValue }
     var title: String {
         switch self {
         case .system: L10n.text("System")
         case .songti: L10n.text("Songti")
         case .kaiti: L10n.text("Kaiti")
+        case .custom: L10n.text("Custom")
         }
     }
     fileprivate func postScriptName(bold: Bool) -> String? {
@@ -150,6 +152,7 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
         case .system: nil
         case .songti: bold ? "STSongti-SC-Bold" : "STSongti-SC-Regular"
         case .kaiti: bold ? "STKaitiSC-Bold" : "STKaitiSC-Regular"
+        case .custom: NovelFonts.registeredName
         }
     }
 
@@ -174,8 +177,137 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
     /// Changes as each font arrives.
     private(set) var generation = 0
     private(set) var downloading: Set<NovelFontChoice> = []
+    private var registered: String?
+    nonisolated private static let nameLock = OSAllocatedUnfairLock<String?>(initialState: nil)
+    nonisolated static var registeredName: String? { nameLock.withLock { $0 } }
+    private func setRegistered(_ name: String?, _ file: URL?) {
+        registered = name; registeredFile = file; Self.nameLock.withLock { $0 = name }
+    }
+    private var registeredFile: URL?
+    private var importing = false
 
+    // One defaults value, [name, file], so a kill mid-save cannot pair an old name with a new file.
+    nonisolated static let customKey = "novel.customFont"
+    nonisolated static var customName: String? { UserDefaults.standard.stringArray(forKey: customKey)?.first }
+    var hasCustomFont: Bool { _ = generation; return registered != nil }
+    private static var customFile: URL? {
+        guard let file = UserDefaults.standard.stringArray(forKey: customKey)?.last else { return nil }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(file)
+    }
+    init() { registerCustom() }
+    private func register(_ file: URL) -> Bool {
+        var error: Unmanaged<CFError>?
+        let ok = CTFontManagerRegisterFontsForURL(file as CFURL, .process, &error)
+        let already = ok ? false : error.map { let e = $0.takeRetainedValue()
+            return CFErrorGetDomain(e) == kCTFontManagerErrorDomain
+                && CFErrorGetCode(e) == CTFontManagerError.alreadyRegistered.rawValue
+                && Self.isRegistered(file) } ?? false
+        return ok || already
+    }
+    private static func isRegistered(_ file: URL) -> Bool {
+        guard let descriptors = CTFontManagerCopyRegisteredFontDescriptors(.process, true) as? [CTFontDescriptor] else { return false }
+        let path = file.resolvingSymlinksInPath().standardizedFileURL.path
+        return descriptors.contains { (CTFontDescriptorCopyAttribute($0, kCTFontURLAttribute) as? URL)?.resolvingSymlinksInPath().standardizedFileURL.path == path }
+    }
+    private func unregister(_ file: URL) -> Bool {
+        var error: Unmanaged<CFError>?
+        let ok = CTFontManagerUnregisterFontsForURL(file as CFURL, .process, &error)
+        if ok { return true }
+        let notRegistered = error.map { let e = $0.takeRetainedValue()
+            return CFErrorGetDomain(e) == kCTFontManagerErrorDomain
+                && (CFErrorGetCode(e) == CTFontManagerError.notRegistered.rawValue || CFErrorGetCode(e) == CTFontManagerError.fileNotFound.rawValue) } ?? false
+        return notRegistered
+    }
+    /// A font the reader added (#5081): kept in Documents and registered each launch. Reading and
+    /// writing happen off the main actor; a failed import leaves the previous font untouched.
+    func importFont(_ url: URL, scoped: Bool) async -> Bool {
+        guard !importing else { if scoped { url.stopAccessingSecurityScopedResource() }; return false }
+        importing = true
+        defer { importing = false; if scoped { url.stopAccessingSecurityScopedResource() } }
+        let loaded = await Task.detached(priority: .userInitiated) { () -> (Data, String, String)? in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            guard size <= 64 << 20, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? handle.close() }
+            var data = Data()
+            while data.count <= 64 << 20, let chunk = try? handle.read(upToCount: min(1 << 20, (64 << 20) + 1 - data.count)), !chunk.isEmpty {
+                data.append(chunk)
+            }
+            guard data.count >= 4, data.count <= 64 << 20 else { return nil }
+            let ext: String
+            switch [UInt8](data.prefix(4)) {
+            case [0, 1, 0, 0], Array("true".utf8), Array("typ1".utf8): ext = "ttf"
+            case Array("OTTO".utf8): ext = "otf"
+            default: return nil
+            }
+            guard let provider = CGDataProvider(data: data as CFData),
+                  let cgFont = CGFont(provider), let name = cgFont.postScriptName as String?, !name.isEmpty else { return nil }
+            return (data, ext, name)
+        }.value
+        guard let (data, ext, name) = loaded else { return false }
+        let old = Self.customFile
+        if name == Self.customName, let old {
+            let same = await Task.detached { (try? Data(contentsOf: old)) == data }.value
+            if same, (registered == name && registeredFile == old) || register(old) { if registered != name { generation += 1 }; setRegistered(name, old); return true }
+        }
+        let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("novel-custom-font-\(UUID().uuidString).\(ext)")
+        let written = await Task.detached { (try? data.write(to: file, options: .atomic)) != nil }.value
+        guard written else { return false }
+        // Same name, different file: the old face must go first or registration hits duplicatedName.
+        // Suppressing it first lets the reader drop its font; the sleep holds no lock (nameLock only
+        // guards registeredName reads/writes) and importing bars a concurrent import meanwhile.
+        let replacedSameName = name == Self.customName && old != nil
+        var oldUnregistered = false
+        if replacedSameName, let old {
+            setRegistered(nil, nil); generation += 1
+            var unregistered = false
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(100))
+                if unregister(old) { unregistered = true; break }
+            }
+            guard unregistered else {
+                // Defaults still name the old file. Restore it if CoreText still has it or takes it
+                // back; if neither, registered stays nil and the reader falls back to system type,
+                // with the old record kept so a later prepare can retry.
+                try? FileManager.default.removeItem(at: file)
+                if Self.isRegistered(old) || register(old) { setRegistered(name, old); generation += 1 }
+                return false
+            }
+            oldUnregistered = true
+        }
+        guard register(file) else {
+            try? FileManager.default.removeItem(at: file)
+            if replacedSameName, let old, Self.isRegistered(old) || register(old) { setRegistered(name, old) }; generation += 1
+            return false
+        }
+        guard Self.isRegistered(file) else {
+            if unregister(file) { try? FileManager.default.removeItem(at: file) }
+            if replacedSameName, let old, Self.isRegistered(old) || register(old) { setRegistered(name, old) }; generation += 1
+            return false
+        }
+        UserDefaults.standard.set([name, file.lastPathComponent], forKey: Self.customKey)
+        setRegistered(name, file)
+        // old is a distinct UUID file, never the defaults record; delete it only once unregistered
+        // (already done above for a same-name replacement, attempted here otherwise).
+        if let old, old != file, oldUnregistered || unregister(old) { try? FileManager.default.removeItem(at: old) }
+        generation += 1
+        return true
+    }
+    private func registerCustom() {
+        guard !importing, let name = Self.customName, registered != name || registeredFile != Self.customFile, let file = Self.customFile else { return }
+        do { _ = try FileManager.default.attributesOfItem(atPath: file.path) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
+            // Truly gone (not merely locked): forget it so the reader falls back cleanly.
+            UserDefaults.standard.removeObject(forKey: Self.customKey)
+            setRegistered(nil, nil); generation += 1
+            return
+        } catch { return }
+        guard register(file) else { return }
+        setRegistered(name, file)
+        generation += 1
+    }
     func prepare(_ choice: NovelFontChoice) {
+        if choice == .custom { registerCustom(); return }
         guard !choice.isInstalled, !downloading.contains(choice) else { return }
         let names = [choice.postScriptName(bold: false), choice.postScriptName(bold: true)].compactMap { $0 }
         downloading.insert(choice)
