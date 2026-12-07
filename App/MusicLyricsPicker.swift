@@ -138,7 +138,7 @@ import UniformTypeIdentifiers
                 }
             }
             #if os(macOS)
-            .frame(minWidth: 520, minHeight: 520)
+            .frame(minHeight: 520)
             #endif
         }
         .fileImporter(isPresented: $importing,

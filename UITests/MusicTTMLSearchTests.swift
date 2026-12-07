@@ -6,6 +6,8 @@ import XCTest
     override func setUp() { continueAfterFailure = false }
 
     func testExplicitSearchImportsAndPersistsOnlyForSelectedSong() throws {
+        // Three launches, real menus, per-song isolation and persistent cleanup exceed the default budget.
+        executionTimeAllowance = 300
         let app = try launch()
         defer { app.terminate() }
         try selectTTML(in: app)
@@ -152,13 +154,15 @@ import XCTest
                               "The app did not become the foreground application", in: app)
         // A later launch can restore only the process. Command-N must produce a real main window
         // before looking for playback controls; waiting for More cannot diagnose a missing window.
-        if !app.windows.firstMatch.waitForExistence(timeout: 5) { app.typeKey("n", modifierFlags: .command) }
-        try requireNavigation(app.windows.firstMatch.waitForExistence(timeout: 15),
+        let window = app.windows.firstMatch
+        if !window.exists && !window.waitForExistence(timeout: 5) { app.typeKey("n", modifierFlags: .command) }
+        try requireNavigation(window.exists || window.waitForExistence(timeout: 15),
                               "The app did not open a main window", in: app)
         #endif
         try activateVisibleButton("More", in: app)
         try activateVisibleButton("Choose Lyrics…", in: app)
-        try requireNavigation(app.textFields["music.lyricsPicker.query"].waitForExistence(timeout: 15),
+        let query = app.textFields["music.lyricsPicker.query"]
+        try requireNavigation(query.exists || query.waitForExistence(timeout: 15),
                               "Choose Lyrics did not open the picker", in: app)
     }
 
@@ -215,6 +219,16 @@ import XCTest
         let field = app.textFields["music.lyricsPicker.query"]
         try activate(field, in: app)
         #if os(macOS)
+        // A single click can select the enclosing List cell without entering its text editor.
+        field.doubleClick()
+        let keyboardFocus = NSPredicate(format: "hasKeyboardFocus == true")
+        let focusedField = app.textFields.matching(identifier: "music.lyricsPicker.query").matching(keyboardFocus).firstMatch
+        let focusedChild = field.descendants(matching: .any).matching(keyboardFocus).firstMatch
+        let editing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            focusedField.exists || focusedChild.exists
+        }, object: field)
+        try requireNavigation(XCTWaiter.wait(for: [editing], timeout: 5) == .completed,
+                              "The lyrics query did not gain keyboard focus", in: app)
         field.typeKey("a", modifierFlags: .command)
         field.typeText(text)
         #else
@@ -230,6 +244,10 @@ import XCTest
     }
 
     private func activateVisibleButton(_ label: String, in app: XCUIApplication) throws {
+        if let control = visibleControl(label, in: app) {
+            try activate(control, in: app)
+            return
+        }
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             self.visibleControl(label, in: app) != nil
         }, object: app)
@@ -259,7 +277,7 @@ import XCTest
     }
 
     private func activate(_ element: XCUIElement, in app: XCUIApplication) throws {
-        try requireNavigation(element.waitForExistence(timeout: 15), "Missing UI element: \(element)", in: app)
+        try requireNavigation(element.exists || element.waitForExistence(timeout: 15), "Missing UI element: \(element)", in: app)
         #if os(macOS)
         element.click()
         #else
