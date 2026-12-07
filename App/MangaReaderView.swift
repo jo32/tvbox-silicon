@@ -543,7 +543,10 @@ struct MangaPageImage: View {
                 if fitsScreen { model.keepDecoded(page.image, url: url, width: width, part: part, trim: trim) }
                 image = page.image
                 await upscale(page.image, width: width, part: part, trim: trim)
-            } else { failure = L10n.text("This page could not be shown.") }
+            } else {
+                failure = L10n.text("This page could not be shown.")
+                MangaImageFailures.shared.decodeFailed(source: model.comic.sourceKey, url: url)
+            }
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled { failure = error.mangaMessage }

@@ -50,7 +50,7 @@ struct MangaView: View {
                         #endif
                         if store.sources.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
-                                         message: L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
+                                         message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else {
                             #if os(tvOS)
                             MangaSourceBar()
@@ -99,7 +99,7 @@ private struct MangaWelcome: View {
                 .frame(width: icon, height: icon).background(Brand.accent.opacity(0.14), in: Circle())
                 .accessibilityHidden(true)
             Text(L10n.text("Read Comics")).font(.system(size: titleSize, weight: .bold))
-            Text(L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
+            Text(L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 .font(.system(size: text)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: width)
             // Goes straight to the sources. On Apple TV it is also the page's only focusable control: with none, focus
             // had nowhere to land when the section opened directly, and Back did nothing.
@@ -148,6 +148,8 @@ struct MangaSourceBrowse: View {
     @State private var loadingShelves = false
     /// The explore page answered, so no shelves means it had none rather than that it hasn't loaded yet.
     @State private var shelvesLoaded = false
+    /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
+    @State private var loadedPage: Int?
     @State private var shelfFailure: String?
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
@@ -174,7 +176,10 @@ struct MangaSourceBrowse: View {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             }
         }
-        .task { await load() }
+        // Once: `.task` runs again each time the page shows, as on switching back to the Manga tab, and
+        // refetching the source's info each time is the refresh the report sees (#4711; novels, #4360).
+        // A source update rebuilds this view by its revision identity, so the guard blocks nothing.
+        .task { if info == nil { await load() } }
     }
 
     private func load() async {
@@ -304,14 +309,23 @@ struct MangaSourceBrowse: View {
     }
 
     private func loadShelves() async {
+        // The task runs again on every appearance; the page already held needs no refetch (#4711).
+        // A failed load records nothing, so Try Again still retries.
+        let requested = page
+        guard loadedPage != requested else { return }
         loadingShelves = true; shelfFailure = nil; shelvesLoaded = false
         defer { loadingShelves = false }
         do {
-            let result = try await MangaRuntime.shared.explore(source, page: page, cursor: nil)
+            let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
             shelves = result.shelves
             shelvesLoaded = true
-        } catch { shelves = []; shelfFailure = error.mangaMessage }
+            loadedPage = requested
+        } catch {
+            // Not this page any more: going back to the page held before must fetch it again, not show
+            // this failure as its shelves.
+            shelves = []; shelfFailure = error.mangaMessage; loadedPage = nil
+        }
     }
 }
 

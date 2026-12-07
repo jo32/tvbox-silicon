@@ -613,7 +613,7 @@ enum QALaunch {
                     SubscriptionDetailView(entry: entry)
                     #endif
                 }
-            // `-qaPage novel-list:<n>`: Settings › Book Sources › the nth list (from 0).
+            // `-qaPage novel-list:<n>`: Sources › Book Sources › the nth list (from 0).
             case "novel-list":
                 if let list = NovelStore.shared.lists.dropFirst(Int(parts.dropFirst().first ?? "") ?? 0).first { NovelListView(url: list.address) }
             case "logs": DiagnosticsView()
