@@ -11,7 +11,13 @@ import AVKit
 /// sleeve for the platter, and the one there goes back to its own sleeve first. Clicking the deck plays or pauses.
 /// The song, its place and the transport sit in one glass panel below, as in the other styles.
 @MainActor @Observable final class TurntableDirector {
-    let stage: TurntableStage?
+    /// The stage, built away from the main thread once the player opens (on the main thread it took ~75 ms on an M5, in the
+    /// middle of the zoom that opens the player), and gone with the player. Nil until then, or if the model can't be read.
+    private(set) var stage: TurntableStage?
+    /// The model couldn't be read.
+    private(set) var failed = false
+    /// Whether the stage moves: the view draws while it does, and stops while it's still (TurntableStage.Pace).
+    private(set) var pace = TurntableStage.Pace.moving
     /// The shelf: beside the deck on a wide view, under it on a tall one. Out until put away with the Records button.
     var browsing = true { didSet { if browsing { lyrics = false } } }
     /// The lyrics, in the shelf's place: one or the other.
@@ -21,11 +27,30 @@ import AVKit
     @ObservationIgnored private var tracks: [MusicTrack] = []
     @ObservationIgnored private var requested: Set<String> = []
 
-    init() {
-        let model = Bundle.main.url(forResource: "turntable", withExtension: "glb")
-            .flatMap { try? Data(contentsOf: $0) }
-            .flatMap { try? GLBModel(data: $0) }
-        stage = model.map(TurntableStage.init(model:))
+    /// Nothing is built here: SwiftUI makes a new director each time the player's page is read again (it keeps only the first),
+    /// so the work waits for `load`.
+    init() {}
+    /// Reads the model and builds the stage on another thread.
+    func load() async {
+        guard stage == nil, !failed else { return }
+        #if os(iOS)
+        var light = true
+        #else
+        var light = false
+        #endif
+        #if DEBUG
+        // `-qaTurntableFull 1` draws with every pass, as the Mac does, to compare.
+        if UserDefaults.standard.bool(forKey: "qaTurntableFull") { light = false }
+        #endif
+        let built = await Task.detached(priority: .userInitiated) {
+            Bundle.main.url(forResource: "turntable", withExtension: "glb")
+                .flatMap { try? Data(contentsOf: $0) }
+                .flatMap { try? GLBModel(data: $0) }
+                .map { TurntableStage(model: $0, light: light) }
+        }.value
+        guard let built else { failed = true; return }
+        built.onPace = { [weak self] pace in self?.pace = pace }
+        stage = built
     }
 
     /// The record's id in the shelf: a song can be in the queue twice.
@@ -55,9 +80,21 @@ import AVKit
         loadCovers(around: [focused, music.queue?.index ?? 0])
     }
 
-    /// Covers for the sleeves near the front and near the song playing, each once.
+    /// Covers for the sleeves near the front and near the song playing, each once; those far from both are let go (a long
+    /// queue scrolled through kept every cover it passed, 1.4 MB each).
     private func loadCovers(around places: [Int]) {
         guard let stage else { return }
+        for id in requested {
+            guard let index = Int(id.prefix { $0 != ":" }), !places.contains(where: { abs($0 - index) <= 12 }) else { continue }
+            requested.remove(id)
+            stage.dropCover(id)
+        }
+        #if os(iOS)
+        // The front sleeve is about 130 points across on a phone: 400 pixels are plenty there.
+        let pixels = UIDevice.current.userInterfaceIdiom == .phone ? 400 : 600
+        #else
+        let pixels = 600
+        #endif
         for place in places {
             for index in max(0, place - 8)...max(0, min(tracks.count - 1, place + 8)) where tracks.indices.contains(index) {
                 let track = tracks[index]
@@ -65,7 +102,8 @@ import AVKit
                 guard let url = track.artwork, !requested.contains(id) else { continue }
                 requested.insert(id)
                 Task {
-                    if let image = await PosterPalette.image(MusicCovers.upscaled(url, side: 600) ?? url, pixels: 600) {
+                    if let image = await PosterPalette.image(MusicCovers.upscaled(url, side: pixels) ?? url, pixels: pixels),
+                       requested.contains(id) {
                         stage.setCover(image, for: id)
                     }
                 }
@@ -145,7 +183,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(stage: stage, active: music.presentsPlayer, browsing: director.browsing,
+                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -154,14 +192,14 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                         .ignoresSafeArea()
                         #endif
                         .accessibilityHidden(true)
-                } else {
+                } else if director.failed {
                     Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
                 }
                 caption(screen: screen, insets: insets, wide: wide)
                 if director.lyrics { lyricsPanel(size: size, wide: wide) }
                 controls(music, wide: wide)
             }
-            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics), initial: true) { _, _ in
+            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
                 director.sync(music, size: screen, top: topInset, bottom: bottomInset)
             }
         }
@@ -169,6 +207,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         .tint(.white)
         .background { backdrop }
         .environment(\.colorScheme, .dark)
+        .task { await director.load() }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.8)) { tint = color }
@@ -208,7 +247,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer)) { _ in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
                 let place = stage.captionPoint()
                 let width = min(screen.width * 0.4, max(120, place.width * screen.width))
                 let playing = index == store.music.queue?.index
@@ -496,8 +535,10 @@ private struct TurntableSync: Equatable {
     let bottom: CGFloat
     let browsing: Bool
     let lyrics: Bool
+    /// The stage has been built.
+    let ready: Bool
 
-    @MainActor init(music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat, browsing: Bool, lyrics: Bool) {
+    @MainActor init(music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat, browsing: Bool, lyrics: Bool, ready: Bool) {
         queue = music.queue?.tracks.map(\.id) ?? []
         index = music.queue?.index
         playing = music.isPlaying
@@ -508,6 +549,7 @@ private struct TurntableSync: Equatable {
         self.bottom = bottom
         self.browsing = browsing
         self.lyrics = lyrics
+        self.ready = ready
     }
 }
 
@@ -585,6 +627,8 @@ private struct TurntableRoutePicker: UIViewRepresentable {
 struct TurntableSceneView {
     let stage: TurntableStage
     let active: Bool
+    /// Still, there's nothing new to draw: the view stops until the stage moves again.
+    let pace: TurntableStage.Pace
     let browsing: Bool
     let recordsPerPoint: Double
     let scroll: (Double) -> Void
@@ -599,33 +643,45 @@ struct TurntableSceneView {
         #if os(tvOS)
         // A 4K TV has four times the Mac window's pixels: lighter smoothing keeps it at 60 frames a second.
         view.antialiasingMode = .multisampling2X
+        #elseif os(iOS)
+        // A phone's pixels are small enough that 2x smoothing looks the same as 4x, for half the samples to store and resolve.
+        view.antialiasingMode = .multisampling2X
         #else
         view.antialiasingMode = .multisampling4X
         #endif
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false
         view.preferredFramesPerSecond = 60
+        #if DEBUG
+        // `-qaTurntableStats 1`: SceneKit's own frame rate and frame time over the scene.
+        view.showsStatistics = UserDefaults.standard.bool(forKey: "qaTurntableStats")
+        #endif
     }
 
     @MainActor private func update(_ view: TurntableSCNView) {
         let stage = stage, browsing = browsing, tap = tap
-        func hit(_ point: CGPoint) -> TurntableStage.Target? {
+        // The view keeps these: holding the view back weakly, or it never went away (with the stage and its textures, the
+        // whole player) and every opening of the player added another.
+        func hit(_ point: CGPoint, in view: SCNView) -> TurntableStage.Target? {
             let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
             return hits.lazy.compactMap { stage.target(of: $0.node) }.first
         }
         view.gestures = TurntableGestures(
             recordsPerPoint: recordsPerPoint, scroll: scroll, endScroll: endScroll,
             orbit: { stage.orbit(yaw: $0, pitch: $1) },
-            tap: { tap(hit($0)) },
-            onShelf: { point in
-                guard browsing else { return false }
-                if case .sleeve = hit(point) { return true }
+            tap: { [weak view] point in tap(view.flatMap { hit(point, in: $0) }) },
+            onShelf: { [weak view] point in
+                guard browsing, let view else { return false }
+                if case .sleeve = hit(point, in: view) { return true }
                 // The shelf's column, between the sleeves too.
                 return point.x < view.bounds.width * (view.bounds.width > view.bounds.height ? 0.4 : 0.5)
             })
-        if view.isPlaying != active {
-            view.isPlaying = active
-            view.rendersContinuously = active
+        // Drawing at 60 frames a second while anything moves (the platter turns whenever a song plays); not at all while
+        // the stage is still (paused and settled) or the player is closed: the picture on screen stays as it is.
+        let running = active && pace != .still
+        if view.isPlaying != running {
+            view.isPlaying = running
+            view.rendersContinuously = running
         }
     }
 
@@ -656,6 +712,8 @@ extension TurntableSceneView: NSViewRepresentable {
     static func dismantleNSView(_ view: TurntableSCNView, coordinator: ()) {
         view.isPlaying = false
         view.delegate = nil
+        view.gestures = nil
+        view.scene = nil
     }
 }
 
@@ -763,6 +821,8 @@ extension TurntableSceneView: UIViewRepresentable {
     static func dismantleUIView(_ view: TurntableSCNView, coordinator: ()) {
         view.isPlaying = false
         view.delegate = nil
+        view.gestures = nil
+        view.scene = nil
     }
 }
 
@@ -848,16 +908,16 @@ struct MusicTurntableTV: View {
             let size = proxy.size
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(stage: stage, active: music.presentsPlayer, browsing: director.browsing, recordsPerPoint: 0,
+                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing, recordsPerPoint: 0,
                                        scroll: { _ in }, endScroll: { _ in }, tap: { _ in })
-                } else {
+                } else if director.failed {
                     Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
                 }
                 caption(size: size)
                 if director.lyrics { lyricsColumn(music, size: size) }
             }
             .onChange(of: TurntableSync(music: music, size: size, top: Self.top, bottom: Self.bottom, browsing: director.browsing,
-                                        lyrics: director.lyrics), initial: true) { _, _ in
+                                        lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
                 director.sync(music, size: size, top: Self.top, bottom: Self.bottom)
             }
         }
@@ -870,6 +930,7 @@ struct MusicTurntableTV: View {
         .foregroundStyle(.white)
         .background { backdrop(playing: music.isPlaying) }
         .environment(\.colorScheme, .dark)
+        .task { await director.load() }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.8)) { tint = color }
@@ -894,7 +955,7 @@ struct MusicTurntableTV: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer)) { _ in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
                 let music = store.music
                 let place = stage.captionPoint()
                 let width = min(size.width * 0.34, max(260, place.width * size.width))

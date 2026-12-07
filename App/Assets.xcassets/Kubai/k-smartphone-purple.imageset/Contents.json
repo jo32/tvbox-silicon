@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-smartphone-purple.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

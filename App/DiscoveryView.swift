@@ -147,7 +147,7 @@ struct GlobalSearchView: View {
     private var aiScope: String { merged ? "*" : "\(bySource)|\(model.selectedSource ?? "")" }
     /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
     /// the page shows one card per work and no source chips: a card already says which sources have it.
-    @AppStorage("searchBySource") private var bySource = false
+    @AppStorage(SearchModel.bySourceKey) private var bySource = false
     /// One card per work: by title, over every source.
     private var merged: Bool { !bySource && model.selectedSource == nil }
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
@@ -182,7 +182,9 @@ struct GlobalSearchView: View {
     private var posters: [SearchPoster] { listing.posters }
     /// The results on the page, and how many loosely related ones are kept behind "Show Other Results".
     private var listing: (posters: [SearchPoster], others: Int) {
-        Self.resultsList(matches: model.matches, batches: model.batches, selectedSource: model.selectedSource,
+        // One chosen source shows all its cards, also those waiting on disk once the memory window filled (#4932).
+        let matches = model.selectedSource.map { id in model.matches.filter { $0.id == id }.map(model.complete) } ?? model.matches
+        return Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
                          keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
     }
 
@@ -276,7 +278,7 @@ struct GlobalSearchView: View {
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
         return [all] + ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
-                             count: answered.contains(site.id) ? uniqueVideos(model.videos(for: site.id)).count : nil,
+                             count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
                              dot: store.health(of: site).warning, site: site)
         }
     }
@@ -373,8 +375,23 @@ struct GlobalSearchView: View {
     #if DEBUG
     /// `-qaSection search -qaQuery <text>` searches once the subscription has loaded, for screenshots and UI tests.
     private func qaSearch() {
-        guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription,
-              let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
+        guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription else { return }
+        // `-qaQueries "a|b|c"` searches each in turn, the next once one has finished: the memory rig of #4932.
+        if let queries = UserDefaults.standard.string(forKey: "qaQueries")?.split(separator: "|").map(String.init), !queries.isEmpty {
+            Task {
+                for query in queries {
+                    model.draft = query; submit(config)
+                    print("QA_SEARCH_BEGIN \(query) sources=\(model.total)")
+                    try? await Task.sleep(for: .seconds(2))
+                    while model.busy { try? await Task.sleep(for: .milliseconds(500)) }
+                    print("QA_SEARCH_END \(query) completed=\(model.completed) results=\(model.videoCount) failures=\(model.failures.count)")
+                    try? await Task.sleep(for: .seconds(5))
+                }
+                print("QA_SEARCHES_DONE")
+            }
+            return
+        }
+        guard let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
         model.draft = text; submit(config)
         // `-qaSearchSources 1` opens Sources to Search over the results.
         // A moment later: on tvOS a sheet asked for while the search is starting never showed.
@@ -1293,11 +1310,6 @@ private extension View {
         buttonStyle(QuietPillStyle(selected: selected))
         #endif
     }
-}
-
-private func uniqueVideos(_ videos: [Video]) -> [Video] {
-    var seen = Set<String>()
-    return videos.filter { seen.insert($0.id).inserted }
 }
 
 struct RecommendationsView: View {
