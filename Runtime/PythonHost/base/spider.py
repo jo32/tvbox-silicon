@@ -1,8 +1,9 @@
 """The CatVod Python spider base class that TVBox subscriptions import as `base.spider`.
 
 Method names and defaults follow the TVBox pyramid contract so existing spiders run unmodified.
-The host (`host.py`) installs the proxy URL, cache file, and module loader through `_runtime`, or per
-source through a spider's `_tvbox_runtime` when one interpreter runs many sources (iOS and tvOS).
+The host (`host.py`) installs the proxy URL, cache file, module loader and cloud-drive sign-ins file
+through `_runtime`, or per source through a spider's `_tvbox_runtime` when one interpreter runs many
+sources (iOS and tvOS).
 """
 import base64
 import contextlib
@@ -34,6 +35,7 @@ class _Runtime:
     site_key = ''  # the source's key, which FongMi's proxyUrl adds to the query
     cache_file = None
     load_module = None
+    cloud_drive_path = None  # the app's Cloud-drive JSON file, or None when the host passes none
 
 
 _runtime = _Runtime()
@@ -63,6 +65,39 @@ def _write_cache(runtime, values):
     with open(temporary, 'w', encoding='utf-8') as stream:
         json.dump(values, stream, ensure_ascii=False)
     os.replace(temporary, runtime.cache_file)
+
+
+# The Cloud-drive JSON's string sign-ins (Sources/TVCore/CloudDriveAccounts.swift). A drive the app
+# hasn't saved is an empty string, so a spider tests one value and nothing else. `guangya`, `xunlei`
+# and `wexPreferences` are objects the file holds as they are, not strings, so they pass through
+# untouched when present and are absent otherwise.
+_CLOUD_DRIVE_FIELDS = ('quarkCookie', 'quarkServiceTicket', 'ucCookie', 'ucToken', 'token',
+                       'baiduCookie', 'pan115Cookie', 'tianyiToken', 'pan123Token', 'yun139Authorization')
+
+
+def _read_cloud_drive(runtime):
+    """The app's saved cloud-drive sign-ins for this source, read fresh on each access: the app rewrites
+    the file when the user signs in or out, and a spider never caches a sign-in of its own. A missing or
+    unreadable file is no sign-in at all, never an error."""
+    drives = {field: '' for field in _CLOUD_DRIVE_FIELDS}
+    path = getattr(runtime, 'cloud_drive_path', None)
+    if not path:
+        return drives
+    try:
+        with open(path, encoding='utf-8') as stream:
+            accounts = json.load(stream)
+    except (OSError, TypeError, ValueError):
+        return drives
+    if not isinstance(accounts, dict):
+        return drives
+    for field in _CLOUD_DRIVE_FIELDS:
+        value = accounts.get(field)
+        if isinstance(value, str):
+            drives[field] = value
+    for key in ('guangya', 'xunlei', 'wexPreferences'):
+        if key in accounts:
+            drives[key] = accounts[key]
+    return drives
 
 
 # FongMi's newer Python spiders (FongMi/TV chaquo runtime/net.py) call `self.net.req(url, options)` and keep small
@@ -779,6 +814,14 @@ class Spider(metaclass=ABCMeta):
     @local.setter
     def local(self, value):
         self.__dict__['_local'] = value
+
+    @property
+    def cloudDrive(self):
+        """The app's saved cloud-drive sign-ins (Settings -> Cloud Drive Accounts), as a dict: `quarkCookie`,
+        `ucCookie`, `ucToken`, `token` (Aliyun's refresh token) and the other drives' fields. A drive the
+        user hasn't signed in to is an empty string; a missing file is all empty strings. Read-only: the
+        host hands the spider the file's contents and the spider never writes them back."""
+        return _read_cloud_drive(_runtime_of(self))
 
     js = _Js()
     dialog = staticmethod(_no_dialog)

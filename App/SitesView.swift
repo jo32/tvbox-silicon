@@ -4726,6 +4726,7 @@ extension VideoDetailView {
                                 Spacer(minLength: 8)
                                 episodesSourceControls(items)
                                 if all { allEpisodesButton }
+                                if embed != nil { embeddedCacheButton }
                             }
                             // Too wide for one line (a long season or source name, a large text size): the line ran off
                             // the screen's edge. The source and season then sit on a line of their own under the heading.
@@ -4734,6 +4735,7 @@ extension VideoDetailView {
                                     episodesHeading(items)
                                     Spacer(minLength: 8)
                                     if all { allEpisodesButton }
+                                    if embed != nil { embeddedCacheButton }
                                 }
                                 HStack(spacing: 8) { episodesSourceControls(items) }
                             }
@@ -4778,6 +4780,22 @@ extension VideoDetailView {
         } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
             SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme)
         }
+    }
+
+    /// Cache on Discover's title page, as on the source's own page (#1777): a round glass button at the end of the
+    /// heading line, like the order button, so it never pushes the source and season onto a line of their own.
+    private var embeddedCacheButton: some View {
+        Button { choosingDownloads = true } label: {
+            Image(systemName: "arrow.down.circle")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Cache"))
+        .accessibilityLabel(L10n.text("Cache"))
+        .accessibilityIdentifier("discover.sources.cache")
     }
 
     private var allEpisodesButton: some View {
@@ -5147,6 +5165,15 @@ extension VideoDetailView {
             ownDriveSignInView(drive)
         }
         #endif
+        // The episode picker behind the heading's Cache button, as on the full page (#1777).
+        .downloadPicker(isPresented: $choosingDownloads) {
+            DownloadPicker(video: video, site: client.site, flag: activeFlag,
+                           episodes: activeEpisodes) { count in
+                guard count > 0 else { return }
+                withAnimation(.smooth(duration: 0.2)) { queuedNotice = count }
+                Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
+            }
+        }
         .overlay { qualityDialog }
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
     }
@@ -5200,6 +5227,17 @@ extension VideoDetailView {
                     seasonControl
                 } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                     SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme)
+                }
+                // Cache, as on the source's own page: the embed had no way to it (#1777).
+                if detail?.episodes.isEmpty == false {
+                    Button { choosingDownloads = true } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle").accessibilityHidden(true)
+                            Text(L10n.text("Cache")).lineLimit(1)
+                        }
+                    }
+                    .glassPill()
+                    .accessibilityIdentifier("discover.sources.cache")
                 }
             }
             .focusSection()

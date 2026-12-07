@@ -497,6 +497,10 @@ class Session:
         self.runtime.cache_file = os.path.join(self.profile, 'cache.json')
         self.runtime.load_module = self.load_dependency
         self.runtime.site_key = str(request.get('key') or '')
+        # The app's Cloud-drive JSON file (Settings -> Cloud Drive Accounts), which spiders read
+        # through `self.cloudDrive`. Absent on the CLI's requests and on hosts that don't pass it.
+        cloud_accounts = request.get('cloudAccounts')
+        self.runtime.cloud_drive_path = cloud_accounts if isinstance(cloud_accounts, str) and cloud_accounts else None
         self.modules = {}  # this source's loadModule/getDependence modules
         self.declared_dependencies = set()
         self.module_name = 'tvbox_spider_' + uuid4().hex  # independent even for two versions of one API
@@ -740,7 +744,7 @@ MAX_SESSIONS = 8
 
 def handle(text):
     """One request from the app (iOS and tvOS): `session` names the source's spider, opened on first use
-    from `script`, `cache`, `profile`, `api`, `key` and `ext`, and `params` is the TVBox call. Answers like
+    from `script`, `cache`, `profile`, `api`, `key`, `ext` and `cloudAccounts`, and `params` is the TVBox call. Answers like
     `responses/<id>.json`. Requests for different sources run side by side."""
     global _shared, _uses
     _shared = False
