@@ -116,6 +116,25 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     #expect(model.payloadBudget.used.bytes <= model.payloadBudget.maximumBytes)
 }
 
+@MainActor @Test func cardsLeaveRoomForEverySourceThatWaitsOnDisk() throws {
+    let store = try temporaryStore()
+    defer { Database.remove(store.url) }
+    let model = SearchModel(store: store)
+    model.beginRun("k", identity: "s")
+    let one = SearchSourceResult(site: site("s0"), page: CatalogPage(videos: cards("s0", 20), pageCount: 1), error: nil)
+    // Cards fill the window (its item cap) after 14 answers; the 50 sources after them must still be listed, not dropped.
+    model.payloadBudget = SearchPayloadBudget(maximumBytes: SearchPayloadBudget.cost(one).bytes * 24, maximumItems: 400)
+    for index in 0..<64 {
+        model.record(SearchSourceResult(site: site("s\(index)"), page: CatalogPage(videos: cards("s\(index)", 20), pageCount: 1),
+                                        error: nil))
+    }
+    #expect(model.results.count == 64)
+    #expect(model.failures.isEmpty)
+    #expect(model.videoCount == 64 * 20)
+    #expect(model.videos(for: "s63").count == 20)
+    #expect(model.payloadBudget.used.bytes <= model.payloadBudget.maximumBytes)
+}
+
 @MainActor @Test func anAnswerLargerThanTheWholeWindowIsStillRefused() throws {
     let store = try temporaryStore()
     defer { Database.remove(store.url) }

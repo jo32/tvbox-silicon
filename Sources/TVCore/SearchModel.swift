@@ -213,7 +213,7 @@ import Observation
                 if !fresh.isEmpty {
                     let cost = SearchPayloadBudget.cost(fresh)
                     // A source whose cards went to disk keeps adding there, so its pages stay in order.
-                    if self.spilled[result.id] == nil, self.payloadBudget.reserve(cost) {
+                    if self.spilled[result.id] == nil, self.reserveCards(cost) {
                         self.batches.append(SearchBatch(source: result.id, page: page, videos: fresh))
                     } else if self.spill(result.id, page: page, videos: fresh, cost: cost) {
                         self.resultLimitMessage = SearchPayloadBudget.message
@@ -445,7 +445,7 @@ import Observation
         }
         let trimmed = SearchSourceResult(site: result.site, page: page, error: result.error)
         let cost = SearchPayloadBudget.cost(trimmed)
-        if payloadBudget.reserve(cost) {
+        if page?.videos.isEmpty ?? true ? payloadBudget.reserve(cost) : reserveCards(cost) {
             if persist { write(trimmed, cost: cost) }
             return trimmed
         }
@@ -466,6 +466,11 @@ import Observation
         // oversized source configuration (or another result after the item cap) into the failure list.
         let failure = SearchSourceResult(site: result.site, page: nil, error: SearchPayloadBudget.message)
         return payloadBudget.reserve(SearchPayloadBudget.cost(failure)) ? failure : nil
+    }
+
+    /// With a run on disk, cards leave room in the window for the entries of sources whose cards go there.
+    private func reserveCards(_ cost: SearchPayloadBudget.Cost) -> Bool {
+        storeRun == nil ? payloadBudget.reserve(cost) : payloadBudget.reserveCards(cost)
     }
 
     /// Starts this search's run on disk; the owner's runs a repeated search can no longer use are deleted.
