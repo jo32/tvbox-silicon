@@ -78,7 +78,7 @@ test("catalog requests use a fixed allowlist, preserve language and page, and hi
 });
 
 
-test("Chinese dramas leave out the reality and talk shows the variety feed lists (#1547)", async () => {
+test("Chinese dramas leave out the reality and talk shows the variety feed lists, and animation (#1547, #4596)", async () => {
   const asked: Record<string, URLSearchParams> = {};
   const tmdb = new TMDB("test", async (url) => {
     const params = new URL(url).searchParams;
@@ -90,6 +90,8 @@ test("Chinese dramas leave out the reality and talk shows the variety feed lists
   assert.equal(asked.chinese.get("with_original_language"), "zh");
   const left = asked.chinese.get("without_genres")!.split(",");
   for (const genre of asked.variety.get("with_genres")!.split("|")) assert.ok(left.includes(genre), genre);
+  // Animation has its own row too, so it stays out of the Chinese dramas (#4596).
+  assert.ok(left.includes("16"), "16");
 });
 
 test("collections keep usable brands when one logo request fails, and omit adult people", async () => {
