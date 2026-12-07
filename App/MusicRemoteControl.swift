@@ -40,7 +40,7 @@ extension Store {
         var duration: Double?
         var index: Int?
         var count: Int
-        var seeking: Bool
+        var seekingTo: Double?
         var video: Bool
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
@@ -53,7 +53,7 @@ extension Store {
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
-                     count: music.queue?.tracks.count ?? 0, seeking: music.seekingTo != nil, video: store.playing != nil,
+                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
                      repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText,
                      line: music.currentLyric.flatMap { index in music.lyrics.flatMap { $0.lines.indices.contains(index) ? $0.lines[index].text : nil } })
