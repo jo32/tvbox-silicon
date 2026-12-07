@@ -41,7 +41,8 @@ struct PointsGuideView: View {
                  detail: L10n.text("When the developer builds a feature you suggested."),
                  points: rules.adopted),
             Rule(kind: .pullRequest, symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
-                 detail: L10n.text("Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once."),
+                 detail: L10n.text("Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once. Small ones, with %lld lines changed or fewer, earn +%lld.",
+                                   rules.pullRequestSmallLines, rules.pullRequestSmall),
                  points: rules.pullRequest),
         ]
     }
@@ -58,7 +59,7 @@ struct PointsGuideView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title).font(.system(size: 29, weight: .medium)).lineLimit(2)
                                 Text(item.kind == .pullRequest ? "\(item.detail)\n\(claim)" : item.detail)
-                                    .font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(3)
+                                    .font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(5)
                             }
                             Spacer(minLength: 32)
                             Text(verbatim: "+\(item.points.formatted())")
@@ -240,8 +241,9 @@ struct PointsGuideView: View {
     #endif
 }
 
-/// "Daily +1 · feedback +1 · fixed +50 · adopted +100 · PR +500", for rows that open the guide.
+/// "Daily +1 · feedback +1 · fixed +50 · adopted +100 · PR +500 (small +100)", for rows that open the guide.
 @MainActor func pointsSummary() -> String {
     let rules = AccountStore.shared.account?.points?.rules ?? .standard
-    return L10n.text("Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld", rules.daily, rules.sent, rules.fixed, rules.adopted, rules.pullRequest)
+    return L10n.text("Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld (small +%lld)", rules.daily, rules.sent, rules.fixed, rules.adopted,
+                     rules.pullRequest, rules.pullRequestSmall)
 }
