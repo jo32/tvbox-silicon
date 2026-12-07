@@ -285,7 +285,8 @@ struct MobilePlayerView: View {
             .transaction { $0.animation = nil }
             .accessibilityHidden(true)
             // The full-screen wait over the gestures: everything but the line hint lets touches through (#5117).
-            if !inline {
+            // Not over the PiP or Play On placeholders, which covered it when it sat under them.
+            if !inline && !pip.active && playingOn == nil {
                 PlaybackWaitLayer(waiting: waitingWithLines) { $0.view } stall: { $0.view }.playerBleed(true)
             }
             if mountsVolume {
