@@ -2,7 +2,9 @@ import Foundation
 
 /// Posters for a drive's folders and videos (#880, #1465): the TMDB work a folder's or file's name finds, for Cloud
 /// Files' poster layout and a drive source's cards. Kept on disk by name, so a library's wall comes back at once; asked
-/// one at a time and well under the Worker's per-address limit, only for the cards on screen.
+/// one at a time and well under the Worker's per-address limit, only for the cards on screen. Each name is a row of the
+/// lookups database in Caches (`LookupDatabase`), read when a card asks: the 3,000 kept are not held in memory, and a
+/// find writes its own row instead of the whole file.
 public actor CloudPosters {
     public static let shared = CloudPosters()
 
@@ -18,34 +20,29 @@ public actor CloudPosters {
         }
     }
 
-    struct Entry: Codable {
-        let work: Work?
-        let saved: Date
-    }
-
     private struct Waiter {
         let id: UUID
         let key: String
         let continuation: CheckedContinuation<Bool, Never>
     }
 
-    private let cacheURL: URL
+    private let opener: @Sendable () -> Database?
+    /// Opened on first use, off the caller's thread.
+    private lazy var database: Database? = opener()
     private let search: @Sendable (String) async throws -> [TMDBMatch.SearchResult]
     private let spacing: Duration
-    private var entries: [String: Entry]?
     private var running: [String: Task<Work?, Never>] = [:]
     private var pacing = false
     private var waiters: [Waiter] = []
     private var nextStart = ContinuousClock.now
-    private var writing: Task<Void, Never>?
     /// Entries kept; the oldest go first.
-    private static let limit = 3000
+    static let limit = 3000
 
     /// `spacing` is the least time between two searches: about 24 a minute, under the Worker's 60, which the title pages
-    /// share.
-    init(cacheURL: URL? = nil, spacing: Duration = .milliseconds(2500),
+    /// share. `database`: where finds are kept (nil keeps none).
+    init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, spacing: Duration = .milliseconds(2500),
          search: @escaping @Sendable (String) async throws -> [TMDBMatch.SearchResult] = { try await TMDBMatch.search($0) }) {
-        self.cacheURL = cacheURL ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "cloud-posters.json")
+        opener = database
         self.spacing = spacing
         self.search = search
     }
@@ -53,10 +50,13 @@ public actor CloudPosters {
     /// What is kept for the name, without asking: nil when it hasn't been asked (or should be asked again), `.some(nil)`
     /// when it found nothing.
     public func kept(_ name: MediaName) -> Work?? {
-        guard name.isTitle, let entry = loadEntries()[Self.key(name)] else { return nil }
+        guard name.isTitle, let row = try? database?.read({ db in
+            try db.query("SELECT saved, work FROM cloud_posters WHERE key = ?", [.text(Self.key(name))]) { ($0.double(0), $0.data(1)) }.first
+        }) else { return nil }
+        let work = row.1.flatMap { try? JSONDecoder().decode(Work.self, from: $0) }
         // A find stands two months; "nothing" is asked again after a week.
-        let keep: TimeInterval = entry.work == nil ? 7 * 86400 : 60 * 86400
-        return Date().timeIntervalSince(entry.saved) < keep ? .some(entry.work) : nil
+        let keep: TimeInterval = work == nil ? 7 * 86400 : 60 * 86400
+        return Date().timeIntervalSince1970 - row.0 < keep ? .some(work) : nil
     }
 
     /// The work for the name, asking TMDB when nothing is kept. Nil when nothing fits, the name isn't a title, or the
@@ -180,34 +180,18 @@ public actor CloudPosters {
         Diagnostics.shared.record(.info, "files", "poster search paused: \(error.localizedDescription)")
     }
 
+    /// Queues the row; past `limit` names, the oldest go.
     private func keep(_ work: Work?, for key: String) {
-        var entries = loadEntries()
-        entries[key] = Entry(work: work, saved: Date())
-        if entries.count > Self.limit {
-            for old in entries.sorted(by: { $0.value.saved < $1.value.saved }).prefix(entries.count - Self.limit) { entries[old.key] = nil }
-        }
-        self.entries = entries
-        // Written once a burst of finds settles, not after each.
-        writing?.cancel()
-        writing = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            await self?.write()
+        let saved = Date().timeIntervalSince1970
+        database?.writeLater { db in
+            let found: Database.Value = try work.map { .blob(try JSONEncoder().encode($0)) } ?? .null
+            try db.execute("INSERT OR REPLACE INTO cloud_posters(key, saved, work) VALUES (?, ?, ?)", [.text(key), .real(saved), found])
+            try LookupDatabase.cap("cloud_posters", by: "saved", to: Self.limit, db)
         }
     }
 
-    private func write() {
-        guard let entries else { return }
-        try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(entries).write(to: cacheURL, options: .atomic)
-    }
-
-    private func loadEntries() -> [String: Entry] {
-        if let entries { return entries }
-        let value = (try? Data(contentsOf: cacheURL)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-        entries = value
-        return value
-    }
+    /// How many names are kept, for tests.
+    func count() -> Int { (try? database?.read { try $0.scalar("SELECT count(*) FROM cloud_posters") ?? 0 }) ?? 0 }
 
     // MARK: Matching
 
