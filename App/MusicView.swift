@@ -116,6 +116,8 @@ struct MusicView: View {
         }
         #endif
         #if DEBUG
+        // `-qaMusicDemoList <n>` opens a long list of demo songs (App/MusicQADemo.swift).
+        .onAppear { if let list = MusicQADemo.list, qaOpened == nil { qaOpened = list } }
         .navigationDestination(item: $qaOpened) {
             #if os(macOS)
             MusicCollectionView(collection: $0).musicBar()
@@ -953,6 +955,9 @@ struct MusicCollectionView: View {
     }
 
     private func load() async {
+        #if DEBUG
+        if let demo = MusicQADemo.tracks(of: collection) { tracks = demo; return }
+        #endif
         guard let source = store.musicSearch.source(for: collection.platform) else { return }
         loading = true; error = nil
         defer { loading = false }

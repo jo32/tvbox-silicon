@@ -611,17 +611,196 @@ extension View {
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID) -> some View {
         if #available(iOS 26, *), MusicNowPlayingScreen.coversScreen {
             fullScreenCover(isPresented: isPresented) {
-                MusicNowPlayingScreen().navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
+                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                    .navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingScreen().nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
         }
     }
 
     /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
     @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
         if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+    }
+}
+
+/// Now Playing while it opens (owner, 12-07): the zoom out of the mini player, or the sheet sliding up, carries only the
+/// loading dots on the player's own ground. The player itself, with its style's cover and backdrop, lyrics, Up Next and
+/// Turntable's 3D deck, is built once the screen has landed and fades in over the dots. Built in the first frame of
+/// the zoom, it held the animation for 170 to 310 ms (`-qaFrameGaps`, iPhone simulator, -O build). Closing keeps the
+/// player as it is: nothing is built again on the way down.
+private struct MusicNowPlayingOpening<Player: View>: View {
+    @ViewBuilder var player: () -> Player
+    @State private var phase = Phase.opening
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// The dots alone, then the player fading in over them, then the player alone (the dots and their clock gone).
+    private enum Phase { case opening, fading, open }
+
+    var body: some View {
+        ZStack {
+            if phase != .open {
+                MusicNowPlayingWait(skin: MusicSkinAccess.shared.showing, sideways: verticalSizeClass == .compact)
+            }
+            if phase != .opening {
+                player().transition(.opacity)
+            }
+        }
+        .background {
+            PresentationLanded {
+                guard phase == .opening else { return }
+                #if DEBUG
+                QAFrameGaps.note("now playing: landed, player in") // with -qaFrameGaps
+                #endif
+                withAnimation(.easeOut(duration: 0.25)) { phase = .fading } completion: { phase = .open }
+            }
+        }
+    }
+}
+
+/// The dots, or Classic's spinner (Settings › Playback › Loading Animation), on the ground the style draws on: the
+/// cover's colour for Standard, black for Glass and Turntable, Studio's light grey.
+private struct MusicNowPlayingWait: View {
+    let skin: MusicPlayerSkin
+    let sideways: Bool
+    @Environment(Store.self) private var store
+    @State private var tint = Color(white: 0.24)
+
+    /// Sideways, Glass and Studio show the standard layout (MusicNowPlayingScreen).
+    private var shown: MusicPlayerSkin { sideways && skin != .turntable ? .standard : skin }
+    private var light: Bool { shown == .studio }
+
+    var body: some View {
+        ZStack {
+            ground.ignoresSafeArea()
+            if LoadingStyle.isClassic {
+                ProgressView().controlSize(.large).tint(light ? .black : .white)
+            } else if light {
+                // The dots are white; on Studio's light ground they are drawn dark.
+                BreathingField(pattern: .current).colorInvert().opacity(0.6).ignoresSafeArea()
+            } else {
+                BreathingField(pattern: .current).ignoresSafeArea()
+            }
+        }
+        .preferredColorScheme(MusicNowPlayingScreen.coversScreen ? (light ? .light : .dark) : nil)
+        .task(id: store.music.track?.artwork) {
+            // The colour the standard player's ground starts from, when the cover gives one in time.
+            guard shown == .standard, let url = store.music.track?.artwork, let color = await PosterPalette.average(url) else { return }
+            withAnimation(.easeInOut(duration: 0.3)) { tint = color }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(L10n.text("Now Playing"))
+    }
+
+    @ViewBuilder private var ground: some View {
+        switch shown {
+        case .studio: MusicStudioLook.ground
+        case .glass, .turntable: Color.black
+        case .standard:
+            LinearGradient(colors: [tint.blend(with: .black, by: 0.2), tint.blend(with: .black, by: 0.62)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+/// Calls `landed` once the screen it is in has come to rest. The zoom out of the mini player takes about a second to
+/// report itself finished, but its last 0.6 s or so move the screen by less than a point. So while it runs, a display
+/// link follows the shape the screen is drawn in (the window's layer whose size is being animated up to the whole
+/// window) and calls as soon as that shape is within a point or two of full screen. UIKit's end of the presentation
+/// (sheets; a zoom drawn some other way), a screen that came on with no animation, or a second's wait cover the rest.
+private struct PresentationLanded: UIViewControllerRepresentable {
+    let landed: @MainActor () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller(landed: landed) }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.landed = landed }
+
+    final class Controller: UIViewController {
+        var landed: @MainActor () -> Void
+        private var link: CADisplayLink?
+        private weak var shape: CALayer?
+        private var searches = 0
+        private var fallback: Task<Void, Never>?
+
+        init(landed: @escaping @MainActor () -> Void) {
+            self.landed = landed
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            // UIKit finds the presentation's coordinator from this child.
+            if let coordinator = transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    if !context.isCancelled { self?.land() }
+                }
+                link?.invalidate()
+                let link = CADisplayLink(target: self, selector: #selector(follow))
+                link.add(to: .main, forMode: .common)
+                self.link = link
+            }
+            fallback = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                self?.land()
+            }
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            land()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            stop()
+        }
+
+        @objc private func follow() {
+            guard let window = view.window else { return }
+            let full = window.layer.bounds.size
+            if shape == nil {
+                // Looked for over the first few frames only, as the zoom gets going; not found, UIKit's end decides.
+                guard searches < 8 else { return }
+                searches += 1
+                shape = Self.growing(in: window.layer, to: full)
+            }
+            guard let drawn = shape?.presentation()?.bounds.size else { return }
+            if drawn.width >= full.width - 1.5, drawn.height >= full.height - 1.5 {
+                land()
+            }
+        }
+
+        /// The layer whose size is being animated, now at least a third of the window but not yet all of it.
+        private static func growing(in layer: CALayer, to full: CGSize) -> CALayer? {
+            if let keys = layer.animationKeys(), keys.contains(where: { $0.hasSuffix("bounds") }),
+               let size = layer.presentation()?.bounds.size,
+               size.width > full.width / 3, size.height > full.height / 3,
+               size.width < full.width - 1.5 || size.height < full.height - 1.5 {
+                return layer
+            }
+            for sublayer in layer.sublayers ?? [] {
+                if let found = growing(in: sublayer, to: full) { return found }
+            }
+            return nil
+        }
+
+        private func land() {
+            stop()
+            landed()
+        }
+
+        private func stop() {
+            link?.invalidate()
+            link = nil
+            fallback?.cancel()
+        }
     }
 }
 
