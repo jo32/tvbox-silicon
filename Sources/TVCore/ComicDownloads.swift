@@ -65,7 +65,7 @@ extension MangaDetails {
 /// Where cached comics are: under the downloads' folder, so the system neither purges them as it does Caches nor
 /// backs them up, and the storage summary counts them as downloads.
 ///
-///     Comics/chapters.json, comics.json
+///     Comics/Index.sqlite (the lists, `DownloadIndex`; chapters.json and comics.json before)
 ///     Comics/<comic>/cover
 ///     Comics/<comic>/c-<chapter>/0001, 0002, ...
 ///
@@ -83,6 +83,24 @@ public enum ComicDownloadPaths {
     public static func cover(_ root: URL, comic: String) -> URL { comicFolder(root, comic: comic).appending(path: "cover") }
     static func chapters(_ root: URL) -> URL { root.appending(path: "chapters.json") }
     static func comics(_ root: URL) -> URL { root.appending(path: "comics.json") }
+
+    static func chapterRows() -> DownloadIndex.List<ComicDownload> { .init("chapters", id: \.id) }
+    static func comicRows() -> DownloadIndex.List<ComicDownloadedComic> { .init("comics", id: \.id) }
+
+    /// What is cached, as saved: both lists' rows, read together (copied from the JSON files the first time), else
+    /// those files. `database` is nil without the index file.
+    static func stored(_ root: URL, chapters: DownloadIndex.List<ComicDownload>, comics: DownloadIndex.List<ComicDownloadedComic>)
+        -> (database: Database?, chapters: [ComicDownload], comics: [ComicDownloadedComic]) {
+        if let database = DownloadIndex.open(root: root), let rows = try? database.write({ db in
+            (try chapters.load(db, importing: Self.chapters(root)), try comics.load(db, importing: Self.comics(root)))
+        }) {
+            return (database, rows.0, rows.1)
+        }
+        let decoder = JSONDecoder()
+        let items = (try? Data(contentsOf: Self.chapters(root))).flatMap { try? decoder.decode([ComicDownload].self, from: $0) } ?? []
+        let list = (try? Data(contentsOf: Self.comics(root))).flatMap { try? decoder.decode([ComicDownloadedComic].self, from: $0) } ?? []
+        return (nil, items, list)
+    }
 }
 
 /// What is cached, for the reader's lookups from any thread: `MangaImages` reads a cached page from disk before
@@ -119,10 +137,10 @@ public final class ComicDownloadIndex: @unchecked Sendable {
     private func ensureLoaded() {
         guard !loaded else { return }
         loaded = true
-        let decoder = JSONDecoder()
-        let items = (try? Data(contentsOf: ComicDownloadPaths.chapters(root))).flatMap { try? decoder.decode([ComicDownload].self, from: $0) } ?? []
-        let list = (try? Data(contentsOf: ComicDownloadPaths.comics(root))).flatMap { try? decoder.decode([ComicDownloadedComic].self, from: $0) } ?? []
-        fill(items, list)
+        // Nothing cached yet: no folder, and none made for a lookup.
+        guard FileManager.default.fileExists(atPath: root.path) else { return }
+        let stored = ComicDownloadPaths.stored(root, chapters: ComicDownloadPaths.chapterRows(), comics: ComicDownloadPaths.comicRows())
+        fill(stored.chapters, stored.comics)
     }
 
     /// A finished chapter's pages.
@@ -276,6 +294,10 @@ public enum ComicDownloadRetry {
     @ObservationIgnored private var listing: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var savedAt = Date.distantPast
+    /// The chapters' and comics' rows (`DownloadIndex`), saved in one transaction; nil keeps them in their JSON files.
+    @ObservationIgnored private var indexFile: Database?
+    @ObservationIgnored private let chapterRows = ComicDownloadPaths.chapterRows()
+    @ObservationIgnored private let comicRows = ComicDownloadPaths.comicRows()
 
     public init(root: URL = ComicDownloadLibrary.defaultRoot, fetcher: ComicDownloadFetcher = .live, index: ComicDownloadIndex? = nil, starts: Bool = true) {
         self.root = root
@@ -564,9 +586,9 @@ public enum ComicDownloadRetry {
     // MARK: Persistence
 
     private func load() {
-        let decoder = JSONDecoder()
-        let stored = (try? Data(contentsOf: ComicDownloadPaths.chapters(root))).flatMap { try? decoder.decode([ComicDownload].self, from: $0) } ?? []
-        let list = (try? Data(contentsOf: ComicDownloadPaths.comics(root))).flatMap { try? decoder.decode([ComicDownloadedComic].self, from: $0) } ?? []
+        let saved = ComicDownloadPaths.stored(root, chapters: chapterRows, comics: comicRows)
+        indexFile = saved.database
+        let stored = saved.chapters, list = saved.comics
         let manager = FileManager.default
         items = stored.compactMap { item in
             var item = item
@@ -585,9 +607,14 @@ public enum ComicDownloadRetry {
         index.update(items, comics)
     }
 
+    /// The chapters and comics that changed since the last save, as rows in one transaction; without the index file,
+    /// both lists as JSON.
     private func save() {
         savedAt = Date()
         index.update(items, comics)
+        if let database = DownloadIndex.current(&indexFile, root: root, lists: [chapterRows, comicRows]) {
+            return DownloadIndex.write([chapterRows.changes(items), comicRows.changes(comics)], to: database)
+        }
         let encoder = JSONEncoder()
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
