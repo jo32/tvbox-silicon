@@ -21,7 +21,7 @@ struct MusicPlayerScreen: View {
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
                         music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
-                        video?.url.absoluteString ?? "", skin.rawValue]
+                        video?.url.absoluteString ?? "", skin.rawValue, music.lyricsScript.rawValue]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
@@ -104,6 +104,16 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             let binding = $showsLyrics
             items.append(UIAction(title: L10n.text("Lyrics"), image: UIImage(systemName: showsLyrics ? "quote.bubble.fill" : "quote.bubble"),
                                   state: showsLyrics ? .on : .off) { _ in binding.wrappedValue.toggle() })
+        }
+        // The transport bar is the only place to reach a setting on Apple TV. Every skin shares it,
+        // so the listener can convert Chinese lyrics whichever style is showing (#3987).
+        if music.lyricsHaveChinese {
+            let scripts = NovelScript.allCases.map { script in
+                UIAction(title: MusicLyricsScriptPicker.title(script), state: music.lyricsScript == script ? .on : .off) { _ in
+                    music.lyricsScript = script
+                } as UIMenuElement
+            }
+            items.append(UIMenu(title: L10n.text("Chinese Script"), image: UIImage(systemName: "character"), children: scripts))
         }
         let channels = MusicChannelsView.rows(music).map { row in
             let current = row.candidate == music.selection?.candidate && music.failure == nil
