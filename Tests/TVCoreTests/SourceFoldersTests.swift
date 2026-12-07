@@ -80,17 +80,17 @@ private func defaults() throws -> (UserDefaults, String) {
     let documents = ["https://one.example/a.json": first, "https://two.example/b.json": second]
     let site = { (key: String) in merged.sites.first { $0.sourceKey == key }! }
     let key = { (site: Site) in SourceFolders.key(site, origin: merged.origin) }
-    // Moved in in this order; the pinned source stays pinned.
+    // Moved in in this order; the pinned source leaves Pinned for the group, pin kept (#5187).
     let folder = SourceFolder(id: "g", name: "Mine", keys: [key(site("filed")), key(site("single")), key(site("pinned"))])
     let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,
                                    pinOrder: [site("pinned")], userHidden: { _ in false }, includeHidden: false, jarURL: nil,
                                    folders: [folder], folderKey: key)
     // One's only source went into the group, so One has no group of its own.
-    #expect(groups.map(\.id) == ["pinned", SourceGroup.folderID("g"), "https://two.example/b.json"])
-    #expect(groups[1].title == "Mine")
-    #expect(groups[1].folderID == "g")
-    #expect(groups[1].sites.map(\.sourceKey) == ["filed", "single"])
-    #expect(groups[2].sites.map(\.sourceKey) == ["keep"])
+    #expect(groups.map(\.id) == [SourceGroup.folderID("g"), "https://two.example/b.json"])
+    #expect(groups[0].title == "Mine")
+    #expect(groups[0].folderID == "g")
+    #expect(groups[0].sites.map(\.sourceKey) == ["filed", "single", "pinned"])
+    #expect(groups[1].sites.map(\.sourceKey) == ["keep"])
 
     // A hidden source leaves the group for Hidden, like any other.
     let hiding = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,

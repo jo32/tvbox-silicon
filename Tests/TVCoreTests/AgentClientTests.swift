@@ -406,6 +406,32 @@ private let history: [AgentMessage] = [
         #expect(secrets.apiKey(for: APIKeyConnection.openAI.baseURL) == nil)
     }
 
+    @Test func providerPresets() throws {
+        #expect(APIKeyProvider.allCases.count == 8)
+        #expect(APIKeyProvider.openAI.connection == .openAI)
+        #expect(APIKeyProvider.custom.connection == nil)
+        let expected: [APIKeyProvider: (String, APIKeyConnection.Wire)] = [
+            .deepSeek: ("https://api.deepseek.com", .chatCompletions),
+            .claude: ("https://api.anthropic.com/v1", .chatCompletions),
+            .kimi: ("https://api.moonshot.cn/v1", .chatCompletions),
+            .qwen: ("https://dashscope.aliyuncs.com/compatible-mode/v1", .chatCompletions),
+            .glm: ("https://open.bigmodel.cn/api/paas/v4", .chatCompletions),
+            .openRouter: ("https://openrouter.ai/api/v1", .chatCompletions),
+        ]
+        for (provider, endpoint) in expected {
+            let connection = try #require(provider.connection, "\(provider) has no preset")
+            #expect(connection.baseURL.absoluteString == endpoint.0)
+            #expect(connection.wire == endpoint.1)
+            #expect(connection.provider == provider)
+            #expect(connection.baseURL.scheme == "https")
+        }
+        #expect(APIKeyConnection.openAI.provider == .openAI)
+        let edited = APIKeyConnection(baseURL: URL(string: "https://api.deepseek.com")!, wire: .responses)
+        #expect(edited.provider == .custom)
+        #expect(APIKeyProvider.claude.keyPlaceholder == "sk-ant-…")
+        #expect(APIKeyProvider.openRouter.keyPlaceholder == "sk-or-…")
+    }
+
     @Test func keychainRoundTrip() {
         let keychain = AgentKeychain(service: "com.yingxia.assistant.tests.\(UUID().uuidString)")
         let url = URL(string: "https://example.test/v1")!

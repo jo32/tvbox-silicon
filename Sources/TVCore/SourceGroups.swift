@@ -44,7 +44,8 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
 
 public enum SourceGroups {
     /// `folders` are the viewer's own groups (#3670), and `folderKey` a source's key in them: a source in one leaves
-    /// Recommended, Drives & Servers, Telegram or its subscription's group for it. A pinned source stays pinned.
+    /// Recommended, Drives & Servers, Telegram, its subscription's group or Pinned for it (#5187); taking it back
+    /// out returns it, pin and all.
     public static func make(entries: [SubscriptionEntry], documents: [String: Subscription], builtIns: [Site], builtInOrigin: URL, mergedSites: [Site], pinOrder: [Site], userHidden: (Site) -> Bool, includeHidden: Bool, jarURL: URL?,
                             folders: [SourceFolder] = [], folderKey: (Site) -> String = { _ in "" }) -> [SourceGroup] {
         func isPinned(_ site: Site, fallback: URL) -> Bool {
@@ -61,7 +62,7 @@ public enum SourceGroups {
         }
         func filed(_ site: Site) -> Bool { !filing.isEmpty && filing[folderKey(site)] != nil }
         var groups: [SourceGroup] = []
-        let pinnedSites = pinOrder.filter(eligible)
+        let pinnedSites = pinOrder.filter { eligible($0) && !filed($0) }
         if !pinnedSites.isEmpty { groups.append(SourceGroup(kind: .pinned, title: "Pinned Group", sites: pinnedSites)) }
         let telegramSites = builtIns.filter { $0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
         // Drives and media servers stay built-in sources (searched, run in-process), but they are the viewer's own, not
@@ -73,9 +74,8 @@ public enum SourceGroups {
         if !telegramSites.isEmpty { groups.append(SourceGroup(kind: .telegram, title: "Telegram", sites: telegramSites)) }
         if !filing.isEmpty {
             var seen = Set<String>()
-            let candidates = (builtIns + mergedSites.filter { !$0.isBuiltIn }).filter { site in
-                filed(site) && eligible(site) && !isPinned(site, fallback: site.isBuiltIn ? builtInOrigin : site.origin(or: builtInOrigin))
-                    && seen.insert(site.id).inserted
+            let candidates = (builtIns + mergedSites.filter { !$0.isBuiltIn } + pinOrder).filter { site in
+                filed(site) && eligible(site) && seen.insert(site.id).inserted
             }
             for (index, folder) in folders.enumerated() {
                 let own = candidates.filter { filing[folderKey($0)]?.folder == index }
