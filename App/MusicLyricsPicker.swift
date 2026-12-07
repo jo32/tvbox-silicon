@@ -35,33 +35,6 @@ import UniformTypeIdentifiers
         MusicSheet(title: L10n.text("Choose Lyrics"), symbol: "quote.bubble") {
             List {
                 Section {
-                    Picker(L10n.text("Lyrics Source"), selection: $source) {
-                        Text(L10n.text("Music Platforms")).tag(Source.platforms)
-                            .accessibilityIdentifier("music.lyricsPicker.source.platforms")
-                        Text(L10n.text("TTML Lyrics")).tag(Source.ttml)
-                            .accessibilityIdentifier("music.lyricsPicker.source.ttml")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityIdentifier("music.lyricsPicker.source")
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField(L10n.text(source == .ttml ? "Song title" : "Song title or artist"), text: queryText)
-                            .textFieldStyle(.plain)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .onSubmit { search() }
-                            .accessibilityIdentifier("music.lyricsPicker.query")
-                        Button { search() } label: {
-                            Text(L10n.text("Search")).frame(minWidth: 44, minHeight: 44)
-                        }
-                            .buttonStyle(.borderless)
-                            .disabled(queryText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || music.track == nil || loading != nil)
-                            .accessibilityIdentifier("music.lyricsPicker.search")
-                    }
-                    .frame(minHeight: 44)
-                }
-                Section {
                     Button {
                         cancelRequests()
                         music.useFoundLyrics()
@@ -137,6 +110,8 @@ import UniformTypeIdentifiers
                     }
                 }
             }
+            // Keep text editing out of the native List row's button event handling.
+            .safeAreaInset(edge: .top, spacing: 0) { searchControls }
             #if os(macOS)
             .frame(minHeight: 520)
             #endif
@@ -166,6 +141,40 @@ import UniformTypeIdentifiers
             // A document picker may cover the sheet completely on a compact display.
             if !choosingFile { visible = false; importSongID = nil }
         }
+    }
+
+    private var searchControls: some View {
+        let music = store.music
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker(L10n.text("Lyrics Source"), selection: $source) {
+                Text(L10n.text("Music Platforms")).tag(Source.platforms)
+                    .accessibilityIdentifier("music.lyricsPicker.source.platforms")
+                Text(L10n.text("TTML Lyrics")).tag(Source.ttml)
+                    .accessibilityIdentifier("music.lyricsPicker.source.ttml")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("music.lyricsPicker.source")
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(L10n.text(source == .ttml ? "Song title" : "Song title or artist"), text: queryText)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { search() }
+                    .accessibilityIdentifier("music.lyricsPicker.query")
+                Button { search() } label: {
+                    Text(L10n.text("Search")).frame(minWidth: 44, minHeight: 44)
+                }
+                    .buttonStyle(.borderless)
+                    .disabled(queryText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || music.track == nil || loading != nil)
+                    .accessibilityIdentifier("music.lyricsPicker.search")
+            }
+            .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.background)
     }
 
     /// Only user edits invalidate results; changing the initial query must not cancel its own search.

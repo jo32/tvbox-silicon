@@ -264,6 +264,7 @@ import XCTest
         field.typeText(XCUIKeyboardKey.delete.rawValue + text)
         #endif
         XCTAssertEqual(field.value as? String, text)
+        XCTAssertFalse(result(in: app).exists, "Editing the query must not submit a TTML search")
     }
 
     private func activateVisibleButton(_ label: String, in app: XCUIApplication) throws {
