@@ -307,7 +307,9 @@ struct MangaReaderView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
         #if os(macOS)
-        .toolbar(.hidden, for: .windowToolbar)
+        // Now Playing 的音量與關閉是掛在視窗標題列的附件上，toolbar 被藏掉時附件也跟著看不到。
+        // 音樂蓋住視窗時保留 toolbar，不必先按 esc 關掉閱讀器才看得到那組控制項。
+        .toolbar(store.music.presentsPlayer ? .automatic : .hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { store.hidesSidebar = true }
         .onDisappear { store.hidesSidebar = false }
