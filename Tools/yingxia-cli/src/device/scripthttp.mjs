@@ -20,7 +20,7 @@ export function decodeText(data, encoding = 'utf-8') {
     return new TextDecoder('utf-8').decode(data);
 }
 
-async function attempt(url, init, { store, cookies, follow, timeoutMs }) {
+async function attempt(url, init, { store, cookies, follow, timeoutMs, signal }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let method = init.method, body = init.body, current = new URL(url);
@@ -31,7 +31,7 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs }) {
                 const line = store.header(current);
                 if (line && !Object.keys(headers).some(h => h.toLowerCase() === 'cookie')) headers.Cookie = line;
             }
-            const response = await fetch(current, { method, headers, body, redirect: 'manual', signal: controller.signal });
+            const response = await fetch(current, { method, headers, body, redirect: 'manual', signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal });
             if (cookies) store.store(current, response.headers.getSetCookie?.() ?? []);
             const location = response.headers.get('location');
             if (follow && location && [301, 302, 303, 307, 308].includes(response.status)) {
@@ -72,7 +72,7 @@ export async function perform(json, { deadline } = {}) {
     const answer = { url: url.href, host: url.hostname };
     let result, failure;
     try {
-        if (racers > 1) result = await race(racers, (Number(o.hedge) || 2500) / 1000, () => attempt(url, { method, headers, body }, options));
+        if (racers > 1) result = await race(racers, (Number(o.hedge) || 2500) / 1000, signal => attempt(url, { method, headers, body }, { ...options, signal }));
         else result = await attempt(url, { method, headers, body }, options);
     } catch (error) { failure = error; }
     if (named) {
@@ -97,11 +97,13 @@ export async function perform(json, { deadline } = {}) {
 
 // The first answer below HTTP 500 wins; a new try starts each `hedge` seconds or when one fails.
 function race(racers, hedge, start) {
+    const controller = new AbortController();
+    let timer;
     return new Promise((resolve, reject) => {
         let launched = 0, running = 0, done = false, last;
         const launch = () => {
             launched++; running++;
-            start().then(result => {
+            start(controller.signal).then(result => {
                 running--;
                 if (!done && result.response.status < 500) { done = true; resolve(result); } else { last = result; next(); }
             }, error => { running--; last = error; next(); });
@@ -112,6 +114,6 @@ function race(racers, hedge, start) {
             else if (running === 0) { done = true; last instanceof Error ? reject(last) : resolve(last); }
         };
         launch();
-        const timer = setInterval(() => { if (done || launched >= racers) clearInterval(timer); else launch(); }, hedge * 1000);
-    });
+        timer = setInterval(() => { if (done || launched >= racers) clearInterval(timer); else launch(); }, hedge * 1000);
+    }).finally(() => { clearInterval(timer); controller.abort(); });
 }
