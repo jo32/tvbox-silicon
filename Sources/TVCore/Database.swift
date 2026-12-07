@@ -227,10 +227,13 @@ public final class Database: @unchecked Sendable {
     }
 
     /// Queues a `write` to run after those already queued, off the caller's thread. A failure is logged and rolled
-    /// back; later reads see it once it ran (they wait on the same queue).
-    public func writeLater(_ body: @escaping @Sendable (Connection) throws -> Void) {
+    /// back, and `failed` told (on the database's queue); later reads see it once it ran (they wait on the same queue).
+    public func writeLater(_ body: @escaping @Sendable (Connection) throws -> Void, failed: (@Sendable (Error) -> Void)? = nil) {
         queue.async { [self] in
-            do { try transaction(body) } catch { Diagnostics.shared.record(.error, "database", "\(url.lastPathComponent) write failed: \(error)") }
+            do { try transaction(body) } catch {
+                Diagnostics.shared.record(.error, "database", "\(url.lastPathComponent) write failed: \(error)")
+                failed?(error)
+            }
         }
     }
 

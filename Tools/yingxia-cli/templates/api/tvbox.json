@@ -2,7 +2,7 @@
   "sites": [
     {
       "key": "{{key}}",
-      "name": "{{name}}",
+      "name": {{nameJSON}},
       "type": 1,
       "api": "https://example.com/api.php/provide/vod/",
       "searchable": 1,
