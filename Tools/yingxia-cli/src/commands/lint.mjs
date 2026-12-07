@@ -42,7 +42,6 @@ export function lintScript(kind, text) {
             const line = text.slice(0, match.index).split('\n').length;
             if (/^\s*(\/\/|#)/.test(lines[line - 1] ?? '')) continue;
             findings.push({ line, message, code: (lines[line - 1] ?? '').trim().slice(0, 100) });
-            break;
         }
     }
     return findings;
