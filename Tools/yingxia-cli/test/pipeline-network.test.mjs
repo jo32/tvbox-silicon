@@ -172,12 +172,12 @@ test('a category call that throws a network code is a network failure', async ()
     assert.equal(calls.filter(params => params.wd !== undefined).length, 0);
 });
 
-test('a genuinely empty home and category still fail as a search failure', async () => {
+test('a genuinely empty home and category fail as all-empty (#5213)', async () => {
     const { result, calls } = await checkEmptyHome({
         search: () => decode({ result: { list: [] } }, '', 1),
     });
     assert.equal(result.ok, false);
-    assert.equal(result.failed, 'search');
+    assert.equal(result.failed, 'all-empty');
     assert.equal(result.code, undefined);
     assert.equal(result.error, 'home/category empty and search found nothing (searchable=1)');
     assert.ok(calls.some(params => params.wd !== undefined), 'search runs as the fallback');
@@ -199,7 +199,7 @@ test('an ambiguous log with no network marker falls through to search', async ()
         search: () => decode({ result: { list: [] } }, '', 1),
     });
     assert.equal(result.ok, false);
-    assert.equal(result.failed, 'search');
+    assert.equal(result.failed, 'all-empty');
     assert.equal(result.code, undefined);
 });
 
