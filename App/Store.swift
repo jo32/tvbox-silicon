@@ -1708,13 +1708,17 @@ import TVCore
     }
 
     func nextEpisode(after channel: Channel) -> Episode? {
-        guard let context = channel.historyContext else { return nil }
-        return catalog(for: channel)?.playlist.next(after: context)
+        guard let context = channel.historyContext, let playlist = catalog(for: channel)?.playlist else { return nil }
+        // 选集页的「倒序」开关只翻转了展示（PlayerEpisodes/SitesView），导航也必须跟着用户看到的顺序走：
+        // 数据源原本是倒序、开了倒序让选集页变成顺序后，若仍按数据源顺序 +1，“下一集”会播放前一集。
+        return UserDefaults.standard.bool(forKey: "episodesReversed")
+            ? playlist.previous(before: context) : playlist.next(after: context)
     }
 
     func previousEpisode(before channel: Channel) -> Episode? {
-        guard let context = channel.historyContext else { return nil }
-        return catalog(for: channel)?.playlist.previous(before: context)
+        guard let context = channel.historyContext, let playlist = catalog(for: channel)?.playlist else { return nil }
+        return UserDefaults.standard.bool(forKey: "episodesReversed")
+            ? playlist.next(after: context) : playlist.previous(before: context)
     }
 
     /// The same episode on a transcoded line (FTY's 智 lines are the drive's own HLS) when the
