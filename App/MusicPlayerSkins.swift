@@ -70,6 +70,14 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     func triesLeft(_ skin: MusicPlayerSkin) -> Int { max(0, Self.freeTries - (used[skin] ?? 0)) }
 
     /// Under the styles in the Player Style menus, for anyone without Pro: the tries left of each, or that they're used up.
+    /// The note as two lines: one long menu text is cut off after two lines, hiding the tries (#5186).
+    var noteLines: [String] {
+        let styles = MusicPlayerSkin.offered.filter(\.proOnly)
+        let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
+        let any = styles.contains { triesLeft($0) > 0 }
+        return [L10n.text("Glass and Studio are for Pro members."),
+                any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up.")]
+    }
     var note: String {
         let styles = MusicPlayerSkin.offered.filter(\.proOnly)
         let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
@@ -137,7 +145,7 @@ struct MusicPlayerStyleButton: View {
                 ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
             }
             .pickerStyle(.inline)
-            if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
+            if !AccountStore.shared.isPro { ForEach(MusicSkinAccess.shared.noteLines, id: \.self) { Text($0) } }
         } label: {
             #if os(tvOS)
             Label(L10n.text("Player Style"), systemImage: "paintpalette")
@@ -288,7 +296,7 @@ struct MusicPlayerStyleSection: View {
                     Text(L10n.text("How Now Playing looks. It's also in the song's More menu."))
                     #endif
                 }
-                if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
+                if !AccountStore.shared.isPro { ForEach(MusicSkinAccess.shared.noteLines, id: \.self) { Text($0) } }
             }
         }
     }
