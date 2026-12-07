@@ -11,12 +11,6 @@ actor PluginDownloads {
         var used: Date
         let md5: String
     }
-    /// A copy and when it stops being current: a stored copy keeps its own expiry, so an expired
-    /// one served while it revalidates does not gain a fresh lifetime in memory (#5072).
-    private struct Fetched {
-        let data: Data
-        let expires: Date
-    }
     private struct Metadata: Codable {
         let sha256: String
         let etag: String?
@@ -26,7 +20,7 @@ actor PluginDownloads {
         var mismatch: String? = nil
     }
     private struct Flight {
-        let task: Task<Fetched, Error>
+        let task: Task<Data, Error>
         var observers: [UUID: Update]
         var latest: (PluginPreparation.Stage, Int64, Int64?) = (.checking, 0, nil)
     }
@@ -51,7 +45,7 @@ actor PluginDownloads {
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
         if let data = try ImportedFiles.data(at: url) { return data }
         // `yingxia serve` (DeveloperServer): the developer's files change at any moment, so they are never reused.
-        if DeveloperServer.shared.reports(url) { return try await download(url, http: http, key: nil, stored: nil, declared: nil).data }
+        if DeveloperServer.shared.reports(url) { return try await download(url, http: http, key: nil, stored: nil, declared: nil) }
         progress?(.checking, 0, nil)
         let declared = DeclaredChecksums.shared.md5(for: url)
         if var hit = cached[url], hit.expires > Date(), current(hit.md5, of: url, declared: declared) {
@@ -67,19 +61,19 @@ actor PluginDownloads {
                 progress(flight.latest.0, flight.latest.1, flight.latest.2)
             }
             defer { pending[key]?.observers[observer] = nil }
-            return try await flight.task.value.data
+            return try await flight.task.value
         }
         let download = Task { try await self.fetch(url, http: http, key: key, declared: declared) }
         pending[key] = Flight(task: download, observers: progress.map { [observer: $0] } ?? [:])
         do {
-            let fetched = try await download.value
+            let data = try await download.value
             pending[key] = nil
-            cached[url] = Cached(data: fetched.data, expires: fetched.expires, used: Date(), md5: PluginChecksum.md5(fetched.data))
+            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
             while cached.count > 4 || cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000 {
                 guard let oldest = cached.min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
             }
-            return fetched.data
+            return data
         } catch { pending[key] = nil; throw error }
     }
     /// The viewer just added the script at `url` again, and this is what came down for it: it is the plugin from now on.
@@ -144,7 +138,7 @@ actor PluginDownloads {
         guard let declared else { return true }
         return md5 == declared || mismatches[url] == declared || mismatch == declared
     }
-    private func fetch(_ url: URL, http: HTTPClient, key: String, declared: String?) async throws -> Fetched {
+    private func fetch(_ url: URL, http: HTTPClient, key: String, declared: String?) async throws -> Data {
         let stored = read(url)
         if let (meta, data) = stored, !current(PluginChecksum.md5(data), of: url, declared: declared, mismatch: meta.mismatch) {
             // The subscription names another version than the stored copy (#3455): download it before running one.
@@ -153,7 +147,7 @@ actor PluginDownloads {
             catch {
                 if error is CancellationError || Task.isCancelled { throw error }
                 Diagnostics.shared.record(.warning, "jar.cache", "declared plugin download failed (\(error.localizedDescription)); using the stored copy")
-                report(key, .reusing); return Fetched(data: data, expires: meta.expires)
+                report(key, .reusing); return data
             }
         }
         if let (meta, data) = stored {
@@ -163,17 +157,24 @@ actor PluginDownloads {
             if meta.expires <= Date(), !revalidating.contains(url) {
                 revalidating.insert(url)
                 Task.detached(priority: .utility) { [self] in
-                    _ = try? await self.download(url, http: http, key: nil, stored: stored, declared: declared)
-                    await self.revalidated(url)
+                    let fresh = try? await self.download(url, http: http, key: nil, stored: stored, declared: declared)
+                    await self.revalidated(url, fresh: fresh)
                 }
             }
-            report(key, .reusing); return Fetched(data: data, expires: meta.expires)
+            report(key, .reusing); return data
         }
         return try await download(url, http: http, key: key, stored: nil, declared: declared)
     }
-    private func revalidated(_ url: URL) { revalidating.remove(url) }
+    /// The background refresh of `url` finished. The expired copy served meanwhile sits in memory for a whole lifetime:
+    /// a plugin that changed replaces it now, or the refreshed copy stayed hidden for minutes after a subscription
+    /// refresh (#5072). An unchanged or failed refresh keeps it, so a host that can't be reached is still asked only
+    /// once a lifetime, not on every request.
+    private func revalidated(_ url: URL, fresh: Data?) {
+        revalidating.remove(url)
+        if let fresh, let hit = cached[url], hit.data != fresh { cached[url] = nil }
+    }
     /// Fetches the plugin, or confirms the stored copy with a conditional request. A nil key reports no progress.
-    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, declared: String?) async throws -> Fetched {
+    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, declared: String?) async throws -> Data {
         func report(_ key: String?, _ stage: PluginPreparation.Stage, _ received: Int64 = 0, _ expected: Int64? = nil) {
             if let key { self.report(key, stage, received, expected) }
         }
@@ -194,7 +195,7 @@ actor PluginDownloads {
         }
         if response.statusCode == 304, let (old, data) = stored {
             var meta = old; meta.expires = Date().addingTimeInterval(lifetime)
-            save(data, metadata: meta, url: url); report(key, .reusing); return Fetched(data: data, expires: meta.expires)
+            save(data, metadata: meta, url: url); report(key, .reusing); return data
         }
         guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
         report(key, .downloading, Int64(data.count), response.expectedContentLength > 0 ? response.expectedContentLength : nil)
@@ -206,7 +207,7 @@ actor PluginDownloads {
             mismatches[url] = declared; meta.mismatch = declared
         }
         save(data, metadata: meta, url: url)
-        return Fetched(data: data, expires: meta.expires)
+        return data
     }
 }
 
