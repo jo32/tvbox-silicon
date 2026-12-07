@@ -437,7 +437,8 @@ public actor NovelBooks {
     /// Every saved chapter at once, for the cache page (#4387): how many, and the space the saved text
     /// takes. The storage bar counts this folder as Comics & Books, but the cache page listed only
     /// comics, so the space looked unaccounted for.
-    public nonisolated static func savedText(in root: URL = NovelLibrary.cache) -> (chapters: Int, bytes: Int64) {
+    public nonisolated static func savedText(in folder: URL? = nil) -> (chapters: Int, bytes: Int64) {
+        let root = folder ?? NovelLibrary.cache
         let manager = FileManager.default
         let books = (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         var chapters = 0
@@ -454,7 +455,8 @@ public actor NovelBooks {
 
     /// Forgets every book's saved table of contents and chapters (#4387). The folder itself stays: it is
     /// created once, marked out of backups, and the next chapter read refills it.
-    public nonisolated static func clearSavedText(in root: URL = NovelLibrary.cache) {
+    public nonisolated static func clearSavedText(in folder: URL? = nil) {
+        let root = folder ?? NovelLibrary.cache
         let manager = FileManager.default
         for book in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
             try? manager.removeItem(at: book)

@@ -67,8 +67,8 @@ struct CacheSettingsView: View {
                 .confirmationDialog(L10n.text("Delete all cached books?"), isPresented: $confirmsBooks, titleVisibility: .visible) {
                     Button(L10n.text("Delete Cached Books"), role: .destructive) {
                         Task {
-                            await Task.detached { NovelBooks.clearSavedText() }.value
-                            books = NovelBooks.savedText()
+                            // Off the main thread both ways: a full folder is thousands of files.
+                            books = await Task.detached { NovelBooks.clearSavedText(); return NovelBooks.savedText() }.value
                         }
                     }
                     Button(L10n.text("Cancel"), role: .cancel) {}
