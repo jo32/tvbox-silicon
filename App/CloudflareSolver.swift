@@ -59,7 +59,9 @@ private final class CloudflareCheck {
 
     private let url: URL
     private let host: String
-    private let webView: WKWebView
+    private let userAgent: String
+    /// Made in `begin`, so a check waiting its turn holds no web view at all.
+    private var webView: WKWebView?
     private var stage: SniffStage?
     private var challenge: SniffChallenge?
     private var finish: ((CloudflareClearance?) -> Void)?
@@ -68,10 +70,7 @@ private final class CloudflareCheck {
     init(url: URL, userAgent: String, finish: @escaping (CloudflareClearance?) -> Void) {
         self.url = url
         host = url.host?.lowercased() ?? ""
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.customUserAgent = userAgent
+        self.userAgent = userAgent
         self.finish = finish
     }
 
@@ -84,6 +83,11 @@ private final class CloudflareCheck {
 
     private func begin() {
         Self.running.append(self)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.customUserAgent = userAgent
+        self.webView = webView
         let stage = SniffStage()
         self.stage = stage
         stage.attach(webView)
@@ -101,6 +105,7 @@ private final class CloudflareCheck {
 
     /// The site's cookies once Cloudflare has set `cf_clearance` for it.
     private func clearance() async -> CloudflareClearance? {
+        guard let webView else { return nil }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
         let site = cookies.filter { cookie in
             let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
@@ -116,6 +121,7 @@ private final class CloudflareCheck {
 
     /// Shows the check when it is still on screen; a page that isn't a check by now won't give a clearance.
     private func comeForward() async {
+        guard let webView else { return }
         let script = "!!(window._cf_chl_opt || document.querySelector('#challenge-form, #challenge-stage, .cf-turnstile, [name=\"cf-turnstile-response\"]'))"
         let checking = (try? await webView.evaluateJavaScript(script)) as? Bool ?? false
         guard finish != nil else { return }
@@ -130,8 +136,9 @@ private final class CloudflareCheck {
         clock = nil
         challenge?.dismiss()
         challenge = nil
-        webView.stopLoading()
-        webView.removeFromSuperview()
+        webView?.stopLoading()
+        webView?.removeFromSuperview()
+        webView = nil
         stage?.close()
         stage = nil
         let wasRunning = Self.running.contains { $0 === self }
