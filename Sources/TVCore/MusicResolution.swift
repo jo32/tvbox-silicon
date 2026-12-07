@@ -1,5 +1,5 @@
 // [INPUT]: 音乐通道、候选音源、探测结果和通道健康记录。
-// [OUTPUT]: 按播放偏好选出可播放的音源，并保留后备通道。
+// [OUTPUT]: 按播放偏好选出可播放的音源，并支持恢复时要求完整无损。
 // [POS]: TVCore 验证音质，并为前台首播安排备用曲库。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -560,10 +560,11 @@ public struct MusicResolver: Sendable {
 
     /// Resolves one candidate again, ignoring its cached address: for an address that stopped working.
     public func refresh(_ candidate: MusicCandidate, track: MusicTrack, preference: MusicQualityPreference,
-                        cache: MusicStreamCache) async throws -> MusicPlaybackSelection {
+                        cache: MusicStreamCache, requireCompleteLossless: Bool = false) async throws -> MusicPlaybackSelection {
         let quality = preference.requested
         await cache.invalidate(candidate.id + "|" + quality.rawValue)
-        let (_, result, seconds) = await attempt(candidate, track: track, quality: quality, timeout: budget, cache: cache)
+        let (_, result, seconds) = await attempt(candidate, track: track, quality: quality, timeout: budget, cache: cache,
+                                                requireCompleteLossless: requireCompleteLossless)
         switch result {
         case .success(let (stream, probe)):
             if preference == .losslessOnly, !probe.format.isLossless { throw MusicProviderError.notLossless }
@@ -625,11 +626,11 @@ public struct MusicResolver: Sendable {
     }
 
     private func attempt(_ candidate: MusicCandidate, track: MusicTrack, quality: MusicAudioQuality, timeout: TimeInterval,
-                         cache: MusicStreamCache, hedgeSlowLX: Bool = false) async -> Attempt {
+                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, requireCompleteLossless: Bool = false) async -> Attempt {
         let start = Date()
         // Each quality gets its own address: a lossless resolution is no stand-in for a 128 kbps request.
         let cacheKey = candidate.id + "|" + quality.rawValue
-        if let cached = await cache.get(cacheKey) { return (candidate, .success((cached.stream, cached.probe)), 0) }
+        if !requireCompleteLossless, let cached = await cache.get(cacheKey) { return (candidate, .success((cached.stream, cached.probe)), 0) }
         let key = MusicHealth.key(candidate.provider.rawValue, candidate.platform, .resolve)
         do {
             guard let provider = providers[candidate.provider] else { throw MusicProviderError.authRequired }
@@ -639,7 +640,7 @@ public struct MusicResolver: Sendable {
                 checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
                                                                     deadline: deadline) { stream in
                     await health.record(key, error: nil)
-                    return try await playable(stream, track: track)
+                    return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                 }
             } else {
                 checked = nil
@@ -659,7 +660,7 @@ public struct MusicResolver: Sendable {
                 var skipped: Set<String> = []
                 while true {
                     do {
-                        probe = try await playable(stream, track: track)
+                        probe = try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                         break
                     } catch {
                         let failure = MusicProviderError(error)
@@ -688,11 +689,14 @@ public struct MusicResolver: Sendable {
     }
 
     /// What `stream` serves, when it is the whole song.
-    private func playable(_ stream: ResolvedMusicStream, track: MusicTrack) async throws -> MusicProbeResult {
+    private func playable(_ stream: ResolvedMusicStream, track: MusicTrack, requireCompleteLossless: Bool = false) async throws -> MusicProbeResult {
         let probe = try await prober.probe(stream, expected: track.duration)
         if probe.completeness == .preview { throw MusicProviderError.preview(probe.duration ?? 0) }
         if let expected = track.duration, let duration = probe.duration, duration > expected + MusicMatching.durationTolerance(expected) {
             throw MusicProviderError.differentRecording(duration)
+        }
+        if requireCompleteLossless, !probe.format.isLossless || probe.completeness != .complete {
+            throw MusicProviderError.notLossless
         }
         return probe
     }

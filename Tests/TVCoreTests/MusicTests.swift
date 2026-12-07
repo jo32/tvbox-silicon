@@ -1,5 +1,5 @@
 // [INPUT]: 受控音乐目录、播放通道与音频头样本。
-// [OUTPUT]: 验证歌曲匹配、音质验证、候选选择与恢复规则。
+// [OUTPUT]: 验证歌曲匹配、音质、候选选择与恢复时的完整无损要求。
 // [POS]: TVCore 音乐测试在不联网时复现通道行为。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -919,6 +919,57 @@ private final class SearchCount: @unchecked Sendable {
     }
     let choice = try await resolver.refresh(candidate, track: track, preference: .losslessPreferred, cache: MusicStreamCache())
     #expect(choice.degraded && !choice.probe.format.isLossless)
+}
+
+@Test(arguments: ["complete", "unknown", "lossy", "preview"])
+func losslessRecoverySwitchRequiresAVerifiedCompleteStream(profile: String) async throws {
+    var track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    track.ids[.netease] = "netease-id"
+    let response: (path: String, failure: MusicProviderError?) = switch profile {
+    case "unknown": ("/flac/16/44100/0", .notLossless)
+    case "lossy": ("/mp3/257", .notLossless)
+    case "preview": ("/flac/16/44100/30", .preview(30))
+    default: ("/flac/16/44100/257", nil)
+    }
+    let requests = Counter()
+    let primary = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        guard requests.next() == 1 else { throw MusicProviderError.noResource }
+        return stream("/flac/16/44100/257")
+    }
+    let backup = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream(response.path) }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.netease, .gdstudio)], primaries: 0)
+    let resolver = MusicResolver(routes: routes, providers: [primary, backup], prober: .init(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil))
+    let cache = MusicStreamCache()
+    let playing = try await resolver.select(track, preference: .losslessOnly, cache: cache)
+    var recovery = MusicRecovery()
+    #expect(recovery.next(failed: playing.candidate, untried: playing.untried) == .refresh(playing.candidate))
+    await #expect(throws: MusicProviderError.noResource) {
+        try await resolver.refresh(playing.candidate, track: track, preference: .losslessOnly, cache: cache, requireCompleteLossless: true)
+    }
+    guard case .switchTo(let alternate) = recovery.next(failed: playing.candidate, untried: playing.untried) else {
+        Issue.record("Expected the backup channel after the refresh failed")
+        return
+    }
+    if let failure = response.failure {
+        await #expect(throws: failure) {
+            try await resolver.refresh(alternate, track: track, preference: .losslessOnly, cache: cache, requireCompleteLossless: true)
+        }
+    } else {
+        let restored = try await resolver.refresh(alternate, track: track, preference: .losslessOnly, cache: cache, requireCompleteLossless: true)
+        #expect(restored.probe.format.isLossless && restored.probe.completeness == .complete)
+    }
+}
+
+@Test func losslessRecoveryCanTryAnotherSourceWithinTheSameChannel() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257)
+    let lx = SourcesProvider(sources: [("lx:unknown", "/flac/16/44100/0"), ("lx:lossy", "/mp3/257"), ("lx:full", "/flac/16/44100/257")])
+    let resolver = resolver([lx])
+    let candidate = try #require(resolver.candidates(for: track).first)
+    let recovered = try await resolver.refresh(candidate, track: track, preference: .losslessOnly, cache: MusicStreamCache(),
+                                               requireCompleteLossless: true)
+    #expect(recovered.stream.upstream == "lx:full")
+    #expect(recovered.probe.format.isLossless && recovered.probe.completeness == .complete)
 }
 
 private final class Counter: @unchecked Sendable {
