@@ -3417,6 +3417,15 @@
 "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
+"Lyrics Source" = "Lyrics Source";
+"Music Platforms" = "Music Platforms";
+"Search TTML Lyrics" = "Search TTML Lyrics";
+"Song title" = "Song title";
+"Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings." = "Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings.";
+"Unable to Search TTML Lyrics" = "Unable to Search TTML Lyrics";
+"Try searching again in a moment." = "Try searching again in a moment.";
+"Unable to Download TTML Lyrics" = "Unable to Download TTML Lyrics";
+"Try this entry again or choose another one." = "Try this entry again or choose another one.";
 "The lyrics found for this song" = "The lyrics found for this song";
 "Pick the entry that matches the song playing. It is kept for this song." = "Pick the entry that matches the song playing. It is kept for this song.";
 "No lyrics in this entry." = "No lyrics in this entry.";

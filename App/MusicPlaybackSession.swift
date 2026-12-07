@@ -286,6 +286,13 @@ typealias MusicTrack = TVCore.MusicTrack
         _ = lyricBoundaryRevision
         return lyrics?.index(at: lyricsTime)
     }
+    /// Every voice singing at this instant, refreshed at exact starts/ends as well as after seeks.
+    var currentLyricIndices: Set<Int> {
+        _ = position
+        _ = lyricBoundaryRevision
+        return lyrics?.activeIndices(at: lyricsTime) ?? []
+    }
+
     /// Read by the active lyric's display frames, independently of the quarter-second progress observer.
     var lyricsTime: Double { (seekingTo ?? (player.currentItem == nil ? position : currentSeconds)) + lyricsOffset }
     /// The lyrics the listener picked for this song instead of the ones found by themselves (#3995).
@@ -341,16 +348,22 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Shows `candidate`'s lyrics for this song from now on (#3995). False, and nothing changes, when that entry has no
     /// lyrics or its catalog doesn't answer.
     func useLyrics(_ candidate: MusicLyricsCandidate) async -> Bool {
-        guard let songID = track?.id else { return false }
+        guard !Task.isCancelled, let songID = track?.id else { return false }
         lyricsChoiceRevision += 1
         let revision = lyricsChoiceRevision
         guard let found = await MusicLyricsSearch().lyrics(for: candidate) else {
             if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
             return false
         }
-        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, track?.id == songID else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         let shown = await inAppScript(found, songID: songID)
-        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, track?.id == songID else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         lyricsPreferences.setChoice(candidate, for: songID)
         lyricsChoice = candidate
         lyricsTask?.cancel()
@@ -381,7 +394,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Associates an imported file with the song that was playing when the file picker opened.
     func importLyrics(_ text: String, name: String, for songID: String) async -> Bool {
-        guard track?.id == songID else { return false }
+        guard !Task.isCancelled, track?.id == songID else { return false }
         lyricsChoiceRevision += 1
         let revision = lyricsChoiceRevision
         guard var found = await Task.detached(priority: .userInitiated, operation: {
@@ -390,10 +403,16 @@ typealias MusicTrack = TVCore.MusicTrack
             if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
             return false
         }
-        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, track?.id == songID else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         found.sourceName = name
         let shown = await inAppScript(found, songID: songID)
-        guard lyricsChoiceRevision == revision, track?.id == songID else { return false }
+        guard !Task.isCancelled, lyricsChoiceRevision == revision, track?.id == songID else {
+            if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
+            return false
+        }
         guard lyricsPreferences.setImportedLyrics(found, for: songID) else {
             if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
             return false

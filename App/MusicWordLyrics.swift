@@ -2,7 +2,69 @@ import CoreText
 import SwiftUI
 import TVCore
 
-/// Shared by Now Playing, the lyrics sheet and Apple TV. Only the active timed line requests frames.
+/// A singer's side is independent of text direction: CoreText still sweeps Hebrew/Arabic right to left.
+enum MusicLyricAlignment: Hashable {
+    case leading, trailing
+
+    init(line: MusicLyricLine, primaryAgent: String?) {
+        if let agent = line.agent, !agent.isEmpty, let primaryAgent, agent != primaryAgent {
+            self = .trailing
+        } else { self = .leading }
+    }
+
+    static func primaryAgent(in lyrics: MusicLyrics) -> String? {
+        var first: String?
+        for line in lyrics.lines where line.isBackground != true {
+            guard let agent = line.agent, !agent.isEmpty else { continue }
+            // AMLL uses v1/v2 by convention; v2 may sing before v1. Custom identifiers
+            // use the first lead voice, and a background entrance never chooses the side.
+            if agent == "v1" { return agent }
+            if first == nil { first = agent }
+        }
+        return first
+    }
+
+    var horizontal: HorizontalAlignment { self == .trailing ? .trailing : .leading }
+    var frame: Alignment { self == .trailing ? .trailing : .leading }
+    var text: TextAlignment { self == .trailing ? .trailing : .leading }
+    var anchor: UnitPoint { self == .trailing ? .trailing : .leading }
+}
+
+/// Shared by Now Playing, the lyrics sheet and Apple TV. Background voices keep their own timing and row.
+struct MusicLyricRow: View {
+    let line: MusicLyricLine
+    let fontSize: CGFloat
+    let auxiliarySize: CGFloat
+    let active: Bool
+    let synced: Bool
+    let color: Color
+    let music: MusicPlaybackSession
+    var alignment: MusicLyricAlignment = .leading
+    var showsTranslation = true
+
+    var body: some View {
+        let scale: CGFloat = line.isBackground == true ? 0.72 : 1
+        VStack(alignment: alignment.horizontal, spacing: 4) {
+            MusicLyricText(line: line, fontSize: fontSize * scale, active: active, synced: synced,
+                           color: color, music: music, alignment: alignment)
+            if let romanization = line.romanization, !romanization.isEmpty {
+                Text(romanization)
+                    .font(.system(size: auxiliarySize * scale, weight: .medium))
+                    .foregroundStyle(color.opacity(active || !synced ? 0.8 : 0.32))
+            }
+            if showsTranslation, let translation = line.translation, !translation.isEmpty {
+                Text(translation)
+                    .font(.system(size: auxiliarySize * scale, weight: .semibold))
+                    .foregroundStyle(color.opacity(active || !synced ? 0.7 : 0.28))
+            }
+        }
+        .multilineTextAlignment(alignment.text)
+        .padding(alignment == .trailing ? .trailing : .leading, line.isBackground == true ? fontSize * 0.4 : 0)
+        .frame(maxWidth: .infinity, alignment: alignment.frame)
+    }
+}
+
+/// Only voices that are currently singing install a display-frame timeline; inactive rows draw once.
 struct MusicLyricText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let line: MusicLyricLine
@@ -11,6 +73,7 @@ struct MusicLyricText: View {
     let synced: Bool
     let color: Color
     let music: MusicPlaybackSession
+    var alignment: MusicLyricAlignment = .leading
     @State private var width: CGFloat = 0
     @State private var drawing: MusicLyricDrawing?
 
@@ -18,27 +81,29 @@ struct MusicLyricText: View {
         var line: MusicLyricLine
         var size: CGFloat
         var width: CGFloat
+        var alignment: MusicLyricAlignment
     }
 
     var body: some View {
         if synced, let words = line.words, !words.isEmpty {
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active || !music.isPlaying)) { _ in
-                let time = music.lyricsTime
-                Canvas { context, _ in
-                    guard let drawing else { return }
-                    let resolved = color.resolve(in: context.environment)
-                    context.withCGContext { cg in
-                        drawing.draw(in: cg, time: time, active: active,
-                                     color: resolved.cgColor, reduceMotion: reduceMotion)
+            Group {
+                if active {
+                    TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 30 : 1.0 / 60, paused: !music.isPlaying)) { _ in
+                        // Observe seeks even while the timeline is paused. Each frame still samples AVPlayer,
+                        // rather than interpolating the session's quarter-second progress updates.
+                        let _ = music.position
+                        canvas(time: music.lyricsTime, active: true)
                     }
+                } else {
+                    canvas(time: 0, active: false)
                 }
             }
             .frame(height: drawing?.height ?? fontSize * 1.4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: alignment.frame)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .task(id: LayoutKey(line: line, size: fontSize, width: width)) {
+            .task(id: LayoutKey(line: line, size: fontSize, width: width, alignment: alignment)) {
                 guard width > 0 else { return }
-                drawing = MusicLyricDrawing(line: line, fontSize: fontSize, width: width)
+                drawing = MusicLyricDrawing(line: line, fontSize: fontSize, width: width, alignment: alignment)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line.text)
@@ -46,6 +111,18 @@ struct MusicLyricText: View {
             Text(line.text.isEmpty ? "♪" : line.text)
                 .font(.system(size: fontSize, weight: .bold))
                 .foregroundStyle(color.opacity(active || !synced ? 1 : 0.32))
+                .frame(maxWidth: .infinity, alignment: alignment.frame)
+        }
+    }
+
+    private func canvas(time: Double, active: Bool) -> some View {
+        Canvas { context, _ in
+            guard let drawing else { return }
+            let resolved = color.resolve(in: context.environment)
+            context.withCGContext { cg in
+                drawing.draw(in: cg, time: time, active: active,
+                             color: resolved.cgColor, reduceMotion: reduceMotion)
+            }
         }
     }
 }
@@ -56,6 +133,7 @@ struct MusicLyricDrawing {
     private struct Row {
         var line: CTLine
         var top: CGFloat
+        var x: CGFloat
         var ascent: CGFloat
         var descent: CGFloat
     }
@@ -81,7 +159,7 @@ struct MusicLyricDrawing {
     private let fragments: [Fragment]
     private let wordWidths: [CGFloat]
 
-    init(line: MusicLyricLine, fontSize: CGFloat, width: CGFloat) {
+    init(line: MusicLyricLine, fontSize: CGFloat, width: CGFloat, alignment: MusicLyricAlignment = .leading) {
         self.width = max(1, width)
         self.fontSize = fontSize
         words = line.words ?? []
@@ -107,7 +185,8 @@ struct MusicLyricDrawing {
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             _ = CTLineGetTypographicBounds(shaped, &ascent, &descent, &leading)
             let row = rows.count
-            rows.append(Row(line: shaped, top: top, ascent: ascent, descent: descent))
+            let x = CGFloat(CTLineGetPenOffsetForFlush(shaped, alignment == .trailing ? 1 : 0, Double(self.width)))
+            rows.append(Row(line: shaped, top: top, x: x, ascent: ascent, descent: descent))
             // Caret offsets at a bidi boundary have two positions. Use the shaped glyph runs to
             // keep an RTL word's sweep inside its own glyphs, even in an otherwise LTR sentence.
             for run in CTLineGetGlyphRuns(shaped) as! [CTRun] {
@@ -186,7 +265,7 @@ struct MusicLyricDrawing {
         if !active {
             context.setFillColor(dim)
             for row in rows {
-                context.textPosition = CGPoint(x: 0, y: height - row.top - row.ascent)
+                context.textPosition = CGPoint(x: row.x, y: height - row.top - row.ascent)
                 CTLineDraw(row.line, context)
             }
             return
@@ -209,11 +288,11 @@ struct MusicLyricDrawing {
             let lift = emphasis * fontSize * 0.045
             context.saveGState()
             if fragment.clipLeft != nil || fragment.clipRight != nil {
-                let left = fragment.clipLeft ?? -fontSize
-                let right = fragment.clipRight ?? width + fontSize
+                let left = fragment.clipLeft.map { $0 + row.x } ?? -fontSize
+                let right = fragment.clipRight.map { $0 + row.x } ?? width + fontSize
                 context.clip(to: CGRect(x: left, y: -fontSize, width: max(0, right - left), height: height + fontSize * 2))
             }
-            context.textPosition = CGPoint(x: 0, y: baseline + lift)
+            context.textPosition = CGPoint(x: row.x, y: baseline + lift)
             context.setFillColor(progress >= 1 ? color : dim)
             if emphasis > 0 {
                 context.setShadow(offset: .zero, blur: fontSize * 0.1,
@@ -230,9 +309,9 @@ struct MusicLyricDrawing {
                 let end = start + feather
                 if let gradient, length > 0 {
                     context.setTextDrawingMode(.clip)
-                    context.textPosition = CGPoint(x: 0, y: baseline + lift)
+                    context.textPosition = CGPoint(x: row.x, y: baseline + lift)
                     CTRunDraw(fragment.run, context, fragment.glyphRange)
-                    let origin = fragment.rightToLeft ? fragment.x + fragment.width : fragment.x
+                    let origin = row.x + (fragment.rightToLeft ? fragment.x + fragment.width : fragment.x)
                     let direction: CGFloat = fragment.rightToLeft ? -1 : 1
                     context.drawLinearGradient(gradient,
                         start: CGPoint(x: origin + direction * start, y: baseline),
@@ -241,7 +320,7 @@ struct MusicLyricDrawing {
                 } else if length == 0 {
                     // A standalone combining glyph can have ink but no advance to sweep through.
                     context.setFillColor(color.copy(alpha: color.alpha * progress) ?? color)
-                    context.textPosition = CGPoint(x: 0, y: baseline + lift)
+                    context.textPosition = CGPoint(x: row.x, y: baseline + lift)
                     CTRunDraw(fragment.run, context, fragment.glyphRange)
                 }
             }

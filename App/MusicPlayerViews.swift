@@ -421,34 +421,22 @@ struct MusicLyricLines: View {
     @State private var scrolled: Int?
 
     var body: some View {
+        let activeIndices = store.music.currentLyricIndices
+        let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: size * 0.8) {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                    let active = lyrics.synced && index == current
+                    let active = activeIndices.contains(index)
                     let wordTimed = lyrics.synced && line.words?.isEmpty == false
-                    VStack(alignment: .leading, spacing: 4) {
-                        #if os(tvOS)
-                        // As Music on Apple TV: every line bold and white, the others faded.
-                        MusicLyricText(line: line, fontSize: size, active: active, synced: lyrics.synced, color: .white, music: store.music)
-                        if let translation = line.translation {
-                            Text(translation).font(.system(size: translationSize, weight: .semibold)).foregroundStyle(.white.opacity(active ? 0.7 : 0.25))
-                        }
-                        #else
-                        if active, line.words?.isEmpty == false {
-                            // Only the line being sung lights up word by word; every other line looks as LRC lines do.
-                            MusicLyricText(line: line, fontSize: size, active: true, synced: true, color: .primary, music: store.music)
-                        } else {
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: size, weight: active ? .bold : .semibold))
-                                .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(lyrics.synced ? 0.6 : 1)))
-                        }
-                        if let translation = line.translation {
-                            Text(translation).font(.system(size: translationSize)).foregroundStyle(active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-                        }
-                        #endif
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: .leading)
+                    let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
+                    #if os(tvOS)
+                    let color = Color.white
+                    #else
+                    let color = Color.primary
+                    #endif
+                    MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
+                                  synced: lyrics.synced, color: color, music: store.music, alignment: alignment)
+                    .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: alignment.anchor)
                     .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.25)), value: active)
                     .contentShape(Rectangle())
                     #if !os(tvOS)

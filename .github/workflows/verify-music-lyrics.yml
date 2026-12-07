@@ -1,0 +1,339 @@
+name: Verify music lyrics
+run-name: Music lyrics ${{ inputs.mode }} at ${{ inputs.target_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character feature commit to verify (in this repository)
+        required: true
+        type: string
+      mode:
+        description: Focused lyrics tests or the full repository verification
+        required: true
+        default: focused
+        type: choice
+        options: [focused, full]
+      live_ttml:
+        description: Also smoke-test real NetEase/QQ automatic TTML and manual search/download
+        required: true
+        default: false
+        type: boolean
+      runner:
+        description: xcode-27 last ran successfully on this fork; macos-latest is a hosted fallback
+        required: true
+        default: xcode-27
+        type: choice
+        options: [xcode-27, macos-latest]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: music-lyrics-${{ github.repository }}-${{ inputs.mode }}-${{ inputs.target_sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TARGET_SHA: ${{ inputs.target_sha }}
+  JOBS: '2'
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+
+jobs:
+  verify:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Validate exact revision input
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::target_sha must be a full lowercase 40-character commit SHA.'
+            exit 2
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify revision, upstream ancestry and available toolchain
+        id: revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/lyrics-evidence
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          printf 'requested=%s\ntested=%s\nworkflow=%s\nrun=%s/%s/actions/runs/%s\n' \
+            "$TARGET_SHA" "$(git rev-parse HEAD)" "$GITHUB_WORKFLOW_REF" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            > build/lyrics-evidence/revision.txt
+          # Fetch only: the caller must update the feature branch and dispatch a NEW exact SHA.
+          git fetch --no-tags https://github.com/jo32/tvbox-silicon.git main
+          upstream=$(git rev-parse FETCH_HEAD)
+          printf 'upstream=%s\n' "$upstream" >> build/lyrics-evidence/revision.txt
+          if ! git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "::error::target_sha does not contain upstream main ($upstream). Update the feature branch outside CI, push it normally, then dispatch its new exact SHA. CI will not rebase or push."
+            exit 1
+          fi
+          if [[ "$(uname -m)" != arm64 ]]; then
+            echo '::error::The Apple runtime recipes require an arm64 Mac. Select xcode-27 or an arm64 GitHub-hosted macOS runner.'
+            exit 1
+          fi
+          {
+            sw_vers
+            uname -m
+            xcode-select -p
+            xcodebuild -version
+            swift --version
+            xcodebuild -showsdks
+            for sdk in macosx iphoneos iphonesimulator appletvos appletvsimulator; do
+              printf '%s: ' "$sdk"
+              xcrun --sdk "$sdk" --show-sdk-version
+            done
+          } 2>&1 | tee build/lyrics-evidence/toolchain.log
+          toolchain=$(shasum -a 256 build/lyrics-evidence/toolchain.log | cut -c1-16)
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Requested/tested commit: %s\n\n' "$TARGET_SHA"
+            printf 'Upstream main at start: %s\n\n' "$upstream"
+            printf 'Workflow definition: %s\n\n' "$GITHUB_WORKFLOW_REF"
+            printf 'Mode: **%s**, runner: **%s**\n' "$VERIFY_MODE" "$VERIFY_RUNNER"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERIFY_MODE: ${{ inputs.mode }}
+          VERIFY_RUNNER: ${{ inputs.runner }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        if: inputs.mode == 'full'
+        with:
+          distribution: temurin
+          java-version: '19'
+          architecture: aarch64
+
+      - name: Install verification tools
+        run: |
+          set -euo pipefail
+          brew install autoconf automake libtool pkgconf cmake ninja xcodegen ffmpeg
+          if [[ "$VERIFY_MODE" == full ]]; then brew install maven uv; fi
+        env:
+          VERIFY_MODE: ${{ inputs.mode }}
+
+      - uses: actions/cache/restore@v4
+        id: media-cache
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg/*/FFmpeg.xcframework
+            ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
+          key: lyrics-media-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.revision.outputs.toolchain }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh') }}
+
+      - name: Prepare production media libraries
+        run: |
+          set -euo pipefail
+          Scripts/build-apple-ffmpeg.sh 2>&1 | tee build/lyrics-evidence/ffmpeg.log
+          Scripts/build-apple-libass.sh 2>&1 | tee build/lyrics-evidence/libass.log
+
+      - uses: actions/cache/save@v4
+        if: steps.media-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg/*/FFmpeg.xcframework
+            ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
+          key: ${{ steps.media-cache.outputs.cache-primary-key }}
+
+      - name: Run Swift lyrics regression tests
+        run: |
+          set -euo pipefail
+          swift test --jobs "$JOBS" --no-parallel --filter 'ttml|TTML|lyric|Lyric|yrc|YRC|qrc|QRC' \
+            2>&1 | tee build/lyrics-evidence/swift-lyrics.log
+
+      - name: Smoke-test live automatic TTML and manual search/download
+        if: inputs.live_ttml
+        env:
+          ONLINE_TTML_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          swift test --skip-build --no-parallel \
+            --filter 'onlineTTMLLiveServiceFindsNetEaseAndQQOnlyTracks|ttmlManualLiveSearchAndDownload' \
+            2>&1 | tee build/lyrics-evidence/live-ttml.log
+
+      - name: Run native lyric rendering tests
+        run: |
+          set -euo pipefail
+          PLAYBACK_ONLY_TESTING=PlaybackHistoryTests/MusicLyricsRenderingTests \
+            Scripts/test-playback-history.sh macOS 2>&1 | tee build/lyrics-evidence/native-lyrics.log
+
+      - name: Run deterministic TTML search UI tests
+        run: |
+          set -euo pipefail
+          # The main project has no UI-test scheme. Use the production App sources in
+          # the same isolated macOS host as test-music-settings-ui.sh, with the new suite.
+          test -f UITests/MusicTTMLSearchTests.swift
+          out=build/MusicLyricsUI-macOS
+          mkdir -p "$out"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          out = Path("build/MusicLyricsUI-macOS")
+          (out / "RuntimeUnavailable.c").write_text(r'''#include <string.h>
+          char *TVAppleRuntimeRequest(const char *resources, const char *request) {
+              return strdup("{\"error\":\"JAR runtime excluded from isolated lyrics UI tests\"}");
+          }
+          char *TVPythonRequest(const char *resources, const char *request) {
+              return strdup("{\"error\":\"Python runtime excluded from isolated lyrics UI tests\"}");
+          }
+          ''')
+          project = {
+              "name": "MusicLyricsUI",
+              "options": {"deploymentTarget": {"macOS": "15.0"}},
+              "packages": {
+                  "TVCore": {"path": "../../Packages/TVCore"},
+                  "Sparkle": {"url": "https://github.com/sparkle-project/Sparkle", "exactVersion": "2.10.0"},
+                  "ColorfulX": {"url": "https://github.com/Lakr233/ColorfulX", "exactVersion": "6.2.1"},
+              },
+              "targets": {
+                  "MusicLyricsUI": {
+                      "type": "application", "platform": "macOS",
+                      "sources": [{"path": "../../App"}, {"path": "../../Widgets/Shared"},
+                                  {"path": "../../Widgets/Resources"}, {"path": "RuntimeUnavailable.c"}],
+                      "dependencies": [{"package": "TVCore"}, {"package": "TVCore", "product": "WidgetData"},
+                                       {"package": "Sparkle"}, {"package": "ColorfulX"}],
+                      "settings": {
+                          "SWIFT_VERSION": "6.0", "GENERATE_INFOPLIST_FILE": True,
+                          "OTHER_SWIFT_FLAGS": "$(inherited) -Xfrontend -disable-dynamic-actor-isolation",
+                          "ENABLE_DEBUG_DYLIB": False, "ASSETCATALOG_COMPILER_APPICON_NAME": "",
+                          "PRODUCT_BUNDLE_IDENTIFIER": "com.tvbox.yingxia.qa.music-lyrics",
+                      },
+                      "info": {"path": "Info.plist", "properties": {
+                          "CFBundleDisplayName": "Music Lyrics UI QA",
+                          "NSAppTransportSecurity": {"NSAllowsArbitraryLoads": True},
+                      }},
+                  },
+                  "MusicLyricsUITests": {
+                      "type": "bundle.ui-testing", "platform": "macOS",
+                      "sources": [{"path": "../../UITests/MusicTTMLSearchTests.swift"}],
+                      "dependencies": [{"target": "MusicLyricsUI"}],
+                      "settings": {"SWIFT_VERSION": "6.0", "GENERATE_INFOPLIST_FILE": True,
+                                   "PRODUCT_BUNDLE_IDENTIFIER": "com.tvbox.yingxia.qa.music-lyrics-tests"},
+                  },
+              },
+              "schemes": {"MusicLyricsAcceptance": {
+                  "build": {"targets": {"MusicLyricsUI": "all", "MusicLyricsUITests": ["test"]}},
+                  "test": {"targets": ["MusicLyricsUITests"]},
+              }},
+          }
+          (out / "project.yml").write_text(json.dumps(project, indent=2))
+          PY
+          defaults write com.tvbox.yingxia.qa.music-lyrics playOnReceives -bool false
+          defaults write com.tvbox.yingxia.qa.music-lyrics bilibiliCastEnabled -bool false
+          xcodegen generate --spec "$out/project.yml"
+          xcodebuild -jobs "$JOBS" -project "$out/MusicLyricsUI.xcodeproj" -scheme MusicLyricsAcceptance \
+            -destination 'platform=macOS' -derivedDataPath "$out/DerivedData" \
+            -resultBundlePath "$out/Results.xcresult" \
+            -only-testing:MusicLyricsUITests/MusicTTMLSearchTests \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180 \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO -collect-test-diagnostics never test \
+            2>&1 | tee build/lyrics-evidence/ttml-search-ui.log
+
+      - name: Prepare desktop runtime hosts
+        if: inputs.mode == 'full'
+        run: |
+          set -euo pipefail
+          Scripts/build-java-host.sh 2>&1 | tee build/lyrics-evidence/java-host.log
+          Scripts/build-script-host.sh 2>&1 | tee build/lyrics-evidence/script-host.log
+          Scripts/build-python-host.sh 2>&1 | tee build/lyrics-evidence/python-host.log
+
+      - uses: actions/cache/restore@v4
+        id: runtime-cache
+        if: inputs.mode == 'full'
+        with:
+          path: build/AppleRuntime
+          key: lyrics-runtime-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.revision.outputs.toolchain }}-${{ hashFiles('Runtime/AppleRuntime/**', 'Scripts/build-apple-jvm.sh', 'Scripts/build-apple-native-bindings.sh', 'Scripts/build-apple-libffi.sh', 'Scripts/build-apple-interpreter.sh', 'Scripts/package-apple-runtime.sh') }}
+
+      - name: Prepare required iOS and tvOS runtimes
+        if: inputs.mode == 'full' && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          Scripts/package-apple-runtime.sh ios 2>&1 | tee build/lyrics-evidence/runtime-ios.log
+          Scripts/package-apple-runtime.sh tvos 2>&1 | tee build/lyrics-evidence/runtime-tvos.log
+
+      - uses: actions/cache/save@v4
+        if: inputs.mode == 'full' && steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/AppleRuntime
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
+      - name: Refresh embedded Java hosts and generate app project
+        if: inputs.mode == 'full'
+        run: |
+          set -euo pipefail
+          # Runtime archives may be cached; the current Java host must always be embedded.
+          Scripts/sync-apple-javahost.sh iphoneos
+          Scripts/sync-apple-javahost.sh appletvos
+          xcodegen generate
+          git diff --binary > build/lyrics-evidence/generated-project.patch
+
+      - name: Run full repository verification through its queue
+        if: inputs.mode == 'full'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Clear inherited overrides so Scripts/verify.sh owns its shared locks and priority.
+          unset VERIFY_DIRECT VERIFY_SLOT VERIFY_STARTED VERIFY_LOCK_DIR VERIFY_SLOTS
+          Scripts/verify.sh 2>&1 | tee build/lyrics-evidence/full-verify.log
+
+      - name: Recheck exact revision and current upstream
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git fetch --no-tags https://github.com/jo32/tvbox-silicon.git main
+          upstream=$(git rev-parse FETCH_HEAD)
+          printf 'upstream_at_finish=%s\n' "$upstream" >> build/lyrics-evidence/revision.txt
+          if ! git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "::error::Upstream main advanced to $upstream during verification. Update the feature branch outside CI and dispatch its new SHA before opening the PR."
+            exit 1
+          fi
+          printf '\nVerified the requested commit and upstream ancestry after all checks.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export native test evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p build/lyrics-evidence
+          test ! -d .git || git status --short > build/lyrics-evidence/worktree-status.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          roots = [Path("build/PlaybackHistory-macOS/DerivedData/Logs/Test"), Path("build/MusicLyricsUI-macOS")]
+          for root in roots:
+              for result in sorted(root.glob("*.xcresult")):
+                  label = root.parts[1] + "-" + result.stem
+                  dest = Path("build/lyrics-evidence") / label
+                  subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(result),
+                                  "--output-path", str(dest)], check=False)
+                  with (Path("build/lyrics-evidence") / (label + "-summary.json")).open("w") as output:
+                      subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)],
+                                     stdout=output, check=False)
+          PY
+
+      - name: Upload verification logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: music-lyrics-${{ inputs.mode }}-${{ inputs.target_sha }}-${{ github.run_attempt }}
+          path: |
+            build/lyrics-evidence
+            build/verify-*.log
+            build/MusicLyricsUI-macOS/Results.xcresult
+            build/PlaybackHistory-macOS/DerivedData/Logs/Test/*.xcresult
+            ~/Library/Caches/tvbox-verify/runs.log
+          if-no-files-found: warn
+          retention-days: 14

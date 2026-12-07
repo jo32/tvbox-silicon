@@ -1,6 +1,6 @@
 import Foundation
 
-/// Optional community lyrics. An empty mirror uses the AMLL API; a mirror receives only catalog IDs.
+/// Optional community lyrics. An empty mirror uses AMLL and its official repository; a mirror receives only catalog IDs.
 public struct MusicOnlineTTMLSettings: Equatable, Sendable {
     public static let enabledKey = "musicOnlineTTMLEnabled"
     public static let mirrorTemplateKey = "musicOnlineTTMLMirrorTemplate"
@@ -91,6 +91,7 @@ public actor MusicOnlineTTMLCache {
 /// Loads word-timed TTML by catalog ID, then by strict recording metadata when using the official API.
 public struct MusicOnlineTTMLSource: Sendable {
     private static let api = "https://api.amll.dev/v1/lyrics"
+    private static let repository = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/refs/heads/main"
     private static let jsonLimit = 2 * 1_024 * 1_024
     private static let ttmlLimit = 1_024 * 1_024
     private let settings: MusicOnlineTTMLSettings
@@ -137,12 +138,28 @@ public struct MusicOnlineTTMLSource: Sendable {
         for catalog in order {
             try Task.checkCancellation()
             var ids = track.ids[catalog].map { [$0] } ?? []
-            if catalog == .qq, let numericID = track.qqSongID, Int64(numericID).map({ $0 > 0 }) == true,
-               !ids.contains(numericID) { ids.append(numericID) }
+            if catalog == .qq {
+                var numericID = track.qqSongID.flatMap { Int64($0).map({ $0 > 0 }) == true ? $0 : nil }
+                // The documented QQ repository uses numeric song IDs. Resolve an older saved MID
+                // before slow service misses consume the budget needed to reach that file.
+                if settings.template.isEmpty, numericID == nil, let mid = ids.first,
+                   !mid.isEmpty, mid.utf8.count <= 512, Int64(mid) == nil {
+                    do { numericID = try await qqSongID(for: mid) }
+                    catch {
+                        try Task.checkCancellation()
+                        if error is CancellationError { throw error }
+                        unavailable = true
+                    }
+                }
+                if let numericID, !ids.contains(numericID) {
+                    if settings.template.isEmpty { ids.insert(numericID, at: 0) }
+                    else { ids.append(numericID) }
+                }
+            }
             for id in ids {
                 try Task.checkCancellation()
-                guard !id.isEmpty, id.utf8.count <= 512, let url = url(songID: id, platform: catalog) else { continue }
-                let result = try await get(url, platform: catalog, json: settings.template.isEmpty)
+                guard !id.isEmpty, id.utf8.count <= 512 else { continue }
+                let result = try await catalogLyrics(songID: id, platform: catalog)
                 switch result {
                 case .found: return result
                 case .unavailable: unavailable = true
@@ -160,23 +177,32 @@ public struct MusicOnlineTTMLSource: Sendable {
             case .missing: break
             }
         }
-        // Older saved QQ songs have only a MID, sometimes no album for strict metadata matching.
-        // Resolve that exact MID, rather than guessing a recording by title or artist. A custom mirror
-        // remains isolated: it only receives IDs already held in the track.
-        if settings.template.isEmpty, track.qqSongID == nil, let mid = track.ids[.qq],
-           !mid.isEmpty, mid.utf8.count <= 512, Int64(mid) == nil {
-            let numericID = try await qqSongID(for: mid)
-            try Task.checkCancellation()
-            if let url = url(songID: numericID, platform: .qq) {
-                let result = try await get(url, platform: .qq, json: true)
-                switch result {
-                case .found: return result
-                case .unavailable: unavailable = true
-                case .missing: break
-                }
-            }
-        }
         return unavailable ? .unavailable : .missing
+    }
+
+    private func catalogLyrics(songID: String, platform: MusicPlatform) async throws -> Result {
+        guard let url = url(songID: songID, platform: platform) else { return .missing }
+        let service = try await get(url, platform: platform, json: settings.template.isEmpty)
+        if case .found = service { return service }
+        try Task.checkCancellation()
+        // The repository is the documented catalog-ID lookup. It also works when the API is
+        // unavailable or its index has not caught up with a newly merged TTML document.
+        guard settings.template.isEmpty, let repositoryURL = repositoryURL(songID: songID, platform: platform) else {
+            return service
+        }
+        let repository = try await get(repositoryURL, platform: platform, json: false)
+        if case .found = repository { return repository }
+        // A failure at either upstream must not overwrite stale, successfully cached lyrics.
+        if case .unavailable = service { return .unavailable }
+        return repository
+    }
+
+    private func repositoryURL(songID: String, platform: MusicPlatform) -> URL? {
+        // Both repository folders use positive numeric catalog IDs, never QQ MIDs or URL paths.
+        guard !songID.isEmpty, songID.utf8.allSatisfy({ (48...57).contains($0) }),
+              Int64(songID).map({ $0 > 0 }) == true else { return nil }
+        let directory = platform == .netease ? "ncm-lyrics" : "qq-lyrics"
+        return URL(string: "\(Self.repository)/\(directory)/\(songID).ttml")
     }
 
     private func qqSongID(for mid: String) async throws -> String {
@@ -185,8 +211,8 @@ public struct MusicOnlineTTMLSource: Sendable {
                          "param": ["song_mid": mid]],
         ])
         let url = MusicHTTP.url("https://u.y.qq.com/cgi-bin/musicu.fcg", [("data", String(decoding: data, as: UTF8.self))])
-        let request = MusicHTTP.request(url, timeout: 3, headers: ["Referer": "https://y.qq.com/"])
-        let response = try await MusicHTTP.withTimeout(3) { try await transport.send(request, limit: Self.jsonLimit + 1) }
+        let request = MusicHTTP.request(url, timeout: 2, headers: ["Referer": "https://y.qq.com/"])
+        let response = try await MusicHTTP.withTimeout(2) { try await transport.send(request, limit: Self.jsonLimit + 1) }
         try Task.checkCancellation()
         guard (200..<300).contains(response.status), !response.truncated, response.body.count <= Self.jsonLimit,
               let json = try? JSONDecoder().decode(JSONValue.self, from: response.body),
@@ -212,8 +238,12 @@ public struct MusicOnlineTTMLSource: Sendable {
     private func get(_ url: URL, platform: MusicPlatform, json: Bool) async throws -> Result {
         let response: MusicHTTPResponse
         do {
-            response = try await transport.send(MusicHTTP.request(url, timeout: 8),
-                                                limit: (json ? Self.jsonLimit : Self.ttmlLimit) + 1)
+            // Reserve repository time even when an old QQ MID first needs a two-second resolution.
+            let timeout: TimeInterval = settings.template.isEmpty ? (json ? 2 : 3) : 8
+            response = try await MusicHTTP.withTimeout(timeout) {
+                try await transport.send(MusicHTTP.request(url, timeout: timeout),
+                                         limit: (json ? Self.jsonLimit : Self.ttmlLimit) + 1)
+            }
         } catch {
             try Task.checkCancellation()
             if error is CancellationError { throw error }
@@ -234,9 +264,10 @@ public struct MusicOnlineTTMLSource: Sendable {
             guard let decoded = String(data: response.body, encoding: .utf8) else { return .unavailable }
             text = decoded
         }
+        // A damaged document is a temporary provider failure, not proof that this song has no words.
         guard text.utf8.count <= Self.ttmlLimit,
-              var lyrics = MusicLyrics.parseTTML(text, platform: platform), lyrics.synced,
-              lyrics.lines.contains(where: { !($0.words?.isEmpty ?? true) }) else { return .missing }
+              var lyrics = MusicLyrics.parseTTML(text, platform: platform) else { return .unavailable }
+        guard lyrics.synced, lyrics.lines.contains(where: { !($0.words?.isEmpty ?? true) }) else { return .missing }
         lyrics.sourceName = "AMLL TTML DB"
         return .found(lyrics)
     }
@@ -279,7 +310,7 @@ public struct MusicOnlineTTMLSource: Sendable {
 
     private func cacheKey(_ track: MusicTrack, platform: MusicPlatform?) -> String {
         let ids = track.ids.sorted { $0.key.rawValue < $1.key.rawValue }.flatMap { [$0.key.rawValue, $0.value] }
-        let values = [settings.template.isEmpty ? Self.api : settings.template, platform?.rawValue ?? "", track.title,
+        let values = [settings.template.isEmpty ? Self.api + "|repository-v1" : settings.template, platform?.rawValue ?? "", track.title,
                       track.album ?? "", track.tags.sorted().map(\.rawValue).joined(separator: ","), String(track.artists.count)]
             + track.artists.sorted() + [String(ids.count)] + ids + [track.qqSongID ?? ""]
         return values.map { "\($0.utf8.count):\($0)" }.joined()

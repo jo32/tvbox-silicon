@@ -48,11 +48,16 @@ private func ttml(_ content: String) -> String {
 
 @Test func ttmlKeepsTranslationsApartFromSungAndBackgroundWords() throws {
     let lyrics = try #require(MusicLyrics.parse(ttml("""
-    <p begin="2s" end="5s"><span begin="2s" end="3s">你</span><span ttm:role="x-bg"><span begin="3s" end="4s">好</span></span><span ttm:role="x-translation">Hello</span><span ttm:role="x-roman">ni hao</span></p>
+    <p begin="2s" end="5s" ttm:agent="v1"><span begin="2s" end="3s">你</span><span ttm:role="x-bg" ttm:agent="v2"><span begin="3s" end="4s">好</span><span ttm:role="x-translation">Good</span><span ttm:role="x-roman">hao</span></span><span ttm:role="x-translation">You</span><span ttm:role="x-roman">ni</span></p>
     """), platform: .netease))
-    #expect(lyrics.lines[0].text == "你好")
-    #expect(lyrics.lines[0].translation == "Hello")
-    #expect(lyrics.lines[0].words?.map(\.text) == ["你", "好"])
+    #expect(lyrics.lines.map(\.text) == ["你", "好"])
+    #expect(lyrics.lines.map(\.time) == [2, 3])
+    #expect(lyrics.lines[0].translation == "You" && lyrics.lines[0].romanization == "ni")
+    #expect(lyrics.lines[0].words?.map(\.text) == ["你"])
+    #expect(lyrics.lines[0].isBackground != true && lyrics.lines[0].agent == "v1")
+    #expect(lyrics.lines[1].translation == "Good" && lyrics.lines[1].romanization == "hao")
+    #expect(lyrics.lines[1].words?.map(\.text) == ["好"])
+    #expect(lyrics.lines[1].isBackground == true && lyrics.lines[1].agent == "v2")
 }
 
 @Test func ttmlParsesPrefixedElementsDurationsAndNestedWordSpans() throws {
@@ -136,6 +141,7 @@ private func ttml(_ content: String) -> String {
     let old = Data(#"{"lines":[{"time":1,"text":"Old lyrics"}],"synced":true,"platform":"qq"}"#.utf8)
     let legacy = try JSONDecoder().decode(MusicLyrics.self, from: old)
     #expect(legacy.lines[0].words == nil && legacy.lines[0].endTime == nil)
+    #expect(legacy.lines[0].romanization == nil && legacy.lines[0].isBackground == nil && legacy.lines[0].agent == nil)
     #expect(legacy.index(at: 200) == 0)
     let timed = try #require(MusicLyrics.parse(ttml("<p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">New</span></p>"), platform: .qq))
     #expect(try JSONDecoder().decode(MusicLyrics.self, from: JSONEncoder().encode(timed)) == timed)
@@ -161,11 +167,12 @@ private func ttml(_ content: String) -> String {
 private struct WordLyricsTransport: MusicTransport {
     func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
         let url = try #require(request.url)
-        #expect(url.path == "/api/song/lyric")
+        #expect(url.path == "/api/song/lyric/v1")
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-        #expect(query.contains(URLQueryItem(name: "lv", value: "1")))
-        #expect(query.contains(URLQueryItem(name: "tv", value: "1")))
-        #expect(query.contains(URLQueryItem(name: "yv", value: "1")))
+        #expect(query.contains(URLQueryItem(name: "cp", value: "false")))
+        for name in ["lv", "tv", "rv", "kv", "yv", "ytv", "yrv"] {
+            #expect(query.contains(URLQueryItem(name: name, value: "0")))
+        }
         #expect(query.contains(URLQueryItem(name: "id", value: "test-song")))
         return MusicHTTPResponse(status: 200, body: Data(#"{"code":200,"lrc":{"lyric":"[00:02.00]Hello"},"yrc":{"lyric":"[2000,1000](2000,1000,0)Hello"}}"#.utf8))
     }
@@ -246,4 +253,164 @@ private struct WordLyricsTransport: MusicTransport {
     #expect(lyrics.lines[0].text == "（你？好）")
     #expect(lyrics.lines[0].words?.map(\.text) == ["（你", "？好）"])
     #expect(lyrics.lines[0].words?.map(\.endTime) == [3, 5])
+}
+
+// Format examples: https://github.com/amll-dev/amll-ttml-db/wiki/格式规范
+@Test func ttmlAMLLNumericTimesDoNotClampAnIndependentBackgroundVoice() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p begin="5" end="7.722" ttm:agent="lead"><span begin="5" end="6.5">Main</span><span ttm:role="x-bg"><span begin="4" end="5">(Back </span><span begin="5" end="7.761">voice)</span></span></p>
+    """), platform: .qq))
+    #expect(lyrics.synced && lyrics.lines.map(\.text) == ["(Back voice)", "Main"])
+    #expect(lyrics.lines[0].time == 4 && lyrics.lines[0].endTime == 7.761)
+    #expect(lyrics.lines[0].words?.map(\.time) == [4, 5])
+    #expect(lyrics.lines[0].words?.map(\.endTime) == [5, 7.761])
+    #expect(lyrics.lines[0].isBackground == true && lyrics.lines[0].agent == "lead")
+    #expect(lyrics.lines[1].time == 5 && lyrics.lines[1].endTime == 7.722)
+    #expect(lyrics.lines[1].words?.map(\.text) == ["Main"])
+}
+
+@Test func ttmlInfersMissingLineTimesFromSyllablesAndInheritsSpaceAndAgent() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML("""
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:space="preserve"><body ttm:agent="singer"><div><p><span begin="1.25" end="2">A  </span><span begin="2" end="2.5">song</span></p></div></body></tt>
+    """, platform: .qq))
+    #expect(lyrics.synced && lyrics.lines[0].time == 1.25 && lyrics.lines[0].endTime == 2.5)
+    #expect(lyrics.lines[0].text == "A  song" && lyrics.lines[0].agent == "singer")
+    #expect(lyrics.lines[0].words?.map(\.text) == ["A  ", "song"])
+}
+
+@Test func ttmlLinksAppleHeadTranslationsAndTransliterationsToTheirOwnVoices() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML("""
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal">
+      <head><metadata><iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+        <translations><translation type="subtitle" xml:lang="en"><text for="L1">Rain<span ttm:role="x-bg">(Echo)</span></text><text for="unused">Not a sung line</text></translation></translations>
+        <transliterations><transliteration xml:lang="ja-Latn"><text for="L1"><span begin="1" end="2">ame</span><span ttm:role="x-bg">(a)</span></text></transliteration></transliterations>
+      </iTunesMetadata></metadata></head>
+      <body><div><p begin="1" end="4" itunes:key="L1" ttm:agent="v1"><span begin="1" end="2">雨</span><span ttm:role="x-bg"><span begin="3" end="4">(あ)</span></span><span ttm:role="x-translation">Rain</span><span ttm:role="x-roman">ame</span></p></div></body>
+    </tt>
+    """, platform: .netease))
+    #expect(lyrics.lines.map(\.text) == ["雨", "(あ)"])
+    #expect(lyrics.lines[0].translation == "Rain" && lyrics.lines[0].romanization == "ame")
+    #expect(lyrics.lines[1].translation == "(Echo)" && lyrics.lines[1].romanization == "(a)")
+    #expect(lyrics.lines[0].words?.map(\.text) == ["雨"])
+    #expect(lyrics.lines[1].words?.map(\.time) == [3])
+}
+
+@Test func ttmlRubyReadingsTimeTheBaseTextWithoutDuplicatingIt() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML("""
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"><body><div><p begin="27.690" end="27.950"><span tts:ruby="container"><span tts:ruby="base">所</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="27.690" end="27.820">しょ</span></span></span><span tts:ruby="container"><span tts:ruby="base">詮</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="27.820" end="27.880">せ</span><span tts:ruby="text" begin="27.880" end="27.950">ん</span></span></span></p></div></body></tt>
+    """, platform: .qq))
+    #expect(lyrics.lines[0].text == "所詮")
+    #expect(lyrics.lines[0].words?.map(\.text) == ["所", "詮"])
+    #expect(lyrics.lines[0].words?.map(\.time) == [27.690, 27.820])
+    #expect(lyrics.lines[0].words?.map(\.endTime) == [27.820, 27.950])
+}
+
+@Test func ttmlRubyReadingsKeepTheirOwnTimingInsideAnExplicitBackgroundSpan() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML("""
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:tts="http://www.w3.org/ns/ttml#styling"><body><div><p begin="1" end="5"><span begin="1" end="5">Lead</span><span ttm:role="x-bg" begin="1" end="5"><span tts:ruby="container"><span tts:ruby="base">所</span><span tts:ruby="text" begin="2" dur="0.2">しょ</span></span><span tts:ruby="container"><span tts:ruby="base">詮</span><span tts:ruby="text" begin="3" end="3.2">せん</span></span><span tts:ruby="container" begin="3.3" end="3.7"><span tts:ruby="base">何</span><span tts:ruby="text" begin="3.4" end="3.5">なん</span></span><span tts:ruby="container" dur="0.4"><span tts:ruby="base">時</span><span tts:ruby="text" begin="4" end="4.2">じ</span></span></span></p></div></body></tt>
+    """, platform: .qq))
+    let background = try #require(lyrics.lines.first { $0.isBackground == true })
+    #expect(background.text == "所詮何時")
+    #expect(background.time == 1 && background.endTime == 5)
+    #expect(background.words?.map(\.text) == ["所", "詮", "何", "時"])
+    #expect(background.words?.map(\.time) == [2, 3, 3.3, 4])
+    #expect(background.words?.map(\.endTime) == [2.2, 3.2, 3.7, 4.4])
+}
+
+@Test func ttmlInvalidParentTimingCannotBeRescuedByAChildBackgroundVoice() {
+    for time in ["NaN", "Infinity", "-2", "00:60", "1:02:60", "1e309"] {
+        let text = ttml("<p begin=\"\(time)\" end=\"10\"><span ttm:role=\"x-bg\"><span begin=\"2\" end=\"3\">Voice</span></span></p>")
+        #expect(MusicLyrics.parseTTML(text, platform: .qq) == nil)
+    }
+}
+
+@Test func auxiliaryRomanizationAlignsWithWordsAndPreservesTTMLValuesWithoutAnnotatingBackgrounds() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p begin="2" end="3"><span begin="2" end="3">你</span><span ttm:role="x-roman">ni</span><span ttm:role="x-bg"><span begin="2" end="3">(啊)</span></span></p>
+    <p begin="4" end="5"><span begin="4" end="5">好</span><span ttm:role="x-bg"><span begin="4" end="5">(呀)</span></span></p>
+    <p begin="8" end="9"><span begin="8" end="9">远</span></p>
+    """), platform: .netease))
+    let updated = lyrics.addingRomanization("[00:02.10]replacement\n[00:04.20]hao\n[00:09.00]yuan")
+        .addingTranslation("[00:02.00]You\n[00:04.00]Good")
+    let main = updated.lines.filter { $0.isBackground != true }
+    let background = updated.lines.filter { $0.isBackground == true }
+    #expect(main.map(\.romanization) == ["ni", "hao", nil])
+    #expect(main.map(\.translation) == ["You", "Good", nil])
+    #expect(background.allSatisfy { $0.romanization == nil && $0.translation == nil })
+    #expect(updated.lines.map(\.words) == lyrics.lines.map(\.words))
+    #expect(updated.lines.map(\.time) == lyrics.lines.map(\.time))
+}
+
+@Test func ttmlHighlightsAllActiveVoicesWhileKeepingTheLeadScrollAnchor() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p begin="1" end="8" ttm:agent="v1">Long voice</p>
+    <p begin="2" end="6" ttm:agent="v2">Duet<span ttm:role="x-bg" ttm:agent="v3"><span begin="3" end="4">Echo</span></span></p>
+    """), platform: .qq))
+    #expect(lyrics.lines.map(\.agent) == ["v1", "v2", "v3"])
+    #expect(lyrics.activeIndices(at: 0.5).isEmpty)
+    #expect(lyrics.activeIndices(at: 1.5) == [0])
+    #expect(lyrics.activeIndices(at: 2.5) == [0, 1])
+    #expect(lyrics.activeIndices(at: 3.5) == [0, 1, 2])
+    #expect(lyrics.index(at: 3.5) == 1)
+    #expect(lyrics.activeIndices(at: 4) == [0, 1])
+    #expect(lyrics.activeIndices(at: 6) == [0])
+    #expect(lyrics.index(at: 6) == 0)
+    #expect(lyrics.activeIndices(at: 8).isEmpty)
+    #expect(lyrics.index(at: 8) == 0)
+    #expect(lyrics.activeIndices(at: .nan).isEmpty)
+    #expect(lyrics.activeIndices(at: .infinity).isEmpty)
+    #expect(try JSONDecoder().decode(MusicLyrics.self, from: JSONEncoder().encode(lyrics)) == lyrics)
+}
+
+@Test func activeLyricsRetainLegacyLRCIntervalsAndSimultaneousTimestamps() throws {
+    let lyrics = try #require(MusicLyrics.parse("[00:01.00]First voice\n[00:01.00]Second voice\n[00:04.00]Next line", platform: .qq))
+    #expect(lyrics.activeIndices(at: 0).isEmpty)
+    #expect(lyrics.activeIndices(at: 1) == [0, 1])
+    #expect(lyrics.activeIndices(at: 3.99) == [0, 1])
+    #expect(lyrics.index(at: 3.99) == 1)
+    #expect(lyrics.activeIndices(at: 4) == [2])
+    #expect(lyrics.activeIndices(at: 100) == [2])
+    let plain = try #require(MusicLyrics.parse("Unsynced words", platform: .qq))
+    #expect(plain.activeIndices(at: 100).isEmpty)
+}
+
+@Test func ttmlSpacePreservationInheritsAndCanBeResetWithinTheDocument() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML("""
+    <tt xmlns="http://www.w3.org/ns/ttml" xml:space="preserve"><body><div><p begin="1" end="2"><span begin="1" end="2">  A  </span></p><p begin="3" end="4" xml:space="default"><span begin="3" end="4">  B  </span></p><p begin="5" end="6" xml:space="default"><span begin="5" end="6" xml:space="preserve">  C  </span></p></div></body></tt>
+    """, platform: .qq))
+    #expect(lyrics.lines.map(\.text) == ["  A  ", "B", "  C  "])
+    #expect(lyrics.lines.map { $0.words?.map(\.text).joined() } == ["  A  ", "B", "  C  "])
+}
+
+@Test func ttmlInvalidNestedDurationsDoNotInheritInventedWordTiming() throws {
+    for duration in ["NaN", "Infinity", "-1", "0"] {
+        let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+        <p begin="1" end="4"><span begin="1" end="4"><span dur="\(duration)">Readable</span></span></p>
+        """), platform: .qq))
+        #expect(lyrics.lines[0].text == "Readable")
+        #expect(lyrics.lines[0].words == nil)
+    }
+    #expect(MusicLyrics.parseTTML(ttml("<p begin=\"1e308\" dur=\"1e308\">Overflow</p>"), platform: .qq) == nil)
+}
+
+@Test func ttmlIncompleteTimingRemainsUnsyncedWithoutInventingAnInterval() throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p>Untimed</p><p begin="2" end="3">Timed</p>
+    """), platform: .qq))
+    #expect(!lyrics.synced && lyrics.lines.map(\.text) == ["Untimed", "Timed"])
+    #expect(lyrics.lines[0].time == 0 && lyrics.lines[0].endTime == nil && lyrics.lines[0].words == nil)
+    #expect(lyrics.activeIndices(at: 2.5).isEmpty)
+}
+
+@Test func timedLyricAutoDetectionKeepsTheRealYRCAndQRCTimelines() throws {
+    let yrc = try #require(MusicLyrics.parse("\u{FEFF}[2000,2000](2000,1000,0)Hello (3000,1000,0)world", platform: .netease))
+    let qrc = try #require(MusicLyrics.parse("[2000,2000]Hello (2000,1000)world(3000,1000)", platform: .qq))
+    #expect(yrc.lines[0].text == "Hello world" && qrc.lines[0].text == "Hello world")
+    #expect(yrc.lines[0].words?.map(\.time) == [2, 3])
+    #expect(qrc.lines[0].words?.map(\.time) == [2, 3])
+    #expect(yrc.lines[0].endTime == 4 && qrc.lines[0].endTime == 4)
+    for bad in ["[2000,1000](2000,2000,0)Outside", "[2000,1000]Outside(2000,2000)",
+                "[2000,2000](3000,500,0)Reversed(2000,500,0)Words"] {
+        #expect(MusicLyrics.parse(bad, platform: .qq) == nil)
+    }
 }

@@ -3417,6 +3417,15 @@
 "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
+"Lyrics Source" = "歌詞來源";
+"Music Platforms" = "音樂平台";
+"Search TTML Lyrics" = "搜尋 TTML 歌詞";
+"Song title" = "歌曲名稱";
+"Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings." = "在 AMLL TTML DB 依歌名搜尋逐詞歌詞。音樂設定中的自動線上歌詞選項保持不變。";
+"Unable to Search TTML Lyrics" = "無法搜尋 TTML 歌詞";
+"Try searching again in a moment." = "請稍後重新搜尋。";
+"Unable to Download TTML Lyrics" = "無法下載 TTML 歌詞";
+"Try this entry again or choose another one." = "請重試此項目或選擇其他項目。";
 "The lyrics found for this song" = "為這首歌自動找到的歌詞";
 "Pick the entry that matches the song playing. It is kept for this song." = "選擇與正在播放的歌曲相符的項目，這首歌會一直使用它。";
 "No lyrics in this entry." = "這個項目沒有歌詞。";

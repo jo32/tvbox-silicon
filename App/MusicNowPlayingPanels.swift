@@ -25,20 +25,18 @@ struct MusicNowPlayingLyrics: View {
     var body: some View {
         let music = store.music
         if let lyrics = music.lyrics {
+            let activeIndices = music.currentLyricIndices
+            let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: spacing) {
                     ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                        let faded = lyrics.synced && index != music.currentLyric
+                        let faded = lyrics.synced && !activeIndices.contains(index)
                         let wordTimed = lyrics.synced && line.words?.isEmpty == false
-                        VStack(alignment: .leading, spacing: 4) {
-                            MusicLyricText(line: line, fontSize: size, active: !faded, synced: lyrics.synced, color: .white, music: music)
-                            if showsTranslation, let translation = line.translation {
-                                Text(translation).font(.system(size: translationSize, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(faded ? 0.32 : 1))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .scaleEffect(wordTimed && faded && !reduceMotion ? 0.97 : 1, anchor: .leading)
+                        let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
+                        MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: !faded,
+                                      synced: lyrics.synced, color: .white, music: music,
+                                      alignment: alignment, showsTranslation: showsTranslation)
+                        .scaleEffect(wordTimed && faded && !reduceMotion ? 0.97 : 1, anchor: alignment.anchor)
                         .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.3)), value: faded)
                         .contentShape(.rect)
                         .onTapGesture { if lyrics.synced { music.seek(toLyric: line) } }
