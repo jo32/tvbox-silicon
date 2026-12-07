@@ -2922,7 +2922,7 @@ struct AppearanceSettingsView: View {
                     Text(L10n.text("Light")).tag("light")
                     Text(L10n.text("Dark")).tag("dark")
                 } label: {
-                    FormLabel(symbol: "circle.lefthalf.filled", tint: .gray, title: L10n.text("Appearance"))
+                    FormLabel(symbol: "circle.lefthalf.filled", tint: .cyan, title: L10n.text("Appearance"))
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
@@ -2952,7 +2952,7 @@ struct AppearanceSettingsView: View {
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
-                    FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
+                    FormLabel(symbol: "house.fill", tint: .green, title: L10n.text("Launch Page"))
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
@@ -2960,7 +2960,7 @@ struct AppearanceSettingsView: View {
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
                 Toggle(isOn: $showsTabLabels) {
-                    FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Tab Bar Labels"))
+                    FormLabel(symbol: "dock.rectangle", tint: .mint, title: L10n.text("Tab Bar Labels"))
                 }
                 .settingsSwitch()
                 .settingsAnchor(.tabBarLabels)
