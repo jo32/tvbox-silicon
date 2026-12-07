@@ -314,16 +314,25 @@ private final class MusicTTMLNode {
             let readings = rubyNodes("text")
             // Parent spans may cover an entire background phrase. Prefer this base's own
             // readings before inherited times so adjacent ruby bases stay separate syllables.
-            let rubyBegin = attributes["begin"].flatMap(Self.seconds)
-                ?? readings.compactMap { $0.attributes["begin"].flatMap(Self.seconds) }.min() ?? begin
-            let rubyEnd = attributes["end"].flatMap(Self.seconds)
-                ?? rubyBegin.flatMap { start in attributes["dur"].flatMap(Self.seconds).map { start + $0 } }
-                ?? readings.compactMap { reading in
-                    reading.attributes["end"].flatMap(Self.seconds)
-                        ?? reading.attributes["begin"].flatMap(Self.seconds).flatMap { start in
-                            reading.attributes["dur"].flatMap(Self.seconds).map { start + $0 }
-                        }
-                }.max() ?? finish
+            let ownRubyBegin: Double? = attributes["begin"].flatMap(Self.seconds)
+            let readingBegins: [Double] = readings.compactMap { reading -> Double? in
+                reading.attributes["begin"].flatMap(Self.seconds)
+            }
+            let rubyBegin: Double? = ownRubyBegin ?? readingBegins.min() ?? begin
+            var rubyEnd: Double? = attributes["end"].flatMap(Self.seconds)
+            if rubyEnd == nil, let start = rubyBegin, let duration = attributes["dur"].flatMap(Self.seconds) {
+                rubyEnd = start + duration
+            }
+            if rubyEnd == nil {
+                let readingEnds: [Double] = readings.compactMap { reading -> Double? in
+                    if let end = reading.attributes["end"].flatMap(Self.seconds) { return end }
+                    guard let start = reading.attributes["begin"].flatMap(Self.seconds),
+                          let duration = reading.attributes["dur"].flatMap(Self.seconds) else { return nil }
+                    return start + duration
+                }
+                rubyEnd = readingEnds.max()
+            }
+            rubyEnd = rubyEnd ?? finish
             if !base.isEmpty {
                 return [Fragment(text: base, time: rubyBegin, end: rubyEnd, preserve: preserve,
                                  valid: valid && readings.allSatisfy { $0.hasValidTiming })]
