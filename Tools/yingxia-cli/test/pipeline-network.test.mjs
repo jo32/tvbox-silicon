@@ -106,3 +106,110 @@ test('network evidence is deduplicated and bounded', async () => {
     assert.equal(result.diag[1].length, 300);
     assert.match(result.diag[2], /third.test/);
 });
+
+// A source whose home page has categories but no videos. Home and category
+// answer from the given script; `search` must be supplied by tests that
+// expect search to run, and defaults to throwing so a missed pre-search
+// check fails loudly instead of silently passing.
+async function checkEmptyHome({ classes = ['Cat A'], homeLog = '', homeThrows, categoryLog = '', categoryThrows, search }) {
+    const calls = [];
+    let closed = false;
+    const result = await checkSite(
+        { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.py', searchable: 1 },
+        { origin: new URL('https://example.test/tvbox.json'), device: 'iphone' },
+        { callerFactory: async () => ({
+            async call(params) {
+                calls.push(params);
+                if (params.wd !== undefined) {
+                    if (!search) throw new Error('search must not run');
+                    return search(params);
+                }
+                if (params.t !== undefined) {
+                    if (categoryThrows) throw categoryThrows;
+                    return decode({ result: { list: [] } }, categoryLog, 1);
+                }
+                if (params.ac === 'detail') return decode({ result: { list: [{ vod_play_from: 'A', vod_play_url: 'Ep 1$ep-1' }] } }, '', 1);
+                if (params.play !== undefined) return decode({ result: { url: 'https://example.test/watch?id=1', parse: 1 } }, '', 1);
+                if (homeThrows) throw homeThrows;
+                return decode({ result: { class: classes.map((name, i) => ({ type_id: String(i + 1), type_name: name })), list: [] } }, homeLog, 1);
+            },
+            close() { closed = true; },
+        }) },
+    );
+    assert.equal(closed, true);
+    return { result, calls };
+}
+
+test('a swallowed network failure in home is a network failure, not a search failure', async () => {
+    const { result, calls } = await checkEmptyHome({ homeLog: networkLog });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'home');
+    assert.equal(result.code, 'source_network');
+    assert.match(result.error, /home\/category empty; upstream network request failed: PY_HTTP_FAILED/);
+    assert.match(result.error, /Read timed out/);
+    assert.deepEqual(result.diag, [networkLog]);
+    assert.equal(calls.filter(params => params.wd !== undefined).length, 0);
+});
+
+test('a swallowed network failure in a category call is a network failure', async () => {
+    const { result, calls } = await checkEmptyHome({ categoryLog: networkLog });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'home');
+    assert.equal(result.code, 'source_network');
+    assert.deepEqual(result.diag, [networkLog]);
+    assert.equal(calls.filter(params => params.wd !== undefined).length, 0);
+});
+
+test('a category call that throws a network code is a network failure', async () => {
+    const { result, calls } = await checkEmptyHome({
+        categoryThrows: new Failure('timed out after 60s', { code: 'timeout' }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'home');
+    assert.equal(result.code, 'source_network');
+    assert.match(result.error, /timed out after 60s/);
+    assert.deepEqual(result.diag, ['timed out after 60s']);
+    assert.equal(calls.filter(params => params.wd !== undefined).length, 0);
+});
+
+test('a genuinely empty home and category fail as all-empty (#5213)', async () => {
+    const { result, calls } = await checkEmptyHome({
+        search: () => decode({ result: { list: [] } }, '', 1),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'all-empty');
+    assert.equal(result.code, undefined);
+    assert.equal(result.error, 'home/category empty and search found nothing (searchable=1)');
+    assert.ok(calls.some(params => params.wd !== undefined), 'search runs as the fallback');
+});
+
+test('a search-only source that finds videos is unaffected by the pre-search check', async () => {
+    const { result, calls } = await checkEmptyHome({
+        classes: [],
+        search: () => decode({ result: { list: [video('show-1')] } }, '', 1),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.failed, undefined);
+    assert.ok(calls.some(params => params.wd !== undefined));
+});
+
+test('an ambiguous log with no network marker falls through to search', async () => {
+    const { result } = await checkEmptyHome({
+        homeLog: 'plugin: timed out waiting for an optional item',
+        search: () => decode({ result: { list: [] } }, '', 1),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'all-empty');
+    assert.equal(result.code, undefined);
+});
+
+test('a home call that throws empty with a network marker in its log is a network failure', async () => {
+    const thrown = new Failure('plugin returned empty result', { code: 'empty' });
+    thrown.log = networkLog;
+    const { result, calls } = await checkEmptyHome({ homeThrows: thrown });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'home');
+    assert.equal(result.code, 'source_network');
+    assert.deepEqual(result.diag, [networkLog]);
+    assert.equal(calls.filter(params => params.wd !== undefined).length, 0);
+});
