@@ -9,10 +9,16 @@ struct PlaybackHistoryView: View {
     @State private var selected = Set<String>()
     @State private var confirmsDelete = false
     @State private var deletionIDs = Set<String>()
+    @StoredSetting(HistoryGrouping.key) private var grouping = HistoryGrouping.none
     private var history: PlaybackHistory { store.playbackHistory }
     private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
     private var entries: [PlaybackHistoryEntry] {
         visibleEntries.filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
+    }
+    /// One group per heading when grouped (Today, Yesterday, a date or a source); the ungrouped list as a single
+    /// section with no title. `entries` is already newest first, so groups keep that order.
+    private var groups: [(title: String?, entries: [PlaybackHistoryEntry])] {
+        grouping.groups(entries)
     }
 
     var body: some View {
@@ -59,13 +65,18 @@ struct PlaybackHistoryView: View {
                     StatusNotice(text: L10n.text("Unable to save playback history: %@", error))
                 }
                 header
-                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
-                    ForEach(entries) { entry in
-                        HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
-                                    action: managing ? { tap(entry) } : nil)
+                ForEach(groups, id: \.title) { group in
+                    if let title = group.title {
+                        SectionHeader(title: title)
                     }
+                    LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                        ForEach(group.entries) { entry in
+                            HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
+                                        action: managing ? { tap(entry) } : nil)
+                        }
+                    }
+                    .tvFocusSection()
                 }
-                .tvFocusSection()
             }
             .pageContainer()
         }
@@ -107,6 +118,8 @@ struct PlaybackHistoryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    groupingMenu
+                    Divider()
                     Button(L10n.text("Clear history"), systemImage: "trash", role: .destructive) {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
@@ -153,6 +166,10 @@ struct PlaybackHistoryView: View {
                     Label(L10n.text("Manage history"), systemImage: "checklist").lineLimit(1).fixedSize()
                 }
                 .controlButton().accessibilityIdentifier("history.manage")
+                Button { grouping = grouping.next } label: {
+                    Label(grouping.title, systemImage: grouping.symbol).lineLimit(1).fixedSize()
+                }
+                .controlButton().accessibilityIdentifier("history.grouping")
                 Button { deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true } label: {
                     Label(L10n.text("Clear history"), systemImage: "trash").lineLimit(1).fixedSize()
                 }
@@ -164,6 +181,91 @@ struct PlaybackHistoryView: View {
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
+    }
+
+    /// Picks how the history is grouped. Shared by the toolbar's More menu and the TV action row.
+    private var groupingMenu: some View {
+        let title = L10n.text("Group")
+        return Menu {
+            Picker(title, selection: $grouping) {
+                ForEach(HistoryGrouping.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(title, systemImage: grouping.symbol)
+        }
+        .help(title)
+    }
+}
+
+/// How the history grid is split into titled sections. "None" keeps the original single, newest-first list;
+/// "Date" and "Source" split it by the day it was watched and by the source it came from. Both use fields the
+/// history entry already carries, so nothing about recording history changes.
+enum HistoryGrouping: String, CaseIterable, Identifiable {
+    case none, date, source
+    static let key = "history.grouping"
+    var id: String { rawValue }
+    /// Next choice on the TV, where a button cycles the grouping instead of opening a menu.
+    var next: HistoryGrouping {
+        switch self {
+        case .none: .date
+        case .date: .source
+        case .source: .none
+        }
+    }
+    var title: String {
+        switch self {
+        case .none: L10n.text("None")
+        case .date: L10n.text("Date")
+        case .source: L10n.text("Source")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .none: "square.grid.2x2"
+        case .date: "calendar"
+        case .source: "square.stack.3d.up"
+        }
+    }
+
+    /// Splits already-newest-first entries into groups, preserving that order within each. Date groups are
+    /// "Today", "Yesterday", then a short date; source groups use the source's name.
+    func groups(_ entries: [PlaybackHistoryEntry]) -> [(title: String?, entries: [PlaybackHistoryEntry])] {
+        switch self {
+        case .none:
+            return entries.isEmpty ? [] : [(nil, entries)]
+        case .date:
+            var result: [(title: String?, entries: [PlaybackHistoryEntry])] = []
+            var key: String?
+            for entry in entries {
+                let label = Self.dayLabel(entry.updatedAt)
+                if label != key {
+                    result.append((label, []))
+                    key = label
+                }
+                result[result.count - 1].entries.append(entry)
+            }
+            return result
+        case .source:
+            var result: [(title: String?, entries: [PlaybackHistoryEntry])] = []
+            var key: String?
+            for entry in entries {
+                let name = entry.context.sourceName
+                if name != key {
+                    result.append((name, []))
+                    key = name
+                }
+                result[result.count - 1].entries.append(entry)
+            }
+            return result
+        }
+    }
+
+    private static func dayLabel(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return L10n.text("Today") }
+        if calendar.isDateInYesterday(date) { return L10n.text("Yesterday") }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 
