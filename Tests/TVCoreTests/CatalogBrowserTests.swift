@@ -76,6 +76,46 @@ private func page(_ names: [String], pageCount: Int) -> CatalogPage {
     #expect(model.videos.map(\.id) == ["a", "b", "c"])
 }
 
+/// Bilibili's recommendations (#4661): twenty at a time, no page count. The home pages like a list
+/// until an answer runs dry.
+@MainActor @Test func catalogHomePagesUntilEmpty() async {
+    let model = CatalogBrowser()
+    await model.load(.home, paginatesHome: true, homeUntilEmpty: true) { request in
+        #expect(request == .home)
+        return page(["a", "b"], pageCount: 1)
+    }
+    #expect(model.hasMore)
+    await model.loadMore { request in
+        #expect(request == .list(category: nil, query: "", page: 2))
+        return page(["c"], pageCount: 1)
+    }
+    #expect(model.videos.map(\.id) == ["a", "b", "c"])
+    #expect(model.hasMore)
+    // A page of repeats may just be the feed overlapping: keep going.
+    await model.loadMore { _ in page(["a", "b", "c"], pageCount: 1) }
+    #expect(model.hasMore)
+    await model.loadMore { _ in page(["d"], pageCount: 1) }
+    #expect(model.videos.map(\.id) == ["a", "b", "c", "d"])
+    // An empty answer ends it.
+    await model.loadMore { _ in page([], pageCount: 1) }
+    #expect(!model.hasMore)
+}
+
+/// A source ignoring the page number answers every page with the home set: three repeat pages
+/// end it instead of scrolling forever, and a later ordinary list is unaffected.
+@MainActor @Test func catalogHomeStopsAfterThreeRepeatPages() async {
+    let model = CatalogBrowser()
+    await model.load(.home, paginatesHome: true, homeUntilEmpty: true) { _ in page(["a", "b"], pageCount: 1) }
+    for _ in 1...3 {
+        #expect(model.hasMore)
+        await model.loadMore { _ in page(["a", "b"], pageCount: 1) }
+    }
+    #expect(!model.hasMore)
+    #expect(model.videos.map(\.id) == ["a", "b"])
+    await model.load(.list(category: "movies", query: "", page: 1)) { _ in page(["c"], pageCount: 1) }
+    #expect(!model.hasMore)
+}
+
 @MainActor @Test func aNewCatalogRequestCancelsLoadingMore() async {
     let model = CatalogBrowser()
     await model.load(.list(category: "movies", query: "", page: 1)) { _ in page(["a"], pageCount: 5) }
