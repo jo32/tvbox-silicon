@@ -165,7 +165,11 @@ import TVCore
                 continue
             }
             next[taskKey] = Task(priority: .utility) {
-                guard let data = try? await pageData(url, chapter: chapter), !Task.isCancelled else { return }
+                guard let data = try? await pageData(url, chapter: chapter), !Task.isCancelled else {
+                    // A failed prefetch leaves the table, so the next turn can try it again.
+                    if !Task.isCancelled { prefetchTasks[taskKey] = nil }
+                    return
+                }
                 let shape = await Task.detached(priority: .utility) { MangaPageRender.aspect(data) }.value
                 if let shape, shapes[url] == nil { shapes[url] = CGFloat(shape) }
                 guard width > 0, offset < 3, !Task.isCancelled else { return }
