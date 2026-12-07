@@ -434,7 +434,7 @@ struct TVUpscalerRows: View {
     }
 }
 
-/// Settings › Comic Sources on Apple TV, whose reader has no menu: the page upscaling row.
+/// Sources › Comic Sources on Apple TV, whose reader has no menu: the page upscaling row.
 struct TVMangaUpscalingRow: View {
     @StoredSetting(MangaPageUpscaling.key) private var pages = MangaPageUpscaling.off.rawValue
 

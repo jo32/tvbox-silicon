@@ -50,7 +50,7 @@ struct MangaView: View {
                         #endif
                         if store.sources.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
-                                         message: L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
+                                         message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else {
                             #if os(tvOS)
                             MangaSourceBar()
@@ -99,7 +99,7 @@ private struct MangaWelcome: View {
                 .frame(width: icon, height: icon).background(Brand.accent.opacity(0.14), in: Circle())
                 .accessibilityHidden(true)
             Text(L10n.text("Read Comics")).font(.system(size: titleSize, weight: .bold))
-            Text(L10n.text("Add comic sources in Settings › Comic Sources to read comics here."))
+            Text(L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 .font(.system(size: text)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: width)
             // Goes straight to the sources. On Apple TV it is also the page's only focusable control: with none, focus
             // had nowhere to land when the section opened directly, and Back did nothing.

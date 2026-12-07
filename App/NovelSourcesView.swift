@@ -4,7 +4,7 @@ import TVCore
 import WebKit
 #endif
 
-/// Settings › Book Sources: the subscribed Legado lists, and how many of their sources are on.
+/// Sources › Book Sources: the subscribed Legado lists, and how many of their sources are on.
 struct NovelSourcesView: View {
     @State private var store = NovelStore.shared
     @State private var refreshing = false

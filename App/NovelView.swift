@@ -43,7 +43,7 @@ struct NovelView: View {
                             NovelExploreBrowse(source: source).id(source.key + source.revision)
                         } else if store.searchable.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Book Sources"),
-                                         message: L10n.text("Turn on book sources in Settings › Book Sources to read here."))
+                                         message: L10n.text("Turn on book sources under Sources › Book Sources to read here."))
                         } else {
                             EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                          message: L10n.text("Your sources have no explore pages. Search for a title or an author."))
@@ -87,7 +87,7 @@ private struct NovelWelcome: View {
                 .frame(width: icon, height: icon).background(Brand.accent.opacity(0.14), in: Circle())
                 .accessibilityHidden(true)
             Text(L10n.text("Read Novels")).font(.system(size: titleSize, weight: .bold))
-            Text(L10n.text("Turn on book sources in Settings › Book Sources to read here."))
+            Text(L10n.text("Turn on book sources under Sources › Book Sources to read here."))
                 .font(.system(size: text)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: width)
             // Also the page's only focusable control on Apple TV, so Back works when the section opens directly.
             RouteLink { NovelSourcesView() } label: { Label(L10n.text("Book Sources"), systemImage: "books.vertical") }
