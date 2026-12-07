@@ -72,9 +72,11 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     /// Under the styles in the Player Style menus, for anyone without Pro: the tries left of each, or that they're used up.
     var note: String {
         let styles = MusicPlayerSkin.offered.filter(\.proOnly)
-        let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: L10n.text(", "))
+        // One style per line. As a single comma-joined line the "Free tries left: Glass 3, Studio 3" tail was cut
+        // off in the Player Style menu at normal text sizes (#5183, #5186); only the smallest font showed it all.
+        let left = styles.map { L10n.text("%@ %d", $0.name, triesLeft($0)) }.joined(separator: "\n")
         let any = styles.contains { triesLeft($0) > 0 }
-        return L10n.text("Glass and Studio are for Pro members.") + " "
+        return L10n.text("Glass and Studio are for Pro members.") + "\n"
             + (any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up."))
     }
     @ObservationIgnored private var open = false

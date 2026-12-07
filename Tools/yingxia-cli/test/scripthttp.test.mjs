@@ -4,6 +4,34 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { perform } from '../src/device/scripthttp.mjs';
 
+for (const method of ['HEAD', 'HEADER', 'GET', 'POST']) {
+    test(`HTTP 303 redirects ${method} with the correct method and body`, async t => {
+        const requests = [];
+        const server = http.createServer(async (req, res) => {
+            let body = '';
+            for await (const chunk of req) body += chunk;
+            requests.push({ path: req.url, method: req.method, body });
+            if (req.url === '/redirect') res.writeHead(303, { Location: '/target' }).end();
+            else res.end('target');
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => { server.closeAllConnections(); server.close(); });
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const head = method === 'HEAD' || method === 'HEADER';
+        const answer = JSON.parse(await perform(JSON.stringify({
+            url: `${base}/redirect`, method, ...(method === 'POST' ? { body: 'payload' } : {}),
+        })));
+        assert.deepEqual(requests, [
+            { path: '/redirect', method: head ? 'HEAD' : method, body: method === 'POST' ? 'payload' : '' },
+            { path: '/target', method: head ? 'HEAD' : 'GET', body: '' },
+        ]);
+        assert.equal(answer.code, 200);
+        assert.equal(answer.url, `${base}/target`);
+        assert.equal(answer.content, head ? '' : 'target');
+    });
+}
+
 test('HTTP racers cancel a pending loser after another request wins', async t => {
     let requests = 0, closed;
     const loserClosed = new Promise(resolve => { closed = resolve; });
