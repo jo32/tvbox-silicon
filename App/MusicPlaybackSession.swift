@@ -751,7 +751,8 @@ typealias MusicTrack = TVCore.MusicTrack
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
         task = Task {
             do {
-                let selection = try await resolver.select(track, preference: preference, cache: cache)
+                let selection = try await resolver.select(track, preference: preference, cache: cache,
+                                                          hedgeSlowLX: preference == .losslessOnly)
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
                 // A saved position only applies to a stream as long as the song, well before its end.
@@ -774,7 +775,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 metadata: track ?? selection.track, at: seconds, run: run)
         loadLyrics(for: selection)
         widen(after: selection)
-        Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "")")
+        Diagnostics.shared.record(.info, "music", "start \(selection.candidate.provider.rawValue) host=\(stream.url.host() ?? "-") \(selection.probe.format.label)\(selection.degraded ? " degraded" : "") catalog=\(selection.candidate.platform.rawValue)")
     }
 
     /// A song saved without a cover (#3865: a liked one, opened from Favorites) kept none, nor any catalog but its own,
@@ -1226,7 +1227,8 @@ typealias MusicTrack = TVCore.MusicTrack
             phase = .resolving
             task = Task {
                 do {
-                    var chosen = try await resolver.refresh(candidate, track: track, preference: preference, cache: cache)
+                    var chosen = try await resolver.refresh(candidate, track: track, preference: preference, cache: cache,
+                                                            requireCompleteLossless: preference == .losslessOnly)
                     guard self.generation == next else { return }
                     chosen.untried = self.alternatives.filter { $0 != candidate }
                     self.record(chosen.attempts)

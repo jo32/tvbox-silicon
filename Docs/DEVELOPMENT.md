@@ -74,7 +74,7 @@ command's subscription argument).
 - Preserve plugin-specific fields such as `ext`, `spider`, and rules. Resolve relative URLs against the final response URL.
 - Browse M3U and TVBox TXT live playlists, filter groups, search channels, and save favorites. Support configured User-Agent and Referer headers. Recommended Bilibili, Douyu, Huya and Douyin live rooms sit beside them.
 - Browse standard type 1/type 4 JSON sources: home pages, categories, search, pagination, details, playback sources, episodes, and resolved media URLs.
-- Run type 3 plugin sources (JAR, JavaScript, and Python on Mac). Bundled lightweight ports of common sources (`Sources/TVCore/ScriptAssets/sites/`) run first on QuickJS, with the original plugin as the fallback.
+- Run type 3 plugin sources (JAR, JavaScript, and Python on Mac). When Yingxia's own subscription lists a JavaScript port of a plugin class (`yingxiaPorts`), the port runs first on QuickJS, with the original plugin as the fallback. The app bundles no ports.
 - Recommended Bilibili (video, live, QR sign-in, and casts from the Bilibili phone app on Apple TV and Mac) and short dramas, appended to the displayed subscription.
 - Play media with AVPlayer, display playback errors, and retry failed requests. On Mac, a private loopback HLS adapter handles supported image-prefixed MPEG-TS segments.
 - Playback history, Continue Watching, intro/outro skipping, automatic next episode and automatic danmaku ([library and cache notes](LIBRARY_CACHE.md)).
@@ -136,7 +136,7 @@ guarantee.
 
 ## Languages
 
-English (`en`) is the source and fallback language. Traditional Chinese (`zh-Hant`), Simplified Chinese (`zh-Hans`), and Japanese (`ja`) are supported on all three platforms. The app follows the system's preferred languages or Apple's per-app language setting.
+English (`en`) is the source and fallback language. Traditional Chinese (`zh-Hant`), Simplified Chinese (`zh-Hans`), Japanese (`ja`), and Korean (`ko`) are supported on all three platforms. The app follows the system's preferred languages or Apple's per-app language setting.
 
 Subscription-provided source names, channel names, categories, and video titles retain their original text.
 
@@ -144,7 +144,7 @@ Subscription-provided source names, channel names, categories, and video titles 
 
 - Write project documentation, source comments, and developer-facing diagnostics in English.
 - Keep app-owned UI copy and user-facing errors in localization resources. Use `L10n.text("English source text")` with format arguments for dynamic values.
-- Add every new key to all four `Sources/TVCore/Resources/<language>.lproj/Localizable.strings` files.
+- Add every new key to all five `Sources/TVCore/Resources/<language>.lproj/Localizable.strings` files.
 - Keep localized app names and permission text in `App/Resources/<language>.lproj/InfoPlist.strings`.
 - Keep translated labels separate from persistent identifiers and plugin request values.
 - Preserve upstream license text, third-party source content, and multilingual test fixtures.
@@ -345,6 +345,7 @@ Music searches four catalogs (QQ Music, NetEase Cloud Music, Migu and Kuwo) and 
 - **Channels.** A catalog plus a resolver is a channel. `MusicResolver.order` tries the primaries first (Migu through Migu's own servers, Kuwo through Nianxin, QQ through VKeys, NetEase through GD Studio), then the fallbacks (Kuwo through Xinghai, NetEase through Nianxin, QQ through HYW, NetEase through Xinghai). At most two resolve at once, within 15 seconds per song. When every channel fails, the song is looked up in the catalogs it was not found in. Addresses are reused only within one playback.
 - **Service limits.** GD Studio allows 50 requests per 5 minutes, is for personal non-commercial use, and asks to be credited; Xinghai is held to 30 per 5 minutes. The player credits both. `MusicSourceHealth` keeps these budgets and cools a failing service down (1 minute, doubling up to 30; 10 minutes after upstream risk control). HYW stays off until the user enters its key in Music settings; the key is never committed or logged.
 - **Matching.** Results merge across catalogs by title, artists and duration. Version tags (live, instrumental, remix, cover, re-recorded, acoustic, demo, and other versions such as a Cantonese one) keep different recordings apart. A query that names one song, with or without its artist, plays it directly only when the original is unambiguous.
+- **Starting a song.** During active Lossless Only playback startup, if the first channel is still pending after 1.25 seconds, one available alternate catalog can be queried once its recording match is ready. The same delay starts the existing match search when no eligible match is known. The first channel continues to resolve alongside the alternate. An alternate can win early only when the probe confirms full-length lossless audio. Background preparation uses the ordinary lookup.
 - **Quality is measured, not trusted.** `MusicProber` reads at most 256 KiB by Range, parses the header (FLAC STREAMINFO, MP3/ADTS, MP4) and asks the platform decoder when the header leaves something open. Extensions, Content-Type and providers' quality labels are never evidence: CDNs sent FLAC as `audio/x-ogg` or `audio/mpeg`, a request for high quality returned 48 kbps AAC, and an old VKeys endpoint returned 60-second previews. A stream clearly shorter than the recording (beyond max(3 s, 2%)) is a preview and is rejected; with either length unknown it stays unknown. "Lossless first" (the default) plays the first complete, playable lossless stream, else the best lossy one, marked; "Lossless only" fails with a clear message instead.
 - **Player.** Albums and playlists, a queue with shuffle, repeat, Play Next and Add to Up Next, synced lyrics with translation, Recently Played and Continue Playing. Unplayable songs are skipped while a queue plays. iPhone and iPad publish Now Playing for the Lock Screen and Control Center (`MusicRemoteControl`). The Mac has a floating bar on every page and a full-window Now Playing; Apple TV has a full-screen player and a now-playing card atop the sidebar (tvOS 27; a sidebar item before that).
 - **QQ keyword search** uses the mobile method (`DoSearchForQQMusicMobile`), which still returns code 2001 at times; the other catalogs then carry the results.
@@ -359,7 +360,7 @@ QA (Debug builds, with any non-empty Client ID): `-qaTrakt http://127.0.0.1:<por
 
 ### Software update and What's New
 
-Release notes live in `website/public/releases.json`, which the website serves at `https://yingxia.getmegaportal.com/releases.json` and every app target also bundles. Each release has a `version`, its `build` number (CURRENT_PROJECT_VERSION; `ReleaseFeedTests` checks that the newest one matches `project.yml`), a `date`, `links` keyed by platform (`macos`, `ios`, `tvos`; a platform without a link did not get the release, so its users are not told about it), and `features` with an SF Symbol, a `title` and a `detail` in `en`, `zh-Hans`, `zh-Hant` and `ja` (an optional `platforms` list limits a feature). `ReleaseFeedTests` checks that the file parses and that every feature is translated.
+Release notes live in `website/public/releases.json`, which the website serves at `https://yingxia.getmegaportal.com/releases.json` and every app target also bundles. Each release has a `version`, its `build` number (CURRENT_PROJECT_VERSION; `ReleaseFeedTests` checks that the newest one matches `project.yml`), a `date`, `links` keyed by platform (`macos`, `ios`, `tvos`; a platform without a link did not get the release, so its users are not told about it), and `features` with an SF Symbol, a `title` and a `detail` in `en`, `zh-Hans`, `zh-Hant`, `ja` and `ko` (an optional `platforms` list limits a feature). `ReleaseFeedTests` checks that the file parses and that every feature is translated.
 
 The app checks the feed at launch and when it becomes active again, at most every six hours. A newer release for the platform is presented once as a "Something New Is Here" sheet (Mac: Install and Relaunch, below; iPhone and iPad: Get the Update opens the link; Apple TV: a QR code of the link); afterwards it stays as a New badge on Settings (sidebar on Mac, tab or More on iPhone/iPad) and a Software Update row at the top of Settings. After an update, the first launch shows What's New for every release since the previous version that has features for the platform; Settings → What's New in Version x.y reopens it. Fresh installs skip What's New. The Mac app menu has Check for Updates…. Sheets wait while a video plays.
 

@@ -116,11 +116,11 @@ public actor MangaImages {
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
     private var thumbnailOrder: [String] = []
     private var thumbnailBytes = 0
-    private var writes = 0
-    private static var folder: URL { URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MangaImages", directoryHint: .isDirectory) }
-    private static let limit: Int64 = 1_000_000_000
+    /// The reading cache: one file per image, named by its key's hash, indexed by size and last use (`MangaImageIndex`).
+    static var folder: URL { URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MangaImages", directoryHint: .isDirectory) }
 
-    private static func file(_ key: String) -> URL { folder.appendingPathComponent(PluginChecksum.sha256(Data(key.utf8))) }
+    private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
+    private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
     /// Covers on a list: asks the source for their request headers in one call.
     public func prepareCovers(source: String, urls: [String]) async {
@@ -164,9 +164,12 @@ public actor MangaImages {
     }
 
     private static func cachedData(_ request: MangaImageRequest) -> Data? {
-        let path = Self.file(request.key)
-        guard let size = try? path.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= request.maximumBytes else { return nil }
-        return try? Data(contentsOf: path)
+        let name = Self.name(request.key), path = folder.appendingPathComponent(name)
+        guard let size = try? path.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= request.maximumBytes,
+              let data = try? Data(contentsOf: path) else { return nil }
+        // Read again: the trim keeps it longer.
+        MangaImageIndex.shared.used(name, bytes: size)
+        return data
     }
 
     /// `keeps` false: not written to the reading cache (a page fetched to be cached for offline reading is kept there).
@@ -181,7 +184,18 @@ public actor MangaImages {
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
         let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
-        let data = try await work.data(key: request.key, page: request.page) {
+        do {
+            return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
+        } catch {
+            // A page that didn't come is in the diagnostic log, by host and status (#5308).
+            if kind == .page { MangaImageFailures.shared.fetchFailed(source: source, url: url, error: error) }
+            throw error
+        }
+    }
+
+    private func fetch(_ request: MangaImageRequest, source: String, url: String, kind: Kind, comic: String?, chapter: String?, keeps: Bool,
+                       thumbnail: (url: String, headers: [String: String])?) async throws -> Data {
+        try await work.data(key: request.key, page: request.page) {
             let file = Self.file(request.key)
             if let data = Self.cachedData(request) { return data }
             let data = ComicFiles.handles(source) ? try await ComicFiles.data(url)
@@ -190,13 +204,10 @@ public actor MangaImages {
             try Task.checkCancellation()
             if keeps {
                 try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
+                if (try? data.write(to: file, options: .atomic)) != nil { MangaImageIndex.shared.stored(Self.name(request.key), bytes: data.count) }
             }
             return data
         }
-        writes += 1
-        if writes % 80 == 0 { Task.detached(priority: .background) { Self.trim() } }
-        return data
     }
 
     private static func download(source: String, url: String, kind: Kind, comic: String?, chapter: String?,
@@ -233,7 +244,7 @@ public actor MangaImages {
         guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
         try Task.checkCancellation()
         guard CGImageSourceCreateWithData(data as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true else {
-            throw TVError.unsupported(L10n.text("The source sent something that is not an image."))
+            throw MangaNotAnImage()
         }
         return data
     }
@@ -250,24 +261,11 @@ public actor MangaImages {
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
-    /// Oldest files first until the cache is under its limit.
-    nonisolated static func trim() {
-        let manager = FileManager.default
-        guard let files = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
-        var entries = files.compactMap { file -> (URL, Int64, Date)? in
-            guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
-            return (file, Int64(values.fileSize ?? 0), values.contentModificationDate ?? .distantPast)
-        }
-        var total = entries.reduce(0) { $0 + $1.1 }
-        guard total > limit else { return }
-        entries.sort { $0.2 < $1.2 }
-        for entry in entries where total > limit * 8 / 10 {
-            try? manager.removeItem(at: entry.0)
-            total -= entry.1
-        }
-    }
+    /// Least recently read files first until the cache is under its limit (`MangaImageIndex`).
+    nonisolated static func trim() { MangaImageIndex.shared.trim() }
 
-    public nonisolated static func clearCache() { try? FileManager.default.removeItem(at: folder) }
+    /// Every file of the reading cache, and its index (Clear local cache, #4985).
+    public nonisolated static func clearCache() { MangaImageIndex.shared.clear() }
     public nonisolated static func cacheSize() -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }

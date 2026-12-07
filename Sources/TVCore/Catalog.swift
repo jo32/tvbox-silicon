@@ -731,8 +731,11 @@ public struct CatalogClient: Sendable {
             return Channel(name: choice.name, group: plan.group, url: url, headers: url.scheme == DashStreams.scheme ? plan.headers : [:],
                            subtitles: plan.subtitles, skips: plan.skips)
         }
-        // A drive in Cloud Files hands over its stream, which carries the CDN's headers itself.
-        if site.isCloudFiles, let url = URL(string: choice.address), url.scheme == CloudStreams.scheme {
+        // A registered Cloud Files stream carries the CDN's headers itself. Cloud Files' own source
+        // hands these over from its `play` request; Telegram's channel source does too when it saves a
+        // drive share into the signed-in drive. The stream is registered before its address is returned,
+        // so this only passes addresses the app made itself — a source inventing the scheme has no stream.
+        if (site.isCloudFiles || site.isTelegram), let url = URL(string: choice.address), url.scheme == CloudStreams.scheme {
             return Channel(name: choice.name, group: plan.group, url: url, headers: [:])
         }
         if !plan.requiresWebDetection || Self.isDirectMedia(choice.address) {

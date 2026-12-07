@@ -33,6 +33,14 @@ public enum UserDatabase {
         CREATE TABLE history(id TEXT PRIMARY KEY, updated REAL NOT NULL, seq INTEGER NOT NULL, entry BLOB NOT NULL);
         CREATE TABLE skip_times(scope TEXT PRIMARY KEY, settings BLOB NOT NULL);
         CREATE TABLE tmdb_choices(key TEXT PRIMARY KEY, choice BLOB NOT NULL);
+        """),
+        // The comic shelf (`MangaShelfStore`): its ordered lists as `DownloadIndex.List` rows (`items`, the same
+        // table as a download index), read marks and new-chapter counts.
+        Database.Migration(2, sql: """
+        CREATE TABLE items(list TEXT NOT NULL, id TEXT NOT NULL, ord INTEGER NOT NULL, item BLOB NOT NULL, PRIMARY KEY(list, id));
+        CREATE TABLE comic_read(comic TEXT NOT NULL, chapter TEXT NOT NULL, PRIMARY KEY(comic, chapter)) WITHOUT ROWID;
+        CREATE TABLE comic_updates(comic TEXT PRIMARY KEY, latest INTEGER, seen INTEGER) WITHOUT ROWID;
+        CREATE TABLE comic_values(key TEXT PRIMARY KEY, value REAL NOT NULL) WITHOUT ROWID;
         """)]
 
     private final class Weak { weak var value: Database?; init(_ value: Database) { self.value = value } }
@@ -40,11 +48,14 @@ public enum UserDatabase {
     nonisolated(unsafe) private static var opened: [String: Weak] = [:]
 
     /// The file at `url`, one connection shared by every store that uses it (they all write on its queue); nil when
-    /// it can't be opened or migrated, and then they keep their old way of saving.
-    public static func open(_ url: URL) -> Database? {
+    /// it can't be opened or migrated, and then they keep their old way of saving. A file deleted while open (its
+    /// folder removed) is opened anew. `migrations`: another kind of file kept the same way (`DownloadIndex`).
+    public static func open(_ url: URL) -> Database? { open(url, migrations: migrations) }
+
+    static func open(_ url: URL, migrations: [Database.Migration]) -> Database? {
         let key = url.standardizedFileURL
         return lock.withLock {
-            if let database = opened[key.path]?.value { return database }
+            if let database = opened[key.path]?.value, FileManager.default.fileExists(atPath: key.path) { return database }
             opened = opened.filter { $0.value.value != nil }
             do {
                 let database = try Database(url: key, disposable: false, migrations: migrations)
