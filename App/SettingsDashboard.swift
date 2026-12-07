@@ -121,6 +121,60 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background { SettingsStyle.glassPlate(radius: radius) }.contentShape(shape)
     }
+
+    /// A list row of cards: no row fill or insets, and a cell that lets the cards draw past its edges.
+    func settingsCardRow() -> some View {
+        listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .background { UnclippedListCell() }
+    }
+}
+
+/// Lets a row's cards draw past its cell. The list clips every cell to its section's rounded shape (a 26 pt corner),
+/// and a row of cards fills its cell edge to edge, so the swell of a pressed card's glass (iOS 26 interactive glass)
+/// was cut off flat at the row's top and bottom. The row has no fill of its own, so nothing else shows past it.
+private struct UnclippedListCell: UIViewRepresentable {
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ anchor: Anchor, context: Context) {}
+    static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.release() }
+
+    final class Anchor: UIView {
+        private weak var cell: UICollectionViewCell?
+        private var clipped: NSKeyValueObservation?
+        private var wasClipping = true
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            accessibilityElementsHidden = true
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var view = window == nil ? nil : superview
+            while let current = view, !(current is UICollectionViewCell) { view = current.superview }
+            let found = view as? UICollectionViewCell
+            guard found !== cell else { return }
+            release()
+            guard let found else { return }
+            cell = found
+            wasClipping = found.clipsToBounds
+            found.clipsToBounds = false
+            // The list may set the clip again when it configures the cell; it stays off while this row is in the cell.
+            clipped = found.layer.observe(\.masksToBounds, options: [.new]) { layer, _ in
+                if layer.masksToBounds { layer.masksToBounds = false }
+            }
+        }
+
+        /// The cell goes back to clipping when the row leaves it, for the row the list puts there next.
+        func release() {
+            clipped?.invalidate()
+            clipped = nil
+            cell?.clipsToBounds = wasClipping
+            cell = nil
+        }
+    }
 }
 
 // MARK: Storage
@@ -171,6 +225,9 @@ struct StorageUsage: Sendable, Equatable {
     /// By the folder a file is in (DownloadLibrary.defaultRoot, MangaLibrary, the plugin hosts' storage roots).
     nonisolated static func kind(of path: String) -> Kind {
         if path.contains("/Library/Application Support/Downloads/") { return .downloads }
+        // The comic reader's page cache (MangaImages) is a cache, cleared with the local cache: under "…/Manga" by name
+        // only, it was counted as comics kept, and Local Cache showed none (#4985).
+        if path.contains("/com.tvbox.yingxia/MangaImages/") { return .cache }
         if ["/com.tvbox.yingxia/Manga", "/com.tvbox.yingxia/Novel"].contains(where: path.contains) { return .reading }
         if ["/com.tvbox.yingxia/Embedded", "/com.tvbox.yingxia/JarHost", "/com.tvbox.yingxia/PluginDownloads",
             "/com.tvbox.yingxia/LXSources", "/com.tvbox.yingxia/MusicExtensions"].contains(where: path.contains) { return .plugins }

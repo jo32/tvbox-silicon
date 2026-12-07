@@ -17,6 +17,10 @@ typealias MusicTrack = TVCore.MusicTrack
 /// into the history, and where listening is gets saved, to continue later.
 /// A new song, or Stop, cancels everything for the old one, so a late answer never plays.
 @MainActor @Observable final class MusicPlaybackSession: SkipTimesEditing {
+    #if DEBUG && !os(tvOS)
+    /// `-qaNowPlayingCycles` has run (it runs once).
+    private static var qaCycled = false
+    #endif
     enum Phase: Equatable {
         case idle
         /// Finding a channel.
@@ -439,9 +443,26 @@ typealias MusicTrack = TVCore.MusicTrack
         // `-qaMusicStayOnPage 1` keeps the list in view, for screenshots of the Now Playing card.
         if UserDefaults.standard.bool(forKey: "qaMusicStayOnPage") { presentsPlayer = false }
         #endif
-        #elseif os(iOS) && DEBUG
-        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the iPhone's player styles.
+        #elseif DEBUG
+        // `-qaMusicPresent 1` opens Now Playing as the song starts, for screenshots of the player styles.
         if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
+        // `-qaNowPlayingCycles <n>` then closes and opens it again n times (6 s open, 7 s closed) and leaves it closed, to see
+        // that a style lets its memory go when the player closes. Once per launch.
+        let cycles = UserDefaults.standard.integer(forKey: "qaNowPlayingCycles")
+        if cycles > 0, !Self.qaCycled {
+            Self.qaCycled = true
+            Task { @MainActor in
+                for round in 1...cycles {
+                    try? await Task.sleep(for: .seconds(6))
+                    presentsPlayer = false
+                    try? await Task.sleep(for: .seconds(4))
+                    print("[perf] closed \(round)")
+                    // Time to read the memory while it's closed.
+                    try? await Task.sleep(for: .seconds(3))
+                    if round < cycles { presentsPlayer = true }
+                }
+            }
+        }
         #endif
     }
 
@@ -713,6 +734,10 @@ typealias MusicTrack = TVCore.MusicTrack
         skipPass = EpisodeSkipPass()
         if let source = track.source { loadSource(source, track: track, at: resumeAt, run: run); return }
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        #if DEBUG
+        // `-qaMusicDemo <n>`'s made-up songs play their silence (App/MusicQADemo.swift).
+        if let demo = MusicQADemo.selection(for: track) { start(demo, at: nil, run: run); return }
+        #endif
         // A downloaded song plays from its file, with no channel to find.
         if let saved = MusicDownloadLibrary.shared.localSelection(for: track) {
             Diagnostics.shared.record(.info, "music", "play downloaded \(saved.probe.format.label)")

@@ -87,3 +87,18 @@ private func source(_ key: String) -> Site {
     other.adoptSync([])
     #expect(other.mode == .except && !other.isLimited)
 }
+
+/// A chip chosen in an earlier search comes back only where the page shows chips (by source) or the choice is the whole
+/// search; by title has no chips, and a kept choice hid every other source's results there (#5065, #5075, #5107).
+@Test @MainActor func aChosenSourceCarriesOverOnlyWhereThePageShowsIt() throws {
+    let suite = "searchChoice." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("site-a", forKey: "searchSource")
+    #expect(SearchModel.carriedChoice(defaults) == nil)
+    defaults.set(true, forKey: SearchModel.bySourceKey)
+    #expect(SearchModel.carriedChoice(defaults) == "site-a")
+    defaults.set(false, forKey: SearchModel.bySourceKey)
+    defaults.set(true, forKey: SearchModel.restrictsKey)
+    #expect(SearchModel.carriedChoice(defaults) == "site-a")
+}

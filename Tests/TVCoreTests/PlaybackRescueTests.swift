@@ -78,6 +78,10 @@ struct PlaybackRescueTests {
         #expect(PlaybackRescue.sniff(Data("<!DOCTYPE html><html><body>404</body></html>".utf8)) == .page)
         #expect(PlaybackRescue.sniff(Data("\n<html>".utf8)) == .page)
         #expect(PlaybackRescue.sniff(Data("{\"code\":403}".utf8)) == .page)
+        // A plugin proxy's DASH manifest is no page, with or without its XML declaration (#4973).
+        #expect(PlaybackRescue.sniff(Data("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\">".utf8), contentType: "application/dash+xml") == .dashManifest)
+        #expect(PlaybackRescue.sniff(Data("<MPD type=\"static\"><Period>".utf8)) == .dashManifest)
+        #expect(PlaybackRescue.sniff(Data("<?xml version=\"1.0\"?><rss></rss>".utf8)) == .page)
         // One sync byte is no stream: an MPEG-TS-looking first byte of something else.
         #expect(PlaybackRescue.sniff(Data([0x47] + [UInt8](repeating: 0x11, count: 600))) == .file)
     }
