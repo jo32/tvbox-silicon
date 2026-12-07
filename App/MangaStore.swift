@@ -441,12 +441,13 @@ enum MangaLayout {
 
 /// A titled row of covers that scrolls sideways. On iPhone and the Mac its heading is Watch Now's: the whole line opens
 /// the full list (`route`), with a chevron; on Apple TV a See All button does.
-struct MangaShelfRow: View {
+struct MangaShelfRow<Content: View>: View {
     let title: String
     let comics: [MangaComic]
     var captions: [String: String] = [:]
     var showsSource = false
     var route: Route? = nil
+    let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
 
     #if os(tvOS)
@@ -460,7 +461,7 @@ struct MangaShelfRow: View {
         // Watch Now's rail: its heading, covers that lift, and See All waiting at the start of the row.
         WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: gutter) {
             ForEach(comics) { comic in
-                MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource)
+                link(comic)
                     .frame(width: MangaLayout.cardWidth)
             }
         }
@@ -476,7 +477,7 @@ struct MangaShelfRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
                 ForEach(comics) { comic in
-                    MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource)
+                    link(comic)
                         .frame(width: MangaLayout.cardWidth)
                 }
             }
@@ -486,6 +487,18 @@ struct MangaShelfRow: View {
             #endif
         }
         .scrollClipDisabled()
+    }
+}
+
+/// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
+extension MangaShelfRow where Content == MangaComicLink {
+    init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false, route: Route? = nil) {
+        self.title = title
+        self.comics = comics
+        self.captions = captions
+        self.showsSource = showsSource
+        self.route = route
+        self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource) }
     }
 }
 

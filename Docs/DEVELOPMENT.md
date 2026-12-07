@@ -82,7 +82,7 @@ command's subscription argument).
 - Music: search, albums, playlists, a queue, lyrics and lossless playback (see [Music](#music)).
 - Run the bundled DEX test JAR and inspect subscription plugins for DEX files and Android libraries. The inspection tool can check an inline MD5 fingerprint.
 
-Playback depends on the source, media format, device decoder, and network availability. Unsupported features include full CatVod/Android API compatibility, arbitrary desktop JVM applications, web video detection, magnet links, multiple-quality playback responses, XML collection APIs, EPG, and cloud sync. Complex playlist extensions and header requirements still need source-by-source verification.
+Playback depends on the source, media format, device decoder, and network availability. Unsupported features include full CatVod/Android API compatibility, arbitrary desktop JVM applications, web video detection, magnet links, multiple-quality playback responses, XML collection APIs, and EPG. Complex playlist extensions and header requirements still need source-by-source verification.
 
 ## Protected MP4 playback
 
