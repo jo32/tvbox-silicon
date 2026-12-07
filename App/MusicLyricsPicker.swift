@@ -22,6 +22,7 @@ import UniformTypeIdentifiers
     @State private var searchTask: Task<Void, Never>?
     @State private var selectionTask: Task<Void, Never>?
     @State private var visible = false
+    @State private var initialized = false
     @State private var loading: String?
     @State private var failed: String?
     @State private var importing = false
@@ -142,7 +143,9 @@ import UniformTypeIdentifiers
         }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml],
-                      onCompletion: importFile)
+                      allowsMultipleSelection: false,
+                      onCompletion: importFile,
+                      onCancellation: { choosingFile = false; importSongID = nil })
         .alert(L10n.text("Unable to Import Lyrics"), isPresented: $importFailed) {
             Button(L10n.text("OK"), role: .cancel) {}
         } message: {
@@ -150,7 +153,8 @@ import UniformTypeIdentifiers
         }
         .onAppear {
             visible = true
-            if !choosingFile { resetForSong() }
+            // Returning from a full-screen document picker must not reset an import already in flight.
+            if !initialized { initialized = true; resetForSong() }
         }
         .onChange(of: music.track?.id) { _, _ in resetForSong() }
         .onChange(of: source) { _, _ in
@@ -336,7 +340,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    private func importFile(_ result: Result<URL, Error>) {
+    private func importFile(_ result: Result<[URL], Error>) {
         defer { choosingFile = false }
         guard visible, let songID = importSongID, store.music.track?.id == songID else { return }
         importSongID = nil
@@ -344,7 +348,7 @@ import UniformTypeIdentifiers
             if (error as? CocoaError)?.code != .userCancelled { importFailed = true }
             return
         }
-        guard case .success(let url) = result else { return }
+        guard case .success(let urls) = result, let url = urls.first else { return }
         selectionRun += 1
         let mine = selectionRun
         loading = "import"

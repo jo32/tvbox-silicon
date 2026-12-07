@@ -109,6 +109,21 @@ import XCTest
         try assertNoLateImport(in: app)
     }
 
+    func testCancellingLocalFileSelectionStillAllowsSearchAndDismissal() throws {
+        let app = try launch()
+        defer { app.terminate() }
+        try selectTTML(in: app)
+        try activate(app.buttons["music.lyricsPicker.import"], in: app)
+        try activate(app.buttons["Cancel"].firstMatch, in: app)
+        XCTAssertTrue(app.textFields["music.lyricsPicker.query"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["music.lyricsPicker.query"].value as? String, "Hush Room")
+        try activate(app.buttons["music.lyricsPicker.search"], in: app)
+        XCTAssertTrue(result(in: app).waitForExistence(timeout: 10))
+        try closePicker(in: app)
+        try openPicker(in: app)
+        XCTAssertFalse(app.buttons["music.lyricsPicker.import"].isSelected)
+    }
+
     private func launch(fixture: String = "results") throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "music", "-qaMusicDemo", "2", "-qaMusicPresent", "1",

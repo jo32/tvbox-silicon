@@ -152,7 +152,13 @@ private final class MusicTTMLNode {
         var preserve: Bool = false
         var valid: Bool = true
     }
-    struct Voice { var node: MusicTTMLNode; var preserve: Bool; var agent: String? }
+    struct Voice {
+        var node: MusicTTMLNode
+        var preserve: Bool
+        var agent: String?
+        var fallbackBegin: Double? = nil
+        var fallbackEnd: Double? = nil
+    }
     struct Annotations {
         var translations: [String] = []
         var romanizations: [String] = []
@@ -208,14 +214,21 @@ private final class MusicTTMLNode {
     }
 
     /// An x-bg container is a separate voice, with its own timing and auxiliary text.
-    private func backgroundVoices(preserve: Bool, agent: String?) -> [Voice] {
+    private func backgroundVoices(preserve: Bool, agent: String?, begin inheritedBegin: Double? = nil,
+                                  end inheritedEnd: Double? = nil) -> [Voice] {
+        guard hasValidTiming else { return [] }
         let preserve = preservesSpace(preserve), agent = attribute("agent") ?? agent
+        let begin = attributes["begin"].flatMap(Self.seconds) ?? inheritedBegin
+        let end = attributes["end"].flatMap(Self.seconds)
+            ?? begin.flatMap { start in attributes["dur"].flatMap(Self.seconds).map { start + $0 } } ?? inheritedEnd
+        if let end, !end.isFinite || (begin.map { end <= $0 } ?? false) { return [] }
         return children.flatMap { node -> [Voice] in
             guard !node.isAnnotation, node.name != "metadata" else { return [] }
             if node.hasRole("x-bg") {
-                return [Voice(node: node, preserve: node.preservesSpace(preserve), agent: node.attribute("agent") ?? agent)]
+                return [Voice(node: node, preserve: node.preservesSpace(preserve), agent: node.attribute("agent") ?? agent,
+                              fallbackBegin: begin, fallbackEnd: end)]
             }
-            return node.backgroundVoices(preserve: preserve, agent: agent)
+            return node.backgroundVoices(preserve: preserve, agent: agent, begin: begin, end: end)
         }
     }
 
@@ -336,13 +349,10 @@ private final class MusicTTMLNode {
         if let line = lyricLine(preserve: preserve, agent: agent, isBackground: isBackground, annotations: auxiliary.main) {
             result.append(line)
         }
-        let begin = attributes["begin"].flatMap(Self.seconds)
-        let end = attributes["end"].flatMap(Self.seconds)
-            ?? begin.flatMap { start in attributes["dur"].flatMap(Self.seconds).map { start + $0 } }
         for (index, voice) in backgroundVoices(preserve: preserve, agent: agent).enumerated() {
             let annotations = index < auxiliary.backgrounds.count ? auxiliary.backgrounds[index] : Annotations()
             if let line = voice.node.lyricLine(preserve: voice.preserve, agent: voice.agent, isBackground: true,
-                                               fallbackBegin: begin, fallbackEnd: end, annotations: annotations) {
+                                               fallbackBegin: voice.fallbackBegin, fallbackEnd: voice.fallbackEnd, annotations: annotations) {
                 result.append(line)
             }
         }

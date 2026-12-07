@@ -254,7 +254,8 @@ public protocol MusicLyricsSource: Sendable {
 extension QQMusicCatalog: MusicLyricsSource {
     public func lyrics(songID: String) async throws -> MusicLyrics? {
         do {
-            if let native = try await qrcLyrics(songID: songID) { return native }
+            // The MID lookup and native download share a budget, leaving time for the LRC fallback.
+            if let native = try await MusicHTTP.withTimeout(3, { try await self.qrcLyrics(songID: songID) }) { return native }
         } catch {
             if Task.isCancelled || MusicProviderError(error) == .cancelled { throw MusicProviderError.cancelled }
         }
@@ -274,12 +275,15 @@ extension QQMusicCatalog: MusicLyricsSource {
 extension NeteaseMusicCatalog: MusicLyricsSource {
     public func lyrics(songID: String) async throws -> MusicLyrics? {
         do {
-            // YRC is served by v1; adding yv to the legacy endpoint still returns only LRC.
-            let json = try await neteaseJSON(MusicHTTP.url("https://music.163.com/api/song/lyric/v1", [
-                ("id", songID), ("cp", "false"), ("lv", "0"), ("tv", "0"), ("rv", "0"), ("kv", "0"),
-                ("yv", "0"), ("ytv", "0"), ("yrv", "0"),
-            ]))
-            if let lyrics = Self.parseLyrics(json) { return lyrics }
+            // YRC is served by v1; keep time for legacy LRC within the loader's six-second deadline.
+            let native = try await MusicHTTP.withTimeout(3) {
+                let json = try await self.neteaseJSON(MusicHTTP.url("https://music.163.com/api/song/lyric/v1", [
+                    ("id", songID), ("cp", "false"), ("lv", "0"), ("tv", "0"), ("rv", "0"), ("kv", "0"),
+                    ("yv", "0"), ("ytv", "0"), ("yrv", "0"),
+                ]))
+                return Self.parseLyrics(json)
+            }
+            if let native { return native }
         } catch {
             if Task.isCancelled || MusicProviderError(error) == .cancelled { throw MusicProviderError.cancelled }
         }

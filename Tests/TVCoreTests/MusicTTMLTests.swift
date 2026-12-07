@@ -324,6 +324,27 @@ private struct WordLyricsTransport: MusicTransport {
     }
 }
 
+@Test(arguments: ["begin=\"NaN\"", "begin=\"1e309\"", "begin=\"4\" end=\"2\"", "dur=\"0\""])
+func ttmlInvalidWrapperCannotSupplyASeparateBackgroundVoice(timing: String) throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p begin="1" end="5"><span begin="1" end="5">Lead</span><span \(timing)><span ttm:role="x-bg">Echo</span></span></p>
+    """), platform: .qq))
+    #expect(lyrics.lines.count == 1 && lyrics.lines[0].text == "Lead")
+    #expect(lyrics.lines[0].words?.count == 1)
+}
+
+@Test(arguments: ["end=\"3\"", "dur=\"1\""])
+func ttmlBackgroundInheritsTheClosestValidWrapperInterval(timing: String) throws {
+    let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
+    <p begin="1" end="5"><span begin="1" end="5">Lead</span><span begin="2" \(timing) ttm:agent="v2"><span><span ttm:role="x-bg">Echo</span></span></span></p>
+    """), platform: .qq))
+    let background = try #require(lyrics.lines.first { $0.isBackground == true })
+    #expect(background.text == "Echo" && background.time == 2 && background.endTime == 3)
+    #expect(background.agent == "v2" && background.words == nil)
+    #expect(lyrics.activeIndices(at: 2.5).count == 2)
+    #expect(lyrics.activeIndices(at: 3.5).count == 1)
+}
+
 @Test func auxiliaryRomanizationAlignsWithWordsAndPreservesTTMLValuesWithoutAnnotatingBackgrounds() throws {
     let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
     <p begin="2" end="3"><span begin="2" end="3">你</span><span ttm:role="x-roman">ni</span><span ttm:role="x-bg"><span begin="2" end="3">(啊)</span></span></p>

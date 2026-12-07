@@ -161,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           swift test --skip-build --no-parallel \
-            --filter 'onlineTTMLLiveServiceFindsNetEaseAndQQOnlyTracks|ttmlManualLiveSearchAndDownload' \
+            --filter 'onlineTTMLLiveServiceFindsNetEaseAndQQOnlyTracks|ttmlManualLiveSearchAndDownload|catalogLiveNetEaseAndQQHaveRealWordTimelines' \
             2>&1 | tee build/lyrics-evidence/live-ttml.log
 
       - name: Run native lyric rendering tests
