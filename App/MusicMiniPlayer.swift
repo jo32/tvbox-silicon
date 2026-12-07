@@ -157,6 +157,11 @@ enum MusicAccessory {
 @available(iOS 26.1, *)
 private struct MusicAccessoryContent: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    var body: some View { MusicMiniPlayer(inline: placement == .inline) }
+    var body: some View {
+        MusicMiniPlayer(inline: placement == .inline)
+            #if DEBUG
+            .onChange(of: placement == .inline, initial: true) { _, inline in QAFrameGaps.note(inline ? "placement inline" : "placement expanded") }
+            #endif
+    }
 }
 #endif
