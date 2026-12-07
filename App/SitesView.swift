@@ -4726,6 +4726,7 @@ extension VideoDetailView {
                                 Spacer(minLength: 8)
                                 episodesSourceControls(items)
                                 if all { allEpisodesButton }
+                                if embed != nil { embeddedCacheButton }
                             }
                             // Too wide for one line (a long season or source name, a large text size): the line ran off
                             // the screen's edge. The source and season then sit on a line of their own under the heading.
@@ -4734,6 +4735,7 @@ extension VideoDetailView {
                                     episodesHeading(items)
                                     Spacer(minLength: 8)
                                     if all { allEpisodesButton }
+                                    if embed != nil { embeddedCacheButton }
                                 }
                                 HStack(spacing: 8) { episodesSourceControls(items) }
                             }
@@ -4770,8 +4772,6 @@ extension VideoDetailView {
     @ViewBuilder private func episodesSourceControls(_ items: [Episode]) -> some View {
         if let embed {
             changeSourceButton(embed)
-            // Cache, as on the source's own page: the embed had no way to it (#1777).
-            if detail?.episodes.isEmpty == false { embeddedCacheButton }
         } else {
             singleLineName
         }
@@ -4782,17 +4782,19 @@ extension VideoDetailView {
         }
     }
 
-    /// Cache on Discover's title page, in the heading row's capsule style (#1777).
+    /// Cache on Discover's title page, as on the source's own page (#1777): a round glass button at the end of the
+    /// heading line, like the order button, so it never pushes the source and season onto a line of their own.
     private var embeddedCacheButton: some View {
         Button { choosingDownloads = true } label: {
-            HStack(spacing: 3) { Image(systemName: "arrow.down.circle"); Text(L10n.text("Cache")) }
-                .font(.subheadline).foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-                .padding(.horizontal, 12).frame(minHeight: 32)
-                .glassOrFill(.regular.interactive(), Color.clear, in: Capsule())
-                .frame(minHeight: 44).contentShape(Rectangle())
+            Image(systemName: "arrow.down.circle")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(L10n.text("Cache"))
+        .accessibilityLabel(L10n.text("Cache"))
         .accessibilityIdentifier("discover.sources.cache")
     }
 
@@ -5221,6 +5223,11 @@ extension VideoDetailView {
                 .glassPill()
                 .accessibilityHint(L10n.text("Change Source"))
                 .accessibilityIdentifier("discover.sources.change")
+                if let seasonControl = embed.seasonControl {
+                    seasonControl
+                } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
+                    SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme)
+                }
                 // Cache, as on the source's own page: the embed had no way to it (#1777).
                 if detail?.episodes.isEmpty == false {
                     Button { choosingDownloads = true } label: {
@@ -5231,11 +5238,6 @@ extension VideoDetailView {
                     }
                     .glassPill()
                     .accessibilityIdentifier("discover.sources.cache")
-                }
-                if let seasonControl = embed.seasonControl {
-                    seasonControl
-                } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                    SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme)
                 }
             }
             .focusSection()
