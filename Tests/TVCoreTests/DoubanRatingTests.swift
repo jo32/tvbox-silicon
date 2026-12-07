@@ -3,14 +3,28 @@ import Testing
 @testable import TVCore
 
 @Suite struct DoubanRatingTests {
-    @Test func aCacheWriteIsReadableAtOnceAndSavedOffTheLock() throws {
-        let key = "test-\(UUID().uuidString)"
-        DoubanRating.Cache.write(key, DoubanRating.Entry(score: nil, date: Date(), lasts: 60))
-        #expect(DoubanRating.Cache.read(key) != nil)
-        DoubanRating.Cache.waitForPendingSave()
-        let data = try #require(UserDefaults.standard.data(forKey: "douban.ratings"))
-        let saved = try JSONDecoder().decode([String: DoubanRating.Entry].self, from: data)
-        #expect(saved[key] != nil)
+    @Test func aCacheWriteIsReadableAtOnceAndKeptAsARow() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "douban-\(UUID().uuidString).sqlite")
+        defer { Database.remove(url) }
+        let store = DoubanRating.Cache.Store(database: LookupDatabase.open(url: url))
+        store.write("a", DoubanRating.Entry(score: nil, date: Date(), lasts: 60))
+        #expect(store.read("a") != nil)
+        // Expired entries read as missing.
+        store.write("old", DoubanRating.Entry(score: nil, date: Date().addingTimeInterval(-120), lasts: 60))
+        #expect(store.read("old") == nil)
+        store.waitForWrites()
+        // The next launch reads it back from the file.
+        let again = DoubanRating.Cache.Store(database: LookupDatabase.open(url: url))
+        #expect(again.read("a") != nil)
+        // Past 300 the oldest go, from memory and the file.
+        let now = Date()
+        for index in 0..<310 { again.write("k\(index)", DoubanRating.Entry(score: nil, date: now.addingTimeInterval(Double(index)), lasts: 3600)) }
+        #expect(again.read("k0") == nil && again.read("k309") != nil)
+        again.waitForWrites()
+        let third = DoubanRating.Cache.Store(database: LookupDatabase.open(url: url))
+        #expect(third.read("k9") == nil && third.read("k10") != nil && third.read("a") == nil)
+        let rows = try #require(LookupDatabase.open(url: url)).read { try $0.scalar("SELECT count(*) FROM douban_ratings") }
+        #expect(rows == 300)
     }
 
     @Test func readsTheIDWikidataGives() {

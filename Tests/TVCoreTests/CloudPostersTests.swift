@@ -47,7 +47,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let calls = Counter()
         let found = results([("tv", "小城良方", nil, 2026, 2)])
-        let posters = CloudPosters(cacheURL: folder.appending(path: "posters.json"), spacing: .milliseconds(1)) { _ in
+        let posters = CloudPosters(database: LookupDatabase.open(url: folder.appending(path: "lookups.sqlite")), spacing: .milliseconds(1)) { _ in
             await calls.add(); try await Task.sleep(for: .milliseconds(50)); return found
         }
         let name = MediaName("小城良方（2026）", isFile: false)
@@ -69,7 +69,7 @@ import Testing
 
     @Test func aCardThatLeavesGivesUpItsTurnAndFailuresAreNotKept() async {
         let calls = Counter()
-        let posters = CloudPosters(cacheURL: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json"),
+        let posters = CloudPosters(database: LookupDatabase.open(url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")),
                                    spacing: .seconds(30)) { _ in await calls.add(); throw URLError(.notConnectedToInternet) }
         // The first search starts at once and fails: nothing is kept for it.
         #expect(await posters.work(for: MediaName("三体", isFile: false)) == nil)
@@ -87,7 +87,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let calls = Counter()
         // Room enough that cancelling 20 queued cards always beats the next turn, even under a full parallel test run.
-        let posters = CloudPosters(cacheURL: folder.appending(path: "posters.json"), spacing: .seconds(2)) { query in
+        let posters = CloudPosters(database: LookupDatabase.open(url: folder.appending(path: "lookups.sqlite")), spacing: .seconds(2)) { query in
             await calls.add()
             return results([("tv", query, query, 2026, 1)])
         }
@@ -113,7 +113,7 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let calls = Counter()
-        let posters = CloudPosters(cacheURL: folder.appending(path: "posters.json"), spacing: .milliseconds(80)) { query in
+        let posters = CloudPosters(database: LookupDatabase.open(url: folder.appending(path: "lookups.sqlite")), spacing: .milliseconds(80)) { query in
             await calls.add()
             try? await Task.sleep(for: .milliseconds(20))
             return results([("tv", query, query, 2026, 42)])
@@ -138,6 +138,32 @@ import Testing
         #expect(next?.name == "小欢喜")
         #expect(await calls.value == 3)
         #expect(elapsed < .milliseconds(600))
+    }
+
+    @Test func cloudPosterFindsAreRowsCappedByAge() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "lookups-\(UUID().uuidString).sqlite")
+        let database = LookupDatabase.open(url: url)
+        defer { Database.remove(url) }
+        let calls = Counter()
+        let posters = CloudPosters(database: database, spacing: .milliseconds(0)) { query in
+            await calls.add()
+            return results([("tv", query, nil, 2026, 1)])
+        }
+        #expect(await posters.work(for: MediaName("繁花 (2026)", isFile: false))?.name == "繁花")
+        // Kept in the file: a new instance (the next launch) answers without asking.
+        _ = await posters.count() // the row's write has run
+        let again = CloudPosters(database: LookupDatabase.open(url: url), spacing: .milliseconds(0)) { _ in Issue.record("asked again"); return [] }
+        #expect(await again.work(for: MediaName("繁花 (2026)", isFile: false))?.name == "繁花")
+        #expect(await calls.value == 1)
+        // The cap: the newest `limit` rows stay.
+        try #require(database).write { db in
+            for index in 0..<(CloudPosters.limit + 10) {
+                try db.execute("INSERT INTO cloud_posters(key, saved, work) VALUES (?, ?, NULL)", [.text("k\(index)"), .real(Double(index))])
+            }
+        }
+        _ = await posters.work(for: MediaName("小欢喜 (2026)", isFile: false))
+        #expect(await posters.count() == CloudPosters.limit)
+        #expect(await posters.kept(MediaName("繁花 (2026)", isFile: false)) != nil)
     }
 }
 

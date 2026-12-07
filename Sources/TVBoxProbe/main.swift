@@ -846,7 +846,11 @@ import TVCore
         }
         if args[1] == "--catalog-check", args.count >= 3 {
             // Browses sources the way the app does (CatalogClient, so lite ports with their JAR
-            // fallback): home, a category when home has no videos, detail, then playback.
+            // fallback): home, a category when home has no videos, detail, then playback. The ports come from
+            // Yingxia's subscription at SOURCES_URL; without it every source runs its JAR.
+            if ProcessInfo.processInfo.environment["SOURCES_URL"] != nil {
+                CloudSources.current = try await CloudSources.fetch(http: HTTPClient(), address: Self.sourcesAddress())
+            }
             let config = try await HTTPClient().subscription(WebAddress.resolve(args[2]))
             let filters = Array(args.dropFirst(3))
             let sites = config.sites.filter { site in filters.isEmpty || filters.contains { site.name.contains($0) || site.key.contains($0) } }
