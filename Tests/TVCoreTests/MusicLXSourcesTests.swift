@@ -237,19 +237,21 @@ func lxParallelCatalogSpendsOneRequestAndRequiresVerifiedLossless(codec: MusicCo
     let (library, folder, _) = try temporaryLibrary()
     defer { try? FileManager.default.removeItem(at: folder) }
     let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
-    let busy = try await library.add(script: foregroundLXScript(name: "busy", wait: 30_000, catalogs: ["tx", "wy"]), origin: nil, runtime: runtime)
+    let busy = try await library.add(script: foregroundLXScript(name: "busy", wait: 0, catalogs: ["tx", "wy"]), origin: nil, runtime: runtime)
     let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0, catalogs: ["wy"]), origin: nil, runtime: runtime)
     await runtime.close(fallback.id)
     let provider = try #require(LXMusicProvider(sources: [busy, fallback], library: library, runtime: runtime, health: health))
-    let admitted = AsyncStream<Void>.makeStream()
+    let admitted = AsyncStream<Void>.makeStream(), release = AsyncStream<Void>.makeStream()
     let primary = Task {
         defer { admitted.continuation.finish() }
         return try await runtime.musicURL(busy, library: library, key: "tx", quality: "flac", musicInfo: [:]) {
             try await health.admit("lx")
             admitted.continuation.yield(())
+            var events = release.stream.makeAsyncIterator()
+            _ = await events.next()
         }
     }
-    defer { primary.cancel() }
+    defer { release.continuation.finish(); primary.cancel() }
     var events = admitted.stream.makeAsyncIterator()
     try #require(await events.next() != nil)
     let track = MusicTrack(platform: .netease, songID: "n", title: "t", artists: ["a"], duration: 120)
@@ -258,8 +260,9 @@ func lxParallelCatalogSpendsOneRequestAndRequiresVerifiedLossless(codec: MusicCo
     }
     #expect(checked?.stream.upstream == "lx:fallback")
     #expect(await health.remaining("lx") == 58)
-    primary.cancel()
-    _ = try? await primary.value
+    release.continuation.finish()
+    let primaryURL = try await primary.value
+    #expect(primaryURL.path() == "/busy")
 }
 
 @Test func lxParallelCatalogDoesNotEvictAnActiveSessionAtCapacity() async throws {
