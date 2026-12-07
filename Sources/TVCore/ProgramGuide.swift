@@ -360,9 +360,9 @@ private final class XMLTVReader: NSObject, XMLParserDelegate {
 }
 
 /// Loads guides and keeps them a while, for the Live tab and the player (#802). XMLTV files are parsed here, off the
-/// main thread.
+/// main thread. What was loaded is kept on disk too (`GuideStore`): a relaunch reads it there instead of asking again.
 public actor ProgramGuides {
-    public static let shared = ProgramGuides()
+    public static let shared = ProgramGuides(store: GuideStore.shared)
     /// Kept by address and by the headers it was asked with (`GuideRequestContext`): a guide one account's
     /// credentials asked for never serves another account, while playlists that ask a guide the same way share it.
     /// A per-channel answer is kept per day too.
@@ -377,7 +377,19 @@ public actor ProgramGuides {
     /// Guides list today and the next days; a few hours on, the programmes kept have moved on.
     private let lifetime: TimeInterval = 3 * 3600
 
-    init(http: HTTPClient = HTTPClient()) { self.http = http }
+    init(http: HTTPClient = HTTPClient(), store: GuideStore? = nil) { self.http = http; self.store = store }
+
+    /// Where loaded guides are kept across launches; nil keeps them in memory only.
+    private let store: GuideStore?
+
+    /// The guide an earlier launch kept on disk for `key` (`GuideStore`), when it is fresh and covers the ask; kept in
+    /// memory too.
+    private func storedGuide(_ key: Key, wanted: Set<String>, lookback: TimeInterval) -> ProgramGuide? {
+        guard let stored = store?.guide(key.url, headers: key.headers, wanted: wanted, lookback: lookback) else { return nil }
+        if guides[key] == nil, guides.count >= 4, let oldest = guides.min(by: { $0.value.at < $1.value.at })?.key { guides[oldest] = nil }
+        guides[key] = Loaded(guide: stored.guide, wanted: stored.wanted, at: stored.at, lookback: stored.lookback)
+        return stored.guide
+    }
 
     /// The XMLTV guide at `url`, for `channels`, asked with the headers `context` gives that address.
     public func guide(_ url: URL, for channels: [Channel], context: GuideRequestContext = .init()) async throws -> ProgramGuide {
@@ -394,6 +406,7 @@ public actor ProgramGuides {
         // Another playlist sharing the guide asks for its channels too.
         let union = guides[key].map { Date().timeIntervalSince($0.at) < lifetime ? $0.wanted.union(wanted) : wanted } ?? wanted
         let history = max(lookback, guides[key].map { Date().timeIntervalSince($0.at) < lifetime ? $0.lookback : 3600 } ?? 3600)
+        if let stored = storedGuide(key, wanted: union, lookback: history) { return stored }
         let task = Task { [http] in
             let (data, _) = try await http.get(url, headers: headers, limit: 60_000_000)
             let now = Date()
@@ -405,6 +418,7 @@ public actor ProgramGuides {
         let loaded = try await task.value
         if guides.count >= 4, let oldest = guides.min(by: { $0.value.at < $1.value.at })?.key { guides[oldest] = nil }
         guides[key] = loaded
+        store?.keep(loaded.guide, url: key.url, headers: key.headers, wanted: loaded.wanted, at: loaded.at, lookback: loaded.lookback)
         return loaded.guide
     }
 
@@ -417,12 +431,14 @@ public actor ProgramGuides {
         guard let url = address.address(for: name, on: date, timeZone: zone) else { return [] }
         let headers = context.headers(for: url), key = Key(url: url, headers: headers, day: day + "|" + zone.identifier)
         if let kept = days[key], now.timeIntervalSince(kept.at) < lifetime { return kept.programmes }
+        if let stored = store?.day(key.url, headers: key.headers, day: key.day) { return stored }
         if let retry = failures[key], now < retry { return days[key]?.programmes ?? [] }
         do {
             let programmes = ProgramGuide.diyp(try await http.get(url, headers: headers).0, on: date, timeZone: zone)
             failures[key] = nil
             if days.count > 600 { days = days.filter { now.timeIntervalSince($0.value.at) < lifetime } }
             days[key] = (programmes, now)
+            store?.keep(day: programmes, url: key.url, headers: key.headers, day: key.day, date: date, zone: zone, at: now)
             return programmes
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { return nil }
