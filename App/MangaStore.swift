@@ -241,7 +241,9 @@ import TVCore
 
     func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }
     func setMode(_ mode: MangaReaderMode, for comic: MangaComic) {
-        modes[comic.identity] = mode == readerMode ? nil : mode.rawValue
+        // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
+        readerMode = mode
+        modes[comic.identity] = mode.rawValue
         UserDefaults.standard.set(modes, forKey: "manga.readerModes")
     }
 
