@@ -11,6 +11,70 @@ import MediaPlayer
 #endif
 import TVCore
 
+struct PicturePresentation: Equatable {
+    var fill = VideoFill.fit
+    var aspect = PictureAspect.original
+
+    var stretchesToScreen: Bool { fill == .stretch && aspect == .original }
+
+    var gravity: AVLayerVideoGravity {
+        aspect == .original ? fill.gravity : .resize
+    }
+
+    func frame(in bounds: CGRect) -> CGRect {
+        guard let ratio = aspect.ratio, bounds.width > 0, bounds.height > 0 else { return bounds }
+        let picture = CGSize(width: ratio, height: 1)
+        let fitted = PictureZoom.fitted(picture, in: bounds.size)
+        // Stretch can use the screen's shape only when there is no explicit ratio.
+        let scale = fill == .fill ? PictureZoom.fillScale(picture: picture, in: bounds.size) : 1
+        let size = CGSize(width: fitted.width * scale, height: fitted.height * scale)
+        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+    }
+}
+
+extension PictureAspect {
+    var title: String {
+        switch self {
+        case .original: L10n.text("Original Aspect Ratio")
+        case .widescreen: "16:9"
+        case .standard: "4:3"
+        }
+    }
+}
+
+extension VideoFill {
+    var gravity: AVLayerVideoGravity {
+        switch self {
+        case .fit: .resizeAspect
+        case .fill: .resizeAspectFill
+        case .stretch: .resize
+        }
+    }
+}
+
+extension View {
+    func pictureFrame(_ presentation: PicturePresentation) -> some View {
+        PictureFrame(presentation: presentation) { frame(maxWidth: .infinity, maxHeight: .infinity) }
+    }
+}
+
+/// Keep the same view and player layer when the picture size changes, so PiP retains its source.
+private struct PictureFrame: SwiftUI.Layout {
+    let presentation: PicturePresentation
+
+    // The enhanced picture's surface is empty where video enhancement isn't supported, so there may be no subview:
+    // reading `subviews[0]` there crashed the player as it opened.
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(proposal) ?? proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let picture = subviews.first else { return }
+        let frame = presentation.frame(in: bounds)
+        picture.place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+    }
+}
+
 struct PlaybackView: View {
     let channel: Channel
     #if os(iOS)
@@ -68,6 +132,7 @@ struct PlaybackView: View {
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
+    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
@@ -118,7 +183,8 @@ struct PlaybackView: View {
                                  live: session.isLive, previous: episodeAction(store.step(back: true, from: channel, session: session)),
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
-                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) }, fills: fillsScreen, danmakuArea: $danmakuArea,
+                                 speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) },
+                                 fills: fillsScreen, aspect: $pictureAspect, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -1238,6 +1304,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var setSpeed: @MainActor (Float) -> Void = { _ in }
     /// Fill Screen: the picture is cropped to the whole screen rather than fitted inside it, as on iPhone.
     var fills: Binding<Bool> = .constant(false)
+    var aspect: Binding<PictureAspect> = .constant(.original)
+    private var presentation: PicturePresentation {
+        PicturePresentation(fill: fills.wrappedValue ? .fill : .fit, aspect: aspect.wrappedValue)
+    }
     var danmakuArea: Binding<DanmakuArea> = .constant(.standard)
     /// The danmaku look from Settings › Danmaku, which the transport bar's Danmaku menu sets too (#789).
     @AppStorage(DanmakuStyle.fontSizeKey) private var danmakuFontSize = DanmakuStyle.standardFontSize
@@ -1292,6 +1362,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
         var host: UIHostingController<AnyView>?; var listed = ""; var criteria: DisplayCriteriaKeeper?
+        weak var controller: AVPlayerViewController?
+        let aspectSurface = TVAspectSurface()
+        var aspectObservation: NSKeyValueObservation?
+        var presentation = PicturePresentation()
+        private var inPictureInPicture = false
         /// The info panel's Danmaku tab, kept so new comments only refresh its list (#4350).
         var danmakuList: UIHostingController<AnyView>?; var danmakuListed = -1
         var exit: (() -> Void)?
@@ -1300,6 +1375,18 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var chooseSubtitle: ((AVMediaSelectionOption?, AVMediaSelectionGroup) -> Void)?
         var readyObservation: NSKeyValueObservation?
         var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
+
+        @MainActor func updateAspectSurface() {
+            let usesFixedAspect = presentation.aspect != .original && !inPictureInPicture && aspectSurface.superview != nil
+            aspectSurface.update(presentation: presentation, player: usesFixedAspect ? controller?.player : nil)
+        }
+
+        @MainActor func reportDisplayReady() {
+            let fixedReady = aspectSurface.playerLayer.player != nil && aspectSurface.playerLayer.isReadyForDisplay
+            // Let the native picture show through until the fixed-ratio surface has its first frame.
+            aspectSurface.backgroundColor = fixedReady ? .black : .clear
+            onReadyForDisplay(fixedReady || controller?.isReadyForDisplay == true)
+        }
         /// When the current stall began, for hiding AVKit's wheel once the wait's words come (`appearAfter`).
         private var stalledSince: Date?, timedStall: Date?
         /// Hides AVKit's buffering wheel while the wait draws its own mark: the dots from the start, a stall's words once
@@ -1339,8 +1426,19 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             transportBar?.visible = visible
         }
         // Picture in Picture shows only the player's own picture, so AVPlayer draws the subtitles there.
-        func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) { subtitles?.native = true }
-        func playerViewControllerDidStopPictureInPicture(_ controller: AVPlayerViewController) { subtitles?.native = false }
+        func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) {
+            subtitles?.native = true
+            inPictureInPicture = true
+            updateAspectSurface()
+        }
+        func playerViewControllerDidStopPictureInPicture(_ controller: AVPlayerViewController) {
+            subtitles?.native = false
+            inPictureInPicture = false
+            updateAspectSurface()
+        }
+        func playerViewController(_ controller: AVPlayerViewController, failedToStartPictureInPictureWithError error: any Error) {
+            playerViewControllerDidStopPictureInPicture(controller)
+        }
         var backPressed: (@MainActor () -> Void)?
         #if os(tvOS)
         /// Back with the picture bare: AVKit asks before it closes the player. Its own close does nothing to the
@@ -1376,12 +1474,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         controller.player = player
         controller.delegate = context.coordinator
-        context.coordinator.subtitles = subtitles
-        context.coordinator.transportBar = transportBar
-        context.coordinator.onReadyForDisplay = onReadyForDisplay
-        context.coordinator.readyObservation = controller.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak coordinator = context.coordinator] _, change in
-            let ready = change.newValue ?? false
-            Task { @MainActor [weak coordinator] in coordinator?.onReadyForDisplay(ready) }
+        let coordinator = context.coordinator
+        coordinator.controller = controller
+        coordinator.subtitles = subtitles
+        coordinator.transportBar = transportBar
+        coordinator.onReadyForDisplay = onReadyForDisplay
+        coordinator.readyObservation = controller.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak coordinator] _, _ in
+            Task { @MainActor [weak coordinator] in coordinator?.reportDisplayReady() }
+        }
+        coordinator.aspectObservation = coordinator.aspectSurface.playerLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak coordinator] _, _ in
+            Task { @MainActor [weak coordinator] in coordinator?.reportDisplayReady() }
         }
         let host = UIHostingController(rootView: overlay)
         host.view.backgroundColor = .clear
@@ -1391,6 +1493,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // The content overlay exists only once the controller's view has loaded.
         controller.loadViewIfNeeded()
         if let container = controller.contentOverlayView {
+            let surface = coordinator.aspectSurface
+            surface.translatesAutoresizingMaskIntoConstraints = false
+            surface.isUserInteractionEnabled = false
+            container.addSubview(surface)
+            NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: container.leadingAnchor), surface.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                                         surface.topAnchor.constraint(equalTo: container.topAnchor), surface.bottomAnchor.constraint(equalTo: container.bottomAnchor)])
             controller.addChild(host)
             host.view.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(host.view)
@@ -1408,6 +1516,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         if controller.requiresLinearPlayback != live { controller.requiresLinearPlayback = live }
         let gravity: AVLayerVideoGravity = fills.wrappedValue ? .resizeAspectFill : .resizeAspect
         if controller.videoGravity != gravity { controller.videoGravity = gravity }
+        context.coordinator.presentation = presentation
+        context.coordinator.updateAspectSurface()
         context.coordinator.host?.rootView = overlay
         context.coordinator.showWait(waiting, in: controller)
         context.coordinator.onReadyForDisplay = onReadyForDisplay
@@ -1609,10 +1719,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
         }
         do {
-            let upscale = upscale, smooth = smooth, fills = fills
+            let upscale = upscale, smooth = smooth, fills = fills, aspect = aspect
+            let ratios = PictureAspect.allCases.map { choice in
+                UIAction(title: choice.title, state: aspect.wrappedValue == choice ? .on : .off) { _ in aspect.wrappedValue = choice }
+            }
             var options: [UIMenuElement] = [
                 UIAction(title: L10n.text("Fill Screen"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"),
                          state: fills.wrappedValue ? .on : .off) { _ in fills.wrappedValue.toggle() },
+                UIMenu(title: L10n.text("Picture Aspect Ratio"), image: UIImage(systemName: "aspectratio"), options: .singleSelection, children: ratios),
             ]
             if VideoEnhancement.canUpscale {
                 options.append(PlayerUpscaling.menuElement(upscale))
@@ -1635,6 +1749,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     }
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.readyObservation = nil
+        coordinator.aspectObservation = nil
+        coordinator.aspectSurface.playerLayer.player = nil
         coordinator.criteria?.reset()
         DisplayCriteria.playerClosed()
     }
@@ -1787,15 +1903,55 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         return UIMenu(title: L10n.text("Online"), options: .displayInline, children: items)
     }
     private var overlay: AnyView {
-        AnyView(ZStack {
-            if let enhancer { EnhancedVideoSurface(enhancer: enhancer, fills: fills.wrappedValue) }
+        let picture = presentation
+        return AnyView(ZStack {
+            if let enhancer {
+                EnhancedVideoSurface(enhancer: enhancer, fills: picture.gravity == .resizeAspectFill,
+                                     stretches: picture.gravity == .resize, bleeds: false)
+                    .pictureFrame(picture)
+                    .clipped()
+            }
             if showsDanmaku && !comments.isEmpty { DanmakuOverlay(player: player, comments: comments, opacity: opacity, revision: revision).ignoresSafeArea() }
-            if let subtitles { SubtitleOverlay(cues: subtitles, fills: fills.wrappedValue) }
+            if let subtitles { SubtitleOverlay(cues: subtitles, fills: picture.fill == .fill, aspectRatio: picture.aspect.ratio) }
             if let titleRow { titleRow }
             PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }
         }
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil))
+    }
+}
+
+/// Presents a fixed-ratio picture below AVKit's controls using the same player and current item.
+private final class TVAspectSurface: UIView {
+    let playerLayer = AVPlayerLayer()
+    private var presentation = PicturePresentation()
+
+    init() {
+        super.init(frame: .zero)
+        clipsToBounds = true
+        playerLayer.videoGravity = .resize
+        layer.addSublayer(playerLayer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(presentation: PicturePresentation, player: AVPlayer?) {
+        if playerLayer.player !== player {
+            backgroundColor = .clear
+            playerLayer.player = player
+        }
+        if self.presentation != presentation {
+            self.presentation = presentation
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.frame = presentation.frame(in: bounds)
+        CATransaction.commit()
     }
 }
 #endif
@@ -1950,6 +2106,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         pip.onRestore = { [weak self] in
             guard let self else { return }
             if self.pipWindow.willRestore() == .restoreWindow {
+                self.window?.applyPictureAspectAfterFullScreen()
                 self.window?.makeKeyAndOrderFront(nil)
             }
         }
@@ -1971,6 +2128,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     func windowDidExitFullScreen(_ notification: Notification) {
         if pipWindow.didExitFullScreen() == .hideWindow { window?.orderOut(nil) }
+        else { window?.applyPictureAspectAfterFullScreen() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -2152,6 +2310,26 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     /// The picture's size, once known.
     private var videoSize: NSSize?
+    var pictureAspect = PictureAspect.original {
+        didSet {
+            guard pictureAspect != oldValue else { return }
+            if styleMask.contains(.fullScreen) { refitsAfterFullScreen = true }
+            else if let videoSize { fit(toVideo: videoSize) }
+        }
+    }
+    private var refitsAfterFullScreen = false
+    private var displayedVideoSize: NSSize? {
+        guard let videoSize else { return nil }
+        guard let ratio = pictureAspect.ratio else { return videoSize }
+        return NSSize(width: videoSize.height * ratio, height: videoSize.height)
+    }
+
+    func applyPictureAspectAfterFullScreen() {
+        guard refitsAfterFullScreen else { return }
+        refitsAfterFullScreen = false
+        if let videoSize { fit(toVideo: videoSize) }
+    }
+
     /// The window is new and its first picture takes the Default Window Size (`MacPlayerWindowSize`).
     var sizesFirstPicture = false
     /// Fill Window (#978): the picture fills whatever shape the window has, so the window resizes freely, to any
@@ -2191,8 +2369,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             if drag.edges.top { size.height += mouse.y - drag.mouse.y } else if drag.edges.bottom { size.height -= mouse.y - drag.mouse.y }
             return NSSize(width: max(minimum.width, size.width.rounded()), height: max(minimum.height, size.height.rounded()))
         }
-        guard !fillsFrame, let videoSize, videoSize.width > 0, videoSize.height > 0 else { return proposed }
-        let ratio = videoSize.width / videoSize.height
+        guard !fillsFrame, let pictureSize = displayedVideoSize else { return proposed }
+        let ratio = pictureSize.width / pictureSize.height
         // Compare against the frame at drag start rather than the current snapped `frame`: AppKit computes `proposed`
         // from the pointer's travel since drag start, so comparing against `frame` oscillated between width-led and
         // height-led on every tick of a corner drag.
@@ -2214,14 +2392,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// drag away. A new window's first picture takes the Default Window Size; otherwise a video of the shape the window
     /// already has leaves the size the viewer chose alone. Full screen and a zoomed window are left as they are, and so
     /// is a window the picture fills (#978).
-    func fit(toVideo video: NSSize) {
-        guard video.width > 0, video.height > 0, video.width.isFinite, video.height.isFinite else { return }
-        videoSize = video
+    func fit(toVideo source: NSSize) {
+        guard source.width > 0, source.height > 0, source.width.isFinite, source.height.isFinite else { return }
+        videoSize = source
         let sizing = sizesFirstPicture
             ? MacPlayerWindowSize(rawValue: UserDefaults.standard.string(forKey: MacPlayerWindowSize.key) ?? "") ?? .keep
             : .keep
         sizesFirstPicture = false
-        guard !fillsFrame else { return }
+        guard !fillsFrame, let video = displayedVideoSize else { return }
         guard !styleMask.contains(.fullScreen), !isZoomed, let contentView else { return }
         let current = contentView.bounds.size
         guard current.width > 0, current.height > 0 else { return }
@@ -2515,6 +2693,7 @@ private struct DesktopPlaybackView: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     @State private var fillsFrame = false
+    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
     @State private var floats = false
     @State private var idle = ChromeIdle()
     /// The seek bar's position and the frame over its handle, as on iPhone.
@@ -2581,21 +2760,25 @@ private struct DesktopPlaybackView: View {
     }
 
     var body: some View {
+        let picture = PicturePresentation(fill: fillsFrame ? .fill : .fit, aspect: pictureAspect)
         ZStack(alignment: .top) {
             ZStack {
                 Color.black
-                DesktopVideoView(player: session.player, fillsFrame: fillsFrame, pip: pip) { session.setDisplayReady($0) }
+                DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow).
                 Group {
-                    EnhancedVideoSurface(enhancer: session.enhancer, fills: fillsFrame)
+                    EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
+                                         stretches: picture.gravity == .resize, bleeds: false)
+                        .pictureFrame(picture)
+                        .clipped()
                     PlaybackWaitLayer(waiting: waitContent) { $0.view } stall: { $0.view }
                 }
                 .allowsHitTesting(false)
                 // In with a fade; out through the dots as the video comes in (DotLeave).
                 .animation(waitContent == nil ? nil : .easeInOut(duration: 0.7), value: waitContent == nil)
                 if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision).ignoresSafeArea() }
-                SubtitleOverlay(cues: session.subtitles, fills: fillsFrame).ignoresSafeArea()
+                SubtitleOverlay(cues: session.subtitles, fills: fillsFrame, aspectRatio: picture.aspect.ratio).ignoresSafeArea()
                 if pip.active { pipPlaceholder }
                 // Over the logo and the seek bar while they show.
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
@@ -2657,6 +2840,7 @@ private struct DesktopPlaybackView: View {
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
         .onChange(of: floats) { _, value in window.level = value ? .floating : .normal }
         .onChange(of: fillsFrame, initial: true) { _, value in window.fillsFrame = value }
+        .onChange(of: pictureAspect, initial: true) { _, value in window.pictureAspect = value }
         // Each picture that appears (the next episode too) shapes the window; the size arrives a moment after it.
         .task(id: session.showsPicture) {
             guard session.showsPicture else { return }
@@ -3011,7 +3195,8 @@ private struct DesktopPlaybackView: View {
     }
 
     private var optionsMenu: some View {
-        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil, fillsFrame: $fillsFrame, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
+        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
+                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot)
             .equatable()
     }
@@ -3070,6 +3255,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     /// The video plays on another screen (Play On, AirPlay): there is no frame here to save.
     let playsElsewhere: Bool
     @Binding var fillsFrame: Bool
+    @Binding var pictureAspect: PictureAspect
     @Binding var floats: Bool
     @Binding var showsSkip: Bool
     @Binding var showsSubtitleSettings: Bool
@@ -3102,6 +3288,12 @@ private struct DesktopOptionsMenu: View, Equatable {
             }
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
+            Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+                ForEach(PictureAspect.allCases, id: \.self) { aspect in
+                    Text(aspect.title).tag(aspect)
+                }
+            }
+            .pickerStyle(.menu)
             Toggle(L10n.text("Float on Top"), isOn: $floats)
             Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
             Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
@@ -3176,7 +3368,7 @@ private struct MacSubtitleFiles: View {
 /// started from a button of the app's own.
 private struct DesktopVideoView: NSViewRepresentable {
     let player: AVPlayer
-    let fillsFrame: Bool
+    let presentation: PicturePresentation
     let pip: DesktopPictureInPicture
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     @MainActor final class Coordinator {
@@ -3197,6 +3389,7 @@ private struct DesktopVideoView: NSViewRepresentable {
     func makeNSView(context: Context) -> DesktopVideoNSView {
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         let view = DesktopVideoNSView()
+        view.presentation = presentation
         view.playerLayer.player = player
         context.coordinator.pip = pip
         pip.attach(view.playerLayer)
@@ -3206,8 +3399,7 @@ private struct DesktopVideoView: NSViewRepresentable {
     func updateNSView(_ view: DesktopVideoNSView, context: Context) {
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         if view.playerLayer.player !== player { view.playerLayer.player = player }
-        let gravity: AVLayerVideoGravity = fillsFrame ? .resizeAspectFill : .resizeAspect
-        if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+        view.presentation = presentation
         context.coordinator.pip = pip
         context.coordinator.watch(view.playerLayer)
     }
@@ -3224,15 +3416,28 @@ private final class DesktopHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-/// A view whose layer is the player's. A drag on it moves the window, and a click plays or pauses (PlaybackWindow).
+/// The video surface fills the window for mouse input even when the picture has black bars.
 private final class DesktopVideoNSView: NSView {
     let playerLayer = AVPlayerLayer()
+    var presentation = PicturePresentation() {
+        didSet { if presentation != oldValue { needsLayout = true } }
+    }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        layer?.masksToBounds = true
+        layer?.addSublayer(playerLayer)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func makeBackingLayer() -> CALayer { playerLayer }
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.frame = presentation.frame(in: bounds)
+        let gravity = presentation.gravity
+        if playerLayer.videoGravity != gravity { playerLayer.videoGravity = gravity }
+        CATransaction.commit()
+    }
     override var mouseDownCanMoveWindow: Bool { true }
 }
 

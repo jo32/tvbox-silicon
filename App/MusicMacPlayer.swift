@@ -348,6 +348,15 @@ struct MusicMacMenu: View {
                 if music.lyrics?.synced != true { Divider() }
                 Button(L10n.text("Choose Lyrics…")) { showsLyricsPicker = true }
             }
+            // Every player style shares this menu, so the script choice is here as well as on
+            // Standard's panel switch (#3987).
+            if music.lyricsHaveChinese {
+                Menu {
+                    MusicLyricsScriptPicker().pickerStyle(.inline)
+                } label: {
+                    Label(L10n.text("Chinese Script"), systemImage: "character")
+                }
+            }
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
