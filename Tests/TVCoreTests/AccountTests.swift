@@ -82,10 +82,10 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
 }
 
 @Test func smallPullRequestsEarnTheSmallRule() throws {
-    // Since 2026-12-06 a merged pull request of at most 20 lines earns 100, not 500 (yingxia-accounts src/points.ts).
+    // Since 2026-12-06 an easy (small) merged pull request earns 100, not 500 (yingxia-accounts src/points.ts).
     let points = try JSONDecoder().decode(Account.Points.self, from: Data(
         #"{"total":1200,"days":0,"sent":0,"fixed":0,"adopted":0,"pullRequests":2,"pullRequestsSmall":2,"adjusted":0,"rules":{"daily":1,"sent":1,"sentPerDay":3,"fixed":50,"adopted":100,"pullRequest":500,"pullRequestSmall":100,"pullRequestSmallLines":20,"pullRequestSmallSince":1796486400}}"#.utf8))
-    #expect(points.merged == 4 && points.pullRequestsEarned == 1200 && points.rules.pullRequestSmallLines == 20)
+    #expect(points.merged == 4 && points.pullRequestsEarned == 1200 && points.rules.pullRequestSmall == 100)
     // A server from before the rule: every one is full, and the standard small rule explains what's next.
     let older = try JSONDecoder().decode(Account.Points.self, from: Data(
         #"{"total":1000,"days":0,"sent":0,"adopted":0,"pullRequests":2,"adjusted":0,"rules":{"daily":1,"sent":1,"sentPerDay":3,"adopted":100,"pullRequest":500}}"#.utf8))
