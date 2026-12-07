@@ -1,8 +1,3 @@
-// [INPUT]: 受控洛雪音源脚本、QuickJS 运行时与测试用健康记录。
-// [OUTPUT]: 验证音源导入、解析顺序、会话容量和无损筛选。
-// [POS]: TVCore 测试套件覆盖洛雪音源的本地契约。
-// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import Foundation
 import Security
 import Testing
