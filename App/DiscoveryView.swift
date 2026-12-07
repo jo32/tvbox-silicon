@@ -276,10 +276,13 @@ struct GlobalSearchView: View {
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        return [all] + ordered.map { site in
-            SearchSourceItem(id: site.id, name: site.name,
-                             count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
-                             dot: store.health(of: site).warning, site: site)
+        // A source that answered with nothing leaves the row (#5260): its chip only made the ones with
+        // results harder to find. The chosen source stays, so it can still be unchosen.
+        return [all] + ordered.compactMap { site in
+            let count: Int? = answered.contains(site.id) ? model.videoCount(for: site.id) : nil
+            guard count != 0 || model.selectedSource == site.id else { return nil }
+            return SearchSourceItem(id: site.id, name: site.name, count: count,
+                                    dot: store.health(of: site).warning, site: site)
         }
     }
 
