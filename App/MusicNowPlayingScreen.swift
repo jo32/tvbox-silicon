@@ -373,7 +373,10 @@ struct MusicNowPlayingScreen: View {
             Spacer(minLength: 0)
             // Up Next has its own repeat button, so this one steps aside while the queue is open.
             if panel != .queue, music.offersRepeat {
-                MusicRepeatButton(music: music)
+                HStack(spacing: 0) {
+                    MusicShuffleButton(music: music)
+                    MusicRepeatButton(music: music)
+                }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
         }
@@ -458,6 +461,27 @@ struct MusicRepeatPicker: View {
             Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
         }
         .pickerStyle(.menu)
+    }
+}
+
+/// Shuffle beside Repeat under the scrubber: a tap shuffles what follows, another puts it back in order (#5180).
+private struct MusicShuffleButton: View {
+    let music: MusicPlaybackSession
+
+    var body: some View {
+        Button { music.toggleShuffle() } label: {
+            Image(systemName: "shuffle")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .background(Color.white.opacity(music.shuffled ? 0.16 : 0), in: Circle())
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled((music.queue?.tracks.count ?? 0) < 2)
+        .accessibilityLabel(L10n.text("Shuffle"))
+        .accessibilityAddTraits(music.shuffled ? .isSelected : [])
+        .accessibilityIdentifier("music.shuffleBadge")
     }
 }
 
