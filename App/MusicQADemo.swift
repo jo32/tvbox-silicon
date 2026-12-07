@@ -163,6 +163,40 @@ import UIKit
             lines.append(String(format: "%.4f %.3f gap %.1f ms (%d missed)", now, Date().timeIntervalSince1970, (now - last) * 1000, Int(((now - last) / frame).rounded()) - 1))
         }
         last = now
+        if Self.tabState { sampleTabs() }
+    }
+
+    /// `-qaTabState`: the tab bar and its bottom accessory as drawn (frames, placement, minimizing), logged when they
+    /// change, to catch the two out of step (#5309).
+    static let tabState = UserDefaults.standard.bool(forKey: "qaTabState")
+    private var lastTabs = ""
+    private var tabTicks = 0
+    private func sampleTabs() {
+        tabTicks += 1
+        guard tabTicks % 4 == 0, #available(iOS 26, *) else { return }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        func find(_ c: UIViewController?) -> UITabBarController? {
+            guard let c else { return nil }
+            if let t = c as? UITabBarController { return t }
+            for child in c.children { if let t = find(child) { return t } }
+            return nil
+        }
+        guard let window = windows.first(where: \.isKeyWindow), let tabs = find(window.rootViewController) else { return }
+        func r(_ f: CGRect) -> String { "\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))" }
+        func drawn(_ v: UIView) -> CGRect { (v.layer.presentation() ?? v.layer).convert((v.layer.presentation() ?? v.layer).bounds, to: nil) }
+        var parts = ["beh=\(tabs.tabBarMinimizeBehavior.rawValue)", "bar=\(r(drawn(tabs.tabBar)))"]
+        let plates = tabs.tabBar.subviews.filter { !$0.isHidden && $0.alpha > 0.01 && $0.bounds.width > 40 }.map { "\(type(of: $0)):\(r(drawn($0)))" }
+        parts.append("plates=[\(plates.joined(separator: " "))]")
+        if let content = tabs.bottomAccessory?.contentView {
+            parts.append("acc=\(r(drawn(content))) env=\(content.traitCollection.tabAccessoryEnvironment.rawValue)")
+            if let host = content.superview { parts.append("accHost=\(type(of: host)):\(r(drawn(host)))") }
+        } else {
+            parts.append("acc=nil")
+        }
+        let line = parts.joined(separator: " ")
+        guard line != lastTabs else { return }
+        lastTabs = line
+        lines.append(String(format: "%.4f %.3f tabs %@", CACurrentMediaTime(), Date().timeIntervalSince1970, line))
     }
 
     private func flush() {
