@@ -1622,7 +1622,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "网站正在限制访问频率，请稍等一分钟后再试。";
 "The site asked to slow down. Continuing in %d s…" = "网站要求放慢请求，%d 秒后继续…";
 "Browse Comics" = "浏览漫画";
-"Add comic sources in Settings › Comic Sources to read comics here." = "在 设置 › 漫画源 中添加漫画源后，即可在这里看漫画。";
+"Add comic sources under Sources › Comic Sources to read comics here." = "在 点播源 › 漫画源 中添加漫画源后，即可在这里看漫画。";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "已添加 Venera 漫画源列表（%lld 个源）。请在“漫画源”中选择要安装的源。";
 "This address is now a comic source list. Add it again to use it for Manga." = "该地址现在是漫画源列表。重新添加后可用于漫画。";
 "Remove Source List" = "移除源列表";
@@ -1632,12 +1632,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@ 拒绝你所在地区的访问（HTTP %lld）。应用无法绕过，请换一个源。";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@ 要求进行应用无法通过的浏览器验证（HTTP %lld）。请在此源的设置中换一个域名，或换一个源。";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@ 正在限制请求（HTTP %lld）。请等一分钟再试。";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@ 需要登录（HTTP %lld）。请在 设置 › 漫画源 中登录。";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@ 找不到此页面（HTTP %lld）。此源可能已过时，请在 设置 › 漫画源 中检查更新。";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@ 需要登录（HTTP %lld）。请在 点播源 › 漫画源 中登录。";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@ 找不到此页面（HTTP %lld）。此源可能已过时，请在 点播源 › 漫画源 中检查更新。";
 "%@ is having problems (HTTP %lld). Try again later." = "%@ 出现故障（HTTP %lld）。请稍后再试。";
 "%@ refused the request (HTTP %lld)." = "%@ 拒绝了请求（HTTP %lld）。";
 "Couldn't reach %@. The site may be down or blocked on your network." = "无法连接 %@。网站可能已关闭，或在你的网络中被屏蔽。";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "此源需要登录。请在 设置 › 漫画源 中登录。";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "此源需要登录。请在 点播源 › 漫画源 中登录。";
 "The source said: %@" = "源返回的信息：%@";
 
 /* Subtitle Style (#547) */
@@ -2069,7 +2069,7 @@
 "Title or author" = "书名或作者";
 "Turn All Off" = "全部关闭";
 "Turn All On" = "全部开启";
-"Turn on book sources in Settings › Book Sources to read here." = "在“设置 › 书源”中开启书源后即可在此阅读。";
+"Turn on book sources under Sources › Book Sources to read here." = "在“点播源 › 书源”中开启书源后即可在此阅读。";
 "You've reached the latest chapter." = "已经是最新一章了。";
 "Your sources have no explore pages. Search for a title or an author." = "你的书源没有发现页。请搜索书名或作者。";
 "Searches the %lld switched-on sources in %@." = "搜索“%2$@”中 %1$lld 个已开启的书源。";
