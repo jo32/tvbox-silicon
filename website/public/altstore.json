@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.43",
+          "buildVersion": "82",
+          "date": "2026-12-07",
+          "localizedDescription": "• 黑胶唱机播放器样式\n• 网盘与服务器归入“网盘”\n• 画面比例\n• 离线播放更好用\n• 片头片尾时间同步\n• 更多改进\n\n• Turntable Player Style\n• Drives and Servers in Cloud Drives\n• Picture Aspect Ratio\n• Better Offline Playback\n• Intro and Outro Times Sync\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-ios.ipa",
+          "size": 213325983,
+          "sha256": "f0c045ecbd4a12dd6d1d57e4f9b7ae27e88a0bbf0a8cd6500c54d5e6bbe23faa",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.42",
           "buildVersion": "81",
           "date": "2026-12-06",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.39/Yingxia-1.8.39-ios.ipa",
           "size": 196883502,
           "sha256": "47e58c9b7940303836a86a9f8b7b164d14e1e612a29c3f199783efb3066d30a8",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.38",
-          "buildVersion": "77",
-          "date": "2026-12-02",
-          "localizedDescription": "• 全新的点播源\n• 会动的图标\n• 全新设计的设置\n\n• A New Sources Tab\n• Animated Icons\n• Redesigned Settings",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.38/Yingxia-1.8.38-ios.ipa",
-          "size": 195744137,
-          "sha256": "3293cace83b5ef3907f11ed3c6e1c46de773164f61041f41bc146b120fbbfe64",
           "minOSVersion": "17.0"
         }
       ],

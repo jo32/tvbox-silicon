@@ -56,6 +56,8 @@ Each entry in `results.json` has a Boolean `ok`. `ok: true` means the check reac
 
 `check` plays the first episode of each line (`vod_play_from` flag), up to 3 lines, and `lines` in `results.json` holds one verdict per line: `flag`, `ok`, `partial: true` for a line that needs the web sniffer, `media` for one that played, `stage` and `error` for one that failed. A source passes when any line plays (`partial` only when every working line needs the sniffer) and fails when every line fails; the top-level `playUrlFull`, `media` and `sniff` describe the first line that worked.
 
+When home or category already has videos, `check` still searches once with the first keyword (`--keyword`, default `爱`), since viewers search these sources too. `search` in `results.json` holds `keyword` and either `ok: true` with the number of `results` (0 is fine: the keyword may not match) or `ok: false` with the `error`. A failed search is a warning only: it is listed in `warnings` and as a `warning:` line under the source, and the source still passes or fails on detail, play and media alone. A search that times out gets a fresh host, so detail and play are not held up behind it. Sources marked `searchable: 0` are not searched.
+
 For a `partial` source `check` also fetches the first 64 KB of the page that line points at, once, and `sniffProbe` says whether it mentions a `.m3u8` or `.mp4` link (or why the page could not be fetched). It is a hint for whether the app's sniffer is likely to find a video there, not proof that it plays, and it never changes the verdict.
 
 `<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api

@@ -7,21 +7,31 @@ struct LiteSitesTests {
         Site(key: api, name: api, type: type, api: api, raw: ext.map { ["ext": $0] } ?? [:])
     }
 
+    let ports = ["Jianpian": URL(string: "https://sources.example/v1/js/port-jianpian.js")!]
+
     @Test func portedClassesStayJarSourcesWithAPortFirst() throws {
-        let ported = site("csp_Jianpian")
-        #expect(ported.liteScript?.absoluteString == "assets://sites/Jianpian.js")
-        #expect(ported.runtime == .jar)
-        #expect(ported.preferredRuntime == .javascript)
-        #expect(site("csp_NoSuchPort").liteScript == nil)
-        #expect(site("csp_Jianpian", type: 1).liteScript == nil)
+        #expect(site("csp_Jianpian").liteScript(in: ports)?.absoluteString == "https://sources.example/v1/js/port-jianpian.js")
+        #expect(site("csp_Jianpian").runtime == .jar)
+        #expect(site("csp_NoSuchPort").liteScript(in: ports) == nil)
+        #expect(site("csp_Jianpian", type: 1).liteScript(in: ports) == nil)
+        #expect(site("csp_Jianpian").liteScript(in: [:]) == nil)
     }
 
     @Test func scriptExtKeepsTheJar() {
         // drpy-style loaders hand the spider a script; the port cannot run it.
-        #expect(site("csp_Jianpian", ext: .string("./js/site.js")).liteScript == nil)
-        #expect(site("csp_Jianpian", ext: .string("https://host/a.py?x=1")).liteScript == nil)
-        #expect(site("csp_Jianpian", ext: .string("https://host/filters.json")).liteScript != nil)
-        #expect(site("csp_Jianpian", ext: .object(["filter": .string("a.js")])).liteScript != nil)
+        #expect(site("csp_Jianpian", ext: .string("./js/site.js")).liteScript(in: ports) == nil)
+        #expect(site("csp_Jianpian", ext: .string("https://host/a.py?x=1")).liteScript(in: ports) == nil)
+        #expect(site("csp_Jianpian", ext: .string("https://host/filters.json")).liteScript(in: ports) != nil)
+        #expect(site("csp_Jianpian", ext: .object(["filter": .string("a.js")])).liteScript(in: ports) != nil)
+    }
+
+    @Test func portsComeFromTheSubscription() throws {
+        let document = try Subscription.parse(Data(#"{"yingxia":{"version":1},"sites":[{"key":"a","name":"a","type":3,"api":"csp_A"}],"yingxiaPorts":{"A":"https://s.example/v1/js/port-a.1.js","B":"/v1/js/port-b.js","C":"file:///etc/x.js","D":{}}}"#.utf8), origin: URL(string: "https://s.example/v1/tvbox.json")!)
+        let ports = CloudSources.ports(in: document)
+        #expect(ports["A"]?.absoluteString == "https://s.example/v1/js/port-a.1.js")
+        #expect(ports["B"]?.absoluteString == "https://s.example/v1/js/port-b.js")
+        #expect(ports["C"] == nil, "\(String(describing: ports["C"]))")
+        #expect(ports["D"] == nil, "\(String(describing: ports["D"]))")
     }
 
     @Test func emptyAnswersFallBackExceptSearchAndLaterPages() {

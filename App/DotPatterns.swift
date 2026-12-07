@@ -492,6 +492,7 @@ struct PlaybackWaitLayer<Start: View, Stall: View>: View {
                                                     tuning: .current(pattern)))
                     }
                 }
+                .allowsHitTesting(leftAt == nil)
                 .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             if let waiting, !waiting.starting { stall(waiting).transition(.opacity) }

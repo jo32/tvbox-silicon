@@ -1,0 +1,1008 @@
+#if os(macOS) || os(iOS) || os(tvOS)
+import SceneKit
+import SwiftUI
+import TVCore
+#if os(iOS)
+import AVKit
+#endif
+
+/// The Turntable player style: a record player in 3D (TurntableStage) with the queue beside it as a shelf of record sleeves.
+/// Scroll or swipe the shelf, click or tap a sleeve to bring it to the front, and again to play it: its record leaves the
+/// sleeve for the platter, and the one there goes back to its own sleeve first. Clicking the deck plays or pauses.
+/// The song, its place and the transport sit in one glass panel below, as in the other styles.
+@MainActor @Observable final class TurntableDirector {
+    /// The stage, built away from the main thread once the player opens (on the main thread it took ~75 ms on an M5, in the
+    /// middle of the zoom that opens the player), and gone with the player. Nil until then, or if the model can't be read.
+    private(set) var stage: TurntableStage?
+    /// The model couldn't be read.
+    private(set) var failed = false
+    /// Whether the stage moves: the view draws while it does, and stops while it's still (TurntableStage.Pace).
+    private(set) var pace = TurntableStage.Pace.moving
+    /// The shelf: beside the deck on a wide view, under it on a tall one. Out until put away with the Records button.
+    var browsing = true { didSet { if browsing { lyrics = false } } }
+    /// The lyrics, in the shelf's place: one or the other.
+    var lyrics = false { didSet { if lyrics { browsing = false } } }
+    /// The record in front of the shelf.
+    private(set) var focused = 0
+    @ObservationIgnored private var tracks: [MusicTrack] = []
+    @ObservationIgnored private var requested: Set<String> = []
+
+    /// Nothing is built here: SwiftUI makes a new director each time the player's page is read again (it keeps only the first),
+    /// so the work waits for `load`.
+    init() {}
+    /// Reads the model and builds the stage on another thread.
+    func load() async {
+        guard stage == nil, !failed else { return }
+        #if os(iOS)
+        var light = true
+        #else
+        var light = false
+        #endif
+        #if DEBUG
+        // `-qaTurntableFull 1` draws with every pass, as the Mac does, to compare.
+        if UserDefaults.standard.bool(forKey: "qaTurntableFull") { light = false }
+        #endif
+        let built = await Task.detached(priority: .userInitiated) {
+            Bundle.main.url(forResource: "turntable", withExtension: "glb")
+                .flatMap { try? Data(contentsOf: $0) }
+                .flatMap { try? GLBModel(data: $0) }
+                .map { TurntableStage(model: $0, light: light) }
+        }.value
+        guard let built else { failed = true; return }
+        built.onPace = { [weak self] pace in self?.pace = pace }
+        stage = built
+    }
+
+    /// The record's id in the shelf: a song can be in the queue twice.
+    static func id(_ offset: Int, _ track: MusicTrack) -> String { "\(offset):\(track.id)" }
+
+    func sync(_ music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat) {
+        guard let stage, size.width > 0, size.height > 0 else { return }
+        var inputs = stage.inputs
+        let queue = music.queue?.tracks ?? []
+        if queue != tracks {
+            tracks = queue
+            inputs.records = queue.enumerated().map {
+                TurntableRecord(id: Self.id($0.offset, $0.element), title: $0.element.title, artist: $0.element.artistLine)
+            }
+        }
+        inputs.current = music.queue?.index
+        inputs.playing = music.isPlaying
+        inputs.progress = MusicSkinParts.fraction(music)
+        inputs.browsing = browsing
+        inputs.aside = lyrics
+        inputs.aspect = size.width / size.height
+        inputs.height = size.height
+        inputs.top = top / size.height
+        inputs.bottom = bottom / size.height
+        stage.inputs = inputs
+        focused = stage.focused
+        loadCovers(around: [focused, music.queue?.index ?? 0])
+    }
+
+    /// Covers for the sleeves near the front and near the song playing, each once; those far from both are let go (a long
+    /// queue scrolled through kept every cover it passed, 1.4 MB each).
+    private func loadCovers(around places: [Int]) {
+        guard let stage else { return }
+        for id in requested {
+            guard let index = Int(id.prefix { $0 != ":" }), !places.contains(where: { abs($0 - index) <= 12 }) else { continue }
+            requested.remove(id)
+            stage.dropCover(id)
+        }
+        #if os(iOS)
+        // The front sleeve is about 130 points across on a phone: 400 pixels are plenty there.
+        let pixels = UIDevice.current.userInterfaceIdiom == .phone ? 400 : 600
+        #else
+        let pixels = 600
+        #endif
+        for place in places {
+            for index in max(0, place - 8)...max(0, min(tracks.count - 1, place + 8)) where tracks.indices.contains(index) {
+                let track = tracks[index]
+                let id = Self.id(index, track)
+                guard let url = track.artwork, !requested.contains(id) else { continue }
+                requested.insert(id)
+                Task {
+                    if let image = await PosterPalette.image(MusicCovers.upscaled(url, side: pixels) ?? url, pixels: pixels),
+                       requested.contains(id) {
+                        stage.setCover(image, for: id)
+                    }
+                }
+            }
+        }
+    }
+
+    func scroll(by records: Double) {
+        stage?.drag(by: records)
+        focused = stage?.focused ?? focused
+    }
+
+    func endScroll(velocity: Double) {
+        stage?.endDrag(velocity: velocity)
+        focused = stage?.focused ?? focused
+    }
+
+    func focus(_ index: Int) {
+        guard tracks.indices.contains(index) else { return }
+        stage?.focus(index)
+        focused = index
+    }
+
+    /// A click or tap: a sleeve at the side comes to the front; the one in front plays (or, playing, pauses); the deck plays
+    /// or pauses.
+    func tap(_ target: TurntableStage.Target?, music: MusicPlaybackSession, wide: Bool) {
+        switch target {
+        case .sleeve(let index):
+            if index != focused {
+                focus(index)
+            } else {
+                play(index, music: music, wide: wide)
+            }
+        case .deck:
+            if music.track != nil { music.toggle() }
+        case nil:
+            break
+        }
+    }
+
+    func play(_ index: Int, music: MusicPlaybackSession, wide: Bool) {
+        if index == music.queue?.index {
+            music.toggle()
+        } else {
+            music.jump(to: index)
+        }
+    }
+
+    func record(_ index: Int) -> MusicTrack? { tracks.indices.contains(index) ? tracks[index] : nil }
+    var count: Int { tracks.count }
+}
+
+#if os(macOS) || os(iOS)
+struct MusicTurntableNowPlaying<Menu: View>: View {
+    @Environment(Store.self) private var store
+    let menu: Menu
+    /// Closes Now Playing where it covers the screen; nil in a sheet or a window.
+    var close: (() -> Void)? = nil
+    @State private var director = TurntableDirector()
+    @State private var tint = Color(white: 0.24)
+    @State private var topInset: CGFloat = 0
+    @State private var bottomInset: CGFloat = 0
+    @AppStorage("musicShowsTranslation") private var showsTranslation = true
+
+    var body: some View {
+        let music = store.music
+        GeometryReader { proxy in
+            let size = proxy.size
+            let wide = size.width > size.height
+            // The scene fills the screen on a phone, under the status bar, the notch and the home bar: the stage, its
+            // caption and the room the controls leave are all worked out on that whole screen, not the safe area.
+            #if os(iOS)
+            let insets = proxy.safeAreaInsets
+            #else
+            let insets = EdgeInsets()
+            #endif
+            let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
+            ZStack {
+                if let stage = director.stage {
+                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
+                                       recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
+                                       scroll: { director.scroll(by: $0) },
+                                       endScroll: { director.endScroll(velocity: $0) },
+                                       tap: { director.tap($0, music: music, wide: wide) })
+                        #if os(iOS)
+                        .ignoresSafeArea()
+                        #endif
+                        .accessibilityHidden(true)
+                } else if director.failed {
+                    Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
+                }
+                caption(screen: screen, insets: insets, wide: wide)
+                if director.lyrics { lyricsPanel(size: size, wide: wide) }
+                controls(music, wide: wide)
+            }
+            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
+                director.sync(music, size: screen, top: topInset, bottom: bottomInset)
+            }
+        }
+        .foregroundStyle(.white)
+        .tint(.white)
+        .background { backdrop }
+        .environment(\.colorScheme, .dark)
+        .task { await director.load() }
+        .task(id: music.track?.artwork) {
+            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
+            withAnimation(.easeInOut(duration: 0.8)) { tint = color }
+        }
+        #if os(macOS)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { director.focus(director.focused - 1); return .handled }
+        .onKeyPress(.downArrow) { director.focus(director.focused + 1); return .handled }
+        .onKeyPress(.return) { director.play(director.focused, music: music, wide: true); return .handled }
+        .onKeyPress(.space) { music.toggle(); return .handled }
+        .onKeyPress(.leftArrow) { director.stage?.orbit(yaw: -15, pitch: 0); return .handled }
+        .onKeyPress(.rightArrow) { director.stage?.orbit(yaw: 15, pitch: 0); return .handled }
+        #endif
+        #if DEBUG
+        .task { await qaScript(music) }
+        #endif
+    }
+
+    /// The room: dark, lit from above in the colour of the cover.
+    private var backdrop: some View {
+        ZStack {
+            Color(white: 0.04)
+            TurntableDots(tint: tint, playing: store.music.isPlaying && store.music.presentsPlayer)
+            RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.16), .clear], center: UnitPoint(x: 0.62, y: 0.32),
+                           startRadius: 0, endRadius: 900)
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: The shelf's caption
+
+    /// Under the sleeve in front: its song, and where it is in the queue; a hint to click it, or that it's playing.
+    /// `screen`: the scene's whole size; `insets`: how far the safe area this is laid out in sits inside it.
+    @ViewBuilder private func caption(screen: CGSize, insets: EdgeInsets, wide: Bool) -> some View {
+        let index = director.focused
+        if let track = director.record(index), let stage = director.stage {
+            // Read every frame from the scene, so it slides and fades with the shelf.
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
+                let place = stage.captionPoint()
+                let width = min(screen.width * 0.4, max(120, place.width * screen.width))
+                let playing = index == store.music.queue?.index
+                VStack(spacing: 3) {
+                    Text(track.title).font(.system(size: wide ? 15 : 14, weight: .semibold)).lineLimit(1)
+                    Text(track.artistLine).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    HStack(spacing: 5) {
+                        if playing {
+                            Image(systemName: store.music.isPlaying ? "waveform" : "pause.fill")
+                                .symbolEffect(.variableColor.iterative, isActive: store.music.isPlaying)
+                            Text(L10n.text("Now Playing"))
+                        } else {
+                            Text(L10n.text("%lld of %lld", index + 1, director.count))
+                            Text("·")
+                            #if os(macOS)
+                            Text(L10n.text("Click to play"))
+                            #else
+                            Text(L10n.text("Tap to play"))
+                            #endif
+                        }
+                    }
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).padding(.top, 2)
+                }
+                .multilineTextAlignment(.center)
+                .frame(width: width)
+                .contentShape(.rect)
+                .onTapGesture { director.play(index, music: store.music, wide: wide) }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(L10n.text("Records"))
+                .accessibilityValue("\(track.title), \(track.artistLine)")
+                .accessibilityHint(L10n.text(playing ? "Now Playing" : "Tap to play"))
+                .accessibilityAdjustableAction { direction in
+                    director.focus(index + (direction == .increment ? 1 : -1))
+                }
+                .accessibilityAction { director.play(index, music: store.music, wide: wide) }
+                // Centred on its point, in a frame the size of the view: never wider than the view, whatever it holds.
+                .offset(x: place.x * screen.width - insets.leading - width / 2, y: place.y * screen.height - insets.top + 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(place.alpha)
+                .allowsHitTesting(director.browsing)
+            }
+        }
+    }
+
+    // MARK: Controls
+
+    @ViewBuilder private func controls(_ music: MusicPlaybackSession, wide: Bool) -> some View {
+        #if os(macOS)
+        VStack {
+            Spacer()
+            macPanel(music)
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 24)
+                .measure($bottomInset, extra: 24)
+        }
+        .onAppear { topInset = 52 }
+        #else
+        VStack(spacing: 0) {
+            phoneHeader(music, wide: wide).measure($topInset, extra: 0, includesSafeArea: true)
+            Spacer(minLength: 0)
+            // On its side the phone has little height: the Mac's one glass bar instead of the upright stack.
+            if wide {
+                phoneBar(music)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .measure($bottomInset, extra: 6, includesSafeArea: true)
+            } else {
+                phonePanel(music).measure($bottomInset, extra: 0, includesSafeArea: true)
+            }
+        }
+        #endif
+    }
+
+    private func transport(_ music: MusicPlaybackSession, size: CGFloat, play: CGFloat) -> some View {
+        HStack(spacing: size * 0.9) {
+            Button { music.previous() } label: {
+                Image(systemName: "backward.fill").font(.system(size: size)).frame(width: size * 1.6, height: size * 1.6).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(music.queue == nil)
+            .help(L10n.text("Previous"))
+            .accessibilityLabel(L10n.text("Previous"))
+            MusicSkinPlayButton(diameter: play, fill: .white, ink: .black)
+            Button { music.next() } label: {
+                Image(systemName: "forward.fill").font(.system(size: size)).frame(width: size * 1.6, height: size * 1.6).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!music.canAdvance)
+            .help(L10n.text("Next"))
+            .accessibilityLabel(L10n.text("Next"))
+        }
+    }
+
+    /// The lyrics where the shelf stands: a column on the left of a wide view, beside the deck; over the whole of a tall one.
+    @ViewBuilder private func lyricsPanel(size: CGSize, wide: Bool) -> some View {
+        if wide {
+            MusicNowPlayingLyrics(showsTranslation: showsTranslation)
+                .frame(width: min(560, size.width * 0.4))
+                .padding(.leading, max(28, size.width * 0.05))
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+        } else {
+            MusicNowPlayingLyrics(showsTranslation: showsTranslation)
+                .padding(.horizontal, 24)
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
+                .background { Color.black.opacity(0.62).ignoresSafeArea() }
+                .transition(.opacity)
+        }
+    }
+
+    private func lyricsButton(size: CGFloat) -> some View {
+        Button { withAnimation(.smooth) { director.lyrics.toggle() } } label: {
+            Image(systemName: director.lyrics ? "quote.bubble.fill" : "quote.bubble")
+                .font(.system(size: size, weight: .medium)).frame(width: size * 2, height: size * 2).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Lyrics"))
+        .accessibilityLabel(L10n.text("Lyrics"))
+        .accessibilityAddTraits(director.lyrics ? .isSelected : [])
+    }
+
+    private func recordsButton(size: CGFloat) -> some View {
+        Button { withAnimation(.smooth) { director.browsing.toggle() } } label: {
+            Image(systemName: director.browsing ? "square.stack.3d.down.forward.fill" : "square.stack.3d.down.forward")
+                .font(.system(size: size, weight: .medium)).frame(width: size * 2, height: size * 2).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text(director.browsing ? "Hide Records" : "Show Records"))
+        .accessibilityLabel(L10n.text(director.browsing ? "Hide Records" : "Show Records"))
+    }
+
+    #if os(macOS)
+    /// The song, the transport, the bar and the menu in one glass panel along the bottom.
+    private func macPanel(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 22) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(music.track?.title ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(MusicSkinParts.byline(music.track)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: 190, alignment: .leading)
+            transport(music, size: 17, play: 46)
+            MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
+            lyricsButton(size: 15)
+            recordsButton(size: 15)
+            menu.frame(width: 30, height: 30)
+        }
+        .padding(.horizontal, 22)
+        .frame(height: 80)
+        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    #endif
+
+    #if os(iOS)
+    private func phoneHeader(_ music: MusicPlaybackSession, wide: Bool) -> some View {
+        HStack(spacing: 12) {
+            if let close {
+                Button(action: close) {
+                    Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
+                        .frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Close"))
+            }
+            Spacer()
+            lyricsButton(size: 16).glassSurface(.regular, in: Circle())
+            recordsButton(size: 16).glassSurface(.regular, in: Circle())
+            menu.frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
+        }
+        .padding(.horizontal, wide ? 12 : 18)
+        .padding(.top, wide ? 4 : 8)
+    }
+
+    /// The phone on its side: the song, the transport, the bar, repeat and AirPlay in one glass bar along the bottom.
+    private func phoneBar(_ music: MusicPlaybackSession) -> some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(music.track?.title ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(MusicSkinParts.byline(music.track)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: 150, alignment: .leading)
+            transport(music, size: 17, play: 44)
+            MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
+            repeatButton(music)
+            TurntableRoutePicker().frame(width: 32, height: 32)
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 68)
+        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func repeatButton(_ music: MusicPlaybackSession) -> some View {
+        Button { music.cycleRepeat() } label: {
+            Image(systemName: music.activeRepeat.symbol).font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(music.activeRepeat == .off ? .white.opacity(0.55) : .white)
+                .frame(width: 36, height: 36).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!music.offersRepeat)
+        .accessibilityLabel(L10n.text("Repeat"))
+        .accessibilityValue(music.activeRepeat.label)
+    }
+
+    private func phonePanel(_ music: MusicPlaybackSession) -> some View {
+        VStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(music.track?.title ?? "").font(.system(size: 21, weight: .bold)).lineLimit(1)
+                Text(MusicSkinParts.byline(music.track)).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MusicScrubber()
+            transport(music, size: 26, play: 72)
+            HStack {
+                TurntableRoutePicker().frame(width: 36, height: 36)
+                Spacer()
+                repeatButton(music)
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+        .background {
+            LinearGradient(colors: [.clear, .black.opacity(0.45), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        }
+    }
+    #endif
+
+    #if DEBUG
+    /// `-qaTurntable browse|play|next|listen` runs a step for screenshots: show the shelf, play the sleeve in front after
+    /// moving two along, play the next song, or put the shelf away.
+    private func qaScript(_ music: MusicPlaybackSession) async {
+        guard let steps = UserDefaults.standard.string(forKey: "qaTurntable") else { return }
+        // From the moment the song is playing, a step every few seconds (`-qaTurntableGap`, 4 by default).
+        while !music.isPlaying { try? await Task.sleep(for: .seconds(0.5)) }
+        let gap = max(1, UserDefaults.standard.double(forKey: "qaTurntableGap").nonZero ?? 4)
+        for step in steps.split(separator: ",") {
+            try? await Task.sleep(for: .seconds(gap))
+            switch step {
+            case "browse": director.browsing = true
+            case "listen": director.browsing = false
+            case "lyrics": director.lyrics = true
+            case "play":
+                director.focus(director.focused + 2)
+                try? await Task.sleep(for: .seconds(1))
+                director.play(director.focused, music: music, wide: true)
+            case "next": music.next()
+            #if os(iOS)
+            // `landscape` and `portrait` turn the simulator's iPhone, to watch the stage follow the turn.
+            case "landscape": PlayerOrientation.set(landscape: true)
+            case "portrait": PlayerOrientation.set(landscape: false)
+            #endif
+            case "pause": music.pause()
+            // `turn` turns the deck round by 120° in steps, as a scroll would.
+            case "turn":
+                for _ in 0..<24 {
+                    director.stage?.orbit(yaw: 5, pitch: 0.4)
+                    try? await Task.sleep(for: .milliseconds(30))
+                }
+            default: break
+            }
+        }
+    }
+    #endif
+}
+#endif
+
+#if DEBUG
+private extension Double {
+    var nonZero: Double? { self == 0 ? nil : self }
+}
+#endif
+
+/// What the stage follows: when any of it changes, the stage hears.
+private struct TurntableSync: Equatable {
+    let queue: [String]
+    let index: Int?
+    let playing: Bool
+    let progress: Double
+    let size: CGSize
+    let top: CGFloat
+    let bottom: CGFloat
+    let browsing: Bool
+    let lyrics: Bool
+    /// The stage has been built.
+    let ready: Bool
+
+    @MainActor init(music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat, browsing: Bool, lyrics: Bool, ready: Bool) {
+        queue = music.queue?.tracks.map(\.id) ?? []
+        index = music.queue?.index
+        playing = music.isPlaying
+        // Fine enough for the arm, coarse enough not to sync on every tick.
+        progress = (MusicSkinParts.fraction(music) * 400).rounded() / 400
+        self.size = size
+        self.top = top
+        self.bottom = bottom
+        self.browsing = browsing
+        self.lyrics = lyrics
+        self.ready = ready
+    }
+}
+
+/// The loading animation's dots (HeroDotGrid and its fBm) behind the scene, very faint, in the cover's colour: they drift
+/// slowly while the song plays and hold still while it's paused or the player is closed.
+private struct TurntableDots: View {
+    let tint: Color
+    let playing: Bool
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var clock = Date()
+
+    var body: some View {
+        GeometryReader { proxy in
+            let grid = HeroDotGrid(box: proxy.size, pitch: 16, noiseScale: 220)
+            TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion)) { context in
+                // Half the heroes' breathing pace: a backdrop, not a show.
+                let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing * 0.5)
+                Rectangle().fill(tint).brightness(0.3)
+                    .mask {
+                        Rectangle().colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)),
+                                                          foot: true, dotSize: 0.16, glow: 0.2))
+                    }
+            }
+        }
+        .opacity(0.16)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// Keeps a view's height (plus a margin) in a binding, for the stage to keep the deck clear of it.
+    func measure(_ height: Binding<CGFloat>, extra: CGFloat, includesSafeArea: Bool = false) -> some View {
+        background {
+            GeometryReader { proxy in
+                let value = proxy.size.height + extra + (includesSafeArea ? proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom : 0)
+                Color.clear
+                    .onAppear { height.wrappedValue = value }
+                    .onChange(of: value) { _, value in height.wrappedValue = value }
+            }
+        }
+    }
+}
+
+#if os(iOS)
+private struct TurntableRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = .white
+        view.activeTintColor = .white
+        view.prioritizesVideoDevices = false
+        return view
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+#endif
+
+// MARK: The 3D view
+
+/// What the 3D view does with the pointer or a finger. Over the shelf, scrolling and dragging move the records; anywhere
+/// else they turn the deck round (and tip the view). A click or tap picks.
+@MainActor struct TurntableGestures {
+    /// How far the shelf moves for a point of scrolling or dragging.
+    var recordsPerPoint: Double
+    var scroll: (Double) -> Void
+    var endScroll: (Double) -> Void
+    var orbit: (_ yaw: Double, _ pitch: Double) -> Void
+    var tap: (CGPoint) -> Void
+    var onShelf: (CGPoint) -> Bool
+}
+
+/// The stage in a SceneKit view, clear so the backdrop shows through. It draws only while Now Playing is open.
+struct TurntableSceneView {
+    let stage: TurntableStage
+    let active: Bool
+    /// Still, there's nothing new to draw: the view stops until the stage moves again.
+    let pace: TurntableStage.Pace
+    let browsing: Bool
+    let recordsPerPoint: Double
+    let scroll: (Double) -> Void
+    let endScroll: (Double) -> Void
+    let tap: (TurntableStage.Target?) -> Void
+
+    @MainActor private func configure(_ view: SCNView) {
+        view.scene = stage.scene
+        view.pointOfView = stage.cameraNode
+        view.delegate = stage
+        view.backgroundColor = .clear
+        #if os(tvOS)
+        // A 4K TV has four times the Mac window's pixels: lighter smoothing keeps it at 60 frames a second.
+        view.antialiasingMode = .multisampling2X
+        #elseif os(iOS)
+        // A phone's pixels are small enough that 2x smoothing looks the same as 4x, for half the samples to store and resolve.
+        view.antialiasingMode = .multisampling2X
+        #else
+        view.antialiasingMode = .multisampling4X
+        #endif
+        view.autoenablesDefaultLighting = false
+        view.allowsCameraControl = false
+        view.preferredFramesPerSecond = 60
+        #if DEBUG
+        // `-qaTurntableStats 1`: SceneKit's own frame rate and frame time over the scene.
+        view.showsStatistics = UserDefaults.standard.bool(forKey: "qaTurntableStats")
+        #endif
+    }
+
+    @MainActor private func update(_ view: TurntableSCNView) {
+        let stage = stage, browsing = browsing, tap = tap
+        // The view keeps these: holding the view back weakly, or it never went away (with the stage and its textures, the
+        // whole player) and every opening of the player added another.
+        func hit(_ point: CGPoint, in view: SCNView) -> TurntableStage.Target? {
+            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
+            return hits.lazy.compactMap { stage.target(of: $0.node) }.first
+        }
+        view.gestures = TurntableGestures(
+            recordsPerPoint: recordsPerPoint, scroll: scroll, endScroll: endScroll,
+            orbit: { stage.orbit(yaw: $0, pitch: $1) },
+            tap: { [weak view] point in tap(view.flatMap { hit(point, in: $0) }) },
+            onShelf: { [weak view] point in
+                guard browsing, let view else { return false }
+                if case .sleeve = hit(point, in: view) { return true }
+                // The shelf's column, between the sleeves too.
+                return point.x < view.bounds.width * (view.bounds.width > view.bounds.height ? 0.4 : 0.5)
+            })
+        // Drawing at 60 frames a second while anything moves (the platter turns whenever a song plays); not at all while
+        // the stage is still (paused and settled) or the player is closed: the picture on screen stays as it is.
+        let running = active && pace != .still
+        if view.isPlaying != running {
+            view.isPlaying = running
+            view.rendersContinuously = running
+        }
+    }
+
+    /// Degrees the deck turns for a point of scrolling or dragging.
+    fileprivate static let degreesPerPoint = 0.45
+}
+
+#if os(macOS)
+extension TurntableSceneView: NSViewRepresentable {
+    func makeNSView(context: Context) -> TurntableSCNView {
+        let view = TurntableSCNView(frame: .zero, options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue])
+        view.wantsLayer = true
+        view.layer?.isOpaque = false
+        configure(view)
+        update(view)
+        return view
+    }
+
+    func updateNSView(_ view: TurntableSCNView, context: Context) { update(view) }
+
+    /// Whatever it's offered. Left to AppKit, the view answered with its own last size, which ignoring the safe area made
+    /// larger than what it was offered: each layout pass widened the window again, 160 points a frame, until Metal refused
+    /// a texture that wide and the app stopped.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TurntableSCNView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 100, height: proposal.height ?? 100)
+    }
+
+    static func dismantleNSView(_ view: TurntableSCNView, coordinator: ()) {
+        view.isPlaying = false
+        view.delegate = nil
+        view.gestures = nil
+        view.scene = nil
+    }
+}
+
+/// Over the shelf a scroll moves the records (a mouse wheel a record a notch); elsewhere it turns the deck. A trackpad
+/// gesture keeps to what it began on. Dragging works the same way; a click picks.
+final class TurntableSCNView: SCNView {
+    var gestures: TurntableGestures?
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+    private var settle: DispatchWorkItem?
+    private var scrollingShelf: Bool?
+    private var pressed: CGPoint?
+    private var draggingShelf = false
+    private var dragged = false
+
+    private func point(_ event: NSEvent) -> CGPoint {
+        // SceneKit's hit tests on the Mac count from the bottom left, as the view does.
+        convert(event.locationInWindow, from: nil)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let gestures else { return }
+        // A trackpad gesture (and its momentum) keeps to what it began over; a mouse wheel decides at each notch.
+        if event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty) || scrollingShelf == nil {
+            scrollingShelf = gestures.onShelf(point(event))
+        }
+        if scrollingShelf == true {
+            if event.hasPreciseScrollingDeltas {
+                gestures.scroll(-Double(event.scrollingDeltaY) * gestures.recordsPerPoint)
+                // The shelf settles on a record once the scrolling (and its momentum) stops.
+                settle?.cancel()
+                let work = DispatchWorkItem { gestures.endScroll(0) }
+                settle = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+            } else if event.scrollingDeltaY != 0 {
+                gestures.scroll(event.scrollingDeltaY > 0 ? -1 : 1)
+                gestures.endScroll(0)
+            }
+        } else if event.hasPreciseScrollingDeltas {
+            // Two fingers turn the deck sideways and tip it up and down.
+            gestures.orbit(Double(event.scrollingDeltaX) * TurntableSceneView.degreesPerPoint,
+                           Double(event.scrollingDeltaY) * TurntableSceneView.degreesPerPoint * 0.5)
+        } else {
+            // A mouse wheel turns it, 12° a notch; with Shift (a sideways wheel), the same.
+            let notch = event.scrollingDeltaY != 0 ? event.scrollingDeltaY : event.scrollingDeltaX
+            gestures.orbit(Double(notch) * 12, 0)
+        }
+    }
+
+    /// Dragging the scene turns the deck or moves the shelf; it never moves the window.
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        // The title bar's strip over the scene is for moving the window: a drag that starts there doesn't turn the deck.
+        let strip = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 0
+        if point(event).y > bounds.height - strip {
+            pressed = nil
+            super.mouseDown(with: event)
+            return
+        }
+        pressed = point(event)
+        dragged = false
+        draggingShelf = pressed.map { gestures?.onShelf($0) ?? false } ?? false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let gestures, let pressed else { return }
+        let location = point(event)
+        if !dragged, hypot(location.x - pressed.x, location.y - pressed.y) < 5 { return }
+        dragged = true
+        if draggingShelf {
+            // Dragging down pulls earlier songs into view.
+            gestures.scroll(Double(event.deltaY) * -gestures.recordsPerPoint)
+        } else {
+            gestures.orbit(Double(event.deltaX) * TurntableSceneView.degreesPerPoint, Double(event.deltaY) * TurntableSceneView.degreesPerPoint * 0.5)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressed = nil }
+        guard let gestures else { return }
+        if dragged {
+            if draggingShelf { gestures.endScroll(0) }
+        } else {
+            gestures.tap(point(event))
+        }
+    }
+}
+#else
+extension TurntableSceneView: UIViewRepresentable {
+    func makeUIView(context: Context) -> TurntableSCNView {
+        let view = TurntableSCNView(frame: .zero, options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue])
+        view.isOpaque = false
+        configure(view)
+        update(view)
+        return view
+    }
+
+    func updateUIView(_ view: TurntableSCNView, context: Context) { update(view) }
+
+    /// Whatever it's offered, as on the Mac.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TurntableSCNView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 100, height: proposal.height ?? 100)
+    }
+
+    static func dismantleUIView(_ view: TurntableSCNView, coordinator: ()) {
+        view.isPlaying = false
+        view.delegate = nil
+        view.gestures = nil
+        view.scene = nil
+    }
+}
+
+/// A swipe over the shelf moves the records; elsewhere it turns the deck. A tap picks.
+final class TurntableSCNView: SCNView {
+    var gestures: TurntableGestures?
+    private var last: CGPoint = .zero
+    private var onShelf = false
+
+    override init(frame: CGRect, options: [String: Any]? = nil) {
+        super.init(frame: frame, options: options)
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private var shape: CGSize = .zero
+
+    /// When the phone turns, SceneKit doesn't draw while the screen rotates: its last picture would be stretched (or zoomed)
+    /// into the new shape. The scene steps out for the turn, over the backdrop, and fades back in at its new place while the
+    /// stage finishes sliding the deck and the shelf there.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = bounds.size
+        defer { shape = size }
+        guard shape.width > 0, shape.height > 0, size.width > 0, size.height > 0,
+              (shape.width > shape.height) != (size.width > size.height) else { return }
+        layer.removeAnimation(forKey: "opacity")
+        UIView.performWithoutAnimation { alpha = 0 }
+        UIView.animate(withDuration: 0.3, delay: 0.3, options: [.overrideInheritedDuration, .overrideInheritedCurve, .allowUserInteraction, .curveEaseOut]) {
+            self.alpha = 1
+        }
+    }
+
+    @objc private func pan(_ gesture: UIPanGestureRecognizer) {
+        guard let gestures else { return }
+        let moved = gesture.translation(in: self)
+        switch gesture.state {
+        case .began:
+            last = .zero
+            onShelf = gestures.onShelf(gesture.location(in: self))
+        case .changed:
+            if onShelf {
+                gestures.scroll(-Double(moved.y - last.y) * gestures.recordsPerPoint)
+            } else {
+                gestures.orbit(Double(moved.x - last.x) * TurntableSceneView.degreesPerPoint,
+                               -Double(moved.y - last.y) * TurntableSceneView.degreesPerPoint * 0.5)
+            }
+            last = moved
+        case .ended, .cancelled:
+            if onShelf { gestures.endScroll(-Double(gesture.velocity(in: self).y) * gestures.recordsPerPoint) }
+        default: break
+        }
+    }
+
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        gestures?.tap(gesture.location(in: self))
+    }
+}
+#endif
+
+#if os(tvOS)
+/// The Turntable style on Apple TV, behind AVKit's controls (which the remote works as everywhere): the deck, and the queue
+/// beside it as a shelf of sleeves that follows the song playing. Songs are picked in the transport bar's Up Next: the
+/// record leaves its sleeve for the platter as on the Mac and the iPhone. With the transport bar's Lyrics on, the lyrics
+/// stand in the shelf's place. Nothing on it takes focus.
+struct MusicTurntableTV: View {
+    @Environment(Store.self) private var store
+    /// The transport bar's Lyrics switch.
+    let showsLyrics: Bool
+    @State private var director = TurntableDirector()
+    @State private var tint = Color(white: 0.24)
+
+    /// The room the stage keeps clear: the title-safe edge at the top, AVKit's transport bar at the foot.
+    private static let top: CGFloat = 80
+    private static let bottom: CGFloat = 190
+
+    var body: some View {
+        let music = store.music
+        let lyricsShown = showsLyrics && !(music.lyrics?.lines.isEmpty ?? true)
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                if let stage = director.stage {
+                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing, recordsPerPoint: 0,
+                                       scroll: { _ in }, endScroll: { _ in }, tap: { _ in })
+                } else if director.failed {
+                    Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
+                }
+                caption(size: size)
+                if director.lyrics { lyricsColumn(music, size: size) }
+            }
+            .onChange(of: TurntableSync(music: music, size: size, top: Self.top, bottom: Self.bottom, browsing: director.browsing,
+                                        lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
+                director.sync(music, size: size, top: Self.top, bottom: Self.bottom)
+            }
+        }
+        .onChange(of: lyricsShown, initial: true) { _, shown in
+            withAnimation(.smooth) {
+                director.lyrics = shown
+                if !shown { director.browsing = true }
+            }
+        }
+        .foregroundStyle(.white)
+        .background { backdrop(playing: music.isPlaying) }
+        .environment(\.colorScheme, .dark)
+        .task { await director.load() }
+        .task(id: music.track?.artwork) {
+            guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
+            withAnimation(.easeInOut(duration: 0.8)) { tint = color }
+        }
+    }
+
+    /// The room: dark, lit from above in the colour of the cover, the dots faint over it, darker at the foot for the
+    /// transport bar.
+    private func backdrop(playing: Bool) -> some View {
+        ZStack {
+            Color(white: 0.04)
+            TurntableDots(tint: tint, playing: playing && store.music.presentsPlayer)
+            RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.16), .clear], center: UnitPoint(x: 0.62, y: 0.3),
+                           startRadius: 0, endRadius: 1300)
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+    }
+
+    /// Under the sleeve in front: the song, and whether it plays (or why it doesn't).
+    @ViewBuilder private func caption(size: CGSize) -> some View {
+        let index = director.focused
+        if let track = director.record(index), let stage = director.stage {
+            // Read every frame from the scene, so it slides and fades with the shelf.
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
+                let music = store.music
+                let place = stage.captionPoint()
+                let width = min(size.width * 0.34, max(260, place.width * size.width))
+                let playing = index == music.queue?.index
+                VStack(spacing: 4) {
+                    Text(track.title).font(.system(size: 29, weight: .semibold)).lineLimit(1)
+                    Text(track.artistLine).font(.system(size: 23)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Group {
+                        if playing, let notice = music.notice ?? music.failure {
+                            Text(notice).foregroundStyle(Brand.amber).lineLimit(2)
+                        } else if playing, music.phase == .resolving {
+                            Text(L10n.text("Finding the best channel…"))
+                        } else if playing {
+                            HStack(spacing: 8) {
+                                Image(systemName: music.isPlaying ? "waveform" : "pause.fill")
+                                    .symbolEffect(.variableColor.iterative, isActive: music.isPlaying)
+                                Text(L10n.text("Now Playing"))
+                            }
+                        } else {
+                            Text(L10n.text("%lld of %lld", index + 1, director.count))
+                        }
+                    }
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
+                }
+                .multilineTextAlignment(.center)
+                .frame(width: width)
+                .offset(x: place.x * size.width - width / 2, y: place.y * size.height + 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(place.alpha)
+            }
+        }
+    }
+
+    /// The lyrics in the shelf's place, on the left; the deck keeps to the right.
+    @ViewBuilder private func lyricsColumn(_ music: MusicPlaybackSession, size: CGSize) -> some View {
+        if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
+            MusicLyricLines(lyrics: lyrics, current: music.currentLyric, size: 40, translationSize: 24)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16),
+                                             .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: size.width * 0.38, height: max(200, size.height - Self.top - Self.bottom))
+                .padding(.leading, 110)
+                .padding(.top, Self.top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+        }
+    }
+}
+#endif
+#endif

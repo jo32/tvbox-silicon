@@ -705,7 +705,7 @@ struct MangaDetailView: View {
     private func loadHeroCover() async {
         guard !coverURL.isEmpty,
               let data = try? await MangaImages.shared.data(source: comic.sourceKey, url: coverURL, kind: .cover) else { return }
-        let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 1100) }.value
+        let decoded = await MangaDecodeGate.shared.decode(foreground: true) { MangaImages.bitmap(data, width: 1100) }
         guard !Task.isCancelled, let decoded else { return }
         withAnimation(.easeInOut(duration: 0.4)) { heroCover = decoded }
     }

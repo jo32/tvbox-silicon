@@ -2298,11 +2298,11 @@
 "When the developer builds a feature you suggested." = "提案した機能を開発者が実装したときにもらえます。";
 "Bug Fixed" = "不具合の修正";
 "Idea Adopted" = "アイデアの採用";
-"Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once." = "映匣のコードは GitHub にあります。プルリクエストの説明にこの行を書いてください。マージされたプルリクエストごとに1回数えられます。";
+"Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once. Easy ones earn fewer points." = "映匣のコードは GitHub にあります。プルリクエストの説明にこの行を書いてください。マージされたプルリクエストごとに1回数えられます。簡単なものはポイントが少なくなります。";
 "Sign in to get the account ID for your pull requests." = "サインインすると、プルリクエストに書くアカウントIDがわかります。";
 "Fair Play" = "公正なルール";
 "Points are counted again from the records every time. Duplicates, spam or several accounts on one device earn nothing more, and points gained unfairly are taken away." = "ポイントは毎回記録から数え直されます。重複やスパム、1台で複数のアカウントを使っても増えず、不正に得たポイントは取り消されます。";
-"Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld" = "毎日 +%lld · フィードバック +%lld · 修正 +%lld · 採用 +%lld · PR +%lld";
+"Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld (less for easy ones)" = "毎日 +%lld · フィードバック +%lld · 修正 +%lld · 採用 +%lld · PR +%lld（簡単なものは少なめ）";
 "Earn points: +%lld a message, +%lld when fixed, +%lld when adopted" = "ポイント：1件 +%lld、修正で +%lld、採用で +%lld";
 "Member" = "メンバー";
 "Valid Until" = "有効期限";
@@ -2319,15 +2319,16 @@
 "Bug fixed +%lld · idea +%lld · %lld counted" = "修正 +%lld · 採用 +%lld · %lld 件";
 "Fixed" = "修正済み";
 "Merged Pull Requests" = "マージされた PR";
-"+%lld each · %lld merged" = "1件 +%lld · %lld 件マージ";
+"+%lld each, less for easy ones · %lld merged" = "1件 +%lld、簡単なものは少なめ · %lld 件マージ";
 "Set by the Developer" = "開発者による調整";
 "Duplicate or invalid feedback earns nothing. Feedback with your device, build, the source and clear steps is the most likely to be adopted. Feedback sent with /feedback in the Telegram group counts too, for the Telegram account you sign in with." = "重複や無効なフィードバックにはポイントが付きません。デバイス、ビルド番号、使ったソース、再現手順をはっきり書いたフィードバックほど採用されやすくなります。Telegram グループで /feedback から送ったものも、サインインに使う Telegram アカウントに加算されます。";
 "Contribute Code" = "コードで貢献";
-"Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points." = "GitHub のプルリクエストの説明に「Yingxia account: %@」（または Telegram の @ユーザー名）と書いてください。マージされるごとに +%lld ポイント。";
+"Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; easy ones earn fewer." = "GitHub のプルリクエストの説明に「Yingxia account: %@」（または Telegram の @ユーザー名）と書いてください。マージされるごとに +%lld ポイント（簡単なものは少なめ）。";
 "Account ID" = "アカウント ID";
 "Copy Account ID" = "アカウント ID をコピー";
 "Account ID copied." = "アカウント ID をコピーしました。";
 "Pull request: merged" = "マージ済み";
+"Pull request: easy" = "簡単な変更";
 "Feedback status: closed" = "クローズ";
 "Pro until %@" = "%@まで";
 "Feedback status: open" = "未対応";
@@ -2584,6 +2585,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).
+"Match This Title…" = "この作品を選ぶ…";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "作品は特定できましたが、シーズンまたはエピソード番号を確認できませんでした。オープニングとエンディングの時間を手動で設定してください。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "この動画は TMDB の作品と紐づいていないため、調べられません。";
 "No intro or outro times found for this episode." = "このエピソードのオープニングとエンディングの時間は見つかりませんでした。";
@@ -3519,10 +3521,17 @@
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
 "How Now Playing looks. It's also in the song's More menu." = "再生中画面の見た目。曲の「その他」メニューでも切り替えられます。";
 "Studio (Player Style)" = "スタジオ";
-"Glass and Studio are for Pro members." = "ガラスとスタジオは Pro メンバー専用です。";
 "Your free tries are used up." = "無料でお試しできる回数を使い切りました。";
 "Free tries left: %@" = "無料でお試しできる残り回数：%@";
 "Your free tries of %@ are used up." = "%@の無料お試し回数を使い切りました。";
 "%@ %d" = "%@ %d";
 ", " = "、";
-"Icon Only" = "アイコンのみ";
+"Switches to %@." = "%@に切り替えます。";
+"Turntable" = "ターンテーブル";
+"Click to play" = "クリックして再生";
+"Tap to play" = "タップして再生";
+"Records" = "レコード";
+"Show Records" = "レコードを表示";
+"Hide Records" = "レコードを隠す";
+"The turntable couldn't be loaded." = "ターンテーブルを読み込めませんでした。";
+"Glass and Studio are for Pro members." = "「ガラス」と「スタジオ」は Pro メンバー専用です。";

@@ -412,17 +412,17 @@ struct AccountView: View {
         if let points = account.points {
             let rules = points.rules
             let tiles = [
-                EarnTile(symbol: "calendar", tint: .orange, title: L10n.text("Daily Use"),
+                EarnTile(symbol: "calendar", tint: .orange, artwork: "k-calendar-orange", title: L10n.text("Daily Use"),
                          detail: L10n.text("+%lld a day you open Yingxia · %lld days", rules.daily, points.days), earned: points.days * rules.daily),
-                EarnTile(symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), title: L10n.text("Feedback Sent"),
+                EarnTile(symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), artwork: "k-send-violet", title: L10n.text("Feedback Sent"),
                          detail: L10n.text("+%lld each, up to %lld a day · %lld counted", rules.sent, rules.sentPerDay, points.sent),
                          earned: points.sent * rules.sent),
-                EarnTile(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("Feedback Adopted"),
+                EarnTile(symbol: "checkmark.seal.fill", tint: .green, artwork: "k-badge-verified-green", title: L10n.text("Feedback Adopted"),
                          detail: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
                          earned: points.feedbackEarned),
-                EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), title: L10n.text("Merged Pull Requests"),
-                         detail: L10n.text("+%lld each · %lld merged", rules.pullRequest, points.pullRequests),
-                         earned: points.pullRequests * rules.pullRequest),
+                EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
+                         detail: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
+                         earned: points.pullRequestsEarned),
             ]
             Section {
                 // Four across where they fit (iPad, Mac), otherwise two by two.
@@ -478,8 +478,8 @@ struct AccountView: View {
                           rule: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
                           earned: points.feedbackEarned)
                 pointsRow(symbol: "arrow.triangle.merge", tint: .purple, title: L10n.text("Merged Pull Requests"),
-                          rule: L10n.text("+%lld each · %lld merged", rules.pullRequest, points.pullRequests),
-                          earned: points.pullRequests * rules.pullRequest)
+                          rule: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
+                          earned: points.pullRequestsEarned)
                 if points.adjusted != 0 {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
                 }
@@ -528,11 +528,12 @@ struct AccountView: View {
 
     /// Merged pull requests that count, and the account ID to put in a pull request's description.
     @ViewBuilder private func contributeSection(_ account: Account) -> some View {
+        let rules = account.points?.rules ?? .standard
         SettingsGroup(title: L10n.text("Contribute Code"),
-                      footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points.",
-                                        account.id, account.points?.rules.pullRequest ?? 500)) {
+                      footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; easy ones earn fewer.",
+                                        account.id, rules.pullRequest)) {
             ForEach(account.pullRequests ?? []) { pull in
-                pullRequestRow(pull, points: account.points?.rules.pullRequest ?? 500)
+                pullRequestRow(pull, rules: rules)
             }
             SettingsRow(symbol: "number.circle.fill", tint: .gray, title: L10n.text("Account ID")) {
                 HStack(spacing: 10) {
@@ -560,9 +561,15 @@ struct AccountView: View {
     }
     #endif
 
-    @ViewBuilder private func pullRequestRow(_ pull: Account.PullRequest, points: Int) -> some View {
+    @ViewBuilder private func pullRequestRow(_ pull: Account.PullRequest, rules: Account.Points.Rules) -> some View {
+        let small = pull.small == true
+        let points = pull.points ?? (small ? rules.pullRequestSmall : rules.pullRequest)
+        // A small one says why it earned less.
+        let subtitle = ["#\(pull.number)", L10n.text("Pull request: merged"),
+                        small ? L10n.text("Pull request: easy") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
         let label = SettingsRow(symbol: "arrow.triangle.merge", tint: .purple, title: pull.title.isEmpty ? "#\(pull.number)" : pull.title,
-                                subtitle: "#\(pull.number) · \(L10n.text("Pull request: merged"))") {
+                                subtitle: subtitle) {
             StatusPill(text: "+\(points.formatted())", tint: Color(red: 0.75, green: 0.5, blue: 1))
         }
         #if os(tvOS)

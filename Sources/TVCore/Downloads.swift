@@ -203,6 +203,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     @ObservationIgnored private var samples: [String: (date: Date, bytes: Int64)] = [:]
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var savedAt = Date.distantPast
+    /// The list's rows (`DownloadIndex`); nil keeps it in `downloads.json`.
+    @ObservationIgnored private var indexFile: Database?
+    @ObservationIgnored private let indexRows = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
     @ObservationIgnored private var indexByID: [String: Int] = [:]
     @ObservationIgnored private var indexBySource: [SourceKey: Int] = [:]
     @ObservationIgnored private var updatingProgress = false
@@ -659,6 +662,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     // MARK: Persistence
 
     private func folder(_ id: String) -> URL { root.appending(path: id) }
+    /// The list as build 82 and earlier kept it: read once into `DownloadIndex`, and saved again when that can't be opened.
     private var index: URL { root.appending(path: "downloads.json") }
     private func hasMedia(_ item: DownloadItem) -> Bool {
         guard let media = item.media else { return false }
@@ -666,7 +670,14 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: index), let stored = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
+        let stored: [DownloadItem]
+        if let database = DownloadIndex.open(root: root), let rows = try? database.write({ try indexRows.load($0, importing: index) }) {
+            indexFile = database
+            stored = rows
+        } else {
+            guard let data = try? Data(contentsOf: index), let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
+            stored = decoded
+        }
         items = stored.compactMap { item in
             var item = item
             if item.status == .completed {
@@ -679,8 +690,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The items that changed since the last save, as rows; without the index file, the whole list as JSON.
     private func save() {
         savedAt = Date()
+        if let database = DownloadIndex.current(&indexFile, root: root, lists: [indexRows]) {
+            return DownloadIndex.write([indexRows.changes(items)], to: database)
+        }
         guard let data = try? JSONEncoder().encode(items) else { return }
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

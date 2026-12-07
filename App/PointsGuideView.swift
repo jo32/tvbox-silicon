@@ -19,6 +19,8 @@ struct PointsGuideView: View {
         let kind: Kind
         let symbol: String
         let tint: Color
+        /// The Kubai still drawn instead of the symbol (in the tint's colour).
+        let artwork: String
         let title: String
         let detail: String
         let points: Int
@@ -27,19 +29,19 @@ struct PointsGuideView: View {
 
     private var items: [Rule] {
         [
-            Rule(kind: .daily, symbol: "calendar", tint: .orange, title: L10n.text("Daily Use"),
+            Rule(kind: .daily, symbol: "calendar", tint: .orange, artwork: "k-calendar-orange", title: L10n.text("Daily Use"),
                  detail: L10n.text("Open Yingxia while signed in, once a day. Each device counts for one account a day."), points: rules.daily),
-            Rule(kind: .feedback, symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), title: L10n.text("Feedback Sent"),
+            Rule(kind: .feedback, symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), artwork: "k-send-violet", title: L10n.text("Feedback Sent"),
                  detail: L10n.text("Each message sent from Settings › Send Feedback, or with /feedback in the Telegram group (sign in with that Telegram account). Up to %lld a day; duplicates and invalid ones don't count.", rules.sentPerDay),
                  points: rules.sent),
-            Rule(kind: .fixed, symbol: "ladybug.fill", tint: .green, title: L10n.text("Bug Fixed"),
+            Rule(kind: .fixed, symbol: "ladybug.fill", tint: .green, artwork: "k-bug-green", title: L10n.text("Bug Fixed"),
                  detail: L10n.text("When the developer fixes a problem you reported. The clearer the report, the likelier: your device, the build, the source, the steps, and a screenshot or video."),
                  points: rules.fixed),
-            Rule(kind: .adopted, symbol: "checkmark.seal.fill", tint: .teal, title: L10n.text("Idea Adopted"),
+            Rule(kind: .adopted, symbol: "checkmark.seal.fill", tint: .teal, artwork: "k-badge-verified-teal", title: L10n.text("Idea Adopted"),
                  detail: L10n.text("When the developer builds a feature you suggested."),
                  points: rules.adopted),
-            Rule(kind: .pullRequest, symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), title: L10n.text("Merged Pull Requests"),
-                 detail: L10n.text("Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once."),
+            Rule(kind: .pullRequest, symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
+                 detail: L10n.text("Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once. Easy ones earn fewer points."),
                  points: rules.pullRequest),
         ]
     }
@@ -56,7 +58,7 @@ struct PointsGuideView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title).font(.system(size: 29, weight: .medium)).lineLimit(2)
                                 Text(item.kind == .pullRequest ? "\(item.detail)\n\(claim)" : item.detail)
-                                    .font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(3)
+                                    .font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(5)
                             }
                             Spacer(minLength: 32)
                             Text(verbatim: "+\(item.points.formatted())")
@@ -135,10 +137,12 @@ struct PointsGuideView: View {
 
     private func card(_ item: Rule) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: item.symbol)
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(item.tint)
-                .frame(width: 40, height: 40)
-                .background(item.tint.opacity(0.16), in: Circle())
+            KubaiArt(artwork: item.artwork, side: 40) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(item.tint)
+                    .frame(width: 40, height: 40)
+                    .background(item.tint.opacity(0.16), in: Circle())
+            }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.headline)
@@ -213,10 +217,12 @@ struct PointsGuideView: View {
 
     private var fairPlay: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
-                .frame(width: 40, height: 40)
-                .background(Color.primary.opacity(0.08), in: Circle())
+            KubaiArt(artwork: "k-shield-check-gray", side: 40) {
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.text("Fair Play")).font(.headline)
                 Text(L10n.text("Points are counted again from the records every time. Duplicates, spam or several accounts on one device earn nothing more, and points gained unfairly are taken away."))
@@ -234,8 +240,9 @@ struct PointsGuideView: View {
     #endif
 }
 
-/// "Daily +1 · feedback +1 · fixed +50 · adopted +100 · PR +500", for rows that open the guide.
+/// "Daily +1 · feedback +1 · fixed +50 · adopted +100 · PR +500 (less for easy ones)", for rows that open the guide.
 @MainActor func pointsSummary() -> String {
     let rules = AccountStore.shared.account?.points?.rules ?? .standard
-    return L10n.text("Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld", rules.daily, rules.sent, rules.fixed, rules.adopted, rules.pullRequest)
+    return L10n.text("Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld (less for easy ones)", rules.daily, rules.sent, rules.fixed, rules.adopted,
+                     rules.pullRequest)
 }

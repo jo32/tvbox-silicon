@@ -152,16 +152,24 @@ export class GeminiRelay extends DurableObject<Env> {
   async alarm() {
     const requests = this.pending.splice(0);
     await Promise.all(requests.map(async ({ target, body, resolve, reject }) => {
+      // A timer of our own, cleared as soon as the answer is in. AbortSignal.timeout's timer can't be cleared: it kept
+      // the object from hibernating, and billed as busy, for the full 60 seconds after every ~2-second call.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error("model call timed out")), 60_000);
       try {
         const response = await fetch(target, {
           method: "POST",
           headers: { authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "content-type": "application/json", "accept-encoding": "identity" },
           body,
-          signal: AbortSignal.timeout(60_000),
+          signal: controller.signal,
         });
         // Streams belong to their event: only buffered bytes cross back into the waiting fetch handler.
         resolve({ status: response.status, headers: [...response.headers], body: await response.arrayBuffer() });
-      } catch (error) { reject(error); }
+      } catch (error) {
+        reject(error);
+      } finally {
+        clearTimeout(timer);
+      }
     }));
   }
 }

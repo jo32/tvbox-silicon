@@ -2298,11 +2298,11 @@
 "When the developer builds a feature you suggested." = "제안한 기능을 개발자가 구현하면 적립됩니다.";
 "Bug Fixed" = "버그 수정";
 "Idea Adopted" = "아이디어 채택";
-"Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once." = "Yingxia의 코드는 GitHub에 있습니다. 풀 리퀘스트 설명에 이 줄을 넣으세요. 병합된 풀 리퀘스트마다 한 번씩 인정됩니다.";
+"Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once. Easy ones earn fewer points." = "Yingxia의 코드는 GitHub에 있습니다. 풀 리퀘스트 설명에 이 줄을 넣으세요. 병합된 풀 리퀘스트마다 한 번씩 인정됩니다. 간단한 풀 리퀘스트는 포인트가 더 적습니다.";
 "Sign in to get the account ID for your pull requests." = "로그인하면 풀 리퀘스트에 사용할 계정 ID를 받을 수 있습니다.";
 "Fair Play" = "공정한 이용";
 "Points are counted again from the records every time. Duplicates, spam or several accounts on one device earn nothing more, and points gained unfairly are taken away." = "포인트는 매번 기록을 바탕으로 다시 계산됩니다. 중복, 스팸 또는 한 기기에서 여러 계정을 사용해도 포인트가 더 쌓이지 않으며, 부당하게 얻은 포인트는 회수됩니다.";
-"Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld" = "매일 +%lld · 피드백 +%lld · 수정 +%lld · 채택 +%lld · PR +%lld";
+"Daily +%lld · feedback +%lld · fixed +%lld · adopted +%lld · PR +%lld (less for easy ones)" = "매일 +%lld · 피드백 +%lld · 수정 +%lld · 채택 +%lld · PR +%lld (간단한 것은 더 적음)";
 "Earn points: +%lld a message, +%lld when fixed, +%lld when adopted" = "포인트 적립: 메시지당 +%lld, 수정 시 +%lld, 채택 시 +%lld";
 "Member" = "회원";
 "Valid Until" = "유효 기간";
@@ -2319,15 +2319,16 @@
 "Bug fixed +%lld · idea +%lld · %lld counted" = "버그 수정 +%lld · 아이디어 +%lld · %lld개 인정됨";
 "Fixed" = "수정됨";
 "Merged Pull Requests" = "병합된 풀 리퀘스트";
-"+%lld each · %lld merged" = "개당 +%lld · %lld개 병합됨";
+"+%lld each, less for easy ones · %lld merged" = "개당 +%lld, 간단한 것은 더 적음 · %lld개 병합됨";
 "Set by the Developer" = "개발자 조정";
 "Duplicate or invalid feedback earns nothing. Feedback with your device, build, the source and clear steps is the most likely to be adopted. Feedback sent with /feedback in the Telegram group counts too, for the Telegram account you sign in with." = "중복되거나 유효하지 않은 피드백에는 포인트가 지급되지 않습니다. 기기, 빌드, 소스, 명확한 재현 단계가 포함된 피드백일수록 채택될 가능성이 높습니다. Telegram 그룹에서 /feedback으로 보낸 피드백도 로그인에 사용하는 Telegram 계정으로 인정됩니다.";
 "Contribute Code" = "코드 기여";
-"Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points." = "GitHub 풀 리퀘스트 설명에 ‘Yingxia account: %@’ 또는 Telegram @사용자 이름을 넣으세요. 병합될 때마다 %lld포인트가 적립됩니다.";
+"Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; easy ones earn fewer." = "GitHub 풀 리퀘스트 설명에 ‘Yingxia account: %@’ 또는 Telegram @사용자 이름을 넣으세요. 병합될 때마다 %lld포인트가 적립되며, 간단한 것은 더 적습니다.";
 "Account ID" = "계정 ID";
 "Copy Account ID" = "계정 ID 복사";
 "Account ID copied." = "계정 ID를 복사했습니다.";
 "Pull request: merged" = "병합됨";
+"Pull request: easy" = "간단한 변경";
 "Feedback status: closed" = "닫힘";
 "Pro until %@" = "%@까지";
 "Feedback status: open" = "처리 중";
@@ -2584,6 +2585,7 @@
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "TheIntroDB, IntroDB, TheOtherDB에서 TV 회차나 영화의 오프닝 및 엔딩 시간을 찾습니다. 이 서비스에는 재생 중인 콘텐츠가 전달됩니다. 찾은 시간에는 ‘건너뛰기’ 버튼만 표시되며 자동으로 건너뛰지 않습니다.";
 
 // What the online intro and outro lookup found (#2653).
+"Match This Title…" = "이 작품 연결…";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "작품은 연결되었지만 시즌 또는 회차 번호를 확인할 수 없습니다. 오프닝 및 엔딩 시간을 직접 설정하세요.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "이 비디오는 TMDB 작품과 일치하지 않으므로 찾을 내용이 없습니다.";
 "No intro or outro times found for this episode." = "이 회차의 오프닝 및 엔딩 시간을 찾을 수 없습니다.";
@@ -3519,10 +3521,17 @@
 "Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
 "How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
 "Studio (Player Style)" = "스튜디오";
-"Glass and Studio are for Pro members." = "글라스와 스튜디오는 Pro 회원 전용입니다.";
 "Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
 "Free tries left: %@" = "남은 무료 체험 횟수: %@";
 "Your free tries of %@ are used up." = "%@ 무료 체험 횟수를 모두 사용했습니다.";
 "%@ %d" = "%@ %d";
 ", " = ", ";
-"Icon Only" = "아이콘만";
+"Switches to %@." = "%@(으)로 바꿉니다.";
+"Turntable" = "턴테이블";
+"Click to play" = "클릭하여 재생";
+"Tap to play" = "탭하여 재생";
+"Records" = "레코드";
+"Show Records" = "레코드 보기";
+"Hide Records" = "레코드 숨기기";
+"The turntable couldn't be loaded." = "턴테이블을 불러올 수 없습니다.";
+"Glass and Studio are for Pro members." = "'글라스'와 '스튜디오'는 Pro 회원 전용입니다.";

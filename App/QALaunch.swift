@@ -143,9 +143,8 @@ enum QALaunch {
         }
         if UserDefaults.standard.bool(forKey: "qaResetPlayerSettings") {
             EpisodeSkipSettings().saveGlobal(defaults: store.playbackDefaults)
-            for key in store.playbackDefaults.dictionaryRepresentation().keys where key.hasPrefix("episodeSkip.v1.") || key == "episodeSkip.auto.v2" {
-                store.playbackDefaults.removeObject(forKey: key)
-            }
+            EpisodeSkipSettings.removeAllTitles(defaults: store.playbackDefaults)
+            store.playbackDefaults.removeObject(forKey: "episodeSkip.auto.v2")
         }
         if UserDefaults.standard.bool(forKey: "qaResetCache") { MediaCache.shared.clear() }
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
@@ -168,6 +167,10 @@ enum QALaunch {
         }
         // `-qaAgentTool <name> -qaAgentArgs <json>`: runs one of the assistant's tools (App/Agent/Tools/AgentToolsQA.swift).
         AgentToolsQA.start(store)
+        // `-qaMusicDemo <n>` plays n made-up songs, all on this device (App/MusicQADemo.swift).
+        #if DEBUG
+        MusicQADemo.start(store)
+        #endif
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
         AppLock.shared.startQA(store)
         // `-qaOpenProfile <name>` opens that profile, adding it first if there is none by that name; `main` is the main one.
@@ -1037,6 +1040,27 @@ private struct QALivePluginQR: View {
 #endif
 
 #if DEBUG
+/// `-qaFakeChat <n>`: n made-up chat lines a second on whatever plays, arriving one by one as a live room's chat does,
+/// to check what each new comment redraws (#4501, #5041, #5010).
+final class QAFakeChat: LiveChat, @unchecked Sendable {
+    static var rate: Double { UserDefaults.standard.double(forKey: "qaFakeChat") }
+    private var timer: Timer?
+    private var count = 0
+
+    func start(_ handler: @escaping LiveChatHandler) {
+        let words = ["哈哈哈哈", "666", "前方高能", "主播加油", "awsl"]
+        DispatchQueue.main.async {
+            self.timer = Timer.scheduledTimer(withTimeInterval: 1 / Self.rate, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.count += 1
+                handler(words[self.count % words.count], 0xFFFFFF, .scroll)
+            }
+        }
+    }
+
+    func stop() { DispatchQueue.main.async { self.timer?.invalidate(); self.timer = nil } }
+}
+
 /// `-qaDanmakuRate <n>`: n made-up comments a second over the first hour of any video, mixed lengths, colours and a few
 /// top and bottom ones, to load and time the danmaku layer without a danmaku server (#3612).
 enum QADanmaku {

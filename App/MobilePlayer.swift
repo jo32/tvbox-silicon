@@ -83,6 +83,12 @@ struct MobilePlayerView: View {
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
     @State private var showsGuide = false
+    private var waitingWithLines: PlaybackWaitContent? {
+        guard var content = waiting else { return nil }
+        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        return content
+    }
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -239,8 +245,11 @@ struct MobilePlayerView: View {
                                  stretches: picture.gravity == .resize, bleeds: false)
                 .pictureFrame(picture)
                 .pictureZoom(zoom).playerBleed(!inline)
-            if showsDanmaku && !session.danmaku.isEmpty {
-                DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
+            if showsDanmaku {
+                // In a view of its own, the only one that reads the comments: a live room's chat adds some every moment,
+                // and read here they ran this whole body again each time, which rebuilt an open options menu — it jumped
+                // back to its top and flickered while it was scrolled (#4501, #5041, #5010).
+                PlayerDanmakuLayer(session: session)
                     // Across the whole width, but below the Dynamic Island and above the home indicator when upright.
                     .playerBleed(!inline, edges: .horizontal)
             }
@@ -257,8 +266,6 @@ struct MobilePlayerView: View {
                 } stall: { waiting in
                     WaitSpinner(status: waiting.state)
                 }
-            } else {
-                PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }.playerBleed(true)
             }
             if pip.active { pipPlaceholder }
             if playingOn != nil { Color.black.playerBleed(!inline) }
@@ -277,6 +284,11 @@ struct MobilePlayerView: View {
             // it, so the controls never came back and there was no way out but leaving the app (#729, #766, #767).
             .transaction { $0.animation = nil }
             .accessibilityHidden(true)
+            // The full-screen wait over the gestures: everything but the line hint lets touches through (#5117).
+            // Not over the PiP or Play On placeholders, which covered it when it sat under them.
+            if !inline && !pip.active && playingOn == nil {
+                PlaybackWaitLayer(waiting: waitingWithLines) { $0.view } stall: { $0.view }.playerBleed(true)
+            }
             if mountsVolume {
                 MusicVolumeSlider.HiddenVolumeView(system: systemVolume).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
@@ -315,7 +327,10 @@ struct MobilePlayerView: View {
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
-            controls.opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
+            // The wait's fades below are the wait layer's: in them the controls' rows crossfaded from the seek bar's form to the
+            // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
+            controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
+                .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
         }
@@ -411,6 +426,13 @@ struct MobilePlayerView: View {
             guard delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { showsGuide = true }
+        }
+        // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
+        .task {
+            let delay = UserDefaults.standard.double(forKey: "qaPlayerSkip")
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { showsSkip = true }
         }
         #endif
         .sheet(isPresented: $showsDanmakuList) {
@@ -1261,8 +1283,7 @@ struct MobilePlayerView: View {
                         } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
                         .pickerStyle(.menu)
                         DanmakuStyleSnapshotPickers(fontSize: frozenStyleFontSize, opacity: frozenStyleOpacity)
-                        Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
-                            .disabled(menuFreeze?.danmakuEmpty ?? session.danmaku.isEmpty)
+                        PlayerDanmakuListButton(session: session, frozenEmpty: menuFreeze?.danmakuEmpty) { showsDanmakuList = true }
                     }
                     .onAppear { freezeMenus() }
                     .onDisappear { menuFreeze = nil }
@@ -1670,6 +1691,32 @@ struct MobilePlayerView: View {
     }
 }
 
+/// The comments over the picture. Only this view reads them, so a live room's chat redraws it alone, not the player with
+/// its open menus (#4501, #5041, #5010).
+private struct PlayerDanmakuLayer: View {
+    let session: PlaybackSession
+
+    var body: some View {
+        let comments = session.danmaku
+        if !comments.isEmpty {
+            DanmakuOverlay(player: session.player, comments: comments, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
+        }
+    }
+}
+
+/// Danmaku List, off while there are no comments: whether there are any is read here rather than in the player's body,
+/// and not at all while the menu is open, when the value frozen as it opened stands (`PlayerMenuFreeze`).
+private struct PlayerDanmakuListButton: View {
+    let session: PlaybackSession
+    let frozenEmpty: Bool?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
+            .disabled(frozenEmpty ?? session.danmaku.isEmpty)
+    }
+}
+
 /// The player's subtitle choices: the item's own, files beside the video or added now (#576), a second line, and the
 /// subtitle settings. A drive's transcoded copy has none of the file's: the menu says why (#1343).
 private struct PlayerSubtitleItems: View {
@@ -1863,27 +1910,6 @@ extension View {
     /// applied, at 1 when not zoomed, so the picture's layer is never built anew (#652).
     func pictureZoom(_ zoom: PictureZoom?) -> some View {
         scaleEffect(zoom?.scale ?? 1).offset(zoom?.offset ?? .zero).clipped()
-    }
-
-    func pictureFrame(_ presentation: PicturePresentation) -> some View {
-        PictureFrame(presentation: presentation) { frame(maxWidth: .infinity, maxHeight: .infinity) }
-    }
-}
-
-/// Keep the same view and player layer when the picture size changes, so PiP retains its source.
-private struct PictureFrame: SwiftUI.Layout {
-    let presentation: PicturePresentation
-
-    // The enhanced picture's surface is empty where video enhancement isn't supported, so there may be no subview:
-    // reading `subviews[0]` there crashed the player as it opened.
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(proposal) ?? proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let picture = subviews.first else { return }
-        let frame = presentation.frame(in: bounds)
-        picture.place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
     }
 }
 
@@ -2468,45 +2494,7 @@ private struct PlayerLayerView: UIViewRepresentable {
     }
 }
 
-struct PicturePresentation: Equatable {
-    var fill = VideoFill.fit
-    var aspect = PictureAspect.original
-
-    var stretchesToScreen: Bool { fill == .stretch && aspect == .original }
-
-    var gravity: AVLayerVideoGravity {
-        aspect == .original ? fill.gravity : .resize
-    }
-
-    func frame(in bounds: CGRect) -> CGRect {
-        guard let ratio = aspect.ratio, bounds.width > 0, bounds.height > 0 else { return bounds }
-        let picture = CGSize(width: ratio, height: 1)
-        let fitted = PictureZoom.fitted(picture, in: bounds.size)
-        // Stretch can use the screen's shape only when there is no explicit ratio.
-        let scale = fill == .fill ? PictureZoom.fillScale(picture: picture, in: bounds.size) : 1
-        let size = CGSize(width: fitted.width * scale, height: fitted.height * scale)
-        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
-    }
-}
-
-extension PictureAspect {
-    var title: String {
-        switch self {
-        case .original: L10n.text("Original Aspect Ratio")
-        case .widescreen: "16:9"
-        case .standard: "4:3"
-        }
-    }
-}
-
 extension VideoFill {
-    var gravity: AVLayerVideoGravity {
-        switch self {
-        case .fit: .resizeAspect
-        case .fill: .resizeAspectFill
-        case .stretch: .resize
-        }
-    }
     var title: String {
         switch self {
         case .fit: L10n.text("Fit")

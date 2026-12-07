@@ -128,6 +128,24 @@ private func downloadHTTP() -> HTTPClient {
     #expect(try Data(contentsOf: folder.appendingPathComponent(PluginChecksum.sha256(original) + ".bin")) == original)
 }
 
+// #5072: the expired copy served while the background refresh runs must not then sit in memory for
+// another lifetime, hiding the refreshed plugin until the app relaunches.
+@Test func backgroundPluginRefreshIsNotHiddenByMemoryCache() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = URL(string: "https://example.com/changed/\(UUID()).jar")!
+    let first = PluginDownloads(lifetime: 0, directory: folder)
+    #expect(try await first.data(at: url, http: downloadHTTP()) == Data("plugin".utf8))
+    let cache = PluginDownloads(directory: folder)
+    #expect(try await cache.data(at: url, http: downloadHTTP()) == Data("plugin".utf8))
+    var update = Data()
+    try await eventually {
+        update = (try? await cache.data(at: url, http: downloadHTTP())) ?? Data()
+        return update == Data("plugin-v2".utf8)
+    }
+    #expect(DownloadProtocol.counts.count(url.absoluteString) == 2)
+}
+
 private func eventually(_ condition: () async throws -> Bool) async throws {
     let deadline = Date().addingTimeInterval(5)
     while try await !condition() {

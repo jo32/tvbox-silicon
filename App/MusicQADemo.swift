@@ -1,0 +1,109 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+import ImageIO
+import TVCore
+import UniformTypeIdentifiers
+
+/// `-qaMusicDemo <n>` plays a queue of n made-up songs at launch: generated covers and 90 seconds of silence each, all
+/// on this device. For screenshots and tests of Now Playing and its styles, with no search, no catalog and no network
+/// in the way (a real search took long enough to spoil the timing of a run). Add `-qaMusicPresent 1` to open Now Playing.
+@MainActor enum MusicQADemo {
+    static var count: Int { min(60, max(0, UserDefaults.standard.integer(forKey: "qaMusicDemo"))) }
+    private static let prefix = "qademo"
+    private static let seconds = 90
+    private static let titles = ["Hush Room", "Blue Hour", "Still Water", "Glass Tide", "Soft Focus", "Night Line", "Red Drift",
+                                 "Paper Moon", "Low Sun", "Salt Air", "Neon Rain", "Slow Bloom"]
+    private static let artists = ["Demo Band", "The Test Tones", "QA Quartet", "Silent Hours"]
+    /// Two colours and a shape for each cover.
+    private static let palettes: [(UInt32, UInt32)] = [(0x1B2A6B, 0x6FA8FF), (0xF2C7A5, 0xD9432B), (0x0E3B33, 0x7FD1B9),
+                                                      (0x2B0F3A, 0xE05FA3), (0xF5E6C8, 0x3C6E71), (0x111111, 0xF2B134),
+                                                      (0x5B1A18, 0xF28C6A), (0xDDE3EA, 0x2F4B7C), (0x223322, 0xC9E265)]
+
+    /// Plays the queue, once, after QALaunch's other steps.
+    static func start(_ store: Store) {
+        let count = count
+        guard count > 0 else { return }
+        prepare(count)
+        let tracks = (0..<count).map(track)
+        store.music.play(MusicQueue(tracks: tracks))
+    }
+
+    private static func track(_ index: Int) -> MusicTrack {
+        MusicTrack(platform: .qq, songID: prefix + String(index), title: titles[index % titles.count] + (index >= titles.count ? " \(index / titles.count + 1)" : ""),
+                   artists: [artists[index % artists.count]], album: "QA Demo", duration: Double(seconds),
+                   artwork: URL(string: "https://qa.invalid/music-demo/\(index).png"))
+    }
+
+    /// A demo song's audio, in place of finding a channel for it (MusicPlaybackSession.loadCurrent).
+    static func selection(for track: MusicTrack) -> MusicPlaybackSelection? {
+        guard count > 0, let songID = track.ids[.qq], songID.hasPrefix(prefix) else { return nil }
+        return MusicPlaybackSelection(track: track, candidate: MusicCandidate(platform: .qq, songID: songID, provider: .extension),
+                                      stream: ResolvedMusicStream(url: silence), probe: MusicProbeResult(
+                                          format: MusicAudioFormat(codec: .wav, sampleRate: 8000, bitDepth: 16), duration: Double(seconds), evidence: [.header]),
+                                      degraded: false, attempts: [], untried: [])
+    }
+
+    private static var silence: URL { FileManager.default.temporaryDirectory.appending(path: "yingxia-qa-silence.wav") }
+
+    /// The covers go where the artwork loader looks for saved songs' covers before the network.
+    private static func prepare(_ count: Int) {
+        if !FileManager.default.fileExists(atPath: silence.path) { try? wav().write(to: silence, options: .atomic) }
+        for index in 0..<count {
+            guard let url = track(index).artwork else { continue }
+            let file = MusicDownloadLibrary.artworkFile(for: url)
+            guard !FileManager.default.fileExists(atPath: file.path), let image = cover(index) else { continue }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { continue }
+            CGImageDestinationAddImage(destination, image, nil)
+            if CGImageDestinationFinalize(destination) { try? (data as Data).write(to: file, options: .atomic) }
+        }
+    }
+
+    /// Silence: 8 kHz, 16-bit, mono.
+    private static func wav() -> Data {
+        let rate = 8000, samples = rate * seconds, bytes = samples * 2
+        var data = Data()
+        func put(_ text: String) { data.append(contentsOf: Array(text.utf8)) }
+        func put32(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { data.append(contentsOf: $0) } }
+        func put16(_ value: Int) { withUnsafeBytes(of: UInt16(value).littleEndian) { data.append(contentsOf: $0) } }
+        put("RIFF"); put32(36 + bytes); put("WAVE")
+        put("fmt "); put32(16); put16(1); put16(1); put32(rate); put32(rate * 2); put16(2); put16(16)
+        put("data"); put32(bytes)
+        data.append(Data(count: bytes))
+        return data
+    }
+
+    /// A gradient with a sun, a band or rings on it, different for each song.
+    private static func cover(_ index: Int) -> CGImage? {
+        let side = 600
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+            CGColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+        }
+        let (back, front) = palettes[index % palettes.count]
+        let size = CGFloat(side)
+        if let gradient = CGGradient(colorsSpace: space, colors: [color(back), color(front, 0.85), color(back)] as CFArray, locations: [0, 0.6, 1]) {
+            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size, y: size), options: [])
+        }
+        context.setFillColor(color(front))
+        context.setStrokeColor(color(front, 0.8))
+        switch index % 3 {
+        case 0:
+            context.fillEllipse(in: CGRect(x: size * 0.3, y: size * 0.3, width: size * 0.4, height: size * 0.4))
+        case 1:
+            context.fill(CGRect(x: 0, y: size * (0.2 + 0.05 * CGFloat(index % 5)), width: size, height: size * 0.16))
+        default:
+            context.setLineWidth(size * 0.025)
+            for ring in 1...5 {
+                let r = size * 0.08 * CGFloat(ring)
+                context.strokeEllipse(in: CGRect(x: size / 2 - r, y: size / 2 - r, width: r * 2, height: r * 2))
+            }
+        }
+        return context.makeImage()
+    }
+}
+#endif
