@@ -11,7 +11,7 @@ import AuthenticationServices
     var baseURL: String
     var wire: APIKeyConnection.Wire
     /// The preset that filled in the server and wire, or `custom` when either was edited by hand.
-    var provider: APIKeyProvider
+    var provider: APIKeyProvider = .custom
     /// The key being typed; saved to the Keychain when it's done.
     var key = ""
     private(set) var hasKey = false
