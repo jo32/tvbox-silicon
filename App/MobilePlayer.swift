@@ -359,6 +359,7 @@ struct MobilePlayerView: View {
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) }
             playingOn = nil
             // Played here again (the Lock Screen, say): the TV stops, as Play Here would.
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
@@ -366,8 +367,11 @@ struct MobilePlayerView: View {
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
-        .onChange(of: session.boost == nil) { _, ended in if ended { boost = nil; keyboardBoost = false } }
-        .onChange(of: clock.item) { endBoost() }
+        .onChange(of: session.boost == nil) { _, ended in if ended, boost?.locked != true { boost = nil; keyboardBoost = false } }
+        // A kept speed carries into the next episode (#4626); one that wasn't kept ends here.
+        .onChange(of: clock.item) {
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) } else { endBoost() }
+        }
         .onChange(of: zoomOwner) { old, new in zoomOwnerChanged(from: old, to: new) }
         .onChange(of: store.resolvingEpisode?.name) { _, name in
             if let name { askedEpisode = name; showEpisodeFailure(nil) }
