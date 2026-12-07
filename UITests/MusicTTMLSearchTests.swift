@@ -140,10 +140,14 @@ import XCTest
         // can open and immediately toggle the same player closed during its window animation.
         app.launch()
         try openPicker(in: app)
-        // Test runs can share Application Support, so clean up any prior interrupted run.
-        try activate(app.buttons["music.lyricsPicker.automatic"], in: app)
-        try assertPickerClosed(in: app)
-        try openPicker(in: app)
+        // Test runs can share Application Support. Keep an already-automatic picker open;
+        // otherwise clear any imported or catalog choice through the real Automatic action.
+        let automatic = app.buttons["music.lyricsPicker.automatic"]
+        if !automatic.isSelected {
+            try activate(automatic, in: app)
+            try assertPickerClosed(in: app)
+            try openPicker(in: app)
+        }
         return app
     }
 
@@ -158,6 +162,7 @@ import XCTest
         if !window.exists && !window.waitForExistence(timeout: 5) { app.typeKey("n", modifierFlags: .command) }
         try requireNavigation(window.exists || window.waitForExistence(timeout: 15),
                               "The app did not open a main window", in: app)
+        try pausePlayback(in: app)
         #endif
         try activateVisibleButton("More", in: app)
         try activateVisibleButton("Choose Lyrics…", in: app)
@@ -165,6 +170,24 @@ import XCTest
         try requireNavigation(query.exists || query.waitForExistence(timeout: 15),
                               "Choose Lyrics did not open the picker", in: app)
     }
+
+    #if os(macOS)
+    private func pausePlayback(in app: XCUIApplication) throws {
+        // Playback updates can keep XCTest waiting for idle long enough to pass the demo song's end.
+        // Use the real transport so every launch and the explicit Next keep their selected song.
+        let transport = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.visibleControl("Pause", in: app) != nil || self.visibleControl("Play", in: app) != nil
+        }, object: app)
+        try requireNavigation(XCTWaiter.wait(for: [transport], timeout: 15) == .completed,
+                              "No visible playback control before opening the lyrics picker", in: app)
+        if let pause = visibleControl("Pause", in: app) { try activate(pause, in: app) }
+        let paused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.visibleControl("Play", in: app) != nil && !app.buttons["Pause"].exists
+        }, object: app)
+        try requireNavigation(XCTWaiter.wait(for: [paused], timeout: 10) == .completed,
+                              "Playback did not pause before opening the lyrics picker", in: app)
+    }
+    #endif
 
     private func closePicker(in app: XCUIApplication) throws {
         try activate(app.buttons["music.sheet.done.quote.bubble"], in: app)
