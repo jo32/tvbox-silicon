@@ -1242,8 +1242,10 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
-            // Keep the shortcuts on wide full-screen players. Both menus are also available in Options.
-            if !inline && !upright {
+            // Keep the shortcuts on full-screen players, upright included: a portrait short left in Fill is
+            // cropped, and the one-tap switch back to Fit was only reachable after turning the phone sideways.
+            // Both menus stay available in Options too.
+            if !inline {
                 if showsPictureSizeButton {
                     Button { videoFill = videoFill.nextSize } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.playerGlyph).frame(width: 24, height: 24)
