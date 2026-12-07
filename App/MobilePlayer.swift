@@ -2642,6 +2642,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     #if os(iOS)
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var watching = false
+    @ObservationIgnored private var poll: Task<Void, Never>?
     /// The controls' readout and the corner's (#3061) can show at once: the first one on turns the device's battery
     /// monitoring on, and only the last one off turns it off again (if it was off before).
     private static var watchers = 0
@@ -2658,9 +2659,19 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
                 MainActor.assumeIsolated { self?.read() }
             })
         }
+        // The level notification can lag minutes behind the status bar (#5377); reading once a minute
+        // while the readout shows keeps it from sitting stale.
+        poll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled else { return }
+                self?.read()
+            }
+        }
     }
 
     func stop() {
+        poll?.cancel(); poll = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         guard watching else { return }
