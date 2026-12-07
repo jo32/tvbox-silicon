@@ -201,23 +201,7 @@ struct PlaybackWaitView: View {
             let wait = elapsed >= appearAfter ? state(elapsed) : nil
             let stack = VStack(spacing: 10) {
                 if let wait {
-                    HStack(spacing: 10) {
-                        if classic { ProgressView().appControlSize(.small).tint(.white) }
-                        else { BreathingDots(size: Self.markSize, color: .white) }
-                        // A new message replaces the old with a soft blur rather than two lines crossing.
-                        line(wait, inline: layout.inlineCaption).lineLimit(1)
-                            .id("\(wait.message)|\(wait.caption ?? "")|\(wait.suggestsLines)").transition(.blurReplace)
-                    }
-                    .font(Self.pillFont)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
-                    .playerSurface(.regular, in: Capsule(), backed: true)
-                    if !layout.inlineCaption, let caption = caption(wait) {
-                        caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
-                            .multilineTextAlignment(.center).lineLimit(2)
-                            .frame(maxWidth: Self.captionWidth)
-                            .transition(.opacity)
-                    }
+                    message(wait, layout: layout)
                     if wait.detail != nil || !wait.steps.isEmpty {
                         WaitDetails(detail: wait.detail, steps: Array(wait.steps.suffix(layout.inlineCaption ? 1 : 2)))
                             .frame(maxWidth: Self.captionWidth)
@@ -242,22 +226,19 @@ struct PlaybackWaitView: View {
     @ViewBuilder private func message(_ wait: PlaybackWait, layout: WaitLayout) -> some View {
         let content = VStack(spacing: 10) {
             HStack(spacing: 10) {
-                if classic {
-                    LightSweep(height: Self.markSize / 2, speed: 0.9, delay: 0.8)
-                        .frame(width: Self.markSize)
-                } else {
-                    DotPattern(state: .wait, style: .ring, speed: 0.7).frame(width: Self.markSize, height: Self.markSize)
-                }
+                if classic { ProgressView().appControlSize(.small).tint(.white) }
+                else { BreathingDots(size: Self.markSize, color: .white) }
+                // A new message replaces the old with a soft blur rather than two lines crossing.
                 line(wait, inline: layout.inlineCaption).lineLimit(1)
-                    .id(wait.message).transition(.blurReplace)
+                    .id("\(wait.message)|\(wait.caption ?? "")|\(wait.suggestsLines)").transition(.blurReplace)
             }
             .font(Self.pillFont)
             .foregroundStyle(.white)
             .padding(.horizontal, Self.pillPadding * 1.6).padding(.vertical, Self.pillPadding)
             .playerSurface(.regular, in: Capsule(), backed: true)
             if !layout.inlineCaption, let caption = caption(wait) {
-                caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
+                caption.font(Self.captionFont).foregroundStyle(.white.opacity(0.66))
+                    .multilineTextAlignment(.center).lineLimit(2)
                     .frame(maxWidth: Self.captionWidth)
                     .transition(.opacity)
             }
