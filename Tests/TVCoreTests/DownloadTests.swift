@@ -190,7 +190,7 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     try FileManager.default.removeItem(at: root)
     library.forgetMissing()
     #expect(library.items.isEmpty)
-    #expect(FileManager.default.fileExists(atPath: root.appending(path: "downloads.json").path))
+    #expect(FileManager.default.fileExists(atPath: DownloadIndex.url(root: root).path))
 }
 
 @MainActor @Test func cachedEpisodePickerKeepsLinesAndExcludesUnfinishedDownloads() throws {
