@@ -1,8 +1,3 @@
-// [INPUT]: 依赖 MusicResolver 查找音源，由 AVPlayer 播放音频。
-// [OUTPUT]: 提供音乐队列、播放控制和播放状态。
-// [POS]: 管理首播、失败恢复与下一首的后台查询。
-// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import AVFoundation
 import SwiftUI
 import TVCore

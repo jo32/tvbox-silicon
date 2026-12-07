@@ -1,8 +1,3 @@
-// [INPUT]: 订阅源脚本、QuickJS 会话与音乐通道健康记录。
-// [OUTPUT]: 导入洛雪音源，解析播放地址，并验证提前查询的音频。
-// [POS]: 音源共享通道预算。备用查询不淘汰脚本会话。
-// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import Foundation
 
 /// LX Music (洛雪音乐) custom sources: scripts a listener imports that turn a catalog song ID into an
@@ -320,7 +315,7 @@ public actor LXSourceRuntime {
             let reason = envelope["value"]?["error"]?.string ?? envelope["error"]?.string ?? ""
             throw TVError.unsupported(L10n.text("The LX Music source did not start: %@", String(reason.prefix(200))))
         }
-        // 初始化期间，其他查询仍可占用会话槽位。
+        // Other lookups may have taken the free slots while the script started.
         if idleOnly, !canStartWithoutEviction(source.id) {
             session.close()
             throw LXLookupBusy()
@@ -332,7 +327,8 @@ public actor LXSourceRuntime {
     /// The address `source` gives for one song.
     func musicURL(_ source: LXSource, library: LXSourceLibrary, key: String, quality: String, musicInfo: [String: JSONValue],
                   idleOnly: Bool = false, admit: (@Sendable () async throws -> Void)? = nil) async throws -> URL {
-        // 每个备用查询占用一个空闲脚本。随后到达的查询等待释放，避免同时启动同一脚本。
+        // A speculative lookup only takes an idle script. A regular lookup for the same script waits until it is
+        // done, so one script is never started twice at once.
         if idleOnly {
             guard lookups[source.id] == nil,
                   sessions[source.id] != nil || canStartWithoutEviction(source.id) else { throw LXLookupBusy() }
@@ -442,7 +438,8 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         } catch {
             let failure = MusicProviderError(error)
             if case .rateLimited = failure { throw failure }
-            // 竞速取消不计失败。顺序查询保留通道耗尽预算时对慢音源的记录。
+            // Losing a race is not a failure. Asked in turn, a source still thinking when the channel's time ran out
+            // timed out, and the sources after it never got a turn.
             let slow = !race && failure == .cancelled && Date().timeIntervalSince(started) >= Self.slowAnswer
             await health.record(healthKey, error: slow ? .timeout : failure)
             throw failure
@@ -473,7 +470,8 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         case reply(Int, PlaybackReply?)
     }
 
-    /// 跨曲库时只提前查询一个空闲音源。忙碌的脚本不占用请求预算。
+    /// The same recording in another catalog, asked early: one idle lossless source at a time. A busy script is
+    /// skipped and spends no request budget. Only verified, complete lossless audio is returned.
     func resolveForParallelCatalog(_ songID: String, platform: MusicPlatform, track: MusicTrack, deadline: Date,
                                    verify: @escaping @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult) async throws -> MusicStreamCache.Entry? {
         try Task.checkCancellation()
@@ -505,7 +503,8 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         return nil
     }
 
-    /// 同一目录下，首个无损音源响应慢时，只提前尝试一个无损备用音源。验证结果决定是否播放。
+    /// Within one catalog: while the first lossless source is slow, one other lossless source is asked early.
+    /// It wins only with verified, complete lossless audio.
     func resolveForForegroundPlayback(_ songID: String, platform: MusicPlatform, track: MusicTrack, deadline: Date,
                                       verify: @escaping @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult) async throws -> MusicStreamCache.Entry? {
         let key = LXSourceKey.key(platform)
@@ -525,7 +524,7 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         var unplayable: MusicProviderError?
         for (index, option) in options.enumerated() {
             try Task.checkCancellation()
-            // 备用源优先验证成功时，保留其结果，不再等第一个源。
+            // The second source verified first: it plays without waiting for the first.
             if index == 0, firstTwo[0] == nil, case .playable(let verified)? = firstTwo[1] { return verified }
             let reply: PlaybackReply?
             if let early = firstTwo[index] { reply = early }

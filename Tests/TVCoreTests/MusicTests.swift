@@ -1,8 +1,3 @@
-// [INPUT]: 受控音乐目录、播放通道与音频头样本。
-// [OUTPUT]: 验证歌曲匹配、音质、候选选择与恢复时的完整无损要求。
-// [POS]: TVCore 音乐测试在不联网时复现通道行为。
-// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import Foundation
 import Testing
 @testable import TVCore
@@ -620,7 +615,7 @@ func onlyPendingForegroundLosslessOnlyWakesTheExistingMatcherEarly(_ scenario: S
         searches.add()
         return [neteaseTrack("寻找", ["范玮琪"], duration: 257, id: "5257")]
     }
-    // 不依赖固定的总耗时。唯一可提前开始的查询应在默认等待到期前完成。
+    // No fixed total time: the lookup's own delay is a minute, so only the early start can search in time.
     let resolver = MusicResolver(routes: .test, providers: [first, alternate], prober: MusicProber(transport: audioTransport(), inspector: nil),
                                  health: health, companions: MusicCompanionFinder(catalogs: [matching]), lookupDelay: 60)
     let choice = try await resolver.select(track, preference: scenario == "preferred" ? .losslessPreferred : .losslessOnly,
@@ -970,6 +965,22 @@ func losslessRecoverySwitchRequiresAVerifiedCompleteStream(profile: String) asyn
                                                requireCompleteLossless: true)
     #expect(recovered.stream.upstream == "lx:full")
     #expect(recovered.probe.format.isLossless && recovered.probe.completeness == .complete)
+}
+
+/// A song without a known length never has a complete probe: Lossless Only recovery still refreshes it with lossless
+/// audio, and still refuses lossy audio.
+@Test func losslessRecoveryOfASongWithoutALengthNeedsLosslessOnly() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: nil)
+    let flac = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let candidate = try #require(resolver([flac]).candidates(for: track).first)
+    let recovered = try await resolver([flac]).refresh(candidate, track: track, preference: .losslessOnly, cache: MusicStreamCache(),
+                                                       requireCompleteLossless: true)
+    #expect(recovered.probe.format.isLossless && recovered.probe.completeness == .unknown)
+    let lossy = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    await #expect(throws: MusicProviderError.notLossless) {
+        try await resolver([lossy]).refresh(candidate, track: track, preference: .losslessOnly, cache: MusicStreamCache(),
+                                            requireCompleteLossless: true)
+    }
 }
 
 private final class Counter: @unchecked Sendable {

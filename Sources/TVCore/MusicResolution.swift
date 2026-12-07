@@ -1,8 +1,3 @@
-// [INPUT]: 音乐通道、候选音源、探测结果和通道健康记录。
-// [OUTPUT]: 按播放偏好选出可播放的音源，并支持恢复时要求完整无损。
-// [POS]: TVCore 验证音质，并为前台首播安排备用曲库。
-// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import AVFoundation
 import Foundation
 
@@ -277,8 +272,10 @@ public struct MusicPreparedSelection: Sendable {
     }
 }
 
-/// Resolves and probes at most two channels at once. The first complete stream of the requested kind wins.
-/// Otherwise, the best validated fallback wins when the candidates or the budget run out.
+/// Picks the channel a track plays from: candidates in order (each catalog's primary provider,
+/// then fallbacks), at most two at a time, each resolved and probed. The first complete,
+/// playable lossless stream wins at once; otherwise, when the budget or the candidates run out,
+/// the best found by completeness, losslessness and format, or a clear failure.
 public struct MusicResolver: Sendable {
     let providers: [MusicProviderID: any MusicStreamProvider]
     let prober: MusicProber
@@ -360,7 +357,12 @@ public struct MusicResolver: Sendable {
             throw providers.isEmpty ? MusicProviderError.authRequired : MusicProviderError.noResource
         }
         var attempts: [MusicAttempt] = [], found: [Found] = [], order = 0
-        // 曲库匹配共用一个查找任务。默认延迟启动，首选先答就取消（#2505、#2662）。
+        // A song from an album or a playlist lists one catalog, so only that catalog's channels can play it. The same
+        // recording in the other catalogs is looked for alongside them once they have had `lookupDelay` without an
+        // answer, or at once when none is left to ask: looked for only after they had all failed, there was no time
+        // left when they failed by timing out, and every song of a QQ Music or NetEase album was skipped in turn
+        // (#2505). A channel that answers first cancels it before it asks any catalog. Used only when the song's own
+        // channels find nothing.
         var current = track
         let looked = MusicLookupGate(), delay = lookupDelay
         let wider: Task<MusicTrack?, Never>? = companions.map { finder in
@@ -370,6 +372,7 @@ public struct MusicResolver: Sendable {
                 while !looked.isOpen, Date() < due {
                     do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
                 }
+                // Inside the budget, however late it starts (#2531).
                 let timeout = min(6, deadline.timeIntervalSinceNow - 1.5)
                 guard !Task.isCancelled, timeout >= 0.5 else { return nil }
                 return await finder.find(track, timeout: timeout)
@@ -382,7 +385,8 @@ public struct MusicResolver: Sendable {
             let remaining = deadline.timeIntervalSinceNow
             guard remaining > 0.5 else { break }
             if !found.isEmpty, let first = queue.first, cooling.contains(first) { break }
-            // 各曲库的首选可以并行。备用通道和冷却通道按顺序尝试。
+            // Each catalog's primary channel runs alongside the other's; a fallback, or a channel
+            // cooling down, only runs alone, after what came before it failed.
             let together = queue.prefix(parallel).prefix { routes.isPrimary($0) && !cooling.contains($0) }
             let wave = together.isEmpty ? [queue[0]] : Array(together)
             queue.removeFirst(wave.count)
@@ -393,7 +397,9 @@ public struct MusicResolver: Sendable {
             let mayFindAlternate = lookup != nil && companions?.catalogs.contains { catalog in
                 catalog.platform != first.platform && asking.ids[catalog.platform] == nil && providers.values.contains { $0.platforms.contains(catalog.platform) }
             } == true
-            // 冷却中的首选可独自开始。只按备用通道自身的健康状态决定是否提前查询。
+            // Lossless Only, started by the listener: a channel running alone (a cooling one too) that is slow to
+            // answer gets one matched catalog's channel beside it after `parallelCatalogDelay`. Whether that one is
+            // asked depends only on its own channel's health.
             let parallelCatalog = hedgeSlowLX && preference.wantsLossless && parallel > 1 && wave.count == 1 && !armedParallel &&
                 (knownAlternate || mayFindAlternate)
             armedParallel = armedParallel || parallelCatalog
@@ -424,6 +430,7 @@ public struct MusicResolver: Sendable {
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds))
                         let item = Found(candidate: candidate, stream: stream, probe: probe, order: order); order += 1
                         found.append(item)
+                        // The wanted kind of audio, complete: nothing left to compare.
                         let wanted = preference.wantsLossless ? probe.format.isLossless : !probe.format.isLossless
                         if wanted && probe.completeness == .complete { group.cancelAll(); return (item, alternateTrack) }
                     case .failure(let error):
@@ -436,7 +443,7 @@ public struct MusicResolver: Sendable {
             if let (winner, alternateTrack) = winner {
                 let asked = Set(attempts.map(\.candidate.id)).union(excluding)
                 if let alternateTrack {
-                    // 保留被取消的首选通道，并追加已匹配的曲库。
+                    // The matched catalog won: the cancelled first channel and the other matched catalogs stay for recovery.
                     let known = await pending(for: alternateTrack, asked: asked).queue
                     let untried = await companionChannels(after: known, lookup: lookup, done: looked.isDone, track: alternateTrack, asked: asked)
                     return selection(alternateTrack, winner, degraded: false, attempts: attempts, untried: untried)
@@ -444,7 +451,9 @@ public struct MusicResolver: Sendable {
                 let untried = await companionChannels(after: queue, lookup: lookup, done: looked.isDone, track: current, asked: asked)
                 return selection(current, winner, degraded: false, attempts: attempts, untried: untried)
             }
-            // 匹配完成后，其他曲库的首选先于本曲库的备用。查找沿用播放时限（#2531）。
+            // Nothing wanted yet: once the lookup is back, or when nothing else is left to ask, the other catalogs'
+            // channels join, their first choices before this catalog's fallbacks, as for a song found in every catalog.
+            // The lookup stays inside the budget, so a failing song never outruns iOS's background grace (#2531).
             if !widened, !Task.isCancelled, let wider, queue.isEmpty || looked.isDone {
                 widened = true
                 looked.open()
@@ -528,14 +537,17 @@ public struct MusicResolver: Sendable {
         return .reply(result, alternateTrack: pick.track)
     }
 
-    /// Keeps the song's untried channels and any already matched catalogs available for recovery (#4837).
+    /// The song's channels left untried, then the other catalogs' channels for it when the lookup is already back. A
+    /// song's own channel answering after the lookup had found the song elsewhere dropped what it found: when that
+    /// stream then gave no sound, the player had no other channel to move to and skipped the song (#4837).
     private func companionChannels(after untried: [MusicCandidate], lookup: Task<MusicTrack?, Never>?, done: Bool, track: MusicTrack,
                                    asked: Set<String>) async -> [MusicCandidate] {
         guard done, let lookup, let more = await lookup.value, more.ids.count > track.ids.count else { return untried }
         return untried + (await pending(for: more, asked: asked.union(untried.map(\.id)))).queue
     }
 
-    /// Orders channels by route, placing those still cooling last and omitting any already asked.
+    /// The channels to ask for `track`, in the routes' order, leaving out those in `asked`: those whose channel is
+    /// cooling down after failures come last, and `cooling` lists them.
     private func pending(for track: MusicTrack, asked: Set<String>) async -> (queue: [MusicCandidate], cooling: [MusicCandidate]) {
         var ready: [MusicCandidate] = [], cooling: [MusicCandidate] = []
         for candidate in candidates(for: track) where !asked.contains(candidate.id) {
@@ -695,14 +707,17 @@ public struct MusicResolver: Sendable {
         if let expected = track.duration, let duration = probe.duration, duration > expected + MusicMatching.durationTolerance(expected) {
             throw MusicProviderError.differentRecording(duration)
         }
-        if requireCompleteLossless, !probe.format.isLossless || probe.completeness != .complete {
+        // A stream of unknown length is passed over only when the song's own length is known: without it no probe is
+        // ever complete, and the song could not recover at all.
+        if requireCompleteLossless, !probe.format.isLossless || (probe.completeness != .complete && track.duration != nil) {
             throw MusicProviderError.notLossless
         }
         return probe
     }
 }
 
-/// 曲库匹配与首选通道共享状态。首选完成后，提前唤醒请求失效。
+/// A lookup running beside the channels: told to start before its delay is up, and whether it has finished, both
+/// read without waiting for it. Once the first channel has answered, an early start no longer opens it.
 final class MusicLookupGate: @unchecked Sendable {
     private let lock = NSLock()
     private var opened = false, done = false, primaryFinished = false
