@@ -1310,7 +1310,7 @@ struct NovelReaderView: View {
                 .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
+        .padding(.horizontal, 12).padding(.vertical, 16)
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
@@ -1453,9 +1453,11 @@ struct NovelReaderView: View {
                     else { Image(systemName: symbol).font(.system(size: 18, weight: .regular)) }
                 }
                 .frame(height: 22)
-                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.5)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
+            // Six controls share a phone's width: a long title at a large text size must shrink
+            // inside its share, not push the row past the panel's edges (#5193).
             .background(selected ? AnyShapeStyle(colors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }

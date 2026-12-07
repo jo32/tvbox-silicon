@@ -2100,6 +2100,7 @@ struct SiteView: View {
                                 .frame(width: 44, height: 44)
                                 .background(.ultraThinMaterial, in: Circle())
                         }
+                        .buttonStyle(.plain)
                         .padding(16)
                         .accessibilityLabel(L10n.text("Back to Top"))
                         .transition(.opacity)

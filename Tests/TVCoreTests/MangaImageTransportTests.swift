@@ -87,3 +87,64 @@ final class ImageBodyServer: @unchecked Sendable {
     }
     func stop() { listener.cancel(); lock.withLock { connections.forEach { $0.cancel() } } }
 }
+
+/// A site that drops the connection mid-answer, as a connection closed while the app was in the background does (#5308):
+/// a page is asked again once, on a new connection; a request that changes something is not.
+@Test func mangaConnectionLostIsAskedAgainOnceForPages() async throws {
+    let server = try await DroppingServer.start(drops: 1)
+    defer { server.stop() }
+    let (data, response) = try await MangaHTTP.data(MangaHTTP.Request(url: server.url), maximumBytes: 1024)
+    #expect(response.statusCode == 200 && data == Data("page".utf8))
+    #expect(server.connectionCount == 2)
+
+    let always = try await DroppingServer.start(drops: 10)
+    defer { always.stop() }
+    do {
+        _ = try await MangaHTTP.data(MangaHTTP.Request(url: always.url), maximumBytes: 1024)
+        Issue.record("a dropped page was accepted")
+    } catch { #expect((error as? URLError)?.code == .networkConnectionLost) }
+    #expect(always.connectionCount == 2)
+
+    let posted = try await DroppingServer.start(drops: 1)
+    defer { posted.stop() }
+    var request = MangaHTTP.Request(url: posted.url, method: "POST")
+    request.body = Data("{}".utf8)
+    await #expect(throws: (any Error).self) { _ = try await MangaHTTP.data(request) }
+    #expect(posted.connectionCount == 1)
+}
+
+/// Answers its first `drops` connections with half a response and closes them; later ones get "page".
+final class DroppingServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let lock = NSLock()
+    private var connections: [NWConnection] = []
+    var connectionCount: Int { lock.withLock { connections.count } }
+    var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/page.jpg")! }
+    private init(_ listener: NWListener) { self.listener = listener }
+    static func start(drops: Int) async throws -> DroppingServer {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let server = DroppingServer(listener)
+        let queue = DispatchQueue(label: "dropping.fixture")
+        listener.newConnectionHandler = { connection in
+            let index = server.lock.withLock { server.connections.append(connection); return server.connections.count }
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                let answer = index <= drops ? "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npa"
+                    : "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\npage"
+                connection.send(content: Data(answer.utf8), isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            final class Flag: @unchecked Sendable { var done = false }
+            let flag = Flag()
+            listener.stateUpdateHandler = { state in
+                guard !flag.done else { return }
+                if case .ready = state { flag.done = true; continuation.resume() }
+                if case .failed(let error) = state { flag.done = true; continuation.resume(throwing: error) }
+            }
+            listener.start(queue: queue)
+        }
+        return server
+    }
+    func stop() { listener.cancel(); lock.withLock { connections.forEach { $0.cancel() } } }
+}
