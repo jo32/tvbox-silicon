@@ -184,7 +184,18 @@ public actor MangaImages {
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
         let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
-        let data = try await work.data(key: request.key, page: request.page) {
+        do {
+            return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
+        } catch {
+            // A page that didn't come is in the diagnostic log, by host and status (#5308).
+            if kind == .page { MangaImageFailures.shared.fetchFailed(source: source, url: url, error: error) }
+            throw error
+        }
+    }
+
+    private func fetch(_ request: MangaImageRequest, source: String, url: String, kind: Kind, comic: String?, chapter: String?, keeps: Bool,
+                       thumbnail: (url: String, headers: [String: String])?) async throws -> Data {
+        try await work.data(key: request.key, page: request.page) {
             let file = Self.file(request.key)
             if let data = Self.cachedData(request) { return data }
             let data = ComicFiles.handles(source) ? try await ComicFiles.data(url)
@@ -197,7 +208,6 @@ public actor MangaImages {
             }
             return data
         }
-        return data
     }
 
     private static func download(source: String, url: String, kind: Kind, comic: String?, chapter: String?,
@@ -234,7 +244,7 @@ public actor MangaImages {
         guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
         try Task.checkCancellation()
         guard CGImageSourceCreateWithData(data as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true else {
-            throw TVError.unsupported(L10n.text("The source sent something that is not an image."))
+            throw MangaNotAnImage()
         }
         return data
     }
