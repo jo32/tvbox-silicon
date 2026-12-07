@@ -20,8 +20,26 @@ import UniformTypeIdentifiers
                                                       (0x2B0F3A, 0xE05FA3), (0xF5E6C8, 0x3C6E71), (0x111111, 0xF2B134),
                                                       (0x5B1A18, 0xF28C6A), (0xDDE3EA, 0x2F4B7C), (0x223322, 0xC9E265)]
 
+    /// `-qaMusicDemoList <n>` opens a playlist page of n demo songs from the Music page, as a long chart is: for
+    /// scrolling a long list under the mini player. The first songs are the ones `-qaMusicDemo` plays.
+    static var list: MusicCollection? {
+        let count = listCount
+        guard count > 0 else { return nil }
+        return MusicCollection(kind: .playlist, platform: .qq, collectionID: prefix + "list", title: "QA Demo Chart", trackCount: count)
+    }
+
+    private static var listCount: Int { min(300, max(0, UserDefaults.standard.integer(forKey: "qaMusicDemoList"))) }
+
+    /// The demo list's songs, in place of asking a catalog for them (MusicCollectionView.load).
+    static func tracks(of collection: MusicCollection) -> [MusicTrack]? {
+        collection.collectionID == prefix + "list" ? (0..<listCount).map(track) : nil
+    }
+
     /// Plays the queue, once, after QALaunch's other steps.
     static func start(_ store: Store) {
+        #if os(iOS)
+        QAFrameGaps.start()
+        #endif
         let count = count
         guard count > 0 else { return }
         prepare(count)
@@ -104,6 +122,55 @@ import UniformTypeIdentifiers
             }
         }
         return context.makeImage()
+    }
+}
+#endif
+
+#if DEBUG && os(iOS)
+import QuartzCore
+import UIKit
+
+/// `-qaFrameGaps 1`: logs every late frame (a display-link tick more than half a frame late) and the notes views leave
+/// with `QAFrameGaps.note`, to tmp/qa-frames.log, for measuring hitches during an animation in the simulator.
+@MainActor final class QAFrameGaps: NSObject {
+    static let enabled = UserDefaults.standard.bool(forKey: "qaFrameGaps")
+    private static var shared: QAFrameGaps?
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var lines: [String] = []
+    private static let file = FileManager.default.temporaryDirectory.appending(path: "qa-frames.log")
+
+    static func start() {
+        guard enabled, shared == nil else { return }
+        try? Data().write(to: file)
+        let gaps = QAFrameGaps()
+        shared = gaps
+        let link = CADisplayLink(target: gaps, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        gaps.link = link
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { shared?.flush() } }
+    }
+
+    static func note(_ text: String) {
+        guard enabled else { return }
+        shared?.lines.append(String(format: "%.4f %.3f note %@", CACurrentMediaTime(), Date().timeIntervalSince1970, text))
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = link.timestamp, frame = link.targetTimestamp - link.timestamp
+        if last > 0, now - last > frame * 1.5 {
+            lines.append(String(format: "%.4f %.3f gap %.1f ms (%d missed)", now, Date().timeIntervalSince1970, (now - last) * 1000, Int(((now - last) / frame).rounded()) - 1))
+        }
+        last = now
+    }
+
+    private func flush() {
+        guard !lines.isEmpty, let handle = try? FileHandle(forWritingTo: Self.file) else { return }
+        handle.seekToEndOfFile()
+        handle.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+        try? handle.close()
+        lines = []
     }
 }
 #endif

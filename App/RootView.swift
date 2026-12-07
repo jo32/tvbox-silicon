@@ -217,8 +217,6 @@ struct RootView: View {
     /// it, and why: `PhoneTabs.inUse`.
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
-    /// True for a moment after a downward drag, so a minimized tab bar expands again (`TabBarScrollUpWatcher`, #3923).
-    @State private var expandsTabBar = false
     private var phoneTabs: Bool { PhoneTabs.inUse(horizontal: tabSizes.horizontal) }
     /// Sections a phone reaches through More, as arranged in the tab bar editor.
     private var inMore: [AppSection] { PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).more }
@@ -227,16 +225,6 @@ struct RootView: View {
     struct TabSizeClasses: Equatable {
         var horizontal: UserInterfaceSizeClass?
         var vertical: UserInterfaceSizeClass?
-    }
-
-    /// Expands a minimized tab bar: minimizing off, then on again once the bar has come back.
-    private func expandTabBar() {
-        guard !expandsTabBar else { return }
-        expandsTabBar = true
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            expandsTabBar = false
-        }
     }
 
     /// The tab set changes with the size class: the iPad's sidebar sections become the phone bar and More, and
@@ -278,11 +266,12 @@ struct RootView: View {
             }
             #endif
             #if os(iOS)
-            .minimizesTabBarOnScroll(collapsesTabBar && !expandsTabBar)
+            .minimizesTabBarOnScroll(collapsesTabBar)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsWidth = $0 }
             .background {
                 if #available(iOS 26, *), collapsesTabBar, phoneTabs {
-                    TabBarScrollUpWatcher { expandTabBar() }
+                    // A scroll back up brings a minimized bar back (#3923).
+                    TabBarScrollUpWatcher()
                 }
             }
             .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
