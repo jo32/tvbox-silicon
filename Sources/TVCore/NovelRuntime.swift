@@ -100,6 +100,7 @@ public actor NovelRuntime {
 
     public func signOut(_ source: NovelSource) async throws {
         _ = try await readingCall(source, "logout", [], budget: 10)
+        NovelHTTP.shared.clear(source.key)
     }
 
     /// Drops a source's reading runtime and what it keeps in memory, e.g. after its list was updated or removed.
@@ -425,6 +426,13 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     func cookies(_ jar: String, for url: URL) -> [HTTPCookie] { session(jar).configuration.httpCookieStorage?.cookies(for: url) ?? [] }
     func keep(_ cookie: HTTPCookie, jar: String) { session(jar).configuration.httpCookieStorage?.setCookie(cookie) }
+    func clear(_ jar: String) {
+        let removed = lock.withLock {
+            order.removeAll { $0 == jar }
+            return sessions.removeValue(forKey: jar)
+        }
+        removed?.finishTasksAndInvalidate()
+    }
 
     /// {url, method, headers, body | bodyBase64, timeout (ms), jar, redirect: false} → {url, code, headers, base64, cookies} or {failed}.
     func perform(_ json: String) -> String {
