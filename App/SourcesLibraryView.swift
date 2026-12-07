@@ -405,7 +405,7 @@ struct SourcesLibraryView: View {
                 Label(L10n.text("Copy"), systemImage: "doc.on.doc")
             }
             #endif
-                #if !os(tvOS)
+            #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
             if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
                 Button { store.moveSubscription(entry, by: -1) } label: {
@@ -418,7 +418,7 @@ struct SourcesLibraryView: View {
                 .disabled(index == store.subscriptions.count - 1)
             }
             #endif
-        Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
     }
 
