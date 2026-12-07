@@ -81,6 +81,20 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     #expect(Account.Points.Rules.standard.fixed == 50 && Account.Points.Rules.standard.adopted == 100)
 }
 
+@Test func smallPullRequestsEarnTheSmallRule() throws {
+    // Since 2026-12-06 an easy (small) merged pull request earns 100, not 500 (yingxia-accounts src/points.ts).
+    let points = try JSONDecoder().decode(Account.Points.self, from: Data(
+        #"{"total":1200,"days":0,"sent":0,"fixed":0,"adopted":0,"pullRequests":2,"pullRequestsSmall":2,"adjusted":0,"rules":{"daily":1,"sent":1,"sentPerDay":3,"fixed":50,"adopted":100,"pullRequest":500,"pullRequestSmall":100,"pullRequestSmallLines":20,"pullRequestSmallSince":1796486400}}"#.utf8))
+    #expect(points.merged == 4 && points.pullRequestsEarned == 1200 && points.rules.pullRequestSmall == 100)
+    // A server from before the rule: every one is full, and the standard small rule explains what's next.
+    let older = try JSONDecoder().decode(Account.Points.self, from: Data(
+        #"{"total":1000,"days":0,"sent":0,"adopted":0,"pullRequests":2,"adjusted":0,"rules":{"daily":1,"sent":1,"sentPerDay":3,"adopted":100,"pullRequest":500}}"#.utf8))
+    #expect(older.pullRequestsSmall == 0 && older.pullRequestsEarned == 1000 && older.rules.pullRequestSmall == 100)
+    let pull = try JSONDecoder().decode(Account.PullRequest.self, from: Data(
+        #"{"number":4977,"title":"Typo","merged":1796500000,"small":true,"points":100}"#.utf8))
+    #expect(pull.small == true && pull.points == 100)
+}
+
 @Test func feedbackSummaryCountsFixedBugsWithAdoptedIdeas() throws {
     // The account page's "sent · adopted" counts what the points page's Feedback Adopted counts: fixed bugs too (#2419).
     let feedback = try JSONDecoder().decode(Account.Feedback.self, from: Data(

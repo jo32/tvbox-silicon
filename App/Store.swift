@@ -26,6 +26,8 @@ import TVCore
     private(set) var watchNowLayout: WatchNowLayout
     /// Category chips pinned to the front of their rows, per source, playlist or platform.
     private(set) var pinnedTabs: PinnedTabs
+    /// A source's category row in the viewer's order, with the chips they hid (#4157).
+    private(set) var tabLayout: TabLayout
     private(set) var hiddenSources: HiddenSources
     /// Which sources searches ask, apart from hiding (#1552).
     private(set) var searchSources: SearchSources
@@ -332,17 +334,24 @@ import TVCore
         #endif
     }
     /// Where a profile's library lives: the main defaults and the shared history for the main profile (QA's isolated
-    /// data keeps the player's apart), the profile's own suite and folder for the others.
+    /// data keeps the player's apart), the profile's own suite and folder for the others. Continue Watching and each
+    /// title's skip times are rows of the profile's `UserDatabase`.
     private static func library(for profile: Profile, base: UserDefaults)
         -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?) {
         if !profile.isMain, let folder = Profiles.shared.folder(for: profile) {
             let defaults = Profiles.shared.defaults(for: profile)
-            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), defaults: defaults), folder)
+            let database = UserDatabase.url(folder: folder)
+            EpisodeSkipSettings.keep(in: database, for: defaults)
+            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder)
         }
         if isolated(base) {
             let player = UserDefaults(suiteName: "com.tvbox.yingxia.qa.player") ?? base
-            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), defaults: player), nil)
+            let database = URL.cachesDirectory.appending(path: "qa-player-UserData.sqlite")
+            EpisodeSkipSettings.keep(in: database, for: player)
+            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), database: database, defaults: player), nil)
         }
+        // Tests' own defaults keep their times in them.
+        if base === UserDefaults.standard { EpisodeSkipSettings.keep(in: UserDatabase.mainURL, for: base) }
         return (base, base, .shared, nil)
     }
     init(defaults: UserDefaults = .standard) {
@@ -363,6 +372,7 @@ import TVCore
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
+        tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -494,6 +504,7 @@ import TVCore
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
+        tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -956,6 +967,7 @@ import TVCore
         pinnedSources.moveOrigin(from: old, to: new)
         watchNowLayout.moveOrigin(from: old, to: new)
         pinnedTabs.moveOrigin(from: old, to: new)
+        tabLayout.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
@@ -1078,7 +1090,7 @@ import TVCore
     /// devices. Continue Watching changes every few seconds while a video plays, so it waits longer between writes.
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
-        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, tabs = pinnedTabs, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
+        let favorites = favorites, history = playbackHistory, pinned = pinnedSources, tabs = pinnedTabs, layout = tabLayout, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
         let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
         let titles = followedTitles
@@ -1098,6 +1110,9 @@ import TVCore
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
         sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
         sync.register("pinnedTabs", current: { CloudSync.ranks(tabs.savedKeys) }, apply: { tabs.adopt(CloudSync.ordered($0)) })
+        sync.register("tabOrder", current: { CloudSync.ranks(layout.savedOrderKeys) }, apply: { layout.adoptOrder(CloudSync.ordered($0)) })
+        sync.register("hiddenTabs", current: { Dictionary(layout.savedHiddenKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
+                      apply: { layout.adoptHidden($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -1117,6 +1132,7 @@ import TVCore
         pinned.onChange = { sync.changed("pinnedSources") }
         watchNow.onChange = { sync.changed("watchNowLayout") }
         tabs.onChange = { sync.changed("pinnedTabs") }
+        layout.onChange = { sync.changed("tabOrder"); sync.changed("hiddenTabs") }
         hidden.onChange = { sync.changed("hiddenSources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         searched.onChange = { sync.changed("searchSources") }

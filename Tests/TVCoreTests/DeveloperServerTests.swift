@@ -24,6 +24,12 @@ final class DeveloperServerTests: XCTestCase {
         XCTAssertNil(DeveloperServer.marker(plain))
     }
 
+    func testWatcherSleepsAfterTenFailures() {
+        XCTAssertEqual(DeveloperServer.retryDelay(afterFailures: 1), 2)
+        XCTAssertEqual(DeveloperServer.retryDelay(afterFailures: 9), 18)
+        XCTAssertNil(DeveloperServer.retryDelay(afterFailures: 10))
+    }
+
     func testMethodsAndSummaries() {
         XCTAssertEqual(DeveloperServer.method(["filter": "true"]), "home")
         XCTAssertEqual(DeveloperServer.method(["t": "1", "pg": "2"]), "category 1 page 2")
