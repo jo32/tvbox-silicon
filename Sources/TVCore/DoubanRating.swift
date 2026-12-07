@@ -397,7 +397,7 @@ public enum DoubanRating {
 
     // MARK: Cache
 
-    struct Entry: Codable {
+    struct Entry: Codable, Sendable {
         let score: Score?
         let date: Date
         let lasts: TimeInterval
@@ -406,50 +406,65 @@ public enum DoubanRating {
 
     /// Scores and completed lookup misses are kept briefly to limit requests to Douban.
     enum Cache {
-        private static let defaultsKey = "douban.ratings"
-        private static let lock = NSLock()
-        /// Decoded once: every card on screen reads the cache. Only touched under `lock`.
-        nonisolated(unsafe) private static var memo: [String: Entry]?
-        /// The cache lands in UserDefaults off the lock: cards read it from `body` on the main thread, and a burst of
-        /// finished lookups each encoding all 300 entries under the lock kept the main thread waiting until the
-        /// scene-update watchdog ended the app. A scheduled save writes whatever the cache holds when it runs.
-        private static let saveQueue = DispatchQueue(label: "tvcore.DoubanRating.cache", qos: .utility)
-        /// Only touched under `lock`.
-        nonisolated(unsafe) private static var saveScheduled = false
+        static let shared = Store(database: LookupDatabase.shared)
+        static func read(_ key: String) -> Entry? { shared.read(key) }
+        static func write(_ key: String, _ entry: Entry) { shared.write(key, entry) }
 
-        static func read(_ key: String) -> Entry? {
-            lock.withLock {
-                guard let entry = load()[key], entry.date.addingTimeInterval(entry.lasts) > Date() else { return nil }
-                return entry
+        /// The newest 300 entries, in memory and as rows of the lookups database (`LookupDatabase`). Cards read it from
+        /// `body` on the main thread, so reads only touch memory; each write queues its own row (and the deletion of
+        /// what expired or fell out) off the caller's thread. Until build 82 the whole cache was encoded into
+        /// UserDefaults after each burst of lookups, and a main thread waiting on that was ended by the watchdog.
+        final class Store: @unchecked Sendable {
+            static let limit = 300
+            private let database: Database?
+            private let lock = NSLock()
+            /// Read from the database on first use. Only touched under `lock`.
+            private var memo: [String: Entry]?
+
+            init(database: Database?) { self.database = database }
+
+            func read(_ key: String) -> Entry? {
+                lock.withLock {
+                    guard let entry = load()[key], entry.date.addingTimeInterval(entry.lasts) > Date() else { return nil }
+                    return entry
+                }
             }
-        }
 
-        static func write(_ key: String, _ entry: Entry) {
-            lock.withLock {
-                var all = load().filter { $0.value.date.addingTimeInterval($0.value.lasts) > Date() }
-                all[key] = entry
-                if all.count > 300 { all = Dictionary(uniqueKeysWithValues: all.sorted { $0.value.date > $1.value.date }.prefix(300).map { ($0.key, $0.value) }) }
+            func write(_ key: String, _ entry: Entry) {
+                let dropped: [String] = lock.withLock {
+                    let now = Date()
+                    var all = load()
+                    var dropped = all.filter { $0.value.date.addingTimeInterval($0.value.lasts) <= now }.map(\.key)
+                    for key in dropped { all[key] = nil }
+                    all[key] = entry
+                    if all.count > Self.limit {
+                        let oldest = all.sorted { $0.value.date > $1.value.date }.dropFirst(Self.limit).map(\.key)
+                        for key in oldest { all[key] = nil }
+                        dropped += oldest
+                    }
+                    memo = all
+                    return dropped.filter { $0 != key }
+                }
+                database?.writeLater { db in
+                    try db.execute("INSERT OR REPLACE INTO douban_ratings(key, date, entry) VALUES (?, ?, ?)",
+                                   [.text(key), .real(entry.date.timeIntervalSince1970), .blob(try JSONEncoder().encode(entry))])
+                    for key in dropped { try db.execute("DELETE FROM douban_ratings WHERE key = ?", [.text(key)]) }
+                }
+            }
+
+            /// Waits for the writes queued so far: for a caller that reads the rows back at once.
+            func waitForWrites() { _ = try? database?.read { _ in } }
+
+            /// Called with `lock` held.
+            private func load() -> [String: Entry] {
+                if let memo { return memo }
+                let decoder = JSONDecoder()
+                let rows = (try? database?.read { try $0.query("SELECT key, entry FROM douban_ratings") { ($0.string(0) ?? "", $0.data(1)) } }) ?? []
+                var all: [String: Entry] = [:]
+                for (key, data) in rows { if let data, let entry = try? decoder.decode(Entry.self, from: data) { all[key] = entry } }
                 memo = all
-                guard !saveScheduled else { return }
-                saveScheduled = true
-                saveQueue.async { save() }
+                return all
             }
-        }
-
-        private static func save() {
-            let all = lock.withLock { saveScheduled = false; return memo }
-            guard let all, let data = try? JSONEncoder().encode(all) else { return }
-            UserDefaults.standard.set(data, forKey: defaultsKey)
-        }
-
-        /// Waits for a save under way, if any: for a caller that reads the cache back from UserDefaults at once.
-        static func waitForPendingSave() { saveQueue.sync {} }
-
-        private static func load() -> [String: Entry] {
-            if let memo { return memo }
-            let all = UserDefaults.standard.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-            memo = all
-            return all
         }
     }
 }
