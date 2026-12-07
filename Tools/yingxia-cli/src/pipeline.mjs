@@ -71,6 +71,7 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         let videos = home.list || [];
         const classes = home.class || [];
         note('home', `${classes.length} categories, ${videos.length} videos`);
+        const homeVideos = videos.length;
         if (!videos.length && classes.length) {
             stage = 'category';
             for (const category of classes.slice(0, 4)) {
@@ -83,11 +84,13 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             }
         }
         let searchError;
+        let searchReturnedEmpty = false;
         if (!videos.length) {
             stage = 'search';
             for (const keyword of context.keywords ?? ['爱', '我的']) {
                 let found;
                 try { found = await call({ wd: keyword, pg: '1', quick: 'false' }); } catch (failure) { searchError = failure; continue; }
+                searchReturnedEmpty = true;
                 videos = found.list || [];
                 if (videos.length) { note('search', `${videos.length} results for ${keyword} (no home page: search-only source)`); break; }
             }
@@ -112,6 +115,15 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         }
         if (!videos.length) {
             const why = classes.length ? 'home/category empty' : 'no categories';
+            // The search fallback ran last, but it is not what failed first:
+            // home came back with no videos, and the categories after it did
+            // not either. Label the earliest empty stage instead of search.
+            // When every stage came back empty the whole chain is empty, not
+            // the search step. A source with no home page at all (no
+            // categories) is all-empty too, never home: search-only sources
+            // have no home page by design, so home did not fail for them.
+            if (searchReturnedEmpty || !classes.length) stage = 'all-empty';
+            else if (homeVideos === 0) stage = 'home';
             throw new Failure(`${why} and search found nothing${searchError ? ` (search error: ${searchError.message})` : ` (searchable=${site.searchable})`}`, { diag: searchError?.diag });
         }
         const withId = videos.filter(v => v.vod_id !== undefined && v.vod_id !== null && v.vod_id !== '');
