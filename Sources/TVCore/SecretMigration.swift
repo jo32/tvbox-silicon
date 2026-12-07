@@ -38,7 +38,7 @@ public enum SecretMigration {
         guard removed else { return false }
         #if !os(macOS)
         // The database key. Not on the Mac, where an item another build made may make the system ask first.
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Yingxia.Telegram.Database",
+        Keychain.delete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Yingxia.Telegram.Database",
                        kSecAttrAccount as String: "key"] as CFDictionary)
         #endif
         Diagnostics.shared.record(.info, "secrets", "removed the native Telegram session an older build left")

@@ -146,6 +146,87 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>SubRip Subtitles</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.subrip</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>srt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-subrip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>SubStation Alpha Subtitles</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.substation-alpha</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ass</string>
+					<string>ssa</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>text/x-ssa</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Timed Text Markup</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.ttml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ttml</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/ttml+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.movie</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>DVD Video Object</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.vob</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vob</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>YingxiaAccountsServer</key>
 	<string>$(ACCOUNTS_SERVER)</string>

@@ -284,6 +284,17 @@ public struct MusicPlaybackSelection: Sendable {
     public var attempts: [MusicAttempt]
     /// Channels not tried yet, in the order they would be tried.
     public var untried: [MusicCandidate]
+
+    public init(track: MusicTrack, candidate: MusicCandidate, stream: ResolvedMusicStream, probe: MusicProbeResult, degraded: Bool,
+                attempts: [MusicAttempt], untried: [MusicCandidate]) {
+        self.track = track
+        self.candidate = candidate
+        self.stream = stream
+        self.probe = probe
+        self.degraded = degraded
+        self.attempts = attempts
+        self.untried = untried
+    }
 }
 
 public enum MusicProviderError: LocalizedError, Hashable, Sendable {

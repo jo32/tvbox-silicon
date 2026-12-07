@@ -36,8 +36,16 @@ struct MusicNowPlayingScreen: View {
                                  close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
+            } else if MusicSkinAccess.shared.showing == .turntable {
+                MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                                         close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                    .preferredColorScheme(Self.coversScreen ? .dark : nil)
+                    // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
+                    .interactiveDismissDisabled()
+                    .presentationBackground(.black)
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
-                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                // The whole square takes the tap, not just the three dots (#4969): a menu answers only where its label is.
+                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)
             } else {

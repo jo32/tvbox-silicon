@@ -1669,7 +1669,9 @@ private struct NovelReaderSpeedControl: View {
         Button { showsSpeed = true } label: {
             Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
         }
-        .popover(isPresented: $showsSpeed, arrowEdge: .top) {
+        // Above the button: it sits in the bar at the foot of the screen, and a popover hung below it had no room there and
+        // was squeezed to a sliver (#4798, #5085). The comic reader's is in its top bar, so its popover hangs below.
+        .popover(isPresented: $showsSpeed, arrowEdge: .bottom) {
             ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: NovelStore.autoAdvanceRange)
         }
         .accessibilityLabel(L10n.text("Reading Speed"))

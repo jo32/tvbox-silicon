@@ -18,6 +18,9 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     case glass
     /// Light and soft: a large time, a dial around the cover and the song as a waveform, in black, grey and red.
     case studio
+    /// A record player in 3D, with the queue as a shelf of sleeves beside it (MusicTurntableNowPlaying; MusicTurntableTV on
+    /// Apple TV).
+    case turntable
 
     static let key = "music.playerSkin"
     var id: String { rawValue }
@@ -28,15 +31,19 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         case .glass: L10n.text("Glass")
         // Its own key: "Studio" alone is a film's studio in the other languages (出品公司).
         case .studio: L10n.text("Studio (Player Style)")
+        case .turntable: L10n.text("Turntable")
         }
     }
 
-    /// Glass and Studio are Pro's (MusicSkinAccess).
-    var proOnly: Bool { self != .standard }
+    /// Glass and Studio are Pro's (MusicSkinAccess); Standard and Turntable are free for everyone.
+    var proOnly: Bool { self == .glass || self == .studio }
 
-    /// The styles offered: all three where Pro can be had; Standard alone in App Store builds, which have no Pro (as
-    /// the Pro app icons).
-    @MainActor static var offered: [MusicPlayerSkin] { AccountStore.shared.proAvailable ? allCases : [.standard] }
+    /// The styles offered: all of them where Pro can be had; the free ones alone in App Store builds, which have no Pro
+    /// (as the Pro app icons).
+    @MainActor static var offered: [MusicPlayerSkin] {
+        guard AccountStore.shared.proAvailable else { return allCases.filter { !$0.proOnly } }
+        return allCases
+    }
 
     /// The style shown for a saved choice: one not offered shows as Standard.
     @MainActor static func shown(_ saved: MusicPlayerSkin) -> MusicPlayerSkin { offered.contains(saved) ? saved : .standard }
@@ -98,6 +105,11 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     private func admit(_ choice: MusicPlayerSkin) -> MusicPlayerSkin {
         let skin = MusicPlayerSkin.shown(choice)
         guard skin.proOnly, !AccountStore.shared.isPro, !triedThisOpening.contains(skin) else { return skin }
+        #if DEBUG
+        // A Mac QA run shares the real app's preferences (CFFIXED_USER_HOME doesn't move them): it uses no tries and
+        // never sets the choice back.
+        if UserDefaults.standard.bool(forKey: "qaIsolatedData") { return skin }
+        #endif
         let count = used[skin] ?? 0
         if count < Self.freeTries {
             used[skin] = count + 1
@@ -144,7 +156,7 @@ struct MusicPlayerStyleButton: View {
     }
 }
 
-/// Over Now Playing, for a few seconds after a free try was refused: Glass and Studio are for Pro members.
+/// Over Now Playing, for a few seconds after a free try was refused: the styles but Standard are for Pro members.
 struct MusicSkinRefusalToast: ViewModifier {
     @State private var access = MusicSkinAccess.shared
 
@@ -749,9 +761,10 @@ private struct GlassDotField: View {
     var body: some View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: pitch, noiseScale: noiseScale)
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
-                let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
-                paint(proxy.size).mask {
+            // Only the dots move: the blurred cover is drawn once, outside the clock (inside it, it was blurred again each frame).
+            paint(proxy.size).mask {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
+                    let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
                     Rectangle()
                         .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
                 }
@@ -1073,6 +1086,8 @@ struct MusicGlassPhone<Menu: View>: View {
                     .clipShape(shape)
             }
             .padding(.top, -60)
+            // Drawing only: it reaches 60 points up into the clear glass, over Up Next, and took its taps (#4969, #5055).
+            .allowsHitTesting(false)
         }
     }
 

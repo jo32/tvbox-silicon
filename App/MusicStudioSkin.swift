@@ -678,10 +678,23 @@ private struct StudioTurntable: View {
         }
     }
 
-    /// One of the rendered layers, filling the design's canvas. The arm's is placed by its caller, after it turns.
+    /// Each layer's picture is cropped to what it draws (Design/vinyl/fit.py): its box, in shares of the canvas. Full-canvas
+    /// layers held ~12 MB each while shown, mostly clear pixels (the spindle was 0.2% of its canvas).
+    private static let layers: [String: CGRect] = [
+        "VinylBase": CGRect(x: 0, y: 0, width: 1, height: 1),
+        "VinylArm": CGRect(x: 0.49419, y: 0.10996, width: 0.40244, height: 0.58780),
+        "VinylOverlay": CGRect(x: 0.23810, y: 0.24122, width: 0.52033, height: 0.51583),
+        "VinylSpindle": CGRect(x: 0.47271, y: 0.47265, width: 0.05110, height: 0.05066),
+    ]
+
+    /// One of the rendered layers, in a frame the size of the design's canvas. The arm's is placed by its caller, after it turns.
     @ViewBuilder private func layer(_ name: String, placed: Bool = true) -> some View {
+        let box = Self.layers[name] ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        let width = Self.canvas.width * scale, height = Self.canvas.height * scale
         let image = Image(name).resizable().interpolation(.high)
-            .frame(width: Self.canvas.width * scale, height: Self.canvas.height * scale)
+            .frame(width: width * box.width, height: height * box.height)
+            .offset(x: width * box.minX, y: height * box.minY)
+            .frame(width: width, height: height, alignment: .topLeading)
         if placed {
             image.offset(x: (Self.canvas.minX - Self.body.minX) * scale, y: (Self.canvas.minY - Self.body.minY) * scale)
         } else {

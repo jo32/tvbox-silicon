@@ -243,18 +243,18 @@ public struct BackupPasswordStore: Sendable {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = Keychain.copyMatching(query as CFDictionary, &result)
         if status != errSecSuccess, status != errSecItemNotFound { Diagnostics.shared.record(.warning, "backup", "keychain read failed status=\(status)") }
         return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
     }
 
     public func setPassword(_ password: String?) {
-        SecItemDelete(base as CFDictionary)
+        Keychain.delete(base as CFDictionary)
         guard let password, !password.isEmpty else { return }
         var item = base
         item[kSecValueData as String] = Data(password.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let status = Keychain.add(item as CFDictionary, nil)
         if status != errSecSuccess { Diagnostics.shared.record(.warning, "backup", "keychain save failed status=\(status)") }
     }
 
