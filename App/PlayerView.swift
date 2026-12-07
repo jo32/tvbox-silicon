@@ -970,7 +970,7 @@ extension PlaybackWaitContent {
         // remade as the video gets ready) carries on where it was rather than starting over.
         let since = starting && !session.showsPicture ? session.openedAt : nil
         return PlaybackWaitContent(artwork: artwork, starting: starting, showsWords: session.error == nil, appearAfter: starting ? 0.6 : 1.5,
-                                   since: since) { [session] elapsed in
+                                   since: since, linesInChannelList: channelLines) { [session] elapsed in
             var wait = session.wait(elapsed: elapsed, resume: resume, linesHint: hint)
             wait.linesInChannelList = channelLines
             return wait
@@ -2739,7 +2739,12 @@ private struct DesktopPlaybackView: View {
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
 
     private var showsChrome: Bool { idle.visible || session.error != nil }
-    private var waitContent: PlaybackWaitContent? { .make(session, channel: channel, store: store, linesHint: true) }
+    private var waitContent: PlaybackWaitContent? {
+        guard var content = PlaybackWaitContent.make(session, channel: channel, store: store, linesHint: true) else { return nil }
+        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        return content
+    }
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
     private var seekable: Bool { session.hasTimeline && !session.isLive }
@@ -2766,15 +2771,15 @@ private struct DesktopPlaybackView: View {
                 Color.black
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
-                // click plays or pauses (PlaybackWindow).
+                // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
                     EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
                                          stretches: picture.gravity == .resize, bleeds: false)
                         .pictureFrame(picture)
                         .clipped()
+                        .allowsHitTesting(false)
                     PlaybackWaitLayer(waiting: waitContent) { $0.view } stall: { $0.view }
                 }
-                .allowsHitTesting(false)
                 // In with a fade; out through the dots as the video comes in (DotLeave).
                 .animation(waitContent == nil ? nil : .easeInOut(duration: 0.7), value: waitContent == nil)
                 if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision).ignoresSafeArea() }
