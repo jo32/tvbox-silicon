@@ -42,7 +42,7 @@ private func answer(_ status: TMDBMatch.Status = .notFound, unmatched: String = 
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    for name in ["tmdb-matches.json", "cloud-posters.json", "keep.json"] { try Data("{}".utf8).write(to: folder.appending(path: name)) }
+    for name in ["tmdb-matches.json", "cloud-posters.json", "source-health.json", "keep.json"] { try Data("{}".utf8).write(to: folder.appending(path: name)) }
     let suite = "lookups." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }

@@ -120,9 +120,13 @@ private actor ComicSite {
         try await wait("three pages") { pageFiles(root, "ch1").count == 3 }
         before.suspend()
         // As if the app had quit mid-chapter: the saved state still says it was running.
-        let state = ComicDownloadPaths.chapters(root)
-        let text = try String(contentsOf: state, encoding: .utf8).replacingOccurrences(of: "\"queued\"", with: "\"downloading\"")
-        try text.write(to: state, atomically: true, encoding: .utf8)
+        let state = try #require(DownloadIndex.open(root: root))
+        try state.write { db in
+            for (id, item) in try db.query("SELECT id, item FROM items WHERE list = 'chapters'", [], { ($0.string(0) ?? "", $0.data(1) ?? Data()) }) {
+                let text = String(decoding: item, as: UTF8.self).replacingOccurrences(of: "\"queued\"", with: "\"downloading\"")
+                try db.execute("UPDATE items SET item = ? WHERE list = 'chapters' AND id = ?", [.blob(Data(text.utf8)), .text(id)])
+            }
+        }
 
         let second = ComicSite()
         let after = ComicDownloadLibrary(root: root, fetcher: second.fetcher)
@@ -230,7 +234,7 @@ private actor ComicSite {
         library.removeAll()
         #expect(library.items.isEmpty && library.size == 0)
         #expect(library.index.pages(comic: comic.identity, chapter: nil) == nil)
-        #expect(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).allSatisfy { $0.hasSuffix(".json") })
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).allSatisfy { $0.hasSuffix(".json") || $0.hasPrefix(DownloadIndex.fileName) })
     }
 
     @Test func retryDelays() {

@@ -65,6 +65,8 @@ public actor EmbeddedPythonHost {
         let input: [String: JSONValue] = [
             "session": .string(session), "script": .string(script.path), "cache": .string(job.path),
             "profile": .string(root.appendingPathComponent("Profiles/" + profileKey).path),
+            // Saved Quark/UC/Baidu sign-ins, which Python spiders read through `self.cloudDrive`.
+            "cloudAccounts": .string(CloudDriveAccounts.pluginFileURL.path),
             "api": .string(scriptURL.absoluteString), "key": .string(site.sourceKey), "ext": .string(ext),
             "params": .object(params.mapValues(JSONValue.string)), "proxy": EmbeddedNodeHost.systemProxy(),
             "timeoutSeconds": .number(140), "cloudflare": cloudflare,
