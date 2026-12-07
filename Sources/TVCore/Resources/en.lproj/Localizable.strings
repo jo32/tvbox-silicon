@@ -3277,6 +3277,10 @@
 "No Cached Comics" = "No Cached Comics";
 "Cache chapters from a comic's page to read them without a connection." = "Cache chapters from a comic's page to read them without a connection.";
 "Delete all cached comics?" = "Delete all cached comics?";
+"Cached Books" = "Cached Books";
+"Delete Cached Books" = "Delete Cached Books";
+"Delete all cached books?" = "Delete all cached books?";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB.";
 "Getting the page list…" = "Getting the page list…";
 "%lld of %lld pages" = "%lld of %lld pages";
 "Comic Page" = "Comic Page";

@@ -3277,6 +3277,10 @@
 "No Cached Comics" = "沒有已快取的漫畫";
 "Cache chapters from a comic's page to read them without a connection." = "在漫畫頁面快取章節，沒有網路也能閱讀。";
 "Delete all cached comics?" = "刪除所有已快取的漫畫？";
+"Cached Books" = "已快取小說";
+"Delete Cached Books" = "刪除已快取小說";
+"Delete all cached books?" = "刪除所有已快取的小說？";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "閱讀時保存的章節文字，沒有網路也能打開。超過 256 MB 後，最久未讀的書會先被清理。";
 "Getting the page list…" = "正在取得頁面列表…";
 "%lld of %lld pages" = "%lld / %lld 頁";
 "Comic Page" = "漫畫詳情";
