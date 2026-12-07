@@ -119,9 +119,10 @@ public final class InProcessHost {
             return cancelled();
         } catch (Throwable error) {
             while (error instanceof InvocationTargetException && error.getCause() != null) error = error.getCause();
-            // Before a runtime exists (bad input, runtime start-up): the parent loader's classes apply.
+            // Before a runtime exists (bad input, runtime start-up): the parent loader's classes apply. Describing an
+            // OutOfMemoryError can run out of memory too: the source still gets an answer, its own failure.
             try { return NativeProbe.failure(error).toString(); }
-            catch (Exception impossible) { return "{\"error\":\"Plugin request failed\"}"; }
+            catch (Throwable impossible) { return "{\"error\":\"Plugin request failed\"}"; }
         } finally {
             if (counted) inFlight.decrementAndGet();
             if (!requestId.isEmpty()) cancellations.remove(requestId);
@@ -203,7 +204,7 @@ public final class InProcessHost {
             return runtime.loader().loadClass("tvbox.runtime.NativeProbe").getMethod("failure", Throwable.class).invoke(null, error).toString();
         } catch (Throwable unavailable) {
             try { return NativeProbe.failure(error).toString(); }
-            catch (Exception impossible) { return "{\"error\":\"Plugin request failed\"}"; }
+            catch (Throwable impossible) { return "{\"error\":\"Plugin request failed\"}"; }
         }
     }
 
@@ -308,6 +309,7 @@ public final class InProcessHost {
             synchronized (InProcessHost.class) {
                 runtimes.put(id, runtime);
                 busy.merge(runtime, 1, Integer::sum);
+                System.err.println("PLUGIN_RUNTIMES open=" + runtimes.size() + " " + HeapBudget.describe());
                 return runtime;
             }
         } finally { opening.leave(); }
@@ -433,6 +435,7 @@ public final class InProcessHost {
         } catch (Throwable failure) {
             try { loader.loadClass("android.os.Looper").getMethod("shutdown").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
             try { loader.loadClass("tvbox.runtime.CloudDriveBridge").getMethod("closeCurrent").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
+            try { loader.loadClass("tvbox.runtime.CloudDriveBridge").getMethod("closeStandardPort").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
             try { loader.loadClass("tvbox.runtime.AndroidNativeRuntime").getMethod("close").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
             loader.close(); throw failure;
         }
