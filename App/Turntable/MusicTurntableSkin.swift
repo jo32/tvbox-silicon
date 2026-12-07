@@ -159,6 +159,7 @@ import AVKit
 #if os(macOS) || os(iOS)
 struct MusicTurntableNowPlaying<Menu: View>: View {
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let menu: Menu
     /// Closes Now Playing where it covers the screen; nil in a sheet or a window.
     var close: (() -> Void)? = nil
@@ -407,14 +408,15 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     #if os(iOS)
     private func phoneHeader(_ music: MusicPlaybackSession, wide: Bool) -> some View {
         HStack(spacing: 12) {
-            if let close {
-                Button(action: close) {
-                    Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
-                        .frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.text("Close"))
+            // The turntable disables the sheet's swipe-down so swipes turn the deck (#5124). Show a
+            // close button there too: full screen uses `close`, a sheet dismisses itself. Without
+            // this, the record style had no way out on iPad — the other skins close by swiping.
+            Button(action: close ?? { dismiss() }) {
+                Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
+                    .frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Close"))
             Spacer()
             lyricsButton(size: 16).glassSurface(.regular, in: Circle())
             recordsButton(size: 16).glassSurface(.regular, in: Circle())
