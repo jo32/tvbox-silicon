@@ -136,7 +136,7 @@ guarantee.
 
 ## Languages
 
-English (`en`) is the source and fallback language. Traditional Chinese (`zh-Hant`), Simplified Chinese (`zh-Hans`), and Japanese (`ja`) are supported on all three platforms. The app follows the system's preferred languages or Apple's per-app language setting.
+English (`en`) is the source and fallback language. Traditional Chinese (`zh-Hant`), Simplified Chinese (`zh-Hans`), Japanese (`ja`), and Korean (`ko`) are supported on all three platforms. The app follows the system's preferred languages or Apple's per-app language setting.
 
 Subscription-provided source names, channel names, categories, and video titles retain their original text.
 
@@ -144,7 +144,7 @@ Subscription-provided source names, channel names, categories, and video titles 
 
 - Write project documentation, source comments, and developer-facing diagnostics in English.
 - Keep app-owned UI copy and user-facing errors in localization resources. Use `L10n.text("English source text")` with format arguments for dynamic values.
-- Add every new key to all four `Sources/TVCore/Resources/<language>.lproj/Localizable.strings` files.
+- Add every new key to all five `Sources/TVCore/Resources/<language>.lproj/Localizable.strings` files.
 - Keep localized app names and permission text in `App/Resources/<language>.lproj/InfoPlist.strings`.
 - Keep translated labels separate from persistent identifiers and plugin request values.
 - Preserve upstream license text, third-party source content, and multilingual test fixtures.
@@ -359,7 +359,7 @@ QA (Debug builds, with any non-empty Client ID): `-qaTrakt http://127.0.0.1:<por
 
 ### Software update and What's New
 
-Release notes live in `website/public/releases.json`, which the website serves at `https://yingxia.getmegaportal.com/releases.json` and every app target also bundles. Each release has a `version`, its `build` number (CURRENT_PROJECT_VERSION; `ReleaseFeedTests` checks that the newest one matches `project.yml`), a `date`, `links` keyed by platform (`macos`, `ios`, `tvos`; a platform without a link did not get the release, so its users are not told about it), and `features` with an SF Symbol, a `title` and a `detail` in `en`, `zh-Hans`, `zh-Hant` and `ja` (an optional `platforms` list limits a feature). `ReleaseFeedTests` checks that the file parses and that every feature is translated.
+Release notes live in `website/public/releases.json`, which the website serves at `https://yingxia.getmegaportal.com/releases.json` and every app target also bundles. Each release has a `version`, its `build` number (CURRENT_PROJECT_VERSION; `ReleaseFeedTests` checks that the newest one matches `project.yml`), a `date`, `links` keyed by platform (`macos`, `ios`, `tvos`; a platform without a link did not get the release, so its users are not told about it), and `features` with an SF Symbol, a `title` and a `detail` in `en`, `zh-Hans`, `zh-Hant`, `ja` and `ko` (an optional `platforms` list limits a feature). `ReleaseFeedTests` checks that the file parses and that every feature is translated.
 
 The app checks the feed at launch and when it becomes active again, at most every six hours. A newer release for the platform is presented once as a "Something New Is Here" sheet (Mac: Install and Relaunch, below; iPhone and iPad: Get the Update opens the link; Apple TV: a QR code of the link); afterwards it stays as a New badge on Settings (sidebar on Mac, tab or More on iPhone/iPad) and a Software Update row at the top of Settings. After an update, the first launch shows What's New for every release since the previous version that has features for the platform; Settings → What's New in Version x.y reopens it. Fresh installs skip What's New. The Mac app menu has Check for Updates…. Sheets wait while a video plays.
 
