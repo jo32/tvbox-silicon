@@ -1902,27 +1902,6 @@ extension View {
     func pictureZoom(_ zoom: PictureZoom?) -> some View {
         scaleEffect(zoom?.scale ?? 1).offset(zoom?.offset ?? .zero).clipped()
     }
-
-    func pictureFrame(_ presentation: PicturePresentation) -> some View {
-        PictureFrame(presentation: presentation) { frame(maxWidth: .infinity, maxHeight: .infinity) }
-    }
-}
-
-/// Keep the same view and player layer when the picture size changes, so PiP retains its source.
-private struct PictureFrame: SwiftUI.Layout {
-    let presentation: PicturePresentation
-
-    // The enhanced picture's surface is empty where video enhancement isn't supported, so there may be no subview:
-    // reading `subviews[0]` there crashed the player as it opened.
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(proposal) ?? proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let picture = subviews.first else { return }
-        let frame = presentation.frame(in: bounds)
-        picture.place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
-    }
 }
 
 #endif
@@ -2506,45 +2485,7 @@ private struct PlayerLayerView: UIViewRepresentable {
     }
 }
 
-struct PicturePresentation: Equatable {
-    var fill = VideoFill.fit
-    var aspect = PictureAspect.original
-
-    var stretchesToScreen: Bool { fill == .stretch && aspect == .original }
-
-    var gravity: AVLayerVideoGravity {
-        aspect == .original ? fill.gravity : .resize
-    }
-
-    func frame(in bounds: CGRect) -> CGRect {
-        guard let ratio = aspect.ratio, bounds.width > 0, bounds.height > 0 else { return bounds }
-        let picture = CGSize(width: ratio, height: 1)
-        let fitted = PictureZoom.fitted(picture, in: bounds.size)
-        // Stretch can use the screen's shape only when there is no explicit ratio.
-        let scale = fill == .fill ? PictureZoom.fillScale(picture: picture, in: bounds.size) : 1
-        let size = CGSize(width: fitted.width * scale, height: fitted.height * scale)
-        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
-    }
-}
-
-extension PictureAspect {
-    var title: String {
-        switch self {
-        case .original: L10n.text("Original Aspect Ratio")
-        case .widescreen: "16:9"
-        case .standard: "4:3"
-        }
-    }
-}
-
 extension VideoFill {
-    var gravity: AVLayerVideoGravity {
-        switch self {
-        case .fit: .resizeAspect
-        case .fill: .resizeAspectFill
-        case .stretch: .resize
-        }
-    }
     var title: String {
         switch self {
         case .fit: L10n.text("Fit")
