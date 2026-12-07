@@ -5,7 +5,8 @@ import Observation
 /// lists mark it, until it answers again or its cooldown ends; it stays listed and opens as usual.
 /// A source is identified by its subscription and original key, so its record survives re-imports and merges.
 @MainActor @Observable public final class SourceHealth {
-    public static let shared = SourceHealth(file: URL.cachesDirectory.appending(path: "source-health.json"))
+    /// Kept as rows of `LookupDatabase` (`source_health`); build 82 and earlier kept `Caches/source-health.json`.
+    public static let shared = SourceHealth(database: LookupDatabase.shared)
 
     public enum Status: Sendable {
         /// Not asked yet, or not since its record expired.
@@ -35,13 +36,31 @@ import Observation
     static let expiry: TimeInterval = 7 * 86400
 
     private(set) var records: [String: Record] = [:]
-    private let file: URL?
+    /// Where the records are kept: rows of `source_health` (`LookupDatabase`), dates in seconds since 2001 as `Date`
+    /// keeps them; nil keeps them in memory only.
+    private let database: Database?
+    /// Records changed since the last save: only their rows are written.
+    @ObservationIgnored private var changed = Set<String>()
     private var saveTask: Task<Void, Never>?
 
-    public init(file: URL?) {
-        self.file = file
-        if let file, let data = try? Data(contentsOf: file),
-           let saved = try? JSONDecoder().decode([String: Record].self, from: data) { records = saved }
+    /// `file`: a database file to keep the records in, of `LookupDatabase`'s kind; nil keeps them in memory only.
+    public convenience init(file: URL?) {
+        self.init(database: file.flatMap { LookupDatabase.open(url: $0) })
+    }
+
+    /// Reads the records someone updated in the last `expiry`: once, when the source lists or search first ask.
+    init(database: Database?, now: Date = Date()) {
+        self.database = database
+        guard let database else { return }
+        let cutoff = now.addingTimeInterval(-Self.expiry).timeIntervalSinceReferenceDate
+        func date(_ row: Database.Row, _ column: Int) -> Date? { row.isNull(column) ? nil : Date(timeIntervalSinceReferenceDate: row.double(column)) }
+        let rows = try? database.read { db in
+            try db.query("SELECT key, failures, last_success, last_failure, cooldown_until, latency FROM source_health WHERE latest > ?", [.real(cutoff)]) { row in
+                (row.string(0) ?? "", Record(failures: row.int(1), lastSuccess: date(row, 2), lastFailure: date(row, 3), cooldownUntil: date(row, 4),
+                                             latency: row.isNull(5) ? nil : row.double(5)))
+            }
+        }
+        records = Dictionary(rows ?? [], uniquingKeysWith: { first, _ in first })
     }
 
     public nonisolated static func key(origin: URL, sourceKey: String) -> String { origin.absoluteString + "|" + sourceKey }
@@ -113,8 +132,9 @@ import Observation
         guard !moved.isEmpty else { return }
         for (key, record) in moved {
             records[key] = nil
+            changed.insert(key)
             let target = new.absoluteString + "|" + String(key.dropFirst(prefix.count))
-            if records[target] == nil { records[target] = record }
+            if records[target] == nil { records[target] = record; changed.insert(target) }
         }
         scheduleSave()
     }
@@ -123,25 +143,52 @@ import Observation
         var record = records[key] ?? Record()
         change(&record)
         records[key] = record
+        changed.insert(key)
         scheduleSave()
     }
 
     /// Writes after a short pause, so a search across many sources saves once.
     private func scheduleSave() {
-        guard let file, saveTask == nil else { return }
+        guard database != nil, saveTask == nil else { return }
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard let self else { return }
             self.saveTask = nil
-            let cutoff = Date().addingTimeInterval(-Self.expiry)
-            let kept = self.records.filter { _, record in
-                [record.lastSuccess, record.lastFailure, record.cooldownUntil].contains { ($0 ?? .distantPast) > cutoff }
-            }
-            guard let data = try? JSONEncoder().encode(kept) else { return }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
+            self.save()
         }
     }
+
+    /// Queues the changed records' rows, written off the main actor, and the removal of those nobody updated for
+    /// `expiry`. A write that fails is tried again with the next save.
+    func save(now: Date = Date()) {
+        guard let database, !changed.isEmpty else { return }
+        func value(_ date: Date?) -> Database.Value { date.map { .real($0.timeIntervalSinceReferenceDate) } ?? .null }
+        let rows = changed.map { key in
+            (key, records[key].map { record -> [Database.Value] in
+                let latest = [record.lastSuccess, record.lastFailure, record.cooldownUntil].compactMap { $0 }.max()?.timeIntervalSinceReferenceDate ?? -.greatestFiniteMagnitude
+                return [.text(key), .init(record.failures), value(record.lastSuccess), value(record.lastFailure), value(record.cooldownUntil),
+                        record.latency.map(Database.Value.real) ?? .null, .real(latest)]
+            })
+        }
+        changed = []
+        let cutoff = now.addingTimeInterval(-Self.expiry).timeIntervalSinceReferenceDate
+        database.writeLater({ db in
+            for (key, row) in rows {
+                guard let row else { try db.execute("DELETE FROM source_health WHERE key = ?", [.text(key)]); continue }
+                try db.execute("""
+                    INSERT OR REPLACE INTO source_health(key, failures, last_success, last_failure, cooldown_until, latency, latest)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, row)
+            }
+            try db.execute("DELETE FROM source_health WHERE latest <= ?", [.real(cutoff)])
+        }, failed: { [weak self] _ in
+            let keys = rows.map(\.0)
+            Task { @MainActor in self?.changed.formUnion(keys) }
+        })
+    }
+
+    /// Waits for the queued writes (tests).
+    func flush() { _ = try? database?.read { _ in } }
 }
 
 extension Duration {

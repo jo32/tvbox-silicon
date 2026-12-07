@@ -16,6 +16,7 @@ public enum CloudSources {
     nonisolated(unsafe) private static var document: Subscription?
     nonisolated(unsafe) private static var livePlatforms: [LivePlatform] = []
     nonisolated(unsafe) private static var musicListing: CloudMusic.Listing?
+    nonisolated(unsafe) private static var portScripts: [String: URL] = [:]
     private static let lock = NSLock()
 
     /// The active service subscription selected from the viewer's enabled subscriptions.
@@ -24,7 +25,8 @@ public enum CloudSources {
         set {
             let platforms = (newValue?.raw["yingxiaLive"]?.array ?? []).compactMap { $0.object.flatMap(LivePlatform.init(json:)) }
             let listing = CloudMusic.Listing(json: newValue?.raw["yingxiaMusic"])
-            lock.withLock { document = newValue; livePlatforms = platforms; musicListing = listing }
+            let scripts = newValue.map(ports(in:)) ?? [:]
+            lock.withLock { document = newValue; livePlatforms = platforms; musicListing = listing; portScripts = scripts }
         }
     }
 
@@ -32,6 +34,17 @@ public enum CloudSources {
     static var platforms: [LivePlatform] { lock.withLock { livePlatforms } }
     /// Its music channels (`yingxiaMusic`).
     static var music: CloudMusic.Listing? { lock.withLock { musicListing } }
+    /// Its ports of TVBox spiders (`yingxiaPorts`, `LiteSites`).
+    static var ports: [String: URL] { lock.withLock { portScripts } }
+
+    /// `yingxiaPorts`: a `csp_` class name without the prefix -> its port's script, resolved against the document.
+    static func ports(in document: Subscription) -> [String: URL] {
+        (document.raw["yingxiaPorts"]?.object ?? [:]).compactMapValues { value in
+            guard let text = value.string, let url = URL(string: text, relativeTo: document.origin)?.absoluteURL,
+                  url.scheme == "https" || url.scheme == "http" else { return nil }
+            return url
+        }
+    }
 
     /// One of Yingxia's own sources from the latest copy.
     public static func site(where matches: (Site) -> Bool) -> Site? { current?.sites.first(where: matches) }
