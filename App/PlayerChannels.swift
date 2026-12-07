@@ -29,7 +29,8 @@ extension View {
 }
 
 /// The channels a group at a time, the playing one marked and scrolled to, with the lines above them. Half the screen
-/// on a phone, so the picture stays in view.
+/// on a phone, so the picture stays in view; the sheet itself is translucent, so the picture also shows through it
+/// in landscape, where a sheet covers the whole screen (#4910 follow-up: picking a channel hid the picture entirely).
 struct PlayerChannelsSheet: View {
     let channel: Channel
     let session: PlaybackSession
@@ -65,6 +66,9 @@ struct PlayerChannelsSheet: View {
         #if os(iOS)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        // Translucent like the danmaku list's sheet, so the picture stays visible through it: in landscape the
+        // sheet covers the whole screen, and an opaque one hid the picture entirely while picking a channel.
+        .presentationBackground(.ultraThinMaterial)
         #else
         .frame(minWidth: 520, idealWidth: 620, minHeight: 460, idealHeight: 560)
         #endif
