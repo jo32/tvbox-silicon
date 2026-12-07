@@ -113,6 +113,9 @@ import UniformTypeIdentifiers
             // Keep text editing out of the native List row's button event handling.
             .safeAreaInset(edge: .top, spacing: 0) { searchControls }
             #if os(macOS)
+            // The bare list ran to the sheet's edges and clipped the search field and rows (#5247); inset it like
+            // the header. Only here: the grouped forms in the other Mac music sheets already keep their margins.
+            .padding(.horizontal, 20)
             .frame(minHeight: 520)
             #endif
         }
