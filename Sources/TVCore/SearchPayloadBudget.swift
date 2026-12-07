@@ -22,6 +22,14 @@ struct SearchPayloadBudget {
         used = used + cost
         return true
     }
+    /// Reserves cards but leaves an eighth of the bytes and a quarter of the items free: once cards stop fitting,
+    /// each further source still needs a small entry here (its cards wait on disk), so cards never fill the window.
+    mutating func reserveCards(_ cost: Cost) -> Bool {
+        guard cost.bytes <= maximumBytes - maximumBytes / 8 - used.bytes,
+              cost.items <= maximumItems - maximumItems / 4 - used.items else { return false }
+        used = used + cost
+        return true
+    }
     /// Gives back a reservation that went unused.
     mutating func release(_ cost: Cost) {
         used = Cost(bytes: max(0, used.bytes - cost.bytes), items: max(0, used.items - cost.items))

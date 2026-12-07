@@ -25,12 +25,12 @@ public final class SearchResultStore: @unchecked Sendable {
     }
 
     private let database: Database
-    // Run ids are never reused (AUTOINCREMENT): a model holding a deleted run's id must not read a newer run.
-    /// Runs that a model shows now: never deleted to make room.
     private let lock = NSLock()
+    /// Runs that a model shows now: never deleted to make room.
     private var current: [String: Int] = [:]
 
     public init(url: URL) throws {
+        // Run ids are never reused (AUTOINCREMENT): a model holding a deleted run's id must not read a newer run.
         database = try Database(url: url, disposable: true, migrations: [Database.Migration(1, sql: """
             CREATE TABLE runs(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, keyword TEXT NOT NULL, identity TEXT NOT NULL,
                 created REAL NOT NULL, complete INTEGER NOT NULL DEFAULT 0);
