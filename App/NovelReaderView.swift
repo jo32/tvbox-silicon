@@ -546,7 +546,7 @@ struct NovelReaderView: View {
     #endif
     private let start: NovelReading
 
-    enum Panel { case text, theme }
+    enum Panel { case text, theme, speed }
 
     init(reading: NovelReading) {
         start = reading
@@ -1200,12 +1200,20 @@ struct NovelReaderView: View {
                 // so both panels open the same way and the page stays put.
                 ScrollView { themeSettings }
                     .frame(maxHeight: themePanelMaxHeight)
+            case .speed:
+                #if os(tvOS)
+                EmptyView()
+                #else
+                // In the panel itself, like Text and Theme: a popover from the foot bar was placed below
+                // the screen's bottom edge on iOS 27, leaving only its top sliver visible (#5149).
+                ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: NovelStore.autoAdvanceRange)
+                #endif
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
             chapterRow
             HStack(spacing: tabSpacing) {
-                NovelReaderSpeedControl()
+                NovelReaderSpeedControl(selected: panel == .speed) { toggle(.speed) }
                 tab("contents", L10n.text("Contents"), "list.bullet", selected: false) { showContents = true }
                 tab("text", L10n.text("Text"), "Aa", selected: panel == .text) { toggle(.text) }
                 tab("theme", L10n.text("Theme"), "paintpalette", selected: panel == .theme) { toggle(.theme) }
@@ -1648,7 +1656,9 @@ struct NovelReaderView: View {
 
 private struct NovelReaderSpeedControl: View {
     @State private var store = NovelStore.shared
-    @State private var showsSpeed = false
+    /// Whether the speed panel is open in the bottom panel; tapping the button toggles it there.
+    var selected = false
+    var toggle: () -> Void = {}
 
     var body: some View {
         #if os(tvOS)
@@ -1666,16 +1676,16 @@ private struct NovelReaderSpeedControl: View {
             .accessibilityLabel(L10n.text("Increase Reading Speed"))
         }
         #else
-        Button { showsSpeed = true } label: {
+        Button(action: toggle) label: {
             Image(systemName: "speedometer").font(.headline).frame(width: 36, height: 36)
+                .background(selected ? AnyShapeStyle(Color.primary.opacity(0.12)) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
         }
-        // Above the button: it sits in the bar at the foot of the screen, and a popover hung below it had no room there and
-        // was squeezed to a sliver (#4798, #5085). The comic reader's is in its top bar, so its popover hangs below.
-        .popover(isPresented: $showsSpeed, arrowEdge: .bottom) {
-            ReadingSpeedPanel(pagesPerMinute: $store.autoAdvancePagesPerMinute, range: NovelStore.autoAdvanceRange)
-        }
+        .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Reading Speed"))
         .accessibilityValue(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         #endif
     }
 }
