@@ -200,10 +200,11 @@ extension PlaybackHistoryEntry {
 }
 
 /// Shared by the library and player, bounded and atomically persisted outside
-/// UserDefaults so a growing history does not hit its size limit.
+/// UserDefaults so a growing history does not hit its size limit: one row per title in the profile's `UserDatabase`,
+/// or, without one, a JSON file.
 @MainActor @Observable public final class PlaybackHistory {
     public static let shared = PlaybackHistory()
-    public static let limit = 200
+    public nonisolated static let limit = 200
     public private(set) var entries: [PlaybackHistoryEntry] = []
     public private(set) var persistenceError: String?
     private let file: URL
@@ -217,7 +218,10 @@ extension PlaybackHistoryEntry {
     /// While it is on, playing records nothing: no entry, no resume position, nothing for sync (#3021).
     @ObservationIgnored public var incognito = Incognito.shared
 
-    public init(file: URL? = nil, cache: MediaCache = .shared, defaults: UserDefaults = .standard) {
+    /// `file`: the JSON file the history was kept in (build 82 and earlier), read once into `database` and kept as it is,
+    /// and where it is saved again when `database` can't be opened. `database`: the profile's `UserDatabase`; none
+    /// keeps the history in `file`. Without `file`, the main profile's: both default.
+    public init(file: URL? = nil, database: URL? = nil, cache: MediaCache = .shared, defaults: UserDefaults = .standard) {
         self.cache = cache; self.defaults = defaults
         #if os(tvOS)
         let directory = URL.cachesDirectory
@@ -225,16 +229,23 @@ extension PlaybackHistoryEntry {
         let directory = URL.applicationSupportDirectory
         #endif
         self.file = file ?? directory.appending(path: "playback-history-v1.json")
-        self.persistence = PlaybackHistoryPersistence.writer(for: self.file)
+        self.persistence = PlaybackHistoryPersistence.writer(for: self.file, database: file == nil ? database ?? UserDatabase.mainURL : database)
         if let latest = persistence.latestEntries {
             entries = latest; entriesRevision = persistence.latestRevision
+        } else if let saved = persistence.load() {
+            entries = Self.normalized(saved)
         } else if let data = try? Data(contentsOf: self.file), data.count <= 2 * 1024 * 1024,
            let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) {
-            var seen = Set<String>()
-            entries = Array(decoded.filter { Self.valid($0) }.sorted { $0.updatedAt > $1.updatedAt }
-                .filter { seen.insert($0.id).inserted }.prefix(Self.limit))
+            entries = Self.normalized(decoded)
         }
         prioritizeCaches()
+    }
+
+    /// Valid entries, newest first, each title once, no more than `limit`.
+    nonisolated static func normalized(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
+        var seen = Set<String>()
+        return Array(entries.filter { valid($0) }.sorted { $0.updatedAt > $1.updatedAt }
+            .filter { seen.insert($0.id).inserted }.prefix(limit))
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
@@ -267,9 +278,7 @@ extension PlaybackHistoryEntry {
     /// Another device's merged history. An entry that is no longer in it loses its caches as if removed here.
     public func adopt(_ synced: [PlaybackHistoryEntry]) {
         refreshPendingEntries()
-        var seen = Set<String>()
-        let next = Array(synced.filter { Self.valid($0) }.sorted { $0.updatedAt > $1.updatedAt }
-            .filter { seen.insert($0.id).inserted }.prefix(Self.limit))
+        let next = Self.normalized(synced)
         let kept = Set(next.map(\.id))
         for entry in entries where !kept.contains(entry.id) { clean(entry) }
         entries = next
@@ -359,7 +368,7 @@ extension PlaybackHistoryEntry {
         EpisodeSkipSettings.remove(scope: entry.id, defaults: defaults)
     }
 
-    private static func valid(_ entry: PlaybackHistoryEntry) -> Bool {
+    private nonisolated static func valid(_ entry: PlaybackHistoryEntry) -> Bool {
         !entry.context.sourceKey.isEmpty && !entry.context.videoID.isEmpty &&
         entry.position.isFinite && entry.position >= 0 && entry.duration.isFinite && entry.duration >= 0 &&
         entry.updatedAt.timeIntervalSince1970.isFinite

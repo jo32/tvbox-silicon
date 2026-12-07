@@ -437,7 +437,8 @@ extension TMDBMatch {
 /// Worker is asked again), and the work the viewer chose for a video, kept until they change it.
 ///
 /// The answers are rows of the lookups database in Caches (`LookupDatabase`), read one at a time: opening a title page
-/// no longer decodes every kept answer with its details (up to 600) and writes them all back.
+/// no longer decodes every kept answer with its details (up to 600) and writes them all back. The viewer's choices are
+/// their own data: rows of the main profile's `UserDatabase`, copied once from `tmdb-choices.json`.
 public actor TMDBMatchStore {
     public static let shared = TMDBMatchStore()
 
@@ -457,13 +458,26 @@ public actor TMDBMatchStore {
     private lazy var database: Database? = opener()
     private let choicesURL: URL
     private var choices: [String: Choice]?
+    private let choicesOpener: @Sendable () -> Database?
+    /// Where the choices are kept once they are read from it; nil keeps them in `choicesURL`.
+    private var choicesDatabase: Database?
     static let limit = 600
 
-    /// `database`: where answers are kept (nil keeps none). The viewer's choices stay a small JSON file in Application
-    /// Support (`choicesURL`).
-    init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, choicesURL: URL? = nil) {
+    /// `database`: where answers are kept (nil keeps none). `choicesURL`: the JSON file the viewer's choices were kept in
+    /// (build 82 and earlier), copied once into `choicesDatabase` and left as it is; they are saved there again when
+    /// that can't be opened. Without `choicesURL` the app's own file and the main profile's `UserDatabase`; with one
+    /// and no `choicesDatabase`, only the file.
+    init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, choicesURL: URL? = nil,
+         choicesDatabase: (@Sendable () -> Database?)? = nil) {
         opener = database
         self.choicesURL = choicesURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "tmdb-choices.json")
+        if let choicesDatabase {
+            choicesOpener = choicesDatabase
+        } else if choicesURL == nil {
+            choicesOpener = { UserDatabase.open(UserDatabase.mainURL) }
+        } else {
+            choicesOpener = { nil }
+        }
     }
 
     public static func key(source: String, video: String) -> String { "\(source)|\(video)" }
@@ -505,6 +519,17 @@ public actor TMDBMatchStore {
         var choices = loadChoices()
         choices[key] = choice
         self.choices = choices
+        if let choicesDatabase {
+            let data = choice.flatMap { try? JSONEncoder().encode($0) }
+            choicesDatabase.writeLater { db in
+                if let data {
+                    try db.execute("INSERT OR REPLACE INTO tmdb_choices(key, choice) VALUES (?, ?)", [.text(key), .blob(data)])
+                } else {
+                    try db.execute("DELETE FROM tmdb_choices WHERE key = ?", [.text(key)])
+                }
+            }
+            return
+        }
         try? FileManager.default.createDirectory(at: choicesURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(choices).write(to: choicesURL, options: .atomic)
     }
@@ -518,7 +543,24 @@ public actor TMDBMatchStore {
 
     private func loadChoices() -> [String: Choice] {
         if let choices { return choices }
-        let value = (try? Data(contentsOf: choicesURL)).flatMap { try? JSONDecoder().decode([String: Choice].self, from: $0) } ?? [:]
+        let file = (try? Data(contentsOf: choicesURL)).flatMap { try? JSONDecoder().decode([String: Choice].self, from: $0) }
+        if let database = choicesOpener(), let rows = try? database.write({ db in
+            try UserDatabase.importOnce("tmdbChoices", db) {
+                for (key, choice) in file ?? [:] {
+                    try db.execute("INSERT OR REPLACE INTO tmdb_choices(key, choice) VALUES (?, ?)", [.text(key), .blob(try JSONEncoder().encode(choice))])
+                }
+            }
+            return try db.query("SELECT key, choice FROM tmdb_choices") { ($0.string(0), $0.data(1)) }
+        }) {
+            choicesDatabase = database
+            var value: [String: Choice] = [:]
+            for (key, data) in rows {
+                if let key, let data, let choice = try? JSONDecoder().decode(Choice.self, from: data) { value[key] = choice }
+            }
+            choices = value
+            return value
+        }
+        let value = file ?? [:]
         choices = value
         return value
     }

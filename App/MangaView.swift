@@ -14,9 +14,21 @@ struct MangaView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                         if !store.history.isEmpty {
-                            MangaShelfRow(title: L10n.text("Continue Reading"), comics: store.history.prefix(20).map(\.comic),
-                                          captions: Dictionary(store.history.prefix(20).map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a }),
-                                          route: Route { AnyView(MangaLibraryView(kind: .history)) })
+                            let history = Array(store.history.prefix(20))
+                            let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
+                            MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
+                                          route: Route { AnyView(MangaLibraryView(kind: .history)) }) { comic in
+                                MangaComicLink(comic: comic, caption: captions[comic.identity])
+                                    // The same removal the full Continue Reading list offers: long press on iOS/tvOS,
+                                    // right click on the Mac. Without it this shelf could only open a comic, never remove one.
+                                    .contextMenu {
+                                        if let progress = store.history.first(where: { $0.id == comic.identity }) {
+                                            Button(L10n.text("Remove from History"), systemImage: "trash", role: .destructive) {
+                                                store.forget(progress)
+                                            }
+                                        }
+                                    }
+                            }
                         }
                         if !store.favorites.isEmpty {
                             // Those with new chapters first, saying how many (#1105).
