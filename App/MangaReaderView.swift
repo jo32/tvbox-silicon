@@ -588,7 +588,7 @@ struct MangaVerticalReader: View {
             MangaPinchZoom(controller: zoomer) {
                 column(proxy.size, top: top)
                     .onTapGesture(count: 2, coordinateSpace: .local) { zoomer.toggle(at: $0) }
-                    .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
+                    .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                     .environment(\.colorScheme, .dark)
             }
             #else
@@ -598,7 +598,7 @@ struct MangaVerticalReader: View {
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
                 .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
-                .onTapGesture(coordinateSpace: .local) { tapped($0, in: proxy.size) }
+                .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                 #endif
             #endif
         }
@@ -608,8 +608,11 @@ struct MangaVerticalReader: View {
 
     /// A tap in the vertical reader's top third goes up a page, the bottom third down a page, and the middle
     /// shows the controls (#4097). The paged reader already turns on side taps; the vertical one only scrolled.
-    private func tapped(_ point: CGPoint, in size: CGSize) {
-        let down = point.y / max(size.height, 1)
+    private func tapped(_ point: CGPoint, in proxy: GeometryProxy) {
+        // Judged in global coordinates: .local on the scrolling column reports where in the content the tap
+        // fell, so once the reader had scrolled a screen every tap landed in the bottom third and turned
+        // down a page wherever it fell (#4886). The double-tap above keeps .local; zoom wants content points.
+        let down = (point.y - proxy.frame(in: .global).minY) / max(proxy.size.height, 1)
         if down < 1 / 3 { turn(-1) }
         else if down > 2 / 3 { turn(1) }
         else { toggleChrome?() }
