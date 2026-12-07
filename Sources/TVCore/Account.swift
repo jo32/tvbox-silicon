@@ -67,21 +67,19 @@ public struct Account: Codable, Sendable, Equatable {
             public var adopted: Int
             /// A merged pull request.
             public var pullRequest: Int
-            /// A small merged pull request instead: at most `pullRequestSmallLines` lines added plus deleted (merged from
-            /// 2026-12-06 on; earlier ones keep `pullRequest`). A server from before sends neither: the standard ones
-            /// stand in.
+            /// An easy (small) merged pull request instead, merged from 2026-12-06 on. The app never says where "easy"
+            /// ends (the server's line count), so nobody aims just past it. A server from before sends none: standard.
             public var pullRequestSmall: Int
-            public var pullRequestSmallLines: Int
             /// The server's own (yingxia-accounts wrangler.jsonc), for explaining points before an account or a server
             /// has sent any.
             public static let standard = Rules(daily: 1, sent: 1, sentPerDay: 3, fixed: 50, adopted: 100, pullRequest: 500,
-                                               pullRequestSmall: 100, pullRequestSmallLines: 20)
+                                               pullRequestSmall: 100)
 
             public init(daily: Int, sent: Int, sentPerDay: Int, fixed: Int, adopted: Int, pullRequest: Int,
-                        pullRequestSmall: Int, pullRequestSmallLines: Int) {
+                        pullRequestSmall: Int) {
                 self.daily = daily; self.sent = sent; self.sentPerDay = sentPerDay
                 self.fixed = fixed; self.adopted = adopted; self.pullRequest = pullRequest
-                self.pullRequestSmall = pullRequestSmall; self.pullRequestSmallLines = pullRequestSmallLines
+                self.pullRequestSmall = pullRequestSmall
             }
 
             /// A server from before fixed bugs had their own rule paid them as adopted.
@@ -94,7 +92,6 @@ public struct Account: Codable, Sendable, Equatable {
                 fixed = try values.decodeIfPresent(Int.self, forKey: .fixed) ?? adopted
                 pullRequest = try values.decode(Int.self, forKey: .pullRequest)
                 pullRequestSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestSmall) ?? Self.standard.pullRequestSmall
-                pullRequestSmallLines = try values.decodeIfPresent(Int.self, forKey: .pullRequestSmallLines) ?? Self.standard.pullRequestSmallLines
             }
         }
         public var total: Int

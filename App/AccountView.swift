@@ -421,7 +421,7 @@ struct AccountView: View {
                          detail: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
                          earned: points.feedbackEarned),
                 EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
-                         detail: L10n.text("+%lld each, small ones +%lld · %lld merged", rules.pullRequest, rules.pullRequestSmall, points.merged),
+                         detail: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
                          earned: points.pullRequestsEarned),
             ]
             Section {
@@ -478,7 +478,7 @@ struct AccountView: View {
                           rule: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
                           earned: points.feedbackEarned)
                 pointsRow(symbol: "arrow.triangle.merge", tint: .purple, title: L10n.text("Merged Pull Requests"),
-                          rule: L10n.text("+%lld each, small ones +%lld · %lld merged", rules.pullRequest, rules.pullRequestSmall, points.merged),
+                          rule: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
                           earned: points.pullRequestsEarned)
                 if points.adjusted != 0 {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
@@ -530,8 +530,8 @@ struct AccountView: View {
     @ViewBuilder private func contributeSection(_ account: Account) -> some View {
         let rules = account.points?.rules ?? .standard
         SettingsGroup(title: L10n.text("Contribute Code"),
-                      footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; one that changes %lld lines or fewer earns %lld.",
-                                        account.id, rules.pullRequest, rules.pullRequestSmallLines, rules.pullRequestSmall)) {
+                      footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; easy ones earn fewer.",
+                                        account.id, rules.pullRequest)) {
             ForEach(account.pullRequests ?? []) { pull in
                 pullRequestRow(pull, rules: rules)
             }
@@ -566,7 +566,7 @@ struct AccountView: View {
         let points = pull.points ?? (small ? rules.pullRequestSmall : rules.pullRequest)
         // A small one says why it earned less.
         let subtitle = ["#\(pull.number)", L10n.text("Pull request: merged"),
-                        small ? L10n.text("Pull request: small, %lld lines or fewer", rules.pullRequestSmallLines) : nil]
+                        small ? L10n.text("Pull request: easy") : nil]
             .compactMap { $0 }.joined(separator: " · ")
         let label = SettingsRow(symbol: "arrow.triangle.merge", tint: .purple, title: pull.title.isEmpty ? "#\(pull.number)" : pull.title,
                                 subtitle: subtitle) {

@@ -29,7 +29,7 @@ english_labels = {"Filter Type": "Type", "Filter Genre": "Genre", "Catalog Serie
                   "Chinese Script": "Script", "Original Text": "Original", "Following Show": "Following",
                   "Following Calendar": "My Shows", "Episode %@ / %@": "Ep %@ of %@", "Unfollowed Show": "Unfollowed",
                   "New episodes show up in Following Calendar": "New episodes show up in My Shows",
-                  "Pull request: merged": "Merged", "Pull request: small, %lld lines or fewer": "%lld lines or fewer",
+                  "Pull request: merged": "Merged", "Pull request: easy": "Easy change",
                   "Feedback status: closed": "Closed", "Feedback status: open": "Open",
                   "Pro until %@": "Until %@", "Studio (Player Style)": "Studio"}
 for language, table in tables.items():
