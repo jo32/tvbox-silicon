@@ -1,6 +1,156 @@
 {
   "releases": [
     {
+      "version": "1.8.44",
+      "build": 83,
+      "date": "2026-12-08",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "internaldrive",
+          "title": {
+            "en": "Lighter on Memory",
+            "zh-Hans": "更省内存",
+            "zh-Hant": "更省記憶體",
+            "ja": "メモリにやさしく",
+            "ko": "더 가벼운 메모리 사용"
+          },
+          "detail": {
+            "en": "Search results, watch history, downloads, the comic shelf, cached details and the live TV guide now live in small databases on your device instead of big files kept in memory. Searching thousands of sources no longer runs out of memory, saving your place writes far less, and the TV guide opens from the device instead of downloading again.",
+            "zh-Hans": "搜索结果、观看记录、下载、漫画书架、缓存的资料和电视节目单，现在都存放在设备上的小型数据库里，不再是整份留在内存中的大文件。搜索上千个源不会再因内存不足而退出，保存进度时写入的数据少得多，节目单也直接从设备读取，不用每次重新下载。",
+            "zh-Hant": "搜尋結果、觀看紀錄、下載、漫畫書架、快取的資料和電視節目表，現在都存放在裝置上的小型資料庫裡，不再是整份留在記憶體中的大檔案。搜尋上千個來源不會再因記憶體不足而退出，儲存進度時寫入的資料少得多，節目表也直接從裝置讀取，不必每次重新下載。",
+            "ja": "検索結果、視聴履歴、ダウンロード、コミックの本棚、キャッシュした情報、テレビの番組表は、メモリに丸ごと置く大きなファイルではなく、デバイス上の小さなデータベースに保存されるようになりました。何千ものソースを検索してもメモリ不足で落ちなくなり、再生位置の保存で書き込む量も大きく減り、番組表は毎回ダウンロードせずにデバイスから開きます。",
+            "ko": "검색 결과, 시청 기록, 다운로드, 만화 책장, 캐시된 정보, TV 편성표가 이제 메모리에 통째로 두는 큰 파일 대신 기기의 작은 데이터베이스에 저장됩니다. 수천 개의 소스를 검색해도 메모리 부족으로 종료되지 않고, 재생 위치를 저장할 때 쓰는 양이 크게 줄었으며, 편성표는 매번 다시 내려받지 않고 기기에서 엽니다."
+          }
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Smoother Now Playing",
+            "zh-Hans": "更流畅的“正在播放”",
+            "zh-Hant": "更流暢的「正在播放」",
+            "ja": "なめらかになった「再生中」",
+            "ko": "더 부드러운 '지금 재생 중'"
+          },
+          "detail": {
+            "en": "Opening Now Playing from the mini player shows the loading dots while it opens, and the full player fades in once it's in place, so the opening no longer stutters. Player styles free their memory when you close them, and the mini player no longer gets stuck inside the tab bar after a quick scroll.",
+            "zh-Hans": "从迷你播放器打开“正在播放”时，打开过程中先显示加载圆点，界面到位后完整播放器再淡入，打开时不再卡顿。播放器样式关闭后会释放内存；快速滚动后，迷你播放器也不会再卡在标签栏里。",
+            "zh-Hant": "從迷你播放器打開「正在播放」時，打開過程中先顯示載入圓點，畫面到位後完整播放器再淡入，打開時不再卡頓。播放器樣式關閉後會釋放記憶體；快速捲動後，迷你播放器也不會再卡在標籤列裡。",
+            "ja": "ミニプレーヤーから「再生中」を開くと、開いている間は読み込みのドットが表示され、開き終わってからプレーヤー全体がフェードインするので、開くときにカクつかなくなりました。プレーヤーのスタイルは閉じるとメモリを解放し、素早くスクロールしてもミニプレーヤーがタブバーの中に残らなくなりました。",
+            "ko": "미니 플레이어에서 '지금 재생 중'을 열면 열리는 동안 로딩 점이 표시되고, 다 열린 뒤 전체 플레이어가 서서히 나타나 열 때 더 이상 끊기지 않습니다. 플레이어 스타일은 닫으면 메모리를 해제하고, 빠르게 스크롤해도 미니 플레이어가 탭 막대 안에 남지 않습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "en": "Player Shortcuts",
+            "zh-Hans": "播放器快捷操作",
+            "zh-Hant": "播放器快捷操作",
+            "ja": "プレーヤーのショートカット",
+            "ko": "플레이어 바로가기"
+          },
+          "detail": {
+            "en": "When a video is slow to load, tap the hint to open the line list and pick another line. On the Mac, right-click the video for the player's options, and the Mac and Apple TV get Picture Aspect Ratio. A locked faster speed now carries into the next episode and shows on the speed button, and top and bottom danmaku no longer wait for a completely clear row.",
+            "zh-Hans": "视频加载缓慢时，点按提示即可打开线路列表换一条线路。在 Mac 上右键点按视频即可打开播放器选项，Mac 和 Apple TV 也新增了“画面比例”。锁定的倍速现在会延续到下一集，并显示在倍速按钮上；顶部和底部弹幕不再需要等整行完全空出才显示。",
+            "zh-Hant": "影片載入緩慢時，點一下提示即可打開線路列表換一條線路。在 Mac 上用右鍵點按影片即可打開播放器選項，Mac 和 Apple TV 也新增了「畫面比例」。鎖定的倍速現在會延續到下一集，並顯示在倍速按鈕上；頂部和底部彈幕不再需要等整行完全空出才顯示。",
+            "ja": "動画の読み込みが遅いときは、ヒントをタップすると再生ラインの一覧が開き、別のラインを選べます。Mac では動画を右クリックするとプレーヤーのオプションが開き、Mac と Apple TV には「画面の縦横比」が加わりました。固定した倍速は次のエピソードにも引き継がれて速度ボタンに表示され、上下の弾幕コメントは行が完全に空くのを待たずに表示されます。",
+            "ko": "동영상 로딩이 느리면 안내를 탭해 회선 목록을 열고 다른 회선을 고를 수 있습니다. Mac에서는 동영상을 오른쪽 클릭하면 플레이어 옵션이 열리고, Mac과 Apple TV에 '화면 비율'이 추가되었습니다. 고정한 배속은 다음 회차에도 이어지며 속도 버튼에 표시되고, 위아래 탄막은 줄이 완전히 빌 때까지 기다리지 않고 표시됩니다."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Assistant Providers",
+            "zh-Hans": "助手服务商",
+            "zh-Hant": "助理服務商",
+            "ja": "アシスタントのプロバイダ",
+            "ko": "어시스턴트 제공자"
+          },
+          "detail": {
+            "en": "Setting up the Assistant with an API key now starts from a list of providers: OpenAI, DeepSeek, Claude, Kimi, Qwen, GLM and OpenRouter fill in the server and API format for you, so you only paste your key. Any other compatible server still works.",
+            "zh-Hans": "用 API 密钥设置助手时，现在可以先从服务商列表中选择：OpenAI、DeepSeek、Claude、Kimi、通义千问、智谱 GLM 和 OpenRouter 会自动填好服务器地址和接口格式，只需粘贴密钥。其他兼容的服务器依然可用。",
+            "zh-Hant": "用 API 金鑰設定助理時，現在可以先從服務商列表中選擇：OpenAI、DeepSeek、Claude、Kimi、通義千問、智譜 GLM 和 OpenRouter 會自動填好伺服器位址和介面格式，只需貼上金鑰。其他相容的伺服器依然可用。",
+            "ja": "API キーでアシスタントを設定するときは、まずプロバイダの一覧から選べるようになりました。OpenAI、DeepSeek、Claude、Kimi、Qwen、GLM、OpenRouter はサーバーと API の形式を自動で入力するので、キーを貼り付けるだけです。ほかの互換サーバーも引き続き使えます。",
+            "ko": "API 키로 어시스턴트를 설정할 때 이제 제공자 목록에서 먼저 고를 수 있습니다. OpenAI, DeepSeek, Claude, Kimi, Qwen, GLM, OpenRouter는 서버와 API 형식을 자동으로 채워 주므로 키만 붙여 넣으면 됩니다. 다른 호환 서버도 그대로 쓸 수 있습니다."
+          }
+        },
+        {
+          "symbol": "square.stack.3d.up",
+          "title": {
+            "en": "Sources and Search",
+            "zh-Hans": "源与搜索",
+            "zh-Hant": "來源與搜尋",
+            "ja": "ソースと検索",
+            "ko": "소스와 검색"
+          },
+          "detail": {
+            "en": "Move a subscription up or down right from its menu, and hide a source straight from a title's list of sources. Reorder or hide a source's category chips. Telegram channels can be searched through their history, and drive links saved in them play. A pinned source moved into one of your groups now shows there.",
+            "zh-Hans": "可以直接在订阅的菜单里上移或下移订阅，也可以在作品的源列表里直接隐藏某个源。源的分类标签可以调整顺序或隐藏。Telegram 频道可以搜索历史消息，频道里保存的网盘链接也能直接播放。已置顶的源移入你的分组后，现在会显示在该分组里。",
+            "zh-Hant": "可以直接在訂閱的選單裡上移或下移訂閱，也可以在作品的來源列表裡直接隱藏某個來源。來源的分類標籤可以調整順序或隱藏。Telegram 頻道可以搜尋歷史訊息，頻道裡儲存的網盤連結也能直接播放。已置頂的來源移入你的分組後，現在會顯示在該分組裡。",
+            "ja": "配信設定はそのメニューから上下に移動でき、作品のソース一覧から直接ソースを隠せます。ソースのカテゴリチップは並べ替えたり隠したりできます。Telegram チャンネルは過去のメッセージを検索でき、保存されたドライブのリンクも再生できます。ピン留めしたソースを自分のグループに移すと、そのグループに表示されるようになりました。",
+            "ko": "구독 메뉴에서 바로 구독을 위아래로 옮길 수 있고, 작품의 소스 목록에서 바로 소스를 숨길 수 있습니다. 소스의 카테고리 칩은 순서를 바꾸거나 숨길 수 있습니다. Telegram 채널은 지난 메시지를 검색할 수 있고, 채널에 저장된 드라이브 링크도 재생됩니다. 고정한 소스를 내 그룹으로 옮기면 이제 그 그룹에 표시됩니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels and Comics",
+            "zh-Hans": "小说与漫画",
+            "zh-Hant": "小說與漫畫",
+            "ja": "小説とコミック",
+            "ko": "소설과 만화"
+          },
+          "detail": {
+            "en": "Novels scroll more smoothly on iPhone and iPad, a chapter can be reloaded after you sign in or update its book source, and a book source's sign-in page opens inside the app. Local Cache now lists saved book chapters so you can see and free their space. New comics open in the reading mode you used last, and vertical-reader taps land where you tap.",
+            "zh-Hans": "iPhone 和 iPad 上的小说滚动更流畅；登录或更新书源后可以重新加载当前章节，书源的登录页面也会在应用内打开。“本地缓存”现在会列出已保存的小说章节，可以查看并释放它们占用的空间。新打开的漫画会使用你上次用的阅读模式，竖向阅读时的点按也会落在你点的位置。",
+            "zh-Hant": "iPhone 和 iPad 上的小說捲動更流暢；登入或更新書源後可以重新載入目前章節，書源的登入頁面也會在 App 內打開。「本機快取」現在會列出已儲存的小說章節，可以查看並釋放它們佔用的空間。新打開的漫畫會使用你上次用的閱讀模式，直向閱讀時的點按也會落在你點的位置。",
+            "ja": "iPhone と iPad で小説のスクロールがなめらかになり、ログインや書籍ソースの更新後に章を再読み込みでき、書籍ソースのログインページはアプリ内で開きます。「ローカルキャッシュ」に保存した小説の章が表示され、使っている容量を確認して空けられます。新しいコミックは前回の読み方で開き、縦読みでのタップはタップした場所どおりに反応します。",
+            "ko": "iPhone과 iPad에서 소설 스크롤이 더 부드러워졌고, 로그인하거나 책 소스를 업데이트한 뒤 현재 장을 다시 불러올 수 있으며, 책 소스의 로그인 페이지는 앱 안에서 열립니다. '로컬 캐시'에 저장된 소설 장이 표시되어 차지하는 공간을 확인하고 비울 수 있습니다. 새 만화는 마지막으로 쓴 읽기 방식으로 열리고, 세로 읽기에서 탭은 누른 위치대로 반응합니다."
+          }
+        },
+        {
+          "symbol": "headphones",
+          "title": {
+            "en": "Music and Listening",
+            "zh-Hans": "音乐与收听",
+            "zh-Hant": "音樂與收聽",
+            "ja": "音楽とリスニング",
+            "ko": "음악과 듣기"
+          },
+          "detail": {
+            "en": "Audiobooks, radio and podcasts from your sources now offer Playback Speed. Chinese Script works in every player style. The Turntable style remembers the panel beside the deck, and has a close button when Now Playing opens as a sheet on iPad.",
+            "zh-Hans": "来自你的源的有声书、电台和播客现在都可以调整“播放速度”。“简繁转换”在所有播放器样式中都可用。“黑胶唱机”样式会记住唱机旁边的面板；在 iPad 上以表单打开“正在播放”时也有关闭按钮。",
+            "zh-Hant": "來自你的來源的有聲書、電台和 Podcast 現在都可以調整「播放速度」。「簡繁轉換」在所有播放器樣式中都可用。「黑膠唱機」樣式會記住唱機旁邊的面板；在 iPad 上以表單打開「正在播放」時也有關閉按鈕。",
+            "ja": "ソースのオーディオブック、ラジオ、ポッドキャストで「再生速度」を変えられるようになりました。「簡繁変換」はすべてのプレーヤーのスタイルで使えます。「ターンテーブル」スタイルはデッキの隣のパネルを覚え、iPad で「再生中」がシートで開いたときも閉じるボタンがあります。",
+            "ko": "소스의 오디오북, 라디오, 팟캐스트에서 이제 '재생 속도'를 바꿀 수 있습니다. '간체/번체'는 모든 플레이어 스타일에서 쓸 수 있습니다. '턴테이블' 스타일은 덱 옆의 패널을 기억하고, iPad에서 '지금 재생 중'이 시트로 열릴 때도 닫기 버튼이 있습니다."
+          }
+        },
+        {
+          "symbol": "rectangle.stack",
+          "title": {
+            "en": "Browsing",
+            "zh-Hans": "浏览",
+            "zh-Hant": "瀏覽",
+            "ja": "ブラウズ",
+            "ko": "탭과 페이지"
+          },
+          "detail": {
+            "en": "Each tab keeps its pages: play something, switch tabs and come back to the page you were on. A title opened from Discover now has a Cache button, as on its source page.",
+            "zh-Hans": "每个标签页都会保留自己的页面：播放内容后切换到别的标签页再回来，仍停留在原来的页面。从“发现”打开的作品现在也有“缓存”按钮，与在源页面中一样。",
+            "zh-Hant": "每個分頁都會保留自己的頁面：播放內容後切換到別的分頁再回來，仍停留在原來的頁面。從「探索」打開的作品現在也有「快取」按鈕，與在來源頁面中一樣。",
+            "ja": "タブごとにページが保たれます。再生してから別のタブに切り替えて戻っても、元のページのままです。「見つける」から開いた作品にも、ソースのページと同じく「キャッシュ」ボタンが付きました。",
+            "ko": "탭마다 페이지가 유지됩니다. 재생한 뒤 다른 탭으로 갔다가 돌아와도 보던 페이지 그대로입니다. '둘러보기'에서 연 작품에도 소스 페이지처럼 '캐시' 버튼이 생겼습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.43",
       "build": 82,
       "date": "2026-12-07",
