@@ -1111,7 +1111,8 @@ private struct MangaReaderChrome: View {
             bottom
         }
         .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
+        // 淡出時不關 hit testing：opacity 0 本來就不接收觸控，但在 iOS 17 上把整塊視圖設為不接收觸控
+        // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
         #if os(macOS)
         .ignoresSafeArea(.container, edges: .top)
