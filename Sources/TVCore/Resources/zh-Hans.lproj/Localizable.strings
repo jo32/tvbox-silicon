@@ -2764,6 +2764,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "连接方式";
 "Connection" = "连接";
+"Provider" = "服务商";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "选择服务商后会自动填入服务器和接口格式，再粘贴密钥。密钥只保存在这台设备的钥匙串里，不会同步。";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "默认的 Qwen 接口位于北京地域。其他地域或工作区专用地址请修改“服务器”。";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude 的 OpenAI 兼容接口会忽略严格工具结构设置，工具调用可能不够稳定。";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "任何支持 OpenAI Responses 或 Chat Completions 接口的服务器均可。密钥只保存在这台设备的钥匙串里，不会同步。";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI，或任何兼容其接口的服务器。密钥只保存在这台设备的钥匙串里，不会同步。";
 "Using ChatGPT plan" = "使用 ChatGPT 套餐";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "使用你的 ChatGPT 套餐，并受其用量限制。登录在 OpenAI 的页面上完成，本应用不会看到你的密码。";
