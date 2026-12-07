@@ -40,11 +40,14 @@ public enum UserDatabase {
     nonisolated(unsafe) private static var opened: [String: Weak] = [:]
 
     /// The file at `url`, one connection shared by every store that uses it (they all write on its queue); nil when
-    /// it can't be opened or migrated, and then they keep their old way of saving.
-    public static func open(_ url: URL) -> Database? {
+    /// it can't be opened or migrated, and then they keep their old way of saving. A file deleted while open (its
+    /// folder removed) is opened anew. `migrations`: another kind of file kept the same way (`DownloadIndex`).
+    public static func open(_ url: URL) -> Database? { open(url, migrations: migrations) }
+
+    static func open(_ url: URL, migrations: [Database.Migration]) -> Database? {
         let key = url.standardizedFileURL
         return lock.withLock {
-            if let database = opened[key.path]?.value { return database }
+            if let database = opened[key.path]?.value, FileManager.default.fileExists(atPath: key.path) { return database }
             opened = opened.filter { $0.value.value != nil }
             do {
                 let database = try Database(url: key, disposable: false, migrations: migrations)
