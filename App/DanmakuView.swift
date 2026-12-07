@@ -64,6 +64,17 @@ struct DanmakuOverlay: View {
 }
 
 #if os(tvOS) || os(iOS)
+/// The link keeps its target alive: with `self` as the target, the link and its owner only die when `stop()`
+/// runs first, so a missed `stop()` leaked the driver or the layer view with its player (#5086). The proxy breaks
+/// the cycle — the link holds the proxy, the proxy holds only the step closure, and the closure holds its owner
+/// weakly — so the owner can go away, and the link then stops itself on its next tick. No `deinit` backstop: a
+/// nonisolated deinit can't touch the main-actor link, and the next tick already invalidates it.
+private final class DanmakuDisplayLinkProxy: NSObject {
+    private let step: (CADisplayLink) -> Void
+    init(step: @escaping (CADisplayLink) -> Void) { self.step = step; super.init() }
+    @objc func tick(_ link: CADisplayLink) { step(link) }
+}
+
 /// Ticks the danmaku canvas at 60 Hz or more (#2785, #3431). A TimelineView follows the display's refresh rate, so after
 /// frame-rate matching drops the display to the video's rate the comments drew at 25 Hz while the controls were hidden
 /// (and back at 60 Hz once they showed). Asking for 60+ Hz keeps the canvas smooth while the video plays at its own
@@ -71,17 +82,6 @@ struct DanmakuOverlay: View {
 /// so on a ProMotion iPhone the same 25 fps drop happened — the issue title says "tvos" but the device field is
 /// iPhone18,1 / iOS 26.7.1, and the release-notes screenshot quotes the tvOS-only fix. Unconfirmed without a device
 /// run — it needs the reporter's video and `-qaDisplayCriteria` logs to prove the display-rate mechanism.
-
-/// The link keeps its target alive: with `self` as the target, the link and its owner only die when `stop()`
-/// runs first, so a missed `stop()` leaked the driver or the layer view with its player (#5086). The proxy breaks
-/// the cycle — the link holds the proxy, the proxy holds only the step closure, and the closure holds its owner
-/// weakly — so the owner can go away, and the link then stops itself on its next tick.
-private final class DanmakuDisplayLinkProxy: NSObject {
-    private let step: (CADisplayLink) -> Void
-    init(step: @escaping (CADisplayLink) -> Void) { self.step = step; super.init() }
-    @objc func tick(_ link: CADisplayLink) { step(link) }
-}
-
 @MainActor private final class DanmakuFrameDriver: NSObject, ObservableObject {
     @Published var tick = 0
     /// When the frame being drawn reaches the screen (`CACurrentMediaTime`); 0 before the first tick.
@@ -103,10 +103,6 @@ private final class DanmakuDisplayLinkProxy: NSObject {
     }
 
     func stop() { link?.invalidate(); link = nil }
-
-    /// The link no longer keeps this driver alive (see `DanmakuDisplayLinkProxy`), so a driver that goes away
-    /// without `stop()` still takes its link down with it.
-    deinit { link?.invalidate() }
 
     @objc private func step(_ link: CADisplayLink) { target = link.targetTimestamp; tick += 1 }
 }
@@ -194,10 +190,6 @@ final class DanmakuLayerView: UIView {
     }
 
     func stop() { stopLink() }
-
-    /// The link no longer keeps this view alive (see `DanmakuDisplayLinkProxy`), so a view that goes away without
-    /// `stop()` still takes its link down with it.
-    deinit { stopLink() }
 
     override func layoutSubviews() {
         super.layoutSubviews()
