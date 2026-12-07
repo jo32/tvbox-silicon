@@ -557,11 +557,14 @@ enum DownloadSort: String, CaseIterable {
     case name
     /// Largest first.
     case size
+    /// Group shows by the source they came from.
+    case source
     var title: String {
         switch self {
         case .date: L10n.text("Date Cached")
         case .name: L10n.text("Name")
         case .size: L10n.text("Size")
+        case .source: L10n.text("Source")
         }
     }
 }
@@ -604,6 +607,9 @@ struct DownloadShow: Identifiable {
                 let order = a.title.localizedStandardCompare(b.title)
                 if order != .orderedSame { return order == .orderedAscending }
             case .size: if a.size != b.size { return a.size > b.size }
+            case .source:
+                let order = a.sourceName.localizedStandardCompare(b.sourceName)
+                if order != .orderedSame { return order == .orderedAscending }
             }
             return a.id < b.id
         }
