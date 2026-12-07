@@ -227,7 +227,7 @@ public enum AVFoundationMusicInspector {
 /// Addresses resolved during one playback, so switching channels or recovering reuses them. A new
 /// song starts a new cache: an address whose lifetime is unknown is resolved again next time.
 public actor MusicStreamCache {
-    struct Entry { var stream: ResolvedMusicStream; var probe: MusicProbeResult }
+    struct Entry: Sendable { var stream: ResolvedMusicStream; var probe: MusicProbeResult }
     private var entries: [String: Entry] = [:]
     public init() {}
     func get(_ id: String, now: Date = Date()) -> Entry? {
@@ -338,8 +338,17 @@ public struct MusicResolver: Sendable {
         var order: Int
     }
 
+    private typealias Attempt = (MusicCandidate, Result<(ResolvedMusicStream, MusicProbeResult), MusicProviderError>, Double)
+    private typealias CatalogPick = (candidate: MusicCandidate, track: MusicTrack)
+    private enum WaveEvent: Sendable {
+        case ready(CatalogPick)
+        case reply(Attempt, alternateTrack: MusicTrack? = nil)
+        case unavailable
+    }
+    private static let parallelCatalogDelay: Duration = .milliseconds(1_250)
+
     public func select(_ track: MusicTrack, preference: MusicQualityPreference, excluding: Set<String> = [],
-                       cache: MusicStreamCache = MusicStreamCache()) async throws -> MusicPlaybackSelection {
+                       cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false) async throws -> MusicPlaybackSelection {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
         var (queue, cooling) = await pending(for: track, asked: excluding)
@@ -370,7 +379,7 @@ public struct MusicResolver: Sendable {
             }
         }
         defer { wider?.cancel() }
-        var widened = wider == nil
+        var widened = wider == nil, armedParallel = false
 
         while !queue.isEmpty {
             let remaining = deadline.timeIntervalSinceNow
@@ -381,12 +390,41 @@ public struct MusicResolver: Sendable {
             let together = queue.prefix(parallel).prefix { routes.isPrimary($0) && !cooling.contains($0) }
             let wave = together.isEmpty ? [queue[0]] : Array(together)
             queue.removeFirst(wave.count)
-            let asking = current
-            let winner: Found? = await withTaskGroup(of: (MusicCandidate, Result<(ResolvedMusicStream, MusicProbeResult), MusicProviderError>, Double).self) { group in
+            let asking = current, first = wave[0]
+            let checked = Set(attempts.map(\.candidate.id)).union(excluding).union(wave.map(\.id))
+            let lookup = widened ? nil : wider
+            let knownAlternate = queue.contains { $0.platform != first.platform && !cooling.contains($0) }
+            let mayFindAlternate = lookup != nil && companions?.catalogs.contains { catalog in
+                catalog.platform != first.platform && asking.ids[catalog.platform] == nil && providers.values.contains { $0.platforms.contains(catalog.platform) }
+            } == true
+            // Lossless Only, started by the listener: a channel running alone (a cooling one too) that is slow to
+            // answer gets one matched catalog's channel beside it after `parallelCatalogDelay`. Whether that one is
+            // asked depends only on its own channel's health.
+            let parallelCatalog = hedgeSlowLX && preference.wantsLossless && parallel > 1 && wave.count == 1 && !armedParallel &&
+                (knownAlternate || mayFindAlternate)
+            armedParallel = armedParallel || parallelCatalog
+            let winner: (Found, MusicTrack?)? = await withTaskGroup(of: WaveEvent.self) { group in
                 for candidate in wave {
-                    group.addTask { await self.attempt(candidate, track: asking, quality: quality, timeout: remaining, cache: cache) }
+                    group.addTask {
+                        defer { if parallelCatalog { looked.finishPrimary() } }
+                        return .reply(await attempt(candidate, track: asking, quality: quality, timeout: remaining, cache: cache,
+                                                    hedgeSlowLX: hedgeSlowLX && wave.count == 1 && !parallelCatalog))
+                    }
                 }
-                for await (candidate, result, seconds) in group {
+                if parallelCatalog {
+                    group.addTask {
+                        guard let pick = await parallelPick(asking, first: first, excluding: checked, deadline: deadline, lookup: lookup,
+                                                            gate: looked, wakeEarly: preference == .losslessOnly && mayFindAlternate) else { return .unavailable }
+                        return .ready(pick)
+                    }
+                }
+                var startedAlternate = false
+                for await event in group {
+                    if case .ready(let pick) = event, !Task.isCancelled {
+                        startedAlternate = true
+                        group.addTask { await parallelAttempt(pick, alongside: first, deadline: deadline, cache: cache) }
+                    }
+                    guard case .reply(let (candidate, result, seconds), let alternateTrack) = event else { continue }
                     switch result {
                     case .success(let (stream, probe)):
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds))
@@ -394,16 +432,23 @@ public struct MusicResolver: Sendable {
                         found.append(item)
                         // The wanted kind of audio, complete: nothing left to compare.
                         let wanted = preference.wantsLossless ? probe.format.isLossless : !probe.format.isLossless
-                        if wanted && probe.completeness == .complete { group.cancelAll(); return item }
+                        if wanted && probe.completeness == .complete { group.cancelAll(); return (item, alternateTrack) }
                     case .failure(let error):
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .failed(error), seconds: seconds))
                     }
+                    if parallelCatalog, !startedAlternate { group.cancelAll(); return nil }
                 }
                 return nil
             }
-            if let winner {
-                let untried = await companionChannels(after: queue, lookup: widened ? nil : wider, done: looked.isDone, track: current,
-                                                      asked: Set(attempts.map(\.candidate.id)).union(excluding))
+            if let (winner, alternateTrack) = winner {
+                let asked = Set(attempts.map(\.candidate.id)).union(excluding)
+                if let alternateTrack {
+                    // The matched catalog won: the cancelled first channel and the other matched catalogs stay for recovery.
+                    let known = await pending(for: alternateTrack, asked: asked).queue
+                    let untried = await companionChannels(after: known, lookup: lookup, done: looked.isDone, track: alternateTrack, asked: asked)
+                    return selection(alternateTrack, winner, degraded: false, attempts: attempts, untried: untried)
+                }
+                let untried = await companionChannels(after: queue, lookup: lookup, done: looked.isDone, track: current, asked: asked)
                 return selection(current, winner, degraded: false, attempts: attempts, untried: untried)
             }
             // Nothing wanted yet: once the lookup is back, or when nothing else is left to ask, the other catalogs'
@@ -437,6 +482,59 @@ public struct MusicResolver: Sendable {
         let untried = await companionChannels(after: queue, lookup: widened ? nil : wider, done: looked.isDone, track: current,
                                               asked: Set(attempts.map(\.candidate.id)).union(excluding))
         return selection(current, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: untried)
+    }
+
+    private func parallelPick(_ track: MusicTrack, first: MusicCandidate, excluding: Set<String>, deadline: Date,
+                              lookup: Task<MusicTrack?, Never>?, gate: MusicLookupGate, wakeEarly: Bool) async -> CatalogPick? {
+        do { try await Task.sleep(for: Self.parallelCatalogDelay) } catch { return nil }
+        func ready(_ track: MusicTrack) async -> CatalogPick? {
+            guard !Task.isCancelled, deadline.timeIntervalSinceNow > 0.5 else { return nil }
+            let (queue, cooling) = await pending(for: track, asked: excluding)
+            for candidate in queue where candidate.platform != first.platform && !cooling.contains(candidate) {
+                if await health.remaining(candidate.provider.rawValue) != 0 { return (candidate, track) }
+            }
+            return nil
+        }
+        if let known = await ready(track) { return known }
+        guard let lookup else { return nil }
+        if wakeEarly, !gate.isDone, deadline.timeIntervalSinceNow > 2, await hasReadyMissingCatalog(for: track),
+           !Task.isCancelled, deadline.timeIntervalSinceNow > 2 { gate.openWhilePrimaryPending() }
+        while !gate.isDone, deadline.timeIntervalSinceNow > 0.5 {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+        }
+        guard gate.isDone, let matched = await lookup.value else { return nil }
+        return await ready(matched)
+    }
+
+    private func hasReadyMissingCatalog(for track: MusicTrack) async -> Bool {
+        let searchable = Set(companions?.catalogs.map(\.platform) ?? [])
+        for route in routes.order + [MusicRoutes.Route(.ext, .extension)] where searchable.contains(route.platform) && track.ids[route.platform] == nil {
+            guard providers[route.provider]?.platforms.contains(route.platform) == true else { continue }
+            let key = MusicHealth.key(route.provider.rawValue, route.platform, .resolve)
+            if !(await health.failing(key)), await health.remaining(route.provider.rawValue) != 0 { return true }
+        }
+        return false
+    }
+
+    private func parallelAttempt(_ pick: CatalogPick, alongside first: MusicCandidate, deadline: Date, cache: MusicStreamCache) async -> WaveEvent {
+        let start = Date(), candidate = pick.candidate
+        guard deadline.timeIntervalSince(start) > 0.5, await health.remaining(candidate.provider.rawValue) != 0,
+              !Task.isCancelled else { return .unavailable }
+        Diagnostics.shared.record(.info, "music", "trying matched catalog while first channel waits")
+        let result: Attempt
+        if candidate.provider == first.provider, let lx = providers[candidate.provider] as? LXMusicProvider {
+            guard let entry = try? await lx.resolveForParallelCatalog(candidate.songID, platform: candidate.platform, track: pick.track,
+                                                                      deadline: deadline, verify: { try await playable($0, track: pick.track) }) else { return .unavailable }
+            await health.record(MusicHealth.key(candidate.provider.rawValue, candidate.platform, .resolve), error: nil)
+            await cache.put(candidate.id + "|" + MusicAudioQuality.lossless.rawValue, entry)
+            result = (candidate, .success((entry.stream, entry.probe)), Date().timeIntervalSince(start))
+        } else {
+            result = await attempt(candidate, track: pick.track, quality: .lossless, timeout: deadline.timeIntervalSince(start), cache: cache)
+        }
+        guard case .success(let (_, probe)) = result.1, probe.format.isLossless, probe.completeness == .complete,
+              Date() < deadline else { return .unavailable }
+        Diagnostics.shared.record(.info, "music", "matched catalog verified lossless in \(String(format: "%.1f", result.2))s")
+        return .reply(result, alternateTrack: pick.track)
     }
 
     /// The song's channels left untried, then the other catalogs' channels for it when the lookup is already back. A
@@ -474,12 +572,14 @@ public struct MusicResolver: Sendable {
 
     /// Resolves one candidate again, ignoring its cached address: for an address that stopped working.
     public func refresh(_ candidate: MusicCandidate, track: MusicTrack, preference: MusicQualityPreference,
-                        cache: MusicStreamCache) async throws -> MusicPlaybackSelection {
+                        cache: MusicStreamCache, requireCompleteLossless: Bool = false) async throws -> MusicPlaybackSelection {
         let quality = preference.requested
         await cache.invalidate(candidate.id + "|" + quality.rawValue)
-        let (_, result, seconds) = await attempt(candidate, track: track, quality: quality, timeout: budget, cache: cache)
+        let (_, result, seconds) = await attempt(candidate, track: track, quality: quality, timeout: budget, cache: cache,
+                                                requireCompleteLossless: requireCompleteLossless)
         switch result {
         case .success(let (stream, probe)):
+            if preference == .losslessOnly, !probe.format.isLossless { throw MusicProviderError.notLossless }
             let attempt = MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds)
             return MusicPlaybackSelection(track: track, candidate: candidate, stream: stream, probe: probe,
                                           degraded: preference.wantsLossless && !probe.format.isLossless, attempts: [attempt], untried: [])
@@ -538,41 +638,55 @@ public struct MusicResolver: Sendable {
     }
 
     private func attempt(_ candidate: MusicCandidate, track: MusicTrack, quality: MusicAudioQuality, timeout: TimeInterval,
-                         cache: MusicStreamCache) async
-        -> (MusicCandidate, Result<(ResolvedMusicStream, MusicProbeResult), MusicProviderError>, Double) {
+                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, requireCompleteLossless: Bool = false) async -> Attempt {
         let start = Date()
         // Each quality gets its own address: a lossless resolution is no stand-in for a 128 kbps request.
         let cacheKey = candidate.id + "|" + quality.rawValue
-        if let cached = await cache.get(cacheKey) { return (candidate, .success((cached.stream, cached.probe)), 0) }
+        if !requireCompleteLossless, let cached = await cache.get(cacheKey) { return (candidate, .success((cached.stream, cached.probe)), 0) }
         let key = MusicHealth.key(candidate.provider.rawValue, candidate.platform, .resolve)
         do {
             guard let provider = providers[candidate.provider] else { throw MusicProviderError.authRequired }
             let deadline = start.addingTimeInterval(timeout)
-            var stream = try await MusicHTTP.withTimeout(min(8, timeout)) {
-                try await provider.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality)
+            let checked: MusicStreamCache.Entry?
+            if hedgeSlowLX, quality == .lossless, let lx = provider as? LXMusicProvider {
+                checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
+                                                                    deadline: deadline) { stream in
+                    await health.record(key, error: nil)
+                    return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
+                }
+            } else {
+                checked = nil
             }
-            await health.record(key, error: nil)
+            var stream: ResolvedMusicStream
             var probe: MusicProbeResult
-            // An address that doesn't play is the source's, not the channel's: a channel of several sources (LX
-            // Music) is asked again without it. A song only LX sources find (Jay Chou's, which NetEase, Kuwo and
-            // Migu don't carry) otherwise failed whenever the first source's server was down or gave a preview.
-            var skipped: Set<String> = []
-            while true {
-                do {
-                    probe = try await playable(stream, track: track)
-                    break
-                } catch {
-                    let failure = MusicProviderError(error)
-                    guard let alternatives = provider as? any MusicStreamAlternatives, let upstream = stream.upstream,
-                          failure != .cancelled, deadline.timeIntervalSinceNow > 1 else { throw failure }
-                    skipped.insert(upstream)
-                    Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) \(upstream) unplayable: \(failure.detail)")
-                    let left = deadline.timeIntervalSinceNow, tried = skipped
-                    // No source left, or none answers: the address that didn't play is the reason.
-                    guard let next = try? await MusicHTTP.withTimeout(min(8, left), {
-                        try await alternatives.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality, skipping: tried)
-                    }) else { throw failure }
-                    stream = next
+            if let checked {
+                stream = checked.stream; probe = checked.probe
+            } else {
+                stream = try await MusicHTTP.withTimeout(min(8, timeout)) {
+                    try await provider.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality)
+                }
+                await health.record(key, error: nil)
+                // An address that doesn't play is the source's, not the channel's: a channel of several sources (LX
+                // Music) is asked again without it. A song only LX sources find (Jay Chou's, which NetEase, Kuwo and
+                // Migu don't carry) otherwise failed whenever the first source's server was down or gave a preview.
+                var skipped: Set<String> = []
+                while true {
+                    do {
+                        probe = try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
+                        break
+                    } catch {
+                        let failure = MusicProviderError(error)
+                        guard let alternatives = provider as? any MusicStreamAlternatives, let upstream = stream.upstream,
+                              failure != .cancelled, deadline.timeIntervalSinceNow > 1 else { throw failure }
+                        skipped.insert(upstream)
+                        Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) \(upstream) unplayable: \(failure.detail)")
+                        let left = deadline.timeIntervalSinceNow, tried = skipped
+                        // No source left, or none answers: the address that didn't play is the reason.
+                        guard let next = try? await MusicHTTP.withTimeout(min(8, left), {
+                            try await alternatives.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality, skipping: tried)
+                        }) else { throw failure }
+                        stream = next
+                    }
                 }
             }
             await cache.put(cacheKey, .init(stream: stream, probe: probe))
@@ -587,22 +701,29 @@ public struct MusicResolver: Sendable {
     }
 
     /// What `stream` serves, when it is the whole song.
-    private func playable(_ stream: ResolvedMusicStream, track: MusicTrack) async throws -> MusicProbeResult {
+    private func playable(_ stream: ResolvedMusicStream, track: MusicTrack, requireCompleteLossless: Bool = false) async throws -> MusicProbeResult {
         let probe = try await prober.probe(stream, expected: track.duration)
         if probe.completeness == .preview { throw MusicProviderError.preview(probe.duration ?? 0) }
         if let expected = track.duration, let duration = probe.duration, duration > expected + MusicMatching.durationTolerance(expected) {
             throw MusicProviderError.differentRecording(duration)
+        }
+        // A stream of unknown length is passed over only when the song's own length is known: without it no probe is
+        // ever complete, and the song could not recover at all.
+        if requireCompleteLossless, !probe.format.isLossless || (probe.completeness != .complete && track.duration != nil) {
+            throw MusicProviderError.notLossless
         }
         return probe
     }
 }
 
 /// A lookup running beside the channels: told to start before its delay is up, and whether it has finished, both
-/// read without waiting for it.
+/// read without waiting for it. Once the first channel has answered, an early start no longer opens it.
 final class MusicLookupGate: @unchecked Sendable {
     private let lock = NSLock()
-    private var opened = false, done = false
+    private var opened = false, done = false, primaryFinished = false
     func open() { lock.withLock { opened = true } }
+    func finishPrimary() { lock.withLock { primaryFinished = true } }
+    func openWhilePrimaryPending() { lock.withLock { if !primaryFinished { opened = true } } }
     var isOpen: Bool { lock.withLock { opened } }
     func markDone() { lock.withLock { done = true } }
     var isDone: Bool { lock.withLock { done } }

@@ -57,6 +57,10 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>, meter: DownloadMeter)] = [:]
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var savedAt = Date.distantPast
+    /// The songs' and albums' rows (`DownloadIndex`); nil keeps them in their JSON files.
+    @ObservationIgnored private var indexFile: Database?
+    @ObservationIgnored private let songRows = DownloadIndex.List<MusicDownload>("songs", id: \.id)
+    @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
 
@@ -335,10 +339,20 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     }
 
     private func load() {
-        if let data = try? Data(contentsOf: collectionIndex), let stored = try? JSONDecoder().decode([MusicDownloadedCollection].self, from: data) {
-            collections = stored
+        let stored: [MusicDownload]
+        if let database = DownloadIndex.open(root: root), let rows = try? database.write({ db in
+            (try songRows.load(db, importing: index), try collectionRows.load(db, importing: collectionIndex))
+        }) {
+            indexFile = database
+            collections = rows.1
+            stored = rows.0
+        } else {
+            if let data = try? Data(contentsOf: collectionIndex), let decoded = try? JSONDecoder().decode([MusicDownloadedCollection].self, from: data) {
+                collections = decoded
+            }
+            guard let data = try? Data(contentsOf: index), let decoded = try? JSONDecoder().decode([MusicDownload].self, from: data) else { return }
+            stored = decoded
         }
-        guard let data = try? Data(contentsOf: index), let stored = try? JSONDecoder().decode([MusicDownload].self, from: data) else { return }
         items = stored.compactMap { item in
             var item = item
             if item.status == .completed {
@@ -357,8 +371,12 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         }
     }
 
+    /// The songs that changed since the last save, as rows; without the index file, the whole list as JSON.
     private func save() {
         savedAt = Date()
+        if let database = DownloadIndex.current(&indexFile, root: root, lists: [songRows, collectionRows]) {
+            return DownloadIndex.write([songRows.changes(items)], to: database)
+        }
         guard let data = try? JSONEncoder().encode(items) else { return }
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -366,6 +384,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     }
 
     private func saveCollections() {
+        if let database = DownloadIndex.current(&indexFile, root: root, lists: [songRows, collectionRows]) {
+            return DownloadIndex.write([collectionRows.changes(collections)], to: database)
+        }
         guard let data = try? JSONEncoder().encode(collections) else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: collectionIndex, options: .atomic)

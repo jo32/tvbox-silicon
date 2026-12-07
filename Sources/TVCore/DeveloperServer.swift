@@ -20,6 +20,7 @@ public final class DeveloperServer: @unchecked Sendable {
         var revision: Int
         var keys: Set<String>
         var watcher: Task<Void, Never>?
+        var watcherID: UUID?
     }
     private let lock = NSLock()
     private var servers: [String: Server] = [:]   // by root ("http://192.168.1.20:8686")
@@ -81,12 +82,19 @@ public final class DeveloperServer: @unchecked Sendable {
                 known.revision = max(known.revision, marker.revision)
                 known.keys = keys
                 known.origin = subscription.origin
+                // Keeping the subscription again — a manual refresh, an update, or relaunch — starts a fresh
+                // watcher, waking one that gave up on an offline server instead of reconnecting forever.
+                // The hello only goes out when there was no watcher to replace.
+                let restarted = known.watcher == nil
+                known.watcher?.cancel()
+                startWatcher(root, in: &known)
                 servers[root] = known
-                return false
+                return restarted
             }
             servers[root]?.watcher?.cancel()
-            servers[root] = Server(origin: subscription.origin, token: marker.token, revision: marker.revision, keys: keys,
-                                   watcher: Task.detached(priority: .utility) { [weak self] in await self?.watch(root) })
+            var server = Server(origin: subscription.origin, token: marker.token, revision: marker.revision, keys: keys)
+            startWatcher(root, in: &server)
+            servers[root] = server
             return true
         }()
         if started { send(root, ["kind": "hello", "app": Self.appVersion, "os": Self.osName, "sources": "\(keys.count)"]) }
@@ -170,19 +178,47 @@ public final class DeveloperServer: @unchecked Sendable {
         }
     }
 
-    private func watch(_ root: String) async {
+    /// Starts `server`'s watcher. Called with `lock` held; the id tells a replaced watcher from the current one,
+    /// so an old task waking up cannot clear or duplicate its replacement.
+    private func startWatcher(_ root: String, in server: inout Server) {
+        let id = UUID()
+        server.watcherID = id
+        server.watcher = Task.detached(priority: .utility) { [weak self] in await self?.watch(root, id: id) }
+    }
+
+    /// How long to wait before reconnecting after `failures` consecutive failures; nil once the watcher should
+    /// sleep until `follow` is called again. Ten tries cover a server restarting or the device rejoining Wi-Fi,
+    /// without waking every minute for as long as the subscription stays in the app.
+    static func retryDelay(afterFailures failures: Int) -> Int? {
+        failures >= 10 ? nil : min(60, 2 * failures)
+    }
+
+    private func watch(_ root: String, id: UUID) async {
+        // However this watcher ends — slept, cancelled, or replaced — it must not leave a dead task in the
+        // server entry, or `follow` would see a watcher and never restart it. The id keeps a replaced
+        // watcher from clearing its replacement.
+        defer {
+            lock.withLock {
+                if servers[root]?.watcherID == id {
+                    servers[root]?.watcher = nil
+                    servers[root]?.watcherID = nil
+                }
+            }
+        }
         var failures = 0
         while !Task.isCancelled {
             let server = lock.withLock { servers[root] }
-            guard let server, let url = URL(string: root + "/__yingxia/changes?since=\(server.revision)") else { return }
+            guard let server, server.watcherID == id, let url = URL(string: root + "/__yingxia/changes?since=\(server.revision)") else { return }
             do {
                 var request = URLRequest(url: url, timeoutInterval: 35)
                 request.setValue(server.token, forHTTPHeaderField: "X-Yingxia-Token")
-                let (data, _) = try await session.data(for: request)
+                let (data, response) = try await session.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200,
+                      let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let revision = object["revision"] as? Int else { throw URLError(.badServerResponse) }
                 failures = 0
-                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let revision = object["revision"] as? Int else { continue }
                 let (newer, origin): (Bool, URL?) = lock.withLock {
+                    guard servers[root]?.watcherID == id else { return (false, nil) }
                     let newer = servers[root].map { revision > $0.revision } ?? false
                     if newer { servers[root]?.revision = revision }
                     return (newer, servers[root]?.origin)
@@ -194,9 +230,11 @@ public final class DeveloperServer: @unchecked Sendable {
                 }
             } catch {
                 if Task.isCancelled { return }
-                // The developer stopped `yingxia serve` or left the network: try again, less and less often.
+                // The developer stopped `yingxia serve` or left the network: try again, less and less often,
+                // then sleep until the subscription is refreshed and `follow` starts a new watcher.
                 failures += 1
-                try? await Task.sleep(for: .seconds(min(60, 2 * failures)))
+                guard let delay = Self.retryDelay(afterFailures: failures) else { return }
+                try? await Task.sleep(for: .seconds(delay))
             }
         }
     }
