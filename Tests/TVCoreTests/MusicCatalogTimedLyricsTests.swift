@@ -254,6 +254,73 @@ import Testing
     }
 
     @Test(arguments: [
+        "[2000,1000]Bad(2000,-1)Good(2000,1000)",
+        "[2000,1000]Good(2000,500)Bad(2500,-1)End(2500,500)",
+        "[2000,1000]Bad(-2000,1000)Good(2000,1000)",
+        "[2000,1000]Bad(2000.5,1000)Good(2000,1000)",
+        "[2000,1000]Bad(2000,0.5)Good(2000,1000)",
+        "[2000,1000]Bad(.5,1000)Good(2000,1000)",
+        "[2000,1000]Bad(2e3,1000)Good(2000,1000)",
+        "[2000,1000]Bad(+2000,1000)Good(2000,1000)",
+        "[2000,1000]Bad(2000,+1)Good(2000,1000)",
+        "[2000,1000]Bad(2000,nope)Good(2000,1000)",
+        "[2000,1000]Bad(2000,NaN)Good(2000,1000)",
+        "[2000,1000]Bad(2000,)Good(2000,1000)",
+        "[2000,1000]Bad( 2000 , 1)Good(2000,1000)",
+        "[2000,1000]Bad(2000,1000,0)Good(2000,1000)",
+        "[2000,1000]Bad(2000,1000Good(2000,1000)",
+        "[2000,1000]Bad(2000,-1)!(2000,0)Good(2000,1000)",
+        "[2000,1000]Good(2000,1000)Bad(3000,-1)!(3000,0)",
+    ])
+    func malformedTimingCannotHideBesideValidQRCWords(body: String) {
+        let xml = "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>"
+        for text in [body, xml] {
+            #expect(MusicLyrics.parseQRC(text, platform: .qq) == nil)
+            #expect(MusicLyrics.parse(text, platform: .qq) == nil)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func qrcKeepsOrdinaryParenthesesBackgroundsAndPendingPunctuation(xml: Bool) throws {
+        let body = """
+            [2000,1000]Lead (quietly, now)(2000,500) again (2024)(2500,500)
+            [4000,1000](echo(4000,500) again)(4500,500)
+            [6000,1000]（和声(6000,1000)）
+            [8000,1000](whisper)(8000,0) lead(8000,1000)
+            [10000,1000]End(10000,1000)!(11000,0)
+            """
+        let text = xml ? "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>" : body
+        let lyrics = try #require(MusicLyrics.parseQRC(text, platform: .qq))
+        #expect(lyrics.lines.map(\.text) == ["Lead (quietly, now) again (2024)", "(echo again)", "（和声）", "(whisper) lead", "End!"])
+        #expect(lyrics.lines[0].words?.map(\.time) == [2, 2.5])
+        #expect(lyrics.lines[1].isBackground == true && lyrics.lines[2].isBackground == true)
+        #expect(lyrics.lines[3].words?.map(\.text) == ["(whisper) lead"])
+        #expect(lyrics.lines[4].words?.map(\.endTime) == [11])
+    }
+
+    @Test(arguments: [false, true])
+    func qqFallsBackWhenPlainNativeQRCHidesMalformedTiming(xml: Bool) async throws {
+        let body = "[2000,1000]Bad(2000,-1)Good(2000,1000)"
+        let native = xml ? "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>" : body
+        let transport = CatalogTimedLyricsTransport { request in
+            if request.url?.host == "u.y.qq.com" {
+                let requestBody = try catalogTimedRequestBody(request)
+                #expect(requestBody[path: "lyric", "param", "songID"]?.int == 97773)
+                return try catalogTimedResponse([
+                    "code": 0, "lyric": ["code": 0, "data": ["songID": 97773, "crypt": 0, "lyric": native]],
+                ])
+            }
+            #expect(request.url?.path == "/lyric/fcgi-bin/fcg_query_lyric_new.fcg")
+            return try catalogTimedResponse(["retcode": 0, "lyric": "[00:02.00]Readable fallback", "trans": "[00:02.00]可读回退"])
+        }
+        let lyrics = try #require(try await QQMusicCatalog(transport: transport).lyrics(songID: "97773"))
+        #expect(lyrics.synced && lyrics.lines.map(\.text) == ["Readable fallback"])
+        #expect(lyrics.lines.first?.words == nil && lyrics.lines.first?.translation == "可读回退")
+        let requests = await transport.requests
+        #expect(requests.map { $0.url?.host } == ["u.y.qq.com", "c.y.qq.com"])
+    }
+
+    @Test(arguments: [
         "[2000,1000]Early(1999,500)", "[2000,1000]Late(2000,1001)",
         "[2000,2000]Back(3000,500)wards(2500,500)", "[2000,1000]Zero(2000,0)",
         "[2000,1000]Bad(2000,-1)", "[2000,1000]Bad(2000,1000)untimed",

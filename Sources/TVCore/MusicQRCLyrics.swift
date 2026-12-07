@@ -105,6 +105,9 @@ extension MusicLyrics {
                       begin.isFinite, length.isFinite, (begin + length).isFinite,
                       begin >= previousStart, begin >= start, begin + length <= start + duration else { return nil }
                 let token = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+                // Unsigned markers were consumed above; a numeric tuple left in the text is malformed.
+                // Check before zero-duration punctuation can hide it in pending text. Ordinary parentheses stay.
+                guard qrcTimingPrefix.firstMatch(in: token, range: NSRange(token.startIndex..., in: token)) == nil else { return nil }
                 cursor = NSMaxRange(match.range)
                 previousStart = begin
                 if length == 0 { pending += token; continue }
@@ -135,6 +138,7 @@ extension MusicLyrics {
     private static let qrcLine = try! NSRegularExpression(pattern: "^\\[(\\d+),(\\d+)\\]")
     private static let qrcHeader = try! NSRegularExpression(pattern: "\\[(\\d+),(\\d+)\\]")
     private static let qrcWord = try! NSRegularExpression(pattern: "\\((\\d+),(\\d+)\\)")
+    private static let qrcTimingPrefix = try! NSRegularExpression(pattern: #"\(\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*,"#)
     private static let qrcMetadata = try! NSRegularExpression(pattern: "^\\[[a-zA-Z][a-zA-Z0-9_-]*:.*\\]$")
 }
 
