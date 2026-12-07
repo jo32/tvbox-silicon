@@ -31,20 +31,21 @@ struct MusicNowPlayingScreen: View {
         let music = store.music
         Group {
             // The style picked in Music Settings › Player Style, upright; sideways, the standard layout's two columns.
+            // Each look's ⋯ takes taps on its whole round button, not only on the three dots: a menu answers only where its
+            // own label is, and the dots alone are some 17 by 4 points, so most taps on the button did nothing (#5124, #4969).
             if MusicSkinAccess.shared.showing == .studio && !sideways {
-                MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)) },
+                MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).contentShape(.rect) },
                                  close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
-                MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)) },
+                MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40).contentShape(.rect) },
                                          close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
                     .presentationBackground(.black)
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
-                // The whole square takes the tap, not just the three dots (#4969): a menu answers only where its label is.
                 MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)

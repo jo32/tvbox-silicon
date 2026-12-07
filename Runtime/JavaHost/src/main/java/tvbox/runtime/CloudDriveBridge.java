@@ -315,6 +315,20 @@ public final class CloudDriveBridge implements AutoCloseable {
     }
 
     private static HttpServer standard;
+    private static ExecutorService standardWorkers;
+
+    /**
+     * Stops the {@code /proxy} server and the network listener. Every plugin runtime loads its own copy of this
+     * class, so these belong to one runtime and must close with it: left running, their threads kept the runtime's
+     * class loader, and every class its plugin had loaded, for the rest of the app's life. A long global search
+     * opens hundreds of runtimes one after another, and the Java runtime ran out of class space and ended the app
+     * (#4932). It also held one of the 22 ports, so later runtimes had no {@code /proxy} at all.
+     */
+    public static synchronized void closeStandardPort() {
+        if (standard != null) { standard.stop(0); standard = null; }
+        if (standardWorkers != null) { standardWorkers.shutdownNow(); standardWorkers = null; }
+        if (network != null) { network.stop(0); network = null; }
+    }
 
     /** The port of the TVBox-style {@code /proxy} server (9978 unless taken), or -1 when none could be opened. */
     public static synchronized int standardPort() { return standard == null ? -1 : standard.getAddress().getPort(); }
@@ -344,7 +358,8 @@ public final class CloudDriveBridge implements AutoCloseable {
             HttpServer candidate;
             try { candidate = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16); }
             catch (IOException busy) { continue; }
-            candidate.setExecutor(Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r, "tvbox-proxy"); t.setDaemon(true); return t; }));
+            ExecutorService workers = Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r, "tvbox-proxy"); t.setDaemon(true); return t; });
+            candidate.setExecutor(workers);
             candidate.createContext("/proxy", exchange -> {
                 try {
                     String method = exchange.getRequestMethod();
@@ -366,13 +381,13 @@ public final class CloudDriveBridge implements AutoCloseable {
                     try { exchange.sendResponseHeaders(failureStatus(error), -1); } catch (IOException ignored) { }
                 } finally { exchange.close(); }
             });
-            // The dispatcher thread inherits daemon status from its starter; this server lives for
-            // the whole process and must not keep a plugin process alive after its request.
+            // The dispatcher thread inherits daemon status from its starter; this server lives as long as
+            // the runtime (closeStandardPort) and must not keep a plugin process alive after its request.
             Thread starter = new Thread(candidate::start, "tvbox-proxy-start");
             starter.setDaemon(true);
             starter.start();
             try { starter.join(); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-            standard = candidate;
+            standard = candidate; standardWorkers = workers;
             return;
         }
     }

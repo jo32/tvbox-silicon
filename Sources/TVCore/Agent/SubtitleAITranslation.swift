@@ -180,72 +180,131 @@ public enum SubtitleTranslationEngine: String, CaseIterable, Sendable {
 
 /// Lines translated before, by target language and exact words, kept in Caches across launches. A line met again, in
 /// this video or another, is not sent to the model again.
+///
+/// The lines are rows of a SQLite file in `directory` (`Database`), looked up one at a time: a language's lines (up to
+/// 40,000) are no longer decoded into memory for the first lookup and written back whole after each batch. Lines looked
+/// up or added this session stay in a small table in memory, so the player's lookups while it draws rarely reach the file.
 public final class SubtitleTranslationMemory: @unchecked Sendable {
     public static let shared = SubtitleTranslationMemory(directory: URL.cachesDirectory.appending(path: "com.tvbox.yingxia/subtitle-translations"))
-    /// Lines kept per language; past it the oldest fifth goes.
+    /// Lines kept per language; past it the least recently used go, a fifth of them at a time.
     static let most = 40_000
+    /// Lines (and misses) held in memory per language; past it they are dropped and read from the file again.
+    static let recentLimit = 2_000
 
-    private struct Table { var lines: [String: String] = [:]; var order: [String] = []; var dirty = false }
     private let lock = NSLock()
-    private let directory: URL?
-    private var tables: [String: Table] = [:]
+    private let url: URL
+    private let temporary: Bool
+    /// Only touched under `lock`.
+    private var opened = false
+    private var file: Database?
+    /// Per language: lines looked up or added this session, nil for a line the file doesn't have.
+    private var recent: [String: [String: String?]] = [:]
+    /// Per language: lines added since the last `save`, and lines found in the file (their last use renewed by `save`).
+    private var added: [String: [String: String]] = [:]
+    private var touched: [String: Set<String>] = [:]
 
-    /// Nil `directory` keeps it in memory only (tests).
-    public init(directory: URL?) { self.directory = directory }
+    /// Nil `directory` keeps it in a temporary file, deleted with the instance (tests).
+    public init(directory: URL?) {
+        temporary = directory == nil
+        url = (directory ?? FileManager.default.temporaryDirectory.appending(path: "subtitle-memory-\(UUID().uuidString)"))
+            .appending(path: "translations.sqlite")
+    }
+
+    deinit {
+        file = nil
+        if temporary { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    }
 
     public func translation(_ text: String, into target: String) -> String? {
-        lock.withLock { table(target).lines[text] }
+        if let known = lock.withLock({ known(text, target) }) { return known }
+        let found = (try? database?.read { db in
+            try db.query("SELECT translation FROM lines WHERE target = ? AND text = ?", [.text(target), .text(text)]) { $0.string(0) ?? "" }
+        })?.first
+        return lock.withLock {
+            // A line added while the file was read wins.
+            if let known = known(text, target) { return known }
+            if recent[target, default: [:]].count >= Self.recentLimit { recent[target] = [:] }
+            recent[target, default: [:]][text] = .some(found)
+            if found != nil { touched[target, default: []].insert(text) }
+            return found
+        }
     }
 
     public func remember(_ translation: String, for text: String, into target: String) {
         lock.withLock {
-            var table = table(target)
-            if table.lines.updateValue(translation, forKey: text) == nil { table.order.append(text) }
-            if table.order.count > Self.most {
-                let gone = table.order.prefix(Self.most / 5)
-                gone.forEach { table.lines[$0] = nil }
-                table.order.removeFirst(gone.count)
-            }
-            table.dirty = true
-            tables[target] = table
+            if recent[target, default: [:]].count >= Self.recentLimit { recent[target] = [:] }
+            recent[target, default: [:]][text] = .some(translation)
+            added[target, default: [:]][text] = translation
         }
     }
 
-    /// Reads a language's lines ahead of the first lookup, off the main thread.
-    public func load(_ target: String) { lock.withLock { _ = table(target) } }
+    /// Opens the file ahead of the first lookup, off the main thread.
+    public func load(_ target: String) { _ = database }
 
-    /// Writes the languages that changed.
+    /// Writes the lines added since the last save, renews the last use of those found again, and drops the least
+    /// recently used of a language past `most`.
     public func save() {
-        guard let directory else { return }
-        let changed: [(String, [[String]])] = lock.withLock {
-            tables.keys.compactMap { key in
-                guard var table = tables[key], table.dirty else { return nil }
-                table.dirty = false
-                tables[key] = table
-                return (key, table.order.compactMap { text in table.lines[text].map { [text, $0] } })
+        let (added, touched) = lock.withLock {
+            defer { self.added = [:]; self.touched = [:] }
+            return (self.added, self.touched)
+        }
+        guard !added.isEmpty || !touched.isEmpty, let database = self.database else { return }
+        let now = Date().timeIntervalSince1970
+        try? database.write { db in
+            for (target, lines) in added {
+                for (text, translation) in lines {
+                    try db.execute("INSERT OR REPLACE INTO lines(target, text, translation, used) VALUES (?, ?, ?, ?)",
+                                   [.text(target), .text(text), .text(translation), .real(now)])
+                }
+            }
+            for (target, texts) in touched {
+                for text in texts { try db.execute("UPDATE lines SET used = ? WHERE target = ? AND text = ?", [.real(now), .text(target), .text(text)]) }
+            }
+            for target in added.keys {
+                let count = try db.scalar("SELECT count(*) FROM lines WHERE target = ?", [.text(target)]) ?? 0
+                guard count > Self.most else { continue }
+                try db.execute("DELETE FROM lines WHERE target = ? AND text IN (SELECT text FROM lines WHERE target = ? ORDER BY used LIMIT ?)",
+                               [.text(target), .text(target), .init(count - Self.most + Self.most / 5)])
             }
         }
-        guard !changed.isEmpty else { return }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for (target, pairs) in changed {
-            if let data = try? JSONEncoder().encode(pairs) { try? data.write(to: file(target), options: .atomic) }
+    }
+
+    /// How many lines the file keeps for a language, for tests.
+    func count(_ target: String) -> Int {
+        (try? database?.read { try $0.scalar("SELECT count(*) FROM lines WHERE target = ?", [.text(target)]) ?? 0 }) ?? 0
+    }
+
+    /// Called with `lock` held: the line as this session knows it; `.some(nil)` when the file doesn't have it, nil when
+    /// it hasn't been looked up.
+    private func known(_ text: String, _ target: String) -> String?? {
+        if let line = added[target]?[text] { return .some(line) }
+        guard let lines = recent[target], let index = lines.index(forKey: text) else { return nil }
+        return .some(lines[index].value)
+    }
+
+    private var database: Database? {
+        lock.withLock {
+            if !opened {
+                opened = true
+                file = Self.open(url)
+            }
+            return file
         }
     }
 
-    /// Called with `lock` held.
-    private func table(_ target: String) -> Table {
-        if let table = tables[target] { return table }
-        var table = Table()
-        if let directory, let data = try? Data(contentsOf: file(target, in: directory)),
-           let pairs = try? JSONDecoder().decode([[String]].self, from: data) {
-            for pair in pairs where pair.count == 2 && table.lines.updateValue(pair[1], forKey: pair[0]) == nil { table.order.append(pair[0]) }
+    private static func open(_ url: URL) -> Database? {
+        let directory = url.deletingLastPathComponent()
+        // Until build 82 each language was one JSON file here, read whole: not carried over (they are only a cache).
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where name.hasSuffix(".json") {
+            try? FileManager.default.removeItem(at: directory.appending(path: name))
         }
-        tables[target] = table
-        return table
-    }
-
-    private func file(_ target: String, in directory: URL? = nil) -> URL {
-        (directory ?? self.directory ?? URL.cachesDirectory).appending(path: target.replacingOccurrences(of: "/", with: "_") + ".json")
+        let database = try? Database(url: url, disposable: true, migrations: [Database.Migration(1, sql: """
+            CREATE TABLE lines(target TEXT NOT NULL, text TEXT NOT NULL, translation TEXT NOT NULL, used REAL NOT NULL,
+                PRIMARY KEY(target, text)) WITHOUT ROWID;
+            CREATE INDEX lines_used ON lines(target, used);
+            """)])
+        _ = try? database?.read { try $0.execute("PRAGMA cache_size = -512") }
+        return database
     }
 }
 

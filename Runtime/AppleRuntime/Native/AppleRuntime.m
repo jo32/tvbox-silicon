@@ -184,11 +184,17 @@ char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
                 return failure("Could not start the embedded Java runtime.");
             }
             NSString *heap = [NSString stringWithFormat:@"-Xmx%llum", megabytes];
+            // Class metadata outside the 128 MB class space had no limit: it grew with every plugin runtime a long
+            // search opened until reserving more address space for it failed, a fatal error that ended the app
+            // (#4932: about 1,700 sources, metaspace::VirtualSpaceNode::create_node). Capped, running short is an
+            // OutOfMemoryError: the host closes idle runtimes, their classes unload and the request is tried again,
+            // or that one source fails. Two open runtimes of large plugins use well under half of it.
+            NSString *metaspace = [NSString stringWithFormat:@"-XX:MaxMetaspaceSize=%um", megabytes >= 768 ? 384u : 256u];
             // Shrink the committed heap after collections, so memory freed in Java goes back to iOS.
             // Class metadata gets 128 MB of address space instead of the default 1 GB: a 3 GB device may not have
             // 1 GB free in one piece, and then the JVM can't start ("Could not allocate compressed class space")
             // and ends the app. 30 sources of one FTY jar use about 10 MB.
-            NSArray<NSString *> *arguments = @[heap, @"-Xms32m", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:+DisableAttachMechanism", @"-Xrs",
+            NSArray<NSString *> *arguments = @[heap, @"-Xms32m", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", metaspace, @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:+DisableAttachMechanism", @"-Xrs",
                 @"--add-opens=java.base/java.lang=ALL-UNNAMED", @"--add-opens=java.base/sun.net.www.protocol.jar=ALL-UNNAMED",
                 @"--enable-native-access=ALL-UNNAMED",
                 @"-Dorg.slf4j.simpleLogger.defaultLogLevel=error",
