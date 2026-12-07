@@ -84,7 +84,10 @@ import XCTest
         try selectTTML(in: app)
         try replaceQuery("slow", in: app)
         try activate(app.buttons["music.lyricsPicker.search"], in: app)
-        XCTAssertTrue(app.progressIndicators["music.lyricsPicker.searching"].waitForExistence(timeout: 10))
+        // A labeled SwiftUI ProgressView can expose a group instead of a native progress indicator.
+        let searching = app.descendants(matching: .any).matching(identifier: "music.lyricsPicker.searching").firstMatch
+        try requireNavigation(searching.waitForExistence(timeout: 10),
+                              "The slow search did not remain in progress before closing the picker", in: app)
         try closePicker(in: app)
         try openPicker(in: app)
         try selectTTML(in: app)
