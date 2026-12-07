@@ -242,8 +242,6 @@ import XCTest
         let field = app.textFields["music.lyricsPicker.query"]
         try activate(field, in: app)
         #if os(macOS)
-        // A single click can select the enclosing List cell without entering its text editor.
-        field.doubleClick()
         let keyboardFocus = NSPredicate(format: "hasKeyboardFocus == true")
         let focusedField = app.textFields.matching(identifier: "music.lyricsPicker.query").matching(keyboardFocus).firstMatch
         let focusedChild = field.descendants(matching: .any).matching(keyboardFocus).firstMatch
