@@ -1136,6 +1136,24 @@ extension View {
     func pinTabMenu(pinned: Bool, toggle: @escaping () -> Void) -> some View {
         contextMenu { PinTabButton(pinned: pinned, toggle: toggle) }
     }
+
+    /// A source category chip's long-press menu (#4157): pin it, move it one place either way, or
+    /// hide it. A move past either end is left out rather than shown dead.
+    func tabLayoutMenu(pinned: Bool, canMoveLeft: Bool, canMoveRight: Bool,
+                       pin: @escaping () -> Void, move: @escaping (Int) -> Void, hide: @escaping () -> Void) -> some View {
+        contextMenu {
+            PinTabButton(pinned: pinned, toggle: pin)
+            if canMoveLeft {
+                Button { move(-1) } label: { Label(L10n.text("Move Left"), systemImage: "arrow.left") }
+            }
+            if canMoveRight {
+                Button { move(1) } label: { Label(L10n.text("Move Right"), systemImage: "arrow.right") }
+            }
+            Button(role: .destructive, action: hide) {
+                Label(L10n.text("Hide"), systemImage: "eye.slash")
+            }
+        }
+    }
 }
 
 struct Chip: View {
