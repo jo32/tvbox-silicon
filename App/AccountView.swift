@@ -412,15 +412,15 @@ struct AccountView: View {
         if let points = account.points {
             let rules = points.rules
             let tiles = [
-                EarnTile(symbol: "calendar", tint: .orange, title: L10n.text("Daily Use"),
+                EarnTile(symbol: "calendar", tint: .orange, artwork: "k-calendar-orange", title: L10n.text("Daily Use"),
                          detail: L10n.text("+%lld a day you open Yingxia · %lld days", rules.daily, points.days), earned: points.days * rules.daily),
-                EarnTile(symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), title: L10n.text("Feedback Sent"),
+                EarnTile(symbol: "paperplane.fill", tint: Color(red: 0.45, green: 0.55, blue: 1), artwork: "k-send-violet", title: L10n.text("Feedback Sent"),
                          detail: L10n.text("+%lld each, up to %lld a day · %lld counted", rules.sent, rules.sentPerDay, points.sent),
                          earned: points.sent * rules.sent),
-                EarnTile(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("Feedback Adopted"),
+                EarnTile(symbol: "checkmark.seal.fill", tint: .green, artwork: "k-badge-verified-green", title: L10n.text("Feedback Adopted"),
                          detail: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
                          earned: points.feedbackEarned),
-                EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), title: L10n.text("Merged Pull Requests"),
+                EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
                          detail: L10n.text("+%lld each · %lld merged", rules.pullRequest, points.pullRequests),
                          earned: points.pullRequests * rules.pullRequest),
             ]

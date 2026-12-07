@@ -239,8 +239,11 @@ struct MobilePlayerView: View {
                                  stretches: picture.gravity == .resize, bleeds: false)
                 .pictureFrame(picture)
                 .pictureZoom(zoom).playerBleed(!inline)
-            if showsDanmaku && !session.danmaku.isEmpty {
-                DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
+            if showsDanmaku {
+                // In a view of its own, the only one that reads the comments: a live room's chat adds some every moment,
+                // and read here they ran this whole body again each time, which rebuilt an open options menu — it jumped
+                // back to its top and flickered while it was scrolled (#4501, #5041, #5010).
+                PlayerDanmakuLayer(session: session)
                     // Across the whole width, but below the Dynamic Island and above the home indicator when upright.
                     .playerBleed(!inline, edges: .horizontal)
             }
@@ -315,7 +318,10 @@ struct MobilePlayerView: View {
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
-            controls.opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
+            // The wait's fades below are the wait layer's: in them the controls' rows crossfaded from the seek bar's form to the
+            // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
+            controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
+                .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
         }
@@ -1268,8 +1274,7 @@ struct MobilePlayerView: View {
                         } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
                         .pickerStyle(.menu)
                         DanmakuStyleSnapshotPickers(fontSize: frozenStyleFontSize, opacity: frozenStyleOpacity)
-                        Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
-                            .disabled(menuFreeze?.danmakuEmpty ?? session.danmaku.isEmpty)
+                        PlayerDanmakuListButton(session: session, frozenEmpty: menuFreeze?.danmakuEmpty) { showsDanmakuList = true }
                     }
                     .onAppear { freezeMenus() }
                     .onDisappear { menuFreeze = nil }
@@ -1674,6 +1679,32 @@ struct MobilePlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
         .playerBleed(!inline)
+    }
+}
+
+/// The comments over the picture. Only this view reads them, so a live room's chat redraws it alone, not the player with
+/// its open menus (#4501, #5041, #5010).
+private struct PlayerDanmakuLayer: View {
+    let session: PlaybackSession
+
+    var body: some View {
+        let comments = session.danmaku
+        if !comments.isEmpty {
+            DanmakuOverlay(player: session.player, comments: comments, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
+        }
+    }
+}
+
+/// Danmaku List, off while there are no comments: whether there are any is read here rather than in the player's body,
+/// and not at all while the menu is open, when the value frozen as it opened stands (`PlayerMenuFreeze`).
+private struct PlayerDanmakuListButton: View {
+    let session: PlaybackSession
+    let frozenEmpty: Bool?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
+            .disabled(frozenEmpty ?? session.danmaku.isEmpty)
     }
 }
 

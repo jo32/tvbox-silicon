@@ -967,10 +967,12 @@ private struct FeedbackKindCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 HStack(alignment: .top) {
-                    Image(systemName: kind.symbol)
-                        .font(.system(size: compact ? 14 : 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: compact ? 30 : 32, height: compact ? 30 : 32)
-                        .background(kind.tint.gradient, in: RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous))
+                    KubaiArt(artwork: kind.artwork, side: compact ? 30 : 32) {
+                        Image(systemName: kind.symbol)
+                            .font(.system(size: compact ? 14 : 15, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: compact ? 30 : 32, height: compact ? 30 : 32)
+                            .background(kind.tint.gradient, in: RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous))
+                    }
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 16))
@@ -1015,6 +1017,14 @@ private extension Feedback.Kind {
         case .bug: "ladybug.fill"
         case .idea: "lightbulb.fill"
         case .other: "ellipsis.bubble.fill"
+        }
+    }
+    /// The Kubai still for the kind's card, in its tint.
+    var artwork: String {
+        switch self {
+        case .bug: "k-bug-rose"
+        case .idea: "k-lightbulb-orange"
+        case .other: "k-message-circle-indigo"
         }
     }
     var tint: Color {
