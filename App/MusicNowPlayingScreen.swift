@@ -326,8 +326,8 @@ struct MusicNowPlayingScreen: View {
             }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
-            // An audiobook's chapters play faster or slower (#2540); songs have no speed.
-            if music.isAudiobook {
+            // Listening chapters play faster or slower (#2540); songs have no speed.
+            if music.offersSpeed {
                 Menu(L10n.text("Playback Speed")) {
                     Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
                         ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
