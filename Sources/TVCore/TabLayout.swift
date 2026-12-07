@@ -8,16 +8,25 @@ import Observation
 /// first move or hide saves the row as it then stood, hidden chips included, so showing one again
 /// puts it back where it was.
 @MainActor @Observable public final class TabLayout {
-    private var orderKeys: [String]
-    private var hiddenKeys: [String]
+    private var orderKeys: [String] { didSet { orderedScopes = Self.scopes(of: orderKeys) } }
+    private var hiddenKeys: [String] { didSet { hidden = Set(hiddenKeys) } }
+    /// The rows with an order, and the hidden keys as a set: every chip asks both on each drawing, and reading the
+    /// scope back out of each saved key is a JSON decode.
+    private var orderedScopes: Set<String>
+    private var hidden: Set<String>
     private let defaults: UserDefaults
     /// Called after either list changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        orderKeys = defaults.stringArray(forKey: "tabOrder.v1") ?? []
-        hiddenKeys = defaults.stringArray(forKey: "hiddenTabs.v1") ?? []
+        let order = defaults.stringArray(forKey: "tabOrder.v1") ?? []
+        let hiddenKeys = defaults.stringArray(forKey: "hiddenTabs.v1") ?? []
+        orderKeys = order
+        self.hiddenKeys = hiddenKeys
+        orderedScopes = Self.scopes(of: order)
+        hidden = Set(hiddenKeys)
     }
+    private static func scopes(of keys: [String]) -> Set<String> { Set(keys.compactMap { split($0)?.scope }) }
 
     private static func key(_ scope: String, _ id: String) -> String {
         // JSON encoding avoids collisions between identifiers containing delimiters, as in PinnedTabs.
@@ -29,10 +38,8 @@ import Observation
     }
 
     /// Whether the viewer has arranged this row; until then the caller keeps its own order.
-    public func hasOrder(scope: String) -> Bool {
-        orderKeys.contains { Self.split($0)?.scope == scope }
-    }
-    public func isHidden(scope: String, id: String) -> Bool { hiddenKeys.contains(Self.key(scope, id)) }
+    public func hasOrder(scope: String) -> Bool { orderedScopes.contains(scope) }
+    public func isHidden(scope: String, id: String) -> Bool { !hidden.isEmpty && hidden.contains(Self.key(scope, id)) }
 
     /// `items` in the saved order, hidden ones included (the caller leaves those out of the row);
     /// items the order hasn't seen yet (a category new since) follow, in the order given.
