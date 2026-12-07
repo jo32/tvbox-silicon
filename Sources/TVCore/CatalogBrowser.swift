@@ -20,9 +20,11 @@ import Observation
     /// The shape the shown list's answer gives its covers (TVBox `style`), width over height; nil when it gave none.
     public private(set) var coverRatio: Double?
     public private(set) var pageCount = 1
-    /// Whether the shown list has another page to append. A home page is never appended.
+    /// Whether the shown list has another page to append. A home page is never appended, except a
+    /// home paging until empty (#4661), which has more until an answer runs dry.
     public var hasMore: Bool {
-        guard case .list = request else { return false }
+        guard case let .list(category, _, _, _) = request else { return false }
+        if homeUntilEmpty, category == nil { return !homeExhausted && !videos.isEmpty }
         return page < pageCount
     }
     public private(set) var busy = false
@@ -33,6 +35,11 @@ import Observation
     public private(set) var moreError: String?
     public private(set) var request: Request = .home
     private var generation = 0
+    /// The shown home pages until an empty answer, its source giving no page count (#4661).
+    private var homeUntilEmpty = false
+    /// That home ran dry: an empty answer, or three pages of nothing but repeats.
+    private var homeExhausted = false
+    private var repeatPages = 0
     /// Shown from another page (`seed`) until the first home load answers; that load then refreshes it in place.
     private var seeded = false
     private var pending: Task<CatalogPage, Error>?
@@ -52,7 +59,10 @@ import Observation
     }
 
     public func load(_ request: Request, client: CatalogClient) async {
-        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram) { request in
+        // Bilibili's home is its recommendations, twenty at a time with no page count (#4661):
+        // page it like a list until an answer runs dry.
+        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram || client.site.isBilibili,
+                   homeUntilEmpty: client.site.isBilibili) { request in
             switch request {
             case .home: return try await client.home()
             case let .list(category, query, page, filters): return try await client.list(category: category, query: query, page: page, filters: filters)
@@ -107,7 +117,7 @@ import Observation
         hasRecommendations = !home.videos.isEmpty
     }
 
-    public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false,
+    public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false, homeUntilEmpty: Bool = false,
                      fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
         guard !Task.isCancelled else { return }
         pending?.cancel()
@@ -118,6 +128,8 @@ import Observation
         let refreshing = seeded && request == .home && !videos.isEmpty
         seeded = false
         self.request = request
+        self.homeUntilEmpty = request == .home && homeUntilEmpty
+        homeExhausted = false; repeatPages = 0
         busy = !refreshing; loaded = false; error = nil
         loadingMore = false; moreError = nil
         switch request {
@@ -143,7 +155,7 @@ import Observation
                     filters = CategoryFilter.initialChoices(first.filters)
                     self.request = .list(category: first.id, query: "", page: 1, filters: filters)
                     result = try await perform(self.request)
-                } else if paginatesHome, result.pageCount > 1 {
+                } else if paginatesHome, result.pageCount > 1 || (homeUntilEmpty && !result.videos.isEmpty) {
                     self.request = .list(category: nil, query: "", page: 1)
                 }
             }
@@ -179,10 +191,22 @@ import Observation
             let fresh = result.videos.filter { seen.insert($0.id).inserted }
             videos += fresh
             page = next
-            // A source that ignores the page number answers every page with the same list. One empty answer
-            // ends the list instead of scrolling forever. A later page without `pagecount` reads as 1, so the
-            // count only grows: the first page's count still holds.
-            pageCount = fresh.isEmpty ? next : max(pageCount, result.pageCount)
+            if homeUntilEmpty, category == nil {
+                // No page count to trust (#4661): an empty answer ends it. A page of repeats may
+                // just be the feed overlapping, so only three in a row end it — a source ignoring
+                // the page number still stops instead of scrolling forever.
+                if result.videos.isEmpty { homeExhausted = true }
+                else if fresh.isEmpty {
+                    repeatPages += 1
+                    if repeatPages >= 3 { homeExhausted = true }
+                } else { repeatPages = 0 }
+                pageCount = max(pageCount, result.pageCount)
+            } else {
+                // A source that ignores the page number answers every page with the same list. One empty answer
+                // ends the list instead of scrolling forever. A later page without `pagecount` reads as 1, so the
+                // count only grows: the first page's count still holds.
+                pageCount = fresh.isEmpty ? next : max(pageCount, result.pageCount)
+            }
             self.request = .list(category: category, query: query, page: next, filters: filters)
         } catch {
             guard generation == currentGeneration, !Task.isCancelled else { return }
