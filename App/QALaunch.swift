@@ -1041,6 +1041,27 @@ private struct QALivePluginQR: View {
 #endif
 
 #if DEBUG
+/// `-qaFakeChat <n>`: n made-up chat lines a second on whatever plays, arriving one by one as a live room's chat does,
+/// to check what each new comment redraws (#4501, #5041, #5010).
+final class QAFakeChat: LiveChat, @unchecked Sendable {
+    static var rate: Double { UserDefaults.standard.double(forKey: "qaFakeChat") }
+    private var timer: Timer?
+    private var count = 0
+
+    func start(_ handler: @escaping LiveChatHandler) {
+        let words = ["哈哈哈哈", "666", "前方高能", "主播加油", "awsl"]
+        DispatchQueue.main.async {
+            self.timer = Timer.scheduledTimer(withTimeInterval: 1 / Self.rate, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.count += 1
+                handler(words[self.count % words.count], 0xFFFFFF, .scroll)
+            }
+        }
+    }
+
+    func stop() { DispatchQueue.main.async { self.timer?.invalidate(); self.timer = nil } }
+}
+
 /// `-qaDanmakuRate <n>`: n made-up comments a second over the first hour of any video, mixed lengths, colours and a few
 /// top and bottom ones, to load and time the danmaku layer without a danmaku server (#3612).
 enum QADanmaku {

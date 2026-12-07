@@ -52,7 +52,11 @@ struct CacheSettingsView: View {
     private func clearCache() {
         clearing = true
         Task {
-            await Task.detached { MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies() }.value
+            // The comic reader's cached pages too (#4985); chapters cached to read offline live elsewhere and stay.
+            await Task.detached {
+                MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
+                MangaImages.clearCache()
+            }.value
             summary = MediaCache.shared.summary(); clearing = false
         }
     }

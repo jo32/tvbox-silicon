@@ -288,8 +288,7 @@ struct SettingsCardContainer<Content: View>: View {
         VStack(spacing: 0) { content }
             .buttonStyle(PressableStyle())
             .settingsCard()
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .settingsCardRow()
         #else
         content
         #endif
@@ -509,6 +508,30 @@ struct LXSourcePage: View {
     }
 }
 
+/// A Kubai still in place of a card's SF Symbol, drawn as Settings rows draw theirs: a little larger than the symbol's
+/// `side`-point box, with no plate behind it. `fallback` is the symbol as the card drew it, for the System Symbols icon
+/// style and on Apple TV, whose Settings keep the TV's own symbols.
+struct KubaiArt<Fallback: View>: View {
+    let artwork: String
+    let side: CGFloat
+    @ViewBuilder var fallback: Fallback
+    @AppStorage(IconStyle.key) private var style = IconStyle.kubai
+    var body: some View {
+        #if os(tvOS)
+        fallback
+        #else
+        if style == .kubai {
+            Image(artwork).resizable().interpolation(.high).scaledToFit()
+                .frame(width: side * 1.12, height: side * 1.12)
+                .frame(width: side, height: side)
+                .accessibilityHidden(true)
+        } else {
+            fallback
+        }
+        #endif
+    }
+}
+
 #if !os(tvOS)
 // MARK: Settings on iPhone, iPad and Mac
 // A native grouped form, as in the Settings app and System Settings: the app as the first card,
@@ -527,7 +550,9 @@ private enum FormMetrics {
 enum KubaiSymbols {
     static let settings: [String: String] = [
         "123.rectangle.fill": "k-hash-indigo",
+        "4k.tv.fill": "k-tv-star-orange",
         "airplane": "k-plane-amber",
+        "airplayvideo": "k-cast-blue",
         "app.badge": "k-bell-red",
         "app.badge.fill": "k-bell-red",
         "apple.logo": "k-apple-gray",
@@ -541,6 +566,7 @@ enum KubaiSymbols {
         "arrow.down.right.and.arrow.up.left": "k-minimize-gray",
         "arrow.down.to.line": "k-arrow-down-blue",
         "arrow.left": "k-arrow-left-blue",
+        "arrow.left.arrow.right": "k-arrow-left-right-gray",
         "arrow.right.to.line": "k-arrow-right-mint",
         "arrow.triangle.2.circlepath": "k-repeat-gray",
         "arrow.triangle.merge": "k-merge-indigo",
@@ -550,12 +576,16 @@ enum KubaiSymbols {
         "arrow.up.left.and.arrow.down.right": "k-maximize-indigo",
         "arrow.up.to.line": "k-arrow-up-blue",
         "arrow.uturn.backward": "k-undo-orange",
+        "aspectratio.fill": "k-shrink-indigo",
+        "bell.badge.fill": "k-bell-alert-red",
+        "bell.fill": "k-bell-red",
         "bold": "k-bold-pink",
         "bold.italic.underline": "k-bold-pink",
         "bolt.fill": "k-zap-yellow",
         "book": "k-book-green",
         "book.closed.fill": "k-book-orange",
         "book.fill": "k-book-open-orange",
+        "book.pages.fill": "k-book-open-orange",
         "books.vertical": "k-library-orange",
         "books.vertical.fill": "k-library-orange",
         "bubble.left.and.text.bubble.right": "k-messages-square-indigo",
@@ -563,6 +593,7 @@ enum KubaiSymbols {
         "calendar": "k-calendar-red",
         "calendar.badge.clock": "k-calendar-clock-purple",
         "calendar.circle.fill": "k-calendar-purple",
+        "camera.fill": "k-camera-gray",
         "captions.bubble": "k-subtitles-orange",
         "captions.bubble.fill": "k-subtitles-orange",
         "character.book.closed": "k-languages-brown",
@@ -571,16 +602,20 @@ enum KubaiSymbols {
         "checkmark.circle": "k-circle-check-green",
         "checkmark.circle.fill": "k-circle-check-green",
         "checkmark.seal.fill": "k-badge-verified-green",
+        "circle": "k-circle-gray",
+        "circle.circle": "k-circle-dot-indigo",
         "circle.dotted": "k-circle-gray",
         "circle.fill": "k-circle-gray",
         "circle.lefthalf.filled": "k-moon-gray",
         "clock.arrow.circlepath": "k-history-orange",
+        "clock.fill": "k-clock-gray",
         "cloud.circle.fill": "k-cloud-teal",
         "cloud.fill": "k-cloud-blue",
         "cloud.sun.fill": "k-cloud-sun-orange",
         "cpu": "k-cpu-teal",
         "cpu.fill": "k-cpu-teal",
         "desktopcomputer": "k-monitor-blue",
+        "dial.medium": "k-gauge-orange",
         "doc.badge.plus": "k-file-plus-orange",
         "doc.on.doc": "k-copy-blue",
         "doc.plaintext": "k-file-text-gray",
@@ -604,15 +639,25 @@ enum KubaiSymbols {
         "eye.slash": "k-eye-off-teal",
         "eye.slash.fill": "k-eye-off-violet",
         "film": "k-film-indigo",
+        "film.fill": "k-film-blue",
         "film.stack": "k-film-indigo",
         "film.stack.fill": "k-film-teal",
         "folder": "k-folder-blue",
         "folder.fill": "k-folder-blue",
         "forward.end.fill": "k-skip-forward-red",
         "forward.fill": "k-fast-forward-orange",
+        "gauge.with.dots.needle.67percent": "k-gauge-blue",
         "gearshape": "k-settings-gray",
         "gift.fill": "k-gift-cyan",
         "globe": "k-globe-mint",
+        "goforward.10": "k-rotate-cw-blue",
+        "goforward.15": "k-rotate-cw-blue",
+        "goforward.30": "k-rotate-cw-blue",
+        "goforward.45": "k-rotate-cw-blue",
+        "goforward.5": "k-rotate-cw-blue",
+        "goforward.60": "k-rotate-cw-blue",
+        "goforward.75": "k-rotate-cw-blue",
+        "goforward.90": "k-rotate-cw-blue",
         "hand.raised.fill": "k-hand-orange",
         "hand.tap": "k-pointer-green",
         "hand.tap.fill": "k-pointer-green",
@@ -624,11 +669,13 @@ enum KubaiSymbols {
         "info.circle": "k-info-blue",
         "info.circle.fill": "k-info-blue",
         "internaldrive": "k-hard-drive-gray",
+        "internaldrive.fill": "k-hard-drive-indigo",
         "ipad": "k-tablet-blue",
         "iphone": "k-smartphone-blue",
         "italic": "k-italic-pink",
         "key": "k-key-orange",
         "key.fill": "k-key-orange",
+        "key.slash": "k-key-x-red",
         "ladybug.fill": "k-bug-red",
         "lightbulb.fill": "k-lightbulb-yellow",
         "line.3.horizontal.decrease": "k-filter-teal",
@@ -646,6 +693,7 @@ enum KubaiSymbols {
         "megaphone.fill": "k-megaphone-orange",
         "minus.circle.fill": "k-circle-minus-red",
         "music.note": "k-music-pink",
+        "network": "k-network-indigo",
         "nosign": "k-ban-red",
         "number": "k-hash-gray",
         "number.circle.fill": "k-hash-indigo",
@@ -670,9 +718,11 @@ enum KubaiSymbols {
         "person.fill": "k-user-gray",
         "photo": "k-image-blue",
         "photo.fill": "k-image-blue",
+        "photo.on.rectangle": "k-images-indigo",
         "pin.fill": "k-pin-purple",
         "pip": "k-picture-in-picture-purple",
         "pip.fill": "k-picture-in-picture-purple",
+        "play.circle": "k-play-green",
         "play.circle.fill": "k-play-cyan",
         "play.fill": "k-play-pink",
         "play.rectangle": "k-play-red",
@@ -683,14 +733,18 @@ enum KubaiSymbols {
         "plus.circle.fill": "k-circle-plus-green",
         "plus.rectangle.on.rectangle": "k-copy-plus-blue",
         "plus.square.on.square": "k-copy-plus-blue",
+        "point.3.connected.trianglepath.dotted": "k-plug-indigo",
         "puzzlepiece.extension": "k-puzzle-purple",
         "puzzlepiece.extension.fill": "k-puzzle-purple",
         "qrcode": "k-scan-qr-gray",
         "rectangle.bottomthird.inset.filled": "k-panel-bottom-teal",
         "rectangle.expand.vertical": "k-expand-indigo",
         "rectangle.fill": "k-square-gray",
+        "rectangle.landscape.rotate": "k-smartphone-sync-orange",
         "rectangle.on.rectangle": "k-copy-indigo",
+        "rectangle.portrait": "k-smartphone-purple",
         "rectangle.portrait.and.arrow.right": "k-log-out-red",
+        "rectangle.stack.fill": "k-layers-indigo",
         "rectangle.tophalf.inset.filled": "k-app-window-teal",
         "safari": "k-compass-blue",
         "safari.fill": "k-compass-violet",
@@ -702,6 +756,8 @@ enum KubaiSymbols {
         "slider.horizontal.3": "k-sliders-gray",
         "slider.horizontal.below.rectangle": "k-sliders-indigo",
         "sparkles": "k-sparkles-purple",
+        "sparkles.tv": "k-monitor-sparkle-purple",
+        "speaker.wave.2.fill": "k-volume-pink",
         "speedometer": "k-gauge-orange",
         "square.and.arrow.down": "k-download-green",
         "square.and.arrow.up": "k-share-blue",
@@ -712,11 +768,13 @@ enum KubaiSymbols {
         "star.circle": "k-star-amber",
         "star.circle.fill": "k-star-amber",
         "star.fill": "k-star-orange",
+        "sun.max": "k-sun-orange",
         "sun.max.fill": "k-sun-yellow",
         "swatchpalette": "k-palette-purple",
         "swatchpalette.fill": "k-paintbrush-purple",
         "switch.2": "k-toggle-green",
         "tag.fill": "k-tag-blue",
+        "text.alignleft": "k-align-left-teal",
         "text.badge.plus": "k-playlist-plus-teal",
         "text.book.closed": "k-book-green",
         "text.book.closed.fill": "k-book-green",
@@ -730,12 +788,14 @@ enum KubaiSymbols {
         "textformat.size.smaller": "k-type-orange",
         "timer": "k-timer-blue",
         "tortoise.fill": "k-turtle-green",
+        "translate": "k-languages-orange",
         "trash": "k-trash-red",
         "trash.fill": "k-trash-red",
         "tray": "k-inbox-blue",
         "tv.and.mediabox.fill": "k-tv-cyan",
         "wand.and.sparkles": "k-wand-purple",
         "wand.and.stars": "k-wand-purple",
+        "waveform": "k-audio-lines-pink",
         "waveform.path": "k-audio-lines-pink",
         "wifi": "k-wifi-blue",
         "xmark.circle": "k-circle-x-red"
@@ -1100,8 +1160,7 @@ struct FormSettingsView: View {
                 }
                 // Its own style per button, so each tile takes its own taps rather than the row's.
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
                 .settingsAnchor(.feedback)
             } header: {
                 Text(L10n.text("Help & Feedback"))
@@ -1617,8 +1676,7 @@ struct FormSettingsView: View {
         Section {
             Button { openRoute?(Route { AnyView(CacheSettingsView()) }) } label: { StorageUsageCard() }
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
                 .accessibilityIdentifier("settings.storage")
                 .settingsAnchor(.localCache)
         }
@@ -1643,8 +1701,7 @@ struct FormSettingsView: View {
                     .settingsAnchor(.trakt)
                 }
                 .buttonStyle(SettingsCardButtonStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .settingsCardRow()
             }
         }
         // The app's own pages as a grid of tiles, as a place rather than four more rows.
@@ -1656,8 +1713,7 @@ struct FormSettingsView: View {
                 shortcut("k-sparkles-indigo", L10n.text("Assistant"), id: "settings.assistant", anchor: .assistant) { AssistantSettingsView() }
             }
             .buttonStyle(SettingsCardButtonStyle())
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .settingsCardRow()
         } header: {
             Text(L10n.text("General"))
         }
