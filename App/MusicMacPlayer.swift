@@ -197,7 +197,7 @@ private struct MusicMacWindowControls: View {
                 .id(scheme)
                 .frame(width: 20, height: 20).help(L10n.text("AirPlay"))
             // Glass and Studio have their own volume in the player.
-            if skin == .standard { MusicMacVolume().frame(width: 140) }
+            if skin == .standard || skin == .turntable { MusicMacVolume().frame(width: 140) }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
@@ -348,6 +348,15 @@ struct MusicMacMenu: View {
                 if music.lyrics?.synced != true { Divider() }
                 Button(L10n.text("Choose Lyrics…")) { showsLyricsPicker = true }
             }
+            // Every player style shares this menu, so the script choice is here as well as on
+            // Standard's panel switch (#3987).
+            if music.lyricsHaveChinese {
+                Menu {
+                    MusicLyricsScriptPicker().pickerStyle(.inline)
+                } label: {
+                    Label(L10n.text("Chinese Script"), systemImage: "character")
+                }
+            }
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
@@ -428,6 +437,7 @@ struct MusicMacNowPlaying: View {
             case .standard: standard(music)
             case .glass: MusicGlassNowPlaying(menu: menu)
             case .studio: MusicStudioNowPlaying(menu: menu)
+            case .turntable: MusicTurntableNowPlaying(menu: menu)
             }
         }
         .id(showing)
@@ -457,6 +467,7 @@ struct MusicMacNowPlaying: View {
         case .standard: .dark
         case .glass: system
         case .studio: .light
+        case .turntable: .dark
         }
     }
 

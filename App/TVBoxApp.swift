@@ -451,6 +451,11 @@ private final class MainWindowFrameView: NSView {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
         guard let window else { return }
+        #if DEBUG
+        // QA runs share the app's defaults (`-qaIsolatedData` moves files, not defaults): they mustn't move or resize the
+        // owner's window next time, nor start from wherever it was left.
+        if UserDefaults.standard.bool(forKey: "qaIsolatedData") { return }
+        #endif
         if let owner = Self.owner, owner !== window, owner.isVisible || owner.isMiniaturized { return }
         Self.owner = window
         // A turn later: SwiftUI gives the new window its default size after this view joins it.

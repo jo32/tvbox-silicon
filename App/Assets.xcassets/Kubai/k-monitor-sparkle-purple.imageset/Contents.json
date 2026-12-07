@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-monitor-sparkle-purple.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

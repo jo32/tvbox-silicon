@@ -60,9 +60,10 @@ struct SourcesLibraryView: View {
         let ownsBuiltIns = store.subscriptions.contains { entry in SubscriptionFiling.bringsBuiltIns(entry, document: store.documents[entry.address]) }
         let collections = groups.filter { group in
             switch group.kind {
-            case .pinned, .cloudFiles, .telegram, .folder: !group.sites.isEmpty
+            case .pinned, .telegram, .folder: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
-            case .subscription, .hidden: false
+            // The viewer's drives and servers are each a tile of their own in Cloud Drives, not one card here.
+            case .cloudFiles, .subscription, .hidden: false
             }
         }
         let sites = store.subscription.map { store.orderedSites($0) } ?? []
@@ -2219,10 +2220,13 @@ struct AddSourceSheet: View {
     }
 
     private var addButton: some View {
-        Button(action: add) {
+        // Busy covers a background import too (launch refresh, auto-update): it holds `store.importing`
+        // and greys this button out, which read as a broken paste with nothing saying why (#5067).
+        let busy = adding || store.importing
+        return Button(action: add) {
             HStack(spacing: 8) {
-                if adding { ProgressView().appControlSize(.small) }
-                Text(adding ? L10n.text("Importing…") : links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add"))
+                if busy { ProgressView().appControlSize(.small) }
+                Text(busy ? L10n.text("Importing…") : links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add"))
             }
             .frame(maxWidth: .infinity)
         }

@@ -40,7 +40,7 @@ public enum PlaybackRescue {
     /// How long reading a link and opening what it sends may take, all of it.
     public static let budget: Duration = .seconds(20)
 
-    /// What AVPlayer opens instead, and which way it was made (for the logs): `rescue-hls`, `rescue-ts`, `rescue-flv`, `rescue-remux`, `rescue-file`.
+    /// What AVPlayer opens instead, and which way it was made (for the logs): `rescue-hls`, `rescue-ts`, `rescue-flv`, `rescue-remux`, `rescue-file`, `rescue-dash`.
     public struct Rescued: Sendable {
         public let url: URL
         public let rung: String
@@ -64,6 +64,8 @@ public enum PlaybackRescue {
         case playlist, transportStream, flv
         /// A container the repackager opens and AVPlayer doesn't (`Remux.handles`).
         case container
+        /// A DASH manifest (MPD), as a plugin's proxy sends one (`application/dash+xml`): AVPlayer opens none.
+        case dashManifest
         /// A file AVPlayer may open: MP4, QuickTime, MP3, AAC, or anything not recognised.
         case file
         /// A web page or an error message: nothing to play.
@@ -80,6 +82,8 @@ public enum PlaybackRescue {
         if transportStream(bytes) { return .transportStream }
         if transportStream(bytes, packet: 192, sync: 4) { return .container } // M2TS: a Blu-ray file, repackaged
         if Remux.handles(Data(bytes)) { return .container }
+        // Before the page test: a manifest begins with `<?xml` too.
+        if DashManifest.names(Data(bytes)) { return .dashManifest }
         let lower = text.prefix(256).lowercased()
         if lower.hasPrefix("<!doctype") || lower.hasPrefix("<html") || lower.hasPrefix("<?xml") || lower.hasPrefix("{") || lower.hasPrefix("<head") {
             return .page
@@ -151,6 +155,13 @@ public enum PlaybackRescue {
                 if response.expectedContentLength < 0, ["mp3", "aac"].contains(name) { throw TVError.unsupported("an endless sound") }
                 let address = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: name)
                 return remember(Rescued(url: address, rung: "rescue-file"), Entry(session: session.id))
+            case .dashManifest:
+                // Plays as local HLS, as an MPD AVPlayer can't open does (`ContainerRescue`). A proxy that answers
+                // AVPlayer's first range with the whole manifest (-12939) came here and was turned away as a web page:
+                // "this device doesn't support this video format" (#4973).
+                session.close()
+                guard let master = await ContainerRescue.dashManifest(url, headers: headers) else { throw TVError.unsupported("a DASH manifest this can't read") }
+                return remember(Rescued(url: master, rung: "rescue-dash"), Entry())
             case .page:
                 throw TVError.unsupported("the link sends a web page")
             }

@@ -65,14 +65,21 @@ public struct Account: Codable, Sendable, Equatable {
             public var fixed: Int
             /// A suggested idea the developer adopted (the `adopted` label).
             public var adopted: Int
+            /// A merged pull request.
             public var pullRequest: Int
+            /// An easy (small) merged pull request instead, merged from 2026-12-06 on. The app never says where "easy"
+            /// ends (the server's line count), so nobody aims just past it. A server from before sends none: standard.
+            public var pullRequestSmall: Int
             /// The server's own (yingxia-accounts wrangler.jsonc), for explaining points before an account or a server
             /// has sent any.
-            public static let standard = Rules(daily: 1, sent: 1, sentPerDay: 3, fixed: 50, adopted: 100, pullRequest: 500)
+            public static let standard = Rules(daily: 1, sent: 1, sentPerDay: 3, fixed: 50, adopted: 100, pullRequest: 500,
+                                               pullRequestSmall: 100)
 
-            public init(daily: Int, sent: Int, sentPerDay: Int, fixed: Int, adopted: Int, pullRequest: Int) {
+            public init(daily: Int, sent: Int, sentPerDay: Int, fixed: Int, adopted: Int, pullRequest: Int,
+                        pullRequestSmall: Int) {
                 self.daily = daily; self.sent = sent; self.sentPerDay = sentPerDay
                 self.fixed = fixed; self.adopted = adopted; self.pullRequest = pullRequest
+                self.pullRequestSmall = pullRequestSmall
             }
 
             /// A server from before fixed bugs had their own rule paid them as adopted.
@@ -84,6 +91,7 @@ public struct Account: Codable, Sendable, Equatable {
                 adopted = try values.decode(Int.self, forKey: .adopted)
                 fixed = try values.decodeIfPresent(Int.self, forKey: .fixed) ?? adopted
                 pullRequest = try values.decode(Int.self, forKey: .pullRequest)
+                pullRequestSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestSmall) ?? Self.standard.pullRequestSmall
             }
         }
         public var total: Int
@@ -95,7 +103,10 @@ public struct Account: Codable, Sendable, Equatable {
         public var fixed: Int
         /// Suggested ideas the developer adopted.
         public var adopted: Int
+        /// Merged pull requests earning `rules.pullRequest` each; small ones are in `pullRequestsSmall`.
         public var pullRequests: Int
+        /// Small merged pull requests, `rules.pullRequestSmall` each; 0 from a server from before.
+        public var pullRequestsSmall: Int
         /// Added (or taken away) by the developer.
         public var adjusted: Int
         public var rules: Rules
@@ -108,12 +119,17 @@ public struct Account: Codable, Sendable, Equatable {
             fixed = try values.decodeIfPresent(Int.self, forKey: .fixed) ?? 0
             adopted = try values.decode(Int.self, forKey: .adopted)
             pullRequests = try values.decode(Int.self, forKey: .pullRequests)
+            pullRequestsSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestsSmall) ?? 0
             adjusted = try values.decode(Int.self, forKey: .adjusted)
             rules = try values.decode(Rules.self, forKey: .rules)
         }
 
         /// What fixed bugs and adopted ideas brought together.
         public var feedbackEarned: Int { fixed * rules.fixed + adopted * rules.adopted }
+        /// Every merged pull request that counts, small or not.
+        public var merged: Int { pullRequests + pullRequestsSmall }
+        /// What merged pull requests brought together.
+        public var pullRequestsEarned: Int { pullRequests * rules.pullRequest + pullRequestsSmall * rules.pullRequestSmall }
     }
 
     /// A merged pull request that counts for the person.
@@ -121,6 +137,10 @@ public struct Account: Codable, Sendable, Equatable {
         public var number: Int
         public var title: String
         public var merged: Double
+        /// Small (few lines changed), so it earns `points` = the small rule; nil from a server from before.
+        public var small: Bool?
+        /// What it earned; nil from a server from before.
+        public var points: Int?
         public var id: Int { number }
     }
 
@@ -498,16 +518,16 @@ public enum AccountKeychain {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        guard Keychain.copyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     public static func save(_ token: String?) {
-        SecItemDelete(query as CFDictionary)
+        Keychain.delete(query as CFDictionary)
         guard let token else { return }
         var item = query
         item[kSecValueData as String] = Data(token.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        Keychain.add(item as CFDictionary, nil)
     }
 }
