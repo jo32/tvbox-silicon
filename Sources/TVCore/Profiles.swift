@@ -105,6 +105,7 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
         for address in addresses where ImportedFiles.isImported(address) && !lists(address, besides: nil) {
             ImportedFiles.remove(address)
         }
+        EpisodeSkipSettings.keep(in: nil, for: defaults(for: profile))
         defaults(for: profile).removePersistentDomain(forName: suitePrefix + profile.id)
         suites[profile.id] = nil
         if let folder = folder(for: profile) { try? FileManager.default.removeItem(at: folder) }

@@ -171,6 +171,7 @@ public final class PluginSession {
         finally {
             android.os.Looper.shutdown();
             if (bridge != null) bridge.close();
+            CloudDriveBridge.closeStandardPort();
             AndroidNativeRuntime.close();
             NativeCalls.close();
             if (spider.getClass().getClassLoader() instanceof java.net.URLClassLoader loader) loader.close();

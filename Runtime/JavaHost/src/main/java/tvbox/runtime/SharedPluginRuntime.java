@@ -222,6 +222,7 @@ public final class SharedPluginRuntime {
         sources.clear();
         try { android.os.Looper.shutdown(); } catch (Exception error) { failure = error; }
         try { AndroidNativeRuntime.close(); } catch (Exception error) { failure = error; }
+        try { CloudDriveBridge.closeStandardPort(); } catch (Exception error) { failure = error; }
         try { runtime.loader().close(); } catch (Exception error) { failure = error; }
         if (failure != null) throw failure;
     }
