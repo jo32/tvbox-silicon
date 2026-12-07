@@ -332,17 +332,24 @@ import TVCore
         #endif
     }
     /// Where a profile's library lives: the main defaults and the shared history for the main profile (QA's isolated
-    /// data keeps the player's apart), the profile's own suite and folder for the others.
+    /// data keeps the player's apart), the profile's own suite and folder for the others. Continue Watching and each
+    /// title's skip times are rows of the profile's `UserDatabase`.
     private static func library(for profile: Profile, base: UserDefaults)
         -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?) {
         if !profile.isMain, let folder = Profiles.shared.folder(for: profile) {
             let defaults = Profiles.shared.defaults(for: profile)
-            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), defaults: defaults), folder)
+            let database = UserDatabase.url(folder: folder)
+            EpisodeSkipSettings.keep(in: database, for: defaults)
+            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder)
         }
         if isolated(base) {
             let player = UserDefaults(suiteName: "com.tvbox.yingxia.qa.player") ?? base
-            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), defaults: player), nil)
+            let database = URL.cachesDirectory.appending(path: "qa-player-UserData.sqlite")
+            EpisodeSkipSettings.keep(in: database, for: player)
+            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), database: database, defaults: player), nil)
         }
+        // Tests' own defaults keep their times in them.
+        if base === UserDefaults.standard { EpisodeSkipSettings.keep(in: UserDatabase.mainURL, for: base) }
         return (base, base, .shared, nil)
     }
     init(defaults: UserDefaults = .standard) {
