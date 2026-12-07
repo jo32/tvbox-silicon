@@ -373,8 +373,23 @@ struct GlobalSearchView: View {
     #if DEBUG
     /// `-qaSection search -qaQuery <text>` searches once the subscription has loaded, for screenshots and UI tests.
     private func qaSearch() {
-        guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription,
-              let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
+        guard QALaunch.section == .search, model.keyword.isEmpty, let config = store.subscription else { return }
+        // `-qaQueries "a|b|c"` searches each in turn, the next once one has finished: the memory rig of #4932.
+        if let queries = UserDefaults.standard.string(forKey: "qaQueries")?.split(separator: "|").map(String.init), !queries.isEmpty {
+            Task {
+                for query in queries {
+                    model.draft = query; submit(config)
+                    print("QA_SEARCH_BEGIN \(query) sources=\(model.total)")
+                    try? await Task.sleep(for: .seconds(2))
+                    while model.busy { try? await Task.sleep(for: .milliseconds(500)) }
+                    print("QA_SEARCH_END \(query) completed=\(model.completed) results=\(model.videoCount) failures=\(model.failures.count)")
+                    try? await Task.sleep(for: .seconds(5))
+                }
+                print("QA_SEARCHES_DONE")
+            }
+            return
+        }
+        guard let text = UserDefaults.standard.string(forKey: "qaQuery") else { return }
         model.draft = text; submit(config)
         // `-qaSearchSources 1` opens Sources to Search over the results.
         // A moment later: on tvOS a sheet asked for while the search is starting never showed.
