@@ -64,17 +64,22 @@ struct SearchWorkSourcesView: View {
     @Environment(Store.self) private var store
     let card: SearchCard
     let config: Subscription
+    /// Copies whose source the viewer hasn't hidden; hiding one from its row (#4385) takes it off this page too.
+    private var visiblePosters: [SearchPoster] {
+        card.posters.filter { !store.hiddenSources.contains($0.site, origin: config.origin) }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 LazyVStack(spacing: rowSpacing) {
-                    ForEach(card.posters) { item in
+                    ForEach(visiblePosters) { item in
                         RouteLink {
                             CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
                         } label: { row(item) }
                         .glassRow()
+                        .contextMenu { HideSourceButton(site: item.site, origin: config.origin) }
                         .accessibilityIdentifier("search.work.source")
                     }
                 }
@@ -118,7 +123,7 @@ struct SearchWorkSourcesView: View {
                 if !detail.isEmpty {
                     Text(detail.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                Text(L10n.text("%lld sources", card.posters.count)).font(.headline)
+                Text(L10n.text("%lld sources", visiblePosters.count)).font(.headline)
             }
             Spacer(minLength: 0)
         }

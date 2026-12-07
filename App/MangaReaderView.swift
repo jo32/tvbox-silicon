@@ -43,6 +43,9 @@ import TVCore
     /// for a moment, which flashed on every turn (#1280). A few pages, and at most `decodedBytes`.
     @ObservationIgnored private var decoded: [(key: String, image: CGImage)] = []
     private static let decodedBytes = 160 << 20, decodedCount = 10
+    /// Prefetch tasks by the page and decode they are for: turning on keeps the ones still ahead and cancels
+    /// the rest, so pages already passed don't keep downloading and decoding behind the ones now ahead.
+    @ObservationIgnored private var prefetchTasks: [String: Task<Void, Never>] = [:]
     private var saved = Date.distantPast
     private var released = Date.distantPast
 
@@ -153,28 +156,50 @@ import TVCore
         // The paged reader's next pages are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
         let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
+        var next: [String: Task<Void, Never>] = [:]
         for (offset, url) in ahead.enumerated() {
-            Task(priority: .utility) {
-                guard let data = try? await pageData(url, chapter: chapter) else { return }
+            // The offset only matters as whether this page is decoded ahead, not merely downloaded.
+            let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(offset < 3)"
+            if let existing = prefetchTasks[taskKey] {
+                next[taskKey] = existing
+                continue
+            }
+            next[taskKey] = Task(priority: .utility) {
+                guard let data = try? await pageData(url, chapter: chapter), !Task.isCancelled else {
+                    // A failed prefetch leaves the table, so the next turn can try it again.
+                    if !Task.isCancelled { prefetchTasks[taskKey] = nil }
+                    return
+                }
                 let shape = await Task.detached(priority: .utility) { MangaPageRender.aspect(data) }.value
                 if let shape, shapes[url] == nil { shapes[url] = CGFloat(shape) }
-                guard width > 0, offset < 3 else { return }
+                guard width > 0, offset < 3, !Task.isCancelled else { return }
                 let parts: [MangaPiece.Part] = split && MangaSpreads.isSpread(aspect: shape) ? [.left, .right] : [.whole]
                 for part in parts where decodedPage(url, width: width, part: part, trim: trim) == nil {
+                    guard !Task.isCancelled else { return }
                     let key = renderKey(url)
-                    guard let page = await Task.detached(priority: .utility, operation: {
+                    guard let page = await MangaDecodeGate.shared.decode(foreground: false, operation: {
                         MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)
-                    }).value else { return }
+                    }), !Task.isCancelled else { return }
                     shown(page, url: url, part: part)
                     keepDecoded(page.image, url: url, width: width, part: part, trim: trim)
+                    guard !Task.isCancelled else { return }
                     // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
-                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width) {
+                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width), !Task.isCancelled {
                         keepDecoded(better, url: url, width: width, part: part, trim: trim)
                     }
                 }
             }
         }
+        for (key, task) in prefetchTasks where next[key] == nil { task.cancel() }
+        prefetchTasks = next
         if position.page >= pages.count - 3, !mode.paged { Task { await loadNext() } }
+    }
+
+    /// Stops prefetching when the reader goes away. A decode already running can't be stopped, but it keeps
+    /// its gate slot until it finishes and its result is dropped.
+    func cancelPrefetch() {
+        prefetchTasks.values.forEach { $0.cancel() }
+        prefetchTasks = [:]
     }
 
     func save(force: Bool) {
@@ -234,6 +259,81 @@ import TVCore
     /// Pages upscaled with one choice aren't the ones another wants (Upscale Pages).
     private static func decodedKey(_ url: String, _ width: CGFloat, _ part: MangaPiece.Part, _ trim: Bool) -> String {
         "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.current.rawValue)|\(url)"
+    }
+}
+
+/// Bitmap decodes for manga pages and the detail hero, at most two at once (#5086). Prefetching takes only
+/// one of the two places, so a page on screen never waits behind two pages nobody has reached; foreground
+/// decodes also go before queued prefetches. Cancelling while queued removes the decode before it starts.
+/// A decode already running is synchronous ImageIO work and can't be stopped, so it keeps its place until
+/// it finishes even if its waiter has gone.
+actor MangaDecodeGate {
+    static let shared = MangaDecodeGate()
+
+    private struct Waiter {
+        let id: UUID
+        let foreground: Bool
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var running = 0
+    private var runningPrefetch = 0
+    private var waiters: [Waiter] = []
+
+    nonisolated func decode<T: Sendable>(foreground: Bool, operation: @escaping @Sendable () -> T?) async -> T? {
+        guard await acquire(foreground: foreground) else { return nil }
+        guard !Task.isCancelled else {
+            await release(foreground: foreground)
+            return nil
+        }
+        let result = await Task.detached(priority: foreground ? .userInitiated : .utility) { operation() }.value
+        await release(foreground: foreground)
+        return result
+    }
+
+    private func acquire(foreground: Bool) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if canRun(foreground: foreground) {
+                    running += 1
+                    if !foreground { runningPrefetch += 1 }
+                    continuation.resume(returning: true)
+                } else {
+                    waiters.append(Waiter(id: id, foreground: foreground, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
+    }
+
+    private func canRun(foreground: Bool) -> Bool {
+        running < 2 && (foreground || (runningPrefetch == 0 && !waiters.contains { $0.foreground }))
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(returning: false)
+        promote()
+    }
+
+    private func release(foreground: Bool) {
+        running -= 1
+        if !foreground { runningPrefetch -= 1 }
+        promote()
+    }
+
+    private func promote() {
+        while running < 2 {
+            let index = waiters.firstIndex { $0.foreground }
+                ?? (runningPrefetch == 0 ? waiters.firstIndex { !$0.foreground } : nil)
+            guard let index else { return }
+            let waiter = waiters.remove(at: index)
+            running += 1
+            if !waiter.foreground { runningPrefetch += 1 }
+            waiter.continuation.resume(returning: true)
+        }
     }
 }
 
@@ -333,7 +433,7 @@ struct MangaReaderView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { slowOpen = model.opening }
         }
-        .onDisappear { model.save(force: true) }
+        .onDisappear { model.cancelPrefetch(); model.save(force: true) }
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
     }
 
@@ -434,7 +534,9 @@ struct MangaPageImage: View {
         }
         do {
             let data = try await model.pageData(url, chapter: chapter)
-            let page = await Task.detached(priority: .userInitiated) { MangaPageRender.page(data, width: width, part: part, trim: trim, key: key) }.value
+            let page = await MangaDecodeGate.shared.decode(foreground: true) {
+                MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)
+            }
             guard !Task.isCancelled else { return }
             if let page {
                 model.shown(page, url: url, part: part)
