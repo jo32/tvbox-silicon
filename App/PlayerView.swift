@@ -2770,6 +2770,7 @@ private struct DesktopPlaybackView: View {
             ZStack {
                 Color.black
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
+                    .contextMenu { optionsContextMenu }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
@@ -3206,6 +3207,14 @@ private struct DesktopPlaybackView: View {
             .equatable()
     }
 
+    private var optionsContextMenu: some View {
+        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
+                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot,
+                           asContextMenu: true)
+            .equatable()
+    }
+
     private func setTrafficLights(visible: Bool) {
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(kind)?.animator().alphaValue = visible ? 1 : 0
@@ -3268,6 +3277,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
     @Binding var subtitleSlot: ExternalSubtitles.Slot
+    var asContextMenu = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
@@ -3279,73 +3289,80 @@ private struct DesktopOptionsMenu: View, Equatable {
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.session === b.session && a.window === b.window && a.frames === b.frames && a.channel == b.channel
-            && a.playsElsewhere == b.playsElsewhere
+            && a.playsElsewhere == b.playsElsewhere && a.asContextMenu == b.asContextMenu
     }
 
     var body: some View {
-        @Bindable var session = session
-        Menu {
-            Toggle(L10n.text("Loop Playback"), isOn: $session.looping)
-            // A series' intro and outro (#1488), with the player's other settings.
-            if session.canSkip, !session.isLive {
-                SkipTimesMenuButton(session: session) { showsSkip = true }
-                Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        if asContextMenu {
+            menuItems
+        } else {
+            Menu { menuItems } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
+                    .frame(width: 34, height: 34).contentShape(Circle())
             }
-            SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
-            Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
-            Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
-                ForEach(PictureAspect.allCases, id: \.self) { aspect in
-                    Text(aspect.title).tag(aspect)
-                }
-            }
-            .pickerStyle(.menu)
-            Toggle(L10n.text("Float on Top"), isOn: $floats)
-            Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-            Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-            // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
-            Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
-            if showsStatus {
-                Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
-                Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
-            }
-            if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
-            if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
-            if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
-            // The source's qualities (原画, 代理…, #2371) and the stream's own.
-            if PlayerQualityItems.offered(channel, session) {
-                Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
-            }
-            // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
-            // Chinese tracks all read "中文" (#2204).
-            MediaAudioMenus(session: session)
-            Menu(L10n.text("Subtitles")) {
-                MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
-                                 addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
-                                 searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
-                Divider()
-                Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
-            }
-            // The frame on screen, to the Pictures folder at the video's own size (#1342).
-            Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
-                .disabled(!session.showsPicture || frames.busy || playsElsewhere)
-                .accessibilityIdentifier("player.saveFrame")
-            Divider()
-            Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
-            Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
-            Divider()
-            Text(L10n.text("Space: Play / Pause"))
-            Text(L10n.text("← / →: Seek 10s · Shift: 60s"))
-            Text(L10n.text("↑ / ↓: Volume · M: Mute · F: Full Screen"))
-        } label: {
-            Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
-                .frame(width: 34, height: 34).contentShape(Circle())
-        }
             // A borderless menu drew its icon at the leading edge of the circle; a plain one keeps it centred.
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .fixedSize()
             .playerBarButton()
             .help(L10n.text("Playback Options"))
             .accessibilityLabel(L10n.text("Playback Options"))
+        }
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        @Bindable var session = session
+        Toggle(L10n.text("Loop Playback"), isOn: $session.looping)
+        // A series' intro and outro (#1488), with the player's other settings.
+        if session.canSkip, !session.isLive {
+            SkipTimesMenuButton(session: session) { showsSkip = true }
+            Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        }
+        SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
+        Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
+        Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+            ForEach(PictureAspect.allCases, id: \.self) { aspect in
+                Text(aspect.title).tag(aspect)
+            }
+        }
+        .pickerStyle(.menu)
+        Toggle(L10n.text("Float on Top"), isOn: $floats)
+        Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+        Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+        // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
+        Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
+        if showsStatus {
+            Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
+            Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+        }
+        if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
+        if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
+        if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
+        // The source's qualities (原画, 代理…, #2371) and the stream's own.
+        if PlayerQualityItems.offered(channel, session) {
+            Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
+        }
+        // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
+        // Chinese tracks all read "中文" (#2204).
+        MediaAudioMenus(session: session)
+        Menu(L10n.text("Subtitles")) {
+            MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
+                             addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
+                             searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
+            Divider()
+            Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+        }
+        // The frame on screen, to the Pictures folder at the video's own size (#1342).
+        Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
+            .disabled(!session.showsPicture || frames.busy || playsElsewhere)
+            .accessibilityIdentifier("player.saveFrame")
+        Divider()
+        Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
+        Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
+        Divider()
+        Text(L10n.text("Space: Play / Pause"))
+        Text(L10n.text("← / →: Seek 10s · Shift: 60s"))
+        Text(L10n.text("↑ / ↓: Volume · M: Mute · F: Full Screen"))
     }
 }
 
