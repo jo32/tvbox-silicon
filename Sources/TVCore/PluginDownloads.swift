@@ -157,15 +157,22 @@ actor PluginDownloads {
             if meta.expires <= Date(), !revalidating.contains(url) {
                 revalidating.insert(url)
                 Task.detached(priority: .utility) { [self] in
-                    _ = try? await self.download(url, http: http, key: nil, stored: stored, declared: declared)
-                    await self.revalidated(url)
+                    let fresh = try? await self.download(url, http: http, key: nil, stored: stored, declared: declared)
+                    await self.revalidated(url, fresh: fresh)
                 }
             }
             report(key, .reusing); return data
         }
         return try await download(url, http: http, key: key, stored: nil, declared: declared)
     }
-    private func revalidated(_ url: URL) { revalidating.remove(url) }
+    /// The background refresh of `url` finished. The expired copy served meanwhile sits in memory for a whole lifetime:
+    /// a plugin that changed replaces it now, or the refreshed copy stayed hidden for minutes after a subscription
+    /// refresh (#5072). An unchanged or failed refresh keeps it, so a host that can't be reached is still asked only
+    /// once a lifetime, not on every request.
+    private func revalidated(_ url: URL, fresh: Data?) {
+        revalidating.remove(url)
+        if let fresh, let hit = cached[url], hit.data != fresh { cached[url] = nil }
+    }
     /// Fetches the plugin, or confirms the stored copy with a conditional request. A nil key reports no progress.
     private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, declared: String?) async throws -> Data {
         func report(_ key: String?, _ stage: PluginPreparation.Stage, _ received: Int64 = 0, _ expected: Int64? = nil) {
