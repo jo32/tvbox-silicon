@@ -321,7 +321,11 @@ struct MangaSourceBrowse: View {
             shelves = result.shelves
             shelvesLoaded = true
             loadedPage = requested
-        } catch { shelves = []; shelfFailure = error.mangaMessage }
+        } catch {
+            // Not this page any more: going back to the page held before must fetch it again, not show
+            // this failure as its shelves.
+            shelves = []; shelfFailure = error.mangaMessage; loadedPage = nil
+        }
     }
 }
 
