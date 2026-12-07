@@ -213,6 +213,18 @@ import TVCore
             else { defaults.removeObject(forKey: "launchSection") }
         }
     }
+    /// Sections the viewer chose to keep out of the tab bar and sidebar (#5359), per profile.
+    /// Watch Now and Settings are never among them, so there is always a way back.
+    var userHiddenSections: Set<AppSection> = [] {
+        didSet { defaults.set(userHiddenSections.map(\.rawValue).sorted(), forKey: "userHiddenSections") }
+    }
+    func setSection(_ section: AppSection, hidden: Bool) {
+        guard section != .home, section != .settings else { return }
+        if hidden {
+            userHiddenSections.insert(section)
+            if self.section == section { self.section = .home }
+        } else { userHiddenSections.remove(section) }
+    }
     /// Where the app opens: the launch page, unless it is hidden now (Music before extras, Manga or Novels with no
     /// list), which would open on a tab that isn't there.
     var openingSection: AppSection {
@@ -240,6 +252,7 @@ import TVCore
         var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
+        hidden += userHiddenSections.filter { !hidden.contains($0) }
         return hidden
     }
     /// The open profile's defaults: the main defaults for the main profile.
@@ -369,6 +382,7 @@ import TVCore
         profileFolder = library.folder
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
+        userHiddenSections = Set((library.defaults.stringArray(forKey: "userHiddenSections") ?? []).compactMap(AppSection.init(rawValue:))).subtracting([.home, .settings])
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
@@ -525,6 +539,7 @@ import TVCore
         rememberSiteLists("")
         loadSubscriptions(resetting: true)
         launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
+        userHiddenSections = Set((defaults.stringArray(forKey: "userHiddenSections") ?? []).compactMap(AppSection.init(rawValue:))).subtracting([.home, .settings])
         section = openingSection
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain

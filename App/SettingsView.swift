@@ -1272,6 +1272,8 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
+                FormLink(symbol: "eye.slash.fill", tint: .gray, title: L10n.text("Sections")) { SectionVisibilityView() }
+                    .accessibilityIdentifier("settings.sections")
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
@@ -4941,3 +4943,27 @@ struct FollowAlertsSettingsGroup: View {
     }
 }
 #endif
+
+
+/// Which sections the tab bar and sidebar list (#5359): a section switched off leaves both, until
+/// switched back on here. Watch Now and Settings always stay.
+private struct SectionVisibilityView: View {
+    @Environment(Store.self) private var store
+    private static let choices: [AppSection] = [.discover, .live, .music, .manga, .novels, .search, .sites, .history, .favorites, .downloads]
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Self.choices) { section in
+                    Toggle(isOn: Binding(get: { !store.userHiddenSections.contains(section) },
+                                         set: { store.setSection(section, hidden: !$0) })) {
+                        FormLabel(symbol: section.icon, tint: .gray, title: section.title)
+                    }
+                    .settingsSwitch()
+                }
+            } footer: {
+                Text(L10n.text("A section switched off leaves the tab bar and sidebar."))
+            }
+        }
+        .navigationTitle(L10n.text("Sections"))
+    }
+}
