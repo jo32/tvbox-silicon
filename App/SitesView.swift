@@ -2212,11 +2212,15 @@ struct SiteView: View {
     private var orderedCategories: [TVCore.Category] {
         allCategories.filter { !store.tabLayout.isHidden(scope: categoryPinScope, id: $0.id) }
     }
-    private var hiddenCategories: [TVCore.Category] {
-        allCategories.filter { store.tabLayout.isHidden(scope: categoryPinScope, id: $0.id) }
-    }
     private var categoryBar: some View {
-        ChipRow(scrollTo: browser.query.isEmpty ? browser.category : nil) {
+        // Worked out once per drawing, not again for every chip and its menu.
+        let scope = categoryPinScope
+        let all = allCategories
+        let allIDs = all.map(\.id)
+        let orderedCategories = all.filter { !store.tabLayout.isHidden(scope: scope, id: $0.id) }
+        let visibleIDs = orderedCategories.map(\.id)
+        let hiddenCategories = all.filter { store.tabLayout.isHidden(scope: scope, id: $0.id) }
+        return ChipRow(scrollTo: browser.query.isEmpty ? browser.category : nil) {
             GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     if browser.hasRecommendations {
@@ -2226,7 +2230,7 @@ struct SiteView: View {
                     // (#2209). Without home videos there is no chip above, and the source's category stays: the page
                     // opens on it.
                     ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
-                        let pinned = store.pinnedTabs.contains(scope: categoryPinScope, id: item.id)
+                        let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
                         Chip(title: item.name, selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
                             query = ""
                             let filters = CategoryFilter.initialChoices(item.filters)
@@ -2234,11 +2238,10 @@ struct SiteView: View {
                         }
                         .id(item.id)
                         .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1, pin: {
-                            store.pinnedTabs.toggle(scope: categoryPinScope, id: item.id)
+                            store.pinnedTabs.toggle(scope: scope, id: item.id)
                             // In an arranged row the pin also takes the front place, as it does unarranged.
-                            if !pinned, store.tabLayout.hasOrder(scope: categoryPinScope) {
-                                store.tabLayout.saveOrder(scope: categoryPinScope,
-                                                          ids: [item.id] + allCategories.map(\.id).filter { $0 != item.id })
+                            if !pinned, store.tabLayout.hasOrder(scope: scope) {
+                                store.tabLayout.saveOrder(scope: scope, ids: [item.id] + allIDs.filter { $0 != item.id })
                             }
                             // Pinning selects the tab too: the strip scrolls its new front spot into view.
                             if !pinned {
@@ -2247,30 +2250,27 @@ struct SiteView: View {
                                 startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
                             }
                         }, move: { offset in
-                            store.tabLayout.move(scope: categoryPinScope, id: item.id, by: offset,
-                                                 current: allCategories.map(\.id), visible: orderedCategories.map(\.id))
+                            store.tabLayout.move(scope: scope, id: item.id, by: offset, current: allIDs, visible: visibleIDs)
                         }, hide: {
-                            store.tabLayout.setHidden(scope: categoryPinScope, id: item.id, true, current: allCategories.map(\.id))
+                            store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.
                             if browser.category == item.id { query = ""; startRequest { await home() } }
                         })
                     }
-                    if !hiddenCategories.isEmpty { hiddenCategoryMenu }
+                    if !hiddenCategories.isEmpty { hiddenCategoryMenu(hiddenCategories, scope: scope, current: allIDs) }
                 }
             }.padding(.vertical, 4)
         }
     }
 
     /// The row's hidden chips, to bring one (or all) back (#4157).
-    @ViewBuilder private var hiddenCategoryMenu: some View {
+    @ViewBuilder private func hiddenCategoryMenu(_ hidden: [TVCore.Category], scope: String, current: [String]) -> some View {
         Menu {
-            ForEach(hiddenCategories) { item in
-                Button(item.name) {
-                    store.tabLayout.setHidden(scope: categoryPinScope, id: item.id, false, current: allCategories.map(\.id))
-                }
+            ForEach(hidden) { item in
+                Button(item.name) { store.tabLayout.setHidden(scope: scope, id: item.id, false, current: current) }
             }
             Divider()
-            Button(L10n.text("Show All")) { store.tabLayout.showAll(scope: categoryPinScope) }
+            Button(L10n.text("Show All")) { store.tabLayout.showAll(scope: scope) }
         } label: {
             #if os(tvOS)
             Text(L10n.text("Hidden"))
