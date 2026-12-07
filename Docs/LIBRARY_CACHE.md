@@ -96,7 +96,7 @@ source with the same key.
 ## Validation
 
 Run `swift test` and `python3 Scripts/check-localizations.py` for core behavior
-and four-language completeness. `Scripts/test-library-ui.sh <iPad simulator UUID>`
+and five-language completeness. `Scripts/test-library-ui.sh <iPad simulator UUID>`
 creates a separate simulator application and local deterministic HTTP fixture;
 its JAR bridge deliberately returns unavailable and is never installed on a
 physical device. UI cases cover automatic comments, silent absence/failure,
