@@ -15,13 +15,16 @@ export default async function init(argv) {
     if (!['js', 'py', 'api'].includes(type)) throw new Error('--type must be js, py or api');
     const key = (options.key ?? path.basename(folder)).replace(/[^\w-]/g, '_') || 'my_site';
     const name = options.name ?? key;
+    const values = { key, name: name.replace(/[\r\n\u2028\u2029]/g, ' '), nameJSON: JSON.stringify(name) };
     fs.mkdirSync(folder, { recursive: true });
     const template = path.join(cliRoot, 'templates', type);
     const written = [];
     for (const file of fs.readdirSync(template)) {
         const target = path.join(folder, file === 'site.js' ? `${key}.js` : file === 'site.py' ? `${key}.py` : file);
         if (fs.existsSync(target)) throw new Error(`${target} already exists`);
-        fs.writeFileSync(target, fs.readFileSync(path.join(template, file), 'utf8').replaceAll('{{key}}', key).replaceAll('{{name}}', name));
+        // JSON string literals also work in Python; keep the display name on one line in comments.
+        const source = fs.readFileSync(path.join(template, file), 'utf8').replace(/{{(key|name|nameJSON)}}/g, (_, field) => values[field]);
+        fs.writeFileSync(target, source);
         written.push(path.relative(process.cwd(), target) || target);
     }
     out(green(`Created ${written.join(', ')}`));

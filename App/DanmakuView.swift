@@ -64,6 +64,17 @@ struct DanmakuOverlay: View {
 }
 
 #if os(tvOS) || os(iOS)
+/// The link keeps its target alive: with `self` as the target, the link and its owner only die when `stop()`
+/// runs first, so a missed `stop()` leaked the driver or the layer view with its player (#5086). The proxy breaks
+/// the cycle — the link holds the proxy, the proxy holds only the step closure, and the closure holds its owner
+/// weakly — so the owner can go away, and the link then stops itself on its next tick. No `deinit` backstop: a
+/// nonisolated deinit can't touch the main-actor link, and the next tick already invalidates it.
+private final class DanmakuDisplayLinkProxy: NSObject {
+    private let step: (CADisplayLink) -> Void
+    init(step: @escaping (CADisplayLink) -> Void) { self.step = step; super.init() }
+    @objc func tick(_ link: CADisplayLink) { step(link) }
+}
+
 /// Ticks the danmaku canvas at 60 Hz or more (#2785, #3431). A TimelineView follows the display's refresh rate, so after
 /// frame-rate matching drops the display to the video's rate the comments drew at 25 Hz while the controls were hidden
 /// (and back at 60 Hz once they showed). Asking for 60+ Hz keeps the canvas smooth while the video plays at its own
@@ -79,7 +90,12 @@ struct DanmakuOverlay: View {
 
     func start() {
         guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        let proxy = DanmakuDisplayLinkProxy { [weak self] link in
+            guard let self else { link.invalidate(); return }
+            // The link fires on the main run loop, as it did with `self` as its target.
+            MainActor.assumeIsolated { self.step(link) }
+        }
+        let link = CADisplayLink(target: proxy, selector: #selector(DanmakuDisplayLinkProxy.tick(_:)))
         // 60, as on the other platforms: faster looked no different and drew twice as often.
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
@@ -88,7 +104,6 @@ struct DanmakuOverlay: View {
 
     func stop() { link?.invalidate(); link = nil }
 
-    // No deinit: the link holds its target until `stop()` invalidates it, which the canvas does as it goes away.
     @objc private func step(_ link: CADisplayLink) { target = link.targetTimestamp; tick += 1 }
 }
 #endif
@@ -192,7 +207,12 @@ final class DanmakuLayerView: UIView {
 
     private func start() {
         guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        let proxy = DanmakuDisplayLinkProxy { [weak self] link in
+            guard let self else { link.invalidate(); return }
+            // The link fires on the main run loop, as it did with `self` as its target.
+            MainActor.assumeIsolated { self.step(link) }
+        }
+        let link = CADisplayLink(target: proxy, selector: #selector(DanmakuDisplayLinkProxy.tick(_:)))
         // Only to bring comments on and take them off; Core Animation moves them at the screen's own rate.
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
         link.add(to: .main, forMode: .common)

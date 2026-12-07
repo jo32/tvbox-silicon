@@ -160,6 +160,141 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     #expect(resolver.candidates(for: track).map { "\($0.provider.rawValue):\($0.platform.rawValue)" } == ["nianxin:kuwo", "vkeys:qq", "lx:qq", "lx:kuwo"])
 }
 
+private func foregroundLXScript(name: String, wait: Int, catalogs: [String] = ["tx"]) -> String {
+    let sources = catalogs.map { "\($0): { type: 'music', actions: ['musicUrl'], qualitys: ['flac'] }" }.joined(separator: ", ")
+    return """
+    /*! @name \(name)
+     */
+    const { on, send } = globalThis.lx;
+    on('request', async () => {
+      await new Promise(resolve => setTimeout(resolve, \(wait)));
+      return 'https://audio.example/\(name)';
+    });
+    send('inited', { sources: { \(sources) } });
+    """
+}
+
+@Test(arguments: [true, false]) func lxForegroundFallbackMustVerifyLossless(fallbackIsLossless: Bool) async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let first = try await library.add(script: foregroundLXScript(name: "first", wait: 3_500), origin: nil, runtime: runtime)
+    let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0), origin: nil, runtime: runtime)
+    if fallbackIsLossless { await runtime.close(fallback.id) }
+    let provider = try #require(LXMusicProvider(sources: [first, fallback], library: library, runtime: runtime, health: health))
+    let track = MusicTrack(platform: .qq, songID: "q", title: "t", artists: ["a"], duration: 120)
+    let checked = try await provider.resolveForForegroundPlayback("q", platform: .qq, track: track, deadline: Date().addingTimeInterval(10)) { stream in
+        let codec: MusicCodec = stream.upstream == "lx:fallback" && !fallbackIsLossless ? .mp3 : .flac
+        return MusicProbeResult(format: MusicAudioFormat(codec: codec), duration: 120, completeness: .complete, evidence: [.header])
+    }
+    #expect(checked?.stream.upstream == (fallbackIsLossless ? "lx:fallback" : "lx:first"))
+    #expect(checked?.probe.format.isLossless == true)
+    #expect(await health.remaining("lx") == 58)
+    #expect(await health.failing(LXMusicProvider.healthKey(first, .qq)) == false)
+}
+
+@Test func lxFastForegroundSoundUsesOneRequest() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let first = try await library.add(script: foregroundLXScript(name: "first", wait: 0), origin: nil, runtime: runtime)
+    let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0), origin: nil, runtime: runtime)
+    let provider = try #require(LXMusicProvider(sources: [first, fallback], library: library, runtime: runtime, health: health))
+    let track = MusicTrack(platform: .qq, songID: "q", title: "t", artists: ["a"], duration: 120)
+    let checked = try await provider.resolveForForegroundPlayback("q", platform: .qq, track: track, deadline: Date().addingTimeInterval(10)) { _ in
+        MusicProbeResult(format: MusicAudioFormat(codec: .flac), duration: 120, completeness: .complete, evidence: [.header])
+    }
+    #expect(checked?.stream.upstream == "lx:first")
+    #expect(await health.remaining("lx") == 59)
+}
+
+@Test(arguments: [MusicCodec.flac, .mp3], [MusicCompleteness.complete, .preview, .unknown])
+func lxParallelCatalogSpendsOneRequestAndRequiresVerifiedLossless(codec: MusicCodec, completeness: MusicCompleteness) async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let cooling = try await library.add(script: foregroundLXScript(name: "cooling", wait: 0, catalogs: ["wy"]), origin: nil, runtime: runtime)
+    let first = try await library.add(script: foregroundLXScript(name: "first", wait: 0, catalogs: ["wy"]), origin: nil, runtime: runtime)
+    let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0, catalogs: ["wy"]), origin: nil, runtime: runtime)
+    await health.record(LXMusicProvider.healthKey(cooling, .netease), error: .timeout)
+    await health.record(LXMusicProvider.healthKey(cooling, .netease), error: .timeout)
+    let provider = try #require(LXMusicProvider(sources: [cooling, first, fallback], library: library, runtime: runtime, health: health))
+    let track = MusicTrack(platform: .netease, songID: "n", title: "t", artists: ["a"], duration: 120)
+    let checked = try await provider.resolveForParallelCatalog("n", platform: .netease, track: track, deadline: Date().addingTimeInterval(5)) { stream in
+        #expect(stream.upstream == "lx:first")
+        return MusicProbeResult(format: MusicAudioFormat(codec: codec), duration: 120, completeness: completeness, evidence: [.header])
+    }
+    #expect((checked != nil) == (codec == .flac && completeness == .complete))
+    #expect(await health.remaining("lx") == 59)
+}
+
+@Test func lxParallelCatalogSkipsTheScriptSolvingAnotherCatalog() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let busy = try await library.add(script: foregroundLXScript(name: "busy", wait: 0, catalogs: ["tx", "wy"]), origin: nil, runtime: runtime)
+    let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0, catalogs: ["wy"]), origin: nil, runtime: runtime)
+    await runtime.close(fallback.id)
+    let provider = try #require(LXMusicProvider(sources: [busy, fallback], library: library, runtime: runtime, health: health))
+    let admitted = AsyncStream<Void>.makeStream(), release = AsyncStream<Void>.makeStream()
+    let primary = Task {
+        defer { admitted.continuation.finish() }
+        return try await runtime.musicURL(busy, library: library, key: "tx", quality: "flac", musicInfo: [:]) {
+            try await health.admit("lx")
+            admitted.continuation.yield(())
+            var events = release.stream.makeAsyncIterator()
+            _ = await events.next()
+        }
+    }
+    defer { release.continuation.finish(); primary.cancel() }
+    var events = admitted.stream.makeAsyncIterator()
+    try #require(await events.next() != nil)
+    let track = MusicTrack(platform: .netease, songID: "n", title: "t", artists: ["a"], duration: 120)
+    let checked = try await provider.resolveForParallelCatalog("n", platform: .netease, track: track, deadline: Date().addingTimeInterval(5)) { _ in
+        MusicProbeResult(format: MusicAudioFormat(codec: .flac), duration: 120, completeness: .complete, evidence: [.header])
+    }
+    #expect(checked?.stream.upstream == "lx:fallback")
+    #expect(await health.remaining("lx") == 58)
+    release.continuation.finish()
+    let primaryURL = try await primary.value
+    #expect(primaryURL.path() == "/busy")
+}
+
+@Test func lxParallelCatalogDoesNotEvictAnActiveSessionAtCapacity() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let cold = try await library.add(script: foregroundLXScript(name: "cold", wait: 0), origin: nil, runtime: runtime)
+    let active = try await library.add(script: foregroundLXScript(name: "active", wait: 0), origin: nil, runtime: runtime)
+    for number in 1..<LXSourceRuntime.maximumSessions {
+        _ = try await library.add(script: foregroundLXScript(name: "warm-\(number)", wait: 0), origin: nil, runtime: runtime)
+    }
+    let provider = try #require(LXMusicProvider(sources: [cold], library: library, runtime: runtime, health: health))
+    let admitted = AsyncStream<Void>.makeStream(), release = AsyncStream<Void>.makeStream()
+    let primary = Task {
+        defer { admitted.continuation.finish() }
+        return try await runtime.musicURL(active, library: library, key: "tx", quality: "flac", musicInfo: [:]) {
+            admitted.continuation.yield(())
+            var events = release.stream.makeAsyncIterator()
+            _ = await events.next()
+        }
+    }
+    defer { release.continuation.finish(); primary.cancel() }
+    var events = admitted.stream.makeAsyncIterator()
+    try #require(await events.next() != nil)
+
+    let track = MusicTrack(platform: .qq, songID: "q", title: "t", artists: ["a"], duration: 120)
+    let checked = try await provider.resolveForParallelCatalog("q", platform: .qq, track: track, deadline: Date().addingTimeInterval(5)) { _ in
+        Issue.record("A cold speculative lookup reached the probe at capacity")
+        return MusicProbeResult(format: MusicAudioFormat(codec: .flac), duration: 120, completeness: .complete, evidence: [.header])
+    }
+    #expect(checked == nil)
+    #expect(await health.remaining("lx") == 60)
+    release.continuation.finish()
+    let result = try await primary.value
+    #expect(result.path() == "/active")
+}
+
 @Test func rsaWithoutPaddingMatchesNode() throws {
     let attributes: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 1024]
     let privateKey = try #require(SecKeyCreateRandomKey(attributes as CFDictionary, nil))

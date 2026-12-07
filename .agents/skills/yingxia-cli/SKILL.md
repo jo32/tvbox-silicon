@@ -75,7 +75,7 @@ Useful options:
 
 - `run --raw` prints only the spider's JSON (pipe it to a file or `jq`); `--verbose` also prints the spider's log.
 - `check --json` prints machine-readable results; `--output <dir>` writes `results.json` plus each call's params,
-  log and error in `<dir>/evidence/<site>/`. Read those instead of guessing.
+  log and error in `<dir>/evidence/<n>-<site>/` (`<n>` = the source's place in the run). Read those instead of guessing.
 - In those results `ok` is always a Boolean: `true` passed, `false` failed (`failed` names the stage, `error` says why).
   A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
 - `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the

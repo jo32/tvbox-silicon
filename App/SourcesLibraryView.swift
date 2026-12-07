@@ -405,6 +405,19 @@ struct SourcesLibraryView: View {
                 Label(L10n.text("Copy"), systemImage: "doc.on.doc")
             }
             #endif
+            #if !os(tvOS)
+            // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
+            if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
+                Button { store.moveSubscription(entry, by: -1) } label: {
+                    Label(L10n.text("Move Up"), systemImage: "arrow.up")
+                }
+                .disabled(index == 0)
+                Button { store.moveSubscription(entry, by: 1) } label: {
+                    Label(L10n.text("Move Down"), systemImage: "arrow.down")
+                }
+                .disabled(index == store.subscriptions.count - 1)
+            }
+            #endif
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
                 .tint(.red)
     }
@@ -2220,10 +2233,13 @@ struct AddSourceSheet: View {
     }
 
     private var addButton: some View {
-        Button(action: add) {
+        // Busy covers a background import too (launch refresh, auto-update): it holds `store.importing`
+        // and greys this button out, which read as a broken paste with nothing saying why (#5067).
+        let busy = adding || store.importing
+        return Button(action: add) {
             HStack(spacing: 8) {
-                if adding { ProgressView().appControlSize(.small) }
-                Text(adding ? L10n.text("Importing…") : links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add"))
+                if busy { ProgressView().appControlSize(.small) }
+                Text(busy ? L10n.text("Importing…") : links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add"))
             }
             .frame(maxWidth: .infinity)
         }
