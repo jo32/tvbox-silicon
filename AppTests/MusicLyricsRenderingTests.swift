@@ -257,11 +257,14 @@ final class MusicLyricsRenderingTests: XCTestCase {
         let leading = MusicLyricDrawing(line: line, fontSize: 30, width: 180)
         let trailing = MusicLyricDrawing(line: line, fontSize: 30, width: 180, alignment: .trailing)
         XCTAssertEqual(leading.height, trailing.height)
+        let inactive = try render(trailing, at: 1, active: false)
         let unsung = try render(trailing, at: 1)
         let middle = try render(trailing, at: 3)
         let complete = try render(trailing, at: 5)
-        XCTAssertEqual(try render(trailing, at: 1, active: false).1, unsung.1,
-                       "The inactive line and its first active frame must use identical row offsets.")
+        attach([("lyrics-trailing-inactive", inactive.0), ("lyrics-trailing-unsung", unsung.0),
+                ("lyrics-trailing-sweeping", middle.0), ("lyrics-trailing-complete", complete.0)])
+        XCTAssertTrue(inactive.1 == unsung.1,
+                      "The inactive line and its first active frame must use identical row offsets.")
         XCTAssertLessThan(brightness(unsung.1), brightness(middle.1))
         XCTAssertLessThan(brightness(middle.1), brightness(complete.1))
         XCTAssertEqual(try render(trailing, at: 3).1, middle.1)

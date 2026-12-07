@@ -165,12 +165,16 @@ jobs:
             2>&1 | tee build/lyrics-evidence/live-ttml.log
 
       - name: Run native lyric rendering tests
+        id: native_lyrics
+        continue-on-error: true
         run: |
           set -euo pipefail
           PLAYBACK_ONLY_TESTING=PlaybackHistoryTests/MusicLyricsRenderingTests \
             Scripts/test-playback-history.sh macOS 2>&1 | tee build/lyrics-evidence/native-lyrics.log
 
       - name: Run deterministic TTML search UI tests
+        id: ttml_search_ui
+        continue-on-error: true
         run: |
           set -euo pipefail
           # The main project has no UI-test scheme. Use the production App sources in
@@ -289,6 +293,12 @@ jobs:
           # Clear inherited overrides so Scripts/verify.sh owns its shared locks and priority.
           unset VERIFY_DIRECT VERIFY_SLOT VERIFY_STARTED VERIFY_LOCK_DIR VERIFY_SLOTS
           Scripts/verify.sh 2>&1 | tee build/lyrics-evidence/full-verify.log
+
+      - name: Require both native test suites to pass
+        if: ${{ !cancelled() && (steps.native_lyrics.outcome == 'failure' || steps.ttml_search_ui.outcome == 'failure') }}
+        run: |
+          echo '::error::Native rendering or TTML search UI tests failed. See their logs and result bundles.'
+          exit 1
 
       - name: Recheck exact revision and current upstream
         run: |

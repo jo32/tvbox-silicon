@@ -264,9 +264,16 @@ struct MusicLyricDrawing {
         context.setTextDrawingMode(.fill)
         if !active {
             context.setFillColor(dim)
+            // Keep color glyph placement identical to the animated path at fractional row offsets.
+            // CTLineDraw can rasterize emoji differently from CTRunDraw when a trailing row starts.
             for row in rows {
-                context.textPosition = CGPoint(x: row.x, y: height - row.top - row.ascent)
-                CTLineDraw(row.line, context)
+                for run in CTLineGetGlyphRuns(row.line) as! [CTRun] {
+                    context.saveGState()
+                    context.setFillColor(dim)
+                    context.textPosition = CGPoint(x: row.x, y: height - row.top - row.ascent)
+                    CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                    context.restoreGState()
+                }
             }
             return
         }
