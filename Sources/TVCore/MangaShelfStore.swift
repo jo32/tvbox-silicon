@@ -174,10 +174,17 @@ public struct MangaShelfState: Equatable, Sendable {
                     for chapter in chapters { try db.execute("INSERT OR IGNORE INTO comic_read(comic, chapter) VALUES (?, ?)", [.text(comic), .text(chapter)]) }
                 }
             }
-            var read = MangaLibrary.ReadChapters()
-            _ = try db.query("SELECT comic, chapter FROM comic_read") { row in
-                if let comic = row.string(0), let chapter = row.string(1) { read.read[comic, default: []].insert(chapter) }
+            // In key order: each comic's marks come together, so each comic's set is built and stored once.
+            var read = MangaLibrary.ReadChapters(), comic: String?, chapters = Set<String>()
+            _ = try db.query("SELECT comic, chapter FROM comic_read ORDER BY comic") { row in
+                guard let next = row.string(0), let chapter = row.string(1) else { return }
+                if next != comic {
+                    if let comic { read.read[comic] = chapters }
+                    comic = next; chapters = []
+                }
+                chapters.insert(chapter)
             }
+            if let comic { read.read[comic] = chapters }
             written = read.read
             return read
         }
