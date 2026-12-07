@@ -606,16 +606,16 @@ struct DiscoverView: View {
             DiscoverRail {
                 // Lazy, as the other rails: an eager stack laid out every card of the row each time it scrolled in.
                 LazyHStack(spacing: 13) {
-                    ForEach([TMDBCatalog.Feed.family, .animation, .kids], id: \.self) { feed in
-                        RouteLink { DiscoverBrowseView(title: feed.title, filter: .genre(feed == .family ? 10751 : feed == .kids ? 10762 : 16, type: feed == .family ? .movie : .tv)) } label: {
+                    ForEach(tvGenres) { genre in
+                        RouteLink { DiscoverBrowseView(title: genre.title, filter: genre.filter) } label: {
                             HStack(spacing: 15) {
                                 ZStack {
-                                    ForEach(Array(model.items(feed).prefix(3).enumerated()).reversed(), id: \.element.key) { index, item in
-                                        PosterImage(url: item.poster).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
+                                    ForEach(Array(genre.posters.prefix(3).enumerated()).reversed(), id: \.offset) { index, poster in
+                                        PosterImage(url: poster).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
                                             .rotationEffect(.degrees(Double(index) * 5)).offset(x: CGFloat(index) * 9)
                                     }
                                 }.frame(width: 72, height: 80)
-                                Text(feed.title).font(.system(size: 19, weight: .semibold))
+                                Text(genre.title).font(.system(size: 19, weight: .semibold))
                             }
                             .frame(width: 197, height: 92).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 22))
                         }.tmdbCardButton()
@@ -626,8 +626,8 @@ struct DiscoverView: View {
         }
     }
 
-    #if os(tvOS)
     /// Family, animation and kids from their own feeds, then the common genres with covers from every loaded row.
+    /// The phone rail shows the same list as Apple TV, not only the first three (#5303).
     private var tvGenres: [DiscoverTVGenre] {
         let feeds: [(TMDBCatalog.Feed, Int, TMDBMatch.MediaType)] = [(.family, 10751, .movie), (.animation, 16, .tv), (.kids, 10762, .tv)]
         var genres = feeds.map { feed, id, type in DiscoverTVGenre(id: id, title: feed.title, filter: .genre(id, type: type), posters: model.items(feed).compactMap(\.poster)) }
@@ -640,7 +640,6 @@ struct DiscoverView: View {
         }
         return genres
     }
-    #endif
 
     private func rankings(width: CGFloat) -> some View {
         #if os(tvOS)
