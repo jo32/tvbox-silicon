@@ -1,30 +1,16 @@
 import Foundation
 
-/// Lightweight site scripts bundled in `ScriptAssets/sites`: JavaScript ports of JAR spiders that run
-/// on the in-process QuickJS runtime on every platform, with no JVM, DEX conversion or native guard.
-/// `sites/index.json` lists the enabled `csp_` classes; any other class keeps its original runtime.
+/// JavaScript ports of TVBox `csp_` JAR spiders. The app bundles none: Yingxia's own subscription lists them
+/// (`yingxiaPorts`, see `CloudSources.ports`), and they run on the in-process QuickJS runtime on every platform,
+/// with no JVM, DEX conversion or native guard.
 ///
 /// A ported source is still a JAR source (`runtime == .jar`): its port is tried first, and when the
 /// port fails or answers with nothing usable, the request goes to the source's JAR spider instead.
 enum LiteSites {
-    struct Entry: Decodable { let script: String }
-    private struct Index: Decodable { let classes: [String: Entry] }
-
-    static let enabled: [String: Entry] = {
-        guard let text = ScriptAssets.bundled("assets://sites/index.json") else { return [:] }
-        do { return try JSONDecoder().decode(Index.self, from: Data(text.utf8)).classes }
-        catch {
-            Diagnostics.shared.record(.error, "lite.index", "sites/index.json is invalid: \(error)")
-            return [:]
-        }
-    }()
-
-    /// The bundled script for a `csp_` class, or nil when the class has no enabled port.
-    static func script(for api: String) -> URL? {
-        guard api.hasPrefix("csp_"), let entry = enabled[String(api.dropFirst(4))] else { return nil }
-        // A port can also be one of Yingxia's own scripts, served with its subscription (`CloudSources`).
-        if entry.script.hasPrefix("https://") { return URL(string: entry.script) }
-        return URL(string: "assets://sites/" + entry.script)
+    /// The port for a `csp_` class in `ports` (class name without the prefix -> script), or nil when there is none.
+    static func script(for api: String, in ports: [String: URL]) -> URL? {
+        guard api.hasPrefix("csp_") else { return nil }
+        return ports[String(api.dropFirst(4))]
     }
 
     /// Why a port's answer counts as unsupported, so the JAR should answer instead; nil when it is usable.
@@ -60,11 +46,13 @@ actor LiteFallback {
 }
 
 extension Site {
-    /// The bundled lite script tried before this source's JAR spider, if one is enabled. A source whose
+    /// The port tried before this source's JAR spider, if Yingxia's subscription lists one. A source whose
     /// ext is itself a script (drpy-style `csp_` loaders) keeps the JAR: the port cannot run that script.
-    public var liteScript: URL? {
+    public var liteScript: URL? { liteScript(in: CloudSources.ports) }
+
+    func liteScript(in ports: [String: URL]) -> URL? {
         guard type == 3, !extIsScript else { return nil }
-        return LiteSites.script(for: api)
+        return LiteSites.script(for: api, in: ports)
     }
     /// Whether the source can run its lite port here.
     public var runsLitePort: Bool { liteScript != nil && ScriptRuntime.available }
