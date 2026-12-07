@@ -240,17 +240,19 @@ import XCTest
     }
 
     private func visibleControl(_ label: String, in app: XCUIApplication) -> XCUIElement? {
-        // SwiftUI Menu is a native menu/pop-up button on macOS, and its entries are menu items.
-        // Query interactive types directly so a matching text node or hidden parent cannot win.
+        // Native macOS menu controls expose their name as title, which a label predicate misses.
+        // XCTest name matching handles that for both the menu button and its menu items.
         #if os(macOS)
         let queries = [app.menuButtons, app.popUpButtons, app.buttons, app.menuItems]
+        let names = label == "More" ? [label, "ellipsis"] : [label]
         #else
         let queries = [app.buttons]
+        let names = [label]
         #endif
-        let matching = NSPredicate(format: "identifier == %@ OR label == %@", label, label)
         for query in queries {
-            if let control = query.matching(matching).allElementsBoundByIndex.first(where: { $0.isEnabled && $0.isHittable }) {
-                return control
+            for name in names {
+                let control = query[name]
+                if control.exists && control.isEnabled && control.isHittable { return control }
             }
         }
         return nil
