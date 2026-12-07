@@ -51,7 +51,7 @@ Yingxia (映匣) plays your TVBox subscriptions the way an Apple app should: liv
 | 📲 **Play On** | Like AirPlay: send what's playing on iPhone, iPad or Mac to Yingxia on an Apple TV or another Mac, and it picks up at the same spot. |
 | ⬇️ **Watch offline** | Download episodes and movies to watch without a connection, on every device. |
 | 🎬 **Native playback** | AVPlayer with HLS, clear error screens with Retry, and Picture in Picture. iPhone and iPad add gestures and speeds from 0.5x to 4x; the Mac has a separate player window. |
-| 🧩 **Plugins on device** | Runs JSON, JavaScript and JAR sources, plus Python on Mac. Lightweight ports go first, with the original plugin as a fallback. |
+| 🧩 **Plugins on device** | Runs JSON, JavaScript, JAR and Python sources on every platform. Lightweight ports go first, with the original plugin as a fallback. |
 | 🛟 **Your subscriptions, kept safe** | Import TVBox JSON subscriptions by URL, several at once, merged into one list of sources. A failed refresh never wipes the last working copy. |
 | 🔄 **Stays up to date** | The Mac app updates itself. TestFlight keeps the iPhone, iPad and Apple TV apps current. |
 | 🔒 **Private by design** | No account and no tracking. Subscriptions and history sync through your own iCloud by default (you can turn this off in Settings); only anonymous error reports are sent, and you can turn them off. |
