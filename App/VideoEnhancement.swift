@@ -22,6 +22,7 @@ enum VideoEnhancement {
     static let upscaleKey = "videoUpscale"
     static let smoothKey = "videoSmoothMotion"
     static let hdrKey = "videoSDRToHDR"
+    static let powerSavingKey = "videoPowerSaving"
 
     static var upscaleNote: String { L10n.text("Upscales video smaller than your screen with on-device machine learning.") }
     static var smoothNote: String { L10n.text("Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.") }
@@ -309,7 +310,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         if next.hdr { next.hdrStrength = HDRStrength.stored(defaults.string(forKey: HDRStrength.key)) }
         // Keep native HDR on AVKit even if its 8-bit video output loses the original transfer metadata.
         if sourceHDR == true { next.upscale = false; next.smooth = false }
-        if !allowed(player) { next.upscale = false; next.smooth = false; next.hdr = false }
+        if !allowed(player) || defaults.bool(forKey: VideoEnhancement.powerSavingKey) { next.upscale = false; next.smooth = false; next.hdr = false }
         #if DEBUG
         next.mark = defaults.bool(forKey: "qaEnhanceHUD")
         #endif

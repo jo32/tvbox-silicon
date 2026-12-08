@@ -1038,6 +1038,7 @@ struct FormSettingsView: View {
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
+    @AppStorage(VideoEnhancement.powerSavingKey) private var powerSaving = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
@@ -1396,13 +1397,18 @@ struct FormSettingsView: View {
             }
             if VideoEnhancement.offered {
                 Section {
+                    Toggle(isOn: $powerSaving) {
+                        FormLabel(symbol: "leaf.fill", tint: .green, title: L10n.text("Video Power Saving"), subtitle: L10n.text("Pauses Sharper Picture, Smooth Motion and SDR to HDR while watching"))
+                    }
+                    .settingsSwitch()
                     if VideoEnhancement.canUpscale {
                         Toggle(isOn: $upscalesVideo) {
                             FormLabel(symbol: "wand.and.sparkles", tint: .purple, title: L10n.text("Sharper Picture"), subtitle: upscaleNote)
                         }
                         .settingsSwitch()
                         .settingsAnchor(.sharperPicture)
-                        if upscalesVideo { VideoUpscalerPicker() }
+                        .disabled(powerSaving)
+                        if upscalesVideo { VideoUpscalerPicker().disabled(powerSaving) }
                     }
                     if VideoEnhancement.canSmooth {
                         Toggle(isOn: $smoothsVideo) {
@@ -1410,6 +1416,7 @@ struct FormSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.smoothMotion)
+                        .disabled(powerSaving)
                     }
                     if VideoEnhancement.canConvertHDR {
                         Toggle(isOn: $convertsToHDR) {
@@ -1417,7 +1424,8 @@ struct FormSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.sdrToHDR)
-                        if convertsToHDR { HDRStrengthPicker(note: VideoEnhancement.hdrStrengthNote) }
+                        .disabled(powerSaving)
+                        if convertsToHDR { HDRStrengthPicker(note: VideoEnhancement.hdrStrengthNote).disabled(powerSaving) }
                     }
                 } header: {
                     Text(L10n.text("Picture"))
@@ -2530,6 +2538,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
+    @AppStorage(VideoEnhancement.powerSavingKey) private var powerSaving = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -2862,13 +2871,18 @@ struct PlaybackSettingsView: View {
             }
             if VideoEnhancement.offered {
                 SettingsGroup(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
+                    Toggle(isOn: $powerSaving) {
+                        FormLabel(symbol: "leaf.fill", tint: .green, title: L10n.text("Video Power Saving"), subtitle: L10n.text("Pauses Sharper Picture, Smooth Motion and SDR to HDR while watching"))
+                    }
+                    .settingsSwitch()
                     if VideoEnhancement.canUpscale {
                         Toggle(isOn: $upscalesVideo) {
                             FormLabel(symbol: "wand.and.sparkles", tint: .purple, title: L10n.text("Sharper Picture"))
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("sharper"))
-                        if upscalesVideo { VideoUpscalerPicker() }
+                        .disabled(powerSaving)
+                        if upscalesVideo { VideoUpscalerPicker().disabled(powerSaving) }
                     }
                     if VideoEnhancement.canSmooth {
                         Toggle(isOn: $smoothsVideo) {
@@ -2876,6 +2890,7 @@ struct PlaybackSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("smooth"))
+                        .disabled(powerSaving)
                     }
                     if VideoEnhancement.canConvertHDR {
                         Toggle(isOn: $convertsToHDR) {
@@ -2883,7 +2898,8 @@ struct PlaybackSettingsView: View {
                         }
                         .settingsSwitch()
                         .settingsAnchor(.playbackRow("hdr"))
-                        if convertsToHDR { HDRStrengthPicker().settingsAnchor(.playbackRow("hdrStrength")) }
+                        .disabled(powerSaving)
+                        if convertsToHDR { HDRStrengthPicker().settingsAnchor(.playbackRow("hdrStrength")).disabled(powerSaving) }
                     }
                 }
             }
