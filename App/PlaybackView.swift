@@ -2000,7 +2000,8 @@ import CoreAudio
         guard lines.indices.contains(index), index != line else { return }
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []
-        open(lines[index])
+        // Keep watching from here on the new line (#5388), not from the start.
+        open(lines[index], resumeAt: position.isFinite && position > 0 ? position : nil)
     }
 
     /// The channel's next line not tried since it was chosen, when this one failed or hasn't started (#679); false when
@@ -2042,11 +2043,11 @@ import CoreAudio
         return false
     }
 
-    private func open(_ channel: Channel) {
+    private func open(_ channel: Channel, resumeAt: Double? = nil) {
         savedDownload = channel.url.scheme == DownloadLibrary.scheme
         stop(); error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; loading = true; showsPicture = false; pictureReadiness.reset(); openedAt = .now; sourceDanmaku = []; qualities = []; quality = nil; switchNotice = nil
         let live = channel.replay == nil && (LiveCatalog.isRoom(channel.url) || channel.group == L10n.text("Bilibili Live"))
-        begin(channel, live: live)
+        begin(channel, live: live, resumeAt: resumeAt)
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
@@ -3196,11 +3197,11 @@ import CoreAudio
 
     /// Per-episode state: where its history goes, where it resumes, the intro and outro to skip, its danmaku.
     /// `live` is a live room: it always plays at 1×.
-    private func begin(_ channel: Channel, live: Bool) {
+    private func begin(_ channel: Channel, live: Bool, resumeAt: Double? = nil) {
         historyContext = channel.historyContext
         lastHistoryPosition = nil
         requestedResumePosition = channel.resumePosition
-        pendingResume = channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        pendingResume = live ? nil : (resumeAt.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
         restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
         subtitleScope = Self.subtitleScope(for: channel)
         skipScope = channel.skipScope
