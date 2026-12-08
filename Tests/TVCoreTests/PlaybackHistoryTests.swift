@@ -237,6 +237,25 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(entry.resumePosition(for: twice[0], among: line + twice) == nil)
 }
 
+@Test func aMissingEpisodeIsNamedWithWhereItStopped() {
+    let site = Site(key: "source", name: "Source", type: 1, api: "https://a.example/api", raw: [:])
+    let video = Video(id: "v", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "第012集", address: "a", flag: "line"),
+                                                                    Episode(id: "0-13", name: "", address: "b", flag: "line")])
+    let context = PlaybackHistoryContext(origin: URL(string: "https://a.example/sub.json")!, site: site, video: video, episode: video.episodes[0])
+    // The time as the player writes it: an hour in is 1:58:08, not 118:08 (#5464).
+    let long = context.episodeUnavailableMessage(stoppedAt: 7088)
+    #expect(long.contains("第012集") && long.contains("1:58:08") && !long.contains("118:08"))
+    #expect(context.episodeUnavailableMessage(stoppedAt: 1770).contains("29:30"))
+    // No position to speak of: the episode alone, not "at 0:00".
+    for position in [nil, 0, 0.4] as [Double?] {
+        let message = context.episodeUnavailableMessage(stoppedAt: position)
+        #expect(message.contains("第012集") && !message.contains("0:00"))
+    }
+    // An episode without a name is the video's.
+    let unnamed = PlaybackHistoryContext(origin: URL(string: "https://a.example/sub.json")!, site: site, video: video, episode: video.episodes[1])
+    #expect(unnamed.episodeUnavailableMessage(stoppedAt: 90).contains("龙飞凤舞"))
+}
+
 @Test @MainActor func aTitleOnAnotherSourceGoesOnFromWhereItWas() async throws {
     let suite = "history.crossSource." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
