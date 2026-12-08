@@ -371,7 +371,8 @@ public actor ProgramGuides {
     private var guides: [Key: Loaded] = [:]
     private var loading: [Key: Task<Loaded, Error>] = [:]
     private var days: [Key: (programmes: [Programme], at: Date)] = [:]
-    private var loadingDays: [Key: Task<[Programme]?, Never>] = [:]
+    /// A per-channel request under way, and how many askers wait for it: it ends when the last of them leaves.
+    private var loadingDays: [Key: (task: Task<[Programme]?, Never>, id: UUID, waiters: Int)] = [:]
     /// When a per-channel address that failed may be asked again.
     private var failures: [Key: Date] = [:]
     private let http: HTTPClient
@@ -444,18 +445,29 @@ public actor ProgramGuides {
         if let kept = days[key], now.timeIntervalSince(kept.at) < lifetime { return kept.programmes }
         if let stored = store?.day(key.url, headers: key.headers, day: key.day) { return stored }
         if let retry = failures[key], now < retry { return days[key]?.programmes ?? [] }
-        let task: Task<[Programme]?, Never>
+        let task: Task<[Programme]?, Never>, id: UUID
         if let existing = loadingDays[key] {
-            task = existing
+            (task, id) = (existing.task, existing.id)
+            loadingDays[key]?.waiters += 1
         } else {
+            let fresh = UUID()
             task = Task {
-                defer { loadingDays[key] = nil }
+                defer { if loadingDays[key]?.id == fresh { loadingDays[key] = nil } }
                 return await loadDay(key, date: date, zone: zone)
             }
-            loadingDays[key] = task
+            id = fresh
+            loadingDays[key] = (task, fresh, 1)
         }
-        let result = await task.value
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { Task { await self.leaveDay(key, id: id) } }
         return Task.isCancelled ? nil : result
+    }
+
+    /// An asker of a request under way was cancelled (its row scrolled away). Rows a list scrolls past must not each
+    /// leave a request running: a long list would send hundreds at once, ahead of the rows now on screen.
+    private func leaveDay(_ key: Key, id: UUID) {
+        guard var entry = loadingDays[key], entry.id == id else { return }
+        entry.waiters -= 1
+        if entry.waiters > 0 { loadingDays[key] = entry } else { entry.task.cancel(); loadingDays[key] = nil }
     }
 
     private func loadDay(_ key: Key, date: Date, zone: TimeZone) async -> [Programme]? {

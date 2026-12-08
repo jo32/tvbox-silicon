@@ -7,6 +7,11 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var counts: [String: Int] = [:]
     static func count(_ host: String) -> Int { lock.withLock { counts[host, default: 0] } }
+    /// Requests answered, by host: one given up before its (slow) answer isn't among them.
+    nonisolated(unsafe) private static var answers: [String: Int] = [:]
+    static func answered(_ host: String) -> Int { lock.withLock { answers[host, default: 0] } }
+    private let stopped = NSLock()
+    nonisolated(unsafe) private var isStopped = false
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
@@ -27,11 +32,17 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
             body = #"{"epg_data":[{"start":"08:00","end":"09:00","title":"\#(auth)"}]}"#
         }
         let response = HTTPURLResponse(url: url, statusCode: url.path.contains("fail") ? 503 : 200, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        let answer = { [self] in
+            guard !stopped.withLock({ isStopped }) else { return }
+            Self.lock.withLock { Self.answers[url.host ?? "", default: 0] += 1 }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        // A slow server: the answer comes after a while, unless the request was given up.
+        if url.path.contains("slow") { DispatchQueue.global().asyncAfter(deadline: .now() + 0.4, execute: answer) } else { answer() }
     }
-    override func stopLoading() {}
+    override func stopLoading() { stopped.withLock { isStopped = true } }
 }
 
 @Test func concurrentPerChannelGuideRequestsShareOneDownload() async throws {
@@ -43,6 +54,32 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
     #expect(liveSchedule?.first?.title == "-")
     #expect(replaySchedule == liveSchedule)
     #expect(GuideProtocol.count("concurrent-diyp.guide.test") == 1)
+}
+
+/// A row that scrolls away gives up its request, as before requests were shared; one that another asker still waits
+/// for goes on, for that asker.
+@Test func aPerChannelRequestEndsWhenItsLastAskerLeaves() async throws {
+    let guides = guides(), day = Date()
+    let address = try #require(GuideAddress("https://slow-diyp.guide.test/slow?ch={name}&date={date}"))
+    let alone = Task { await guides.schedule(address, name: "News", on: day) }
+    try await Task.sleep(for: .milliseconds(100))
+    alone.cancel()
+    #expect(await alone.value == nil)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 1)
+    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 0)
+
+    let leaving = Task { await guides.schedule(address, name: "Music", on: day) }
+    let staying = Task { await guides.schedule(address, name: "Music", on: day) }
+    try await Task.sleep(for: .milliseconds(100))
+    leaving.cancel()
+    #expect(await staying.value?.first?.title == "-")
+    #expect(await leaving.value == nil)
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
+    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 1)
+    // The answer was kept: asking again sends nothing.
+    #expect(await guides.schedule(address, name: "Music", on: day)?.first?.title == "-")
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
 }
 
 @Test func concurrentXMLTVLookupsKeepAllRequestedChannels() async throws {
