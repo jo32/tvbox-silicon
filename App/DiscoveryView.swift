@@ -283,6 +283,15 @@ struct GlobalSearchView: View {
         }
     }
 
+    /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
+    /// a row of zero-count chips buries the ones that have results. A source still waiting (`count == nil`) and
+    /// the one selected stay; the Sources menu keeps every source, so one can be left out of the search there.
+    private var chipItems: [SearchSourceItem] {
+        sourceItems.filter { item in
+            item.id.isEmpty || item.count == nil || (item.count ?? 0) > 0 || item.id == model.selectedSource
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
         #if os(tvOS)
@@ -573,7 +582,6 @@ struct GlobalSearchView: View {
 
     private func searchHeader(_ config: Subscription) -> some View {
         @Bindable var model = model
-        let sourceItems = sourceItems
         return VStack(alignment: .leading, spacing: 14) {
             if !model.keyword.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -618,11 +626,11 @@ struct GlobalSearchView: View {
                                        showsSources: showsActivity)
                         .transition(.opacity)
                 }
-                if bySource, sourceItems.count > 1 {
+                if bySource, chipItems.count > 1 {
                     #if os(tvOS)
                     ChipRow {
                         HStack(spacing: 8) {
-                            ForEach(sourceItems) { item in
+                            ForEach(chipItems) { item in
                                 Chip(title: item.count.map { "\(item.name) · \($0)" } ?? item.name, selected: (model.selectedSource ?? "") == item.id,
                                      mark: item.id == Bilibili.siteKey, dot: item.dot) {
                                     model.select(item.id.isEmpty ? nil : item.id)
@@ -636,9 +644,9 @@ struct GlobalSearchView: View {
                     #else
                     // Every chip's menu is built with the row, each time a source answers: a lookup and two titles
                     // worked out once here, not a pass over every answer per chip (#3961).
-                    let sites = Dictionary(sourceItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
+                    let sites = Dictionary(chipItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
                     let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
-                    SourceStrip(items: sourceItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
+                    SourceStrip(items: chipItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
                                 select: { id in model.select(id.isEmpty ? nil : id) },
                                 actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) }, skipsUnchangedChips: true)
                         .holdsSearchUpdates(model, as: "chips")
