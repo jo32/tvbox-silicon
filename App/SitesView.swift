@@ -1590,7 +1590,7 @@ struct SourceOrderEditor: View {
                     Button(L10n.text("Move Up")) { move(site, to: index - 1) }
                 }
                 if index < sites.count - 1 {
-                    Button(L10n.text("Move Down")) { move(site, to: index + 2) }
+                    Button(L10n.text("Move Down")) { move(site, to: index + 1) }
                     Button(L10n.text("Move to Bottom")) { move(site, to: sites.count) }
                 }
             }
@@ -1633,7 +1633,7 @@ struct SourceOrderEditor: View {
                                         Button(L10n.text("Move Up")) { move(site, to: index - 1) }
                                     }
                                     if index < sites.count - 1 {
-                                        Button(L10n.text("Move Down")) { move(site, to: index + 2) }
+                                        Button(L10n.text("Move Down")) { move(site, to: index + 1) }
                                         Button(L10n.text("Move to Bottom")) { move(site, to: sites.count) }
                                     }
                                 }
@@ -1677,10 +1677,12 @@ struct SourceOrderEditor: View {
     }
 
     /// Move one source to an offset, reusing the tvOS dialog's logic. tvOS saves each move at once; elsewhere
-    /// the editor saves on Done, so Cancel can still drop the moves (#2912).
+    /// the editor saves on Done, so Cancel can still drop the moves (#2912). The offset is clamped: "Move to
+    /// Bottom" asks for `sites.count`, a step past the last place, and an unclamped move there lands the source
+    /// nowhere the viewer asked for (#5429).
     private func move(_ site: Site, to offset: Int) {
         guard let index = sites.firstIndex(where: { $0.id == site.id }) else { return }
-        withAnimation(.smooth) { sites.move(fromOffsets: [index], toOffset: offset) }
+        withAnimation(.smooth) { sites.move(fromOffsets: [index], toOffset: max(0, min(offset, sites.count))) }
         #if os(tvOS)
         save()
         #endif
