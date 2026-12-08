@@ -199,6 +199,16 @@ actor DiscoverPainter {
 /// Lives behind the scroll view. Only the cover responds to scroll; the sampled surface stays
 /// screen-sized. The image is already progressively blurred, avoiding live full-screen blur passes.
 struct DiscoverBackdrop: View {
+    /// A smoothstep from clear to `color` between two heights of the box, then the colour to its foot.
+    fileprivate static func footFade(_ color: Color, from: CGFloat, to: CGFloat) -> [Gradient.Stop] {
+        let steps = 8
+        var stops = (0...steps).map { step -> Gradient.Stop in
+            let x = Double(step) / Double(steps)
+            return .init(color: color.opacity(x * x * (3 - 2 * x)), location: from + (to - from) * x)
+        }
+        if to < 1 { stops.append(.init(color: color, location: 1)) }
+        return stops
+    }
     let paint: DiscoverPaint?
     let width: CGFloat
     let heroHeight: CGFloat
@@ -272,8 +282,18 @@ struct DiscoverBackdrop: View {
                         // that moves with the scroll was rendered offscreen again on every frame (#3412). The same
                         // picture: the art shows through the gradient as it did through the mask.
                         .overlay {
-                            LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
-                                           startPoint: .top, endPoint: .bottom)
+                            if fitsWidth {
+                                // The fade ends at the picture's own foot, not the box's: a landscape cover is shorter
+                                // than the box, and a fade measured on the box began under it, so the picture stopped
+                                // at a hard edge above the colour. Eased, over the picture's lower part: a straight ramp
+                                // shows as a band where it starts and where it ends.
+                                let foot = min(1, pictureHeight / max(heroHeight, 1))
+                                LinearGradient(stops: Self.footFade(paint.color, from: max(0, foot - 0.32), to: foot),
+                                               startPoint: .top, endPoint: .bottom)
+                            } else {
+                                LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)
+                            }
                         }
                 }
             }
