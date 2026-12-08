@@ -454,10 +454,10 @@ struct SitesView: View {
             }
             return AnyView(Group {
                 if let index, index > 0 {
-                    Button(L10n.text("Move Left")) { store.moveSourceGroup(id, onto: subscriptions[index - 1], includeHidden: false) }
+                    Button(L10n.text("Move Left")) { store.moveSourceGroup(id, by: -1, includeHidden: false) }
                 }
                 if let index, index < subscriptions.count - 1 {
-                    Button(L10n.text("Move Right")) { store.moveSourceGroup(id, onto: subscriptions[index + 1], includeHidden: false) }
+                    Button(L10n.text("Move Right")) { store.moveSourceGroup(id, by: 1, includeHidden: false) }
                 }
             })
         })
