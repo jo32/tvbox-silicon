@@ -744,6 +744,14 @@ struct NovelReaderView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
+            // Backgrounded mid-swipe, the gesture's onEnded never fires and the page stays
+            // half-turned on return (#3152): drop the drag. A turn already animating owns
+            // `drag` and finishes it, so it is left alone.
+            if phase != .active, !turning, drag != 0 {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { drag = 0 }
+            }
         }
         .onDisappear { model.save(force: true) }
     }
@@ -1312,7 +1320,7 @@ struct NovelReaderView: View {
                 .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
+        .padding(.horizontal, 12).padding(.vertical, 16)
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
@@ -1455,9 +1463,11 @@ struct NovelReaderView: View {
                     else { Image(systemName: symbol).font(.system(size: 18, weight: .regular)) }
                 }
                 .frame(height: 22)
-                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.5)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
+            // Six controls share a phone's width: a long title at a large text size must shrink
+            // inside its share, not push the row past the panel's edges (#5193).
             .background(selected ? AnyShapeStyle(colors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }

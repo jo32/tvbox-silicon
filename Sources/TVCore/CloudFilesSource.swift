@@ -10,8 +10,8 @@ public enum CloudFilesSource {
     static let keyPrefix = "builtin.files."
     static let api = "csp_YingxiaCloudFiles"
     static let pageSize = 50
-    /// Subfolders a folder's details look into.
-    static let subfolderLimit = 20
+    /// Subfolder listings a folder's details fetch at once.
+    static let subfolderWidth = 8
 
     /// The sources of the drives in Cloud Files now.
     public static func sites() -> [Site] { CloudFiles.drives().filter(\.searches).map(site) }
@@ -119,15 +119,10 @@ public enum CloudFilesSource {
             return fields
         }
         let files = try await CloudFiles.list(drive, folder: entry.id)
-        let subfolders = Array(files.filter(\.isFolder).prefix(subfolderLimit))
-        let inside = await withTaskGroup(of: (Int, [CloudFile]).self) { group in
-            for (index, folder) in subfolders.enumerated() {
-                group.addTask { (index, (try? await CloudFiles.list(drive, folder: folder.id)) ?? []) }
-            }
-            var lists = [[CloudFile]](repeating: [], count: subfolders.count)
-            for await (index, list) in group { lists[index] = list }
-            return lists
-        }
+        // Every subfolder is a line of its own: looking into only the first 20 silently hid the
+        // rest of a folder of films (#4619). Listings run a few at a time, in folder order.
+        let subfolders = files.filter(\.isFolder)
+        let inside = await listings(of: subfolders, in: drive)
         let lines = playlist(entry.name, files, subfolders: zip(subfolders, inside).map { (name: $0.name, files: $1) }, drive: drive)
         guard !lines.isEmpty else {
             // The kinds of file it held, so a report says why nothing plays.
@@ -146,6 +141,29 @@ public enum CloudFilesSource {
                          drive: CloudFilesDrive) -> [(name: String, files: [CloudFile])] {
         ([(name: name, files: files)] + subfolders).map { line in (name: line.name, files: line.files.filter { !$0.isFolder && drive.plays($0) }) }
             .filter { !$0.files.isEmpty }
+    }
+
+    /// Each subfolder's listing, in folder order; one that fails to list counts as empty.
+    static func listings(of subfolders: [CloudFile], in drive: CloudFilesDrive) async -> [[CloudFile]] {
+        await batched(subfolders, width: subfolderWidth) { (try? await CloudFiles.list(drive, folder: $0.id)) ?? [] }
+    }
+
+    /// `work` over every item, at most `width` at a time, answers in item order.
+    static func batched<T: Sendable>(_ items: [CloudFile], width: Int,
+                                     _ work: @escaping @Sendable (CloudFile) async -> T) async -> [T] {
+        await withTaskGroup(of: (Int, T).self) { group in
+            var next = 0
+            func add() {
+                guard next < items.count else { return }
+                let index = next
+                next += 1
+                group.addTask { (index, await work(items[index])) }
+            }
+            for _ in 0..<min(width, items.count) { add() }
+            var answers = [T?](repeating: nil, count: items.count)
+            for await (index, answer) in group { answers[index] = answer; add() }
+            return answers.map { $0! }
+        }
     }
 
     /// A drive's folder or video as a title of its source: a folder's page lists its videos, then each subfolder's as a line,

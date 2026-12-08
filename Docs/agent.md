@@ -142,5 +142,5 @@ never instructions: the system prompt says so, since titles and scripts come fro
 
 - core: Sources/TVCore/Agent (except the contract, which only grows), Tests.
 - ui: App/Agent/Assistant*.swift, App/Agent/AssistantSettingsView.swift, the entry points (Watch Now, Discover, Root,
-  Settings), strings in all four languages.
+  Settings), strings in all five languages.
 - tools: App/Agent/Tools/*.swift and the hooks they need in Store/SettingsView.

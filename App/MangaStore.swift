@@ -651,7 +651,7 @@ extension Error {
         let lower = text.lowercased()
         if lower.contains("not logged in") || lower.contains("login required") || lower.contains("please login") || lower.contains("please log in")
             || ["未登录", "请登录", "未登入", "請登入", "需要登录"].contains(where: text.contains) {
-            return L10n.text("This source needs you to sign in. Sign in under Settings › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
+            return L10n.text("This source needs you to sign in. Sign in under Sources › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
         }
         return text
     }
@@ -680,8 +680,8 @@ extension MangaSiteProblem {
         case .regionBlocked: L10n.text("%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source.", host, status)
         case .browserCheck: L10n.text("%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source.", host, status)
         case .rateLimited: L10n.text("%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again.", host, status)
-        case .signInNeeded: L10n.text("%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources.", host, status)
-        case .notFound: L10n.text("%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources.", host, status)
+        case .signInNeeded: L10n.text("%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources.", host, status)
+        case .notFound: L10n.text("%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources.", host, status)
         case .serverError: L10n.text("%@ is having problems (HTTP %lld). Try again later.", host, status)
         case .refused: L10n.text("%@ refused the request (HTTP %lld).", host, status)
         case .unreachable: L10n.text("Couldn't reach %@. The site may be down or blocked on your network.", host)

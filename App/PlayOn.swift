@@ -117,7 +117,8 @@ import AVKit
         if let sent, context.episode(in: sent.episodes) != nil { video = sent }
         else { video = try await client.detail(context.videoID, cached: client.site.type == 3 || client.site.type == 4) }
         guard var episode = context.episode(in: video.episodes) else {
-            throw TVError.unsupported(L10n.text("The saved episode is no longer available from this source. Choose an episode again."))
+            // Which episode it was and how far in, as the player's own resume says (#5464).
+            throw TVError.unsupported(context.episodeUnavailableMessage(stoppedAt: position))
         }
         let resolved: Channel
         do { resolved = try await client.playback(episode) }

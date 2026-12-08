@@ -75,12 +75,14 @@ Useful options:
 
 - `run --raw` prints only the spider's JSON (pipe it to a file or `jq`); `--verbose` also prints the spider's log.
 - `check --json` prints machine-readable results; `--output <dir>` writes `results.json` plus each call's params,
-  log and error in `<dir>/evidence/<site>/`. Read those instead of guessing.
+  log and error in `<dir>/evidence/<n>-<site>/` (`<n>` = the source's place in the run). Read those instead of guessing.
 - In those results `ok` is always a Boolean: `true` passed, `false` failed (`failed` names the stage, `error` says why).
   A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
 - `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the
   results (and the `lines:` row under a source in the output) gives each line's verdict, so a dead line shows even when
-  the source passes.
+  the source passes. A line that failed at the media fetch (`stage: "media"`) also has `mediaFailedMinute` (the UTC
+  minute, `2026-12-08T14:05Z`) and `mediaUnverified: true`: signed play URLs expire within minutes, so check the line
+  again before calling the source dead. The line still counts as failed.
 - When home works, `check` also searches once with the first keyword. A failed search is only a warning
   (`warning: search for … failed` under the source; `search: {ok: false, error}` and `warnings` in the results): it
   never fails the source, so look at it separately. `search: {ok: true, results: 0}` just means no match.

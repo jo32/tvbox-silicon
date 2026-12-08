@@ -90,32 +90,43 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The songs after this one play in random order; turning it off puts the queue back as it came.
     private(set) var shuffled = false
     private var unshuffled: [MusicTrack]?
+    /// Shuffle as a mode, like Repeat (#5180): remembered across launches, and a new list of songs starts shuffled.
+    /// Set by turning shuffle on or off while songs play. What a source sends (an audiobook's chapters, a podcast's
+    /// episodes) always starts in its own order, and turning shuffle on there doesn't shuffle the next album.
+    private var shuffleMode = UserDefaults.standard.bool(forKey: "musicShuffle") {
+        didSet { UserDefaults.standard.set(shuffleMode, forKey: "musicShuffle") }
+    }
     /// The player's own volume, under the system's; remembered across launches.
     var volume: Double = UserDefaults.standard.object(forKey: "musicVolume") == nil ? 1 : UserDefaults.standard.double(forKey: "musicVolume") {
         didSet { cancelSleepFade(); player.volume = Float(volume); UserDefaults.standard.set(volume, forKey: "musicVolume") }
     }
-    /// How fast audiobook chapters play; songs always play at 1× (#2540). Remembered across launches.
+    /// How fast listening chapters play; songs always play at 1× (#2540). Remembered across launches.
     private(set) var audiobookSpeed: Double = {
         let saved = UserDefaults.standard.double(forKey: "musicAudiobookSpeed")
         return saved > 0 ? saved : 1
     }()
-    /// Whether the track playing is an audiobook's chapter, the only thing with a speed (#2540).
+    /// Whether the track playing is a novel audiobook's chapter (a Legado book source's).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
+    /// Whether the track playing offers a speed: everything a source sent here — an audiobook's chapter,
+    /// a radio or podcast episode, a TVBox listening source's — and never a song, whose source is nil.
+    /// #2540's speed covered only novel audiobooks, so a TVBox audiobook source, the report's own path,
+    /// never showed the menu and always played at 1× (#4986, #4873).
+    var offersSpeed: Bool { track?.source != nil }
     /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
     /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
     var offersRepeat: Bool { !isAudiobook }
     /// The repeat that applies to what plays now.
     var activeRepeat: MusicRepeatMode { offersRepeat ? repeatMode : .off }
-    /// The speed the track playing goes at: the audiobook speed for a chapter, 1x for a song.
-    var playbackRate: Double { isAudiobook ? audiobookSpeed : 1 }
+    /// The speed the track playing goes at: the chosen speed for a listening chapter, 1x for a song.
+    var playbackRate: Double { offersSpeed ? audiobookSpeed : 1 }
 
-    /// The speed audiobook chapters play at. `play()` takes `defaultRate`, so a new chapter picks it up;
+    /// The speed listening chapters play at. `play()` takes `defaultRate`, so a new chapter picks it up;
     /// a chapter already playing switches at once. Songs are never affected: the picker only shows
-    /// for audiobooks, and a new track resets the rate in `loadCurrent`.
+    /// where a speed is offered, and a new track resets the rate in `loadCurrent`.
     func setAudiobookSpeed(_ speed: Double) {
         audiobookSpeed = speed
         UserDefaults.standard.set(speed, forKey: "musicAudiobookSpeed")
-        guard isAudiobook else { return }
+        guard offersSpeed else { return }
         player.defaultRate = Float(speed)
         if player.rate != 0 { player.rate = Float(speed) }
     }
@@ -243,7 +254,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The player's settings and observers, again for each new player.
     private func configurePlayer() {
         player.volume = Float(volume)
-        player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
+        player.defaultRate = offersSpeed ? Float(audiobookSpeed) : 1
         // AirPlay gets the sound this player makes, not the stream's address. Allowed to, AVPlayer hands the address
         // to a receiver that can play video, and an Android TV box's AirPlay app then plays the FLAC itself: with
         // static on some songs, or not at all (-11870, "external playback not supported for asset") (#376).
@@ -424,12 +435,23 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Plays one song on its own.
     func play(_ track: MusicTrack) { play(MusicQueue(tracks: [track])) }
 
-    /// Plays a queue from its current song, at `position` when continuing.
-    func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil) {
+    /// Plays a queue from its current song, at `position` when continuing; shuffled when shuffle is on for songs,
+    /// unless `keepingOrder` (a saved queue played again as it was).
+    func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil, keepingOrder: Bool = false) {
         guard let current = queue.current else { return }
         givenStream = stream.map { (current.id, $0) }
-        self.queue = queue
-        shuffled = false; unshuffled = nil
+        if shuffleMode, !keepingOrder, current.source == nil, queue.tracks.count > 1 {
+            // The chosen song first, then every other song of the list in random order, those before it too: a song
+            // picked from the middle of an album doesn't leave the ones above it out. Shuffle off puts the list back (#5180).
+            unshuffled = queue.tracks
+            var others = queue.tracks
+            others.remove(at: queue.index)
+            self.queue = MusicQueue(tracks: [current] + others.shuffled(), start: 0, source: queue.source, collection: queue.collection)
+            shuffled = true
+        } else {
+            self.queue = queue
+            shuffled = false; unshuffled = nil
+        }
         consecutiveFailures = 0
         loadCurrent(at: position)
         #if os(tvOS)
@@ -464,7 +486,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Continues where listening stopped, even after the app was closed.
     func resume() {
         guard let point = library.resumePoint else { return }
-        play(point.queue, at: point.position)
+        play(point.queue, at: point.position, keepingOrder: true)
         // `play` clears the shuffle flag, so put back what the point saved (#1728):
         // without this the queue stays shuffled but the App and CarPlay show it off.
         shuffled = point.shuffled; unshuffled = point.unshuffled
@@ -504,6 +526,8 @@ typealias MusicTrack = TVCore.MusicTrack
             self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection)
         }
         shuffled.toggle()
+        // Turned on or off while songs play, it's how the next list starts too (#5180).
+        if current.source == nil { shuffleMode = shuffled }
     }
 
     /// Plays `tracks` after this song; with nothing playing, plays them now.
@@ -705,9 +729,9 @@ typealias MusicTrack = TVCore.MusicTrack
         cancelSleepFade()
         guard let track else { return }
         lyricsChoiceRevision += 1
-        // An audiobook's chapters play at the chosen speed, songs at 1× (#2540): play() takes
+        // Listening chapters play at the chosen speed, songs at 1× (#2540): play() takes
         // defaultRate, so set it before the new item is set.
-        player.defaultRate = isAudiobook ? Float(audiobookSpeed) : 1
+        player.defaultRate = offersSpeed ? Float(audiobookSpeed) : 1
         let run = UUID(); generation = run
         cued = false
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()

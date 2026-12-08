@@ -250,7 +250,7 @@ public enum DanmakuStyle {
     public static let standardFontSize = 22.0, standardOpacity = 0.85, standardSpeed = 1.0
     /// The sizes the player's menu offers, smallest first. A size the older slider stored between them stays in the list.
     public static func fontSizes(including current: Double) -> [Double] {
-        choices([16, 18, 20, 22, 26, 30, 36], current).sorted()
+        choices([16, 18, 20, 22, 24, 26, 30, 36], current).sorted()
     }
     /// The opacities the player's menu offers, most opaque first.
     public static func opacities(including current: Double) -> [Double] {
@@ -398,9 +398,11 @@ public struct DanmakuFilter: Hashable, Sendable {
     }
 }
 
-/// Places comments in lanes as their time comes, so none overlap: a scrolling comment takes a lane once
-/// the lane's previous comment has fully entered and cannot be caught before it leaves; a fixed one
-/// takes a lane whose previous fixed comment has gone. Comments that find no lane are dropped, which is
+/// Places comments in lanes as their time comes: a scrolling comment takes a lane once the lane's
+/// previous comment has fully entered and cannot be caught before it leaves, and routes around a fixed
+/// comment pinned there; a fixed one takes a lane whose previous fixed comment has gone, over whatever
+/// scrolling comments are crossing it — requiring the lane clear of them too starved top and bottom
+/// comments almost entirely in dense sources (#4821). Comments that find no lane are dropped, which is
 /// how dense moments thin out.
 public struct DanmakuLayout {
     public struct Placement: Sendable {
@@ -417,7 +419,7 @@ public struct DanmakuLayout {
     public let fixedLanes: Int
     public let scrollDuration: Double
     public let fixedDuration: Double
-    /// Several comments can share a lane; fixed comments must avoid all of them, including those ahead of the newest.
+    /// Several comments can share a lane, including those ahead of the newest.
     private var scrolling: [[Placement]]
     private var top: [Placement?]
     private var bottom: [Placement?]
@@ -478,16 +480,12 @@ public struct DanmakuLayout {
         case .top, .bottom:
             let pinsToTop = comment.position == .top || bottomSharesTop
             let lanes = pinsToTop ? top : bottom
+            // Only the previous fixed comment holds the lane: scrolling comments crossing the centre do not,
+            // or in a dense source no lane is ever clear for the whole four seconds and top and bottom
+            // comments effectively never show (#4821). They pin over the scrolling ones, as on Bilibili;
+            // scrolling comments still route around a pinned one where they can (see the scroll case).
             guard let lane = lanes.indices.first(where: { lane in
-                guard lanes[lane].map({ time - $0.start >= fixedDuration }) ?? true else { return false }
-                // A top comment also keeps clear of every scrolling comment crossing the centre while it shows.
-                guard pinsToTop, lane < scrolling.count else { return true }
-                let left = (width - textWidth) / 2, right = left + textWidth
-                return scrolling[lane].allSatisfy { moving in
-                    let passed = width - (time - moving.start) * moving.speed + moving.width <= left
-                    let arrives = width - (time + fixedDuration - moving.start) * moving.speed < right
-                    return passed || !arrives
-                }
+                lanes[lane].map({ time - $0.start >= fixedDuration }) ?? true
             }) else { return nil }
             let placement = Placement(comment: comment, start: time, width: textWidth, lane: lane, speed: 0)
             if pinsToTop { top[lane] = placement } else { bottom[lane] = placement }
