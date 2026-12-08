@@ -319,7 +319,7 @@ private struct TVDanmakuSettingsPage: View {
     @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     @State private var failure: String?
     @State private var servers = DanmakuService.servers()
-    private static let sizes: [Double] = [16, 18, 20, 22, 26, 30, 36]
+    private static let sizes: [Double] = [16, 18, 20, 22, 24, 26, 30, 36]
     private static let opacities: [Double] = [0.3, 0.5, 0.7, 0.85, 1]
 
     var body: some View {

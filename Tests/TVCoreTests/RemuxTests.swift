@@ -73,6 +73,14 @@ import VideoToolbox
         let stereo = RemuxPlan.audioTrack(streams[3], surround: false)
         #expect(stereo.mode == .aac && stereo.channels == 2 && stereo.bitRate == 160_000 && RemuxPlan.channels(stereo) == "2")
         #expect(RemuxPlan.audioTrack(streams[2], surround: false).mode == .copy)
+        // Lossless sound stays lossless and keeps its channels (FLAC); DTS is lossless as DTS-HD Master Audio only.
+        let trueHD = RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "truehd", channels: 8))
+        #expect(trueHD.mode == .flac && trueHD.channels == 8 && RemuxPlan.channels(trueHD) == "8" && RemuxPlan.format(trueHD) == "TrueHD 7.1")
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "dts", profile: 60, channels: 6)).mode == .flac)
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "pcm_bluray", channels: 2)).mode == .flac)
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "dts", profile: 50, channels: 8)).channels == 6)
+        let folded = RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "truehd", channels: 8), lossless: false)
+        #expect(folded.mode == .aac && folded.channels == 6)
         // A sound of a codec FFmpeg doesn't know is left out instead of failing every segment (#4832).
         let unknown = [streams[0], Stream(index: 1, kind: .audio, codec: "none", channels: 6), streams[2]]
         let kept = try #require(RemuxPlan.make(streams: unknown, keyframes: [], start: 0, duration: 60_000_000, size: 0, device: .init()))

@@ -69,6 +69,7 @@ struct MobilePlayerView: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
@@ -1425,6 +1426,7 @@ struct MobilePlayerView: View {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), systemImage: "battery.75percent") }
                     if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), systemImage: "percent") } }
                     if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), systemImage: "pin") } }
+                    if showsStatus && alwaysShowsStatus { Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), systemImage: "circle.dashed") } }
                 }
             }
             .menuActionDismissBehavior(.disabled)
@@ -2541,6 +2543,8 @@ struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
     static let alwaysKey = "player.timeAndBatteryAlways"
+    /// The corner readout without its tinted capsule (#5401); off unless chosen.
+    static let transparentKey = "player.timeAndBatteryTransparent"
     /// The Mac player's own switch, off unless chosen: the Mac had no readout before (#3327), and the menu bar has
     /// the time and battery outside full screen.
     static let macKey = "player.mac.showsTimeAndBattery"
@@ -2625,10 +2629,11 @@ private struct BatteryGauge: View {
 /// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,
 /// #3327): small, on a light tint of its own so it reads over a bright picture.
 struct PlayerStatusCorner: View {
+    @StoredSetting(PlayerStatusBadge.transparentKey) private var transparent = false
     var body: some View {
         PlayerStatusBadge(grouped: false)
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(.black.opacity(0.3), in: Capsule())
+            .background(.black.opacity(transparent ? 0 : 0.3), in: Capsule())
             .shadow(color: .black.opacity(0.35), radius: 3)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
