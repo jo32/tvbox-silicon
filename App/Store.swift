@@ -2043,10 +2043,7 @@ import TVCore
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
                 // Which episode it was and how far in: the record is dropped here, so the message is all that is left
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
-                let name = entry.context.episodeName.isEmpty ? entry.context.videoName : entry.context.episodeName
-                let stopped = Duration.seconds(max(0, Int(entry.position))).formatted(.time(pattern: .minuteSecond))
-                throw TVError.unsupported(L10n.text("The saved episode %@ at %@ is no longer available from this source. Choose an episode again.",
-                                                    name, stopped))
+                throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
             }
             let channel: Channel
             do { channel = try await client.playback(episode) }
