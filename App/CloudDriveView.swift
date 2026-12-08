@@ -36,6 +36,7 @@ struct CloudDriveView: View {
                         }
                     }
                 }
+                shareCookiesToggle
             }
             if store.extrasUnlocked {
             SettingsGroup(title: L10n.text("Advanced"),
@@ -79,6 +80,21 @@ struct CloudDriveView: View {
                 error = nil
             }
         }
+    }
+    private var shareCookiesToggle: some View {
+        Toggle(isOn: Binding(
+            get: { CloudCookieSharing.enabled },
+            set: { on in
+                CloudCookieSharing.enabled = on
+                if on { store.syncCloudCookies() }
+            }
+        )) {
+            FormLabel(symbol: "square.and.arrow.up.on.square", tint: .blue,
+                      title: L10n.text("Share Drive Cookies with Subscriptions"),
+                      subtitle: L10n.text("Copy the saved login into sources that already use it."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("cloud.shareCookies")
     }
     private func save() {
         saving = true; notice = nil; error = nil
@@ -362,6 +378,7 @@ struct CloudDriveView: View {
                         }
                     }
                 }
+                shareCookiesToggle
             }
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
         }
@@ -391,6 +408,21 @@ struct CloudDriveView: View {
             else { CloudCodeSignIn(provider: provider) { reload() } }
         }
         #endif
+    }
+    private var shareCookiesToggle: some View {
+        Toggle(isOn: Binding(
+            get: { CloudCookieSharing.enabled },
+            set: { on in
+                CloudCookieSharing.enabled = on
+                if on { store.syncCloudCookies() }
+            }
+        )) {
+            FormLabel(symbol: "square.and.arrow.up.on.square", tint: .blue,
+                      title: L10n.text("Share Drive Cookies with Subscriptions"),
+                      subtitle: L10n.text("Copy the saved login into sources that already use it."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("cloud.shareCookies")
     }
     private var footer: String {
         #if os(iOS)

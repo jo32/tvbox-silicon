@@ -2761,6 +2761,8 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "連線方式";
 "Connection" = "連線";
+"Share Drive Cookies with Subscriptions" = "共用網盤 Cookie 到訂閱源";
+"Copy the saved login into sources that already use it." = "開啟後，登入網盤會自動把 Cookie 寫入本來就使用該憑證的訂閱源。";
 "Provider" = "服務商";
 "Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "選擇服務商後會自動填入伺服器和介面格式，再貼上金鑰。金鑰只儲存在這部裝置的鑰匙圈中，不會同步。";
 "The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "預設的 Qwen 介面位於北京地域。其他地域或工作區專用位址請修改「伺服器」。";

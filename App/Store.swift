@@ -396,7 +396,10 @@ import TVCore
         loadSubscriptions(resetting: false)
         // Signing in to a drive or adding a server adds its source; signing out or removing one takes it away.
         cloudDrivesObserver = NotificationCenter.default.addObserver(forName: CloudFiles.drivesChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshCloudFilesSources() }
+            MainActor.assumeIsolated {
+                self?.syncCloudCookies()
+                self?.refreshCloudFilesSources()
+            }
         }
         // Installing or removing a live plugin adds or takes away its platform.
         livePluginsObserver = NotificationCenter.default.addObserver(forName: LivePlugins.changed, object: nil, queue: .main) { [weak self] _ in
@@ -1377,6 +1380,24 @@ import TVCore
             if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
         }
+    }
+    /// Copies the signed-in drive credentials into subscriptions that already use the same field.
+    /// Called after a drive login changes; the switch in Cloud Drive Accounts gates the write.
+    func syncCloudCookies() {
+        guard CloudCookieSharing.enabled else { return }
+        let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        var changed = false
+        for (address, document) in documents {
+            let applied = CloudCookieSharing.applying(to: document, accounts: accounts)
+            guard applied.changed else { continue }
+            documents[address] = applied.subscription
+            if persistsChanges, let entry = subscriptions.first(where: { $0.address == address }),
+               let data = try? JSONEncoder().encode(applied.subscription) {
+                try? Self.save(data, to: file(for: entry))
+            }
+            changed = true
+        }
+        if changed { rebuildSubscription(resetting: false) }
     }
     private func refreshCloudFilesSources() {
         guard let subscription, subscription.sites.filter(\.isCloudFiles) != CloudFilesSource.sites() else { return }

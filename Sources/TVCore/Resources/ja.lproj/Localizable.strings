@@ -2761,6 +2761,8 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "接続方法";
 "Connection" = "接続";
+"Share Drive Cookies with Subscriptions" = "ドライブの Cookie を購読と共有";
+"Copy the saved login into sources that already use it." = "オンにすると、ドライブにサインインしたときに保存済みのログイン情報が同じ資格情報を使うソースへコピーされます。";
 "Provider" = "プロバイダ";
 "Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "プロバイダを選ぶとサーバと API 形式が自動入力されます。キーを貼り付けてください。キーはこのデバイスのキーチェーンにだけ保存され、同期されません。";
 "The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "既定の Qwen エンドポイントは北京リージョンです。他のリージョンやワークスペース固有のアドレスを使う場合は「サーバ」を変更してください。";

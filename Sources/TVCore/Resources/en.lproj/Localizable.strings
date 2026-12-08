@@ -2764,6 +2764,8 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "Connect With";
 "Connection" = "Connection";
+"Share Drive Cookies with Subscriptions" = "Share Drive Cookies with Subscriptions";
+"Copy the saved login into sources that already use it." = "Copy the saved login into sources that already use it.";
 "Provider" = "Provider";
 "Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced.";
 "The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address.";
