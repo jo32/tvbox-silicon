@@ -23,6 +23,9 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     let moved: (NovelPlace) -> Void
     /// A finger reached a chapter that isn't fetched yet.
     let blocked: (NovelPlace, Bool) -> Void
+    /// The page's own colour: the curl shows the page's back, and a clear one there flashes white over a light
+    /// theme's page (#5446).
+    let background: Color
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -32,7 +35,9 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
         for recognizer in controller.gestureRecognizers where recognizer is UITapGestureRecognizer { recognizer.isEnabled = false }
-        controller.view.backgroundColor = .clear
+        // The page's colour, not clear: the curled page's back is drawn from this, and a clear one flashes white
+        // over a light theme's page (#5446).
+        controller.view.backgroundColor = UIColor(background)
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
@@ -43,6 +48,8 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIPageViewController, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        // The page's colour can change while reading (the theme panel): the curl's back follows it.
+        controller.view.backgroundColor = UIColor(background)
         guard !coordinator.animating else { return }
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.

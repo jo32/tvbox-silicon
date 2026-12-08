@@ -823,7 +823,8 @@ struct NovelReaderView: View {
                               step: { model.step(from: $0, forward: $1, key: key) },
                               page: { AnyView(page($0, frame: frame, key: key).foregroundStyle(colors.text).environment(\.colorScheme, dark ? .dark : .light)) },
                               moved: { model.move(to: $0) },
-                              blocked: { place, forward in Task { _ = await model.fetchNeighbour(of: place, forward: forward) } })
+                              blocked: { place, forward in Task { _ = await model.fetchNeighbour(of: place, forward: forward) } },
+                              background: colors.background)
     }
     #endif
 
