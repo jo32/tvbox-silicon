@@ -47,6 +47,8 @@ struct SitesView: View {
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
     @State private var healthFilter: SourceHealth.Status?
+    /// How tall the health summary above the list is, and for which group (`KeepsScrollPosition`, #5440).
+    @State private var summary: KeepsScrollPosition.Lead?
     #endif
     @State private var arranging = false
     /// Whether `only` named a subscription when this page opened: a subscription's group id is its
@@ -169,6 +171,11 @@ struct SitesView: View {
                     .transaction(value: query) { $0.animation = nil }
                 }
                 #if !os(tvOS)
+                // Where the page was scrolled to stays put when the health summary above the list changes height:
+                // opening the first source of a group that answers gave the summary its bar and counts while the page
+                // was away, and the list came back that much lower than it was left (#5440). The group change below
+                // still takes a new group to its top.
+                .modifier(KeepsScrollPosition(lead: summary))
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
@@ -361,6 +368,7 @@ struct SitesView: View {
             let filtering = pick == nil && query.isEmpty
             if filtering {
                 SourceHealthSummary(sites: group.sites, filter: $healthFilter, wide: !listed)
+                    .onGeometryChange(for: KeepsScrollPosition.Lead.self) { [id = group.id] in .init(id: id, height: $0.size.height) } action: { summary = $0 }
             }
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
