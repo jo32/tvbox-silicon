@@ -278,7 +278,9 @@ struct AccountView: View {
         Section {
             memberCard(account)
                 .frame(maxWidth: .infinity)
+                #if !os(macOS)
                 .padding(.vertical, 8)
+                #endif
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
         }
