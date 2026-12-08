@@ -2095,7 +2095,10 @@ struct SiteView: View {
                 // in the corner would steal the remote's focus while scrolling.
                 .overlay(alignment: .bottomTrailing) {
                     if scrolled {
-                        Button { withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
+                        // A fixed length that slows as it arrives, the way tapping the status bar goes back up
+                        // (#5112): `.smooth` is a spring, so its length grew with the distance scrolled and a long
+                        // list lurched, then crept.
+                        Button { withAnimation(.easeOut(duration: 0.4)) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
                             Image(systemName: "arrow.up").font(.headline.weight(.semibold))
                                 .frame(width: 44, height: 44)
                                 .background(.ultraThinMaterial, in: Circle())
