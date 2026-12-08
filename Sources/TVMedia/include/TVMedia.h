@@ -105,6 +105,8 @@ const char *tvm_format(const TVMInput *input);
 int64_t tvm_duration(const TVMInput *input);
 /// When the file's clock begins, in microseconds (0 when unknown).
 int64_t tvm_start_time(const TVMInput *input);
+/// Whether the demuxer has an input start time, rather than returning its zero fallback.
+int tvm_has_start_time(const TVMInput *input);
 int tvm_stream_count(const TVMInput *input);
 int tvm_stream(const TVMInput *input, int index, TVMStream *stream);
 /// A metadata tag of a stream, such as an attachment's "filename" or "mimetype", into `out`. Returns its length, -1
@@ -146,6 +148,8 @@ int tvm_keyframes(const TVMInput *input, int index, int64_t *times, int capacity
 /// A reader over the open input that writes `tracks` (at most one video track). `offset` is added to every
 /// output timestamp, so none is negative. The input belongs to the cursor's thread while it is in use.
 TVMCursor *tvm_cursor_create(TVMInput *input, const TVMTrack *tracks, int count, int64_t offset);
+/// Do not emit audio before this input timestamp (microseconds). Does not seek or move either track's timestamps.
+void tvm_cursor_audio_not_before(TVMCursor *cursor, int64_t timestamp);
 void tvm_cursor_free(TVMCursor *cursor);
 /// The initialization segment (ftyp and moov) of an audio or video track.
 int tvm_cursor_init(TVMCursor *cursor, int track, void *context, TVMWriteFunction write, char *error, int errorSize);

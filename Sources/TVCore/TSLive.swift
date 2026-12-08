@@ -9,15 +9,26 @@ public enum TSLive {
     /// Starts reading the stream and returns the address of its HLS master playlist once its first run is repackaged.
     /// `trusting` accepts the server's certificate whatever it is, for a link AVPlayer refused over it.
     public static func open(_ url: URL, headers: [String: String], trusting: Bool = false) async throws -> URL {
+        try await open(url, headers: headers, trusting: trusting, store: .shared)
+    }
+
+    static func open(_ url: URL, headers: [String: String], trusting: Bool = false, store: RemuxStore) async throws -> URL {
+        try Task.checkCancellation()
         let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), cutter: TSCutter(), trusting: trusting)
-        RemuxStore.shared.add(session)
-        do {
-            try await session.start()
-            let base = try await RemuxServer.shared.base()
-            return base.appending(path: "\(session.id)/master.m3u8")
-        } catch {
-            RemuxStore.shared.remove(session.id)?.close()
-            throw error
+        store.add(session)
+        return try await withTaskCancellationHandler {
+            do {
+                try await session.start()
+                try Task.checkCancellation()
+                let base = try await RemuxServer.shared.base()
+                try Task.checkCancellation()
+                return base.appending(path: "\(session.id)/master.m3u8")
+            } catch {
+                store.remove(session.id)?.close()
+                throw error
+            }
+        } onCancel: {
+            store.remove(session.id)?.close()
         }
     }
 
@@ -85,6 +96,12 @@ struct TSCutter: LiveCutter {
     private var run = Data()
     private var runStart: Int64?
     private var lastPTS: Int64?
+    private var videoContinuity = TSContinuity()
+    private var videoLosses = 0
+    private var reportedVideoContinuity = false
+    /// The tables came again since the last packet of the picture: how a segment begins.
+    private var tablesSent = false
+    private var reportedJoin = false
     private var started = false
     private var pendingDiscontinuity = false
 
@@ -131,6 +148,15 @@ struct TSCutter: LiveCutter {
             if length > 0, base + 5 < bytes.endIndex { randomAccess = bytes[base + 5] & 0x40 != 0 }
             payload = base + 5 + length
         }
+        var videoGap = false
+        var afterTables = false
+        if hasVideo, pid == clockPID {
+            let reset = control & 0x02 != 0 && bytes[base + 4] > 0 && bytes[base + 5] & 0x80 != 0
+            if control & 0x01 != 0, payload < bytes.endIndex {
+                videoGap = videoContinuity.missing(counter: Int(bytes[base + 3] & 0x0F), discontinuity: reset)
+                afterTables = tablesSent; tablesSent = false
+            } else if reset { videoContinuity.reset() }
+        }
         guard control & 0x01 != 0, payload < bytes.endIndex else {
             if started {
                 if pendingPES[pid] != nil { pendingPES[pid]?.packets.append(bytes) }
@@ -142,12 +168,14 @@ struct TSCutter: LiveCutter {
         if pid == 0, unitStart {
             pat = Data(bytes)
             pmtPID = Self.programMap(body)
+            tablesSent = true
             return nil
         }
         if let pmtPID, pid == pmtPID, unitStart {
             pmt = Data(bytes)
             if let streams = Self.streams(body) {
                 if let video = streams.first(where: { Self.videoTypes.contains($0.type) }) {
+                    if clockPID != video.pid { videoContinuity = TSContinuity() }
                     clockPID = video.pid; hasVideo = true; videoHEVC = video.type == 0x24
                     // Private PES also carries DVB AC-3 (stream type 0x06).
                     boundedPIDs = Set(streams.filter { Self.audioTypes.contains($0.type) || $0.type == 0x06 }.map(\.pid))
@@ -166,15 +194,27 @@ struct TSCutter: LiveCutter {
             return nil
         }
         guard let clockPID, pid == clockPID, unitStart, let pts = Self.pts(body) else {
+            if videoGap { videoLosses += 1 }
             if started { run.append(bytes) }
             return nil
         }
         let key = !hasVideo || randomAccess || Self.keyframe(body, hevc: videoHEVC)
+        // A relay that joins separately made segments into one stream sends counters that begin again at every join,
+        // with nothing missing: the tables come again, then a keyframe that follows the last picture in time. Taken
+        // for a loss, every run of such a stream would be discarded and it would never play.
+        if videoGap, key, afterTables, let last = lastPTS, abs(Self.difference(pts, last)) <= 90_000 {
+            videoGap = false
+            if !reportedJoin {
+                Diagnostics.shared.record(.info, "remux", "ts live continuity counters begin again at a keyframe after the tables: joined segments, not a loss")
+                reportedJoin = true
+            }
+        }
         var closed: FLVSegmenter.Run?
         if let last = lastPTS, started {
             let step = Self.difference(pts, last)
             if step < -90_000 || step > 15 * 90_000 {
                 // The times began again or jumped (the relay reconnected to its source): a discontinuity.
+                if videoGap { videoLosses += 1 }
                 closed = cut(end: last)
                 pendingDiscontinuity = true
                 pendingPES.removeAll()
@@ -189,11 +229,20 @@ struct TSCutter: LiveCutter {
         } else if let begun = runStart, closed == nil {
             let elapsed = Double(Self.difference(pts, begun)) / 90_000
             if (key && elapsed >= minimum) || elapsed >= maximum {
+                // At a boundary the missing bytes may belong to either side; don't publish either as intact.
+                if videoGap { videoLosses += 1 }
                 closed = cut(end: pts)
+                if closed == nil, pendingDiscontinuity, !key {
+                    // A maximum-length cut need not be a keyframe. After damage, discard until one arrives so
+                    // sound cannot run ahead while the decoder waits for a picture.
+                    started = false; run = Data(); runStart = nil; lastPTS = pts
+                    return nil
+                }
                 run = (pat ?? Data()) + (pmt ?? Data())
                 runStart = pts
             }
         }
+        if videoGap { videoLosses += 1 }
         lastPTS = pts
         run.append(bytes)
         return closed
@@ -230,8 +279,23 @@ struct TSCutter: LiveCutter {
 
     private mutating func cut(end: Int64) -> FLVSegmenter.Run? {
         guard let begun = runStart, run.count > 376 else { return nil }
+        if videoLosses > 0 {
+            // A damaged picture PES may freeze the decoder while sound continues. Drop both tracks for this run,
+            // then restart the player timeline at the next intact run's keyframe.
+            Diagnostics.shared.record(.warning, "remux", "ts live discarding segment with received video continuity gaps=\(videoLosses)")
+            videoLosses = 0
+            reportedVideoContinuity = true
+            pendingDiscontinuity = true
+            pendingPES.removeAll()
+            run = Data()
+            return nil
+        } else if hasVideo && !reportedVideoContinuity {
+            Diagnostics.shared.record(.info, "remux", "ts live checking received video continuity before cutting")
+            reportedVideoContinuity = true
+        }
         let duration = max(0.04, Double(Self.difference(end, begun)) / 90_000)
-        let closed = FLVSegmenter.Run(file: run, start: UInt32(truncatingIfNeeded: begun / 90), duration: duration, discontinuity: pendingDiscontinuity)
+        let closed = FLVSegmenter.Run(file: run, start: UInt32(truncatingIfNeeded: begun / 90), duration: duration,
+                                      discontinuity: pendingDiscontinuity, tsStart: begun)
         pendingDiscontinuity = false
         run = Data()
         return closed
@@ -316,5 +380,17 @@ struct TSCutter: LiveCutter {
             }
         }
         return false
+    }
+}
+
+/// Continuity of payload-bearing packets for one PID. A repeated counter may be a retransmitted packet;
+/// an explicit discontinuity starts a fresh sequence.
+struct TSContinuity {
+    private var last: Int?
+    mutating func reset() { last = nil }
+    mutating func missing(counter: Int, discontinuity: Bool) -> Bool {
+        defer { last = counter }
+        guard !discontinuity, let last else { return false }
+        return counter != last && counter != ((last + 1) & 15)
     }
 }
