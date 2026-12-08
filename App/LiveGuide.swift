@@ -11,11 +11,13 @@ import TVCore
     let context: GuideRequestContext
     private(set) var guide: ProgramGuide?
     private(set) var perChannel: [String: [Programme]] = [:]
+    private(set) var loadingXMLTV = false
     /// Why the guide shows nothing, when it doesn't (#3810): it didn't load, or it has nothing for these channels.
     /// Saving an address used to give no sign either way.
     private(set) var problem: String?
     @ObservationIgnored private var asked: [String: Date] = [:]
     @ObservationIgnored private var answered = false
+    @ObservationIgnored private var xmltvLoad: Task<Void, Never>?
     private let rowOwner = UUID()
 
     struct RowRequestID: Hashable {
@@ -66,12 +68,25 @@ import TVCore
 
     /// Loads an XMLTV guide for the playlist's channels: the first of its XMLTV addresses that loads and has programmes
     /// for them (#3810). When none does, the first one's reason shows.
-    func load(_ channels: [Channel]) async {
-        guard case .xmltv = address else { return }
+    func load(_ channels: [Channel]) {
+        guard case .xmltv = address, !channels.isEmpty else { return }
+        xmltvLoad?.cancel()
+        loadingXMLTV = true
+        xmltvLoad = Task {
+            await loadXMLTV(channels)
+            if !Task.isCancelled {
+                loadingXMLTV = false
+                xmltvLoad = nil
+            }
+        }
+    }
+
+    private func loadXMLTV(_ channels: [Channel]) async {
         var reason: String?
         for case let .xmltv(url) in addresses {
             do {
                 let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
+                guard !Task.isCancelled else { return }
                 // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
                 if channels.contains(where: { loaded.schedule(for: $0)?.isEmpty == false }) {
                     guide = loaded; problem = nil
@@ -108,7 +123,10 @@ import TVCore
     func programmes(for channel: Channel, on date: Date) async -> [Programme] {
         switch address {
         case .xmltv:
-            return guide?.schedule(for: channel) ?? []
+            while schedule(for: channel) == nil, let load = xmltvLoad, !Task.isCancelled {
+                await load.value
+            }
+            return Task.isCancelled ? [] : schedule(for: channel) ?? []
         case .perChannel:
             return await ProgramGuides.shared.schedule(address, name: channel.name, context: context, on: date) ?? []
         }

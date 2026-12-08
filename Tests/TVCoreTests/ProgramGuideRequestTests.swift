@@ -7,28 +7,96 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var counts: [String: Int] = [:]
     static func count(_ host: String) -> Int { lock.withLock { counts[host, default: 0] } }
+    /// Requests answered, by host: one given up before its (slow) answer isn't among them.
+    nonisolated(unsafe) private static var answers: [String: Int] = [:]
+    static func answered(_ host: String) -> Int { lock.withLock { answers[host, default: 0] } }
+    private let stopped = NSLock()
+    nonisolated(unsafe) private var isStopped = false
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let url = request.url!
         Self.lock.withLock { Self.counts[url.host ?? "", default: 0] += 1 }
+        if url.path.contains("concurrent") { Thread.sleep(forTimeInterval: 0.1) }
         let auth = request.value(forHTTPHeaderField: "Authorization") ?? "-"
         let body: String
         if url.path.hasSuffix(".xml") {
             let format = DateFormatter()
             format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC"); format.dateFormat = "yyyyMMddHHmmss"
             let start = format.string(from: Date().addingTimeInterval(-600)), stop = format.string(from: Date().addingTimeInterval(1800))
-            body = #"<tv><channel id="news"><display-name>News</display-name></channel>"#
-                + #"<programme channel="news" start="\#(start) +0000" stop="\#(stop) +0000"><title>\#(auth)</title></programme></tv>"#
+            let ids = url.path.contains("concurrent") ? ["news", "music", "sport"] : ["news"]
+            body = "<tv>" + ids.map { #"<channel id="\#($0)"><display-name>\#($0)</display-name></channel>"# }.joined()
+                + ids.map { #"<programme channel="\#($0)" start="\#(start) +0000" stop="\#(stop) +0000"><title>\#(auth)</title></programme>"# }.joined()
+                + "</tv>"
         } else {
             body = #"{"epg_data":[{"start":"08:00","end":"09:00","title":"\#(auth)"}]}"#
         }
         let response = HTTPURLResponse(url: url, statusCode: url.path.contains("fail") ? 503 : 200, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        let answer = { [self] in
+            guard !stopped.withLock({ isStopped }) else { return }
+            Self.lock.withLock { Self.answers[url.host ?? "", default: 0] += 1 }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        // A slow server: the answer comes after a while, unless the request was given up.
+        if url.path.contains("slow") { DispatchQueue.global().asyncAfter(deadline: .now() + 0.4, execute: answer) } else { answer() }
     }
-    override func stopLoading() {}
+    override func stopLoading() { stopped.withLock { isStopped = true } }
+}
+
+@Test func concurrentPerChannelGuideRequestsShareOneDownload() async throws {
+    let guides = guides(), day = Date()
+    let address = try #require(GuideAddress("https://concurrent-diyp.guide.test/concurrent?ch={name}&date={date}"))
+    async let live = guides.schedule(address, name: "News", on: day)
+    async let replay = guides.schedule(address, name: "News", on: day)
+    let (liveSchedule, replaySchedule) = await (live, replay)
+    #expect(liveSchedule?.first?.title == "-")
+    #expect(replaySchedule == liveSchedule)
+    #expect(GuideProtocol.count("concurrent-diyp.guide.test") == 1)
+}
+
+/// A row that scrolls away gives up its request, as before requests were shared; one that another asker still waits
+/// for goes on, for that asker.
+@Test func aPerChannelRequestEndsWhenItsLastAskerLeaves() async throws {
+    let guides = guides(), day = Date()
+    let address = try #require(GuideAddress("https://slow-diyp.guide.test/slow?ch={name}&date={date}"))
+    let alone = Task { await guides.schedule(address, name: "News", on: day) }
+    try await Task.sleep(for: .milliseconds(100))
+    alone.cancel()
+    #expect(await alone.value == nil)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 1)
+    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 0)
+
+    let leaving = Task { await guides.schedule(address, name: "Music", on: day) }
+    let staying = Task { await guides.schedule(address, name: "Music", on: day) }
+    try await Task.sleep(for: .milliseconds(100))
+    leaving.cancel()
+    #expect(await staying.value?.first?.title == "-")
+    #expect(await leaving.value == nil)
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
+    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 1)
+    // The answer was kept: asking again sends nothing.
+    #expect(await guides.schedule(address, name: "Music", on: day)?.first?.title == "-")
+    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
+}
+
+@Test func concurrentXMLTVLookupsKeepAllRequestedChannels() async throws {
+    let guides = guides()
+    let url = try #require(URL(string: "https://concurrent-xml.guide.test/concurrent.xml"))
+    let channels = ["News", "Music", "Sport"].map { Channel(name: $0, url: url) }
+    async let news = guides.guide(url, for: [channels[0]])
+    async let music = guides.guide(url, for: [channels[1]])
+    async let sport = guides.guide(url, for: [channels[2]])
+    let (newsGuide, musicGuide, sportGuide) = try await (news, music, sport)
+    #expect(newsGuide.schedule(for: channels[0])?.count == 1)
+    #expect(musicGuide.schedule(for: channels[1])?.count == 1)
+    #expect(sportGuide.schedule(for: channels[2])?.count == 1)
+    let count = GuideProtocol.count("concurrent-xml.guide.test")
+    let combined = try await guides.guide(url, for: channels)
+    #expect(channels.allSatisfy { combined.schedule(for: $0)?.count == 1 })
+    #expect(GuideProtocol.count("concurrent-xml.guide.test") == count)
 }
 
 private func guides() -> ProgramGuides {

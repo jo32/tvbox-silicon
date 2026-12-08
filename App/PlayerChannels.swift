@@ -217,7 +217,7 @@ struct PlayerGuideSheet: View {
     @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
         guard let guide = store.guide(for: channel), let live = store.liveChannel(for: channel) else { return false }
         if case .perChannel = guide.address { return true }
-        return channel.replay != nil || guide.schedule(for: live)?.isEmpty == false
+        return channel.replay != nil || guide.loadingXMLTV || guide.schedule(for: live)?.isEmpty == false
     }
 
     /// The channel playing now.
@@ -262,11 +262,18 @@ private struct PlayerGuideList: View {
     @Environment(Store.self) private var store
     @State private var day: Date?
     /// A per-channel address's answer for the day shown; an XMLTV guide's schedule is read as it loads.
-    @State private var fetched: [Programme]?
+    @State private var fetched: (request: ScheduleRequest, programmes: [Programme])?
     /// The program picked had left the provider's replay window.
     @State private var expired = false
 
     private var calendar: Calendar { ProgrammeCatchupModel.calendar(for: guide) }
+
+    private struct ScheduleRequest: Hashable {
+        let channel: LiveGuide.RowRequestID
+        let day: Date
+    }
+
+    private var scheduleRequest: ScheduleRequest { ScheduleRequest(channel: guide.rowRequestID(for: live), day: shown) }
 
     /// An XMLTV guide's days for the channel (it keeps the past days its catchup declares), today among them; a
     /// per-channel address's days are those Replay Programs asks it for. Oldest first, as a day strip reads.
@@ -286,7 +293,11 @@ private struct PlayerGuideList: View {
     /// The day's programs in order (one that runs past midnight is on both days); nil while asked for.
     private var programmes: [Programme]? {
         let schedule: [Programme]?
-        if case .xmltv = guide.address { schedule = guide.schedule(for: live) ?? [] } else { schedule = fetched }
+        if case .xmltv = guide.address {
+            schedule = guide.schedule(for: live) ?? (guide.loadingXMLTV ? nil : [])
+        } else {
+            schedule = fetched.flatMap { $0.request == scheduleRequest ? $0.programmes : nil }
+        }
         guard let schedule, let end = calendar.date(byAdding: .day, value: 1, to: shown) else { return schedule }
         return schedule.filter { $0.start < end && $0.end > shown }.sorted { $0.start < $1.start }
     }
@@ -299,12 +310,12 @@ private struct PlayerGuideList: View {
     }
 
     var body: some View {
-        let days = days, shown = shown
+        let days = days, request = scheduleRequest
         VStack(spacing: 0) {
             header
             if days.count > 1 {
                 SourceStrip(items: days.map { .init(id: Self.key($0), name: ProgrammeCatchupModel.title(of: $0, in: calendar)) },
-                            selection: Self.key(shown)) { id in
+                            selection: Self.key(request.day)) { id in
                     day = days.first { Self.key($0) == id }; expired = false
                 }
                 .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
@@ -313,11 +324,10 @@ private struct PlayerGuideList: View {
             TimelineView(.everyMinute) { context in list(at: context.date) }
                 .frame(maxHeight: .infinity)
         }
-        .task(id: shown) {
+        .task(id: request) {
             guard case .perChannel = guide.address else { return }
-            fetched = nil
-            let answer = await guide.programmes(for: live, on: shown)
-            if !Task.isCancelled { fetched = answer }
+            let answer = await guide.programmes(for: live, on: request.day)
+            if !Task.isCancelled { fetched = (request, answer) }
         }
         #if DEBUG
         // `-qaGuideReplay <hours>` replays, once, the program on that many hours ago, as a tap on its row does (#4170).
