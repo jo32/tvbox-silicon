@@ -34,21 +34,21 @@ struct MusicNowPlayingScreen: View {
             // Each look's ⋯ takes taps on its whole round button, not only on the three dots: a menu answers only where its
             // own label is, and the dots alone are some 17 by 4 points, so most taps on the button did nothing (#5124, #4969).
             if MusicSkinAccess.shared.showing == .studio && !sideways {
-                MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).contentShape(.rect) },
+                MusicStudioPhone(menu: MusicMoreMenu(music: music, key: MusicMenuKey(trackID: music.track?.id, lyricsSynced: music.lyrics?.synced == true, chineseLyrics: music.lyricsHaveChinese, hasSourceStream: music.sourceStream != nil, canSkip: music.canSkip, offersSpeed: music.offersSpeed, offersRepeat: music.offersRepeat, hasVideo: video != nil), showsSongInfo: $showsSongInfo, showsLyricsPicker: $showsLyricsPicker, panel: $panel, showsTiming: $showsTiming, showsChannels: $showsChannels, showsSkip: $showsSkip, skin: $skin, video: $video, label: Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).contentShape(.rect)),
                                  close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
                 // The close button always: swipes are disabled here (they turn the deck), so in a sheet
                 // (iPad, iPhone before iOS 26) without it there is no way out but Stop or switching style (#5124).
-                MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40).contentShape(.rect) },
+                MusicTurntableNowPlaying(menu: MusicMoreMenu(music: music, key: MusicMenuKey(trackID: music.track?.id, lyricsSynced: music.lyrics?.synced == true, chineseLyrics: music.lyricsHaveChinese, hasSourceStream: music.sourceStream != nil, canSkip: music.canSkip, offersSpeed: music.offersSpeed, offersRepeat: music.offersRepeat, hasVideo: video != nil), showsSongInfo: $showsSongInfo, showsLyricsPicker: $showsLyricsPicker, panel: $panel, showsTiming: $showsTiming, showsChannels: $showsChannels, showsSkip: $showsSkip, skin: $skin, video: $video, label: Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40).contentShape(.rect)),
                                          close: { music.presentsPlayer = false })
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
                     .presentationBackground(.black)
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
-                MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
+                MusicGlassPhone(menu: MusicMoreMenu(music: music, key: MusicMenuKey(trackID: music.track?.id, lyricsSynced: music.lyrics?.synced == true, chineseLyrics: music.lyricsHaveChinese, hasSourceStream: music.sourceStream != nil, canSkip: music.canSkip, offersSpeed: music.offersSpeed, offersRepeat: music.offersRepeat, hasVideo: video != nil), showsSongInfo: $showsSongInfo, showsLyricsPicker: $showsLyricsPicker, panel: $panel, showsTiming: $showsTiming, showsChannels: $showsChannels, showsSkip: $showsSkip, skin: $skin, video: $video, label: Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect)),
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)
             } else {
@@ -242,8 +242,8 @@ struct MusicNowPlayingScreen: View {
     static let zoomSource = "music.nowPlaying"
 
     /// The speeds an audiobook offers, as the video player's (#2540).
-    private static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
-    private static func speedLabel(_ speed: Double) -> String {
+    fileprivate static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    fileprivate static func speedLabel(_ speed: Double) -> String {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 
@@ -280,80 +280,11 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
-            moreMenu(music) {
-                Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
+            MusicMoreMenu(music: music, key: MusicMenuKey(trackID: music.track?.id, lyricsSynced: music.lyrics?.synced == true, chineseLyrics: music.lyricsHaveChinese, hasSourceStream: music.sourceStream != nil, canSkip: music.canSkip, offersSpeed: music.offersSpeed, offersRepeat: music.offersRepeat, hasVideo: video != nil), showsSongInfo: $showsSongInfo, showsLyricsPicker: $showsLyricsPicker, panel: $panel, showsTiming: $showsTiming, showsChannels: $showsChannels, showsSkip: $showsSkip, skin: $skin, video: $video, label:                 Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
-            }
+            )
         }
         .padding(.bottom, compact ? 14 : 0)
-    }
-
-    /// The song's menu, behind the look's own button.
-    private func moreMenu<Face: View>(_ music: MusicPlaybackSession, @ViewBuilder label: () -> Face) -> some View {
-        Menu {
-            if let track = music.track {
-                FavoriteMenuButton(item: .music(track), name: track.title)
-                Button { showsSongInfo = true } label: {
-                    Label(L10n.text("Song Info"), systemImage: "info.circle")
-                }
-                MusicPlaylistMenu(tracks: [track])
-                MusicArtistMenu(track: track)
-                MusicAlbumMenu(track: track)
-                if let video { MusicVideoButton(video: video, track: track) }
-                Button { showsLyricsPicker = true } label: {
-                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
-                }
-                if music.lyrics?.synced == true {
-                    Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
-                        withAnimation(.smooth) { showsTiming = true }
-                    } label: {
-                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
-                    }
-                }
-                // Traditional or Simplified, whatever the app is read in (#3987).
-                if music.lyricsHaveChinese {
-                    Menu {
-                        MusicLyricsScriptPicker().pickerStyle(.inline)
-                    } label: {
-                        Label(L10n.text("Chinese Script"), systemImage: "character")
-                    }
-                }
-                Divider()
-            }
-            if music.sourceStream != nil {
-                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
-            } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
-            }
-            // A book's intro and outro, for all its chapters (#1486); never a song's.
-            if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
-            // Listening chapters play faster or slower (#2540); songs have no speed.
-            if music.offersSpeed {
-                Menu(L10n.text("Playback Speed")) {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                }
-            }
-            if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
-            // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
-            if music.offersRepeat { MusicRepeatPicker(music: music) }
-            // The look of this screen; also in Music Settings.
-            Picker(selection: $skin) {
-                MusicPlayerStyleChoices()
-            } label: {
-                Label(L10n.text("Player Style"), systemImage: "paintpalette")
-            }
-            .pickerStyle(.menu)
-            SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
-        } label: {
-            label()
-        }
-        .accessibilityLabel(L10n.text("More"))
-        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.
@@ -659,6 +590,14 @@ private struct MusicNowPlayingOpening<Player: View>: View {
                 withAnimation(.easeOut(duration: 0.25)) { phase = .fading } completion: { phase = .open }
             }
         }
+        // On iOS 17 the animation completion can be lost when the page rebuilds, leaving the phase at .fading:
+        // the loading dots stayed over the player and swallowed every SwiftUI tap — only the system ⋯ menu, which
+        // UIKit presents, still answered — and the unfinished animation kept the update cycle busy (#5151, #5079).
+        // A deadline opens the player whether or not the completion ran.
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if phase != .open { withAnimation(.easeOut(duration: 0.25)) { phase = .open } }
+        }
     }
 }
 
@@ -692,6 +631,7 @@ private struct MusicNowPlayingWait: View {
             guard shown == .standard, let url = store.music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.3)) { tint = color }
         }
+        .allowsHitTesting(false)
         .accessibilityElement()
         .accessibilityLabel(L10n.text("Now Playing"))
     }
@@ -832,4 +772,106 @@ private extension View {
         }
     }
 }
+
+// The song's ⋯ menu, its own Equatable view: the now-playing body is rebuilt as playback advances, and a
+// rebuilt menu dismissed the submenu under the finger — Repeat, Player Style and Sleep Timer flickered and
+// could not be picked. The Mac player had the same failure (#846). Equality uses only a snapshot of what builds
+// the menu's rows, taken on the main actor, so progress updates never rebuild it.
+private struct MusicMenuKey: Equatable {
+    let trackID: String?
+    let lyricsSynced: Bool
+    let chineseLyrics: Bool
+    let hasSourceStream: Bool
+    let canSkip: Bool
+    let offersSpeed: Bool
+    let offersRepeat: Bool
+    let hasVideo: Bool
+}
+
+private struct MusicMoreMenu<Face: View>: View, Equatable {
+    @Environment(Store.self) private var store
+    let music: MusicPlaybackSession
+    let key: MusicMenuKey
+    @Binding var showsSongInfo: Bool
+    @Binding var showsLyricsPicker: Bool
+    @Binding var panel: MusicNowPlayingScreen.Panel?
+    @Binding var showsTiming: Bool
+    @Binding var showsChannels: Bool
+    @Binding var showsSkip: Bool
+    @Binding var skin: MusicPlayerSkin
+    @Binding var video: MusicVideo?
+    let label: Face
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.music === b.music && a.key == b.key
+    }
+
+    var body: some View {
+        Menu {
+            if let track = music.track {
+                FavoriteMenuButton(item: .music(track), name: track.title)
+                Button { showsSongInfo = true } label: {
+                    Label(L10n.text("Song Info"), systemImage: "info.circle")
+                }
+                MusicPlaylistMenu(tracks: [track])
+                MusicArtistMenu(track: track)
+                MusicAlbumMenu(track: track)
+                if let video { MusicVideoButton(video: video, track: track) }
+                Button { showsLyricsPicker = true } label: {
+                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                }
+                if music.lyrics?.synced == true {
+                    Button {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(.smooth) { showsTiming = true }
+                    } label: {
+                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
+                    }
+                }
+                // Traditional or Simplified, whatever the app is read in (#3987).
+                if music.lyricsHaveChinese {
+                    Menu {
+                        MusicLyricsScriptPicker().pickerStyle(.inline)
+                    } label: {
+                        Label(L10n.text("Chinese Script"), systemImage: "character")
+                    }
+                }
+                Divider()
+            }
+            if music.sourceStream != nil {
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+            } else {
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+            }
+            // A book's intro and outro, for all its chapters (#1486); never a song's.
+            if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
+            // Listening chapters play faster or slower (#2540); songs have no speed.
+            if music.offersSpeed {
+                Menu(L10n.text("Playback Speed")) {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach(MusicNowPlayingScreen.audiobookSpeeds, id: \.self) { Text(MusicNowPlayingScreen.speedLabel($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
+            if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
+            // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
+            if music.offersRepeat { MusicRepeatPicker(music: music) }
+            // The look of this screen; also in Music Settings.
+            Picker(selection: $skin) {
+                MusicPlayerStyleChoices()
+            } label: {
+                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+            }
+            .pickerStyle(.menu)
+            SleepTimerMenu(item: music.sleepItem)
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+        } label: {
+            label()
+        }
+        .accessibilityLabel(L10n.text("More"))
+        .environment(\.openRoute, .underNowPlaying(store))
+    }
+}
+
 #endif
