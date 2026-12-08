@@ -283,11 +283,13 @@ struct DiscoverBackdrop: View {
                         // picture: the art shows through the gradient as it did through the mask.
                         .overlay {
                             if fitsWidth {
-                                // The picture melts into a soft copy of itself, which settles into the page's colour
-                                // (`HeroMelt`). A fade straight to the flat colour left the picture's foot half
-                                // dissolved over it: lettering in the cover showed through as a dirty band.
-                                HeroMelt(paint: paint, size: CGSize(width: artWidth, height: heroHeight),
-                                         foot: min(1, pictureHeight / max(heroHeight, 1)))
+                                // The fade ends at the picture's own foot, not the box's: a landscape cover is shorter
+                                // than the box, and a fade measured on the box began under it, so the picture stopped
+                                // at a hard edge above the colour. Eased, over the picture's lower part: a straight ramp
+                                // shows as a band where it starts and where it ends.
+                                let foot = min(1, pictureHeight / max(heroHeight, 1))
+                                LinearGradient(stops: Self.footFade(paint.color, from: max(0, foot - 0.32), to: foot),
+                                               startPoint: .top, endPoint: .bottom)
                             } else {
                                 LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
                                                startPoint: .top, endPoint: .bottom)
@@ -321,103 +323,5 @@ struct DiscoverBackdrop: View {
         .onChange(of: trailer?.key) { _, _ in videoReady = false }
         .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false } }
         #endif
-    }
-}
-
-/// The foot of a portrait hero's cover: the picture gives way to a blurred copy of itself (continued below its foot by
-/// its reflection, so a cover shorter than the box has something of its own under it), which takes on the cover's colour
-/// on the way down and is that colour alone at the box's foot, where the page goes on in it.
-///
-/// Baked once per cover and box into a small bitmap with the fade in its alpha, then only drawn: a live blur or a mask
-/// over art that moves with the scroll was rendered offscreen again on every frame (#3412). Until it is ready, the plain
-/// fade to the colour.
-private struct HeroMelt: View {
-    let paint: DiscoverPaint
-    let size: CGSize
-    /// Where the picture ends, as a share of the box's height.
-    let foot: CGFloat
-    @State private var melted: CGImage?
-
-    private struct Key: Hashable { let image: ObjectIdentifier; let width: Int; let height: Int; let foot: Int }
-
-    var body: some View {
-        ZStack {
-            if let melted {
-                Image(decorative: melted, scale: 1).resizable().interpolation(.high)
-                    .frame(width: size.width, height: size.height)
-                    .transition(.opacity)
-            } else {
-                LinearGradient(stops: DiscoverBackdrop.footFade(paint.color, from: max(0, foot - 0.32), to: foot),
-                               startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .task(id: Key(image: ObjectIdentifier(paint.image), width: Int(size.width), height: Int(size.height), foot: Int(foot * 100))) {
-            guard size.width > 1, size.height > 1 else { return }
-            let paint = paint, size = size, foot = foot
-            let image = await Task.detached(priority: .userInitiated) { Self.render(paint, size: size, foot: foot) }.value
-            guard !Task.isCancelled, let image else { return }
-            withAnimation(.easeOut(duration: 0.25)) { melted = image }
-        }
-    }
-
-    private static let context = CIContext(options: [.cacheIntermediates: false])
-
-    private nonisolated static func render(_ paint: DiscoverPaint, size: CGSize, foot: CGFloat) -> CGImage? {
-        let width = 160
-        let height = max(2, Int((CGFloat(width) * size.height / size.width).rounded()))
-        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        let info = CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let stage = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: info) else { return nil }
-        let w = CGFloat(width), h = CGFloat(height)
-        stage.setFillColor(red: paint.red, green: paint.green, blue: paint.blue, alpha: 1)
-        stage.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        // The picture as the hero shows it (filling the box's width over `foot` of its height, from the top), then its
-        // reflection under it. Core Graphics counts up from the bottom.
-        let pictureHeight = h * foot
-        let scale = max(w / CGFloat(paint.image.width), pictureHeight / CGFloat(max(paint.image.height, 1)))
-        let drawn = CGSize(width: CGFloat(paint.image.width) * scale, height: CGFloat(paint.image.height) * scale)
-        let rect = CGRect(x: (w - drawn.width) / 2, y: h - pictureHeight + (pictureHeight - drawn.height) / 2, width: drawn.width, height: drawn.height)
-        stage.interpolationQuality = .medium
-        stage.saveGState()
-        stage.clip(to: CGRect(x: 0, y: h - pictureHeight, width: w, height: pictureHeight))
-        stage.draw(paint.image, in: rect)
-        stage.restoreGState()
-        if foot < 1 {
-            stage.saveGState()
-            stage.clip(to: CGRect(x: 0, y: h - pictureHeight * 2, width: w, height: pictureHeight))
-            stage.translateBy(x: 0, y: 2 * (h - pictureHeight))
-            stage.scaleBy(x: 1, y: -1)
-            stage.draw(paint.image, in: rect)
-            stage.restoreGState()
-        }
-        guard let sharp = stage.makeImage() else { return nil }
-        let source = CIImage(cgImage: sharp)
-        let blurred = source.clampedToExtent().applyingGaussianBlur(sigma: Double(width) * 0.075).cropped(to: source.extent)
-        guard let soft = context.createCGImage(blurred, from: source.extent, format: .RGBA8, colorSpace: space),
-              let out = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: info),
-              let data = out.data else { return nil }
-        out.draw(soft, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
-        let tone = [paint.red, paint.green, paint.blue].map { min(1, max(0, $0)) * 255 }
-        func smooth(_ x: Double) -> Double { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
-        let foot = Double(foot)
-        // The blur comes in over the picture's lower part and is whole at its foot.
-        let reach = 0.36
-        // From there (no lower than most of the way down) the colour takes over, and is alone at the box's foot.
-        let settle = min(foot, 0.7)
-        for row in 0..<height {
-            let y = (Double(row) + 0.5) / Double(height)
-            let alpha = smooth((y - (foot - reach)) / reach)
-            let tint = 0.3 + 0.7 * smooth((y - settle) / max(0.05, 1 - settle))
-            for column in 0..<width {
-                let at = (row * width + column) * 4
-                for channel in 0..<3 {
-                    let mixed = Double(pixels[at + channel]) * (1 - tint) + tone[channel] * tint
-                    pixels[at + channel] = UInt8(min(255, max(0, (mixed * alpha).rounded())))
-                }
-                pixels[at + 3] = UInt8((alpha * 255).rounded())
-            }
-        }
-        return out.makeImage()
     }
 }
