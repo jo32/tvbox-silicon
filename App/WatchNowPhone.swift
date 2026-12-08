@@ -322,17 +322,23 @@ private struct WatchNowPhoneHero: View {
             // The detail page's Continue button, in Liquid Glass as it sits on the cover: tinted white over a dark cover,
             // black over a light one (a flat plate before OS 26).
             Button { resume(entry) } label: {
-                // How far in, as a small bar inside the button between the glyph and the word, the way the TV app's
-                // Resume button shows it: the bar and the time that stood over the button had a row of their own.
-                // The button is white over a dark cover and black over a light one, so the bar is the reverse.
+                // How far in, as a ring where the play glyph stood: the bar and the time that stood over the button had a
+                // row of their own. The button is white over a dark cover and black over a light one, so the ring is the
+                // reverse.
                 HStack(spacing: 8) {
-                    Image(systemName: store.resumingHistoryID == entry.id ? "hourglass" : "play.fill")
-                    if entry.duration > 0 {
+                    if store.resumingHistoryID == entry.id {
+                        Image(systemName: "hourglass")
+                    } else if entry.duration > 0 {
                         let ink = dark ? Color.black : Color.white
-                        Capsule().fill(ink.opacity(0.25)).frame(width: 30, height: 4)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(ink).frame(width: max(4, 30 * min(1, max(0, entry.progress))))
+                        Circle().stroke(ink.opacity(0.25), lineWidth: 3)
+                            .overlay {
+                                Circle().trim(from: 0, to: min(1, max(0.03, entry.progress)))
+                                    .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
                             }
+                            .frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "play.fill")
                     }
                     Text(L10n.text("Resume"))
                 }
