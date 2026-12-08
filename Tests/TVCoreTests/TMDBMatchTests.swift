@@ -22,6 +22,20 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("05.mp4") == 5)
     }
 
+    // A title with a quality note in brackets reads as a different work than the same title bare, so the poster wall
+    // and TMDB's artwork never came (#5397). The note goes, the title stays.
+    @Test func aLookupTitleDropsBracketNotes() {
+        #expect(TMDBMatch.lookupTitle("青春共体（臻彩）") == "青春共体")
+        #expect(TMDBMatch.lookupTitle("非常律师禹英禑(2022)") == "非常律师禹英禑")
+        // Nothing that names a work is left without the notes: the name is looked up whole, as before.
+        #expect(TMDBMatch.lookupTitle("[4.8GB]E13.mp4【两京十五日】") == "[4.8GB]E13.mp4【两京十五日】")
+        #expect(TMDBMatch.lookupTitle("【两京十五日】") == "【两京十五日】")
+        #expect(TMDBMatch.lookupTitle("【4K】S01E01") == "【4K】S01E01")
+        #expect(TMDBMatch.lookupTitle("The Body (2026)") == "The Body")
+        #expect(TMDBMatch.lookupTitle("钢铁少女团") == "钢铁少女团")
+        #expect(TMDBMatch.lookupTitle("[国语] 球状闪电") == "球状闪电")
+    }
+
     private func details(season: Int, episodes: Int, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
         let list = (1...episodes).map { #"{"number":\#($0),"name":"E\#($0)","overview":"","still":null,"airDate":null,"runtime":45,"rating":null}"# }
         let summaries = seasons.map { #"{"number":\#($0.0),"name":"S\#($0.0)","episodeCount":\#($0.1),"year":null,"poster":null}"# }
