@@ -212,6 +212,9 @@ struct HistoryCard: View {
     @State private var cloudWork: CloudPosters.Work?
     /// A landscape card's TMDB backdrop, when this device already matched the title (never a new search).
     @State private var backdrop: URL?
+    /// A history entry's TMDB match, found here when its source gave no poster (#5456): kept under the title page's
+    /// own key, so the page and this card share one answer.
+    @State private var tmdb: TMDBMatch.Answer?
     private var landscape: Bool { posterAspectRatio > 1 }
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
@@ -257,6 +260,34 @@ struct HistoryCard: View {
         .task(id: entry.id) {
             if landscape { await lookUpBackdrop() }
             await lookUpCloudPoster()
+            await lookUpTMDB()
+        }
+    }
+
+    /// A history entry whose source gave no poster looks its title up on TMDB as the title's page does, so the card
+    /// shows the right poster wall and name without the page having been opened first (#5456). The answer is kept
+    /// under the page's own key: what the page already matched shows at once, and what this card finds the page reuses.
+    private func lookUpTMDB() async {
+        guard entry.context.poster == nil, entry.context.sourceKey != CloudFiles.sourceKey,
+              !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard TMDBMatch.enabled, !TMDBMatch.skipsSource(key: entry.context.sourceKey, api: "") else { return }
+        let store = TMDBMatchStore.shared
+        let key = store.key(source: entry.context.sourceKey, video: entry.context.videoID)
+        // The title's page matched it already: its answer stands, no new search.
+        if let kept = await store.answer(for: key), kept.status == .matched, kept.details != nil {
+            if !Task.isCancelled { tmdb = kept }
+            return
+        }
+        let request = TMDBMatch.Request(video: entry.listVideo,
+                                        source: TMDBMatch.SourceRef(key: entry.context.sourceKey, name: entry.context.sourceName))
+        // AI-generated videos and short dramas aren't on TMDB: the card keeps the source's own data.
+        guard !TMDBMatch.labeledNotOnTMDB(request) else { return }
+        do {
+            let answer = try await TMDBMatch.lookup(request) { _ in }
+            await store.save(answer, for: key)
+            if !Task.isCancelled { tmdb = answer }
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.warning, "tmdb", "history lookup failed: \(error.localizedDescription)") }
         }
     }
 
@@ -350,7 +381,7 @@ struct HistoryCard: View {
                     if let backdrop {
                         PosterImage(url: backdrop)
                     } else {
-                        PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:],
+                        PosterImage(url: tmdb?.details?.poster ?? entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:],
                                     shape: landscape ? posterAspectRatio : nil)
                     }
                 }
@@ -410,7 +441,7 @@ struct HistoryCard: View {
                 #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
-            Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            Text(tmdb?.details?.name ?? cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
