@@ -48,7 +48,7 @@ public enum TMDBMatch {
 
         /// From the details (`video`) and, for what details often leave out, the list's card.
         public init(video: Video, listVideo: Video? = nil, source: SourceRef? = nil, language: String = TMDBMatch.language) {
-            title = video.name
+            title = Self.lookupTitle(video.name)
             year = video.year ?? listVideo?.year
             remarks = video.remarks.isEmpty ? listVideo?.remarks ?? "" : video.remarks
             synopsis = String(video.synopsis.prefix(600))
@@ -60,6 +60,16 @@ public enum TMDBMatch {
             self.source = source
             item = source == nil ? nil : (listVideo ?? video).id
         }
+    }
+
+    /// The title a lookup is of: the source's name with its bracketed notes gone ("（臻彩）", "[国语]", "【4K】") — they say
+    /// nothing about which TMDB work it is, and a name like "青春共体（臻彩）" read as a different title than "青春共体",
+    /// so the poster wall and TMDB's artwork never came (#5397). The season a title names stays: the Worker matches
+    /// the series, and its answer says which season this is.
+    static func lookupTitle(_ name: String) -> String {
+        let core = name.replacingOccurrences(of: #"[\[【(（][^\]】)）]*[\]】)）]"#, with: " ", options: .regularExpression)
+        return core.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -_·:：,，.。|/"))
     }
 
     /// Sources whose videos aren't on TMDB: the recommended sources that say so (`yingxia.tmdb` false: short dramas,
