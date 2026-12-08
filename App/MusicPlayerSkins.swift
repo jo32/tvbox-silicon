@@ -136,10 +136,18 @@ struct MusicPlayerStyleButton: View {
     var body: some View {
         Menu {
             Picker(L10n.text("Player Style"), selection: $skin) {
-                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+                // A lock on the styles Pro brings, instead of the paragraph under the menu: the paragraph made the
+                // menu tall for one line of it, and picking a locked style already says why it stayed Standard
+                // (#5373). The settings page keeps the whole note.
+                ForEach(MusicPlayerSkin.offered) { style in
+                    if style.proOnly, !AccountStore.shared.isPro {
+                        Label(style.name, systemImage: "lock.fill").tag(style)
+                    } else {
+                        Text(style.name).tag(style)
+                    }
+                }
             }
             .pickerStyle(.inline)
-            if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
         } label: {
             #if os(tvOS)
             Label(L10n.text("Player Style"), systemImage: "paintpalette")
