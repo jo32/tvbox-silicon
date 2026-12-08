@@ -3317,6 +3317,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "ソースの列には、そのソースのホームのおすすめが表示されます。名前を選ぶとソースが開きます。";
 "Add a Source's Row" = "ソースの列を追加";
 "Picks from this source" = "このソースのおすすめ";
+"Press Left or Right to adjust. Press Select to seek." = "左右ボタンで再生位置を調整し、選択ボタンで移動します。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "列を長押しすると移動したり外したりできます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "列をドラッグするか矢印で移動できます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "「編集」をタップして列をドラッグで並べ替えます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
