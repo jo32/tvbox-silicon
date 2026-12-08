@@ -110,6 +110,13 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(Transfer.fileExtension(bare, mime: "audio/x-flac") == "flac")
     // Video detection is unchanged.
     #expect(Transfer.fileExtension(bare, mime: "", head: Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])) == "mp4")
+    // A disc image keeps its name, by its bytes or the address's, or the cached copy
+    // is saved as media.mp4 and AVPlayer refuses it (#5179).
+    var disc = Data(count: DiscImage.headLength)
+    disc.replaceSubrange(32_769..<32_774, with: Data("CD001".utf8))
+    #expect(Transfer.fileExtension(bare, mime: "application/octet-stream", head: disc) == "iso")
+    #expect(Transfer.fileExtension(URL(string: "https://drive.example/E03.iso")!, mime: "application/octet-stream") == "iso")
+    #expect(Transfer.fileExtension(URL(string: "https://drive.example/movie.rmvb")!, mime: "") == "rmvb")
 }
 
 @Test func savedLyricsReadBackTheSame() throws {

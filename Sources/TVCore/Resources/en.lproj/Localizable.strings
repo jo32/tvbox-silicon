@@ -2533,6 +2533,7 @@
 "Show Video Tags" = "Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
+"Transparent Background" = "Transparent Background";
 "Show Time and Battery in Full Screen" = "Show Time and Battery in Full Screen";
 "Cache More" = "Cache More";
 "Watched to %@" = "Watched to %@";
@@ -3316,6 +3317,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "A source's row shows the picks on its home page. Its name opens the source.";
 "Add a Source's Row" = "Add a Source's Row";
 "Picks from this source" = "Picks from this source";
+"Press Left or Right to adjust. Press Select to seek." = "Press Left or Right to adjust. Press Select to seek.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now.";
