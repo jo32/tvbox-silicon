@@ -3766,9 +3766,10 @@ struct PlaybackInfoPanel: View {
         .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
-        // A plain tint, not a material: it sits over moving video, where a blur would redraw every frame.
-        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+        // The text alone, over the picture (#5376): the tinted slab and its outline read as a box on the video, and
+        // these lines are a corner readout, not a card. A shadow keeps them legible over a bright scene, as the
+        // player's title has it.
+        .shadow(color: .black.opacity(0.7), radius: 2.5, y: 1)
         .opacity(rows.isEmpty ? 0 : 1)
         .animation(.smooth(duration: 0.25), value: rows.map(\.id))
         .environment(\.colorScheme, .dark)
@@ -3790,9 +3791,9 @@ struct PlaybackInfoPanel: View {
 
     private enum Metrics {
         #if os(tvOS)
-        static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, corner: CGFloat = 18, icon: CGFloat = 28
+        static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28
         #else
-        static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, corner: CGFloat = 10, icon: CGFloat = 15
+        static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15
         #endif
     }
 }
