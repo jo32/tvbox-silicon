@@ -3547,3 +3547,13 @@
 "Hide Records" = "隱藏唱片";
 "The turntable couldn't be loaded." = "無法載入唱機。";
 "Glass and Studio are for Pro members." = "「玻璃」和「錄音室」樣式僅限 Pro 會員使用。";
+"Create the playlist “%@”?" = "建立歌單「%@」？";
+"Add songs to “%@”?" = "將歌曲加入「%@」？";
+"Checking your playlists…" = "正在查看歌單…";
+"Checked your playlists" = "查看了歌單";
+"Making a playlist…" = "正在建立歌單…";
+"Made a playlist" = "建立了歌單";
+"Making “%@”…" = "正在建立「%@」…";
+"Made “%@”" = "建立了「%@」";
+"Adding to the playlist…" = "正在加入歌單…";
+"Added to the playlist" = "加入了歌單";

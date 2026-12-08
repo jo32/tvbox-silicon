@@ -35,6 +35,9 @@ struct AssistantActivity {
             case "script_test": return pick("checkmark.seal", "Testing the script…", "Tested the script", "Testing %@…", "Tested %@")
             case "discover_open": return pick("arrow.up.forward.square", "Opening the page…", "Opened the page", "Opening %@…", "Opened %@")
             case "recent_log": return pick("list.bullet.rectangle", "Reading the recent log…", "Read the recent log")
+            case "music_playlists": return pick("music.note.list", "Checking your playlists…", "Checked your playlists")
+            case "music_playlist_create": return pick("text.badge.plus", "Making a playlist…", "Made a playlist", "Making “%@”…", "Made “%@”")
+            case "music_playlist_add": return pick("text.badge.plus", "Adding to the playlist…", "Added to the playlist")
             default: break
             }
             switch name.split(separator: "_").first.map(String.init) ?? name {
