@@ -7,10 +7,12 @@ import TVCore
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
     private(set) var repositories: [URL] = MangaSources.shared.repositories
-    private(set) var favorites: [MangaLibrary.Favorite] = MangaLibrary.load("favorites.json", as: [MangaLibrary.Favorite].self) ?? []
-    private(set) var history: [MangaLibrary.Progress] = MangaLibrary.load("history.json", as: [MangaLibrary.Progress].self) ?? []
+    /// Where the shelf below is saved: rows of the main profile's `UserDatabase`, copied once from its JSON files.
+    private let shelfStore = MangaShelfStore(database: UserDatabase.mainURL, legacyRoot: MangaLibrary.root)
+    private(set) var favorites: [MangaLibrary.Favorite] = []
+    private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
-    private(set) var updates = MangaLibrary.load("updates.json", as: MangaUpdates.self) ?? MangaUpdates()
+    private(set) var updates = MangaUpdates()
     private var checkingUpdates = false
     /// Shown on the page that started it: a message from a source (UI.showMessage).
     var notice: String?
@@ -65,6 +67,8 @@ import TVCore
         #else
         readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
+        let shelf = shelfStore.load()
+        favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         NotificationCenter.default.addObserver(forName: MangaRuntime.throttleNotification, object: nil, queue: .main) { note in
             let seconds = note.userInfo?["seconds"] as? Double ?? 0
             MainActor.assumeIsolated { MangaStore.shared.throttledUntil = Date().addingTimeInterval(seconds) }
@@ -101,7 +105,7 @@ import TVCore
     func toggleFavorite(_ comic: MangaComic) {
         if isFavorite(comic) { favorites.removeAll { $0.id == comic.identity } }
         else { favorites.insert(MangaLibrary.Favorite(comic: comic), at: 0) }
-        MangaLibrary.save(favorites, as: "favorites.json")
+        shelfStore.save(favorites: favorites)
         NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
     }
 
@@ -114,13 +118,13 @@ import TVCore
         if history.count > MangaLibrary.historyLimit {
             history.removeLast(history.count - MangaLibrary.historyLimit)
             // Read marks go with the comics that fell out of the history, unless they're favorites.
-            if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
+            if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { shelfStore.save(read: readChapters) }
         }
-        MangaLibrary.save(history, as: "history.json")
+        shelfStore.save(history: history)
         // A favorite's cover and title follow what the source last showed.
         if let index = favorites.firstIndex(where: { $0.id == progress.id }), favorites[index].comic != progress.comic {
             favorites[index].comic = progress.comic
-            MangaLibrary.save(favorites, as: "favorites.json")
+            shelfStore.save(favorites: favorites)
             NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
         }
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
@@ -129,17 +133,17 @@ import TVCore
     }
     func forget(_ progress: MangaLibrary.Progress) {
         history.removeAll { $0.id == progress.id }
-        MangaLibrary.save(history, as: "history.json")
+        shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         // Removing a comic from the history removes what was read of it too.
-        if readChapters.forget(progress.id) { MangaLibrary.save(readChapters, as: "read.json") }
+        if readChapters.forget(progress.id) { shelfStore.save(read: readChapters) }
     }
     func clearHistory() {
         history = []
-        MangaLibrary.save(history, as: "history.json")
+        shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         readChapters = MangaLibrary.ReadChapters()
-        MangaLibrary.save(readChapters, as: "read.json")
+        shelfStore.save(read: readChapters)
     }
 
     // MARK: iCloud sync (#2983)
@@ -153,9 +157,9 @@ import TVCore
         let next = MangaLibrary.adopt(items, into: favorites)
         guard next != favorites else { return }
         favorites = next
-        MangaLibrary.save(favorites, as: "favorites.json")
+        shelfStore.save(favorites: favorites)
         updates.keep(Set(favorites.map(\.id)))
-        MangaLibrary.save(updates, as: "updates.json")
+        shelfStore.save(updates: updates)
     }
 
     /// Where reading stopped on other devices. A comic dropped from Continue Reading there drops its read marks here, as
@@ -164,8 +168,8 @@ import TVCore
         let next = MangaLibrary.adopt(items, into: history)
         guard next != history else { return }
         history = next
-        MangaLibrary.save(history, as: "history.json")
-        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
+        shelfStore.save(history: history)
+        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     /// The favorites and Continue Reading a backup restored. Unlike synced ones they go up to iCloud as changes made here.
@@ -174,33 +178,33 @@ import TVCore
         let nextHistory = BackupShelves.comics(history, backupHistory, mode: mode)
         if nextFavorites != favorites {
             favorites = nextFavorites
-            MangaLibrary.save(favorites, as: "favorites.json")
+            shelfStore.save(favorites: favorites)
             updates.keep(Set(favorites.map(\.id)))
-            MangaLibrary.save(updates, as: "updates.json")
+            shelfStore.save(updates: updates)
             NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
         }
         if nextHistory != history {
             history = nextHistory
-            MangaLibrary.save(history, as: "history.json")
+            shelfStore.save(history: history)
             NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         }
-        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { MangaLibrary.save(readChapters, as: "read.json") }
+        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     /// Chapters finished, by comic: read to the end, or marked by hand.
-    private(set) var readChapters: MangaLibrary.ReadChapters = MangaLibrary.load("read.json", as: MangaLibrary.ReadChapters.self) ?? MangaLibrary.ReadChapters()
+    private(set) var readChapters = MangaLibrary.ReadChapters()
 
     func isChapterRead(_ chapter: MangaChapter, of comic: MangaComic) -> Bool { readChapters.isRead(chapter.id, of: comic.identity) }
     func markChapterRead(_ chapter: MangaChapter, of comic: MangaComic) { markChapterRead(id: chapter.id, of: comic) }
     func markChapterRead(id: String, of comic: MangaComic) {
         guard !id.isEmpty, !readChapters.isRead(id, of: comic.identity) else { return }
         readChapters.mark(id, of: comic.identity)
-        MangaLibrary.save(readChapters, as: "read.json")
+        shelfStore.save(read: readChapters)
     }
     func unmarkChapterRead(_ chapter: MangaChapter, of comic: MangaComic) {
         guard readChapters.isRead(chapter.id, of: comic.identity) else { return }
         readChapters.unmark(chapter.id, of: comic.identity)
-        MangaLibrary.save(readChapters, as: "read.json")
+        shelfStore.save(read: readChapters)
     }
     func toggleChapterRead(_ chapter: MangaChapter, of comic: MangaComic) {
         if isChapterRead(chapter, of: comic) { unmarkChapterRead(chapter, of: comic) } else { markChapterRead(chapter, of: comic) }
@@ -210,7 +214,7 @@ import TVCore
     /// then goes on after it, unless reading had already got further: and a comic read elsewhere joins Continue Reading,
     /// which also keeps the marks from going with comics that are neither there nor favorites.
     func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], of comic: MangaComic) {
-        if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { MangaLibrary.save(readChapters, as: "read.json") }
+        if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { shelfStore.save(read: readChapters) }
         guard let marked = chapters.firstIndex(of: chapter) else { return }
         let current = progress(comic).flatMap { progress in chapters.firstIndex { $0.id == progress.chapterID } }
         let next = marked + 1
@@ -222,7 +226,7 @@ import TVCore
     // MARK: Bookmarked chapters (#3721)
 
     /// Chapters kept to come back to, the latest first. Kept on this device only for now.
-    private(set) var bookmarks: [MangaLibrary.Bookmark] = MangaLibrary.load("bookmarks.json", as: [MangaLibrary.Bookmark].self) ?? []
+    private(set) var bookmarks: [MangaLibrary.Bookmark] = []
 
     func bookmarks(of comic: MangaComic) -> [MangaLibrary.Bookmark] { bookmarks.filter { $0.comic.identity == comic.identity } }
     func isBookmarked(_ chapterID: String?, of comic: MangaComic) -> Bool {
@@ -232,16 +236,18 @@ import TVCore
     func toggleBookmark(_ chapter: MangaChapter, at index: Int, of comic: MangaComic) {
         guard !chapter.id.isEmpty else { return }
         MangaLibrary.toggle(MangaLibrary.Bookmark(comic: comic, chapterID: chapter.id, chapterTitle: chapter.title, chapterIndex: index), in: &bookmarks)
-        MangaLibrary.save(bookmarks, as: "bookmarks.json")
+        shelfStore.save(bookmarks: bookmarks)
     }
     func removeBookmark(_ bookmark: MangaLibrary.Bookmark) {
         bookmarks.removeAll { $0.id == bookmark.id }
-        MangaLibrary.save(bookmarks, as: "bookmarks.json")
+        shelfStore.save(bookmarks: bookmarks)
     }
 
     func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }
     func setMode(_ mode: MangaReaderMode, for comic: MangaComic) {
-        modes[comic.identity] = mode == readerMode ? nil : mode.rawValue
+        // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
+        readerMode = mode
+        modes[comic.identity] = mode.rawValue
         UserDefaults.standard.set(modes, forKey: "manga.readerModes")
     }
 
@@ -260,7 +266,7 @@ import TVCore
     func saw(_ count: Int, of comic: MangaComic) {
         guard isFavorite(comic), count > 0, updates.seen[comic.identity] != count || (updates.latest[comic.identity] ?? 0) < count else { return }
         updates.saw(count, of: comic.identity)
-        MangaLibrary.save(updates, as: "updates.json")
+        shelfStore.save(updates: updates)
     }
 
     /// Asks each favorite's source for its chapters, one comic after another, at most every six hours. Started when
@@ -277,7 +283,7 @@ import TVCore
             }
             updates.checked = Date()
             updates.keep(Set(favorites.map(\.id)))
-            MangaLibrary.save(updates, as: "updates.json")
+            shelfStore.save(updates: updates)
             checkingUpdates = false
         }
     }
@@ -645,7 +651,7 @@ extension Error {
         let lower = text.lowercased()
         if lower.contains("not logged in") || lower.contains("login required") || lower.contains("please login") || lower.contains("please log in")
             || ["未登录", "请登录", "未登入", "請登入", "需要登录"].contains(where: text.contains) {
-            return L10n.text("This source needs you to sign in. Sign in under Settings › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
+            return L10n.text("This source needs you to sign in. Sign in under Sources › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
         }
         return text
     }
@@ -674,8 +680,8 @@ extension MangaSiteProblem {
         case .regionBlocked: L10n.text("%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source.", host, status)
         case .browserCheck: L10n.text("%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source.", host, status)
         case .rateLimited: L10n.text("%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again.", host, status)
-        case .signInNeeded: L10n.text("%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources.", host, status)
-        case .notFound: L10n.text("%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources.", host, status)
+        case .signInNeeded: L10n.text("%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources.", host, status)
+        case .notFound: L10n.text("%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources.", host, status)
         case .serverError: L10n.text("%@ is having problems (HTTP %lld). Try again later.", host, status)
         case .refused: L10n.text("%@ refused the request (HTTP %lld).", host, status)
         case .unreachable: L10n.text("Couldn't reach %@. The site may be down or blocked on your network.", host)

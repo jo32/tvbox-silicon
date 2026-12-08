@@ -1365,6 +1365,10 @@ private actor PosterLoader {
     /// Now Playing cover is 1000 pixels and more on a phone, and soft at 720 (#3184).
     static let standardPixels = 720
 
+    /// The User-Agent poster fetches send: some image hosts' firewalls answer 403 to the app's short desktop one
+    /// (`HTTPClient.userAgent`), and their covers stayed black placeholders.
+    static let mobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
     nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil) -> PosterBitmap? {
@@ -1416,7 +1420,11 @@ private actor PosterLoader {
             else {
                 // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
                 let token = await MediaServerArtwork.headers(for: resource.url)
-                let headers = resource.headers.merging(token) { own, _ in own }
+                var headers = resource.headers.merging(token) { own, _ in own }
+                // A mobile Safari one (`mobileUserAgent`), unless the resource names its own.
+                if !headers.keys.contains(where: { $0.caseInsensitiveCompare("User-Agent") == .orderedSame }) {
+                    headers["User-Agent"] = Self.mobileUserAgent
+                }
                 // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
                 let routed = MetadataProxy.route(resource.url)
                 if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }

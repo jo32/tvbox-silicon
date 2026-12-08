@@ -12,8 +12,8 @@
 <p align="center">
   <a href="https://yingxia.getmegaportal.com"><b>yingxia.getmegaportal.com</b></a>
   &nbsp;·&nbsp;
-  <a href="https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-macos-arm64.dmg">Download for Mac</a>
-  (<a href="https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-macos-x86_64.dmg">Intel</a>)
+  <a href="https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-macos-arm64.dmg">Download for Mac</a>
+  (<a href="https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-macos-x86_64.dmg">Intel</a>)
   &nbsp;·&nbsp;
   <a href="#-get-it">iPhone, iPad &amp; Apple TV beta</a>
   &nbsp;·&nbsp;
@@ -51,11 +51,11 @@ Yingxia (映匣) plays your TVBox subscriptions the way an Apple app should: liv
 | 📲 **Play On** | Like AirPlay: send what's playing on iPhone, iPad or Mac to Yingxia on an Apple TV or another Mac, and it picks up at the same spot. |
 | ⬇️ **Watch offline** | Download episodes and movies to watch without a connection, on every device. |
 | 🎬 **Native playback** | AVPlayer with HLS, clear error screens with Retry, and Picture in Picture. iPhone and iPad add gestures and speeds from 0.5x to 4x; the Mac has a separate player window. |
-| 🧩 **Plugins on device** | Runs JSON, JavaScript and JAR sources, plus Python on Mac. Lightweight ports go first, with the original plugin as a fallback. |
+| 🧩 **Plugins on device** | Runs JSON, JavaScript, JAR and Python sources on every platform. Lightweight ports go first, with the original plugin as a fallback. |
 | 🛟 **Your subscriptions, kept safe** | Import TVBox JSON subscriptions by URL, several at once, merged into one list of sources. A failed refresh never wipes the last working copy. |
 | 🔄 **Stays up to date** | The Mac app updates itself. TestFlight keeps the iPhone, iPad and Apple TV apps current. |
 | 🔒 **Private by design** | No account and no tracking. Subscriptions and history sync through your own iCloud by default (you can turn this off in Settings); only anonymous error reports are sent, and you can turn them off. |
-| 🌏 **Speaks your language** | English, Japanese, and Traditional and Simplified Chinese, following your system setting. |
+| 🌏 **Speaks your language** | English, Japanese, Traditional and Simplified Chinese, and Korean, following your system setting. |
 
 <p align="center">
   <img src="Docs/images/live.webp" alt="Live TV guide on Apple TV" width="280">
@@ -74,9 +74,9 @@ Yingxia (映匣) plays your TVBox subscriptions the way an Apple app should: liv
 
 | Platform | How |
 | --- | --- |
-| **Mac** (macOS 15+, Apple silicon or Intel) | ✅ Free download for [Apple silicon](https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-macos-arm64.dmg) or [Intel](https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-macos-x86_64.dmg), signed and notarized. It updates itself. |
-| **iPhone & iPad** (iOS 17+) | 🧪 Public beta on TestFlight: the public link is full, so send `/tf` with your iCloud or Gmail address to [@yingxia_sup_bot](https://t.me/yingxia_sup_bot) for an invitation to Yingxia Beta (100 places open every day at 20:00 UTC+8); Pro members send `/pro` for Yingxia Pro. Or [download the IPA](https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-ios.ipa) and [sideload it](Docs/INSTALL.md#install-on-iphone-or-ipad), or add the [AltStore source](Docs/INSTALL.md#altstore-and-sidestore). |
-| **Apple TV** (tvOS 17+) | 🧪 Public beta: [join on TestFlight](https://testflight.apple.com/join/SSgWEwSr) (TestFlight on Apple TV needs tvOS 18 or later; open the invite on an iPhone or iPad signed in to the same Apple Account, then install from TestFlight on the TV). Or [download the IPA](https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-tvos.ipa) and [sideload it](Docs/INSTALL.md#install-on-apple-tv). |
+| **Mac** (macOS 15+, Apple silicon or Intel) | ✅ Free download for [Apple silicon](https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-macos-arm64.dmg) or [Intel](https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-macos-x86_64.dmg), signed and notarized. It updates itself. |
+| **iPhone & iPad** (iOS 17+) | 🧪 Public beta on TestFlight: the public link is full, so send `/tf` with your iCloud or Gmail address to [@yingxia_sup_bot](https://t.me/yingxia_sup_bot) for an invitation to Yingxia Beta (100 places open every day at 20:00 UTC+8); Pro members send `/pro` for Yingxia Pro. Or [download the IPA](https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-ios.ipa) and [sideload it](Docs/INSTALL.md#install-on-iphone-or-ipad), or add the [AltStore source](Docs/INSTALL.md#altstore-and-sidestore). |
+| **Apple TV** (tvOS 17+) | 🧪 Public beta: [join on TestFlight](https://testflight.apple.com/join/SSgWEwSr) (TestFlight on Apple TV needs tvOS 18 or later; open the invite on an iPhone or iPad signed in to the same Apple Account, then install from TestFlight on the TV). Or [download the IPA](https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-tvos.ipa) and [sideload it](Docs/INSTALL.md#install-on-apple-tv). |
 
 TestFlight is the easiest way: no computer needed, and new builds arrive on their own. TestFlight builds are always numbered 1.7.7 with the release's build number, for example 1.7.7 (31) for 1.7.12. The beta and a sideloaded copy use the same app ID, so keep one or the other. The [install guide](Docs/INSTALL.md) covers sideloading with your own Apple Account (a free one works), keeping the app signed, and fixing common problems.
 

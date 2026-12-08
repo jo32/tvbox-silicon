@@ -33,6 +33,14 @@ public enum UserDatabase {
         CREATE TABLE history(id TEXT PRIMARY KEY, updated REAL NOT NULL, seq INTEGER NOT NULL, entry BLOB NOT NULL);
         CREATE TABLE skip_times(scope TEXT PRIMARY KEY, settings BLOB NOT NULL);
         CREATE TABLE tmdb_choices(key TEXT PRIMARY KEY, choice BLOB NOT NULL);
+        """),
+        // The comic shelf (`MangaShelfStore`): its ordered lists as `DownloadIndex.List` rows (`items`, the same
+        // table as a download index), read marks and new-chapter counts.
+        Database.Migration(2, sql: """
+        CREATE TABLE items(list TEXT NOT NULL, id TEXT NOT NULL, ord INTEGER NOT NULL, item BLOB NOT NULL, PRIMARY KEY(list, id));
+        CREATE TABLE comic_read(comic TEXT NOT NULL, chapter TEXT NOT NULL, PRIMARY KEY(comic, chapter)) WITHOUT ROWID;
+        CREATE TABLE comic_updates(comic TEXT PRIMARY KEY, latest INTEGER, seen INTEGER) WITHOUT ROWID;
+        CREATE TABLE comic_values(key TEXT PRIMARY KEY, value REAL NOT NULL) WITHOUT ROWID;
         """)]
 
     private final class Weak { weak var value: Database?; init(_ value: Database) { self.value = value } }

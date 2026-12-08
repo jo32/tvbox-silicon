@@ -27,6 +27,22 @@ import Testing
     #expect(books.isEmpty, "found \(books.map(\.name))")
 }
 
+@Test func novelSignInButtonStillReceivesTheBackgroundBrowserResponse() async throws {
+    if NovelRuntime.profilesRoot == nil {
+        NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-webview-tests-\(UUID().uuidString)")
+    }
+    let server = try await StatusServer.start(status: 200, body: "<html><body>login-response</body></html>")
+    defer { server.stop() }
+    let site = "http://127.0.0.1:\(server.port)"
+    let source = try #require(NovelSource(object: [
+        "bookSourceUrl": site,
+        "loginUrl": "function checkPage() { const response = java.startBrowserAwait('\(site)/login'); java.toast(response.body().includes('login-response')); }",
+    ]))
+    let outcome = try await NovelRuntime.shared.signInAction(source, values: [:], action: "checkPage()")
+    #expect(outcome.browser == nil)
+    #expect(outcome.said == ["true"])
+}
+
 /// Answers every request with one status and page.
 private final class StatusServer: @unchecked Sendable {
     let port: UInt16

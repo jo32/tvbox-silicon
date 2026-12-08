@@ -2,6 +2,7 @@ import SwiftUI
 import TVCore
 #if os(iOS)
 import PhotosUI
+import UIKit
 #endif
 
 // The reader follows Readest's page (github.com/readest/readest): pages that fit the screen exactly, justified text
@@ -19,6 +20,15 @@ struct NovelLine: Identifiable, Hashable {
     /// The rest of a long paragraph cut into pieces: no indent, no gap above.
     let continued: Bool
 }
+
+#if os(iOS)
+private struct NovelScrollRequest: Equatable {
+    let id = UUID()
+    let line: String
+    let duration: Double?
+    let linear: Bool
+}
+#endif
 
 /// Where reading is in the page layout: a chapter and the first character on screen.
 struct NovelPlace: Hashable {
@@ -65,10 +75,16 @@ struct NovelPageKey: Equatable {
     var autoAdvance = false
     /// The line at the top of the screen.
     var anchor: String?
+    #if os(iOS)
+    fileprivate private(set) var scrollRequest: NovelScrollRequest?
+    @ObservationIgnored fileprivate var isManuallyScrolling = false
+    #endif
     /// Index of each line in `lines` by its id, so anchor lookups stay O(1) as chapters accumulate; not observed.
     @ObservationIgnored private var lineIndex: [String: Int] = [:]
     /// Heights measured as lines draw, for turning a screen at a time; not observed.
     @ObservationIgnored var heights: [String: CGFloat] = [:]
+    /// The longest displacement in the active touch. Tracking the touch must not invalidate the scroll layout.
+    @ObservationIgnored var scrollTouchDistance: CGFloat = 0
     @ObservationIgnored private var saved = Date.distantPast
 
     init(_ reading: NovelReading) {
@@ -125,9 +141,10 @@ struct NovelPageKey: Equatable {
 
     // MARK: Fetching
 
-    func load(_ index: Int) async throws -> NovelContent {
-        if let content = contents[index] { return content }
-        let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index)
+    func load(_ index: Int, refresh: Bool = false) async throws -> NovelContent {
+        if !refresh, let content = contents[index] { return content }
+        let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index, refresh: refresh)
+        if refresh { paged[index] = nil }
         fetched[index] = source
         let content = NovelStore.shared.script.convert(source)
         contents[index] = content
@@ -162,7 +179,7 @@ struct NovelPageKey: Equatable {
             }
         }
         setLines(rebuilt)
-        if let anchor, lineIndex[anchor] == nil { self.anchor = rebuilt.first?.id }
+        if let anchor, lineIndex[anchor] == nil { scroll(to: rebuilt.first?.id) }
     }
 
     /// Fetches the chapter the reader stands on when its text is gone, so a page never waits on nothing.
@@ -176,31 +193,33 @@ struct NovelPageKey: Equatable {
 
     /// Opens a chapter on its own, at `position` (0–1) of it, or at the character `location` when switching from the
     /// page layout.
-    func open(_ index: Int, position: Double = 0, location exact: Int? = nil) async {
+    func open(_ index: Int, position: Double = 0, location exact: Int? = nil, refresh: Bool = false) async {
         guard !chapters.isEmpty else { return }
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
         failure = nil; nextFailure = nil
         do {
-            let content = try await load(index)
+            let content = try await load(index, refresh: refresh)
+            guard !refresh || currentChapter == index else { return }
             let length = NovelTypeStyle.length(content)
-            let location = exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0)
+            let location = min(length, exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0))
             place = NovelPlace(chapter: index, location: location)
             let made = Self.lines(content, chapter: index)
             setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
             if exact != nil {
                 // From the page layout: the line holding that very character, found with the positions both layouts
                 // share rather than a share of the line count, which drifted a few lines on every switch (#4737).
-                anchor = made[min(Self.line(at: location, in: Self.lineCharStarts(content)), made.count - 1)].id
+                scroll(to: made[min(Self.line(at: location, in: Self.lineCharStarts(content)), made.count - 1)].id)
             } else {
                 // Places saved and bookmarked in the scroll layout are a share of its lines.
                 let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
-                anchor = position > 0 ? made[target].id : made.first?.id
+                scroll(to: position > 0 ? made[target].id : made.first?.id)
             }
             save(force: true)
             fetchNeighbours(of: index)
         } catch is CancellationError {
         } catch {
+            guard !refresh || currentChapter == index else { return }
             failure = error.novelMessage
         }
     }
@@ -314,10 +333,31 @@ struct NovelPageKey: Equatable {
 
     var hasNext: Bool { loaded.last.flatMap(next) != nil }
 
+    func scroll(to line: String?, duration: Double? = nil, linear: Bool = false) {
+        #if os(iOS)
+        anchor = line
+        scrollRequest = line.map { NovelScrollRequest(line: $0, duration: duration, linear: linear) }
+        #else
+        if let duration {
+            withAnimation(linear ? .linear(duration: duration) : .easeInOut(duration: duration)) { anchor = line }
+        } else {
+            anchor = line
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    fileprivate func followedScroll(to line: String) {
+        guard anchor != line else { return }
+        anchor = line
+        moved()
+    }
+    #endif
+
     /// Called as the top line changes: saves the place now and then, and reads on near a chapter's end.
     func moved() {
         guard let anchor, let at = lineIndex[anchor] else { return }
-        if lines.count - at < 40, hasNext { Task { await loadNext() } }
+        if lines.count - at < 40, !loadingNext, nextFailure == nil, hasNext { Task { await loadNext() } }
         save()
     }
 
@@ -334,7 +374,8 @@ struct NovelPageKey: Equatable {
             guard chapters.indices.contains(line.chapter) else { return }
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
-            NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count, position: Double(line.offset) / Double(count))
+            NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
+                                     position: Double(line.offset) / Double(count), deferDiskWrite: !force)
         }
     }
 
@@ -509,6 +550,7 @@ struct NovelReaderView: View {
     @State private var showContents = false
     @State private var showsSources = false
     @State private var showDownload = false
+    @State private var refreshingChapter = false
     /// The contents sheet's tab: it opens on the one used last.
     @State private var contentsShowsBookmarks = false
     /// While another source's copy loads (#1450), and why it couldn't.
@@ -517,8 +559,6 @@ struct NovelReaderView: View {
     @State private var viewport: CGFloat = 600
     // Page turning.
     @State private var drag: CGFloat = 0
-    /// How far the touch moved in the scroll layout, so a scroll isn't also read as a tap (#3370).
-    @State private var scrollDrag: CGFloat = 0
     @State private var turning = false
     @State private var pageKey: NovelPageKey?
     @State private var pageWidth: CGFloat = 400
@@ -535,6 +575,7 @@ struct NovelReaderView: View {
     @State private var backgroundFailed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
     @Environment(Store.self) private var appStore
     #endif
@@ -698,6 +739,17 @@ struct NovelReaderView: View {
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
             withAnimation(.smooth) { chrome = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.save(force: true) }
+            // Backgrounded mid-swipe, the gesture's onEnded never fires and the page stays
+            // half-turned on return (#3152): drop the drag. A turn already animating owns
+            // `drag` and finishes it, so it is left alone.
+            if phase != .active, !turning, drag != 0 {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { drag = 0 }
+            }
         }
         .onDisappear { model.save(force: true) }
     }
@@ -937,7 +989,7 @@ struct NovelReaderView: View {
     private func turn(forward: Bool) {
         if store.pageTurn == .scroll {
             guard let target = model.turn(forward: forward, viewport: viewport, lineHeight: lineHeight) else { return }
-            withAnimation(.easeInOut(duration: 0.28)) { model.anchor = target }
+            model.scroll(to: target, duration: 0.28)
             return
         }
         guard !turning, let place = model.place, let key = pageKey else { return }
@@ -972,6 +1024,17 @@ struct NovelReaderView: View {
     private func close() {
         model.save(force: true)
         dismiss()
+    }
+
+    private func refreshChapter() {
+        refreshingChapter = true
+        let chapter = model.currentChapter
+        let position = model.here?.position ?? 0
+        let location = store.pageTurn == .pages ? model.place?.location : nil
+        Task {
+            defer { refreshingChapter = false }
+            await model.open(chapter, position: position, location: location, refresh: true)
+        }
     }
 
     /// Marks the place being read, or unmarks the bookmark already on this page.
@@ -1027,11 +1090,33 @@ struct NovelReaderView: View {
     #endif
 
     private var column: some View {
+        #if os(iOS)
         GeometryReader { geometry in
+            NovelNativeColumn(
+                model: model,
+                lines: model.lines,
+                request: model.scrollRequest,
+                style: style,
+                width: min(maxColumn, max(1, geometry.size.width - 2 * store.margin)),
+                viewportWidth: geometry.size.width,
+                topMargin: topMargin,
+                footerState: .init(loading: model.loadingNext, failure: model.nextFailure, hasNext: model.hasNext),
+                footer: AnyView(footer.foregroundStyle(colors.text).environment(\.colorScheme, dark ? .dark : .light)),
+                tap: { tap($0, size: geometry.size) }
+            )
+            .onAppear { viewport = geometry.size.height }
+            .onChange(of: geometry.size.height) { _, height in viewport = height }
+        }
+        .padding(.vertical, store.verticalMargin)
+        #else
+        // Reuse the two platform fonts across rows, including when a new batch of rows enters the viewport.
+        let font = store.font.font(size: store.fontSize)
+        let headingFont = store.font.font(size: store.fontSize * 1.45, bold: true)
+        return GeometryReader { geometry in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(model.lines) { line in
-                        lineView(line)
+                        lineView(line, font: line.heading ? headingFont : font)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.heights[line.id] = $0 }
                     }
                     footer
@@ -1054,10 +1139,14 @@ struct NovelReaderView: View {
             // as a tap, so scrolling never turns a page on lift.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { scrollDrag = max(scrollDrag, abs($0.translation.height)) }
+                    .onChanged { value in
+                        let distance = max(abs(value.translation.width), abs(value.translation.height))
+                        model.scrollTouchDistance = max(model.scrollTouchDistance, distance)
+                    }
                     .onEnded { value in
-                        if scrollDrag < 10 { tap(value.location, size: geometry.size) }
-                        scrollDrag = 0
+                        let distance = max(abs(value.translation.width), abs(value.translation.height))
+                        if max(model.scrollTouchDistance, distance) < 10 { tap(value.location, size: geometry.size) }
+                        model.scrollTouchDistance = 0
                     }
             )
             #endif
@@ -1079,12 +1168,13 @@ struct NovelReaderView: View {
         }
         // Above and below the column, the text stops short of the screen's edges.
         .padding(.vertical, store.verticalMargin)
+        #endif
     }
 
-    @ViewBuilder private func lineView(_ line: NovelLine) -> some View {
+    @ViewBuilder private func lineView(_ line: NovelLine, font: Font) -> some View {
         if line.heading {
             Text(line.text)
-                .font(store.font.font(size: store.fontSize * 1.45, bold: true))
+                .font(font)
                 .lineSpacing(store.fontSize * 0.3)
                 .padding(.top, line.offset == 0 && line.chapter == model.loaded.first ? store.fontSize * 1.2 : store.fontSize * 3)
                 .padding(.bottom, store.fontSize * 1.8)
@@ -1092,7 +1182,7 @@ struct NovelReaderView: View {
                 .id(line.id)
         } else {
             Text((line.continued ? "" : "\u{3000}\u{3000}") + line.text)
-                .font(store.font.font(size: store.fontSize))
+                .font(font)
                 .lineSpacing(max(0, store.fontSize * (store.lineHeight - 1.3)))
                 .padding(.top, line.continued ? max(0, store.fontSize * (store.lineHeight - 1.3)) : store.fontSize * (store.paragraphSpacing + 0.15))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1114,7 +1204,9 @@ struct NovelReaderView: View {
         }
         .frame(maxWidth: .infinity).padding(.vertical, 50)
         // A short chapter leaves the foot on screen with no scrolling to read on: load the next one as it shows.
+        #if !os(iOS)
         .onAppear { if model.hasNext, model.nextFailure == nil { Task { await model.loadNext() } } }
+        #endif
     }
 
     // MARK: Controls
@@ -1142,6 +1234,12 @@ struct NovelReaderView: View {
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .accessibilityLabel(L10n.text("Download Chapters"))
                     .accessibilityIdentifier("novel.reader.download")
+                Button(action: refreshChapter) {
+                    if refreshingChapter { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+                }
+                .buttonStyle(NovelRoundButtonStyle(size: 40))
+                .disabled(refreshingChapter || model.here == nil)
+                .accessibilityLabel(L10n.text("Reload"))
                 Button { showsSources = true } label: {
                     if switching { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.left.arrow.right") }
                 }
@@ -1220,7 +1318,7 @@ struct NovelReaderView: View {
                 .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
+        .padding(.horizontal, 12).padding(.vertical, 16)
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
@@ -1244,6 +1342,12 @@ struct NovelReaderView: View {
         let duration = 60 / store.autoAdvancePagesPerMinute
         while !Task.isCancelled, model.autoAdvance {
             if store.pageTurn == .scroll {
+                #if os(iOS)
+                if model.isManuallyScrolling {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    continue
+                }
+                #endif
                 // A line at a time, at a screen per `duration`. One animation for the whole screen ran on after Pause
                 // until the screen was done, and Start again set off one more screen from where that one was going, in
                 // the same time: faster with each tap (#4800). A finger's scroll stops the line under way, and the
@@ -1251,7 +1355,7 @@ struct NovelReaderView: View {
                 if let target = model.turn(forward: true, viewport: viewport, lineHeight: lineHeight),
                    target != model.anchor, let step = model.scrollStep(viewport: viewport, lineHeight: lineHeight) {
                     let seconds = duration * step.share
-                    withAnimation(.linear(duration: seconds)) { model.anchor = step.line }
+                    model.scroll(to: step.line, duration: seconds, linear: true)
                     do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 } else if model.loadingNext {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
@@ -1357,9 +1461,11 @@ struct NovelReaderView: View {
                     else { Image(systemName: symbol).font(.system(size: 18, weight: .regular)) }
                 }
                 .frame(height: 22)
-                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.5)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
+            // Six controls share a phone's width: a long title at a large text size must shrink
+            // inside its share, not push the row past the panel's edges (#5193).
             .background(selected ? AnyShapeStyle(colors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -1645,6 +1751,292 @@ struct NovelReaderView: View {
     private let smallA: CGFloat = 13
     #endif
 }
+
+#if os(iOS)
+/// A native scroll surface with measured row heights. UIKit can recycle a paragraph without revising the height
+/// of the text above it as it re-enters the viewport.
+private struct NovelNativeColumn: UIViewRepresentable {
+    struct FooterState: Equatable {
+        var loading: Bool
+        var failure: String?
+        var hasNext: Bool
+    }
+
+    let model: NovelReaderModel
+    let lines: [NovelLine]
+    let request: NovelScrollRequest?
+    let style: NovelTypeStyle
+    let width: CGFloat
+    let viewportWidth: CGFloat
+    let topMargin: CGFloat
+    let footerState: FooterState
+    let footer: AnyView
+    let tap: (CGPoint) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITableView {
+        let table = Table(frame: .zero, style: .plain)
+        table.backgroundColor = .clear
+        table.separatorStyle = .none
+        table.showsVerticalScrollIndicator = false
+        table.contentInsetAdjustmentBehavior = .never
+        table.contentInset = UIEdgeInsets(top: topMargin, left: 0, bottom: 40, right: 0)
+        table.contentOffset.y = -topMargin
+        table.estimatedRowHeight = 0
+        table.allowsSelection = false
+        table.register(Coordinator.Cell.self, forCellReuseIdentifier: "paragraph")
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        table.afterLayout = { [weak coordinator = context.coordinator] in coordinator?.layoutReady($0) }
+        let gesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        gesture.cancelsTouchesInView = false
+        gesture.delegate = context.coordinator
+        table.addGestureRecognizer(gesture)
+        return table
+    }
+
+    func updateUIView(_ table: UITableView, context: Context) { context.coordinator.apply(self, to: table) }
+    static func dismantleUIView(_ table: UITableView, coordinator: Coordinator) { coordinator.endInteraction() }
+
+    private final class Table: UITableView {
+        var afterLayout: ((UITableView) -> Void)?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            afterLayout?(self)
+        }
+    }
+
+    final class Coordinator: NSObject, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
+        final class Cell: UITableViewCell {
+            let paragraph = UILabel()
+            var textWidth: CGFloat = 0
+            var textTop: CGFloat = 0
+            var textBottom: CGFloat = 0
+
+            override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+                super.init(style: style, reuseIdentifier: reuseIdentifier)
+                backgroundColor = .clear
+                selectionStyle = .none
+                paragraph.numberOfLines = 0
+                contentView.addSubview(paragraph)
+            }
+            required init?(coder: NSCoder) { nil }
+
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                paragraph.frame = CGRect(x: max(0, (contentView.bounds.width - textWidth) / 2), y: textTop,
+                                         width: textWidth, height: max(0, contentView.bounds.height - textTop - textBottom))
+            }
+        }
+
+        private var column: NovelNativeColumn
+        private var rows: [NovelLine] = []
+        private var rowIDs: [String: Int] = [:]
+        private var heights: [CGFloat] = []
+        private let measuring = UILabel()
+        private let footerHost = UIHostingController(rootView: AnyView(EmptyView()))
+        private var lastRequest: UUID?
+        private var footerState: FooterState?
+        private var isUpdating = false
+        private var queuedNext = false
+        private var scrollAnimation: UIViewPropertyAnimator?
+        private var pending: (row: Int, offset: CGFloat, duration: Double?, linear: Bool)?
+        private var bodyFont: UIFont
+        private var headingFont: UIFont
+
+        init(_ column: NovelNativeColumn) {
+            self.column = column
+            bodyFont = column.style.bodyFont()
+            headingFont = column.style.headingFont()
+            super.init()
+            measuring.numberOfLines = 0
+        }
+
+        func apply(_ next: NovelNativeColumn, to table: UITableView) {
+            let styleChanged = next.style != column.style || next.width != column.width
+            let viewportChanged = next.viewportWidth != column.viewportWidth
+            let rowsChanged = rows != next.lines
+            let readerChanged = column.model !== next.model
+            let oldTop = table.contentOffset.y
+            let topPath = table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: max(0, oldTop)))
+            let oldRow = topPath.flatMap { rows.indices.contains($0.row) ? rows[$0.row].id : nil }
+            let oldOffset = topPath.map { oldTop - table.rectForRow(at: $0).minY } ?? 0
+            let oldCount = rows.count
+            column = next
+            isUpdating = true
+            defer { isUpdating = false }
+
+            if styleChanged || rowsChanged || readerChanged {
+                let appended = !styleChanged && !readerChanged && oldCount > 0 && next.lines.count > oldCount
+                    && next.lines.prefix(oldCount).elementsEqual(rows)
+                rows = next.lines
+                if !appended {
+                    bodyFont = next.style.bodyFont()
+                    headingFont = next.style.headingFont()
+                    heights.removeAll(keepingCapacity: true)
+                    rowIDs.removeAll(keepingCapacity: true)
+                }
+                for index in heights.count..<rows.count {
+                    let line = rows[index]
+                    rowIDs[line.id] = index
+                    measuring.attributedText = text(for: line)
+                    let padding = padding(for: line)
+                    let textHeight = measuring.sizeThatFits(CGSize(width: next.width, height: .greatestFiniteMagnitude)).height
+                    let height = max(1, ceil(textHeight + padding.top + padding.bottom))
+                    heights.append(height)
+                    next.model.heights[line.id] = height
+                }
+                UIView.performWithoutAnimation {
+                    if appended {
+                        table.insertRows(at: (oldCount..<rows.count).map { IndexPath(row: $0, section: 0) }, with: .none)
+                        if abs(table.contentOffset.y - oldTop) > 0.5 {
+                            table.setContentOffset(CGPoint(x: 0, y: oldTop), animated: false)
+                        }
+                    } else {
+                        table.reloadData()
+                    }
+                }
+            }
+            if footerState != next.footerState || styleChanged || viewportChanged {
+                footerState = next.footerState
+                footerHost.rootView = next.footer
+                footerHost.view.backgroundColor = .clear
+                let width = max(1, next.viewportWidth)
+                let height = footerHost.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+                footerHost.view.frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
+                table.tableFooterView = footerHost.view
+            }
+            if let request = next.request, request.id != lastRequest, let index = rowIDs[request.line] {
+                lastRequest = request.id
+                pending = (index, 0, request.duration, request.linear)
+            } else if (styleChanged || rowsChanged && rows.count <= oldCount), let oldRow, let index = rowIDs[oldRow] {
+                pending = (index, oldOffset, nil, false)
+            }
+            applyPending(to: table)
+        }
+
+        func layoutReady(_ table: UITableView) {
+            guard !isUpdating else { return }
+            applyPending(to: table)
+            checkNext(table)
+        }
+
+        private func applyPending(to table: UITableView) {
+            guard let pending, !table.bounds.isEmpty else { return }
+            self.pending = nil
+            scroll(table, to: pending.row, offset: pending.offset, duration: pending.duration, linear: pending.linear)
+        }
+
+        func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+
+        func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat { heights[indexPath.row] }
+
+        func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "paragraph", for: indexPath) as! Cell
+            let line = rows[indexPath.row]
+            let padding = padding(for: line)
+            cell.paragraph.attributedText = text(for: line)
+            cell.paragraph.accessibilityTraits = line.heading ? [.staticText, .header] : .staticText
+            cell.textWidth = column.width
+            cell.textTop = padding.top
+            cell.textBottom = padding.bottom
+            cell.setNeedsLayout()
+            return cell
+        }
+
+        private func padding(for line: NovelLine) -> (top: CGFloat, bottom: CGFloat) {
+            let size = column.style.fontSize
+            if line.heading {
+                return (size * (line.chapter == rows.first?.chapter ? 1.2 : 3), size * 1.8)
+            }
+            return (line.continued ? max(0, size * (column.style.lineHeight - 1.3))
+                                  : size * (column.style.paragraphSpacing + 0.15), 0)
+        }
+
+        private func text(for line: NovelLine) -> NSAttributedString {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = line.heading ? column.style.fontSize * 0.3
+                : max(0, column.style.fontSize * (column.style.lineHeight - 1.3))
+            return NSAttributedString(
+                string: (line.heading || line.continued ? "" : "\u{3000}\u{3000}") + line.text,
+                attributes: [.font: line.heading ? headingFont : bodyFont, .paragraphStyle: paragraph,
+                             .foregroundColor: UIColor(column.style.text)]
+            )
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard !isUpdating, let table = scrollView as? UITableView else { return }
+            let top = CGPoint(x: table.bounds.midX, y: max(0, table.contentOffset.y))
+            if let index = table.indexPathForRow(at: top), rows.indices.contains(index.row) {
+                column.model.followedScroll(to: rows[index.row].id)
+            }
+            checkNext(table)
+        }
+
+        private func checkNext(_ table: UITableView) {
+            guard !queuedNext, column.footerState.hasNext, !column.footerState.loading, column.footerState.failure == nil,
+                  !rows.isEmpty, table.bounds.height > 0,
+                  table.contentOffset.y + table.bounds.height >= table.contentSize.height - 160 else { return }
+            queuedNext = true
+            let model = column.model
+            Task { @MainActor [weak self] in
+                defer { self?.queuedNext = false }
+                await model.loadNext()
+            }
+        }
+
+        private func scroll(_ table: UITableView, to row: Int, offset: CGFloat, duration: Double?, linear: Bool) {
+            if scrollAnimation?.isRunning == true { scrollAnimation?.stopAnimation(true) }
+            table.layoutIfNeeded()
+            let rowTop = table.rectForRow(at: IndexPath(row: row, section: 0)).minY
+            let minY = -table.adjustedContentInset.top
+            let maxY = max(minY, table.contentSize.height - table.bounds.height + table.adjustedContentInset.bottom)
+            let rowOffset = min(offset, max(0, heights[row] - 1))
+            let y = row == 0 && offset == 0 ? minY : rowTop + rowOffset
+            let target = CGPoint(x: 0, y: min(maxY, max(minY, y)))
+            if let duration, duration > 0 {
+                let animation = UIViewPropertyAnimator(duration: duration, curve: linear ? .linear : .easeInOut) {
+                    table.contentOffset = target
+                }
+                scrollAnimation = animation
+                animation.startAnimation()
+            } else {
+                table.setContentOffset(target, animated: false)
+            }
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            column.model.isManuallyScrolling = true
+            let y = scrollView.layer.presentation()?.bounds.minY
+            if scrollAnimation?.isRunning == true {
+                scrollAnimation?.stopAnimation(true)
+                if let y { scrollView.contentOffset.y = y }
+            }
+            scrollAnimation = nil
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { endInteraction() }
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { endInteraction() }
+
+        func endInteraction() { column.model.isManuallyScrolling = false }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let table = gestureRecognizer.view as? UITableView else { return false }
+            return table.tableFooterView?.frame.contains(touch.location(in: table)) != true
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let table = gesture.view as? UITableView else { return }
+            let point = gesture.location(in: table)
+            column.tap(CGPoint(x: point.x - table.bounds.minX, y: point.y - table.bounds.minY))
+        }
+    }
+}
+#endif
 
 private struct NovelReaderSpeedControl: View {
     @State private var store = NovelStore.shared

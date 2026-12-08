@@ -73,6 +73,36 @@ import Testing
     #expect(after.said == ["none"])
 }
 
+@Test func novelSourceSavesExploreFiltersAndOpensItsLoginBrowser() async throws {
+    prepareNovelSignInTests()
+    let host = "filters-\(UUID().uuidString.prefix(8).lowercased()).example"
+    let page = "https://login.\(host)/main/writer/login"
+    let form = #"[{"name":"状态","type":"select","chars":["全部","已完结"]},{"name":"网页登录","type":"button","action":"webLogin()"}]"#
+    let source = try #require(NovelSource(object: [
+        "bookSourceUrl": "https://\(host)", "loginUi": form,
+        "loginUrl": "function login() { java.toast('筛选已保存'); }\nfunction webLogin() { java.startBrowserAwait('\(page)', '登录'); }",
+        "exploreUrl": #"@js:JSON.stringify([{title: source.getLoginInfoMap().get('状态') || '全部', url: '/books'}])"#,
+    ]))
+    let runtime = NovelRuntime.shared
+    let shown = try await runtime.signInForm(source)
+    #expect(try await runtime.exploreKinds(source).map(\.title) == ["全部"])
+    let values = ["状态": "已完结"]
+    #expect(try await runtime.signIn(source, values: values).said == ["筛选已保存"])
+    #expect(try await runtime.exploreKinds(source).map(\.title) == ["已完结"])
+    let saved = try await runtime.signInForm(source)
+    #expect(saved.values == values && !saved.signedIn)
+
+    let action = try #require(shown.rows.last?.action)
+    let tapped = try await runtime.signInAction(source, values: values, action: action)
+    #expect(tapped.browser == page && tapped.open == nil && tapped.said.isEmpty)
+    try await runtime.keepSignInCookies(source, page: page, cookies: "sid=1")
+    #expect(try await runtime.signInForm(source).signedIn)
+    let cookieCheck = "java.toast(cookie.getCookie('https://\(host)/book/1') || 'none')"
+    #expect(try await runtime.signInAction(source, values: [:], action: cookieCheck).said == ["sid=1"])
+    try await runtime.signOut(source)
+    #expect(try await runtime.signInAction(source, values: [:], action: cookieCheck).said == ["none"])
+}
+
 /// Profiles in a temporary folder, logins in memory rather than the Keychain.
 private func prepareNovelSignInTests() {
     if NovelRuntime.profilesRoot == nil {
