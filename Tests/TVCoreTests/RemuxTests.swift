@@ -809,6 +809,51 @@ import VideoToolbox
 
     // MARK: - HLS whose MPEG-TS segments carry HEVC (#292)
 
+    @Test func liveRecoveryDropsOnlyEarlyAudioWithoutSeekingOrChangingVideoTime() async throws {
+        let data = try Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let original = try HLSRemux.repackage(data)
+        func firstDecodeTime(_ output: HLSRemux.Output) throws -> UInt64 {
+            let bytes = try #require(output.media[1])
+            let box = try #require(bytes.range(of: Data("tfdt".utf8)))
+            let version = bytes[box.upperBound]
+            let count = version == 1 ? 8 : 4
+            let start = box.upperBound + 4
+            return bytes[start..<start + count].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        }
+        // This fixture starts its audio at 1.458667 s. The 600 ms floor is deliberately far enough that
+        // changing the cursor start would seek and could drop the video's first keyframe.
+        let aligned = try HLSRemux.repackage(data, audioNotBefore: 2_058_667)
+        #expect(try firstDecodeTime(aligned) > firstDecodeTime(original) + 27_000) // 48 kHz audio clock
+        #expect(aligned.media[0] == original.media[0])
+
+        // Move the real TS across the 33-bit wrap; FFmpeg presents its first timestamps as negative.
+        let wrap: Int64 = 1 << 33
+        let picturePTS = wrap - 45_000
+        let input = [UInt8](data)
+        var m2ts: [UInt8] = []
+        for at in stride(from: 0, to: input.count - input.count % 188, by: 188) {
+            m2ts += [0, 0, 0, 0] + input[at..<at + 188]
+        }
+        DiscTitle.shift(&m2ts, by: picturePTS - 133_200) // fixture picture starts at 1.48 s
+        var shifted = Data()
+        for at in stride(from: 0, to: m2ts.count, by: 192) { shifted.append(contentsOf: m2ts[(at + 4)..<(at + 192)]) }
+        let wrappedOriginal = try HLSRemux.repackage(shifted)
+        let wrapped = try HLSRemux.repackage(shifted, audioNotBeforeTS: picturePTS)
+        #expect(wrapped.media[0] == wrappedOriginal.media[0])
+        #expect(try firstDecodeTime(wrapped) > firstDecodeTime(wrappedOriginal))
+        #expect(wrapped.media[1]?.isEmpty == false)
+
+        // Converted MP2 audio can produce encoder priming packets before its input boundary.
+        let mp2 = try Data(contentsOf: fixture("remux-h264-mp2.ts"))
+        let converted = try HLSRemux.repackage(mp2, audioNotBefore: 1_500_000)
+        #expect(converted.audioConverted)
+        let initAudio = try #require(converted.initializations[1])
+        let mdhd = try #require(initAudio.range(of: Data("mdhd".utf8)))
+        let offset = mdhd.upperBound + (initAudio[mdhd.upperBound] == 1 ? 20 : 12)
+        let rate = initAudio[offset..<offset + 4].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        #expect(try firstDecodeTime(converted) >= rate * 11_500_000 / 1_000_000)
+    }
+
     /// The HEVC MPEG-TS fixture served as HLS by `RangeServer` under names of its own. `edit` changes the playlist,
     /// `segment` each segment's bytes.
     private func hevcTransportStream(_ edit: (String) -> String = { $0 }, segment: (Int, Data) throws -> Data = { $1 },

@@ -160,7 +160,8 @@ public enum HLSRemux {
     /// decode it, else converted (`RemuxPlan.videoTrack`): 4:2:2 or deeper-than-10-bit HEVC is re-encoded to 4:2:0
     /// Main10, so an iPhone that lists the track but shows no picture gets one. An HDR picture is tone mapped to SDR
     /// when `device` shows no HDR. Times stay the segment's own, so segments line up as they did.
-    static func repackage(_ data: Data, device: RemuxPlan.Device = .init(), requireSourceAudio: Bool = false) throws -> Output {
+    static func repackage(_ data: Data, device: RemuxPlan.Device = .init(), requireSourceAudio: Bool = false,
+                          audioNotBefore: Int64? = nil, audioNotBeforeTS: Int64? = nil) throws -> Output {
         RemuxSession.installLog()
         let memory = MemoryMedia(data)
         let context = Unmanaged.passUnretained(memory).toOpaque()
@@ -217,6 +218,12 @@ public enum HLSRemux {
             throw TVError.unsupported("remux cursor")
         }
         defer { tvm_cursor_free(cursor) }
+        if audioNotBeforeTS != nil, tvm_has_start_time(input) == 0 {
+            throw TVError.unsupported("no transport stream start time for audio alignment")
+        }
+        if let floor = audioNotBeforeTS.map({ tsTimestamp($0, near: tvm_start_time(input)) }) ?? audioNotBefore {
+            tvm_cursor_audio_not_before(cursor, floor)
+        }
         for track in tracks.indices {
             guard tvm_cursor_init(cursor, Int32(track), context, memoryWrite, &error, Int32(error.count)) >= 0 else {
                 throw TVError.unsupported("track \(track): \(message(error))")
@@ -234,6 +241,17 @@ public enum HLSRemux {
 
     private static func message(_ error: [CChar]) -> String {
         String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    /// Map a 33-bit MPEG-TS PTS onto FFmpeg's timestamp cycle and its nearest-microsecond rounding.
+    static func tsTimestamp(_ pts: Int64, near reference: Int64) -> Int64 {
+        let period: Int64 = 1 << 33
+        let referenceTicks = reference * 90_000 / 1_000_000
+        var ticks = pts + ((referenceTicks - pts) / period) * period
+        if ticks - referenceTicks > period / 2 { ticks -= period }
+        if referenceTicks - ticks > period / 2 { ticks += period }
+        let scaled = ticks * 1_000_000
+        return scaled >= 0 ? (scaled + 45_000) / 90_000 : -((-scaled + 45_000) / 90_000)
     }
 }
 

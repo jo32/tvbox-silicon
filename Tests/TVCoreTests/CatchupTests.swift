@@ -44,6 +44,8 @@ private func catchupChannel(_ declaration: String, address: String = "https://tv
 @Test func catchupSeekMovesOnlyTheRequestedStartAndKeepsProgrammeIdentity() throws {
     let channel = try catchupChannel(#"catchup="append" catchup-source="?start={utc}&end={utcend}&length={duration}""#)
     let original = try #require(ProgramCatchup.replay(channel, programme: catchupShow, now: catchupNow))
+    // Returning to the beginning can produce the same URL as the current item; it still needs a fresh request.
+    #expect(ProgramCatchup.seek(original, to: 0)?.url == original.url)
     let shifted = try #require(ProgramCatchup.seek(original, to: 600))
     #expect(shifted.url.absoluteString.hasSuffix("?sig=live%2F%2b+A&start=1700000600&end=1700003600&length=3000"))
     #expect(shifted.replay == original.replay)

@@ -92,6 +92,8 @@ struct FLVSegmenter {
         var duration: Double
         /// It begins a discontinuity: other codec configurations, or times that jumped.
         var discontinuity: Bool
+        /// MPEG-TS picture start in the original 90 kHz clock, when this run came from TS.
+        var tsStart: Int64? = nil
     }
 
     var minimum: Double = 2
@@ -315,10 +317,17 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         var request = URLRequest(url: url)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let task = network.dataTask(with: request)
-        lock.withLock { self.network = network; self.task = task }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            lock.withLock { response = continuation }
-            task.resume()
+            let accepted = lock.withLock {
+                guard !closed else { return false }
+                self.network = network; self.task = task; response = continuation
+                return true
+            }
+            if accepted { task.resume() }
+            else {
+                task.cancel(); network.invalidateAndCancel()
+                continuation.resume(throwing: CancellationError())
+            }
         }
         let first = try await firstSegment()
         let output = first.output
@@ -495,7 +504,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
                 // deinterlaced) can take longer than its own length, and one at a time would fall behind.
                 let file = run.file
                 let output = Task.detached(priority: .userInitiated) {
-                    try HLSRemux.repackage(file, device: device, requireSourceAudio: requiresAudio)
+                    try HLSRemux.repackage(file, device: device, requireSourceAudio: requiresAudio,
+                                           audioNotBeforeTS: requiresAudio && run.discontinuity ? run.tsStart : nil)
                 }
                 pending.append(Cut(index: nextCut, run: run, output: output))
                 nextCut += 1
@@ -525,12 +535,26 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             }
             guard let cut else { wake(); return }
             let sourceIndex = cut.index, run = cut.run
+            let skipped = lock.withLock { lastCut.map { sourceIndex != $0 + 1 } ?? (sourceIndex > 0) }
+            var audioFloor = kind == "ts" && (run.discontinuity || skipped) ? run.tsStart : nil
             do {
                 let output: HLSRemux.Output
-                do { output = try await cut.output.value }
+                do {
+                    let prepared = try await cut.output.value
+                    // A run prepared ahead of time may follow a failed or evicted run. Repackage it with the
+                    // common recovery boundary even though the cutter didn't mark this particular run. A format
+                    // change also starts a new pair of playlists and needs the same alignment.
+                    let changed = lock.withLock { segments.last.map { Self.formatChanged($0.output, prepared) } ?? false }
+                    if kind == "ts", changed { audioFloor = run.tsStart }
+                    if (skipped || changed), !run.discontinuity, let audioFloor {
+                        output = try HLSRemux.repackage(run.file, device: device, requireSourceAudio: true,
+                                                        audioNotBeforeTS: audioFloor)
+                    } else { output = prepared }
+                }
                 catch let error where HLSRemux.unreadableAudio(error) && playsWithoutUnreadableAudio() {
                     // An audio track the stream lists but never fills (or that can't be read): play the picture.
-                    output = try HLSRemux.repackage(run.file, device: device)
+                    output = try HLSRemux.repackage(run.file, device: device,
+                                                    audioNotBeforeTS: audioFloor)
                 }
                 try publish(output, run: run, sourceIndex: sourceIndex)
             } catch {
@@ -660,11 +684,14 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     }
 
     func close() {
-        let (task, network, processing) = lock.withLock { () -> (URLSessionDataTask?, URLSession?, Task<Void, Never>?) in
+        let (task, network, processing, waiting) = lock.withLock { () -> (URLSessionDataTask?, URLSession?, Task<Void, Never>?, CheckedContinuation<Void, Error>?) in
             closed = true
-            defer { pending.forEach { $0.output.cancel() }; pending = []; segments = []; initializations = [:]; self.processing = nil }
-            return (self.task, self.network, self.processing)
+            finished = true
+            if ended == nil { ended = CancellationError() }
+            defer { response = nil; pending.forEach { $0.output.cancel() }; pending = []; segments = []; initializations = [:]; self.processing = nil }
+            return (self.task, self.network, self.processing, response)
         }
+        waiting?.resume(throwing: CancellationError())
         watchdog?.cancel()
         task?.cancel()
         network?.invalidateAndCancel()

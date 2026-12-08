@@ -68,8 +68,10 @@ public actor HLSProxy {
         /// request after 8 s, and any failure of the first playlist is thrown, so the player reports the first
         /// failure and moves on to the next line.
         case retry
-        var budget: Duration { self == .opening ? .seconds(45) : .seconds(30) }
-        var hedge: Duration { self == .opening ? .seconds(10) : .seconds(8) }
+        /// Identify a replay response without delaying normal HLS playback or fetching its renditions.
+        case probe
+        var budget: Duration { self == .opening ? .seconds(45) : self == .retry ? .seconds(30) : .seconds(18) }
+        var hedge: Duration { self == .opening ? .seconds(10) : self == .retry ? .seconds(8) : .seconds(6) }
     }
 
     public nonisolated let stats = Stats()
@@ -138,7 +140,7 @@ public actor HLSProxy {
             let first = try await firstPlaylist(url, until: deadline, hedge: patience.hedge)
             guard (200..<300).contains(first.status) || patience == .opening else { throw Failure.status(first.status) }
             prefetched[address.lastPathComponent] = (first, .now)
-            await prefetchVariants(of: first, until: deadline)
+            if patience != .probe { await prefetchVariants(of: first, until: deadline) }
             let seconds = (clock.now - started).components.seconds
             if seconds > 15 { repaired("slow-playlist", host: url.host(), detail: "seconds=\(seconds)") }
         } catch {
@@ -147,7 +149,7 @@ public actor HLSProxy {
             if case .status(let code)? = error as? Failure { status = code }
             stats.failed(url.host(), status: status, message: error.localizedDescription, code: (error as? URLError)?.code.rawValue)
             // A stream that isn't a playlist plays without the proxy; a retry reports the stream's first failure.
-            if patience == .retry || error is Failure { stop(); throw error }
+            if patience != .opening || error is Failure { stop(); throw error }
             // AVPlayer hears of it at once, rather than after another wait for the same server.
             prefetched[address.lastPathComponent] = (Upstream(status: Self.gatewayStatus(for: error), data: Data(), url: url,
                                                               failure: error.localizedDescription, code: (error as? URLError)?.code.rawValue), .now)

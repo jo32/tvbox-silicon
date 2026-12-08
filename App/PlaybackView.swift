@@ -564,11 +564,14 @@ import CoreAudio
     @ObservationIgnored private var replayCanReopen = false
     @ObservationIgnored private var replayOffset = 0.0
     @ObservationIgnored private var replaySeek: Task<Void, Never>?
+    private var replaySeekTarget: Double?
+    @ObservationIgnored private var replaySeekID: UUID?
     @ObservationIgnored private var replayReopenPaused = false
     @ObservationIgnored private var replayTimeOrigin: Double?
     @ObservationIgnored private var timelineObservation: NSKeyValueObservation?
 
     var replayElapsed: Double {
+        if let replaySeekTarget { return replaySeekTarget }
         guard let origin = replayTimeOrigin, let seconds = item?.currentTime().seconds, seconds.isFinite else { return replayOffset }
         return replayOffset + max(0, seconds - origin)
     }
@@ -579,9 +582,16 @@ import CoreAudio
         let target = min(max(0, seconds), max(0, duration - 0.1))
         let active = generation
         replaySeek?.cancel()
+        let requestID = UUID()
+        replaySeekID = requestID
+        replaySeekTarget = target
         replaySeek = Task { [weak self] in
             guard let self else { return }
-            if let origin = self.replayTimeOrigin {
+            defer {
+                if self.replaySeekID == requestID { self.replaySeekTarget = nil; self.replaySeekID = nil }
+            }
+            // Reopenable catch-up URLs address the entire programme; a short sliding HLS seekable range does not.
+            if !self.replayCanReopen, let origin = self.replayTimeOrigin {
                 let seconds = origin + target - self.replayOffset
                 let ranges = item.seekableTimeRanges.lazy.map(\.timeRangeValue)
                 let position = ranges.compactMap { range -> Double? in
@@ -596,32 +606,46 @@ import CoreAudio
             }
             guard self.generation == active, self.player.currentItem === item, self.timelineObservation != nil, !Task.isCancelled else { return }
             let offset = min(target.rounded(.down), max(0, duration.rounded(.up) - 1))
-            guard let reopened = ProgramCatchup.seek(channel, to: offset), reopened.url != channel.url else { return }
-            let prepared: Prepared
-            do {
-                prepared = try await self.prepare(reopened)
-            } catch {
-                guard self.generation == active, self.player.currentItem === item, !Task.isCancelled else { return }
-                Diagnostics.shared.failure("player", "replay seek preparation", error)
-                return
-            }
-            guard self.generation == active, self.player.currentItem === item, self.timelineObservation != nil,
-                  !Task.isCancelled, !prepared.matroska else {
-                return Self.stopAdapter(prepared)
-            }
+            // The same URL must also be reopened when returning to the beginning of the original interval.
+            guard let reopened = ProgramCatchup.seek(channel, to: offset) else { return }
             let paused = self.player.timeControlStatus == .paused
-            self.detachItem(); self.observation = nil
-            // A new catch-up interval is a new network stream. Give it the same range and container recovery
-            // opportunities as the original, and release the old stream's local rescue adapter.
+            self.detachItem(); self.observation = nil; self.timeObservation = nil
+            self.player.pause(); self.player.removeAllItems(); self.item = nil
+            // Close the old upstream before opening the next interval. In particular, a 4K TS adapter
+            // keeps reading even after its player item is detached, until its remux session is stopped.
             self.stopRescue(); self.rescueAttempt = PlaybackRescue.Attempt()
-            if let previous = self.automatic { Remux.stop(previous) }
-            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0
-            self.loopbackRecovered = nil; self.dropRecovery = PlaybackDropRecovery(); self.reopenedAfterDrop = false
+            if let previous = self.automatic { Remux.stop(previous); CloudStreams.stop(previous) }
+            self.automatic = nil
+            let previousProxy = self.proxy
+            self.proxy = nil; self.proxyOrigin = nil
             self.replayReopenPaused = paused
             self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
             self.replayOffset = offset
             self.loading = true; self.showsPicture = false; self.pictureReadiness.reset(); self.openedAt = .now
             self.lineReadyAt = nil; self.repackagedForPicture = false
+            if let previousProxy { await previousProxy.stop() }
+            guard self.generation == active, self.replaySeekID == requestID, !Task.isCancelled else { return }
+            let prepared: Prepared
+            do {
+                prepared = try await self.prepare(reopened)
+            } catch {
+                guard self.generation == active, self.replaySeekID == requestID, !Task.isCancelled else { return }
+                Diagnostics.shared.failure("player", "replay seek preparation", error)
+                self.loading = false
+                self.error = error.localizedDescription
+                return
+            }
+            guard self.generation == active, self.replaySeekID == requestID, !Task.isCancelled else {
+                return Self.stopAdapter(prepared)
+            }
+            if prepared.matroska {
+                Self.stopAdapter(prepared)
+                self.loading = false
+                self.error = L10n.text("Playback was interrupted.")
+                return
+            }
+            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0
+            self.loopbackRecovered = nil; self.dropRecovery = PlaybackDropRecovery(); self.reopenedAfterDrop = false
             self.adoptHLSAdapter(prepared, channel: reopened, generation: active)
             self.playing = reopened; self.automatic = prepared.url
             self.externalSubtitles.playing(prepared.url)
@@ -2818,7 +2842,8 @@ import CoreAudio
         let duration = item.duration.seconds
         let ranges = item.seekableTimeRanges.lazy.map(\.timeRangeValue)
         let hasRange = ranges.contains { $0.duration.seconds > 0 }
-        let timeline = ready && duration.isFinite && duration > 0 && (replay == nil || (replayOffset == 0 && hasRange))
+        let timeline = ready && duration.isFinite && duration > 0
+            && (replay == nil || (!replayCanReopen && replayOffset == 0 && hasRange))
         if hasTimeline != timeline { hasTimeline = timeline }
         let scheduled = replay.map { $0.end.timeIntervalSince($0.start) }
         let fallback = ready && !timeline ? scheduled.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } : nil
@@ -3204,6 +3229,7 @@ import CoreAudio
     }
     func stop() {
         replaySeek?.cancel(); replaySeek = nil
+        replaySeekTarget = nil; replaySeekID = nil
         replayOffset = 0
         countPlay(.abandoned); attempt = nil
         releaseSound()
@@ -3684,7 +3710,7 @@ extension PlaybackSession {
         if channel.replay != nil, address.pathExtension.lowercased() == "m3u8", ["http", "https"].contains(address.scheme) {
             let probe = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
             do {
-                _ = try await probe.start(url: address)
+                _ = try await probe.start(url: address, patience: .probe)
                 await probe.stop()
             } catch let failure as HLSProxy.Failure {
                 await probe.stop()
@@ -3692,7 +3718,7 @@ extension PlaybackSession {
                     do {
                         let stream = try await TSLive.open(address, headers: channel.headers)
                         if Task.isCancelled { Remux.stop(stream); throw CancellationError() }
-                        prepared.url = stream; prepared.replayTransportStream = true
+                        prepared.url = Remux.masterWithoutHLG(for: stream) ?? stream; prepared.replayTransportStream = true
                         return prepared
                     } catch { try Task.checkCancellation() }
                 }
