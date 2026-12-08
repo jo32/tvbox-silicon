@@ -1209,7 +1209,7 @@ private struct SearchActivityList: View {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                         ForEach(active) { item in
                             GridRow {
-                                Text(item.site.name).fontWeight(.semibold).lineLimit(1)
+                                Text(item.site.name).fontWeight(.semibold).lineLimit(1).foregroundStyle(.primary)
                                 Text(snapshots[item.id].map(status) ?? L10n.text("Searching…")).foregroundStyle(.secondary).lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(Duration.seconds(max(0, Int(timeline.date.timeIntervalSince(item.started))))
@@ -1220,7 +1220,7 @@ private struct SearchActivityList: View {
                         }
                         ForEach(next) { site in
                             GridRow {
-                                Text(site.name).fontWeight(.semibold).lineLimit(1)
+                                Text(site.name).fontWeight(.semibold).lineLimit(1).foregroundStyle(.primary)
                                 Text(L10n.text("Waiting")).foregroundStyle(.tertiary).lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(verbatim: "")
