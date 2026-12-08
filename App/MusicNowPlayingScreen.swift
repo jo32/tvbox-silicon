@@ -783,9 +783,10 @@ private struct PresentationLanded: UIViewControllerRepresentable {
 
         /// The layer whose size is being animated, now at least a third of the window but not yet all of it.
         private static func growing(in layer: CALayer, to full: CGSize) -> CALayer? {
-            if let keys = layer.animationKeys(), keys.contains(where: { $0 == "bounds" || $0.hasPrefix("bounds.size") }),
+            // The zoom animates a "match-bounds" key, and that layer's own bounds stay zero while it runs (iOS 27
+            // simulator): match the key's end, and don't ask for the model size to be full screen.
+            if let keys = layer.animationKeys(), keys.contains(where: { $0.hasSuffix("bounds") || $0.hasPrefix("bounds.size") }),
                let size = layer.presentation()?.bounds.size,
-               layer.bounds.size.width >= full.width - 1.5, layer.bounds.size.height >= full.height - 1.5,
                size.width > full.width / 3, size.height > full.height / 3,
                size.width < full.width - 1.5 || size.height < full.height - 1.5 {
                 return layer
