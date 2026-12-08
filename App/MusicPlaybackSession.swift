@@ -88,7 +88,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Off, the whole queue again, or the one song again; remembered across launches.
     private(set) var repeatMode = MusicRepeatMode(rawValue: UserDefaults.standard.string(forKey: "musicRepeat") ?? "") ?? .off
     /// The songs after this one play in random order; turning it off puts the queue back as it came.
-    private(set) var shuffled = false
+    /// A mode like Repeat, remembered across launches (#5180): a new list keeps it.
+    private(set) var shuffled = UserDefaults.standard.bool(forKey: "musicShuffle")
     private var unshuffled: [MusicTrack]?
     /// The player's own volume, under the system's; remembered across launches.
     var volume: Double = UserDefaults.standard.object(forKey: "musicVolume") == nil ? 1 : UserDefaults.standard.double(forKey: "musicVolume") {
@@ -433,8 +434,15 @@ typealias MusicTrack = TVCore.MusicTrack
     func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil) {
         guard let current = queue.current else { return }
         givenStream = stream.map { (current.id, $0) }
-        self.queue = queue
-        shuffled = false; unshuffled = nil
+        if shuffled {
+            // The chosen song plays first; the rest shuffle, and turning shuffle off restores the list (#5180).
+            unshuffled = queue.tracks
+            let upcoming = queue.tracks[(queue.index + 1)...].shuffled()
+            self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection)
+        } else {
+            self.queue = queue
+            unshuffled = nil
+        }
         consecutiveFailures = 0
         loadCurrent(at: position)
         #if os(tvOS)
@@ -470,9 +478,10 @@ typealias MusicTrack = TVCore.MusicTrack
     func resume() {
         guard let point = library.resumePoint else { return }
         play(point.queue, at: point.position)
-        // `play` clears the shuffle flag, so put back what the point saved (#1728):
-        // without this the queue stays shuffled but the App and CarPlay show it off.
+        // The point's own order and flag win over the mode's fresh shuffle (#1728).
+        self.queue = point.queue
         shuffled = point.shuffled; unshuffled = point.unshuffled
+        UserDefaults.standard.set(shuffled, forKey: "musicShuffle")
     }
 
     /// The next song, or the first again when the whole queue repeats.
@@ -499,7 +508,11 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Shuffles the songs after this one, or puts them back in their order.
     func toggleShuffle() {
-        guard let queue, let current = queue.current else { return }
+        guard let queue, let current = queue.current else {
+            shuffled.toggle()
+            UserDefaults.standard.set(shuffled, forKey: "musicShuffle")
+            return
+        }
         if shuffled, let original = unshuffled {
             self.queue = MusicQueue(tracks: original, start: original.firstIndex(of: current) ?? 0, source: queue.source, collection: queue.collection)
             unshuffled = nil
@@ -509,6 +522,7 @@ typealias MusicTrack = TVCore.MusicTrack
             self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection)
         }
         shuffled.toggle()
+        UserDefaults.standard.set(shuffled, forKey: "musicShuffle")
     }
 
     /// Plays `tracks` after this song; with nothing playing, plays them now.
