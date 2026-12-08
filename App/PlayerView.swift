@@ -1586,7 +1586,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             context.coordinator.danmakuListed = comments.count
         }
         let binding = $showsDanmaku
+        // AVKit's bar takes about ten buttons in all, its own Subtitles and Audio ones among them, and a ninth custom
+        // item pushed those two off the bar, where a remote couldn't reach them at all (#5026, #5037). The controls a
+        // viewer reaches while watching stay on the bar; these wait behind More, at its end.
         var items: [UIMenuElement] = []
+        var more: [UIMenuElement] = []
         if !comments.isEmpty {
             let area = danmakuArea
             let areas = DanmakuArea.allCases.map { option in
@@ -1611,7 +1615,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let densities = DanmakuDensity.allCases.map { option in
                 UIAction(title: option.title, state: option == danmakuDensity ? .on : .off) { _ in density.wrappedValue = option }
             }
-            items.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: [
+            more.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: [
                 UIAction(title: L10n.text("Show Danmaku"), state: showsDanmaku ? .on : .off) { _ in binding.wrappedValue.toggle() },
                 UIMenu(title: L10n.text("Danmaku Area"), image: UIImage(systemName: "rectangle.tophalf.inset.filled"), children: areas),
                 UIMenu(title: L10n.text("Text Size"), image: UIImage(systemName: "textformat.size"), children: sizes),
@@ -1650,13 +1654,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 }
             }
             let title = selected.map { L10n.text("Audio") + " · " + audioTracks.name($0) } ?? L10n.text("Audio")
-            items.append(UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            more.append(UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options))
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
             let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
-            items.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            more.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
         }
         // Always there (but for live): adding a file by its address starts here (#576).
         if let external, !live {
@@ -1667,12 +1671,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
         #if os(tvOS)
         _ = (subtitleStyleData, secondarySubtitleStyleData)
-        items.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
+        more.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
         #endif
         let skipSource = skipSource
         let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
-        if let skipping, !live { items.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
+        if let skipping, !live { more.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }
         if !live {
             let setSpeed = setSpeed, speed = speed
@@ -1684,7 +1688,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         if lines.count > 1 {
             let choose = chooseLine, line = line
-            items.append(UIMenu(title: L10n.text("Lines"), image: UIImage(systemName: "point.3.connected.trianglepath.dotted"),
+            more.append(UIMenu(title: L10n.text("Lines"), image: UIImage(systemName: "point.3.connected.trianglepath.dotted"),
                                 children: lines.enumerated().map { index, title in
                                     UIAction(title: title, state: index == line ? .on : .off) { _ in choose(index) }
                                 }))
@@ -1741,10 +1745,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let enhances = VideoEnhancement.offered
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
-        items.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
+        more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         let info = info
-        items.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
-                              state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
+        more.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
+                             state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
+        // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
+        if !more.isEmpty {
+            items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))
+        }
         controller.transportBarCustomMenuItems = items
     }
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
