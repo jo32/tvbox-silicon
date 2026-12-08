@@ -127,6 +127,8 @@ struct MusicView: View {
         }
         #endif
         .musicPlayerInset()
+        // What a lock in the Player Style menu means, once a locked style is picked there (#5373).
+        .modifier(MusicSkinRefusalToast(picks: true))
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         #endif

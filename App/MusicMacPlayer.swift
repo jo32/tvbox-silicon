@@ -360,7 +360,7 @@ struct MusicMacMenu: View {
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
-                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+                MusicPlayerStyleChoices()
             } label: {
                 Label(L10n.text("Player Style"), systemImage: "paintpalette")
             }

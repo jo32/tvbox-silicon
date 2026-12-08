@@ -78,6 +78,19 @@ func anotherFolderIsARunWhereverItIsNamed(_ promo: String) {
     #expect(AdSkip.clean(heavy, origin: origin) == nil) // 60 s of 300 s is a fifth.
 }
 
+@Test func theSameAdIsStillCutFromAShortFilm() throws {
+    // The Z2 ad (the same 9-segment block at the start and in the middle) in a short film:
+    // 51.5 s of ads in a 503 s video is 10.2%, just over the old 10% share, so it was left in whole.
+    let ad = "https://cdn.film.example/20261009/RCP0FQBQ/9622kb/hls/"
+    let text = playlist([run(ad, prefix: "a", count: 9, seconds: 2.8622),
+                         run(film, prefix: "seg", count: 52, seconds: 3, discontinuity: true),
+                         run(ad, prefix: "a", count: 9, seconds: 2.8622, discontinuity: true),
+                         run(film, prefix: "seg", count: 99, seconds: 3, discontinuity: true)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 18 && result.runs == 2)
+    #expect(!result.text.contains("RCP0FQBQ"))
+}
+
 @Test func hashNamedSegmentsOfOneFolderAreOneFamily() throws {
     func hashed(_ count: Int, _ discontinuity: Bool) -> [String] {
         var lines = discontinuity ? ["#EXT-X-DISCONTINUITY"] : []
