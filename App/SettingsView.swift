@@ -4457,13 +4457,6 @@ private struct TVPlayURLPage: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown before the reader expands the section: two full rows — a phone's three across,
-    /// a Mac's five (#5371).
-    #if os(macOS)
-    static let gridPreview = 10
-    #else
-    static let gridPreview = 6
-    #endif
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -4511,6 +4504,19 @@ private struct ContributorAvatar: View {
     }
 }
 
+#if !os(tvOS)
+/// The Contributors and Supporters grids (#5371): cards at least 96 pt wide, 12 pt apart, as many across as fit.
+/// Collapsed, they show two full rows of however many fit, so no window width leaves one card alone on a row
+/// (a Mac window fits five or six; a phone three).
+enum AckGrid {
+    static let minimum: CGFloat = 96, spacing: CGFloat = 12
+    static let columns = [GridItem(.adaptive(minimum: minimum), spacing: spacing)]
+    /// The columns an adaptive grid of this width lays out.
+    static func across(_ width: CGFloat) -> Int { max(1, Int((width + spacing) / (minimum + spacing))) }
+    static func preview(_ across: Int) -> Int { across * 2 }
+}
+#endif
+
 #if os(tvOS)
 /// Everyone with commits in the last 30 days, most first. Apple TV can't open their GitHub pages, so the rows only show them.
 struct ContributorsSection: View {
@@ -4542,6 +4548,8 @@ struct ContributorsSection: View {
 /// Everyone with commits in the last 30 days, most first; a row opens the person's GitHub page.
 struct ContributorsSection: View {
     @State private var expanded = false
+    /// Cards across the grid at its current width (#5371).
+    @State private var across = 3
     private var list: ContributorList { .shared }
 
     var body: some View {
@@ -4549,11 +4557,11 @@ struct ContributorsSection: View {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.gridPreview)
+                        list.people.prefix(expanded ? ContributorList.shown : AckGrid.preview(across))
                     )
                     VStack(spacing: 0) {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            columns: AckGrid.columns,
                             spacing: 16
                         ) {
                             ForEach(visible) { person in
@@ -4569,9 +4577,10 @@ struct ContributorsSection: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: Int.self) { AckGrid.across($0.size.width) } action: { across = $0 }
                         .padding(8)
 
-                        if list.people.count > ContributorList.gridPreview {
+                        if list.people.count > AckGrid.preview(across) {
                             Divider().padding(.horizontal, 16)
                             Button { expanded.toggle() } label: {
                                 HStack {
@@ -4625,13 +4634,6 @@ struct ContributorsSection: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown before the reader expands the section: two full rows — a phone's three across,
-    /// a Mac's five (#5371).
-    #if os(macOS)
-    static let gridPreview = 10
-    #else
-    static let gridPreview = 6
-    #endif
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
@@ -4710,6 +4712,8 @@ struct SupportersSection: View {
 /// The last people to buy Pro, newest first. Names only: the user asked for no dates.
 struct SupportersSection: View {
     @State private var expanded = false
+    /// Cards across the grid at its current width (#5371).
+    @State private var across = 3
     private var list: SupporterList { .shared }
 
     var body: some View {
@@ -4717,11 +4721,11 @@ struct SupportersSection: View {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.gridPreview)
+                        list.people.prefix(expanded ? SupporterList.shown : AckGrid.preview(across))
                     )
                     VStack(spacing: 0) {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            columns: AckGrid.columns,
                             spacing: 16
                         ) {
                             ForEach(visible) { person in
@@ -4729,9 +4733,10 @@ struct SupportersSection: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: Int.self) { AckGrid.across($0.size.width) } action: { across = $0 }
                         .padding(8)
 
-                        if list.people.count > SupporterList.gridPreview {
+                        if list.people.count > AckGrid.preview(across) {
                             Divider().padding(.horizontal, 16)
                             Button { expanded.toggle() } label: {
                                 HStack {
