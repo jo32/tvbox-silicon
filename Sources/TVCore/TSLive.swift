@@ -99,6 +99,9 @@ struct TSCutter: LiveCutter {
     private var videoContinuity = TSContinuity()
     private var videoLosses = 0
     private var reportedVideoContinuity = false
+    /// The tables came again since the last packet of the picture: how a segment begins.
+    private var tablesSent = false
+    private var reportedJoin = false
     private var started = false
     private var pendingDiscontinuity = false
 
@@ -146,10 +149,12 @@ struct TSCutter: LiveCutter {
             payload = base + 5 + length
         }
         var videoGap = false
+        var afterTables = false
         if hasVideo, pid == clockPID {
             let reset = control & 0x02 != 0 && bytes[base + 4] > 0 && bytes[base + 5] & 0x80 != 0
             if control & 0x01 != 0, payload < bytes.endIndex {
                 videoGap = videoContinuity.missing(counter: Int(bytes[base + 3] & 0x0F), discontinuity: reset)
+                afterTables = tablesSent; tablesSent = false
             } else if reset { videoContinuity.reset() }
         }
         guard control & 0x01 != 0, payload < bytes.endIndex else {
@@ -163,6 +168,7 @@ struct TSCutter: LiveCutter {
         if pid == 0, unitStart {
             pat = Data(bytes)
             pmtPID = Self.programMap(body)
+            tablesSent = true
             return nil
         }
         if let pmtPID, pid == pmtPID, unitStart {
@@ -193,6 +199,16 @@ struct TSCutter: LiveCutter {
             return nil
         }
         let key = !hasVideo || randomAccess || Self.keyframe(body, hevc: videoHEVC)
+        // A relay that joins separately made segments into one stream sends counters that begin again at every join,
+        // with nothing missing: the tables come again, then a keyframe that follows the last picture in time. Taken
+        // for a loss, every run of such a stream would be discarded and it would never play.
+        if videoGap, key, afterTables, let last = lastPTS, abs(Self.difference(pts, last)) <= 90_000 {
+            videoGap = false
+            if !reportedJoin {
+                Diagnostics.shared.record(.info, "remux", "ts live continuity counters begin again at a keyframe after the tables: joined segments, not a loss")
+                reportedJoin = true
+            }
+        }
         var closed: FLVSegmenter.Run?
         if let last = lastPTS, started {
             let step = Self.difference(pts, last)

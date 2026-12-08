@@ -279,6 +279,30 @@ struct PlaybackRescueTests {
         #expect(runs.map(\.discontinuity) == [true, false])
     }
 
+    /// A relay that joins separately made segments into one stream: each begins with the tables and a keyframe, its
+    /// counters beginning again, and nothing is missing. Every run is kept and none begins a discontinuity.
+    @Test func keepsEveryRunOfSegmentsJoinedIntoOneStream() throws {
+        var cutter = TSCutter()
+        var stream: [UInt8] = []
+        for segment in 0..<5 {
+            let pictures = TS.pictures(count: 50, keyEvery: 50, from: 900_000 + Int64(segment) * 50 * 3600)
+            stream += TS.program() + TS.counting(pictures, from: UInt8(segment * 5 % 16))
+        }
+        let runs = try cutter.feed(Data(stream))
+        #expect(runs.count == 4)
+        #expect(runs.allSatisfy { !$0.discontinuity })
+        #expect(runs.map(\.duration) == [2, 2, 2, 2])
+    }
+
+    /// The same counters where pictures are missing (the keyframe after the tables is seconds later) are a loss.
+    @Test func aCounterJumpWithMissingPicturesIsStillALoss() throws {
+        var cutter = TSCutter()
+        let first = TS.pictures(count: 100, keyEvery: 50, from: 900_000)
+        let later = TS.pictures(count: 150, keyEvery: 50, from: 900_000 + 100 * 3600 + 180_000)
+        let runs = try cutter.feed(Data(TS.program() + first + TS.program() + TS.counting(later, from: 5)))
+        #expect(runs.map(\.discontinuity) == [false, true])
+    }
+
     @Test func waitsForAKeyframeAfterDamageAtMaximumCut() throws {
         var cutter = TSCutter()
         cutter.maximum = 2
@@ -438,4 +462,14 @@ private enum TS {
     }
 
     static func packets(count: Int) -> [UInt8] { (0..<count).flatMap { _ in packet(pid: 0x100, start: false, payload: [1, 2, 3]) } }
+
+    /// `stream` with the picture's packets (PID 0x100) all carrying the continuity counter `from`, as a muxer that began
+    /// at another number would send them (a repeated counter passes for a packet sent twice).
+    static func counting(_ stream: [UInt8], from counter: UInt8) -> [UInt8] {
+        var bytes = stream
+        for at in stride(from: 0, to: bytes.count, by: 188) where bytes[at + 1] & 0x1F == 0x01 && bytes[at + 2] == 0x00 {
+            bytes[at + 3] = (bytes[at + 3] & 0xF0) | (counter & 0x0F)
+        }
+        return bytes
+    }
 }
