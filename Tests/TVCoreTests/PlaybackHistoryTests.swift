@@ -237,6 +237,80 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(entry.resumePosition(for: twice[0], among: line + twice) == nil)
 }
 
+@Test func aMissingEpisodeIsNamedWithWhereItStopped() {
+    let site = Site(key: "source", name: "Source", type: 1, api: "https://a.example/api", raw: [:])
+    let video = Video(id: "v", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "第012集", address: "a", flag: "line"),
+                                                                    Episode(id: "0-13", name: "", address: "b", flag: "line")])
+    let context = PlaybackHistoryContext(origin: URL(string: "https://a.example/sub.json")!, site: site, video: video, episode: video.episodes[0])
+    // The time as the player writes it: an hour in is 1:58:08, not 118:08 (#5464).
+    let long = context.episodeUnavailableMessage(stoppedAt: 7088)
+    #expect(long.contains("第012集") && long.contains("1:58:08") && !long.contains("118:08"))
+    #expect(context.episodeUnavailableMessage(stoppedAt: 1770).contains("29:30"))
+    // No position to speak of: the episode alone, not "at 0:00".
+    for position in [nil, 0, 0.4] as [Double?] {
+        let message = context.episodeUnavailableMessage(stoppedAt: position)
+        #expect(message.contains("第012集") && !message.contains("0:00"))
+    }
+    // An episode without a name is the video's.
+    let unnamed = PlaybackHistoryContext(origin: URL(string: "https://a.example/sub.json")!, site: site, video: video, episode: video.episodes[1])
+    #expect(unnamed.episodeUnavailableMessage(stoppedAt: 90).contains("龙飞凤舞"))
+}
+
+@Test @MainActor func aTitleOnAnotherSourceGoesOnFromWhereItWas() async throws {
+    let suite = "history.crossSource." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file, defaults: defaults)
+
+    let subA = URL(string: "https://a.example/sub.json")!
+    let subB = URL(string: "https://b.example/sub.json")!
+    let siteA = Site(key: "sourceA", name: "Source A", type: 1, api: "https://a.example/api", raw: [:])
+    let siteB = Site(key: "sourceB", name: "Source B", type: 1, api: "https://b.example/api", raw: [:])
+    let videoA = Video(id: "vA", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "第012集", address: "a", flag: "line")])
+    let episodeA = videoA.episodes[0]
+    history.record(PlaybackHistoryContext(origin: subA, site: siteA, video: videoA, episode: episodeA), position: 7088, duration: 7895)
+
+    // The other source's copy of the same title: its page's own history is empty, so the same episode by its
+    // number goes on from where the source before left it (#5388).
+    let other = [Episode(id: "1-12", name: "第12集", address: "b", flag: "yuanhua"), Episode(id: "1-13", name: "第13集", address: "b2", flag: "yuanhua")]
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞") == 7088)
+    #expect(history.crossSourcePosition(for: other[1], among: other, title: "龙飞凤舞") == nil, "another episode starts at 0")
+    // The title matches however it is cased or spaced; a different title carries nothing over.
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞 ") == 7088)
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞2015") == nil)
+    // Two episodes of that number on one line of the other copy: which one is unknown.
+    let doubled = [Episode(id: "2-12", name: "第12集", address: "c", flag: "line"), Episode(id: "2-13", name: "第12集", address: "c2", flag: "line")]
+    #expect(history.crossSourcePosition(for: doubled[0], among: doubled, title: "龙飞凤舞") == nil)
+    // Most sources list every episode once per line: the episode is alone on its own line, and each line's goes on.
+    let lines = other + [Episode(id: "3-12", name: "第12集", address: "d", flag: "backup"), Episode(id: "3-13", name: "第13集", address: "d2", flag: "backup")]
+    #expect(history.crossSourcePosition(for: lines[0], among: lines, title: "龙飞凤舞") == 7088)
+    #expect(history.crossSourcePosition(for: lines[2], among: lines, title: "龙飞凤舞") == 7088)
+    #expect(history.crossSourcePosition(for: lines[3], among: lines, title: "龙飞凤舞") == nil)
+    // A year apart is the same show (sources disagree by one); a remake of the name is not.
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞", year: "2015-01-02") == 7088)
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞", year: "1998") == nil)
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞", year: "") == 7088)
+
+    // Finished on a third source since: the newest record of the episode decides, so it starts over.
+    let siteC = Site(key: "sourceC", name: "Source C", type: 1, api: "https://c.example/api", raw: [:])
+    let videoC = Video(id: "vC", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "12", address: "c", flag: "line")])
+    history.record(PlaybackHistoryContext(origin: subB, site: siteC, video: videoC, episode: videoC.episodes[0]), position: 7895, duration: 7895)
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞") == nil)
+
+    // A film is its line's only video, whatever each source calls it; a numbered episode is no film.
+    let film = Video(id: "fA", name: "沙丘", year: "2021", episodes: [Episode(id: "0-0", name: "HD中字", address: "f", flag: "line")])
+    history.record(PlaybackHistoryContext(origin: subA, site: siteA, video: film, episode: film.episodes[0]), position: 1200, duration: 9300)
+    let copies = [Episode(id: "1-0", name: "正片", address: "g", flag: "one"), Episode(id: "2-0", name: "1080P", address: "g2", flag: "two")]
+    #expect(history.crossSourcePosition(for: copies[0], among: copies, title: "沙丘", year: "2021") == 1200)
+    #expect(history.crossSourcePosition(for: copies[1], among: copies, title: "沙丘", year: "2021") == 1200)
+    let parts = [Episode(id: "1-0", name: "正片", address: "g", flag: "one"), Episode(id: "1-1", name: "花絮", address: "g3", flag: "one")]
+    #expect(history.crossSourcePosition(for: parts[0], among: parts, title: "沙丘") == nil, "which of the two it was is unknown")
+    #expect(history.crossSourcePosition(for: [Episode(id: "1-0", name: "第1集", address: "g", flag: "one")][0],
+                                        among: [Episode(id: "1-0", name: "第1集", address: "g", flag: "one")], title: "沙丘") == nil)
+}
+
 @Test @MainActor func hiddenSourcesStayOutOfVisiblePlaybackHistoryUntilUnhidden() async throws {
     let suite = "history.hidden." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
