@@ -245,6 +245,21 @@ test('a line that plays media beats an earlier web-sniffer line (#4735)', async 
     } finally { server.close(); }
 });
 
+test("an array play URL with parse '2' plays directly instead of going to the sniffer", async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A'], () => ({ url: ['720p', `${server.base}/hls/index.m3u8`], parse: '2' }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.match(result.playUrlFull, /\/hls\//);
+        assert.deepEqual(result.qualities, ['720p']);
+        assert.equal(result.lines[0].ok, true);
+        assert.equal(result.lines[0].partial, undefined);
+    } finally { server.close(); }
+});
+
 test('check plays the first episode of at most 3 lines (#4735)', async () => {
     const { factory, plays } = linesCaller(['A', 'B', 'C', 'D', 'E', 'F'], () => ({ url: 'https://example.test/watch?id=1', parse: 1 }));
     const result = await checkSite(multiSite, multiContext, { callerFactory: factory });

@@ -190,6 +190,10 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             try {
                 const played = site.type === 3 || site.type === 4 ? await call({ play: episode.id, flag: episode.flag, detailID: String(video.vod_id) }) : { url: episode.id };
                 let url = played.url;
+                // A `[name, url]` pair answers as an array: unpack it before the
+                // direct/sniff decision, or the array never tests as direct media
+                // and the sniff branch below skips the unpack entirely.
+                if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
                 const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
                 if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
                     // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
@@ -200,7 +204,6 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                     Object.defineProperty(verdict, 'headers', { value: playHeaders(site, played) }); // for the page probe below, not the results
                     continue;
                 }
-                if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
                 if (typeof url !== 'string' || !/^https?:/i.test(url)) {
                     const detail = played.errMsg || played.msg;
                     throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);

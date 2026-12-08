@@ -50,7 +50,28 @@ public enum ProgramCatchup {
         var replay = Channel(name: channel.name + " · " + programme.title, group: channel.group, url: address, logo: channel.logo, headers: headers)
         replay.guideID = channel.guideID
         replay.replay = ProgrammeReplay(channelID: channel.id, title: programme.title, start: programme.start, end: programme.end)
+        replay.replaySource = ChannelLine(url: live.url, headers: live.headers, catchup: spec)
         return replay
+    }
+
+    /// Reopens from a programme-relative position using the same provider template and original end time.
+    public static func seek(_ channel: Channel, to seconds: Double) -> Channel? {
+        guard let replay = channel.replay, let source = channel.replaySource, let spec = source.catchup,
+              seconds.isFinite, seconds >= 0, seconds < replay.end.timeIntervalSince(replay.start) else { return nil }
+        let template = spec.source
+        guard Self.placeholders.matches(in: template, range: NSRange(template.startIndex..., in: template)).contains(where: { match in
+            guard let range = Range(match.range(at: 1), in: template) else { return false }
+            let token = template[range]
+            return token == "utc" || token == "utc:timestamp" || token == "start" || token.hasPrefix("(b)")
+        }) else { return nil }
+        let interval = Programme(title: replay.title, start: replay.start.addingTimeInterval(seconds), end: replay.end)
+        guard let address = resolve(spec, live: source.url, programme: interval) else { return nil }
+        var reopened = Channel(name: channel.name, group: channel.group, url: address, logo: channel.logo,
+                               headers: inherited(source.headers, from: source.url, to: address))
+        reopened.guideID = channel.guideID
+        reopened.replay = replay
+        reopened.replaySource = source
+        return reopened
     }
 
     /// Keep history only for explicitly supported channels, with a bounded guide/UI horizon.
