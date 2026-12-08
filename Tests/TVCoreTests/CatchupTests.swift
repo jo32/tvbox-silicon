@@ -41,6 +41,24 @@ private func catchupChannel(_ declaration: String, address: String = "https://tv
     #expect(ProgramCatchup.replay(live, programme: catchupShow, now: catchupStart.addingTimeInterval(3 * 86400 + 1)) == nil)
 }
 
+@Test func catchupSeekMovesOnlyTheRequestedStartAndKeepsProgrammeIdentity() throws {
+    let channel = try catchupChannel(#"catchup="append" catchup-source="?start={utc}&end={utcend}&length={duration}""#)
+    let original = try #require(ProgramCatchup.replay(channel, programme: catchupShow, now: catchupNow))
+    // Returning to the beginning can produce the same URL as the current item; it still needs a fresh request.
+    #expect(ProgramCatchup.seek(original, to: 0)?.url == original.url)
+    let shifted = try #require(ProgramCatchup.seek(original, to: 600))
+    #expect(shifted.url.absoluteString.hasSuffix("?sig=live%2F%2b+A&start=1700000600&end=1700003600&length=3000"))
+    #expect(shifted.replay == original.replay)
+    #expect(ProgramCatchup.seek(shifted, to: 0)?.url == original.url)
+    #expect(ProgramCatchup.seek(shifted, to: 1200)?.url.query?.contains("start=1700001200") == true)
+    #expect(ProgramCatchup.seek(original, to: 3600) == nil)
+    #expect(ProgramCatchup.seek(original, to: .infinity) == nil)
+
+    let fixed = try catchupChannel(#"catchup="append" catchup-source="?end={utcend}&length={duration}""#)
+    let fixedReplay = try #require(ProgramCatchup.replay(fixed, programme: catchupShow, now: catchupNow))
+    #expect(ProgramCatchup.seek(fixedReplay, to: 600) == nil)
+}
+
 @Test func catchupDefaultsOverridesAndEachLineKeepTheirOwnDeclaration() throws {
     let text = """
     #EXTM3U catchup="append" catchup-source="?start={utc}" catchup-days="7" catchup-timezone="Asia/Shanghai"

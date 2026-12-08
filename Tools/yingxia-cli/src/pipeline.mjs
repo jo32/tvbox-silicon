@@ -190,6 +190,10 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
             try {
                 const played = site.type === 3 || site.type === 4 ? await call({ play: episode.id, flag: episode.flag, detailID: String(video.vod_id) }) : { url: episode.id };
                 let url = played.url;
+                // A `[name, url]` pair answers as an array: unpack it before the
+                // direct/sniff decision, or the array never tests as direct media
+                // and the sniff branch below skips the unpack entirely.
+                if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
                 const direct = typeof url === 'string' && /\.(mp4|m4v|m3u8|mp3|m4a|aac)$/i.test(safePath(url)) && !played.playUrl;
                 if (!direct && (num(played.parse) !== 0 || num(played.jx) !== 0 || played.playUrl)) {
                     // The app plays these through its web sniffer (parse=1) or the subscription's parse lines (jx=1, playUrl):
@@ -200,7 +204,6 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                     Object.defineProperty(verdict, 'headers', { value: playHeaders(site, played) }); // for the page probe below, not the results
                     continue;
                 }
-                if (Array.isArray(url)) { verdict.qualities = url.filter((_, i) => i % 2 === 0); url = url[1]; }
                 if (typeof url !== 'string' || !/^https?:/i.test(url)) {
                     const detail = played.errMsg || played.msg;
                     throw new Failure(`no single http url: ${JSON.stringify(String(url).slice(0, 100))}${detail ? `; plugin: ${detail}` : ''}`);
@@ -218,7 +221,16 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                         if (verdict.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
                         if (verdict.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${verdict.media.slice(6)}"`);
                         verdict.ok = true;
-                    } catch (failure) { failLine(verdict, 'media', failure); }
+                    } catch (failure) {
+                        failLine(verdict, 'media', failure);
+                        // A failed probe carries no timestamp, so a short-lived
+                        // signed URL looks exactly like a dead line. Stamp the
+                        // failure minute (UTC) and mark it unverified: a follow-up
+                        // same-minute, dual-exit comparison can then decide whether
+                        // the source is really dead. The line still fails the check.
+                        verdict.mediaFailedMinute = new Date().toISOString().slice(0, 16) + 'Z';
+                        verdict.mediaUnverified = true;
+                    }
                 })());
             } catch (failure) { failLine(verdict, 'play', failure); }
         }

@@ -250,7 +250,7 @@ public enum DanmakuStyle {
     public static let standardFontSize = 22.0, standardOpacity = 0.85, standardSpeed = 1.0
     /// The sizes the player's menu offers, smallest first. A size the older slider stored between them stays in the list.
     public static func fontSizes(including current: Double) -> [Double] {
-        choices([16, 18, 20, 22, 26, 30, 36], current).sorted()
+        choices([16, 18, 20, 22, 24, 26, 30, 36], current).sorted()
     }
     /// The opacities the player's menu offers, most opaque first.
     public static func opacities(including current: Double) -> [Double] {
