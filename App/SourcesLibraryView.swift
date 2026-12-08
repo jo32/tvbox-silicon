@@ -2507,7 +2507,9 @@ private struct TabBarOverlap: UIViewRepresentable {
 }
 #endif
 
-private struct KeepsScrollPosition: ViewModifier {
+/// Keeps a long page where it was scrolled to when it is rebuilt, as returning from a page or a sheet does. The
+/// library uses it, and so does the sources page (#3638, #5440).
+struct KeepsScrollPosition: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }
     }

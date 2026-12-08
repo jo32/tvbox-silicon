@@ -168,6 +168,10 @@ struct SitesView: View {
                     // Starting or clearing a search swaps the whole page at once: never as a fade.
                     .transaction(value: query) { $0.animation = nil }
                 }
+                // Where the page was scrolled to stays put when the list is rebuilt: opening a source and coming
+                // back put it wherever the lazy stack's new heights landed, which was often not where it was left
+                // (#5440). The group change below still takes a new group to its top.
+                .modifier(KeepsScrollPosition())
                 #if !os(tvOS)
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
