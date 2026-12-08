@@ -66,10 +66,18 @@ public enum TMDBMatch {
     /// nothing about which TMDB work it is, and a name like "青春共体（臻彩）" read as a different title than "青春共体",
     /// so the poster wall and TMDB's artwork never came (#5397). The season a title names stays: the Worker matches
     /// the series, and its answer says which season this is.
+    /// Only when a title is left without them: a name that is all notes ("【两京十五日】"), or a file name whose title is
+    /// the bracketed part ("[4.8GB]E13.mp4【两京十五日】"), is looked up whole, as before.
     static func lookupTitle(_ name: String) -> String {
         let core = name.replacingOccurrences(of: #"[\[【(（][^\]】)）]*[\]】)）]"#, with: " ", options: .regularExpression)
-        return core.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .trimmingCharacters(in: CharacterSet(charactersIn: " -_·:：,，.。|/"))
+        // What is left names a work when it has a letter outside ASCII (青春共体) or three ASCII ones (The Body), a
+        // video file's extension aside: "E13.mp4", "4K" or "S01E01" alone name none.
+        let stem = core.replacingOccurrences(of: #"\.(mp4|mkv|avi|ts|mov|flv|rmvb|m4v|wmv|webm|iso)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let letters = stem.unicodeScalars.filter(CharacterSet.letters.contains)
+        let namesAWork = letters.contains { !$0.isASCII } || letters.count >= 3
+        return namesAWork ? core : name
     }
 
     /// Sources whose videos aren't on TMDB: the recommended sources that say so (`yingxia.tmdb` false: short dramas,

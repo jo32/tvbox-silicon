@@ -27,7 +27,11 @@ struct TMDBMatchTests {
     @Test func aLookupTitleDropsBracketNotes() {
         #expect(TMDBMatch.lookupTitle("青春共体（臻彩）") == "青春共体")
         #expect(TMDBMatch.lookupTitle("非常律师禹英禑(2022)") == "非常律师禹英禑")
-        #expect(TMDBMatch.lookupTitle("[4.8GB]E13.mp4【两京十五日】") == "E13.mp4")
+        // Nothing that names a work is left without the notes: the name is looked up whole, as before.
+        #expect(TMDBMatch.lookupTitle("[4.8GB]E13.mp4【两京十五日】") == "[4.8GB]E13.mp4【两京十五日】")
+        #expect(TMDBMatch.lookupTitle("【两京十五日】") == "【两京十五日】")
+        #expect(TMDBMatch.lookupTitle("【4K】S01E01") == "【4K】S01E01")
+        #expect(TMDBMatch.lookupTitle("The Body (2026)") == "The Body")
         #expect(TMDBMatch.lookupTitle("钢铁少女团") == "钢铁少女团")
         #expect(TMDBMatch.lookupTitle("[国语] 球状闪电") == "球状闪电")
     }
