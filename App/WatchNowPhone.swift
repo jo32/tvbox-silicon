@@ -307,8 +307,6 @@ private struct WatchNowPhoneHero: View {
         let dark = state.paints[entry.id]?.isDark ?? true
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Text(L10n.text("Up Next")).font(.system(size: 13, weight: .semibold)).opacity(0.7)
-                .padding(.bottom, 10)
             Group {
                 if let logo = details?.logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.videoName)
@@ -321,24 +319,36 @@ private struct WatchNowPhoneHero: View {
             .accessibilityAddTraits(.isHeader)
             Text([EpisodeLabels.historyLabel(entry.context.episodeName, showsDetails: showsFileDetails), SourceLabel(entry.context.sourceName).text].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 14)).lineLimit(1).padding(.top, 14)
-            if entry.duration > 0 {
-                HStack(spacing: 8) {
-                    Capsule().fill(.primary.opacity(0.25)).frame(width: 90, height: 4)
-                        .overlay(alignment: .leading) { Capsule().fill(.primary).frame(width: 90 * entry.progress) }
-                    Text(HistoryFormat.status(entry)).font(.system(size: 12).monospacedDigit()).opacity(0.75)
-                }
-                .padding(.top, 8)
-            }
             // The detail page's Continue button, in Liquid Glass as it sits on the cover: tinted white over a dark cover,
             // black over a light one (a flat plate before OS 26).
             Button { resume(entry) } label: {
-                Label(L10n.text("Resume"), systemImage: store.resumingHistoryID == entry.id ? "hourglass" : "play.fill")
-                    .font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 8)
+                // How far in, as a ring where the play glyph stood: the bar and the time that stood over the button had a
+                // row of their own. The button is white over a dark cover and black over a light one, so the ring is the
+                // reverse.
+                HStack(spacing: 8) {
+                    if store.resumingHistoryID == entry.id {
+                        Image(systemName: "hourglass")
+                    } else if entry.duration > 0 {
+                        let ink = dark ? Color.black : Color.white
+                        Circle().stroke(ink.opacity(0.25), lineWidth: 3)
+                            .overlay {
+                                Circle().trim(from: 0, to: min(1, max(0.03, entry.progress)))
+                                    .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                            }
+                            .frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "play.fill")
+                    }
+                    Text(L10n.text("Resume"))
+                }
+                .font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 8)
             }
             .controlButton(prominent: true).tint(Brand.accent).appControlSize(.large)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.glassControls, true)
             .padding(.top, 18)
+            .accessibilityValue(entry.duration > 0 ? HistoryFormat.status(entry) : "")
             .accessibilityIdentifier("home.upNext.resume")
         }
         .padding(.horizontal, 24)

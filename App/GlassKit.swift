@@ -1223,6 +1223,44 @@ struct RecentSearches: View {
     }
 }
 
+/// The height of the tallest poster title in each row of a grid, by the row's top edge in the grid's own space.
+struct PosterTitleRows: PreferenceKey {
+    static let space = "posterTitleRows"
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { max($0, $1) }
+    }
+}
+
+private struct PosterTitleRowsEnvironmentKey: EnvironmentKey {
+    static let defaultValue: [Int: CGFloat]? = nil
+}
+
+extension EnvironmentValues {
+    /// Nil outside a grid that levels its poster titles.
+    var posterTitleRows: [Int: CGFloat]? {
+        get { self[PosterTitleRowsEnvironmentKey.self] }
+        set { self[PosterTitleRowsEnvironmentKey.self] = newValue }
+    }
+}
+
+private struct LevelsPosterTitles: ViewModifier {
+    @State private var rows: [Int: CGFloat] = [:]
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: PosterTitleRows.space)
+            .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
+            .environment(\.posterTitleRows, rows)
+    }
+}
+
+extension View {
+    /// On a grid of `PosterCard`s: the cards of one row give their titles the same height, the tallest title's, so a
+    /// title that wraps to two lines doesn't leave its neighbours' captions a line higher. A row whose titles all fit
+    /// one line stays one line tall.
+    func levelsPosterTitles() -> some View { modifier(LevelsPosterTitles()) }
+}
+
 /// Two-line card title that always takes two lines of height (so cards in a grid row match)
 /// but centres a one-line title instead of leaving a gap under it.
 struct CardTitle: View {
@@ -1630,6 +1668,9 @@ struct PosterCard: View {
         headers = recommendation.poster?.headers ?? [:]; remarks = recommendation.remarks
         self.shape = shape; self.measured = measured
     }
+    /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
+    @Environment(\.posterTitleRows) private var titleRows
+    @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
@@ -1648,13 +1689,24 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
-            // Two lines, with the second line's space always reserved: a long title wraps instead of being cut on one
-            // line, and every card is the same height whether its title is short or long, so the covers, captions and
-            // rows of a grid or a rail stay level (#4233). A title too long for two lines is still cut in the middle,
-            // not at the tail: the season number usually sits at the end of the title (#3244). Leading, because a
-            // button centres its label's wrapped lines.
+            // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
+            // fit one line takes one line, with nothing held open under it. In a grid that levels its titles, every
+            // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A
+            // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
+            // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(2, reservesSpace: true).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
+                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
+                .background {
+                    if titleRows != nil {
+                        GeometryReader { proxy in
+                            let row = Int(proxy.frame(in: .named(PosterTitleRows.space)).minY.rounded())
+                            Color.clear.preference(key: PosterTitleRows.self, value: [row: proxy.size.height])
+                                .onAppear { titleRow = row }
+                                .onChange(of: row) { _, row in titleRow = row }
+                        }
+                    }
+                }
+                .frame(minHeight: titleRow.flatMap { titleRows?[$0] }, alignment: .top)
         }
     }
     private var measuredAspect: Binding<CGFloat?>? {
