@@ -32,7 +32,7 @@ struct MusicNowPlayingLyrics: View {
                     ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                         let faded = lyrics.synced && !activeIndices.contains(index)
                         let wordTimed = lyrics.synced && line.words?.isEmpty == false
-                        let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
+                        let alignment = MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent)
                         MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: !faded,
                                       synced: lyrics.synced, color: .white, music: music,
                                       alignment: alignment, showsTranslation: showsTranslation,

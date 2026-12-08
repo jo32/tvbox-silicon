@@ -336,7 +336,7 @@ struct MusicSkinLyrics: View {
             VStack(alignment: .leading, spacing: size * 0.6) {
                 ForEach(shown, id: \.self) { index in
                     line(all[index], now: activeIndices.contains(index), synced: lyrics.synced, music: music,
-                         alignment: MusicLyricAlignment(line: all[index], primaryAgent: primaryAgent))
+                         alignment: MusicLyricAlignment.shown(for: all[index], primaryAgent: primaryAgent))
                         // The line leaving fades out quickly, so it never shows over the one taking its place.
                         .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)),
                                                                                         removal: .opacity.animation(.easeOut(duration: 0.12))))

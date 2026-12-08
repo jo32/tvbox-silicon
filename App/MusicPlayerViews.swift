@@ -428,7 +428,7 @@ struct MusicLyricLines: View {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     let active = activeIndices.contains(index)
                     let wordTimed = lyrics.synced && line.words?.isEmpty == false
-                    let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
+                    let alignment = MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent)
                     Group {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
