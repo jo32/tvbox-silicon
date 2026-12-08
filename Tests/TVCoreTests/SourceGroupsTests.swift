@@ -148,6 +148,29 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(entry("https://t.me/s/RMDJ33", name: "", enabled: true).title == "@RMDJ33")
 }
 
+@Test func hiddenTelegramChannelSubscriptionStandsItsCardDown() {
+    let origin = URL(string: "https://t.me/RMDJ33")!
+    let telegram = TelegramSource.subscription("RMDJ33", origin: origin)
+    let channel = telegram.sites[0]
+    let entry = SubscriptionEntry(address: origin.absoluteString, name: "", enabled: true)
+    let make = { (hidden: (Site) -> Bool) in
+        SourceGroups.make(entries: [entry], documents: [origin.absoluteString: telegram], builtIns: [channel],
+                          builtInOrigin: origin, mergedSites: [channel], pinOrder: [], userHidden: hidden,
+                          includeHidden: false, jarURL: nil)
+    }
+    // Visible: the channel sits in Telegram and keeps the card that turns it off or removes it.
+    let visible = make { _ in false }
+    #expect(visible.map(\.id) == ["telegram"])
+    #expect(!SubscriptionFiling.away(entry: entry, groups: visible, document: telegram, hasFolders: false))
+    // Hidden: its source moved to Hidden Sources, so the subscription card leaves with it even without folders.
+    let hidden = make { $0.key == channel.key }
+    #expect(hidden.map(\.id) == ["hidden"])
+    #expect(SubscriptionFiling.away(entry: entry, groups: hidden, document: telegram, hasFolders: false))
+    // Off: the card stays so the subscription can be switched on again.
+    let off = SubscriptionEntry(address: origin.absoluteString, name: "", enabled: false)
+    #expect(!SubscriptionFiling.away(entry: off, groups: hidden, document: telegram, hasFolders: false))
+}
+
 @Test func filingASubscriptionIntoAViewerGroupStillStandsItsCardDown() throws {
     let copy = try document("https://one.example/a.json", keys: ["show"])
     var site = try #require(copy.sites.first)

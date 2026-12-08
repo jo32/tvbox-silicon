@@ -146,8 +146,14 @@ public enum SubscriptionFiling {
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which is
     /// the point of the groups (#3670). Its sources' menus still open it. `hasFolders` says whether the viewer made any.
     public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, hasFolders: Bool) -> Bool {
-        guard entry.enabled, hasFolders, !groups.contains(where: { $0.id == entry.address }), let document,
-              !document.sites.contains(where: \.isBuiltIn) else { return false }
+        guard entry.enabled, !groups.contains(where: { $0.id == entry.address }), let document else { return false }
+        // A hidden Telegram channel waits in Hidden Sources with no visible group to open, so its own card stands
+        // down too. Channels that are still visible keep their card, to be turned off or removed one by one.
+        if isTelegramChannel(document) {
+            let hiddenKeys = Set(groups.first(where: { $0.kind == .hidden })?.sites.map(\.key) ?? [])
+            return !hiddenKeys.isEmpty && document.sites.allSatisfy { hiddenKeys.contains($0.key) }
+        }
+        guard hasFolders, !document.sites.contains(where: \.isBuiltIn) else { return false }
         return groups.contains { group in group.folderID != nil && group.sites.contains { $0.provenance?.origin == document.origin } }
     }
 }
