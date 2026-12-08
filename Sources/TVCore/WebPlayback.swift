@@ -74,6 +74,7 @@ enum WebPlayback {
 
     private static let playerData = try! NSRegularExpression(pattern: #"player_[A-Za-z0-9_]+\s*=\s*(\{.*?\})\s*[;<]"#, options: [.dotMatchesLineSeparators])
     private static let mediaAddress = try! NSRegularExpression(pattern: #"https?:(?:\\?/){2}[^"'\s<>()]+?\.(?:m3u8|mp4)(?:\?[^"'\s<>()]*)?"#, options: [.caseInsensitive])
+    private static let attributeAddress = try! NSRegularExpression(pattern: #"data-(?:src|url)\s*=\s*["']([^"']+?\.(?:m3u8|mp4)(?:\?[^"']*)?)["']"#, options: [.caseInsensitive])
 
     /// MacCMS pages embed `player_aaaa = {"url": ..., "encrypt": 0|1|2}`; other players write the address inline.
     static func embeddedMedia(in html: String, base: URL) -> URL? {
@@ -90,6 +91,13 @@ enum WebPlayback {
         }
         if let match = mediaAddress.firstMatch(in: html, range: whole), let range = Range(match.range, in: html) {
             return try? WebAddress.resolve(html[range].replacingOccurrences(of: "\\/", with: "/"))
+        }
+        // Some players park the address in a data-src/data-url attribute, often relative
+        // (data-src="/hls/<id>/master.m3u8"), which the absolute scan above cannot see and
+        // the web-view sniffer never reaches because nothing plays until the page is tapped.
+        if let match = attributeAddress.firstMatch(in: html, range: whole), let range = Range(match.range(at: 1), in: html) {
+            let address = html[range].replacingOccurrences(of: "\\/", with: "/").replacingOccurrences(of: "&amp;", with: "&")
+            if let url = try? WebAddress.resolve(address, relativeTo: base), CatalogClient.isDirectMedia(url.absoluteString) { return url }
         }
         return nil
     }

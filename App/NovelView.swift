@@ -43,7 +43,7 @@ struct NovelView: View {
                             NovelExploreBrowse(source: source).id(source.key + source.revision)
                         } else if store.searchable.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Book Sources"),
-                                         message: L10n.text("Turn on book sources in Settings › Book Sources to read here."))
+                                         message: L10n.text("Turn on book sources under Sources › Book Sources to read here."))
                         } else {
                             EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                          message: L10n.text("Your sources have no explore pages. Search for a title or an author."))
@@ -87,7 +87,7 @@ private struct NovelWelcome: View {
                 .frame(width: icon, height: icon).background(Brand.accent.opacity(0.14), in: Circle())
                 .accessibilityHidden(true)
             Text(L10n.text("Read Novels")).font(.system(size: titleSize, weight: .bold))
-            Text(L10n.text("Turn on book sources in Settings › Book Sources to read here."))
+            Text(L10n.text("Turn on book sources under Sources › Book Sources to read here."))
                 .font(.system(size: text)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: width)
             // Also the page's only focusable control on Apple TV, so Back works when the section opens directly.
             RouteLink { NovelSourcesView() } label: { Label(L10n.text("Book Sources"), systemImage: "books.vertical") }
@@ -111,8 +111,10 @@ struct NovelExploreBrowse: View {
     @State private var failure: String?
     @State private var selected = ""
     @State private var choosingSource = false
+    @State private var loadedRevision: Int?
 
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
+    private var revision: Int { store.exploreRevisions[source.key, default: 0] }
     /// The source's explore lists with the pinned ones first, in pin order.
     private var orderedLists: [NovelExploreKind] { appStore.pinnedTabs.arrange(lists, scope: listPinScope, id: \.id) }
 
@@ -122,27 +124,38 @@ struct NovelExploreBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             header
-            if let current {
+            if loadedRevision != revision {
+                ProgressView().frame(maxWidth: .infinity).padding(40)
+            } else if let current {
                 NovelBookGrid(id: source.key + current.id) { page in
                     try await NovelBooks.shared.explore(source.key, url: current.url, page: page)
                 }
+                .id(revision)
             } else if let failure {
                 EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure, action: L10n.text("Try Again")) {
                     Task { await load() }
                 }
-            } else if kinds == nil {
-                ProgressView().frame(maxWidth: .infinity).padding(40)
             } else {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"), message: L10n.text("This source has no explore lists. Search it instead."))
             }
         }
-        // Once: `.task` runs again each time the page shows, as on Back from a book (#4360).
-        .task { if kinds == nil { await load() } }
+        .task(id: revision) { if loadedRevision != revision { await load() } }
     }
 
     private func load() async {
+        let requestedRevision = revision
+        loadedRevision = nil
         failure = nil
-        do { kinds = try await NovelBooks.shared.exploreKinds(source.key) } catch { failure = error.novelMessage }
+        do {
+            let loaded = try await NovelBooks.shared.exploreKinds(source.key)
+            guard !Task.isCancelled, revision == requestedRevision else { return }
+            kinds = loaded
+        } catch {
+            guard !Task.isCancelled, revision == requestedRevision else { return }
+            kinds = nil
+            failure = error.novelMessage
+        }
+        loadedRevision = requestedRevision
     }
 
     @ViewBuilder private var header: some View {

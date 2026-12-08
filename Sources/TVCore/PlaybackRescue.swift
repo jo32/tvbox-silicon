@@ -93,9 +93,13 @@ public enum PlaybackRescue {
 
     /// MPEG-TS packets: sync bytes 188 apart, at least three of them (or, for M2TS, 192 apart behind a 4-byte time).
     static func transportStream(_ bytes: [UInt8], packet: Int = 188, sync: Int? = nil) -> Bool {
-        guard let first = sync ?? bytes.prefix(packet).firstIndex(of: 0x47) else { return false }
-        let positions = Array(stride(from: first, to: bytes.count, by: packet))
-        return positions.count >= 3 && positions.allSatisfy { bytes[$0] == 0x47 }
+        guard packet > 0 else { return false }
+        let starts = sync.map { [$0] } ?? Array(0..<min(packet, bytes.count))
+        return starts.contains { first in
+            guard first >= 0, first < bytes.count, bytes[first] == 0x47 else { return false }
+            let positions = stride(from: first, to: bytes.count, by: packet)
+            return first + 2 * packet < bytes.count && positions.allSatisfy { bytes[$0] == 0x47 }
+        }
     }
 
     /// The file extension AVPlayer is given for a file whose first bytes are `head`.

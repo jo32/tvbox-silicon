@@ -12,9 +12,9 @@ export function singleSiteConfig(file, { api, key, name, ext } = {}) {
     const id = key ?? base.replace(/\.[^.]+$/, '');
     if (lower.endsWith('.jar')) {
         if (!api) throw new Error('a JAR holds many spiders: name the class with --api, e.g. --api csp_Demo');
-        return { spider: './' + base, sites: [{ key: id, name: name ?? id, type: 3, api, searchable: 1, quickSearch: 1, filterable: 1, ...(ext !== undefined ? { ext } : {}) }] };
+        return { spider: './' + encodeURIComponent(base), sites: [{ key: id, name: name ?? id, type: 3, api, searchable: 1, quickSearch: 1, filterable: 1, ...(ext !== undefined ? { ext } : {}) }] };
     }
-    return { sites: [{ key: id, name: name ?? id, type: 3, api: './' + base, searchable: 1, quickSearch: 1, filterable: 1, ...(ext !== undefined ? { ext } : {}) }] };
+    return { sites: [{ key: id, name: name ?? id, type: 3, api: './' + encodeURIComponent(base), searchable: 1, quickSearch: 1, filterable: 1, ...(ext !== undefined ? { ext } : {}) }] };
 }
 
 export async function openSubscription(input, options = {}) {
@@ -33,6 +33,6 @@ export async function openSubscription(input, options = {}) {
         entry = '__single.json';
     }
     const local = await startStatic(folder, { virtual });
-    const subscription = await loadSubscription(`http://127.0.0.1:${local.port}/${encodeURI(entry)}`);
+    const subscription = await loadSubscription(`http://127.0.0.1:${local.port}/${encodeURIComponent(entry)}`);
     return { ...subscription, local };
 }

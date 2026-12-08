@@ -1619,7 +1619,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "사이트에서 현재 요청을 제한하고 있습니다. 잠시 기다린 후 다시 시도하세요.";
 "The site asked to slow down. Continuing in %d s…" = "사이트에서 요청 속도를 줄이도록 요청했습니다. %d초 후에 계속합니다…";
 "Browse Comics" = "만화 둘러보기";
-"Add comic sources in Settings › Comic Sources to read comics here." = "설정 › 만화 소스에서 만화 소스를 추가하면 여기에서 만화를 읽을 수 있습니다.";
+"Add comic sources under Sources › Comic Sources to read comics here." = "소스 › 만화 소스에서 만화 소스를 추가하면 여기에서 만화를 읽을 수 있습니다.";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "Venera 만화 소스 목록(소스 %lld개)을 추가했습니다. 만화 소스에서 설치할 소스를 선택하세요.";
 "This address is now a comic source list. Add it again to use it for Manga." = "이 주소는 이제 만화 소스 목록입니다. 만화에서 사용하려면 다시 추가하세요.";
 "Remove Source List" = "소스 목록 제거";
@@ -1629,12 +1629,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@에서 사용자 지역의 접속을 차단하고 있습니다(HTTP %lld). 앱에서 우회할 수 없으므로 다른 소스를 시도하세요.";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@에서 앱이 통과할 수 없는 브라우저 확인을 요구합니다(HTTP %lld). 이 소스의 설정에서 다른 도메인을 선택하거나 다른 소스를 시도하세요.";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@에서 현재 요청을 제한하고 있습니다(HTTP %lld). 잠시 기다린 후 다시 시도하세요.";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@에 로그인해야 합니다(HTTP %lld). 설정 › 만화 소스에서 로그인하세요.";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@에서 이 페이지를 찾을 수 없습니다(HTTP %lld). 소스가 오래되었을 수 있으므로 설정 › 만화 소스에서 업데이트를 확인하세요.";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@에 로그인해야 합니다(HTTP %lld). 소스 › 만화 소스에서 로그인하세요.";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@에서 이 페이지를 찾을 수 없습니다(HTTP %lld). 소스가 오래되었을 수 있으므로 소스 › 만화 소스에서 업데이트를 확인하세요.";
 "%@ is having problems (HTTP %lld). Try again later." = "%@에 문제가 발생했습니다(HTTP %lld). 나중에 다시 시도하세요.";
 "%@ refused the request (HTTP %lld)." = "%@에서 요청을 거부했습니다(HTTP %lld).";
 "Couldn't reach %@. The site may be down or blocked on your network." = "%@에 연결할 수 없습니다. 사이트가 다운되었거나 네트워크에서 차단되었을 수 있습니다.";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "이 소스에 로그인해야 합니다. 설정 › 만화 소스에서 로그인하세요.";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "이 소스에 로그인해야 합니다. 소스 › 만화 소스에서 로그인하세요.";
 "The source said: %@" = "소스 메시지: %@";
 
 /* Subtitle Style (#547) */
@@ -2066,7 +2066,7 @@
 "Title or author" = "제목 또는 작가";
 "Turn All Off" = "모두 끄기";
 "Turn All On" = "모두 켜기";
-"Turn on book sources in Settings › Book Sources to read here." = "여기에서 읽으려면 ‘설정 › 책 소스’에서 책 소스를 켜세요.";
+"Turn on book sources under Sources › Book Sources to read here." = "여기에서 읽으려면 ‘소스 › 책 소스’에서 책 소스를 켜세요.";
 "You've reached the latest chapter." = "최신 챕터까지 읽었습니다.";
 "Your sources have no explore pages. Search for a title or an author." = "소스에 탐색 페이지가 없습니다. 제목이나 작가를 검색하세요.";
 "Searches the %lld switched-on sources in %@." = "%2$@에서 켜져 있는 소스 %1$lld개를 검색합니다.";
@@ -2530,6 +2530,7 @@
 "Show Video Tags" = "비디오 태그 표시";
 "Battery Percentage" = "배터리 퍼센트";
 "Always Show" = "항상 표시";
+"Transparent Background" = "투명 배경";
 "Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
@@ -2761,6 +2762,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "연결 방법";
 "Connection" = "연결";
+"Provider" = "제공자";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "공급자를 선택하면 서버와 API 형식이 자동으로 입력됩니다. 키를 붙여넣으세요. 키는 이 기기의 키체인에만 저장되며 동기화되지 않습니다.";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "기본 Qwen 엔드포인트는 베이징 리전입니다. 다른 리전이나 작업 공간 전용 주소를 쓰려면 서버를 변경하세요.";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude의 OpenAI 호환 엔드포인트는 엄격한 도구 스키마 설정을 무시하므로 도구 호출이 덜 안정적일 수 있습니다.";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "OpenAI Responses 또는 Chat Completions API를 지원하는 서버라면 모두 사용할 수 있습니다. 키는 이 기기의 키체인에만 저장되며 동기화되지 않습니다.";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI 또는 해당 API를 지원하는 모든 서버. 키는 이 기기의 키체인에만 저장되며 동기화되지 않습니다.";
 "Using ChatGPT plan" = "ChatGPT 요금제 사용 중";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "ChatGPT 요금제와 해당 사용 한도를 사용합니다. 로그인은 OpenAI 페이지에서 하므로 이 앱은 암호를 볼 수 없습니다.";
@@ -3272,6 +3278,10 @@
 "No Cached Comics" = "캐시된 만화 없음";
 "Cache chapters from a comic's page to read them without a connection." = "만화 페이지에서 챕터를 캐시하면 인터넷 연결 없이 읽을 수 있습니다.";
 "Delete all cached comics?" = "캐시된 만화를 모두 삭제할까요?";
+"Cached Books" = "캐시된 소설";
+"Delete Cached Books" = "캐시된 소설 삭제";
+"Delete all cached books?" = "캐시된 소설을 모두 삭제할까요?";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "읽은 챕터의 본문을 저장하므로 연결 없이도 열 수 있습니다. 256 MB를 넘으면 가장 오래 읽지 않은 책부터 삭제됩니다.";
 "Getting the page list…" = "페이지 목록을 가져오는 중…";
 "%lld of %lld pages" = "%lld / %lld페이지";
 "Comic Page" = "만화 정보";
@@ -3307,6 +3317,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
 "Picks from this source" = "이 소스의 추천";
+"Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "행을 드래그하거나 화살표로 이동할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "‘편집’을 탭한 다음 행을 드래그해 순서를 바꿉니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";

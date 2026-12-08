@@ -196,6 +196,7 @@ struct PlaybackView: View {
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: session.lines.indices.map { L10n.text("Line %@", "\($0 + 1)") }, line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
+                                 replaySeekSession: session.canSeekReplay ? session : nil,
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
                                  onReadyForDisplay: { session.setDisplayReady($0) }).ignoresSafeArea()
@@ -970,7 +971,7 @@ extension PlaybackWaitContent {
         // remade as the video gets ready) carries on where it was rather than starting over.
         let since = starting && !session.showsPicture ? session.openedAt : nil
         return PlaybackWaitContent(artwork: artwork, starting: starting, showsWords: session.error == nil, appearAfter: starting ? 0.6 : 1.5,
-                                   since: since) { [session] elapsed in
+                                   since: since, linesInChannelList: channelLines) { [session] elapsed in
             var wait = session.wait(elapsed: elapsed, resume: resume, linesHint: hint)
             wait.linesInChannelList = channelLines
             return wait
@@ -1355,6 +1356,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var chooseLine: @MainActor (Int) -> Void = { _ in }
     /// Told when AVKit shows or hides the transport bar, for `titleRow`.
     var transportBar: TransportBarVisibility? = nil
+    var replaySeekSession: PlaybackSession? = nil
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
@@ -1587,6 +1589,17 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         let binding = $showsDanmaku
         var items: [UIMenuElement] = []
+        if let replaySeekSession {
+            items.append(UIAction(title: L10n.text("Playback Position"), image: UIImage(systemName: "slider.horizontal.3")) { [weak controller] _ in
+                guard let controller, let duration = replaySeekSession.replayProgressDuration else { return }
+                let picker = TVReplaySeekView(duration: duration, position: min(replaySeekSession.replayElapsed, duration),
+                                              seek: replaySeekSession.seekReplay, close: { [weak controller] in controller?.dismiss(animated: true) })
+                let host = UIHostingController(rootView: picker)
+                host.modalPresentationStyle = .overFullScreen
+                host.view.backgroundColor = .clear
+                controller.present(host, animated: true)
+            })
+        }
         if !comments.isEmpty {
             let area = danmakuArea
             let areas = DanmakuArea.allCases.map { option in
@@ -2230,14 +2243,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     private var swipeTarget: Double?
     private var swipeEnd: Task<Void, Never>?
 
-    /// A point of a trackpad's swipe is a quarter of a second, a notch of a wheel two and a half; fingers moving left go
-    /// forward, as the film strip under them would.
+    /// A point of a trackpad's swipe is a quarter of a second, a notch of a wheel two and a half; fingers moving right go
+    /// forward, as dragging the playhead right does and as the iPhone player does.
     private func swiped(_ event: NSEvent, session: PlaybackSession) {
         guard session.hasTimeline, !session.isLive else { return }
         let duration = session.player.currentItem?.duration.seconds ?? 0
         guard duration.isFinite, duration > 0 else { return }
         let delta = Double(event.scrollingDeltaX) * (event.hasPreciseScrollingDeltas ? 0.25 : 2.5)
-        let seconds = event.isDirectionInvertedFromDevice ? -delta : delta
+        let seconds = event.isDirectionInvertedFromDevice ? delta : -delta
         guard seconds != 0 else { return }
         let start = swipeTarget ?? session.player.currentTime().seconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
@@ -2739,7 +2752,12 @@ private struct DesktopPlaybackView: View {
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
 
     private var showsChrome: Bool { idle.visible || session.error != nil }
-    private var waitContent: PlaybackWaitContent? { .make(session, channel: channel, store: store, linesHint: true) }
+    private var waitContent: PlaybackWaitContent? {
+        guard var content = PlaybackWaitContent.make(session, channel: channel, store: store, linesHint: true) else { return nil }
+        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        return content
+    }
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
     private var seekable: Bool { session.hasTimeline && !session.isLive }
@@ -2765,16 +2783,17 @@ private struct DesktopPlaybackView: View {
             ZStack {
                 Color.black
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
+                    .contextMenu { optionsContextMenu }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
-                // click plays or pauses (PlaybackWindow).
+                // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
                     EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
                                          stretches: picture.gravity == .resize, bleeds: false)
                         .pictureFrame(picture)
                         .clipped()
+                        .allowsHitTesting(false)
                     PlaybackWaitLayer(waiting: waitContent) { $0.view } stall: { $0.view }
                 }
-                .allowsHitTesting(false)
                 // In with a fade; out through the dots as the video comes in (DotLeave).
                 .animation(waitContent == nil ? nil : .easeInOut(duration: 0.7), value: waitContent == nil)
                 if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision).ignoresSafeArea() }
@@ -3032,6 +3051,11 @@ private struct DesktopPlaybackView: View {
                     skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) { accessory }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbing = false; idle.hold(false) }
+        } else if let duration = session.replayProgressDuration {
+            HStack(alignment: .bottom) {
+                ReplayProgressBar(session: session, duration: duration, hold: { idle.hold($0) })
+                accessory
+            }
         } else {
             HStack {
                 Spacer(minLength: 0)
@@ -3201,6 +3225,14 @@ private struct DesktopPlaybackView: View {
             .equatable()
     }
 
+    private var optionsContextMenu: some View {
+        DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
+                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot,
+                           asContextMenu: true)
+            .equatable()
+    }
+
     private func setTrafficLights(visible: Bool) {
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(kind)?.animator().alphaValue = visible ? 1 : 0
@@ -3263,6 +3295,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
     @Binding var subtitleSlot: ExternalSubtitles.Slot
+    var asContextMenu = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
@@ -3274,73 +3307,80 @@ private struct DesktopOptionsMenu: View, Equatable {
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.session === b.session && a.window === b.window && a.frames === b.frames && a.channel == b.channel
-            && a.playsElsewhere == b.playsElsewhere
+            && a.playsElsewhere == b.playsElsewhere && a.asContextMenu == b.asContextMenu
     }
 
     var body: some View {
-        @Bindable var session = session
-        Menu {
-            Toggle(L10n.text("Loop Playback"), isOn: $session.looping)
-            // A series' intro and outro (#1488), with the player's other settings.
-            if session.canSkip, !session.isLive {
-                SkipTimesMenuButton(session: session) { showsSkip = true }
-                Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        if asContextMenu {
+            menuItems
+        } else {
+            Menu { menuItems } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
+                    .frame(width: 34, height: 34).contentShape(Circle())
             }
-            SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
-            Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
-            Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
-                ForEach(PictureAspect.allCases, id: \.self) { aspect in
-                    Text(aspect.title).tag(aspect)
-                }
-            }
-            .pickerStyle(.menu)
-            Toggle(L10n.text("Float on Top"), isOn: $floats)
-            Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-            Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
-            // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
-            Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
-            if showsStatus {
-                Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
-                Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
-            }
-            if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
-            if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
-            if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
-            // The source's qualities (原画, 代理…, #2371) and the stream's own.
-            if PlayerQualityItems.offered(channel, session) {
-                Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
-            }
-            // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
-            // Chinese tracks all read "中文" (#2204).
-            MediaAudioMenus(session: session)
-            Menu(L10n.text("Subtitles")) {
-                MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
-                                 addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
-                                 searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
-                Divider()
-                Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
-            }
-            // The frame on screen, to the Pictures folder at the video's own size (#1342).
-            Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
-                .disabled(!session.showsPicture || frames.busy || playsElsewhere)
-                .accessibilityIdentifier("player.saveFrame")
-            Divider()
-            Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
-            Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
-            Divider()
-            Text(L10n.text("Space: Play / Pause"))
-            Text(L10n.text("← / →: Seek 10s · Shift: 60s"))
-            Text(L10n.text("↑ / ↓: Volume · M: Mute · F: Full Screen"))
-        } label: {
-            Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
-                .frame(width: 34, height: 34).contentShape(Circle())
-        }
             // A borderless menu drew its icon at the leading edge of the circle; a plain one keeps it centred.
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .fixedSize()
             .playerBarButton()
             .help(L10n.text("Playback Options"))
             .accessibilityLabel(L10n.text("Playback Options"))
+        }
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        @Bindable var session = session
+        Toggle(L10n.text("Loop Playback"), isOn: $session.looping)
+        // A series' intro and outro (#1488), with the player's other settings.
+        if session.canSkip, !session.isLive {
+            SkipTimesMenuButton(session: session) { showsSkip = true }
+            Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        }
+        SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
+        Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
+        Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+            ForEach(PictureAspect.allCases, id: \.self) { aspect in
+                Text(aspect.title).tag(aspect)
+            }
+        }
+        .pickerStyle(.menu)
+        Toggle(L10n.text("Float on Top"), isOn: $floats)
+        Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+        Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+        // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
+        Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
+        if showsStatus {
+            Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
+            Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+        }
+        if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
+        if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
+        if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
+        // The source's qualities (原画, 代理…, #2371) and the stream's own.
+        if PlayerQualityItems.offered(channel, session) {
+            Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
+        }
+        // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
+        // Chinese tracks all read "中文" (#2204).
+        MediaAudioMenus(session: session)
+        Menu(L10n.text("Subtitles")) {
+            MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
+                             addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
+                             searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
+            Divider()
+            Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+        }
+        // The frame on screen, to the Pictures folder at the video's own size (#1342).
+        Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
+            .disabled(!session.showsPicture || frames.busy || playsElsewhere)
+            .accessibilityIdentifier("player.saveFrame")
+        Divider()
+        Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
+        Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
+        Divider()
+        Text(L10n.text("Space: Play / Pause"))
+        Text(L10n.text("← / →: Seek 10s · Shift: 60s"))
+        Text(L10n.text("↑ / ↓: Volume · M: Mute · F: Full Screen"))
     }
 }
 
@@ -3553,6 +3593,7 @@ private struct DesktopAirPlayButton: NSViewRepresentable {
         if view.player !== player { view.player = player }
     }
 }
+
 #endif
 
 #if !os(tvOS)
@@ -3965,6 +4006,11 @@ struct TVPlayerTitleRow: View {
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
         ZStack {
+            if shows, let duration = session.replayProgressDuration {
+                ReplayProgressBar(session: session, duration: duration)
+                    .padding(.bottom, Metrics.replayBottom)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
             PlayerTitleLogo(channel: channel)
                 .padding(.bottom, Metrics.logoBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -3990,13 +4036,100 @@ struct TVPlayerTitleRow: View {
     /// From the screen's foot (the overlay ignores the safe area): AVKit's button row over the scrubber spans about
     /// 215 to 280 points up, inside the 80-point title-safe sides.
     private enum Metrics {
-        static let logoBottom: CGFloat = 230, tagsBottom: CGFloat = 296
+        static let logoBottom: CGFloat = 230, tagsBottom: CGFloat = 296, replayBottom: CGFloat = 360
         /// The clock's distance from the top, inside the title-safe area.
         static let clockTop: CGFloat = 60
         static let font: CGFloat = 24
     }
 }
+
+private struct TVReplaySeekView: View {
+    let duration: Double
+    @State var position: Double
+    let seek: (Double) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        Button {
+            seek(position)
+            close()
+        } label: {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(L10n.text("Playback Position")).font(.title2)
+                ProgressView(value: position, total: duration) {
+                    Text(ReplayProgressBar.times(position, duration)).monospacedDigit()
+                }
+                Text(L10n.text("Press Left or Right to adjust. Press Select to seek.")).font(.callout)
+            }
+            .padding(32)
+            .frame(maxWidth: 960)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black.opacity(0.85))
+        .ignoresSafeArea()
+        .onExitCommand(perform: close)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: position = max(0, position - 10)
+            case .right: position = min(duration, position + 10)
+            case .up: position = min(duration, position + 60)
+            case .down: position = max(0, position - 60)
+            @unknown default: break
+            }
+        }
+    }
+}
 #endif
+
+/// A programme clock for replay streams that do not report a finite duration.
+struct ReplayProgressBar: View {
+    let session: PlaybackSession
+    let duration: Double
+    var hold: (Bool) -> Void = { _ in }
+    @State private var editing = false
+    @State private var target: Double?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            let position = target ?? min(session.replayElapsed, duration)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.times(position, duration)).font(.footnote.monospacedDigit().weight(.medium))
+                #if os(tvOS)
+                ProgressView(value: position, total: duration)
+                #else
+                if session.canSeekReplay {
+                    Slider(value: Binding(get: { target ?? min(session.replayElapsed, duration) }, set: { seconds in
+                        if editing { target = seconds } else { session.seekReplay(to: seconds) }
+                    }), in: 0...duration) {
+                        Text(L10n.text("Playback Position"))
+                    } onEditingChanged: { active in
+                        editing = active
+                        hold(active)
+                        if !active, let target {
+                            session.seekReplay(to: target)
+                            self.target = nil
+                        }
+                    }
+                    .labelsHidden()
+                } else {
+                    ProgressView(value: position, total: duration)
+                }
+                #endif
+            }
+            .progressViewStyle(.linear)
+            .tint(.white)
+            .accessibilityLabel(L10n.text("Playback Position"))
+            .accessibilityValue(Self.times(position, duration))
+            .accessibilityIdentifier("player.replayProgress")
+        }
+        .onDisappear { if editing { hold(false) } }
+    }
+
+    static func times(_ position: Double, _ duration: Double) -> String {
+        let pattern: Duration.TimeFormatStyle.Pattern = duration >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return "\(Duration.seconds(position).formatted(.time(pattern: pattern))) / \(Duration.seconds(duration).formatted(.time(pattern: pattern)))"
+    }
+}
 
 /// Reads what `PlaybackInfo` holds from the playing item: the info panel and the tags over the seek bar each keep one
 /// and ask it once a second while they show.
