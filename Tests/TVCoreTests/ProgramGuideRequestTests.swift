@@ -12,14 +12,17 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!
         Self.lock.withLock { Self.counts[url.host ?? "", default: 0] += 1 }
+        if url.path.contains("concurrent") { Thread.sleep(forTimeInterval: 0.1) }
         let auth = request.value(forHTTPHeaderField: "Authorization") ?? "-"
         let body: String
         if url.path.hasSuffix(".xml") {
             let format = DateFormatter()
             format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC"); format.dateFormat = "yyyyMMddHHmmss"
             let start = format.string(from: Date().addingTimeInterval(-600)), stop = format.string(from: Date().addingTimeInterval(1800))
-            body = #"<tv><channel id="news"><display-name>News</display-name></channel>"#
-                + #"<programme channel="news" start="\#(start) +0000" stop="\#(stop) +0000"><title>\#(auth)</title></programme></tv>"#
+            let ids = url.path.contains("concurrent") ? ["news", "music", "sport"] : ["news"]
+            body = "<tv>" + ids.map { #"<channel id="\#($0)"><display-name>\#($0)</display-name></channel>"# }.joined()
+                + ids.map { #"<programme channel="\#($0)" start="\#(start) +0000" stop="\#(stop) +0000"><title>\#(auth)</title></programme>"# }.joined()
+                + "</tv>"
         } else {
             body = #"{"epg_data":[{"start":"08:00","end":"09:00","title":"\#(auth)"}]}"#
         }
@@ -29,6 +32,34 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+@Test func concurrentPerChannelGuideRequestsShareOneDownload() async throws {
+    let guides = guides(), day = Date()
+    let address = try #require(GuideAddress("https://concurrent-diyp.guide.test/concurrent?ch={name}&date={date}"))
+    async let live = guides.schedule(address, name: "News", on: day)
+    async let replay = guides.schedule(address, name: "News", on: day)
+    let (liveSchedule, replaySchedule) = await (live, replay)
+    #expect(liveSchedule?.first?.title == "-")
+    #expect(replaySchedule == liveSchedule)
+    #expect(GuideProtocol.count("concurrent-diyp.guide.test") == 1)
+}
+
+@Test func concurrentXMLTVLookupsKeepAllRequestedChannels() async throws {
+    let guides = guides()
+    let url = try #require(URL(string: "https://concurrent-xml.guide.test/concurrent.xml"))
+    let channels = ["News", "Music", "Sport"].map { Channel(name: $0, url: url) }
+    async let news = guides.guide(url, for: [channels[0]])
+    async let music = guides.guide(url, for: [channels[1]])
+    async let sport = guides.guide(url, for: [channels[2]])
+    let (newsGuide, musicGuide, sportGuide) = try await (news, music, sport)
+    #expect(newsGuide.schedule(for: channels[0])?.count == 1)
+    #expect(musicGuide.schedule(for: channels[1])?.count == 1)
+    #expect(sportGuide.schedule(for: channels[2])?.count == 1)
+    let count = GuideProtocol.count("concurrent-xml.guide.test")
+    let combined = try await guides.guide(url, for: channels)
+    #expect(channels.allSatisfy { combined.schedule(for: $0)?.count == 1 })
+    #expect(GuideProtocol.count("concurrent-xml.guide.test") == count)
 }
 
 private func guides() -> ProgramGuides {

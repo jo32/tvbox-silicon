@@ -9,7 +9,7 @@ import TVCore
     var line: Int
     var day: Date
     private(set) var programmes: [Programme] = []
-    private(set) var loading = false
+    private(set) var loading = true
     /// The picked program left the provider's replay window while the list was open.
     private(set) var expired = false
 
