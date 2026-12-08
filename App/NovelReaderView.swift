@@ -1287,8 +1287,7 @@ struct NovelReaderView: View {
         .defaultFocus($controlFocus, "contents")
         #endif
         #if os(macOS)
-        .ignoresSafeArea(.container, edges: .top)
-        .background { ReaderHidesWindowButtons() }
+        .modifier(ReaderBarsInTitleBar())
         #endif
     }
 
