@@ -57,6 +57,12 @@ struct SitesView: View {
     /// through on the next Back as well, which then left two pages at once: past the Sources library to More or Settings
     /// (#4631, #4632, #4405). Covered, the page leaves when it shows again instead.
     @State private var covered = false
+    #if !os(tvOS)
+    /// The card at the top of the list while it is on screen. Returning from a page pushed over the list puts it back
+    /// there: the cards' covers load while the page is away, so the stack's own restoration of the offset lands wherever
+    /// the content grew — the page came back somewhere else, or jumped as it re-measured (#5440).
+    @State private var topSite: String?
+    #endif
     @State private var choosingHidden = false
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
@@ -167,6 +173,11 @@ struct SitesView: View {
                     #endif
                     // Starting or clearing a search swaps the whole page at once: never as a fade.
                     .transaction(value: query) { $0.animation = nil }
+                    #if !os(tvOS)
+                    // The card at the top of the list while it scrolls: returning from a page pushed over the list
+                    // puts it back there (#5440).
+                    .scrollPosition(id: $topSite, anchor: .top)
+                    #endif
                 }
                 #if !os(tvOS)
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
@@ -186,6 +197,15 @@ struct SitesView: View {
                 #endif
                 // Picking opens on the current choice rather than the top of a long page.
                 .defaultFocus($focusedSite, picked)
+                #if !os(tvOS)
+                // Returning from a page pushed over the list (a source, an editor): the cards' covers loaded while
+                // it was away, so the list's own restoration of the offset landed wherever the content had grown —
+                // the page came back somewhere else, or jumped as it re-measured. The card that was on top when the
+                // page left goes back on top (#5440).
+                .onChange(of: covered) { _, shown in
+                    if shown, let topSite { proxy.scrollTo(topSite, anchor: .top) }
+                }
+                #endif
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(all.first { $0.kind == .hidden }?.sites.map(\.key) ?? []) }
                     if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
