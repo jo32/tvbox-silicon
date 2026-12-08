@@ -70,32 +70,37 @@ struct MusicNowPlayingLyrics: View {
     }
 }
 
-/// The songs after this one in what is playing; tapping one plays it.
+/// The songs after this one in what is playing; tapping one plays it. A book's chapters open as the book's
+/// contents instead — the whole queue, the chapters already heard included, so a listener can turn back to one (#5448).
 struct MusicUpNext: View {
     @Environment(Store.self) private var store
 
     var body: some View {
         let music = store.music
         let queue = music.queue
-        let upcoming = queue.map { queue in Array(queue.tracks.enumerated()).filter { $0.offset > queue.index } } ?? []
+        let isBook = music.isAudiobook
+        let upcoming = queue.map { queue in
+            Array(queue.tracks.enumerated()).filter { isBook ? true : $0.offset > queue.index }
+        } ?? []
         VStack(alignment: .leading, spacing: 0) {
-            header(music, upcoming: upcoming.count)
+            header(music, isBook: isBook, upcoming: upcoming.count, total: queue?.tracks.count ?? 0)
             if upcoming.isEmpty {
-                EmptyResults(symbol: "list.bullet", title: L10n.text("Nothing Up Next"),
-                             message: L10n.text("Play a song from search results, an album or a playlist, and the songs after it play next."), fills: true)
+                EmptyResults(symbol: "list.bullet", title: L10n.text(isBook ? "No Chapters" : "Nothing Up Next"),
+                             message: L10n.text(isBook ? "Play a book, and its chapters play here." : "Play a song from search results, an album or a playlist, and the songs after it play next."), fills: true)
             } else {
-                list(upcoming, music: music)
+                list(upcoming, music: music, isBook: isBook, current: queue?.index)
             }
         }
     }
 
     /// "Up Next" with its count and Shuffle and Repeat beside it, as in Music (#1281). Repeat One applies even to a single song;
     /// an audiobook's chapters don't repeat (#3907).
-    private func header(_ music: MusicPlaybackSession, upcoming: Int) -> some View {
+    private func header(_ music: MusicPlaybackSession, isBook: Bool, upcoming: Int, total: Int) -> some View {
     HStack(spacing: 10) {
-        Text(L10n.text("Up Next")).font(.headline)
-        // How many songs are still to come, so a long queue reads at a glance (#1898).
-        if upcoming > 0 { Text("\(upcoming)").font(.headline).monospacedDigit().foregroundStyle(.secondary) }
+        Text(L10n.text(isBook ? "Chapters" : "Up Next")).font(.headline)
+        // How many songs are still to come, so a long queue reads at a glance (#1898); a book counts all of its chapters.
+        let count = isBook ? total : upcoming
+        if count > 0 { Text("\(count)").font(.headline).monospacedDigit().foregroundStyle(.secondary) }
         Spacer()
         mode("shuffle", label: L10n.text("Shuffle"), on: music.shuffled) { music.toggleShuffle() }
             .disabled((music.queue?.tracks.count ?? 0) < 2)
@@ -119,11 +124,12 @@ private func mode(_ symbol: String, label: String, on: Bool, action: @escaping (
     .accessibilityAddTraits(on ? .isSelected : [])
 }
 
-private func list(_ upcoming: [(offset: Int, element: MusicTrack)], music: MusicPlaybackSession) -> some View {
+private func list(_ upcoming: [(offset: Int, element: MusicTrack)], music: MusicPlaybackSession, isBook: Bool, current: Int?) -> some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(upcoming, id: \.offset) { index, track in
-                    Button { music.jump(to: index) } label: {
+                    let here = index == current
+                    Button { if !here { music.jump(to: index) } } label: {
                         HStack(spacing: 12) {
                             MusicArtwork(url: track.artwork, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
@@ -134,17 +140,23 @@ private func list(_ upcoming: [(offset: Int, element: MusicTrack)], music: Music
                             if let duration = track.duration {
                                 Text(MusicTime.text(duration)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                             }
+                            // The chapter playing now, so a long book reads at a glance.
+                            if here { Image(systemName: "play.circle.fill").font(.subheadline).foregroundStyle(.tint) }
                         }
                         .padding(.vertical, 6)
                         .contentShape(.rect)
+                        .opacity(here ? 0.55 : 1)
                     }
                     .buttonStyle(.plain)
-                    // Long-press (right-click on the Mac) takes a song that plays later back out of the queue (#3329).
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            music.removeFromUpNext(at: index)
-                        } label: {
-                            Label(L10n.text("Remove"), systemImage: "trash")
+                    // Long-press (right-click on the Mac) takes a song that plays later back out of the queue (#3329);
+                    // a book's chapters are the book, not a queue to trim.
+                    if !isBook {
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                music.removeFromUpNext(at: index)
+                            } label: {
+                                Label(L10n.text("Remove"), systemImage: "trash")
+                            }
                         }
                     }
                 }
