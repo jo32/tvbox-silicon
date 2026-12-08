@@ -9,6 +9,9 @@ extension ImportedFiles {
     nonisolated static let syncBudget = 160 * 1024
 
     /// The files the given subscription addresses name, by file name, as text: the ones that fit, in list order.
+    /// A config picked with its supporting scripts (#2902) names them beside itself (`./x.js`), but only the
+    /// config is a subscription, so the scripts are carried too when a synced config names them and they fit
+    /// what is left of the budget — otherwise the config arrives on another device without its script (#4651).
     @MainActor public static func syncedTexts(for addresses: [String]) -> [String: String] {
         var texts: [String: String] = [:], used = 0
         for address in addresses {
@@ -17,6 +20,14 @@ extension ImportedFiles {
             guard used + entry.compressed <= syncBudget else { continue }
             used += entry.compressed
             texts[file.lastPathComponent] = entry.text
+        }
+        let named = texts.values
+        for name in names() where texts[name] == nil && isScript(URL(fileURLWithPath: name))
+            && named.contains(where: { $0.contains(name) }) {
+            guard let file = file(named: name), let entry = syncEntry(file),
+                  used + entry.compressed <= syncBudget else { continue }
+            used += entry.compressed
+            texts[name] = entry.text
         }
         return texts
     }

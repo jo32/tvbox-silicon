@@ -1012,13 +1012,23 @@ import TVCore
         saveSubscriptionList()
         rebuildSubscription()
     }
-    func moveSourceGroup(_ address: String, onto target: String, includeHidden: Bool) {
-        let shown = sourceGroups(includeHidden: includeHidden).compactMap { group -> String? in
+    /// The pages' subscriptions in the order the Sources page shows them. A group is only there while it has a source
+    /// to show, so this is not always the whole `subscriptions` list: a turned-off subscription, or one whose sources
+    /// are all hidden, has no chip.
+    private func shownSubscriptions(includeHidden: Bool) -> [String] {
+        sourceGroups(includeHidden: includeHidden).compactMap { group -> String? in
             guard case .subscription(let value) = group.kind else { return nil }
             return value
         }
-        let next = SubscriptionOrder.moving(address, onto: target, in: shown)
-        guard next != shown else { return }
+    }
+    /// Moves a subscription one place left (-1) or right (1) among the ones the page shows. The chips' buttons asked
+    /// for the neighbour's address instead, which is a drop onto it: a group that had already moved past that
+    /// neighbour was put back where it came from, so tapping Move Left twice never got it to the left (#5429).
+    func moveSourceGroup(_ address: String, by offset: Int, includeHidden: Bool) {
+        let shown = shownSubscriptions(includeHidden: includeHidden)
+        guard let index = shown.firstIndex(of: address), shown.indices.contains(index + offset) else { return }
+        var next = shown
+        next.swapAt(index, index + offset)
         subscriptions = SubscriptionOrder.applying(displayed: next, to: subscriptions)
         saveSubscriptionList()
         rebuildSubscription()
@@ -2031,7 +2041,9 @@ import TVCore
             }
             guard var episode = matched else {
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
-                throw TVError.unsupported(L10n.text("The saved episode is no longer available from this source. Choose an episode again."))
+                // Which episode it was and how far in: the record is dropped here, so the message is all that is left
+                // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
+                throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
             }
             let channel: Channel
             do { channel = try await client.playback(episode) }
