@@ -80,7 +80,9 @@ Useful options:
   A source that works up to play but needs the app's web sniffer (`SNIF`) has `ok: true` and `partial: true`.
 - `check` plays the first episode of each line (up to 3) and passes a source when any line plays; `lines` in the
   results (and the `lines:` row under a source in the output) gives each line's verdict, so a dead line shows even when
-  the source passes.
+  the source passes. A line that failed at the media fetch (`stage: "media"`) also has `mediaFailedMinute` (the UTC
+  minute, `2026-12-08T14:05Z`) and `mediaUnverified: true`: signed play URLs expire within minutes, so check the line
+  again before calling the source dead. The line still counts as failed.
 - When home works, `check` also searches once with the first keyword. A failed search is only a warning
   (`warning: search for … failed` under the source; `search: {ok: false, error}` and `warnings` in the results): it
   never fails the source, so look at it separately. `search: {ok: true, results: 0}` just means no match.
