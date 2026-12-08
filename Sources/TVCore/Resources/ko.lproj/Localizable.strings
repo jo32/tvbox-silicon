@@ -3414,6 +3414,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 가사";
 "Online TTML Lyrics" = "온라인 TTML 가사";
+"Lyrics in Now Playing" = "지금 재생 중에 가사 표시";
+"Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay와 잠금 화면에서 지금 부르는 가사 한 줄을 제목으로 표시하고, 그 아래에 곡명과 아티스트를 표시합니다.";
 "AMLL TTML DB Address" = "AMLL TTML DB 주소";
 "Official AMLL Service" = "AMLL 공식 서비스";
 "Custom Mirror" = "사용자 지정 미러";

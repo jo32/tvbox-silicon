@@ -3414,6 +3414,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML Lyrics";
 "Online TTML Lyrics" = "Online TTML Lyrics";
+"Lyrics in Now Playing" = "Lyrics in Now Playing";
+"Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it.";
 "AMLL TTML DB Address" = "AMLL TTML DB Address";
 "Official AMLL Service" = "Official AMLL Service";
 "Custom Mirror" = "Custom Mirror";
