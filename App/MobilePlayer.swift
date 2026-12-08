@@ -69,6 +69,7 @@ struct MobilePlayerView: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
@@ -83,6 +84,12 @@ struct MobilePlayerView: View {
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
     @State private var showsGuide = false
+    private var waitingWithLines: PlaybackWaitContent? {
+        guard var content = waiting else { return nil }
+        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        return content
+    }
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
     /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
     /// menu closes, so the next open reads the live values again.
@@ -260,8 +267,6 @@ struct MobilePlayerView: View {
                 } stall: { waiting in
                     WaitSpinner(status: waiting.state)
                 }
-            } else {
-                PlaybackWaitLayer(waiting: waiting) { $0.view } stall: { $0.view }.playerBleed(true)
             }
             if pip.active { pipPlaceholder }
             if playingOn != nil { Color.black.playerBleed(!inline) }
@@ -280,6 +285,11 @@ struct MobilePlayerView: View {
             // it, so the controls never came back and there was no way out but leaving the app (#729, #766, #767).
             .transaction { $0.animation = nil }
             .accessibilityHidden(true)
+            // The full-screen wait over the gestures: everything but the line hint lets touches through (#5117).
+            // Not over the PiP or Play On placeholders, which covered it when it sat under them.
+            if !inline && !pip.active && playingOn == nil {
+                PlaybackWaitLayer(waiting: waitingWithLines) { $0.view } stall: { $0.view }.playerBleed(true)
+            }
             if mountsVolume {
                 MusicVolumeSlider.HiddenVolumeView(system: systemVolume).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .onAppear { if let keyboardVolume { systemVolume.set(keyboardVolume) } }
@@ -359,6 +369,7 @@ struct MobilePlayerView: View {
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) }
             playingOn = nil
             // Played here again (the Lock Screen, say): the TV stops, as Play Here would.
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
@@ -366,8 +377,11 @@ struct MobilePlayerView: View {
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
-        .onChange(of: session.boost == nil) { _, ended in if ended { boost = nil; keyboardBoost = false } }
-        .onChange(of: clock.item) { endBoost() }
+        .onChange(of: session.boost == nil) { _, ended in if ended, boost?.locked != true { boost = nil; keyboardBoost = false } }
+        // A kept speed carries into the next episode (#4626); one that wasn't kept ends here.
+        .onChange(of: clock.item) {
+            if let boost, boost.locked { session.setBoost(Float(boost.rate)) } else { endBoost() }
+        }
         .onChange(of: zoomOwner) { old, new in zoomOwnerChanged(from: old, to: new) }
         .onChange(of: store.resolvingEpisode?.name) { _, name in
             if let name { askedEpisode = name; showEpisodeFailure(nil) }
@@ -1148,7 +1162,7 @@ struct MobilePlayerView: View {
                     .accessibilityLabel(L10n.text("Back"))
                     .accessibilityIdentifier("player.close")
                 Spacer(minLength: 0)
-                HStack(spacing: 0) { toolbar; optionsMenu }.chromeGroup()
+                HStack(spacing: 0) { toolbar(); optionsMenu }.chromeGroup()
             }
             .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         } else {
@@ -1157,7 +1171,7 @@ struct MobilePlayerView: View {
     }
 
     private var screenTopRow: some View {
-        PlayerTopBar {
+        PlayerTopBar(fitsButtons: upright) {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
             Button(action: close) { Image(systemName: "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
                 .chromeButton(reach: 10)
@@ -1171,14 +1185,33 @@ struct MobilePlayerView: View {
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
-            HStack(spacing: 0) {
-                if statusBadge { PlayerStatusBadge() }
-                toolbar; optionsMenu
+            // Upright, the Picture Size and Picture Aspect Ratio shortcuts (#5305) show while the buttons still fit beside
+            // Back: with both, the capsule was wider than the row on most iPhones, so Back dropped to the title's row, and
+            // with a live room's buttons it ran off the screen. Short of room the ratio goes first, then the size; both
+            // stay in Options. `PlayerTopBar` offers that room, and `ViewThatFits` takes the first set it holds.
+            Group {
+                if upright {
+                    ViewThatFits(in: .horizontal) {
+                        screenButtons(.both)
+                        screenButtons(.size)
+                        screenButtons(.none)
+                    }
+                } else {
+                    screenButtons(.both)
+                }
             }
-            .chromeGroup()
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
+    }
+
+    /// The full-screen buttons in their capsule, with these picture shortcuts among them.
+    private func screenButtons(_ shortcuts: PictureShortcuts) -> some View {
+        HStack(spacing: 0) {
+            if statusBadge { PlayerStatusBadge() }
+            toolbar(shortcuts); optionsMenu
+        }
+        .chromeGroup()
     }
 
     /// The time and battery at the start of the full-screen buttons (#996): on iPad, and on an iPhone held sideways.
@@ -1202,8 +1235,11 @@ struct MobilePlayerView: View {
         .padding(.bottom, 2)
     }
 
+    /// The one-tap Picture Size button and the Picture Aspect Ratio menu among the full-screen buttons.
+    private enum PictureShortcuts { case none, size, both }
+
     /// The buttons share one glass capsule with the options menu (`chromeGroup`), so none has glass of its own.
-    private var toolbar: some View {
+    private func toolbar(_ shortcuts: PictureShortcuts = .both) -> some View {
         HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
@@ -1242,8 +1278,10 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
-            // Keep the shortcuts on wide full-screen players. Both menus are also available in Options.
-            if !inline && !upright {
+            // Keep the shortcuts on full-screen players, upright included: a portrait short left in Fill is
+            // cropped, and the one-tap switch back to Fit was only reachable after turning the phone sideways.
+            // Both menus stay available in Options too. Upright they give way when the row is full (`screenTopRow`).
+            if !inline, shortcuts != .none {
                 if showsPictureSizeButton {
                     Button { videoFill = videoFill.nextSize } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.playerGlyph).frame(width: 24, height: 24)
@@ -1253,16 +1291,18 @@ struct MobilePlayerView: View {
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
                 }
-                Menu {
-                    pictureAspectPicker
-                } label: {
-                    Image(systemName: "aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
+                if shortcuts == .both {
+                    Menu {
+                        pictureAspectPicker
+                    } label: {
+                        Image(systemName: "aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
+                    }
+                    .menuOrder(.fixed)
+                    .chromeButton()
+                    .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
+                    .accessibilityValue(pictureAspect.title)
+                    .accessibilityIdentifier("player.pictureAspectButton")
                 }
-                .menuOrder(.fixed)
-                .chromeButton()
-                .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
-                .accessibilityValue(pictureAspect.title)
-                .accessibilityIdentifier("player.pictureAspectButton")
             }
             if showsDanmakuButton {
                 Menu {
@@ -1412,6 +1452,7 @@ struct MobilePlayerView: View {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), systemImage: "battery.75percent") }
                     if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), systemImage: "percent") } }
                     if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), systemImage: "pin") } }
+                    if showsStatus && alwaysShowsStatus { Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), systemImage: "circle.dashed") } }
                 }
             }
             .menuActionDismissBehavior(.disabled)
@@ -1474,8 +1515,12 @@ struct MobilePlayerView: View {
     }
     /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
     @ViewBuilder private var speedPicker: some View {
+        // The speed playing first, then the rest in order: a menu opens at its top, and with fine control on the
+        // speed in use sat a dozen rows down, where it took a swipe to find (#5174).
+        let speeds = PlaybackSpeed.menuSpeeds()
+        let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
         let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
-            ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+            ForEach(offered, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
         }
         .pickerStyle(.inline)
         // A line of its own: iOS leaves out the titles of a menu's sections.
@@ -1622,12 +1667,13 @@ struct MobilePlayerView: View {
     /// The speed, by the seek bar: a tap lists them all, from a quarter to four times. At normal speed it says "Speed"
     /// (倍速), as video apps label it: a bare "1×" didn't read as a button, so 1.25× seemed missing (#3939).
     private var speedButton: some View {
-        let playing = PlaybackSpeed.playable(speed, limit: session.speedLimit)
+        // A kept boost is the speed playing, so the button says that (#4622).
+        let playing = session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit)
         return Menu { speedPicker } label: {
             HStack(spacing: 4) {
                 Text(playing == 1 && speed == 1 ? L10n.text("Speed") : Self.speedLabel(playing))
                 // Slower than chosen: the video can't play that fast (`PlaybackSession.speedLimit`).
-                if playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
+                if session.boost == nil, playing < speed { Text(Self.speedLabel(speed)).strikethrough().opacity(0.55) }
             }
             .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
             .lineLimit(1).fixedSize()
@@ -1656,6 +1702,11 @@ struct MobilePlayerView: View {
                     previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbingBar = false }
+        } else if let duration = session.replayProgressDuration {
+            HStack(alignment: .bottom) {
+                ReplayProgressBar(session: session, duration: duration, hold: hold)
+                stepButtons
+            }
         } else {
             HStack {
                 Spacer(minLength: 0)
@@ -2189,8 +2240,16 @@ private struct PlayerTopBar: SwiftUI.Layout {
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 10
     var minimumTitle: CGFloat = 160
+    /// The buttons are a `ViewThatFits`: they are offered the room beside Back and answer with the widest set of
+    /// buttons it holds, instead of what all of them would take (an iPhone held upright, #5305).
+    var fitsButtons = false
 
     private enum Arrangement { case oneRow, titleBelow, buttonsAlone }
+
+    private func buttonsSize(_ subviews: LayoutSubviews, back: CGSize, width: CGFloat?) -> CGSize {
+        guard fitsButtons, let width else { return subviews[2].sizeThatFits(.unspecified) }
+        return subviews[2].sizeThatFits(ProposedViewSize(width: max(0, width - back.width - spacing), height: nil))
+    }
 
     private func arrangement(_ width: CGFloat, back: CGSize, buttons: CGSize) -> Arrangement {
         if back.width + spacing + minimumTitle + spacing + buttons.width <= width { return .oneRow }
@@ -2199,7 +2258,7 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         guard subviews.count == 3 else { return .zero }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
+        let back = subviews[0].sizeThatFits(.unspecified), buttons = buttonsSize(subviews, back: back, width: proposal.width)
         let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + buttons.width + 2 * spacing
         func title(_ room: CGFloat) -> CGSize { subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)) }
         switch arrangement(width, back: back, buttons: buttons) {
@@ -2215,10 +2274,11 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
+        let back = subviews[0].sizeThatFits(.unspecified), buttons = buttonsSize(subviews, back: back, width: bounds.width)
         /// Places a subview with its vertical centre at `middle`; the title gets `room` and truncates to it.
         func place(_ index: Int, x: CGFloat, middle: CGFloat, room: CGFloat? = nil) {
-            let size = room.map { subviews[index].sizeThatFits(ProposedViewSize(width: $0, height: nil)) } ?? subviews[index].sizeThatFits(.unspecified)
+            let size = index == 2 ? buttons
+                : room.map { subviews[index].sizeThatFits(ProposedViewSize(width: $0, height: nil)) } ?? subviews[index].sizeThatFits(.unspecified)
             subviews[index].place(at: CGPoint(x: x, y: middle - size.height / 2), proposal: ProposedViewSize(width: size.width, height: size.height))
         }
         switch arrangement(bounds.width, back: back, buttons: buttons) {
@@ -2522,6 +2582,8 @@ struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
     static let alwaysKey = "player.timeAndBatteryAlways"
+    /// The corner readout without its tinted capsule (#5401); off unless chosen.
+    static let transparentKey = "player.timeAndBatteryTransparent"
     /// The Mac player's own switch, off unless chosen: the Mac had no readout before (#3327), and the menu bar has
     /// the time and battery outside full screen.
     static let macKey = "player.mac.showsTimeAndBattery"
@@ -2606,10 +2668,11 @@ private struct BatteryGauge: View {
 /// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,
 /// #3327): small, on a light tint of its own so it reads over a bright picture.
 struct PlayerStatusCorner: View {
+    @StoredSetting(PlayerStatusBadge.transparentKey) private var transparent = false
     var body: some View {
         PlayerStatusBadge(grouped: false)
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(.black.opacity(0.3), in: Capsule())
+            .background(.black.opacity(transparent ? 0 : 0.3), in: Capsule())
             .shadow(color: .black.opacity(0.35), radius: 3)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
@@ -3048,6 +3111,7 @@ private final class AVKitParts: @unchecked Sendable {
     @ObservationIgnored private var token: Any?
     /// The item's loaded ranges, which grow while it is paused too.
     @ObservationIgnored private var loading: NSKeyValueObservation?
+    @ObservationIgnored private var durationObservation: NSKeyValueObservation?
 
     func attach(_ player: AVPlayer) {
         detach()
@@ -3063,6 +3127,8 @@ private final class AVKitParts: @unchecked Sendable {
         if let token { player?.removeTimeObserver(token) }
         token = nil
         loading = nil
+        durationObservation = nil
+        item = nil
         dropReader()
         dropPreviewAsset()
     }
@@ -3267,14 +3333,21 @@ private final class AVKitParts: @unchecked Sendable {
             loading = item?.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.measureLoaded() }
             }
+            durationObservation = item?.observe(\.duration, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.measureDuration() }
+            }
         }
         let seconds = time.seconds
         position = seconds.isFinite ? max(0, seconds) : 0
-        let length = player.currentItem?.duration.seconds ?? 0
+        measureDuration()
+        measureLoaded()
+    }
+
+    private func measureDuration() {
+        let length = player?.currentItem?.duration.seconds ?? 0
         let finite = length.isFinite ? max(0, length) : 0
         // Observation reports every assignment, even of the same value; the duration rarely changes.
         if finite != duration { duration = finite }
-        measureLoaded()
     }
 
     /// Changed by a second or more, so the bar isn't redrawn for every few packets.

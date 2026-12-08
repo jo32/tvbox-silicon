@@ -165,6 +165,11 @@ struct MusicStudioNowPlaying<Menu: View>: View {
 #endif
 
 /// The Studio skin's colours.
+/// Studio's ground, for Now Playing's wait while it opens (`MusicNowPlayingWait`).
+enum MusicStudioLook {
+    static var ground: Color { Studio.ground }
+}
+
 private enum Studio {
     static var red: Color { Color(red: 0.93, green: 0.2, blue: 0.2) }
     static var ink: Color { Color(white: 0.07) }

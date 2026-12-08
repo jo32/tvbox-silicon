@@ -1,10 +1,11 @@
 import SwiftUI
 import TVCore
 #if !os(tvOS)
+import CryptoKit
 import WebKit
 #endif
 
-/// Settings › Book Sources: the subscribed Legado lists, and how many of their sources are on.
+/// Sources › Book Sources: the subscribed Legado lists, and how many of their sources are on.
 struct NovelSourcesView: View {
     @State private var store = NovelStore.shared
     @State private var refreshing = false
@@ -286,6 +287,7 @@ struct NovelListView: View {
 /// (iPhone, iPad, Mac), whose cookies then go with its requests.
 struct NovelSignInView: View {
     let source: NovelSource
+    @State private var store = NovelStore.shared
     @State private var form: NovelSignInForm?
     @State private var values: [String: String] = [:]
     @State private var loadError: String?
@@ -319,12 +321,26 @@ struct NovelSignInView: View {
         .screenTitle(source.name)
         .task { await load() }
         .sheet(item: $website) { page in
-            NovelWebSignIn(source: source, page: page.url) { message = L10n.text("Signed in."); Task { await refresh() } }
+            NovelWebSignIn(source: source, page: page.url) {
+                message = L10n.text("Signed in.")
+                sourceChanged()
+                Task { await refresh() }
+            }
         }
         #endif
     }
 
     private var status: String { form?.signedIn == true ? L10n.text("Signed In") : L10n.text("Not Signed In") }
+    private var settingsOnly: Bool {
+        guard let rows = form?.rows else { return false }
+        return !rows.contains { $0.type == "text" || $0.type == "password" }
+    }
+    private var formTitle: String { settingsOnly && form?.signedIn == false ? L10n.text("Settings") : status }
+    private var submitTitle: String { L10n.text(settingsOnly ? "Save" : "Sign In") }
+
+    private func sourceChanged() {
+        store.exploreRevisions[source.key, default: 0] += 1
+    }
 
     private func binding(_ name: String) -> Binding<String> {
         Binding(get: { values[name] ?? "" }, set: { values[name] = $0 })
@@ -335,17 +351,21 @@ struct NovelSignInView: View {
         if !form.rows.isEmpty {
             Section {
                 ForEach(Array(form.rows.enumerated()), id: \.offset) { _, row in field(row) }
-            } header: { Text(status) } footer: {
+            } header: { Text(formTitle) } footer: {
                 // What the source said goes here, by the fields, where the keyboard leaves it in view.
                 VStack(alignment: .leading, spacing: 6) {
                     if let message { Text(message).foregroundStyle(.primary) }
-                    Text(privacy)
+                    if !settingsOnly { Text(privacy) }
                 }
             }
-            Section {
-                SettingsActionRow(symbol: "person.crop.circle", title: L10n.text("Sign In"), busy: working) { signIn() }
-                    .disabled(working)
-                if form.signedIn { signOutRow }
+            if !form.values.isEmpty || form.signedIn {
+                Section {
+                    if !form.values.isEmpty {
+                        SettingsActionRow(symbol: settingsOnly ? "checkmark" : "person.crop.circle", title: submitTitle, busy: working) { signIn() }
+                            .disabled(working)
+                    }
+                    if form.signedIn { signOutRow }
+                }
             }
         } else if let page = form.web.flatMap(URL.init(string:)) {
             Section {
@@ -394,7 +414,7 @@ struct NovelSignInView: View {
     #else
     @ViewBuilder private func tvForm(_ form: NovelSignInForm) -> some View {
         if !form.rows.isEmpty {
-            SettingsGroup(title: status, footer: privacy) {
+            SettingsGroup(title: formTitle, footer: settingsOnly ? nil : privacy) {
                 ForEach(Array(form.rows.enumerated()), id: \.offset) { _, row in
                     switch row.type {
                     case "text", "password":
@@ -415,7 +435,9 @@ struct NovelSignInView: View {
                 }
             }
             SettingsGroup(footer: message) {
-                TVSettingsAction(title: L10n.text("Sign In"), busy: working) { signIn() }.disabled(working)
+                if !form.values.isEmpty {
+                    TVSettingsAction(title: submitTitle, busy: working) { signIn() }.disabled(working)
+                }
                 if form.signedIn { TVSettingsAction(title: L10n.text("Sign Out"), destructive: true) { signOut() }.disabled(working) }
             }
         } else {
@@ -442,34 +464,50 @@ struct NovelSignInView: View {
 
     private func signIn() {
         let typed = values
-        run(done: L10n.text("Signed in.")) { try await NovelRuntime.shared.signIn(source, values: typed) }
+        run(submitted: true) { try await NovelRuntime.shared.signIn(source, values: typed) }
     }
 
     private func press(_ action: String) {
         let typed = values
-        run(done: nil) { try await NovelRuntime.shared.signInAction(source, values: typed, action: action) }
+        run { try await NovelRuntime.shared.signInAction(source, values: typed, action: action) }
     }
 
     private func signOut() {
         working = true; message = nil
         Task {
             defer { working = false }
-            do { try await NovelRuntime.shared.signOut(source); await load() } catch { message = error.novelMessage }
+            do {
+                try await NovelRuntime.shared.signOut(source)
+                #if !os(tvOS)
+                await NovelWebSignIn.clearSession(for: source)
+                #endif
+                sourceChanged()
+                await load()
+            } catch { message = error.novelMessage }
         }
     }
 
-    private func run(done: String?, _ work: @escaping () async throws -> NovelSignInOutcome) {
+    private func run(submitted: Bool = false, _ work: @escaping () async throws -> NovelSignInOutcome) {
         working = true; message = nil
         Task {
             defer { working = false }
             do {
                 let outcome = try await work()
                 if let changed = outcome.values { values.merge(changed) { $1 } }
+                if submitted { sourceChanged(); await refresh() }
+                if let address = outcome.browser, let url = URL(string: address) {
+                    #if os(tvOS)
+                    message = L10n.text("This source signs in on its website, which Apple TV can't open.")
+                    #else
+                    website = NovelSignInPage(url: url)
+                    #endif
+                    return
+                }
                 #if !os(tvOS)
                 if let open = outcome.open, let url = URL(string: open) { openURL(url) }
                 #endif
-                message = outcome.said.isEmpty ? done : outcome.said.joined(separator: "\n")
-                if done != nil { await refresh() }
+                if !outcome.said.isEmpty { message = outcome.said.joined(separator: "\n") }
+                else if submitted && !settingsOnly { message = L10n.text("Signed in.") }
             } catch { message = error.novelMessage }
         }
     }
@@ -484,43 +522,103 @@ private struct NovelWebSignIn: View {
     let page: URL
     let signedIn: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var webView: WKWebView = {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        return WKWebView(frame: .zero, configuration: configuration)
-    }()
+    @State private var webView: WKWebView?
+    @State private var saving = false
     @State private var failure: String?
+
+    private static let sessionCookies = KeychainSubtitleCredentials(service: "com.jo32.yingxia.novel-web-sessions")
+    private static var restoredStores: [String: WKWebsiteDataStore] = [:]
+
+    private static func dataStore(for source: NovelSource) -> WKWebsiteDataStore {
+        let bytes = Array(SHA256.hash(data: Data(source.key.utf8)).prefix(16))
+        let identifier = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                                     bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        return WKWebsiteDataStore(forIdentifier: identifier)
+    }
+
+    static func clearSession(for source: NovelSource) async {
+        sessionCookies.set([:], for: source.key)
+        let store = restoredStores[source.key] ?? dataStore(for: source)
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        restoredStores[source.key] = nil
+    }
+
+    private func open() async {
+        guard webView == nil else { return }
+        let configuration = WKWebViewConfiguration()
+        let existingStore = Self.restoredStores[source.key]
+        let websiteDataStore = existingStore ?? Self.dataStore(for: source)
+        configuration.websiteDataStore = websiteDataStore
+        let store = websiteDataStore.httpCookieStore
+        // WebKit persists site storage and dated cookies. Session-only cookies also need restoring after a relaunch.
+        if existingStore == nil,
+           let encoded = Self.sessionCookies.values(for: source.key)["cookies"],
+           let data = Data(base64Encoded: encoded),
+           let records = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [[String: Any]] {
+            let existing = await store.allCookies()
+            for record in records {
+                let properties = Dictionary(uniqueKeysWithValues: record.map { (HTTPCookiePropertyKey(rawValue: $0.key), $0.value) })
+                guard let cookie = HTTPCookie(properties: properties), appliesToLoginHost(cookie),
+                      !existing.contains(where: { $0.name == cookie.name && $0.domain == cookie.domain && $0.path == cookie.path })
+                else { continue }
+                await store.setCookie(cookie)
+            }
+        }
+        guard !Task.isCancelled else { return }
+        Self.restoredStores[source.key] = websiteDataStore
+        webView = WKWebView(frame: .zero, configuration: configuration)
+    }
 
     var body: some View {
         NavigationStack {
-            NovelSignInBrowser(webView: webView, page: page)
+            Group {
+                if let webView { NovelSignInBrowser(webView: webView, page: page) }
+                else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
                 .overlay(alignment: .bottom) { if let failure { Text(failure).font(.footnote).padding(10).background(.regularMaterial, in: Capsule()).padding() } }
                 .navigationTitle(L10n.text("Sign In to %@", source.name))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { Task { await keep() } } }
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(saving) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Done")) { Task { await keep() } }.disabled(webView == nil || saving)
+                    }
                 }
         }
+        .task { await open() }
+        .interactiveDismissDisabled(saving)
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 720, minHeight: 600, idealHeight: 760)
         #endif
     }
 
-    /// The cookies of the page's site (any of its subdomains), as one Cookie header.
+    private func appliesToLoginHost(_ cookie: HTTPCookie) -> Bool {
+        guard let host = page.host()?.lowercased() else { return false }
+        let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return host == domain || host.hasSuffix("." + domain)
+    }
+
     private func keep() async {
-        let host = page.host()?.lowercased() ?? ""
-        let site = host.split(separator: ".").suffix(2).joined(separator: ".")
-        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies().filter { cookie in
-            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return domain == site || domain.hasSuffix("." + site)
-        }
+        guard let webView, !saving else { return }
+        saving = true
+        defer { saving = false }
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies().filter(appliesToLoginHost)
         let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
         guard !header.isEmpty else { failure = L10n.text("Not signed in yet."); return }
         do {
+            let records = cookies.filter(\.isSessionOnly).compactMap { cookie -> [String: Any]? in
+                guard let properties = cookie.properties else { return nil }
+                let record = Dictionary(uniqueKeysWithValues: properties.map { key, value -> (String, Any) in
+                    if let url = value as? URL { return (key.rawValue, url.absoluteString) }
+                    return (key.rawValue, value)
+                })
+                return PropertyListSerialization.propertyList(record, isValidFor: .binary) ? record : nil
+            }
+            let data = try PropertyListSerialization.data(fromPropertyList: records, format: .binary, options: 0)
             try await NovelRuntime.shared.keepSignInCookies(source, page: page.absoluteString, cookies: header)
+            Self.sessionCookies.set(records.isEmpty ? [:] : ["cookies": data.base64EncodedString()], for: source.key)
             signedIn(); dismiss()
         } catch { failure = error.novelMessage }
     }
@@ -535,16 +633,24 @@ private typealias NovelBrowserRepresentable = NSViewRepresentable
 private struct NovelSignInBrowser: NovelBrowserRepresentable {
     let webView: WKWebView
     let page: URL
+    final class Coordinator: NSObject, WKUIDelegate {
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+            return nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
     #if os(iOS)
-    func makeUIView(context: Context) -> WKWebView { make() }
+    func makeUIView(context: Context) -> WKWebView { make(context.coordinator) }
     func updateUIView(_ view: WKWebView, context: Context) {}
     #else
-    func makeNSView(context: Context) -> WKWebView { make() }
+    func makeNSView(context: Context) -> WKWebView { make(context.coordinator) }
     func updateNSView(_ view: WKWebView, context: Context) {}
     #endif
-    private func make() -> WKWebView {
-        // As the source's own requests: a phone's browser, so the site serves the pages the source reads.
-        webView.customUserAgent = NovelRuntime.userAgent
+    private func make(_ coordinator: Coordinator) -> WKWebView {
+        webView.uiDelegate = coordinator
         webView.load(URLRequest(url: page))
         return webView
     }

@@ -71,6 +71,9 @@ struct MusicLyricsPicker: View {
                 }
             }
             #if os(macOS)
+            // The bare list ran to the sheet's edges and clipped the search field and rows (#5247); inset it like
+            // the header. Only here: the grouped forms in the other Mac music sheets already keep their margins.
+            .padding(.horizontal, 20)
             .frame(minWidth: 520, minHeight: 520)
             #endif
         }

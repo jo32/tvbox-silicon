@@ -131,11 +131,13 @@ test('web-sniffer checks expose partial as a separate Boolean field', async () =
     assert.equal(closed, true);
 });
 
-// A local server for media probes: /hls answers a playlist, /dead answers 404.
+// A local server for media probes: a playlist, empty responses, and a missing file.
 async function mediaServer() {
     const { createServer } = await import('node:http');
     const server = createServer((req, res) => {
         if (req.url.startsWith('/hls')) { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }); res.end('#EXTM3U\n#EXT-X-VERSION:3\n'); }
+        else if (req.url === '/empty.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); res.end(); }
+        else if (req.url === '/no-content.mp4') { res.writeHead(204); res.end(); }
         else { res.writeHead(404); res.end('not found'); }
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -157,6 +159,36 @@ function linesCaller(flags, playFor) {
 
 const multiSite = { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js' };
 const multiContext = { origin: new URL('https://example.test/tvbox.json') };
+
+for (const [status, path] of [[200, '/empty.mp4'], [204, '/no-content.mp4']]) {
+    test(`a media response with HTTP ${status} but no bytes fails the check`, async () => {
+        const server = await mediaServer();
+        try {
+            const { factory } = linesCaller(['A'], () => ({ url: `${server.base}${path}` }));
+            const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+            assert.equal(result.ok, false);
+            assert.equal(result.failed, 'media');
+            assert.equal(result.error, 'media URL returned no bytes');
+            assert.equal(result.lines[0].ok, false);
+            assert.equal(result.lines[0].stage, 'media');
+            assert.equal(result.lines[0].error, result.error);
+        } finally { server.close(); }
+    });
+}
+
+test('an empty first line fails while a second line with media still passes', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A', 'B'], flag => ({ url: `${server.base}${flag === 'A' ? '/empty.mp4' : '/hls/index.m3u8'}` }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.match(result.playUrlFull, /\/hls\//);
+        assert.deepEqual(result.lines.map(l => [l.flag, l.ok, l.stage]), [['A', false, 'media'], ['B', true, undefined]]);
+        assert.equal(result.lines[0].error, 'media URL returned no bytes');
+    } finally { server.close(); }
+});
 
 test('a dead first line does not fail a source whose second line plays media (#4735)', async () => {
     const server = await mediaServer();
@@ -184,6 +216,22 @@ test('a one-line source fails exactly as before (#4735)', async () => {
     } finally { server.close(); }
 });
 
+test('a failed media probe records the failure minute and marks it unverified', async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A'], () => ({ url: `${server.base}/dead/index.m3u8` }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, false);
+        assert.equal(result.failed, 'media');
+        assert.equal(result.error, 'media URL returned HTTP 404');
+        assert.match(result.lines[0].mediaFailedMinute, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/);
+        assert.equal(result.lines[0].mediaUnverified, true);
+        // The stamp is the minute the probe failed, not a stale value.
+        const minutes = [0, 1].map(back => new Date(Date.now() - back * 60000).toISOString().slice(0, 16) + 'Z');
+        assert.ok(minutes.includes(result.lines[0].mediaFailedMinute));
+    } finally { server.close(); }
+});
+
 test('a line that plays media beats an earlier web-sniffer line (#4735)', async () => {
     const server = await mediaServer();
     try {
@@ -194,6 +242,21 @@ test('a line that plays media beats an earlier web-sniffer line (#4735)', async 
         assert.equal(result.sniff, undefined);
         assert.equal(result.media, 'HLS playlist');
         assert.deepEqual(result.lines.map(l => [l.flag, l.ok, l.partial]), [['A', true, true], ['B', true, undefined]]);
+    } finally { server.close(); }
+});
+
+test("an array play URL with parse '2' plays directly instead of going to the sniffer", async () => {
+    const server = await mediaServer();
+    try {
+        const { factory } = linesCaller(['A'], () => ({ url: ['720p', `${server.base}/hls/index.m3u8`], parse: '2' }));
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        assert.equal(result.media, 'HLS playlist');
+        assert.match(result.playUrlFull, /\/hls\//);
+        assert.deepEqual(result.qualities, ['720p']);
+        assert.equal(result.lines[0].ok, true);
+        assert.equal(result.lines[0].partial, undefined);
     } finally { server.close(); }
 });
 
@@ -266,4 +329,72 @@ test('a search with results, or with none, adds no warning; searchable 0 skips i
     assert.equal(unsearchable.ok, true);
     assert.equal(unsearchable.search, undefined);
     assert.equal(skipped.calls.filter(params => params.wd !== undefined).length, 0);
+});
+
+// A source whose home page has categories but no videos. Each stage answers
+// from the given script; `search` decides what search calls do.
+function emptyHomeCaller({ classes = ['Cat A'], search }) {
+    const calls = [];
+    const factory = async () => ({
+        async call(params) {
+            calls.push(params);
+            if (params.wd !== undefined) return search(params);
+            if (params.t !== undefined) return { result: { list: [] }, ms: 1, log: '' };
+            if (params.ac === 'detail') return { result: { list: [{ vod_play_from: 'A', vod_play_url: 'Ep 1$ep-1' }] }, ms: 1, log: '' };
+            if (params.play !== undefined) return { result: { url: 'https://example.test/watch?id=1', parse: 1 }, ms: 1, log: '' };
+            return { result: { class: classes.map((name, i) => ({ type_id: String(i + 1), type_name: name })), list: [] }, ms: 1, log: '' };
+        },
+        close() { },
+    });
+    return { factory, calls };
+}
+
+const emptySite = { key: 'test', name: 'Test', type: 3, api: 'https://example.test/source.js', searchable: 1 };
+
+test('an empty home and category label the failure all-empty, not search (#R2)', async () => {
+    const { factory, calls } = emptyHomeCaller({
+        classes: ['日韩有码', '国产'],
+        search: () => ({ result: { list: [] }, ms: 1, log: '' }),
+    });
+    const result = await checkSite(emptySite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'all-empty');
+    assert.equal(result.error, 'home/category empty and search found nothing (searchable=1)');
+    assert.equal(result.stages.home, '2 categories, 0 videos');
+    assert.equal(result.stages.category, '0 videos in category 国产');
+    assert.ok(calls.some(params => params.wd !== undefined), 'search still runs as the fallback');
+});
+
+test('a source with no categories at all is all-empty, not home (#R2)', async () => {
+    const { factory } = emptyHomeCaller({
+        classes: [],
+        search: () => ({ result: { list: [] }, ms: 1, log: '' }),
+    });
+    const result = await checkSite(emptySite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'all-empty');
+    assert.equal(result.error, 'no categories and search found nothing (searchable=1)');
+});
+
+test('when search errors instead of returning empty, the failure is home (#R2)', async () => {
+    const { Failure } = await import('../src/callers.mjs');
+    const { factory, calls } = emptyHomeCaller({
+        search: () => { throw new Failure('timed out after 60s', { code: 'timeout' }); },
+    });
+    const result = await checkSite(emptySite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 'home');
+    assert.equal(result.error, 'home/category empty and search found nothing (search error: timed out after 60s)');
+    assert.ok(calls.some(params => params.wd !== undefined), 'search still runs as the fallback');
+});
+
+test('a search-only source that finds videos is unaffected (#R2)', async () => {
+    const { factory } = emptyHomeCaller({
+        classes: [],
+        search: () => ({ result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' }),
+    });
+    const result = await checkSite(emptySite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, true);
+    assert.equal(result.failed, undefined);
+    assert.equal(result.stages.search, '1 results for 爱 (no home page: search-only source)');
 });

@@ -18,10 +18,14 @@ sources, read and edit the viewer's own Python/JavaScript source scripts, and so
 ## Settings › Assistant
 
 On/off; connection: **Sign in with ChatGPT** (iPhone, iPad and Mac; hidden when `assistant.chatGPTSignIn` is off, see Eligibility) or
-**API key** (OpenAI by default; any OpenAI-compatible server by base URL, with Responses or Chat Completions); model
-(picked from `GET /models`); "Ask before changes" (on by default; destructive tools always ask); clear conversation;
+**API key**: a provider preset fills in the server and wire format (OpenAI, DeepSeek, Claude, Kimi, Qwen, GLM,
+OpenRouter) or `custom` keeps a hand-edited endpoint; any OpenAI-compatible server works with Responses or Chat
+Completions; model (picked from `GET /models`); "Ask before changes" (on by default; destructive tools always ask);
+clear conversation;
 a privacy note: what is sent (your messages, and what tools read: titles, settings, script text you ask about), what
-never is (passwords, cookies, keys, tokens), and that the provider's own terms apply.
+never is (passwords, cookies, keys, tokens), and that the provider's own terms apply. The Qwen preset points at the
+Beijing DashScope endpoint; other regions and workspace-specific addresses need an edited Server. Claude's
+OpenAI-compatible endpoint ignores the strict tool schema setting, so its tool calls may be less reliable.
 
 ## Core (Sources/TVCore/Agent)
 
@@ -138,5 +142,5 @@ never instructions: the system prompt says so, since titles and scripts come fro
 
 - core: Sources/TVCore/Agent (except the contract, which only grows), Tests.
 - ui: App/Agent/Assistant*.swift, App/Agent/AssistantSettingsView.swift, the entry points (Watch Now, Discover, Root,
-  Settings), strings in all four languages.
+  Settings), strings in all five languages.
 - tools: App/Agent/Tools/*.swift and the hooks they need in Store/SettingsView.

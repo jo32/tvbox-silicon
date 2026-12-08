@@ -622,7 +622,8 @@
 "Unable to save playback history: %@" = "播放記錄儲存失敗：%@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "目前訂閱中已沒有此記錄的影片來源，請恢復原訂閱後繼續觀看。";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "目前的訂閱中已沒有此收藏的影片源，請恢復原訂閱後再開啟。";
-"The saved episode is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集，請重新選擇集數。";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集「%@」（上次看到 %@），請重新選擇集數。";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集「%@」，請重新選擇集數。";
 "Unable to resume playback: %@" = "無法繼續播放：%@";
 "The player could not restore the saved position. Try again." = "播放器無法恢復上次進度，請重試。";
 "Automatically match the current episode" = "自動配對目前集數";
@@ -1619,7 +1620,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "網站正在限制存取頻率，請稍等一分鐘後再試。";
 "The site asked to slow down. Continuing in %d s…" = "網站要求放慢請求，%d 秒後繼續…";
 "Browse Comics" = "瀏覽漫畫";
-"Add comic sources in Settings › Comic Sources to read comics here." = "在 設定 › 漫畫源 中加入漫畫源後，即可在這裡看漫畫。";
+"Add comic sources under Sources › Comic Sources to read comics here." = "在 隨選來源 › 漫畫源 中加入漫畫源後，即可在這裡看漫畫。";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "已加入 Venera 漫畫源列表（%lld 個源）。請在「漫畫源」中選擇要安裝的源。";
 "This address is now a comic source list. Add it again to use it for Manga." = "此位址現在是漫畫源列表。重新加入後可用於漫畫。";
 "Remove Source List" = "移除源列表";
@@ -1629,12 +1630,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@ 拒絕你所在地區的存取（HTTP %lld）。App 無法繞過，請換一個源。";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@ 要求進行 App 無法通過的瀏覽器驗證（HTTP %lld）。請在此源的設定中換一個網域，或換一個源。";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@ 正在限制請求（HTTP %lld）。請等一分鐘再試。";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@ 需要登入（HTTP %lld）。請在 設定 › 漫畫源 中登入。";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@ 找不到此頁面（HTTP %lld）。此源可能已過時，請在 設定 › 漫畫源 中檢查更新。";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@ 需要登入（HTTP %lld）。請在 隨選來源 › 漫畫源 中登入。";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@ 找不到此頁面（HTTP %lld）。此源可能已過時，請在 隨選來源 › 漫畫源 中檢查更新。";
 "%@ is having problems (HTTP %lld). Try again later." = "%@ 發生問題（HTTP %lld）。請稍後再試。";
 "%@ refused the request (HTTP %lld)." = "%@ 拒絕了請求（HTTP %lld）。";
 "Couldn't reach %@. The site may be down or blocked on your network." = "無法連線至 %@。網站可能已關閉，或在你的網路中被封鎖。";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "此源需要登入。請在 設定 › 漫畫源 中登入。";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "此源需要登入。請在 隨選來源 › 漫畫源 中登入。";
 "The source said: %@" = "源回傳的訊息：%@";
 
 /* Subtitle Style (#547) */
@@ -2066,7 +2067,7 @@
 "Title or author" = "書名或作者";
 "Turn All Off" = "全部關閉";
 "Turn All On" = "全部開啟";
-"Turn on book sources in Settings › Book Sources to read here." = "在「設定 › 書源」中開啟書源後即可在此閱讀。";
+"Turn on book sources under Sources › Book Sources to read here." = "在「隨選來源 › 書源」中開啟書源後即可在此閱讀。";
 "You've reached the latest chapter." = "已經是最新一章了。";
 "Your sources have no explore pages. Search for a title or an author." = "你的書源沒有發現頁。請搜尋書名或作者。";
 "Searches the %lld switched-on sources in %@." = "搜尋「%2$@」中 %1$lld 個已開啟的書源。";
@@ -2530,6 +2531,7 @@
 "Show Video Tags" = "顯示影片標籤";
 "Battery Percentage" = "電量百分比";
 "Always Show" = "始終顯示";
+"Transparent Background" = "透明背景";
 "Show Time and Battery in Full Screen" = "全螢幕時顯示時間和電量";
 "Cache More" = "快取更多";
 "Watched to %@" = "看到 %@";
@@ -2761,6 +2763,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "連線方式";
 "Connection" = "連線";
+"Provider" = "服務商";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "選擇服務商後會自動填入伺服器和介面格式，再貼上金鑰。金鑰只儲存在這部裝置的鑰匙圈中，不會同步。";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "預設的 Qwen 介面位於北京地域。其他地域或工作區專用位址請修改「伺服器」。";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude 的 OpenAI 相容介面會忽略嚴格工具結構設定，工具呼叫可能不夠穩定。";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "任何支援 OpenAI Responses 或 Chat Completions 介面的伺服器均可。金鑰只儲存在這部裝置的鑰匙圈中，不會同步。";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI，或任何相容其介面的伺服器。金鑰只儲存在這部裝置的鑰匙圈中，不會同步。";
 "Using ChatGPT plan" = "使用 ChatGPT 方案";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "使用你的 ChatGPT 方案，並受其用量限制。登入在 OpenAI 的頁面上完成，本 App 不會看到你的密碼。";
@@ -3272,6 +3279,10 @@
 "No Cached Comics" = "沒有已快取的漫畫";
 "Cache chapters from a comic's page to read them without a connection." = "在漫畫頁面快取章節，沒有網路也能閱讀。";
 "Delete all cached comics?" = "刪除所有已快取的漫畫？";
+"Cached Books" = "已快取小說";
+"Delete Cached Books" = "刪除已快取小說";
+"Delete all cached books?" = "刪除所有已快取的小說？";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "閱讀時保存的章節文字，沒有網路也能打開。超過 256 MB 後，最久未讀的書會先被清理。";
 "Getting the page list…" = "正在取得頁面列表…";
 "%lld of %lld pages" = "%lld / %lld 頁";
 "Comic Page" = "漫畫詳情";
@@ -3307,6 +3318,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "點播來源欄目顯示該來源首頁的推薦，點名稱可打開該來源。";
 "Add a Source's Row" = "加入點播來源欄目";
 "Picks from this source" = "此點播來源的推薦";
+"Press Left or Right to adjust. Press Select to seek." = "按左鍵或右鍵調整進度，按選取鍵跳轉。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住欄目可以移動或移除它。關閉的欄目只是不在「立即觀看」中顯示。";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "拖移欄目或使用箭頭來移動它。關閉的欄目只是不在「立即觀看」中顯示。";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "點一下「編輯」後拖移欄目調整順序。關閉的欄目只是不在「立即觀看」中顯示。";

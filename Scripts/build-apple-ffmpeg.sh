@@ -67,7 +67,8 @@ AUDIO_DECODERS=aac,aac_latm,ac3,eac3,dca,truehd,mlp,mp1,mp2,mp3,vorbis,opus,flac
 SUBTITLE_DECODERS=pgssub,dvdsub
 PARSERS=h264,hevc,aac,aac_latm,ac3,mpegaudio,dca,mlp,flac,vorbis,opus,mpeg4video,mpegvideo,vc1,vp8,vp9,av1,h263,rv34,cook,dvdsub
 BSFS=aac_adtstoasc,extract_extradata,vp9_superframe
-ENCODERS=aac_at,h264_videotoolbox,hevc_videotoolbox
+# flac: sound that is lossless in the file (TrueHD, DTS-HD Master Audio) stays lossless, 7.1 as 7.1.
+ENCODERS=aac_at,flac,h264_videotoolbox,hevc_videotoolbox
 # VideoToolbox decoding, for the picture that is converted (HDR to SDR) on the media engine, not the CPU.
 HWACCELS=h264_videotoolbox,hevc_videotoolbox
 

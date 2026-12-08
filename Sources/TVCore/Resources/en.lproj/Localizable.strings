@@ -623,7 +623,8 @@
 "Unable to save playback history: %@" = "Unable to save playback history: %@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "This history source is no longer in the current subscription. Restore that subscription to continue.";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "This favorite's source is no longer in the current subscription. Restore that subscription to open it.";
-"The saved episode is no longer available from this source. Choose an episode again." = "The saved episode is no longer available from this source. Choose an episode again.";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "The saved episode %@ at %@ is no longer available from this source. Choose an episode again.";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "The saved episode %@ is no longer available from this source. Choose an episode again.";
 "Unable to resume playback: %@" = "Unable to resume playback: %@";
 "The player could not restore the saved position. Try again." = "The player could not restore the saved position. Try again.";
 "Automatically match the current episode" = "Automatically match the current episode";
@@ -1622,7 +1623,7 @@
 "The site is limiting requests right now. Wait a minute, then try again." = "The site is limiting requests right now. Wait a minute, then try again.";
 "The site asked to slow down. Continuing in %d s…" = "The site asked to slow down. Continuing in %d s…";
 "Browse Comics" = "Browse Comics";
-"Add comic sources in Settings › Comic Sources to read comics here." = "Add comic sources in Settings › Comic Sources to read comics here.";
+"Add comic sources under Sources › Comic Sources to read comics here." = "Add comic sources under Sources › Comic Sources to read comics here.";
 "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.";
 "This address is now a comic source list. Add it again to use it for Manga." = "This address is now a comic source list. Add it again to use it for Manga.";
 "Remove Source List" = "Remove Source List";
@@ -1632,12 +1633,12 @@
 "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source." = "%@ blocks visitors from your region (HTTP %lld). The app can't get around this; try another source.";
 "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source." = "%@ asks for a browser check (HTTP %lld) that the app can't pass. Pick another domain in this source's settings, or try another source.";
 "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again." = "%@ is limiting requests right now (HTTP %lld). Wait a minute, then try again.";
-"%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources." = "%@ needs you to sign in (HTTP %lld). Sign in under Settings › Comic Sources.";
-"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources." = "%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update in Settings › Comic Sources.";
+"%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources." = "%@ needs you to sign in (HTTP %lld). Sign in under Sources › Comic Sources.";
+"%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources." = "%@ couldn't find this page (HTTP %lld). The source may be out of date; check for an update under Sources › Comic Sources.";
 "%@ is having problems (HTTP %lld). Try again later." = "%@ is having problems (HTTP %lld). Try again later.";
 "%@ refused the request (HTTP %lld)." = "%@ refused the request (HTTP %lld).";
 "Couldn't reach %@. The site may be down or blocked on your network." = "Couldn't reach %@. The site may be down or blocked on your network.";
-"This source needs you to sign in. Sign in under Settings › Comic Sources." = "This source needs you to sign in. Sign in under Settings › Comic Sources.";
+"This source needs you to sign in. Sign in under Sources › Comic Sources." = "This source needs you to sign in. Sign in under Sources › Comic Sources.";
 "The source said: %@" = "The source said: %@";
 
 /* Subtitle Style (#547) */
@@ -2069,7 +2070,7 @@
 "Title or author" = "Title or author";
 "Turn All Off" = "Turn All Off";
 "Turn All On" = "Turn All On";
-"Turn on book sources in Settings › Book Sources to read here." = "Turn on book sources in Settings › Book Sources to read here.";
+"Turn on book sources under Sources › Book Sources to read here." = "Turn on book sources under Sources › Book Sources to read here.";
 "You've reached the latest chapter." = "You've reached the latest chapter.";
 "Your sources have no explore pages. Search for a title or an author." = "Your sources have no explore pages. Search for a title or an author.";
 "Searches the %lld switched-on sources in %@." = "Searches the %lld switched-on sources in %@.";
@@ -2533,6 +2534,7 @@
 "Show Video Tags" = "Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
+"Transparent Background" = "Transparent Background";
 "Show Time and Battery in Full Screen" = "Show Time and Battery in Full Screen";
 "Cache More" = "Cache More";
 "Watched to %@" = "Watched to %@";
@@ -2764,6 +2766,11 @@
 "ChatGPT" = "ChatGPT";
 "Connect With" = "Connect With";
 "Connection" = "Connection";
+"Provider" = "Provider";
+"Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced." = "Pick a provider to fill in its server and API format, then paste its key. The key stays in this device's Keychain and is never synced.";
+"The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address." = "The default Qwen endpoint is for the Beijing region. Change Server for another region or a workspace-specific address.";
+"Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable." = "Claude's OpenAI-compatible endpoint ignores the strict tool schema setting; tool calls may be less reliable.";
+"Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced." = "Any server that speaks OpenAI's Responses or Chat Completions API. The key stays in this device's Keychain and is never synced.";
 "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced." = "OpenAI, or any server that speaks its API. The key stays in this device's Keychain and is never synced.";
 "Using ChatGPT plan" = "Using ChatGPT plan";
 "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password." = "Uses your ChatGPT plan and its usage limits. You sign in on OpenAI's page; this app never sees your password.";
@@ -3272,6 +3279,10 @@
 "No Cached Comics" = "No Cached Comics";
 "Cache chapters from a comic's page to read them without a connection." = "Cache chapters from a comic's page to read them without a connection.";
 "Delete all cached comics?" = "Delete all cached comics?";
+"Cached Books" = "Cached Books";
+"Delete Cached Books" = "Delete Cached Books";
+"Delete all cached books?" = "Delete all cached books?";
+"Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB." = "Chapter text saved as you read, so a book still opens without a connection. The books touched longest ago give way once it passes 256 MB.";
 "Getting the page list…" = "Getting the page list…";
 "%lld of %lld pages" = "%lld of %lld pages";
 "Comic Page" = "Comic Page";
@@ -3307,6 +3318,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "A source's row shows the picks on its home page. Its name opens the source.";
 "Add a Source's Row" = "Add a Source's Row";
 "Picks from this source" = "Picks from this source";
+"Press Left or Right to adjust. Press Select to seek." = "Press Left or Right to adjust. Press Select to seek.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now.";
