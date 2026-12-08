@@ -3569,9 +3569,10 @@ struct VideoDetailView: View {
             // drop the match and let the next one try, while another match is left. A config-center entry
             // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
             if value.episodes.isEmpty, ConfigCenter.page(of: value, site: client.site) == nil { onDetailFailed?() }
-            // Start on the line watched last (#362), else on one that can play: not one from a drive the viewer has no
+            // Start on the line watched last (#362), else on the season the title names when the lines are
+            // seasons (#5329), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
-            if selectedFlag == nil { selectedFlag = watchedFlag ?? CloudDrive.preferredFlag(flags) }
+            if selectedFlag == nil { selectedFlag = watchedFlag ?? seasonFlag ?? CloudDrive.preferredFlag(flags) }
             #if os(tvOS)
             Task { try? await Task.sleep(for: .milliseconds(100)); playFocused = true }
             #endif
@@ -4395,6 +4396,13 @@ struct VideoDetailView: View {
         let context = watchHistory?.context
         #endif
         return context?.episode(in: episodes)?.flag
+    }
+    /// The line naming the season this title names, when the lines are seasons (第1季…第4季 under a
+    /// 第四季 title): the page opens on that season's episodes, not the first season's (#5329).
+    /// Lines that name no season (4K线) never match, so ordinary lines are unchanged.
+    private var seasonFlag: String? {
+        guard let season = SeasonTitles.parse(video.name).season else { return nil }
+        return flags.first { SeasonTitles.parse($0).season == season }
     }
 
     #if os(iOS)
