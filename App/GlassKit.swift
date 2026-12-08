@@ -1648,10 +1648,13 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
-            // Two lines, with the second line's space always reserved, so a long title wraps instead of
-      // being cut in the middle and every card in the row keeps the same height (#4233).
+            // Two lines, with the second line's space always reserved: a long title wraps instead of being cut on one
+            // line, and every card is the same height whether its title is short or long, so the covers, captions and
+            // rows of a grid or a rail stay level (#4233). A title too long for two lines is still cut in the middle,
+            // not at the tail: the season number usually sits at the end of the title (#3244). Leading, because a
+            // button centres its label's wrapped lines.
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(2, reservesSpace: true).cardCaption()
+                .lineLimit(2, reservesSpace: true).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
         }
     }
     private var measuredAspect: Binding<CGFloat?>? {
