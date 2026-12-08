@@ -3562,3 +3562,13 @@
 "Hide Records" = "レコードを隠す";
 "The turntable couldn't be loaded." = "ターンテーブルを読み込めませんでした。";
 "Glass and Studio are for Pro members." = "「ガラス」と「スタジオ」は Pro メンバー専用です。";
+"Create the playlist “%@”?" = "プレイリスト「%@」を作成しますか？";
+"Add songs to “%@”?" = "「%@」に曲を追加しますか？";
+"Checking your playlists…" = "プレイリストを確認しています…";
+"Checked your playlists" = "プレイリストを確認しました";
+"Making a playlist…" = "プレイリストを作成しています…";
+"Made a playlist" = "プレイリストを作成しました";
+"Making “%@”…" = "「%@」を作成しています…";
+"Made “%@”" = "「%@」を作成しました";
+"Adding to the playlist…" = "プレイリストに追加しています…";
+"Added to the playlist" = "プレイリストに追加しました";
