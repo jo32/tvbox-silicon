@@ -26,6 +26,16 @@ import Testing
         return try #require(URL(string: String(line)))
     }
 
+    @Test func detectsTransportStreamAfterAnUnalignedPrefix() {
+        // A connection may begin between packets, and the prefix can itself contain a misleading sync byte.
+        let bytes = Data([0x12, 0x47, 0x34]) + Self.ts.prefix(1021)
+        #expect(HLSProxy.binary(bytes) == "mpeg-ts")
+        #expect(PlaybackRescue.sniff(bytes) == .transportStream)
+        for size in 0...4 {
+            #expect(PlaybackRescue.sniff(Data(repeating: 0x47, count: size)) != .transportStream)
+        }
+    }
+
     /// An `.m3u8` address that sends an endless MPEG-TS stream: given up on at its first kilobyte, not read on.
     /// The stand-in's stream never ends and never goes quiet, so nothing but giving up on its first bytes returns
     /// `notPlaylist`: reading on would wait for an end that never comes, and the start's time budget would end it

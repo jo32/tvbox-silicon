@@ -94,6 +94,7 @@ enum QALaunch {
                 || UserDefaults.standard.string(forKey: "qaDownload") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayLive") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayURL") != nil
+                || UserDefaults.standard.string(forKey: "qaReplayLive") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayChannel") != nil else { return }
         if UserDefaults.standard.bool(forKey: "qaResetHistory") { store.playbackHistory.clear() }
         #if os(macOS)
@@ -274,6 +275,20 @@ enum QALaunch {
             let headers = UserDefaults.standard.dictionary(forKey: "qaPlayHeaders") as? [String: String]
                 ?? UserDefaults.standard.string(forKey: "qaPlayHeaders").flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
             store.playing = Channel(name: url.lastPathComponent, group: "QA", url: url, headers: headers, resumePosition: resume > 0 ? resume : nil, subtitles: subtitles)
+        }
+        // `-qaReplayLive <address> -qaReplaySource <catchup-source> -qaReplayStart <epoch> [-qaReplayLength <seconds>]`
+        // plays a catch-up programme of a channel declared `catchup="append"`, as picking it in the guide does.
+        if let address = UserDefaults.standard.string(forKey: "qaReplayLive"),
+           let source = UserDefaults.standard.string(forKey: "qaReplaySource") {
+            let start = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "qaReplayStart"))
+            let length = max(60, UserDefaults.standard.double(forKey: "qaReplayLength"))
+            let list = "#EXTM3U\n#EXTINF:-1 catchup=\"append\" catchup-source=\"\(source)\",QA Replay\n\(address)"
+            if let live = try? Playlist.parse(list, origin: nil).first,
+               let replay = ProgramCatchup.replay(live, programme: Programme(title: "QA Programme", start: start, end: start.addingTimeInterval(length))) {
+                store.playing = replay
+            } else {
+                Diagnostics.shared.record(.warning, "qa", "replay not started: no catch-up address for \(address)")
+            }
         }
         // `-qaLiveCheck 1` loads every live playlist of the subscription, as the Live tab does, and logs each result.
         if UserDefaults.standard.bool(forKey: "qaLiveCheck") {
