@@ -3545,3 +3545,14 @@
 "Hide Records" = "レコードを隠す";
 "The turntable couldn't be loaded." = "ターンテーブルを読み込めませんでした。";
 "Glass and Studio are for Pro members." = "「ガラス」と「スタジオ」は Pro メンバー専用です。";
+"Update History" = "更新履歴";
+"Added %lld" = "%lld 件追加";
+"Changed %lld" = "%lld 件変更";
+"Removed %lld" = "%lld 件削除";
+"Configuration changed" = "設定を変更";
+"Sources before" = "更新前のソース数";
+"Sources after" = "更新後のソース数";
+"Public subscription configuration changed" = "サブスクリプション共通設定を変更";
+"Changed" = "変更";
+"Removed" = "削除";
+"Changed fields: %@" = "変更項目：%@";

@@ -3545,3 +3545,14 @@
 "Hide Records" = "Hide Records";
 "The turntable couldn't be loaded." = "The turntable couldn't be loaded.";
 "Glass and Studio are for Pro members." = "Glass and Studio are for Pro members.";
+"Update History" = "Update History";
+"Added %lld" = "Added %lld";
+"Changed %lld" = "Changed %lld";
+"Removed %lld" = "Removed %lld";
+"Configuration changed" = "Configuration changed";
+"Sources before" = "Sources before";
+"Sources after" = "Sources after";
+"Public subscription configuration changed" = "Public subscription configuration changed";
+"Changed" = "Changed";
+"Removed" = "Removed";
+"Changed fields: %@" = "Changed fields: %@";

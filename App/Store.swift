@@ -54,6 +54,8 @@ import TVCore
     var subscriptions: [SubscriptionEntry] = []
     /// Why a subscription last failed to refresh, by address; its last good copy stays in use.
     var subscriptionErrors: [String: String] = [:]
+    /// Successful source changes, kept separately per subscription and profile.
+    private(set) var subscriptionChanges: [String: [SubscriptionChangeRecord]] = [:]
     /// The last good copy of each subscription, by address.
     private(set) var documents: [String: Subscription] = [:]
     private(set) var favorites: Favorites
@@ -464,6 +466,10 @@ import TVCore
         }
         subscriptions = entries
         documents = copies
+        if let data = defaults.data(forKey: "subscriptionChanges"),
+           let saved = try? JSONDecoder().decode([String: [SubscriptionChangeRecord]].self, from: data) {
+            subscriptionChanges = saved.mapValues { SubscriptionChangeRecord.retained($0) }
+        }
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
@@ -951,7 +957,7 @@ import TVCore
         var moved = subscriptions[index]
         moved.address = url.absoluteString
         subscriptions[index] = moved
-        documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
+        documents[entry.address] = nil; subscriptionErrors[entry.address] = nil; subscriptionChanges[entry.address] = nil
         if persistsChanges { try? FileManager.default.removeItem(at: file(for: entry)) }
         keep(value, for: moved)
         // Another subscription answering from the same place keeps what was saved there.
@@ -960,6 +966,7 @@ import TVCore
             moveSavedState(from: old, to: value.origin)
         }
         saveSubscriptionList()
+        saveSubscriptionChanges()
         rebuildSubscription()
         return nil
     }
@@ -985,10 +992,11 @@ import TVCore
         guard !removed.isEmpty else { return }
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
-            documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
+            documents[entry.address] = nil; subscriptionErrors[entry.address] = nil; subscriptionChanges[entry.address] = nil
             if persistsChanges { try? FileManager.default.removeItem(at: file(for: entry)); removeImportedFile(entry.address) }
         }
         saveSubscriptionList()
+        saveSubscriptionChanges()
         rebuildSubscription()
     }
     /// Moves subscriptions to another place, as a drag in Arrange Subscriptions does (#1184).
@@ -1085,10 +1093,25 @@ import TVCore
         rebuildSubscription(resetting: false)
     }
     private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
+        if let previous = documents[entry.address],
+           let change = SubscriptionChangeRecord.compare(previous, with: value) {
+            subscriptionChanges[entry.address] = SubscriptionChangeRecord.retained([change] + (subscriptionChanges[entry.address] ?? []))
+            saveSubscriptionChanges()
+        }
         documents[entry.address] = value
         subscriptionErrors[entry.address] = nil
         DeveloperServer.shared.follow(value)
         if persistsChanges, let data = try? JSONEncoder().encode(value) { try? Self.save(data, to: file(for: entry)) }
+    }
+    private func saveSubscriptionChanges() {
+        guard persistsChanges, let data = try? JSONEncoder().encode(subscriptionChanges) else { return }
+        defaults.set(data, forKey: "subscriptionChanges")
+    }
+    func recentSubscriptionChange(for address: String, now: Date = .now) -> SubscriptionChangeRecord? {
+        subscriptionChanges[address]?.first { now.timeIntervalSince($0.date) < 3 * 24 * 60 * 60 }
+    }
+    func subscriptionChangeHistory(for address: String) -> [SubscriptionChangeRecord] {
+        SubscriptionChangeRecord.retained(subscriptionChanges[address] ?? [])
     }
     private func saveSubscriptionList() {
         guard persistsChanges else { return }

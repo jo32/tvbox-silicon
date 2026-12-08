@@ -391,6 +391,11 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
             }
+            if !store.subscriptionChangeHistory(for: entry.address).isEmpty {
+                Button { open { SubscriptionChangesView(entry: entry) } } label: {
+                    Label(L10n.text("Update History"), systemImage: "clock.arrow.circlepath")
+                }
+            }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {
@@ -1500,6 +1505,10 @@ private struct SubscriptionCard: View {
                     .font(LibraryFont.caption)
                     .lineLimit(1)
                 }
+                if let change = store.recentSubscriptionChange(for: entry.address) {
+                    Text(changeSummary(change)).font(LibraryFont.caption.weight(.medium)).foregroundStyle(Brand.indigo)
+                        .lineLimit(1)
+                }
             }
             // The same priority as the status: the two share a narrow card (a phone with large text), so neither the name
             // nor the time is cut to its first and last glyph (#4606). Where the status fits in half the row it stays whole.
@@ -1589,6 +1598,59 @@ private struct SubscriptionCard: View {
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
     private func relative(_ date: Date) -> String {
         date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+    }
+
+    private func changeSummary(_ change: SubscriptionChangeRecord) -> String {
+        var parts: [String] = []
+        if !change.added.isEmpty { parts.append(L10n.text("Added %lld", change.added.count)) }
+        if !change.modified.isEmpty { parts.append(L10n.text("Changed %lld", change.modified.count)) }
+        if !change.removed.isEmpty { parts.append(L10n.text("Removed %lld", change.removed.count)) }
+        if change.publicConfigurationChanged { parts.append(L10n.text("Configuration changed")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+private struct SubscriptionChangesView: View {
+    @Environment(Store.self) private var store
+    let entry: SubscriptionEntry
+
+    var body: some View {
+        List {
+            ForEach(store.subscriptionChangeHistory(for: entry.address)) { record in
+                Section {
+                    LabeledContent(L10n.text("Sources before"), value: "\(record.beforeCount)")
+                    LabeledContent(L10n.text("Sources after"), value: "\(record.afterCount)")
+                    if record.publicConfigurationChanged {
+                        Label(L10n.text("Public subscription configuration changed"), systemImage: "gearshape")
+                    }
+                    sourceSection(L10n.text("Added"), sources: record.added, symbol: "plus.circle.fill")
+                    sourceSection(L10n.text("Changed"), sources: record.modified, symbol: "pencil.circle.fill")
+                    sourceSection(L10n.text("Removed"), sources: record.removed, symbol: "minus.circle.fill")
+                } header: {
+                    Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+        }
+        .navigationTitle(L10n.text("Update History"))
+    }
+
+    @ViewBuilder private func sourceSection(_ title: String, sources: [SubscriptionChangeRecord.Source], symbol: String) -> some View {
+        if !sources.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                Label("\(title) · \(sources.count)", systemImage: symbol).font(.headline)
+                ForEach(sources) { source in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.name).font(.body)
+                        if !source.fields.isEmpty {
+                            Text(L10n.text("Changed fields: %@", source.fields.joined(separator: ", ")))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.leading, 24)
+                }
+            }
+            .padding(.vertical, 3)
+        }
     }
 }
 

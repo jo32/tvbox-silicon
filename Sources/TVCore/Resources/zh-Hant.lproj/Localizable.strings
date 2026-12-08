@@ -3545,3 +3545,14 @@
 "Hide Records" = "隱藏唱片";
 "The turntable couldn't be loaded." = "無法載入唱機。";
 "Glass and Studio are for Pro members." = "「玻璃」和「錄音室」樣式僅限 Pro 會員使用。";
+"Update History" = "更新記錄";
+"Added %lld" = "新增 %lld";
+"Changed %lld" = "修改 %lld";
+"Removed %lld" = "移除 %lld";
+"Configuration changed" = "設定已更新";
+"Sources before" = "更新前來源數";
+"Sources after" = "更新後來源數";
+"Public subscription configuration changed" = "訂閱公共設定已更新";
+"Changed" = "修改";
+"Removed" = "移除";
+"Changed fields: %@" = "變更欄位：%@";
