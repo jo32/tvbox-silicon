@@ -4457,8 +4457,19 @@ private struct TVPlayURLPage: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown on iOS and macOS before the reader expands the section: six, two full rows of a phone's three.
-    static let gridPreview = 6
+    /// Grid cards shown before the reader expands the section: two full rows on every client (#5371) —
+    /// a phone's three across, a Mac's five, an iPad's six.
+    static var gridPreview: Int { gridColumns * 2 }
+    /// Columns on every client (#5371): a phone's three, a Mac's five, an iPad's six.
+    static var gridColumns: Int {
+        #if os(macOS)
+        5
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
+        #else
+        3
+        #endif
+    }
     private(set) var people: [Contributor]
     private var checking = false
     private let defaults: UserDefaults
@@ -4538,17 +4549,19 @@ struct ContributorsSection: View {
 struct ContributorsSection: View {
     @State private var expanded = false
     private var list: ContributorList { .shared }
+    private var preview: Int { ContributorList.gridPreview }
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 12), count: ContributorList.gridColumns) }
 
     var body: some View {
         if !list.people.isEmpty {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? ContributorList.shown : ContributorList.gridPreview)
+                        list.people.prefix(expanded ? ContributorList.shown : preview)
                     )
                     VStack(spacing: 0) {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            columns: columns,
                             spacing: 16
                         ) {
                             ForEach(visible) { person in
@@ -4566,7 +4579,7 @@ struct ContributorsSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
 
-                        if list.people.count > ContributorList.gridPreview {
+                        if list.people.count > preview {
                             Divider().padding(.horizontal, 16)
                             Button { expanded.toggle() } label: {
                                 HStack {
@@ -4620,8 +4633,8 @@ struct ContributorsSection: View {
     static let shown = 20
     /// Rows shown on Apple TV before the reader asks for the rest.
     static let collapsed = 3
-    /// Grid cards shown on iOS and macOS before the reader expands the section: six, two full rows of a phone's three.
-    static let gridPreview = 6
+    /// Grid cards shown before expanding: two full rows on every client, as Contributors (#5371).
+    static var gridPreview: Int { ContributorList.gridPreview }
     private(set) var people: [Supporter]
     private var checking = false
     private let defaults: UserDefaults
@@ -4701,17 +4714,19 @@ struct SupportersSection: View {
 struct SupportersSection: View {
     @State private var expanded = false
     private var list: SupporterList { .shared }
+    private var preview: Int { SupporterList.gridPreview }
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 12), count: ContributorList.gridColumns) }
 
     var body: some View {
         if !list.people.isEmpty {
             Section {
                 SettingsCardContainer {
                     let visible = Array(
-                        list.people.prefix(expanded ? SupporterList.shown : SupporterList.gridPreview)
+                        list.people.prefix(expanded ? SupporterList.shown : preview)
                     )
                     VStack(spacing: 0) {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 96), spacing: 12)],
+                            columns: columns,
                             spacing: 16
                         ) {
                             ForEach(visible) { person in
@@ -4721,7 +4736,7 @@ struct SupportersSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
 
-                        if list.people.count > SupporterList.gridPreview {
+                        if list.people.count > preview {
                             Divider().padding(.horizontal, 16)
                             Button { expanded.toggle() } label: {
                                 HStack {
