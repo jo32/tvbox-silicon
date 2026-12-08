@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the Graphite deck (App/Turntable/turntable-graphite.glb), the Turntable player style's second record player.
+"""Builds the Walnut deck (App/Turntable/turntable-walnut.glb), the Turntable player style's second record player.
 
-The deck's shape follows vinyl-deck's Blender script (tools/assets/deck.py, its graphite finish; MIT, see
+The deck's shape follows vinyl-deck's Blender script (tools/assets/deck.py; MIT, see
 Design/turntable/README.md): the same plinth, platter, tonearm and controls, built here without Blender and written
 straight to a GLB with the node names TurntableStage looks up (`Turntable`, `Platter`, `Tonearm`, `stylus`). It has no
 record, sleeve, lid or stylus guard: the stage takes the record and the sleeves from turntable.glb.
 
-    Design/turntable/graphite.py [OUT.glb]
+    Design/turntable/walnut.py [OUT.glb]
 
-It also prints the numbers TurntableDeck.graphite needs (where the record sits, how the arm swings).
+It also prints the numbers TurntableDeck.walnut needs (where the record sits, how the arm swings).
 Space here is the source's: X right, Y to the back, Z up, in metres. The file is written Y up, Z to the front.
 """
 
@@ -65,8 +65,8 @@ def unit(a):
 # ---------------------------------------------------------------- materials (sRGB hex, metalness, roughness)
 
 MATERIALS = {
-    # Names TurntableStage dresses by: the lacquer is toned down, the turned metals their radial sheen.
-    "Graphite lacquer": ("2B2C2E", 0.0, 0.42),
+    # Names TurntableStage dresses by: the veneer gets its grain, the turned metals their radial sheen.
+    "Walnut veneer": ("5A3A22", 0.0, 0.5),
     "Turned platter": ("45464A", 1.0, 0.24),
     "Turned base": ("45464A", 1.0, 0.26),
     "Turned button": ("505155", 1.0, 0.22),
@@ -141,12 +141,20 @@ def arc(cs, cz, r, a0, a1, n):
             for i in range(n + 1)]
 
 
-def sweep(part, strips, materials, cap0=None, cap1=None, xf=IDENTITY):
+def sweep(part, strips, materials, cap0=None, cap1=None, xf=IDENTITY, boards=False):
     """Rings of a loop at (inset, height) pairs, joined by quads. A profile runs bottom, out, up, in, so faces point out.
     strips: [(points [(s, z)], loop, material index, smooth)]; cap0/cap1: the material index of the bottom and top caps."""
     rings_all = [[[(x, y, z) for x, y in loop(s)] for s, z in points] for points, loop, _, _ in strips]
     reach = max(math.hypot(p[0], p[1]) for rings in rings_all for ring in rings for p in ring) or 1.0
-    def uv(p): return (p[0] / (2 * reach) + 0.5, p[1] / (2 * reach) + 0.5)
+    def uv(p, normal=None): return (p[0] / (2 * reach) + 0.5, p[1] / (2 * reach) + 0.5)
+    if boards:
+        # Wood: each face is laid out flat from the side it looks to, all at one scale (0.6 m across the picture), with
+        # the grain (the picture's u) along the deck's width on top and in front, and along its depth on the sides.
+        def uv(p, normal=None):
+            ax, ay, az = (abs(c) for c in normal)
+            if az >= ax and az >= ay: return (p[0] / 0.6 + 0.5, p[1] / 0.6 + 0.5)
+            if ay >= ax: return (p[0] / 0.6 + 0.5, p[2] / 0.6 + 0.13)
+            return (p[1] / 0.6 + 0.5, p[2] / 0.6 + 0.57)
     for (points, loop, index, smooth), rings in zip(strips, rings_all):
         count = len(rings[0])
         def quad_normal(a, b, i):
@@ -173,12 +181,13 @@ def sweep(part, strips, materials, cap0=None, cap1=None, xf=IDENTITY):
                 if length(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))) < 1e-14 and \
                    length(cross(sub(corners[2], corners[0]), sub(corners[3], corners[0]))) < 1e-14:
                     continue
-                part.face(materials[index], corners, normals, [uv(p) for p in corners], xf)
+                flat = quad_normal(a, b, i)
+                part.face(materials[index], corners, normals, [uv(p, flat) for p in corners], xf)
     def cap(ring, index):
         normal = (0.0, 0.0, 0.0)
         for k in range(1, len(ring) - 1):
             normal = add(normal, cross(sub(ring[k], ring[0]), sub(ring[k + 1], ring[0])))
-        part.face(materials[index], ring, [normal] * len(ring), [uv(p) for p in ring], xf)
+        part.face(materials[index], ring, [normal] * len(ring), [uv(p, normal) for p in ring], xf)
     if cap0 is not None: cap(list(reversed(rings_all[0][0])), cap0)
     if cap1 is not None: cap(rings_all[-1][-1], cap1)
 
@@ -251,13 +260,13 @@ TIP = add(rotate(HEAD[0], (0, -0.0368, -0.0186)), HEAD[1])   # the stylus tip, i
 
 
 def build():
-    lacquer, platter_m, base_m, button_m = "Graphite lacquer", "Turned platter", "Turned base", "Turned button"
+    lacquer, platter_m, base_m, button_m = "Walnut veneer", "Turned platter", "Turned base", "Turned button"
     polished, steel, black, rubber = "Polished steel", "Steel", "Black anodized", "Rubber"
 
     body = Part()
     # The plinth on four feet: a 2 mm round bottom edge, a 4 mm round top edge, 22 mm corners.
     sweep(body, [([(-o, z) for o, z in arc(-0.002, 0.011, 0.002, -90, 0, 4)] + [(0, 0.056)], rrect(W, D, 0.022), 0, True),
-                 ([(-o, z) for o, z in arc(-0.004, 0.056, 0.004, 0, 90, 7)], rrect(W, D, 0.022), 0, True)], [lacquer], cap0=0, cap1=0)
+                 ([(-o, z) for o, z in arc(-0.004, 0.056, 0.004, 0, 90, 7)], rrect(W, D, 0.022), 0, True)], [lacquer], cap0=0, cap1=0, boards=True)
     for fx in (-1, 1):
         for fy in (-1, 1):
             lathe(body, [([(0.017, 0.0), (0.02, 0.002)], 0, False), ([(0.02, 0.002), (0.02, 0.0095)], 0, True)], [rubber], 48, cap0=0,
@@ -340,7 +349,7 @@ def y_up(v):
 def write(path, parts):
     names = list(MATERIALS)
     document = {
-        "asset": {"version": "2.0", "generator": "Design/turntable/graphite.py"},
+        "asset": {"version": "2.0", "generator": "Design/turntable/walnut.py"},
         "scene": 0, "scenes": [{"nodes": [0]}],
         "materials": [], "meshes": [], "accessors": [], "bufferViews": [], "buffers": [{"byteLength": 0}],
     }
@@ -386,7 +395,7 @@ def write(path, parts):
     axis = (*PC, 0.0)
     document["nodes"] = [
         {"name": "Turntable", "children": [1, 2, 3]},
-        {"name": "Graphite deck", "mesh": mesh("Graphite deck", body, (0, 0, 0))},
+        {"name": "Walnut deck", "mesh": mesh("Walnut deck", body, (0, 0, 0))},
         {"name": "Platter", "translation": list(y_up(axis)), "children": [4]},
         {"name": "Tonearm", "translation": list(y_up(pivot)), "children": [5, 6]},
         {"name": "Platter metal", "mesh": mesh("Platter metal", platter, (0, 0, 0))},
@@ -407,7 +416,7 @@ def write(path, parts):
 
 
 def numbers():
-    """What TurntableDeck.graphite states: where the record sits and how the arm reaches it, in the file's space."""
+    """What TurntableDeck.walnut states: where the record sits and how the arm reaches it, in the file's space."""
     # turntable.glb's record: its lower face 1.23 mm under its origin, its upper 0.72 mm over it.
     record_under, record_over = 0.00123, 0.00072
     disc = (PC[0], PC[1], PLATTER_TOP + record_under)
@@ -439,7 +448,7 @@ def numbers():
 
 
 if __name__ == "__main__":
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent.parent / "App" / "Turntable" / "turntable-graphite.glb"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent.parent / "App" / "Turntable" / "turntable-walnut.glb"
     points, triangles = write(out, build())
     print(f"{out}: {out.stat().st_size} bytes, {points} points, {triangles} triangles")
     print(json.dumps(numbers(), indent=2))

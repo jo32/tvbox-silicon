@@ -1096,12 +1096,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-vinyl-deck (the Graphite record player's shape)
+vinyl-deck (the Walnut record player's shape)
 https://github.com/madebyalexander/vinyl-deck
 
-MIT License. The Graphite deck in Music's Turntable player style follows the
+MIT License. The Walnut deck in Music's Turntable player style follows the
 measurements of its turntable model; the model file is built by Yingxia's own
-script (Design/turntable/graphite.py). None of its pictures or sounds are used.
+script (Design/turntable/walnut.py). None of its pictures or sounds are used.
 
 MIT License
 

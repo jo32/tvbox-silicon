@@ -33,11 +33,11 @@ struct TurntableInputs: Equatable, Sendable {
     var bottom: Double = 0.2
 }
 
-/// The record player on the stage. Classic: the belt-drive deck under a smoked lid (turntable.glb). Graphite: an open deck
-/// in dark lacquer with a turned-metal platter (turntable-graphite.glb, built by Design/turntable/graphite.py). Both play
+/// The record player on the stage. Classic: the belt-drive deck under a smoked lid (turntable.glb). Walnut: an open deck
+/// in walnut wood with a turned-metal platter (turntable-walnut.glb, built by Design/turntable/walnut.py). Both play
 /// the same records from the same shelf; the viewer picks one in the player.
 enum TurntableDeck: String, CaseIterable, Sendable {
-    case classic, graphite
+    case classic, walnut
 
     /// The viewer's pick (UserDefaults).
     static let key = "music.turntable.deck"
@@ -46,11 +46,11 @@ enum TurntableDeck: String, CaseIterable, Sendable {
     var resource: String? {
         switch self {
         case .classic: nil
-        case .graphite: "turntable-graphite"
+        case .walnut: "turntable-walnut"
         }
     }
 
-    /// Where a deck's moving parts turn, from its build (Design/turntable/motion.py, graphite.py), in metres and degrees.
+    /// Where a deck's moving parts turn, from its build (Design/turntable/motion.py, walnut.py), in metres and degrees.
     struct Shape: Sendable {
         /// The record's place on the platter.
         var discCenter: SIMD3<Float>
@@ -65,6 +65,8 @@ enum TurntableDeck: String, CaseIterable, Sendable {
         /// The deck's box, its lid apart, for the framing.
         var low: SIMD3<Float>
         var high: SIMD3<Float>
+        /// How briskly the arm lifts, swings and lowers, against the classic deck's 1.
+        var armPace: Float = 1
     }
 
     var shape: Shape {
@@ -72,10 +74,12 @@ enum TurntableDeck: String, CaseIterable, Sendable {
         case .classic:
             Shape(discCenter: SIMD3(-0.00831, 0.06398, 0.0074), armRaised: -4.5, armLowered: -0.511, leadInYaw: -10.502, runOutSwing: 16,
                   reach: 40, low: SIMD3(-0.205, 0, -0.2), high: SIMD3(0.205, 0.12, 0.19))
-        case .graphite:
-            // Its pivot stands further from the platter, so the arm swings further round to reach the record.
+        case .walnut:
+            // Its pivot stands further from the platter, so the arm swings further round to reach the record: three
+            // times as far to the lead-in. With no lid to wait for either, the arm moves that much more briskly, or the
+            // needle would be slow to the record.
             Shape(discCenter: SIMD3(-0.05, 0.07913, 0), armRaised: -3.874, armLowered: 0.037, leadInYaw: -30.329, runOutSwing: 20.2,
-                  reach: 62, low: SIMD3(-0.23, 0, -0.18), high: SIMD3(0.23, 0.118, 0.18))
+                  reach: 62, low: SIMD3(-0.23, 0, -0.18), high: SIMD3(0.23, 0.118, 0.18), armPace: 3)
         }
     }
 }
@@ -141,6 +145,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         var orbitPitch: Float = 0
         /// The front sleeve's foot on screen (MusicTurntableNowPlaying's caption).
         var caption: (x: Double, y: Double, width: Double, alpha: Double) = (0.22, 0.7, 0.25, 0)
+        /// The record on the platter and whether the arm is over it, as of the last frame (for `take(from:)`).
+        var seated: String?
+        var armOut = false
     }
 
     // The model.
@@ -160,7 +167,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     private let ground = SCNNode()
     private let key = SCNNode()
     private let glow = SCNNode()
-    /// The Graphite deck's turned metal (platter, arm base, buttons): its sheen is a picture that keeps to the light.
+    /// The Walnut deck's turned metal (platter, arm base, buttons): its sheen is a picture that keeps to the light.
     private var turned: [SCNMaterial] = []
     private var sheenTurn: Float = .nan
     /// Where the lights stand with the deck unturned; the viewer's turn takes them round with the camera (layoutCamera).
@@ -325,8 +332,8 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             }
         }
         sleeveTemplate.enumerateHierarchy { item, _ in item.castsShadow = false }
-        if kind == .graphite {
-            dressGraphite()
+        if kind == .walnut {
+            dressWalnut()
             // No smoked lid over the record here: its label, lit directly, is toned down so a pale cover doesn't glare.
             label?.multiply.contents = CGColor(gray: 0.5, alpha: 1)
         }
@@ -513,7 +520,13 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         placeDisc(index: index, inputs: inputs, covers: state.covers)
         poseDeck()
         let caption = measureCaption(aspect: Float(max(0.3, min(3, inputs.aspect))))
-        lock.withLock { $0.caption = caption }
+        let seated: String? = if case .seated(let id) = phase { id } else { nil }
+        let armOut = armYaw < -2
+        lock.withLock {
+            $0.caption = caption
+            $0.seated = seated
+            $0.armOut = armOut
+        }
         let moving = deckMoves || armMoves || viewMoves || newCovers || state.dragging || state.scroll != state.scrollTarget
             || turnHold > 0 || turnFade < 1
         found = moving ? .moving : platterVelocity != 0 ? .spinning : .still
@@ -583,11 +596,12 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         let atYaw = abs(armYaw - yawTarget) < 0.35
         // Lift, swing, then lower: the arm only swings while raised.
         let pitchTarget: Float = if !atYaw { shape.armRaised } else if playingHere { inputs.playing ? shape.armLowered : shape.armRaised } else { 0 }
-        armPitch = approach(armPitch, pitchTarget, rate: 9, dt: dt)
+        let pace = shape.armPace
+        armPitch = approach(armPitch, pitchTarget, rate: 9 * min(pace, 2), dt: dt)
         if abs(armPitch - shape.armRaised) < 0.4 || atYaw {
             // Eased: fast across the record, slow near where it's going.
             let distance = yawTarget - armYaw
-            let speed = min(22, max(1.5, abs(distance) * 4))
+            let speed = min(22 * pace, max(1.5 * pace, abs(distance) * 4 * min(pace, 2)))
             armYaw = approach(armYaw, yawTarget, rate: speed, dt: dt)
         }
         let guardTarget = armYaw < -1.5 ? Self.guardOpen : 0
@@ -892,22 +906,28 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         }
     }
 
-    // MARK: The Graphite deck's finish
+    // MARK: The Walnut deck's finish
 
     /// Which way the sheen's picture turns for a turn of the camera.
     private static let sheenSign: Float = 1
 
     /// What the model's plain colours can't say: the lacquer's low, cool reflection, and the turned metal's sheen.
-    private func dressGraphite() {
+    private func dressWalnut() {
         let sheen = Self.turnedSheen()
         deck.enumerateHierarchy { item, _ in
             for material in item.geometry?.materials ?? [] {
                 switch material.name {
-                case "Graphite lacquer":
-                    // A top this broad and bare mirrors the softbox overhead, which washed the dark lacquer to a warm
-                    // taupe. A PBR material has no dial for how much it reflects, so the whole of it is toned down, and
-                    // cooled, after the lighting.
-                    material.multiply.contents = CGColor(srgbRed: 0.50, green: 0.53, blue: 0.60, alpha: 1)
+                case "Walnut veneer":
+                    if let grain = Self.walnutGrain() {
+                        material.diffuse.contents = grain
+                        material.diffuse.wrapS = .repeat
+                        material.diffuse.wrapT = .repeat
+                        material.diffuse.mipFilter = .linear
+                        material.diffuse.maxAnisotropy = 8
+                    }
+                    // A top this broad and bare mirrors the softbox overhead, which washes it pale. A PBR material has
+                    // no dial for how much it reflects, so the whole of it is toned down, to walnut's brown, after the lighting.
+                    material.multiply.contents = CGColor(srgbRed: 0.50, green: 0.43, blue: 0.39, alpha: 1)
                 case "Turned platter", "Turned base", "Turned button":
                     guard let sheen else { continue }
                     material.diffuse.contents = sheen
@@ -921,6 +941,60 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
                 }
             }
         }
+    }
+
+    /// Oiled walnut: brown boards with fine dark grain running along the picture (the model's UVs lay it along each
+    /// face), in slow waves the lines share so they stay side by side, and a few broader bands of lighter and darker wood.
+    /// It repeats across its width.
+    static func walnutGrain() -> CGImage? {
+        let side = 1024
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // The same wood every time: its own small generator.
+        var seed: UInt64 = 0x57A1_7E57
+        func random() -> CGFloat {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat((seed >> 33) & 0xFFFF) / 65535
+        }
+        let s = CGFloat(side)
+        context.setFillColor(CGColor(srgbRed: 0.42, green: 0.27, blue: 0.16, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: s, height: s))
+        func wave(_ x: CGFloat) -> CGFloat {
+            let t = x / s * 2 * .pi
+            return 9 * sin(t + 0.7) + 4 * sin(2 * t + 2.1) + 1.5 * sin(5 * t + 4.0)
+        }
+        func line(at y: CGFloat, width: CGFloat, color: CGColor, sway: CGFloat) {
+            let path = CGMutablePath()
+            for step in 0...64 {
+                let x = s * CGFloat(step) / 64
+                let point = CGPoint(x: x, y: y + wave(x) * sway)
+                if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            context.addPath(path)
+            context.setStrokeColor(color)
+            context.setLineWidth(width)
+            context.strokePath()
+        }
+        // Broad bands first, then the grain over them, then the pores.
+        for _ in 0..<26 {
+            let light = random() > 0.5
+            line(at: random() * s, width: 14 + random() * 46,
+                 color: light ? CGColor(srgbRed: 0.56, green: 0.38, blue: 0.23, alpha: 0.10 + random() * 0.14)
+                              : CGColor(srgbRed: 0.20, green: 0.11, blue: 0.06, alpha: 0.10 + random() * 0.16), sway: 1)
+        }
+        for _ in 0..<520 {
+            let dark = random() > 0.3
+            line(at: random() * s, width: 0.6 + random() * 2.2,
+                 color: dark ? CGColor(srgbRed: 0.16, green: 0.09, blue: 0.05, alpha: 0.10 + random() * 0.30)
+                             : CGColor(srgbRed: 0.62, green: 0.44, blue: 0.28, alpha: 0.06 + random() * 0.16), sway: 0.85 + random() * 0.3)
+        }
+        context.setFillColor(CGColor(srgbRed: 0.12, green: 0.07, blue: 0.04, alpha: 0.35))
+        for _ in 0..<2600 {
+            let x = random() * s, y = random() * s
+            context.fill(CGRect(x: x, y: y + wave(x), width: 5 + random() * 16, height: 0.8))
+        }
+        return context.makeImage()
     }
 
     /// Metal turned on a lathe carries fine rings, which spread a light into two bright fans across the middle, with two
@@ -950,10 +1024,35 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     /// The bright fans' line across the picture (radians).
     private static let sheenAxis = 0.6
 
-    /// A deck put on the stage in another's place fades in.
-    func fadeIn() {
+    /// A deck put on the stage in another's place carries on where that one was, before its first frame: the same
+    /// records and covers, the shelf and the view where the viewer left them, the record already on the platter and the
+    /// arm where the song is (no second flight from the sleeve). It fades in.
+    func take(from old: TurntableStage) {
+        let was = old.lock.withLock { $0 }
+        lock.withLock { state in
+            state.inputs = was.inputs
+            state.covers = was.covers
+            state.coversVersion = was.coversVersion + 1
+            state.scroll = was.scroll
+            state.scrollTarget = was.scrollTarget
+            state.followsCurrent = was.followsCurrent
+            state.orbitYaw = was.orbitYaw
+            state.orbitPitch = was.orbitPitch
+        }
+        if let id = was.seated {
+            phase = .seated(id)
+            if was.armOut {
+                armYaw = yaw(for: Float(was.inputs.progress))
+                armPitch = was.inputs.playing ? shape.armLowered : shape.armRaised
+                guardAngle = Self.guardOpen
+                if was.inputs.playing { platterVelocity = Self.platterSpeed }
+            }
+        }
         turnFade = 0
     }
+
+    /// The records whose covers the stage holds.
+    var coverIDs: Set<String> { lock.withLock { Set($0.covers.keys) } }
 
     // MARK: Camera and light
 

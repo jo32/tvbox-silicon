@@ -28,6 +28,9 @@ import AVKit
     @ObservationIgnored private var requested: Set<String> = []
     /// The deck being built, while it is.
     @ObservationIgnored private var loading: TurntableDeck?
+    /// Has the view that draws the stage get another stage ready to draw (shaders, meshes, textures), off the main
+    /// thread: shown cold, a new deck's first frame held everything up. Set by the scene view.
+    @ObservationIgnored var warm: ((TurntableStage) async -> Void)?
     /// Whether the panel beside the deck (records, lyrics, or neither) is the viewer's saved choice. The phone and
     /// Mac player remember it, so minimizing and reopening does not bring the shelf back (#5123); Apple TV's panel
     /// follows its transport bar instead.
@@ -52,7 +55,9 @@ import AVKit
     /// Reads the models and builds the stage with a deck on another thread: when the player opens, and when the viewer
     /// picks the other deck, which then takes the first one's place with the same records on the shelf.
     func load(_ deck: TurntableDeck) async {
-        guard stage?.kind != deck, loading != deck, !failed else { return }
+        // Back to the deck on the stage while the other is still being built: that build is dropped.
+        if stage?.kind == deck { loading = nil; return }
+        guard loading != deck, !failed else { return }
         loading = deck
         #if os(iOS)
         var light = true
@@ -74,15 +79,18 @@ import AVKit
         }.value
         // The viewer picked again meanwhile: that load has the last word.
         guard loading == deck else { return }
-        loading = nil
         // A deck that can't be read leaves the one on the stage where it is.
-        guard let built else { failed = stage == nil; return }
+        guard let built else { loading = nil; failed = stage == nil; return }
         built.onPace = { [weak self] pace in self?.pace = pace }
+        if stage != nil {
+            await warm?(built)
+            guard loading == deck else { return }
+        }
+        loading = nil
         if let old = stage {
-            built.inputs = old.inputs
-            built.fadeIn()
-            // The new stage has no covers yet: each is asked for again (from the cache).
-            requested.removeAll()
+            built.take(from: old)
+            // A cover still on its way goes to the old stage: it's asked for again.
+            requested = built.coverIDs
         }
         pace = .moving
         stage = built
@@ -220,7 +228,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
+                    TurntableSceneView(director: director, stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -564,7 +572,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             #endif
             case "pause": music.pause()
             // `deck` puts the other record player on the stage.
-            case "deck": deck = deck == .classic ? .graphite : .classic
+            case "deck": deck = deck == .classic ? .walnut : .classic
             // `turn` turns the deck round by 120° in steps, as a scroll would.
             case "turn":
                 for _ in 0..<24 {
@@ -590,7 +598,7 @@ extension TurntableDeck {
     var name: String {
         switch self {
         case .classic: L10n.text("Classic")
-        case .graphite: L10n.text("Graphite")
+        case .walnut: L10n.text("Walnut")
         }
     }
 }
@@ -696,6 +704,7 @@ private struct TurntableRoutePicker: UIViewRepresentable {
 
 /// The stage in a SceneKit view, clear so the backdrop shows through. It draws only while Now Playing is open.
 struct TurntableSceneView {
+    let director: TurntableDirector
     let stage: TurntableStage
     let active: Bool
     /// Still, there's nothing new to draw: the view stops until the stage moves again.
@@ -736,6 +745,16 @@ struct TurntableSceneView {
             view.scene = stage.scene
             view.pointOfView = stage.cameraNode
             view.delegate = stage
+        }
+        // The next deck is made ready by this view's own renderer, away from the main thread; two seconds at most.
+        director.warm = { [weak view] next in
+            guard let view else { return }
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                var open = true
+                let finish = { @MainActor in if open { open = false; done.resume() } }
+                view.prepare([next.scene]) { _ in Task { @MainActor in finish() } }
+                Task { @MainActor in try? await Task.sleep(for: .seconds(2)); finish() }
+            }
         }
         // The view keeps these: holding the view back weakly, or it never went away (with the stage and its textures, the
         // whole player) and every opening of the player added another.
@@ -987,7 +1006,7 @@ struct MusicTurntableTV: View {
             let size = proxy.size
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing, recordsPerPoint: 0,
+                    TurntableSceneView(director: director, stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing, recordsPerPoint: 0,
                                        scroll: { _ in }, endScroll: { _ in }, tap: { _ in })
                 } else if director.failed {
                     Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
