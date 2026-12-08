@@ -346,22 +346,43 @@ extension PlaybackHistoryEntry {
     /// Where an episode stopped on another source's copy of this title (#5388): a page reached after switching sources
     /// carries its own source's history alone, so the episode it opens starts at 0 even though the same episode was
     /// watched partway on the source before. The title matches however it is cased or spaced, and so does the episode:
-    /// its name, alone on this video, else its number, alone with it. The newest such entry wins.
-    public func crossSourcePosition(for episode: Episode, among episodes: [Episode], title: String) -> Double? {
+    /// its name, alone on its line, else its number, alone on it (第012集, 第12集), as `resumePosition(for:among:)` tells
+    /// an episode on another line; a film is its line's only video, whatever each source calls it (HD, 正片). Two shows
+    /// of one name are told apart by their years, when both give one. The newest record of the episode decides: one
+    /// finished since starts over, not at the place an older copy was left.
+    public func crossSourcePosition(for episode: Episode, among episodes: [Episode], title: String, year: String? = nil) -> Double? {
         let wanted = TitleMatch.normalize(title)
-        guard !wanted.isEmpty, !episode.name.isEmpty else { return nil }
+        guard !wanted.isEmpty else { return nil }
+        let line = episodes.filter { $0.flag == episode.flag }
         let name = TitleMatch.normalize(episode.name)
         let number = CatalogDanmakuMatcher.episodeNumber(episode.name)
-        for entry in entries where entry.resumePosition > 1 {
+        let year = Self.releaseYear(year)
+        // Worked out once, and only when a record of the title asks.
+        var nameAlone: Bool?, numberAlone: Bool?
+        for entry in entries {
             guard TitleMatch.normalize(entry.context.videoName) == wanted else { continue }
-            if name == TitleMatch.normalize(entry.context.episodeName),
-               episodes.lazy.filter { TitleMatch.normalize($0.name) == name }.count == 1 { return entry.resumePosition }
-            if let number, let saved = CatalogDanmakuMatcher.episodeNumber(entry.context.episodeName), saved == number,
-               episodes.lazy.filter { CatalogDanmakuMatcher.episodeNumber($0.name) == number }.count == 1 {
-                return entry.resumePosition
+            // Sources often disagree by a year (the premiere here or abroad); a remake is further away.
+            if let year, let saved = Self.releaseYear(entry.context.year), abs(saved - year) > 1 { continue }
+            let savedNumber = CatalogDanmakuMatcher.episodeNumber(entry.context.episodeName)
+            let same: Bool
+            if !name.isEmpty, name == TitleMatch.normalize(entry.context.episodeName) {
+                if nameAlone == nil { nameAlone = line.lazy.filter { TitleMatch.normalize($0.name) == name }.count == 1 }
+                same = nameAlone == true
+            } else if let number, number == savedNumber {
+                if numberAlone == nil { numberAlone = line.lazy.filter { CatalogDanmakuMatcher.episodeNumber($0.name) == number }.count == 1 }
+                same = numberAlone == true
+            } else {
+                same = line.count == 1 && number == nil && savedNumber == nil
             }
+            if same { return entry.resumePosition > 1 ? entry.resumePosition : nil }
         }
         return nil
+    }
+
+    /// The year in a source's year field: "2014", "2014-05-01", "2014年". Nil when it gives none.
+    private static func releaseYear(_ text: String?) -> Int? {
+        guard let match = text?.firstMatch(of: /(?:19|20)\d{2}/) else { return nil }
+        return Int(match.output)
     }
 
     /// `entries` (newest first) with each title once, in the place of its newest line.

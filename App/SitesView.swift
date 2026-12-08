@@ -4386,8 +4386,8 @@ struct VideoDetailView: View {
     /// on the source before goes on from there (#5388).
     private func resumePosition(for episode: Episode) -> Double? {
         if let same = watchHistory?.resumePosition(for: episode, among: currentVideo().episodes) { return same }
-        return store.playbackHistory.crossSourcePosition(for: episode, among: currentVideo().episodes,
-                                                         title: currentVideo().name)
+        let video = currentVideo()
+        return store.playbackHistory.crossSourcePosition(for: episode, among: video.episodes, title: video.name, year: video.year)
     }
     /// The line of the episode playing, else of the one watched last, while the details still have it: the page opens
     /// on that line so the episode shows in its list, not on the first line (#362).
