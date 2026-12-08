@@ -55,6 +55,11 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// Puts `new` at the end.
     public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
 
+    /// Puts `new` among the songs still to come, each at a random place: more songs of a list that plays shuffled.
+    public mutating func mix(_ new: [MusicTrack]) {
+        for track in new { tracks.insert(track, at: Int.random(in: (tracks.isEmpty ? 0 : index + 1)...tracks.count)) }
+    }
+
     /// Puts a fuller copy of a queued song, found after it was queued (its cover, other catalogs' IDs), in the place
     /// of every copy of it (#3865). False when nothing changed.
     @discardableResult public mutating func widen(_ track: MusicTrack) -> Bool {

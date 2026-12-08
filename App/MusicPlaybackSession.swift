@@ -90,6 +90,10 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The songs after this one play in random order; turning it off puts the queue back as it came.
     private(set) var shuffled = false
     private var unshuffled: [MusicTrack]?
+    /// Reads the later pages of a paged album or playlist behind the queue it started (`play(_:of:from:after:mixed:)`).
+    private var restTask: Task<Void, Never>?
+    /// Shuffle started that queue: what is read behind it goes among the songs still to come.
+    private var restMixed = false
     /// Shuffle as a mode, like Repeat (#5180): remembered across launches, and a new list of songs starts shuffled.
     /// Set by turning shuffle on or off while songs play. What a source sends (an audiobook's chapters, a podcast's
     /// episodes) always starts in its own order, and turning shuffle on there doesn't shuffle the next album.
@@ -439,6 +443,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// unless `keepingOrder` (a saved queue played again as it was).
     func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil, keepingOrder: Bool = false) {
         guard let current = queue.current else { return }
+        restTask?.cancel(); restTask = nil; restMixed = false
         givenStream = stream.map { (current.id, $0) }
         if shuffleMode, !keepingOrder, current.source == nil, queue.tracks.count > 1 {
             // The chosen song first, then every other song of the list in random order, those before it too: a song
@@ -528,6 +533,36 @@ typealias MusicTrack = TVCore.MusicTrack
         shuffled.toggle()
         // Turned on or off while songs play, it's how the next list starts too (#5180).
         if current.source == nil { shuffleMode = shuffled }
+    }
+
+    /// Plays the songs read so far of an album or playlist whose catalog lists it a page at a time, and reads the pages
+    /// after `page` behind them, up to as many as such a list read at once when it opened (`MusicCollections.eagerPages`):
+    /// the queue is the list, not only the part its page had shown when Play was pressed. `mixed`: Shuffle was
+    /// pressed, so the songs that follow go among those still to come.
+    func play(_ queue: MusicQueue, of collection: MusicCollection, from source: any MusicPagedCollectionSource, after page: Int, mixed: Bool = false) {
+        play(queue)
+        restMixed = mixed
+        guard self.queue != nil, page >= 1, page < MusicCollections.eagerPages else { return }
+        restTask = Task { [weak self] in
+            for next in (page + 1)...MusicCollections.eagerPages {
+                guard let found = try? await source.tracks(of: collection, page: next), !Task.isCancelled, let self,
+                      self.extend(found, of: collection) else { return }
+            }
+        }
+    }
+
+    /// More songs of the album or playlist that plays, read after it started: at the end of the queue, or among the
+    /// songs still to come when it plays shuffled. Songs already queued are left out. False when there was nothing new,
+    /// or something else plays now.
+    @discardableResult func extend(_ tracks: [MusicTrack], of collection: MusicCollection) -> Bool {
+        guard var queue, queue.collection?.id == collection.id else { return false }
+        let known = Set((unshuffled ?? queue.tracks).map(\.id))
+        let fresh = tracks.filter { !known.contains($0.id) }
+        guard !fresh.isEmpty else { return false }
+        if shuffled || restMixed { queue.mix(fresh) } else { queue.append(fresh) }
+        self.queue = queue
+        unshuffled?.append(contentsOf: fresh)
+        return true
     }
 
     /// Plays `tracks` after this song; with nothing playing, plays them now.

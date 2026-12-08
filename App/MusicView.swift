@@ -848,7 +848,7 @@ struct MusicArtistView: View {
     }
 }
 
-/// An album or playlist: its tracks, Play and Shuffle. Playing a track queues what has loaded from it.
+/// An album or playlist: its tracks, Play and Shuffle. Playing a track queues the whole list from it.
 /// A catalog that pages (music extensions) is read a page at a time as the list scrolls, so the page opens on its
 /// first songs instead of every page's worth, each with its own cover requests.
 struct MusicCollectionView: View {
@@ -865,20 +865,14 @@ struct MusicCollectionView: View {
     @State private var error: String?
     /// A later page failed: the songs already loaded stay, and the foot of the list offers to try again.
     @State private var pageError: String?
+    /// Play, Shuffle or a song was pressed here: the pages read after that go to the queue as well.
+    @State private var started = false
     /// The album in Apple Music's catalog, for its notes, release date and label.
     @State private var apple: AppleMusicCatalog.Album?
 
     static func details(_ collection: MusicCollection) -> String {
         [collection.subtitle, collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.year, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
-    }
-
-    /// What the header says instead of the count while the list is still growing: "20 of 100 songs" when the
-    /// collection names a count, and just how many have loaded when it does not.
-    private var progressDetail: String? {
-        guard tracks.count > 0 else { return nil }
-        if let count = collection.trackCount, tracks.count < count { return L10n.text("%lld of %lld songs", tracks.count, count) }
-        return L10n.text("%lld songs", tracks.count)
     }
 
     var body: some View {
@@ -889,7 +883,7 @@ struct MusicCollectionView: View {
                 #endif
                 #if os(macOS)
                 MusicCollectionHeader(collection: collection, tracks: tracks, apple: apple?.artwork,
-                                      loaded: moreToCome ? progressDetail : nil).padding(.bottom, 28)
+                                      play: { play($0, shuffled: $1) }, whole: rest).padding(.bottom, 28)
                 #else
                 header.padding(.bottom, 24)
                 #endif
@@ -902,15 +896,22 @@ struct MusicCollectionView: View {
                 }
                 #if os(macOS)
                 MusicSongTable(tracks: tracks, numbered: collection.kind == .album, onLastRowAppear: loadNextPage) {
-                    store.music.play(MusicQueue(tracks: tracks, start: $0, collection: collection))
+                    play(MusicQueue(tracks: tracks, start: $0, collection: collection))
                 }
                 #else
                 ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
                     MusicTrackRow(track: track, number: index + 1) {
-                        store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
+                        play(MusicQueue(tracks: tracks, start: index, collection: collection))
                     }
                     // Reaching the last song reads the next page, and the spinner below it says so while it waits.
                     .onAppear { if index == tracks.count - 1 { loadNextPage() } }
+                }
+                #endif
+                #if os(macOS)
+                // The table is a lazy stack inside this one, and its last row does not always come into view at the
+                // foot of a first page taller than the window; this line below the table does.
+                if moreToCome, !loadingMore, pageError == nil, !tracks.isEmpty {
+                    Color.clear.frame(height: 1).onAppear { loadNextPage() }
                 }
                 #endif
                 if loadingMore {
@@ -969,23 +970,18 @@ struct MusicCollectionView: View {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
                     Text(Self.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                    if moreToCome {
-                        // The list is still growing: Play and Shuffle take what has loaded, and the page says how much.
-                        Label(progressDetail ?? L10n.text("More songs load as you scroll"), systemImage: "arrow.down")
-                            .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                    }
                 }
             }
             HStack(spacing: 10) {
-                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                    Button { play(MusicQueue(tracks: tracks, collection: collection)) } label: {
                         Label(L10n.text("Play"), systemImage: "play.fill")
                     }
                     .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                    Button { play(MusicQueue.shuffled(tracks, collection: collection), shuffled: true) } label: {
                         Label(L10n.text("Shuffle"), systemImage: "shuffle")
                     }
                     .controlButton()
-                    MusicDownloadButton(tracks: tracks, collection: collection).controlButton()
+                    MusicDownloadButton(tracks: tracks, collection: collection, whole: rest).controlButton()
                     MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
             }
             .fixedSize()
@@ -1005,9 +1001,8 @@ struct MusicCollectionView: View {
         defer { loading = false }
         do {
             if let paged = source as? any MusicPagedCollectionSource {
-                let first = try await paged.tracks(of: collection, page: 1)
-                tracks = first
-                nextPage = continuation(after: first, page: 1)
+                tracks = try await paged.tracks(of: collection, page: 1)
+                nextPage = tracks.isEmpty ? nil : 2
             } else {
                 tracks = try await source.tracks(of: collection)
                 nextPage = nil
@@ -1018,8 +1013,8 @@ struct MusicCollectionView: View {
     }
 
     /// Called as the last song comes into view: reads the next page, once, even when the row reappears (a scroll back
-    /// and forth, or a page that answered nothing new). A page that fails leaves the songs already shown, and the foot
-    /// of the list offers to try it again (`retryPage`).
+    /// and forth). A page that fails leaves the songs already shown, and the foot of the list offers to try it again
+    /// (`retryPage`).
     private func loadNextPage() { pageLoad() }
 
     /// Asks for the failed page again, from the foot of the list.
@@ -1036,32 +1031,56 @@ struct MusicCollectionView: View {
         Task { await fetch(page) }
     }
 
-    /// The page after `page`, or nil when there is nothing more: the collection's count says the list is complete, a
-    /// short page is the last (as the app has always taken it, unless the count says more is coming), or a page only
-    /// repeated songs already listed (a list that ignores the page) brings no new songs.
-    private func continuation(after found: [MusicTrack], page: Int, fresh: Bool = true) -> Int? {
-        guard !found.isEmpty, fresh else { return nil }
-        let count = collection.trackCount
-        if let count, tracks.count >= count { return nil }
-        if found.count < MusicCollections.pageSize, count == nil { return nil }
-        return page + 1
-    }
-
+    /// Reads `page` and adds its new songs. The list ends at a page that brings none (an empty one, or one that only
+    /// repeats songs already listed: a list that ignores the page), as it always has, and at `trackLimit`. A page
+    /// shorter than the one before is not the end: extensions answer pages of their own size. The queue this page
+    /// started gets the songs too.
     private func fetch(_ page: Int) async {
-        guard let source = store.musicSearch.source(for: collection.platform),
-              let paged = source as? any MusicPagedCollectionSource else { loadingMore = false; return }
         defer { loadingMore = false }
+        guard let paged = store.musicSearch.source(for: collection.platform) as? any MusicPagedCollectionSource else { nextPage = nil; return }
         do {
             let found = try await paged.tracks(of: collection, page: page)
             let known = Set(tracks.map(\.id))
             let fresh = found.filter { !known.contains($0.id) }
             tracks += fresh
-            nextPage = continuation(after: found, page: page, fresh: !fresh.isEmpty)
+            nextPage = fresh.isEmpty || tracks.count >= MusicCollections.trackLimit ? nil : page + 1
+            if started { store.music.extend(fresh, of: collection) }
         } catch {
             // The songs already listed stay; the foot of the list says what went wrong, once, rather than asking again
             // every time it comes into view.
             pageError = MusicProviderError(error).localizedDescription + " (" + MusicProviderError(error).detail + ")"
         }
+    }
+
+    /// Plays `queue`, made of the songs read so far. When the catalog has more pages the player reads on behind it
+    /// (`MusicPlaybackSession.play(_:of:from:after:mixed:)`), so Play and Shuffle take the album or playlist as they
+    /// did when its page read it at once, not only the part the page has shown.
+    private func play(_ queue: MusicQueue, shuffled: Bool = false) {
+        started = true
+        if let page = nextPage, let paged = store.musicSearch.source(for: collection.platform) as? any MusicPagedCollectionSource {
+            store.music.play(queue, of: collection, from: paged, after: page - 1, mixed: shuffled)
+        } else {
+            store.music.play(queue)
+        }
+    }
+
+    /// `whole`, for Cache and Add to Up Next while there are pages still to read; nil once `tracks` is the whole list.
+    private var rest: (() async -> [MusicTrack])? {
+        guard moreToCome else { return nil }
+        return { await whole() }
+    }
+
+    /// The songs as the list was read when its page opened, before it paged (`MusicCollections.eagerPages` pages): for
+    /// Cache and Add to Up Next, which take the list whole.
+    private func whole() async -> [MusicTrack] {
+        // Bounded: a page on its way is waited for, never for ever.
+        for _ in 0..<200 {
+            guard let page = nextPage, page <= MusicCollections.eagerPages, pageError == nil else { break }
+            if loadingMore { try? await Task.sleep(for: .milliseconds(100)); continue }
+            loadingMore = true
+            await fetch(page)
+        }
+        return tracks
     }
 }
 

@@ -479,8 +479,10 @@ struct MusicCollectionHeader: View {
     let tracks: [MusicTrack]
     /// Apple Music's cover of the album, when its catalog has it (`MusicLargeArtwork`).
     var apple: String?
-    /// Overrides the count in the details line while a paged catalog is still loading: "20 of 100 songs".
-    var loaded: String?
+    /// How the page of a catalog that pages starts a queue (the player reads the rest behind it); nil plays `tracks`.
+    var play: ((MusicQueue, _ shuffled: Bool) -> Void)?
+    /// The whole list when `tracks` is only the part read so far, for Add to Up Next and Cache; nil when it is all.
+    var whole: (() async -> [MusicTrack])?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 28) {
@@ -496,20 +498,22 @@ struct MusicCollectionHeader: View {
                 Text(details).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 2)
                 Spacer(minLength: 18)
                 HStack(spacing: 10) {
-                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                    Button { start(MusicQueue.shuffled(tracks, collection: collection), shuffled: true) } label: {
                         Image(systemName: "shuffle").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Shuffle")).accessibilityLabel(L10n.text("Shuffle"))
-                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                    Button { start(MusicQueue(tracks: tracks, collection: collection), shuffled: false) } label: {
                         Label(L10n.text("Play"), systemImage: "play.fill").frame(width: 92, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle())
-                    Button { store.music.addToUpNext(tracks) } label: {
+                    Button {
+                        if let whole { Task { store.music.addToUpNext(await whole()) } } else { store.music.addToUpNext(tracks) }
+                    } label: {
                         Image(systemName: "plus").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Add to Up Next")).accessibilityLabel(L10n.text("Add to Up Next"))
                     .disabled(store.music.isUpNextTail(tracks))
-                    MusicDownloadButton(tracks: tracks, collection: collection, side: 34).buttonStyle(MusicHeaderButtonStyle())
+                    MusicDownloadButton(tracks: tracks, collection: collection, side: 34, whole: whole).buttonStyle(MusicHeaderButtonStyle())
                     MusicCollectionLikeButton(collection: collection, iconOnly: true, side: 34).buttonStyle(MusicHeaderButtonStyle())
                         .help(L10n.text(store.favorites.contains(collection) ? "Unlike" : "Like"))
                 }
@@ -520,9 +524,13 @@ struct MusicCollectionHeader: View {
         }
     }
 
+    private func start(_ queue: MusicQueue, shuffled: Bool) {
+        if let play { play(queue, shuffled) } else { store.music.play(queue) }
+    }
+
     private var details: String {
         [L10n.text(collection.kind == .album ? "Album" : "Playlist"), collection.year,
-         loaded ?? collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
+         collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }

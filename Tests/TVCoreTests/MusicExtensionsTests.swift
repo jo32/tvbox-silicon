@@ -190,9 +190,9 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
                                title: "Long", trackCount: 40)
 
     let first = try await catalog.tracks(of: long)
-    #expect(first.count == MusicCollections.pageSize && first.map(\.title) == (1...20).map { "Song \($0)" })
+    #expect(first.count == 20 && first.map(\.title) == (1...20).map { "Song \($0)" })
     let second = try await catalog.tracks(of: long, page: 2)
-    #expect(second.count == MusicCollections.pageSize && second.map(\.title) == (21...40).map { "Song \($0)" })
+    #expect(second.count == 20 && second.map(\.title) == (21...40).map { "Song \($0)" })
     #expect(try await catalog.tracks(of: long, page: 3).isEmpty)
 
     // A catalog an extension lists as a single page answers its one song, and the screen stops there.
@@ -203,15 +203,15 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
 
     // The whole list, when a caller needs it rather than a screen that scrolls: pages read until one adds nothing.
     #expect(try await catalog.allTracks(of: long).map(\.title) == (1...40).map { "Song \($0)" })
-    // A short page that the collection's count says is not the last goes on; past the count, it stops.
+    // A short page is not the last: pages are as long as the extension makes them. The list ends where one is empty.
     let shortPages = MusicCollection(kind: .playlist, platform: .ext,
                                      collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"short-songs"}"#),
                                      title: "Short", trackCount: 15)
     #expect(try await catalog.allTracks(of: shortPages).count == 15)
-    // A short page with no count to go by is the last, and a page that only repeats what is listed ends it too.
+    // The same without a count to go by, and a page that only repeats what is listed ends the list too.
     let uncounted = MusicCollection(kind: .playlist, platform: .ext,
                                     collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"short-songs"}"#), title: "Short")
-    #expect(try await catalog.allTracks(of: uncounted).count == 12)
+    #expect(try await catalog.allTracks(of: uncounted).count == 15)
     let repeating = MusicCollection(kind: .playlist, platform: .ext,
                                     collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"one-per-page"}"#), title: "Repeat")
     #expect(try await catalog.allTracks(of: repeating).map(\.title) == ["Song 7"])

@@ -508,6 +508,8 @@ struct MusicDownloadButton: View {
     var collection: MusicCollection?
     /// The Mac header's buttons have a fixed size.
     var side: CGFloat?
+    /// The whole list when `tracks` is only the part of it read so far (a catalog that pages): read when pressed.
+    var whole: (() async -> [MusicTrack])?
 
     var body: some View {
         let library = MusicDownloadLibrary.shared
@@ -517,7 +519,9 @@ struct MusicDownloadButton: View {
         let queued = kept && !tracks.isEmpty && items.count == tracks.count && !items.contains { $0.status == .failed }
         let done = queued && items.allSatisfy { $0.status == .completed }
         let label = L10n.text(done ? "Cached" : queued ? "Caching" : "Cache")
-        Button { library.download(tracks, from: collection) } label: {
+        Button {
+            if let whole { Task { library.download(await whole(), from: collection) } } else { library.download(tracks, from: collection) }
+        } label: {
             Label(label, systemImage: done ? "checkmark.circle" : queued ? "arrow.down.circle.dotted" : "arrow.down.circle")
                 #if !os(tvOS)
                 .labelStyle(.iconOnly)

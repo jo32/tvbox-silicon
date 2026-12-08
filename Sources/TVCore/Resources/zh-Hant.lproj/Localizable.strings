@@ -874,8 +874,6 @@
 "Continue Playing" = "繼續播放";
 "Stopped at %@" = "停在 %@";
 "%lld songs" = "%lld 首";
-"%lld of %lld songs" = "第 %lld 首，共 %lld 首";
-"More songs load as you scroll" = "繼續捲動會載入更多歌曲";
 "Loading more songs" = "正在載入更多歌曲";
 "Liked Songs" = "我喜歡的歌曲";
 "No Liked Songs" = "還沒有喜歡的歌曲";

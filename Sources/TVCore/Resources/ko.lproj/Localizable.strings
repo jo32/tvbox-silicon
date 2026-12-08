@@ -875,8 +875,6 @@
 "Continue Playing" = "이어서 듣기";
 "Stopped at %@" = "%@에서 멈춤";
 "%lld songs" = "%lld곡";
-"%lld of %lld songs" = "%lld / %lld곡";
-"More songs load as you scroll" = "스크롤하면 다음 곡을 더 불러옵니다";
 "Loading more songs" = "곡을 더 불러오는 중";
 "Liked Songs" = "좋아하는 노래";
 "No Liked Songs" = "좋아하는 노래 없음";

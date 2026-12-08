@@ -56,36 +56,26 @@ public protocol MusicCollectionSource: Sendable {
 }
 
 /// A catalog that lists a collection's songs a page at a time, so its page can open on the first songs and read the
-/// rest as the viewer scrolls. `MusicCollections.pageSize` songs a page is the usual answer; a short or empty page is
-/// the last (unless the collection names a count that says more is coming), and so is one that only repeats songs
-/// already listed.
+/// rest as the viewer scrolls. The list ends at a page that brings no new songs: an empty one, or one that only
+/// repeats songs already listed (a list that ignores the page). Pages are as long as the catalog makes them, so a
+/// short one is not the last.
 public protocol MusicPagedCollectionSource: MusicCollectionSource {
-    /// One page of the tracks in order: the songs from `(page - 1) * MusicCollections.pageSize` on, or as many as the
-    /// catalog gives. `tracks(of:)` answers just its first page.
+    /// One page of the tracks in order, from page 1. `tracks(of:)` answers just the first.
     func tracks(of collection: MusicCollection, page: Int) async throws -> [MusicTrack]
 }
 
 public extension MusicCollectionSource {
-    /// Every song the catalog lists, at most `MusicCollections.trackLimit`: page by page when the catalog pages,
-    /// otherwise its whole `tracks(of:)` answer. For a caller that needs the complete list, not a screen that scrolls.
+    /// The list for a caller that takes it whole (the assistant plays it as one queue): a catalog that pages is read
+    /// for `MusicCollections.eagerPages` pages, as its page read it at once before it paged, or until a page brings
+    /// nothing new; any other catalog answers its `tracks(of:)`.
     func allTracks(of collection: MusicCollection) async throws -> [MusicTrack] {
         guard let paged = self as? any MusicPagedCollectionSource else { return try await tracks(of: collection) }
         var tracks: [MusicTrack] = [], seen = Set<String>()
-        var page = 1
-        // Never more requests than `trackLimit` songs would take, however a collection's count or pages misbehave.
-        let lastPage = MusicCollections.trackLimit / MusicCollections.pageSize + 1
-        while tracks.count < MusicCollections.trackLimit, page <= lastPage {
+        for page in 1...MusicCollections.eagerPages {
             try Task.checkCancellation()
-            let found = try await paged.tracks(of: collection, page: page)
-            let fresh = found.filter { seen.insert($0.id).inserted }
+            let fresh = try await paged.tracks(of: collection, page: page).filter { seen.insert($0.id).inserted }
             tracks += fresh
-            // A short page is the last, as the app has always taken it, unless the collection names a count that says
-            // more is coming. An empty page, or one that only repeats songs already listed (a list that ignores the
-            // page), ends it either way.
-            guard !fresh.isEmpty else { break }
-            if let count = collection.trackCount, tracks.count >= count { break }
-            if found.count < MusicCollections.pageSize, collection.trackCount == nil { break }
-            page += 1
+            guard !fresh.isEmpty, tracks.count < MusicCollections.trackLimit else { break }
         }
         return Array(tracks.prefix(MusicCollections.trackLimit))
     }
@@ -94,8 +84,10 @@ public extension MusicCollectionSource {
 public enum MusicCollections {
     /// A playlist can hold thousands of songs; a queue this long is plenty to play through.
     public static let trackLimit = 500
-    /// How many songs a paged catalog reads at a time. Music extensions answer about 20 a page.
-    public static let pageSize = 20
+    /// How many pages of a paged catalog's list are read behind the queue it starts, or for a caller that takes the
+    /// list whole: as many as its page read at once when it opened, before it read them as it scrolled. Music
+    /// extensions answer about 20 songs a page.
+    public static let eagerPages = 5
 
     /// Best first: the title the query names, then the artist or creator who is the whole query (by name, or by pinyin
     /// typed in Latin letters: "xufei" is 许飞), then titles holding the query, then an owner the query mentions;

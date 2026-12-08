@@ -467,9 +467,8 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicPagedCollectionSou
         }
     }
 
-    /// The songs of a list, one page at a time: `getSongs` answers about `MusicCollections.pageSize` a page, and the
-    /// screen stops at a page with fewer songs (or none) unless the collection names a count that says more is
-    /// coming. Opening a playlist therefore costs one page, not five.
+    /// The songs of a list, one page at a time, as `getSongs` answers them (about 20 a page). Opening a playlist
+    /// costs one page, not five; the screen reads the next as it scrolls, until one brings nothing new.
     public func tracks(of collection: MusicCollection, page: Int) async throws -> [MusicTrack] {
         guard let reference = MusicExtensionReference.decode(collection.collectionID), let item = library.item(reference.extensionID),
               page >= 1 else {
