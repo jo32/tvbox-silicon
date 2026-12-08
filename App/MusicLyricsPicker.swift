@@ -98,18 +98,25 @@ import UniformTypeIdentifiers
                             .disabled(loading != nil)
                             .accessibilityIdentifier("music.lyricsPicker.ttml." + candidate.id)
                         }
+                        #if os(macOS)
+                        // A list footer on the Mac keeps a fixed height: this longer sentence was cut off after one line
+                        // there, so it is a row of its own.
+                        Text(L10n.text("Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings."))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                            .listRowSeparator(.hidden)
+                        #endif
                     }
                 } header: {
                     Text(source == .ttml ? "AMLL TTML DB" : L10n.text("Music Platforms"))
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
+                        #if !os(macOS)
                         if source == .ttml {
-                            // On the Mac a list's footer is one line unless it may grow: the longer sentence was cut off.
                             Text(L10n.text("Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings."))
-                                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                         }
+                        #endif
                         Text(L10n.text("Pick the entry that matches the song playing. It is kept for this song."))
-                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
