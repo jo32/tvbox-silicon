@@ -623,7 +623,8 @@
 "Unable to save playback history: %@" = "재생 기록을 저장할 수 없습니다: %@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "이 기록의 소스가 현재 구독에 더 이상 없습니다. 계속하려면 해당 구독을 복원하세요.";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "이 즐겨찾기의 소스가 현재 구독에 더 이상 없습니다. 열려면 해당 구독을 복원하세요.";
-"The saved episode is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다. 회차를 다시 선택하세요.";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@ (%@까지 시청). 회차를 다시 선택하세요.";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@. 회차를 다시 선택하세요.";
 "Unable to resume playback: %@" = "이어서 재생할 수 없습니다: %@";
 "The player could not restore the saved position. Try again." = "플레이어가 저장된 위치를 복원하지 못했습니다. 다시 시도하세요.";
 "Automatically match the current episode" = "현재 회차 자동 매칭";
@@ -2418,6 +2419,10 @@
 "Curl" = "말아 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
 "Background Image" = "배경 이미지";
+"Custom Font" = "사용자 지정 글꼴";
+"Choose Font…" = "글꼴 선택…";
+"Change Font…" = "글꼴 변경…";
+"This font can't be used." = "이 글꼴은 사용할 수 없습니다.";
 "Choose Image…" = "이미지 선택…";
 "Change Image…" = "이미지 변경…";
 "Image Opacity" = "이미지 불투명도";
@@ -3317,6 +3322,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
 "Picks from this source" = "이 소스의 추천";
+"Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "행을 드래그하거나 화살표로 이동할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "‘편집’을 탭한 다음 행을 드래그해 순서를 바꿉니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
@@ -3412,6 +3418,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 가사";
 "Online TTML Lyrics" = "온라인 TTML 가사";
+"Lyrics in Now Playing" = "지금 재생 중에 가사 표시";
+"Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay와 잠금 화면에서 지금 부르는 가사 한 줄을 제목으로 표시하고, 그 아래에 곡명과 아티스트를 표시합니다.";
 "AMLL TTML DB Address" = "AMLL TTML DB 주소";
 "Official AMLL Service" = "AMLL 공식 서비스";
 "Custom Mirror" = "사용자 지정 미러";

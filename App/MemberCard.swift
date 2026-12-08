@@ -55,7 +55,8 @@ struct MemberCard: View {
             footer
         }
         .padding(Metrics.padding)
-        #if os(iOS)
+        // Mac fills the column like iPhone and iPad, level with the rows below (#5512).
+        #if os(iOS) || os(macOS)
         .frame(maxWidth: .infinity, minHeight: Metrics.minHeight)
         #else
         .frame(maxWidth: Metrics.maxWidth, minHeight: Metrics.minHeight)

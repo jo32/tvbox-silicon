@@ -131,6 +131,20 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     }
 }
 
+extension PlaybackHistoryContext {
+    /// What a resume says when the source no longer lists the record's episode (#5464): which episode it was and where
+    /// it stopped, as the player writes a time (29:30, 1:58:08), so the viewer knows which one to pick again. A record
+    /// with no position to speak of names the episode alone.
+    public func episodeUnavailableMessage(stoppedAt position: Double?) -> String {
+        let name = episodeName.isEmpty ? videoName : episodeName
+        guard let position, position >= 1 else {
+            return L10n.text("The saved episode %@ is no longer available from this source. Choose an episode again.", name)
+        }
+        let stopped = Duration.seconds(Int(position)).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        return L10n.text("The saved episode %@ at %@ is no longer available from this source. Choose an episode again.", name, stopped)
+    }
+}
+
 public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     public let context: PlaybackHistoryContext
     public let position: Double
@@ -341,6 +355,48 @@ extension PlaybackHistoryEntry {
     /// addresses, the newest line shows, unless only an older one `opens` (its source is on this device): then that one.
     public func visibleEntries(hiding hidden: HiddenSources, opens: ((PlaybackHistoryContext) -> Bool)? = nil) -> [PlaybackHistoryEntry] {
         Self.oneLinePerTitle(hidden.isEmpty ? entries : entries.filter { !hidden.contains($0.context) }, opens: opens)
+    }
+
+    /// Where an episode stopped on another source's copy of this title (#5388): a page reached after switching sources
+    /// carries its own source's history alone, so the episode it opens starts at 0 even though the same episode was
+    /// watched partway on the source before. The title matches however it is cased or spaced, and so does the episode:
+    /// its name, alone on its line, else its number, alone on it (第012集, 第12集), as `resumePosition(for:among:)` tells
+    /// an episode on another line; a film is its line's only video, whatever each source calls it (HD, 正片). Two shows
+    /// of one name are told apart by their years, when both give one. The newest record of the episode decides: one
+    /// finished since starts over, not at the place an older copy was left.
+    public func crossSourcePosition(for episode: Episode, among episodes: [Episode], title: String, year: String? = nil) -> Double? {
+        let wanted = TitleMatch.normalize(title)
+        guard !wanted.isEmpty else { return nil }
+        let line = episodes.filter { $0.flag == episode.flag }
+        let name = TitleMatch.normalize(episode.name)
+        let number = CatalogDanmakuMatcher.episodeNumber(episode.name)
+        let year = Self.releaseYear(year)
+        // Worked out once, and only when a record of the title asks.
+        var nameAlone: Bool?, numberAlone: Bool?
+        for entry in entries {
+            guard TitleMatch.normalize(entry.context.videoName) == wanted else { continue }
+            // Sources often disagree by a year (the premiere here or abroad); a remake is further away.
+            if let year, let saved = Self.releaseYear(entry.context.year), abs(saved - year) > 1 { continue }
+            let savedNumber = CatalogDanmakuMatcher.episodeNumber(entry.context.episodeName)
+            let same: Bool
+            if !name.isEmpty, name == TitleMatch.normalize(entry.context.episodeName) {
+                if nameAlone == nil { nameAlone = line.lazy.filter { TitleMatch.normalize($0.name) == name }.count == 1 }
+                same = nameAlone == true
+            } else if let number, number == savedNumber {
+                if numberAlone == nil { numberAlone = line.lazy.filter { CatalogDanmakuMatcher.episodeNumber($0.name) == number }.count == 1 }
+                same = numberAlone == true
+            } else {
+                same = line.count == 1 && number == nil && savedNumber == nil
+            }
+            if same { return entry.resumePosition > 1 ? entry.resumePosition : nil }
+        }
+        return nil
+    }
+
+    /// The year in a source's year field: "2014", "2014-05-01", "2014年". Nil when it gives none.
+    private static func releaseYear(_ text: String?) -> Int? {
+        guard let match = text?.firstMatch(of: /(?:19|20)\d{2}/) else { return nil }
+        return Int(match.output)
     }
 
     /// `entries` (newest first) with each title once, in the place of its newest line.

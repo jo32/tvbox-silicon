@@ -622,7 +622,8 @@
 "Unable to save playback history: %@" = "播放記錄儲存失敗：%@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "目前訂閱中已沒有此記錄的影片來源，請恢復原訂閱後繼續觀看。";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "目前的訂閱中已沒有此收藏的影片源，請恢復原訂閱後再開啟。";
-"The saved episode is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集，請重新選擇集數。";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集「%@」（上次看到 %@），請重新選擇集數。";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "此來源已沒有記錄中的劇集「%@」，請重新選擇集數。";
 "Unable to resume playback: %@" = "無法繼續播放：%@";
 "The player could not restore the saved position. Try again." = "播放器無法恢復上次進度，請重試。";
 "Automatically match the current episode" = "自動配對目前集數";
@@ -2418,6 +2419,10 @@
 "Curl" = "仿真";
 "Tap to Turn Pages" = "點按翻頁";
 "Background Image" = "背景圖片";
+"Custom Font" = "自訂字體";
+"Choose Font…" = "選擇字體…";
+"Change Font…" = "更換字體…";
+"This font can't be used." = "無法使用這個字體。";
 "Choose Image…" = "選擇圖片…";
 "Change Image…" = "更換圖片…";
 "Image Opacity" = "圖片不透明度";
@@ -3317,6 +3322,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "點播來源欄目顯示該來源首頁的推薦，點名稱可打開該來源。";
 "Add a Source's Row" = "加入點播來源欄目";
 "Picks from this source" = "此點播來源的推薦";
+"Press Left or Right to adjust. Press Select to seek." = "按左鍵或右鍵調整進度，按選取鍵跳轉。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住欄目可以移動或移除它。關閉的欄目只是不在「立即觀看」中顯示。";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "拖移欄目或使用箭頭來移動它。關閉的欄目只是不在「立即觀看」中顯示。";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "點一下「編輯」後拖移欄目調整順序。關閉的欄目只是不在「立即觀看」中顯示。";
@@ -3412,6 +3418,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 歌詞";
 "Online TTML Lyrics" = "線上 TTML 歌詞";
+"Lyrics in Now Playing" = "在「正在播放」中顯示歌詞";
+"Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "在 CarPlay 和鎖定畫面上，以正在唱的那句歌詞作為標題，歌名和歌手顯示在它下面。";
 "AMLL TTML DB Address" = "AMLL TTML DB 位址";
 "Official AMLL Service" = "AMLL 官方服務";
 "Custom Mirror" = "自訂鏡像";
