@@ -800,6 +800,18 @@ enum KubaiSymbols {
         "wifi": "k-wifi-blue",
         "xmark.circle": "k-circle-x-red"
     ]
+
+    /// A symbol's artwork in a colour of its own for the rows that ask for that tint; any other tint gets the one above.
+    /// Appearance & Tab Bar's rows (#5307): their artwork was grey, or indigo like Icon Style's on the same page.
+    static let tinted: [String: [Color: String]] = [
+        "arrow.down.right.and.arrow.up.left": [.yellow: "k-minimize-yellow"],
+        "arrow.up.arrow.down": [.teal: "k-arrow-up-down-teal"],
+        "circle.lefthalf.filled": [.cyan: "k-moon-cyan"],
+        "dock.rectangle": [.mint: "k-panel-bottom-mint"],
+        "house.fill": [.green: "k-home-green"]
+    ]
+
+    static func artwork(_ symbol: String, tint: Color) -> String? { tinted[symbol]?[tint] ?? settings[symbol] }
 }
 
 /// The tile that leads a row: its Kubai artwork where `KubaiSymbols` has one (grey when the row is off, a grey tint on
@@ -809,7 +821,7 @@ struct SettingsIcon: View {
     var tint: Color = .gray
     @AppStorage(IconStyle.key) private var style = IconStyle.kubai
     var body: some View {
-        if style == .kubai, let artwork = KubaiSymbols.settings[symbol] {
+        if style == .kubai, let artwork = KubaiSymbols.artwork(symbol, tint: tint) {
             Image(artwork).resizable().interpolation(.high).scaledToFit()
                 .frame(width: FormMetrics.icon * 1.12, height: FormMetrics.icon * 1.12)
                 .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
@@ -2966,7 +2978,7 @@ struct AppearanceSettingsView: View {
                 .settingsAnchor(.tabBarLabels)
                 if #available(iOS 26, *) {
                     Toggle(isOn: $collapsesTabBar) {
-                        FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .gray, title: L10n.text("Collapse Tab Bar When Scrolling"))
+                        FormLabel(symbol: "arrow.down.right.and.arrow.up.left", tint: .yellow, title: L10n.text("Collapse Tab Bar When Scrolling"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.collapseTabBar")
