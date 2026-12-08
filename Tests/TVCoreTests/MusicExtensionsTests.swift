@@ -37,10 +37,21 @@ async function getArtists(ext) {
 async function getAlbums(ext) { return jsonify({ list: [] }) }
 async function getSongs(ext) {
   const { gid, page } = argsify(ext)
-  // Two pages of two songs, then nothing: the collection reads until a page adds nothing.
+  // Two pages of two songs, then nothing: the whole list ends where a page adds nothing.
   if (gid === 'artist-songs' && page <= 2) return jsonify({ list: [song(page * 10 + 1, page), song(page * 10 + 2, page)] })
   if (gid === 'daily' && page === 1) return jsonify({ list: [song(99, 1)] })
+  // A list that ignores the page answers the same song every time.
+  if (gid === 'one-per-page') return jsonify({ list: [song(7, page)] })
   if (gid === 'chart-songs') return jsonify({ list: [song(1, 1)] })
+  // Two full pages of 20, then an empty one: a paged screen stops there without asking again.
+  if (gid === 'long-songs' && page <= 2) {
+    return jsonify({ list: Array.from({ length: 20 }, (_, i) => song((page - 1) * 20 + i + 1, page)) })
+  }
+  // A short page that is not the last: 12 songs, then 3.
+  if (gid === 'short-songs') {
+    const size = page === 1 ? 12 : page === 2 ? 3 : 0
+    return jsonify({ list: Array.from({ length: size }, (_, i) => song((page - 1) * 12 + i + 1, page)) })
+  }
   return jsonify({ list: [] })
 }
 async function search(ext) {
@@ -133,9 +144,14 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(shelves[0].collections.map(\.title) == ["Chart index"] && shelves[0].collections[0].platform == .ext)
     #expect(shelves[2].collections.first?.artwork?.absoluteString == "https://img.example/s.jpg")
 
-    // An artist opens its song group, page after page until a page adds nothing.
-    let artistSongs = try await catalog.tracks(of: shelves[1].collections[0])
-    #expect(artistSongs.map(\.title) == ["Song 11", "Song 12", "Song 21", "Song 22"] && artistSongs[0].artists == ["Singer A", "Singer B"])
+    // Opening an artist's song group reads its first page only: the screen appends the next ones as it scrolls.
+    let artist = shelves[1].collections[0]
+    let artistSongs = try await catalog.tracks(of: artist)
+    #expect(artistSongs.map(\.title) == ["Song 11", "Song 12"] && artistSongs[0].artists == ["Singer A", "Singer B"])
+    #expect(try await catalog.tracks(of: artist, page: 2).map(\.title) == ["Song 21", "Song 22"])
+    #expect(try await catalog.tracks(of: artist, page: 3).isEmpty)
+    // `allTracks` is the whole list, for a caller (the assistant) that plays it as one queue.
+    #expect(try await catalog.allTracks(of: artist).map(\.title) == ["Song 11", "Song 12", "Song 21", "Song 22"])
     #expect(try await catalog.tracks(of: shelves[2].collections[0]).map(\.title) == ["Song 99"])
 
     let found = try await catalog.search("晴天", page: 1)
@@ -159,6 +175,51 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(try await catalog.browseSections().isEmpty && catalog.mayBeEmpty)
     #expect(try await catalog.search("晴天", page: 1).isEmpty)
     #expect(MusicExtensionProvider(library: library, runtime: runtime) == nil)
+}
+
+/// A playlist opens on 20 songs, and each page after it is the next 20, ending where a page is empty: the screen
+/// never reads the whole list up front, which is what made a phone's playlist page heat up.
+@Test func musicExtensionTracksLoadAPageAtATime() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX())
+    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
+    let catalog = MusicExtensionCatalog(library: library, runtime: runtime)
+    let long = MusicCollection(kind: .playlist, platform: .ext,
+                               collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"long-songs"}"#),
+                               title: "Long", trackCount: 40)
+
+    let first = try await catalog.tracks(of: long)
+    #expect(first.count == MusicCollections.pageSize && first.map(\.title) == (1...20).map { "Song \($0)" })
+    let second = try await catalog.tracks(of: long, page: 2)
+    #expect(second.count == MusicCollections.pageSize && second.map(\.title) == (21...40).map { "Song \($0)" })
+    #expect(try await catalog.tracks(of: long, page: 3).isEmpty)
+
+    // A catalog an extension lists as a single page answers its one song, and the screen stops there.
+    let short = MusicCollection(kind: .playlist, platform: .ext,
+                                collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"daily"}"#), title: "Daily")
+    #expect(try await catalog.tracks(of: short).map(\.title) == ["Song 99"])
+    #expect(try await catalog.tracks(of: short, page: 2).isEmpty)
+
+    // The whole list, when a caller needs it rather than a screen that scrolls: pages read until one adds nothing.
+    #expect(try await catalog.allTracks(of: long).map(\.title) == (1...40).map { "Song \($0)" })
+    // A short page that the collection's count says is not the last goes on; past the count, it stops.
+    let shortPages = MusicCollection(kind: .playlist, platform: .ext,
+                                     collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"short-songs"}"#),
+                                     title: "Short", trackCount: 15)
+    #expect(try await catalog.allTracks(of: shortPages).count == 15)
+    // A short page with no count to go by is the last, and a page that only repeats what is listed ends it too.
+    let uncounted = MusicCollection(kind: .playlist, platform: .ext,
+                                    collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"short-songs"}"#), title: "Short")
+    #expect(try await catalog.allTracks(of: uncounted).count == 12)
+    let repeating = MusicCollection(kind: .playlist, platform: .ext,
+                                    collectionID: MusicExtensionReference.encode(extensionID: item.id, ext: #"{"gid":"one-per-page"}"#), title: "Repeat")
+    #expect(try await catalog.allTracks(of: repeating).map(\.title) == ["Song 7"])
+    // An extension there is no record of, and a page before the first, are refused.
+    let gone = MusicCollection(kind: .playlist, platform: .ext,
+                               collectionID: MusicExtensionReference.encode(extensionID: "missing", ext: "{}"), title: "Gone")
+    await #expect(throws: MusicProviderError.self) { try await catalog.tracks(of: gone, page: 1) }
+    await #expect(throws: MusicProviderError.self) { try await catalog.tracks(of: long, page: 0) }
 }
 
 @Test func musicExtensionWithoutLXSourceFailsClearly() async throws {

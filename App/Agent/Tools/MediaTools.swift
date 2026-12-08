@@ -176,7 +176,7 @@ import TVCore
                         guard let source = context.musicSearch.source(for: found.platform) else {
                             throw AgentToolError("Its catalog can't list the songs of `\(found.title)`.")
                         }
-                        tracks = try await AgentToolKit.withTimeout(30, "The album") { try await source.tracks(of: found) }
+                        tracks = try await AgentToolKit.withTimeout(30, "The album") { try await source.allTracks(of: found) }
                         guard !tracks.isEmpty else { throw AgentToolError("`\(found.title)` lists no songs.") }
                         from = found
                     } else {

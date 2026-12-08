@@ -439,12 +439,10 @@ public struct MusicExtensionLX: MusicExtensionLXBridge {
 
 /// The enabled extensions as one catalog: search, their library groups as Music page shelves, and the songs
 /// of what they list.
-public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, MusicBrowseSource {
+public struct MusicExtensionCatalog: MusicCatalogSource, MusicPagedCollectionSource, MusicBrowseSource {
     public let platform = MusicPlatform.ext
     let library: MusicExtensionLibrary
     let runtime: MusicExtensionRuntime
-    /// Pages of a list read when it opens: extensions answer about 20 songs a page.
-    static let pages = 5
     static let seconds: Double = 20
 
     public init(library: MusicExtensionLibrary = .shared, runtime: MusicExtensionRuntime = .shared) {
@@ -469,20 +467,27 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
         }
     }
 
-    public func tracks(of collection: MusicCollection) async throws -> [MusicTrack] {
-        guard let reference = MusicExtensionReference.decode(collection.collectionID), let item = library.item(reference.extensionID) else {
+    /// The songs of a list, one page at a time: `getSongs` answers about `MusicCollections.pageSize` a page, and the
+    /// screen stops at a page with fewer songs (or none) unless the collection names a count that says more is
+    /// coming. Opening a playlist therefore costs one page, not five.
+    public func tracks(of collection: MusicCollection, page: Int) async throws -> [MusicTrack] {
+        guard let reference = MusicExtensionReference.decode(collection.collectionID), let item = library.item(reference.extensionID),
+              page >= 1 else {
             throw MusicProviderError.noResource
         }
         let ext = MusicExtensionItems.json(reference.ext) ?? .string(reference.ext)
-        var tracks: [MusicTrack] = [], seen = Set<String>()
-        for page in 1...Self.pages {
-            let answer = try await runtime.call(item, "getSongs", MusicExtensionItems.ext(ext, adding: ["page": .number(Double(page))]), seconds: Self.seconds)
-            let found = MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }.filter { seen.insert($0.id).inserted }
-            tracks += found
-            // A list that ignores the page answers the same songs again; a string `ext` has no page to turn.
-            guard !found.isEmpty, ext.object != nil, tracks.count < MusicCollections.trackLimit else { break }
-        }
-        return tracks
+        // A string `ext` has no fields to turn a page: it lists what it lists on the first page.
+        guard ext.object != nil || page == 1 else { return [] }
+        let answer = try await runtime.call(item, "getSongs", MusicExtensionItems.ext(ext, adding: ["page": .number(Double(page))]), seconds: Self.seconds)
+        var seen = Set<String>()
+        return MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }
+            .filter { seen.insert($0.id).inserted }
+    }
+
+    /// The first page only: a screen that scrolls reads the rest through `tracks(of:page:)`, and a caller that needs
+    /// every song asks `allTracks(of:)`.
+    public func tracks(of collection: MusicCollection) async throws -> [MusicTrack] {
+        try await tracks(of: collection, page: 1)
     }
 
     /// One shelf per library group of each enabled extension, after the built-in ones, named with the extension.

@@ -367,6 +367,8 @@ struct MusicSongTable: View {
     var numbered = false
     /// A saved song on a cached page offers to write its file out; nil in the rest of the app.
     var export: ((MusicTrack) -> Void)?
+    /// A paged collection's next page, read as the last row comes into view.
+    var onLastRowAppear: (() -> Void)?
     let play: (Int) -> Void
     @State private var width: CGFloat = 800
 
@@ -389,6 +391,7 @@ struct MusicSongTable: View {
                 let exporter = export.map { exporter in { exporter(track) } }
                 MusicSongTableRow(index: index, track: track, numbered: numbered, artist: artist, album: album,
                                   export: exporter) { play(index) }
+                    .onAppear { if let onLastRowAppear, index == tracks.count - 1 { onLastRowAppear() } }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -476,6 +479,8 @@ struct MusicCollectionHeader: View {
     let tracks: [MusicTrack]
     /// Apple Music's cover of the album, when its catalog has it (`MusicLargeArtwork`).
     var apple: String?
+    /// Overrides the count in the details line while a paged catalog is still loading: "20 of 100 songs".
+    var loaded: String?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 28) {
@@ -517,7 +522,7 @@ struct MusicCollectionHeader: View {
 
     private var details: String {
         [L10n.text(collection.kind == .album ? "Album" : "Playlist"), collection.year,
-         collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
+         loaded ?? collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
