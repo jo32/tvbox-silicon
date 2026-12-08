@@ -1105,7 +1105,39 @@ static int audio_rate(const Track *track) {
     return rate >= 8000 && rate <= 48000 ? rate : 48000;
 }
 
+int tvm_encoder_available(const char *name) { return avcodec_find_encoder_by_name(name) != NULL; }
+
+static int converts_audio(const Track *track) { return track->spec.mode == TVMModeAAC || track->spec.mode == TVMModeFLAC; }
+
+/// FLAC for sound that is lossless in the file: every channel, in the order FLAC itself gives each count (7.1 is
+/// L R C LFE Lb Rb Ls Rs), which an MP4 has no other place to name. 24 bits where the file has more than 16.
+static int open_flac_encoder(Track *track, AVCodecContext **out) {
+    static const AVChannelLayout layouts[] = {
+        AV_CHANNEL_LAYOUT_MONO, AV_CHANNEL_LAYOUT_STEREO, AV_CHANNEL_LAYOUT_SURROUND, AV_CHANNEL_LAYOUT_QUAD,
+        AV_CHANNEL_LAYOUT_5POINT0, AV_CHANNEL_LAYOUT_5POINT1, AV_CHANNEL_LAYOUT_6POINT1, AV_CHANNEL_LAYOUT_7POINT1};
+    const AVCodec *codec = avcodec_find_encoder_by_name("flac");
+    if (!codec) return AVERROR_ENCODER_NOT_FOUND;
+    if (track->spec.channels < 1 || track->spec.channels > 8) return AVERROR(EINVAL);
+    AVCodecContext *encoder = avcodec_alloc_context3(codec);
+    if (!encoder) return AVERROR(ENOMEM);
+    const AVCodecParameters *par = track->in->codecpar;
+    int bits = par->bits_per_raw_sample > 0 ? par->bits_per_raw_sample : par->bits_per_coded_sample;
+    enum AVSampleFormat format = av_get_packed_sample_fmt(par->format);
+    int deep = bits > 16 || (bits <= 0 && format != AV_SAMPLE_FMT_S16 && format != AV_SAMPLE_FMT_U8);
+    encoder->sample_rate = audio_rate(track);
+    encoder->ch_layout = layouts[track->spec.channels - 1];
+    encoder->sample_fmt = deep ? AV_SAMPLE_FMT_S32 : AV_SAMPLE_FMT_S16;
+    if (deep) encoder->bits_per_raw_sample = 24;
+    encoder->time_base = (AVRational){1, encoder->sample_rate};
+    encoder->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    int status = avcodec_open2(encoder, codec, NULL);
+    if (status < 0) { avcodec_free_context(&encoder); return status; }
+    *out = encoder;
+    return 0;
+}
+
 static int open_audio_encoder(Track *track, AVCodecContext **out) {
+    if (track->spec.mode == TVMModeFLAC) return open_flac_encoder(track, out);
     const AVCodec *codec = avcodec_find_encoder_by_name("aac_at");
     if (!codec) return AVERROR_ENCODER_NOT_FOUND;
     AVCodecContext *encoder = avcodec_alloc_context3(codec);
@@ -1234,7 +1266,7 @@ TVMCursor *tvm_cursor_create(TVMInput *input, const TVMTrack *tracks, int count,
             cursor->videoStream = tracks[i].stream;
             track->outBase = (AVRational){1, 90000};
         } else if (track->type == AVMEDIA_TYPE_AUDIO) {
-            track->outBase = (AVRational){1, track->spec.mode == TVMModeAAC ? audio_rate(track) : (track->in->codecpar->sample_rate > 0 ? track->in->codecpar->sample_rate : 48000)};
+            track->outBase = (AVRational){1, converts_audio(track) ? audio_rate(track) : (track->in->codecpar->sample_rate > 0 ? track->in->codecpar->sample_rate : 48000)};
         } else track->outBase = AV_TIME_BASE_Q;
         track->outOffset = av_rescale_q(offset, AV_TIME_BASE_Q, track->outBase);
         track->nextSample = track->lastFramePts = AV_NOPTS_VALUE;
@@ -1435,7 +1467,7 @@ static int feed_audio(TVMCursor *cursor, Track *track, AVFrame *frame) {
         // channel folded together peaking at once still fits: 4.6 dB quieter for 7.1 into 5.1, 7.7 dB for 5.1 into
         // stereo, the dialogue in the centre with it (#1406). Mixes never peak in every channel at once, so a fold
         // keeps the levels as mixed: in floating point, where FFmpeg doesn't scale, and `soften` rounds off overs.
-        track->folding = frame->ch_layout.nb_channels > encoder->ch_layout.nb_channels;
+        track->folding = frame->ch_layout.nb_channels > encoder->ch_layout.nb_channels && encoder->sample_fmt == AV_SAMPLE_FMT_S16;
         status = swr_alloc_set_opts2(&track->resampler, &encoder->ch_layout, track->folding ? AV_SAMPLE_FMT_FLT : encoder->sample_fmt,
                                      encoder->sample_rate, &frame->ch_layout, frame->format, frame->sample_rate, 0, NULL);
         if (status < 0 || (status = swr_init(track->resampler)) < 0) { swr_free(&track->resampler); return status; }
@@ -2119,7 +2151,7 @@ int tvm_cursor_init(TVMCursor *cursor, int index, void *context, TVMWriteFunctio
     if (track->type != AVMEDIA_TYPE_VIDEO && track->type != AVMEDIA_TYPE_AUDIO) return fail(error, errorSize, AVERROR(EINVAL), "init");
     AVCodecContext *encoder = NULL;
     int status = 0;
-    if (track->spec.mode == TVMModeAAC) status = open_audio_encoder(track, &encoder);
+    if (converts_audio(track)) status = open_audio_encoder(track, &encoder);
     else if (track->spec.mode == TVMModeH264 || track->spec.mode == TVMModeHEVC) status = open_video_encoder(track, &encoder);
     if (status < 0) return fail(error, errorSize, status, "encoder");
     if (track->delayed && !encoder && (status = load_sample(cursor, track)) < 0) return fail(error, errorSize, status, "first packet");
@@ -2169,7 +2201,7 @@ int tvm_cursor_segment(TVMCursor *cursor, int64_t start, int64_t end, const uint
             track->ended = 0;
             if (track->type == AVMEDIA_TYPE_VIDEO && track->spec.mode == TVMModeCopy) track->started = 0;
             // Sound left out of this segment starts afresh when it is wanted again, not with what it held.
-            if (track->spec.mode == TVMModeAAC && !active[i] && track->encoder) reset_track(track);
+            if (converts_audio(track) && !active[i] && track->encoder) reset_track(track);
             track->reached = 0;
         }
     }
@@ -2187,7 +2219,7 @@ int tvm_cursor_segment(TVMCursor *cursor, int64_t start, int64_t end, const uint
         if (!active[i] || (track->type != AVMEDIA_TYPE_VIDEO && track->type != AVMEDIA_TYPE_AUDIO)) continue;
         // A converted track's writer takes its parameters from the encoder: audio keeps one across
         // segments (its priming would otherwise gap every segment), video opens one per segment.
-        if (track->spec.mode == TVMModeAAC && !track->encoder) status = open_audio_encoder(track, &track->encoder);
+        if (converts_audio(track) && !track->encoder) status = open_audio_encoder(track, &track->encoder);
         else if (track->type == AVMEDIA_TYPE_VIDEO && track->spec.mode != TVMModeCopy) {
             avcodec_free_context(&track->encoder);
             status = open_video_encoder(track, &track->encoder);

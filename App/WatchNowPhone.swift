@@ -347,6 +347,12 @@ private struct WatchNowPhoneHero: View {
         .contentShape(Rectangle())
         // The cover itself opens the title too, as Discover's hero does.
         .onTapGesture { resume(entry) }
+        // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
+        .contextMenu {
+            Button(L10n.text("Remove from history"), systemImage: "trash", role: .destructive) {
+                store.playbackHistory.remove(entry.id)
+            }
+        }
     }
 
     /// On an iPhone the title's watch page opens and resumes it at the top, as a Continue Watching card does.
