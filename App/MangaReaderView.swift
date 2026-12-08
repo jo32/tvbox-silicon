@@ -1224,10 +1224,6 @@ private struct MangaReaderChrome: View {
         // 淡出時不關 hit testing：opacity 0 本來就不接收觸控，但在 iOS 17 上把整塊視圖設為不接收觸控
         // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
-        #if os(macOS)
-        .ignoresSafeArea(.container, edges: .top)
-        .background { ReaderHidesWindowButtons() }
-        #endif
     }
 
     private var top: some View {
@@ -1285,13 +1281,9 @@ private struct MangaReaderChrome: View {
             }
             #endif
         }
-        #if os(macOS)
-        // Up in the title bar, lined up with the bottom bar. Under the 52 pt title bar the top bar sat much further
-        // from the top edge than the bottom bar sits from the bottom.
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10)
-        #else
+        // macOS: below the title bar, not in it. Controls under the title bar lose their clicks to the window,
+        // so the close button did nothing and only Esc left the reader (#5530).
         .padding(.horizontal, 16).padding(.vertical, 10)
-        #endif
         .background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
@@ -1510,26 +1502,3 @@ private struct MangaChapterPicker: View {
     }
 }
 
-#if os(macOS)
-/// Hides the window's close, minimise and zoom buttons while a reader's controls are up, so its top bar can sit in the
-/// title bar lined up with the bottom bar: with the toolbar hidden, macOS fades them in when the pointer comes near, over
-/// the bar's close button. The reader's own close button, Esc and Command-W still close it; the buttons come back with it.
-/// Used by the manga and novel readers.
-struct ReaderHidesWindowButtons: NSViewRepresentable {
-    func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ probe: Probe, context: Context) {}
-
-    final class Probe: NSView {
-        private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewWillMove(toWindow newWindow: NSWindow?) {
-            super.viewWillMove(toWindow: newWindow)
-            show(true, in: window)
-            show(false, in: newWindow)
-        }
-        private func show(_ shown: Bool, in window: NSWindow?) {
-            for kind in Self.kinds { window?.standardWindowButton(kind)?.isHidden = !shown }
-        }
-    }
-}
-#endif
