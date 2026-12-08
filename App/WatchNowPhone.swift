@@ -319,14 +319,6 @@ private struct WatchNowPhoneHero: View {
             .accessibilityAddTraits(.isHeader)
             Text([EpisodeLabels.historyLabel(entry.context.episodeName, showsDetails: showsFileDetails), SourceLabel(entry.context.sourceName).text].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 14)).lineLimit(1).padding(.top, 14)
-            if entry.duration > 0 {
-                HStack(spacing: 8) {
-                    Capsule().fill(.primary.opacity(0.25)).frame(width: 90, height: 4)
-                        .overlay(alignment: .leading) { Capsule().fill(.primary).frame(width: 90 * entry.progress) }
-                    Text(HistoryFormat.status(entry)).font(.system(size: 12).monospacedDigit()).opacity(0.75)
-                }
-                .padding(.top, 8)
-            }
             // The detail page's Continue button, in Liquid Glass as it sits on the cover: tinted white over a dark cover,
             // black over a light one (a flat plate before OS 26).
             Button { resume(entry) } label: {
@@ -336,7 +328,22 @@ private struct WatchNowPhoneHero: View {
             .controlButton(prominent: true).tint(Brand.accent).appControlSize(.large)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.glassControls, true)
-            .padding(.top, 18)
+            // How far in, as a line around the button's edge from its top: the bar and the time that stood over the
+            // button said the same thing in a row of their own.
+            .overlay {
+                if entry.duration > 0 {
+                    let ink = dark ? Color.white : Color.black
+                    ZStack {
+                        UpNextProgressRing().stroke(ink.opacity(0.2), lineWidth: 2.5)
+                        UpNextProgressRing().trim(from: 0, to: min(1, max(0, entry.progress)))
+                            .stroke(ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    }
+                    .padding(-5)
+                    .allowsHitTesting(false)
+                }
+            }
+            .padding(.top, 22)
+            .accessibilityValue(entry.duration > 0 ? HistoryFormat.status(entry) : "")
             .accessibilityIdentifier("home.upNext.resume")
         }
         .padding(.horizontal, 24)
@@ -628,3 +635,20 @@ struct WatchPlateLabel: View {
     }
 }
 #endif
+
+/// A capsule's outline drawn clockwise from the middle of its top edge, so a trim of it fills like a clock.
+private struct UpNextProgressRing: Shape {
+    func path(in rect: CGRect) -> Path {
+        let radius = min(rect.height, rect.width) / 2
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - radius, y: rect.minY))
+        path.addArc(center: CGPoint(x: rect.maxX - radius, y: rect.midY), radius: radius,
+                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+        path.addArc(center: CGPoint(x: rect.minX + radius, y: rect.midY), radius: radius,
+                    startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+        return path
+    }
+}
