@@ -186,6 +186,43 @@ int tvm_dovi_first(TVMInput *input, int index, TVMReshaping *out);
 /// when the unit can't be read, -2 when `capacity` is too small.
 long tvm_dovi_unit_p81(const uint8_t *data, size_t size, int lengthSize, uint8_t *out, size_t capacity);
 
+// MARK: Dolby Vision 7's enhancement layer
+
+/// How a frame of Dolby Vision 7 with a full enhancement layer (FEL) is put together, from its RPU: the base layer's
+/// sample is mapped to a prediction by a curve in pieces, and the enhancement layer's sample, dequantized, is added.
+/// Coefficients are fixed point with `denom` fraction bits.
+typedef struct {
+    int blDepth, elDepth, vdrDepth, denom;
+    /// Per component: the pivots between its curve's pieces (one more than the pieces).
+    int pivots[3];
+    uint16_t pivot[3][9];
+    /// Per piece: a polynomial of `order` 1 or 2 (`poly`), or with `regression` one on all three components (`mmr`).
+    int regression[3][8], order[3][8];
+    int64_t poly[3][8][3];
+    int64_t mmrConstant[3][8];
+    int64_t mmr[3][8][3][7];
+    /// The residual's quantizer: the layer's code for zero, the largest residual, and the dead zone's slope and threshold.
+    int offset[3];
+    int64_t maximum[3], slope[3], threshold[3];
+} TVMEnhancement;
+
+/// Reads an RPU NAL unit (type 62, with its two header bytes). Returns 1 with `out` filled for a full enhancement
+/// layer, 2 when the frame reuses the previous frame's (`out` untouched), 0 when it has none to add (profile 8, or a
+/// minimal layer), -1 when it can't be read.
+int tvm_dovi_enhancement(const uint8_t *nal, size_t size, TVMEnhancement *out);
+/// One sample of the whole picture, of `vdrDepth` bits: component `c` (0 luma, 1 and 2 chroma) from the base layer's
+/// `bl` and the enhancement layer's `el` (at its place, both in their own depths); `y`, `u`, `v` are the base layer's
+/// three samples there, which a regression takes.
+int tvm_enhancement_sample(const TVMEnhancement *mapping, int c, int bl, int el, int y, int u, int v);
+/// Its two parts, each scaled to 16 bits: the prediction, and the residual (signed).
+int tvm_enhancement_predict(const TVMEnhancement *mapping, int c, int bl, int y, int u, int v);
+int tvm_enhancement_residual(const TVMEnhancement *mapping, int c, int el);
+/// The enhancement layer of one access unit: its NAL units (type 63) unwrapped into `layer`, each after a 4-byte
+/// length, and where the unit's RPU lies in `data`. `lengthSize` as in `tvm_dovi_unit_p81`. Returns the size written
+/// (0: no layer), -1 when the unit can't be read, -2 when `capacity` is too small.
+long tvm_dovi_layers(const uint8_t *data, size_t size, int lengthSize, uint8_t *layer, size_t capacity,
+                     const uint8_t **rpu, size_t *rpuSize);
+
 /// Maps decoded Dolby Vision 5 pictures on the GPU (Metal); one per thread.
 typedef struct TVMComposer TVMComposer;
 TVMComposer *tvm_composer_create(void);
