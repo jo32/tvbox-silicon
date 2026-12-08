@@ -384,7 +384,14 @@ import CoreAudio
         }
     }
 
-    var error: String? { didSet { if error != nil { countPlay(.failed); releaseSound() } } }
+    var error: String? {
+        didSet {
+            guard let error else { return }
+            countPlay(.failed); releaseSound()
+            // In the log at once (#5368): after the fact, which line failed and why was unknowable.
+            Diagnostics.shared.record(.warning, "player", "playback failed: \(error)")
+        }
+    }
     /// Technical details behind the latest failure (host, HTTP status, domain/code chain) for Show details (#2560).
     private(set) var errorDetails: String?
     /// This play on its way to the first frame, counted for the play success rate (`PlayAttempt`).
