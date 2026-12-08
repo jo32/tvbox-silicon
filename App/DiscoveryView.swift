@@ -148,6 +148,10 @@ struct GlobalSearchView: View {
     /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
     /// the page shows one card per work and no source chips: a card already says which sources have it.
     @AppStorage(SearchModel.bySourceKey) private var bySource = false
+    #if os(tvOS)
+    /// The source chip the remote is on (`chipItems`).
+    @FocusState private var focusedChip: String?
+    #endif
     /// One card per work: by title, over every source.
     private var merged: Bool { !bySource && model.selectedSource == nil }
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
@@ -286,9 +290,16 @@ struct GlobalSearchView: View {
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
     /// a row of zero-count chips buries the ones that have results. A source still waiting (`count == nil`) and
     /// the one selected stay; the Sources menu keeps every source, so one can be left out of the search there.
+    /// On Apple TV the chip the remote is on stays too until focus moves off it: a chip that left with the focus on it
+    /// sent the focus somewhere else on the page.
     private var chipItems: [SearchSourceItem] {
-        sourceItems.filter { item in
-            item.id.isEmpty || item.count == nil || (item.count ?? 0) > 0 || item.id == model.selectedSource
+        #if os(tvOS)
+        let focused = focusedChip
+        #else
+        let focused: String? = nil
+        #endif
+        return sourceItems.filter { item in
+            item.id.isEmpty || item.count == nil || (item.count ?? 0) > 0 || item.id == model.selectedSource || item.id == focused
         }
     }
 
@@ -582,6 +593,8 @@ struct GlobalSearchView: View {
 
     private func searchHeader(_ config: Subscription) -> some View {
         @Bindable var model = model
+        // Worked out once per pass, not once per use below: it walks every source of the subscription (#3961).
+        let chipItems = chipItems
         return VStack(alignment: .leading, spacing: 14) {
             if !model.keyword.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -635,6 +648,7 @@ struct GlobalSearchView: View {
                                      mark: item.id == Bilibili.siteKey, dot: item.dot) {
                                     model.select(item.id.isEmpty ? nil : item.id)
                                 }
+                                .focused($focusedChip, equals: item.id)
                             }
                         }
                     }
