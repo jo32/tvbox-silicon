@@ -131,7 +131,7 @@ struct PlayerEpisodesSheet: View {
         let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(current?.title ?? playing.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
@@ -154,12 +154,13 @@ struct PlayerEpisodesSheet: View {
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                     .padding(.horizontal, -16)
                 }
-                if let shownPage {
-                    EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
-                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                        .padding(.horizontal, -16)
+                Section {
+                    cachedGrid(shownPage.map { Array(items[pages[$0]]) } ?? items, current: current?.id)
+                } header: {
+                    if let shownPage {
+                        pageTabs(pages, shownPage)
+                    }
                 }
-                cachedGrid(shownPage.map { Array(items[pages[$0]]) } ?? items, current: current?.id)
             }
             .padding(16)
         }
@@ -218,7 +219,7 @@ struct PlayerEpisodesSheet: View {
         // then drew every tile at a row's width, shrinking, over the others.
         let tiles = !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                 header(catalog, count: items.count)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
@@ -227,17 +228,18 @@ struct PlayerEpisodesSheet: View {
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                     .padding(.horizontal, -16)
                 }
-                if let shownPage {
-                    EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
-                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                        .padding(.horizontal, -16)
+                Section {
+                    if let error = store.episodeError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id)
+                } header: {
+                    if let shownPage {
+                        pageTabs(pages, shownPage)
+                    }
                 }
-                if let error = store.episodeError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id)
             }
             .padding(16)
         }
@@ -246,6 +248,16 @@ struct PlayerEpisodesSheet: View {
         // show) or another line opens at it again.
         .modifier(OpensAtEpisode(current?.id))
         .id("\(flag)|\(tiles)|\(shownPage ?? -1)")
+    }
+
+    /// The pages of a long series as a row of tabs that stays at the top of the sheet while its tiles scroll under it
+    /// (#5013): two hundred episodes down, the row a viewer changes pages with was a screenful above them.
+    private func pageTabs(_ pages: [Range<Int>], _ shownPage: Int) -> some View {
+        EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
+            .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+            .padding(.horizontal, -16)
+            .padding(.vertical, 6)
+            .background(.bar)
     }
 
     /// The title and how many episodes the line has, with 倒序 beside them as on the video's page.
