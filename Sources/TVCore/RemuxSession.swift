@@ -698,6 +698,7 @@ final class RemuxSession: @unchecked Sendable {
                                       hdr: AVPlayer.eligibleForHDRPlayback && !Remux.refusesHDR && !Remux.screenCaptured)
         device.dolbyVision = device.hdr && !Remux.refusesDolbyVision
         device.bitmapSubtitles = tvm_bitmap_available("hdmv_pgs_subtitle") != 0
+        device.losslessSound = tvm_encoder_available("flac") != 0
         #if !os(macOS)
         device.deinterlace = true
         // An Apple TV or iPhone tone maps a 4K picture too slowly to keep up; one that shows no HDR gets 1080p.

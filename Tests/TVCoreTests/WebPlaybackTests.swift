@@ -11,6 +11,10 @@ import Testing
     #expect(WebPlayback.embeddedMedia(in: hidden, base: base)?.absoluteString == "https://cdn.example/b.mp4")
     let inline = #"new DPlayer({video: {url: 'https:\/\/v.example\/x\/index.m3u8?sign=1'}})"#
     #expect(WebPlayback.embeddedMedia(in: inline, base: base)?.absoluteString == "https://v.example/x/index.m3u8?sign=1")
+    let attribute = #"<div id="video-player" data-src="/hls/abc/master.m3u8"></div>"#
+    #expect(WebPlayback.embeddedMedia(in: attribute, base: base)?.absoluteString == "https://site.example/hls/abc/master.m3u8")
+    let attributeQuery = #"<div data-url='stream/index.m3u8?token=1&amp;exp=2'></div>"#
+    #expect(WebPlayback.embeddedMedia(in: attributeQuery, base: base)?.absoluteString == "https://site.example/play/stream/index.m3u8?token=1&exp=2")
     #expect(WebPlayback.embeddedMedia(in: "<html><body>no video</body></html>", base: base) == nil)
 }
 
