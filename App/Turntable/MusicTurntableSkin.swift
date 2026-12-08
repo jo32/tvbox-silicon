@@ -429,6 +429,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 Button(action: close) {
                     Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
                         .frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.text("Close"))
