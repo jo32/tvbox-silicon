@@ -2837,15 +2837,23 @@ import CoreAudio
         replayCanReopen = false
     }
 
+    /// The share of a programme's scheduled length its media holds when a replay counts as the whole programme:
+    /// servers cut at their own segments, a few seconds either side of the guide's times.
+    private static let completeReplayShare = 0.95
+
     private func updateTimeline(_ item: AVPlayerItem, replay: ProgrammeReplay?) {
         let ready = item.status == .readyToPlay
         let duration = item.duration.seconds
         let ranges = item.seekableTimeRanges.lazy.map(\.timeRangeValue)
         let hasRange = ranges.contains { $0.duration.seconds > 0 }
-        let timeline = ready && duration.isFinite && duration > 0
-            && (replay == nil || (!replayCanReopen && replayOffset == 0 && hasRange))
-        if hasTimeline != timeline { hasTimeline = timeline }
         let scheduled = replay.map { $0.end.timeIntervalSince($0.start) }
+        // A playlist that holds the programme from start to end is scrubbed as any video is, with its skip buttons and
+        // speeds and no new request. One that holds less of it (a sliding window, a first part) is reopened at the
+        // position asked for, when its address can be.
+        let complete = scheduled.map { duration.isFinite && duration >= $0 * Self.completeReplayShare } ?? false
+        let timeline = ready && duration.isFinite && duration > 0
+            && (replay == nil || (replayOffset == 0 && hasRange && (!replayCanReopen || complete)))
+        if hasTimeline != timeline { hasTimeline = timeline }
         let fallback = ready && !timeline ? scheduled.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } : nil
         if replayProgressDuration != fallback { replayProgressDuration = fallback }
         let seekable = fallback != nil && (replayCanReopen || hasRange)
