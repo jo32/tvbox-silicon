@@ -2419,6 +2419,10 @@
 "Curl" = "仿真";
 "Tap to Turn Pages" = "點按翻頁";
 "Background Image" = "背景圖片";
+"Custom Font" = "自訂字體";
+"Choose Font…" = "選擇字體…";
+"Change Font…" = "更換字體…";
+"This font can't be used." = "無法使用這個字體。";
 "Choose Image…" = "選擇圖片…";
 "Change Image…" = "更換圖片…";
 "Image Opacity" = "圖片不透明度";
@@ -3414,6 +3418,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 歌詞";
 "Online TTML Lyrics" = "線上 TTML 歌詞";
+"Lyrics in Now Playing" = "在「正在播放」中顯示歌詞";
+"Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "在 CarPlay 和鎖定畫面上，以正在唱的那句歌詞作為標題，歌名和歌手顯示在它下面。";
 "AMLL TTML DB Address" = "AMLL TTML DB 位址";
 "Official AMLL Service" = "AMLL 官方服務";
 "Custom Mirror" = "自訂鏡像";

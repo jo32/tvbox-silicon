@@ -278,7 +278,14 @@ struct AccountView: View {
         Section {
             memberCard(account)
                 .frame(maxWidth: .infinity)
+                #if os(macOS)
+                // The Mac's grouped form draws its plate behind every row and takes neither `listRowBackground` nor
+                // `listRowInsets`, so the card sat 10 pt inside a plate that showed all around it (#5512). It lies over
+                // the plate instead, edge to edge with the rows below.
+                .padding(-10)
+                #else
                 .padding(.vertical, 8)
+                #endif
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
         }

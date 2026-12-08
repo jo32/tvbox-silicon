@@ -21,6 +21,15 @@ extension Store {
     /// Made once per cover: every new artwork object makes the Dynamic Island animate the cover again (#4099).
     private var artwork: MPMediaItemArtwork?
     private var artworkTask: Task<Void, Never>?
+    /// Music Settings › Lyrics in Now Playing (#5249): the line being sung as the title in the car and on the Lock
+    /// Screen. Off unless the listener turns it on; off, the info is what it always was.
+    nonisolated static let lyricLineKey = "musicLyricsInNowPlaying"
+    /// Changes when the switch does, so the info follows at once.
+    private let lyricLineSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricLineKey, in: .standard)
+    /// The last state written while the lyric line shows: the line watches the position, which ticks four times a
+    /// second, but the info only needs rewriting when the line or anything else changes.
+    private var written: State?
+    private var writtenArtwork: ObjectIdentifier?
 
     private init(store: Store) {
         self.store = store
@@ -36,21 +45,36 @@ extension Store {
         var duration: Double?
         var index: Int?
         var count: Int
-        var seeking: Bool
+        var seekingTo: Double?
         var video: Bool
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
         var advances: Bool
         var rate: Double
         var lyrics: String?
+        /// Lyrics in Now Playing is on, and the line being sung (nil between lines and for lyrics without times).
+        var showsLine: Bool
+        var line: String?
     }
 
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
-                     count: music.queue?.tracks.count ?? 0, seeking: music.seekingTo != nil, video: store.playing != nil,
+                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
                      repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
-                     rate: music.playbackRate, lyrics: music.lyrics?.plainText)
+                     rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil)
+    }
+
+    private var showsLine: Bool {
+        lyricLineSetting.track()
+        return UserDefaults.standard.bool(forKey: Self.lyricLineKey)
+    }
+
+    /// The line being sung. Only read while the switch is on: reading it watches the position.
+    private func line(_ music: MusicPlaybackSession) -> String? {
+        guard let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, lyrics.lines.indices.contains(index) else { return nil }
+        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     private func observe() {
@@ -66,12 +90,22 @@ extension Store {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
                 targets = []
-                center.nowPlayingInfo = nil
+                center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
                 center.playbackState = .stopped
             }
             return
         }
         if !active { active = true; addTargets() }
+        let current = state
+        // With the lyric line on, this runs on every tick of the position: nothing is written again until the line, the
+        // cover or anything else of the state changes (a seek, a pause and a new speed all do). With it off nothing
+        // is skipped, as before.
+        if current.showsLine {
+            if current == written, artwork.map(ObjectIdentifier.init) == writtenArtwork { return }
+            written = current; writtenArtwork = artwork.map(ObjectIdentifier.init)
+        } else {
+            written = nil; writtenArtwork = nil
+        }
         let commands = MPRemoteCommandCenter.shared()
         commands.nextTrackCommand.isEnabled = music.canAdvance
         // Repeat One and All show on the Lock Screen, in Control Center and in the car; not for an audiobook (#3907).
@@ -84,9 +118,12 @@ extension Store {
         commands.changeShuffleModeCommand.currentShuffleType = music.shuffled ? .items : .off
         commands.previousTrackCommand.isEnabled = true
 
+        // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
+        // place there and on the Lock Screen, with the song and artist under it (#5249).
+        let line = current.line
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artistLine,
+            MPMediaItemPropertyTitle: line ?? track.title,
+            MPMediaItemPropertyArtist: line == nil ? track.artistLine : track.title,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: music.seekingTo ?? music.position,
             // An audiobook at 1.5x moves the Lock Screen's progress at 1.5x too, not ahead in jumps (#2540).
@@ -96,7 +133,8 @@ extension Store {
         if let lyrics = music.lyrics?.plainText, !lyrics.isEmpty {
             info[MPMediaItemPropertyLyrics] = lyrics
         }
-        if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
+        if line != nil { info[MPMediaItemPropertyAlbumTitle] = track.artistLine }
+        else if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = music.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let queue = music.queue, queue.tracks.count > 1 {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = queue.index

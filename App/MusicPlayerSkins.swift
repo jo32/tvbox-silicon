@@ -79,6 +79,22 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         return L10n.text("Glass and Studio are for Pro members.") + "\n"
             + (any ? L10n.text("Free tries left: %@", left) : L10n.text("Your free tries are used up."))
     }
+    /// A locked style picked in the Music page's Player Style menu, for the notice there (MusicSkinRefusalToast with
+    /// `picks`): the menu shows only a lock, so picking says what the lock means (#5373).
+    private(set) var pick: UUID?
+    private(set) var picked = MusicPlayerSkin.glass
+    /// The notice's second line: the tries left of the style picked, or that they're used up.
+    func triesNote(_ skin: MusicPlayerSkin) -> String {
+        triesLeft(skin) > 0 ? L10n.text("Free tries left: %@", L10n.text("%@ %d", skin.name, triesLeft(skin)))
+            : L10n.text("Your free tries of %@ are used up.", skin.name)
+    }
+    func notePick(_ skin: MusicPlayerSkin) {
+        guard skin.proOnly, MusicPlayerSkin.offered.contains(skin), !AccountStore.shared.isPro else { pick = nil; return }
+        picked = skin
+        pick = UUID()
+        AccessibilityNotification.Announcement(L10n.text("Glass and Studio are for Pro members.") + " " + triesNote(skin)).post()
+    }
+    func clearPick(_ id: UUID) { if pick == id { pick = nil } }
     @ObservationIgnored private var open = false
     /// The styles this opening already used a try on: switching back to one is free until Now Playing closes.
     @ObservationIgnored private var triedThisOpening: Set<MusicPlayerSkin> = []
@@ -135,11 +151,13 @@ struct MusicPlayerStyleButton: View {
 
     var body: some View {
         Menu {
-            Picker(L10n.text("Player Style"), selection: $skin) {
-                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+            // A lock on the styles Pro brings, instead of the paragraph under the menu: the paragraph made the menu
+            // tall for one line of it (#5373). Picking a locked style says what the lock means, in a notice over the
+            // page (MusicSkinAccess.notePick); the settings page keeps the whole note.
+            Picker(L10n.text("Player Style"), selection: Binding(get: { skin }, set: { skin = $0; MusicSkinAccess.shared.notePick($0) })) {
+                MusicPlayerStyleChoices()
             }
             .pickerStyle(.inline)
-            if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
         } label: {
             #if os(tvOS)
             Label(L10n.text("Player Style"), systemImage: "paintpalette")
@@ -158,8 +176,37 @@ struct MusicPlayerStyleButton: View {
     }
 }
 
+/// The styles as the rows of a Player Style menu: a lock on the ones Pro brings, for anyone without Pro (#5373).
+struct MusicPlayerStyleChoices: View {
+    var body: some View {
+        let locked = !AccountStore.shared.isPro && MusicPlayerSkin.offered.contains(where: \.proOnly)
+        ForEach(MusicPlayerSkin.offered) { style in
+            if !locked {
+                Text(style.name).tag(style)
+            } else if style.proOnly {
+                Label(style.name, systemImage: "lock.fill").tag(style)
+            } else {
+                #if os(iOS)
+                // iOS 26 menus draw a row's picture before its name and start a row without one further left: an
+                // empty picture keeps the free styles' names in line with the locked ones'.
+                Label { Text(style.name) } icon: { Image(uiImage: Self.blank) }.tag(style)
+                #else
+                Text(style.name).tag(style)
+                #endif
+            }
+        }
+    }
+
+    #if os(iOS)
+    private static let blank = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in }
+    #endif
+}
+
 /// Over Now Playing, for a few seconds after a free try was refused: the styles but Standard are for Pro members.
+/// With `picks`, over the Music page instead, after a locked style was picked in its Player Style menu: the same
+/// line, and the tries left of that style.
 struct MusicSkinRefusalToast: ViewModifier {
+    var picks = false
     @State private var access = MusicSkinAccess.shared
 
     #if os(tvOS)
@@ -169,23 +216,29 @@ struct MusicSkinRefusalToast: ViewModifier {
     #else
     private static let icon: CGFloat = 24, title: CGFloat = 15, hint: CGFloat = 13, height: CGFloat = 52, spacing: CGFloat = 10, inset: CGFloat = 8
     #endif
+    /// From the top of the Music page, under its bar.
+    #if os(tvOS)
+    private static let pageInset: CGFloat = 40
+    #else
+    private static let pageInset: CGFloat = 8
+    #endif
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             ZStack {
-                if let id = access.refusal {
+                if let id = picks ? access.pick : access.refusal {
                     label
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task(id: id) {
                             try? await Task.sleep(for: .seconds(3.5))
                             guard !Task.isCancelled else { return }
-                            withAnimation(.smooth(duration: 0.3)) { access.clear(id) }
+                            withAnimation(.smooth(duration: 0.3)) { if picks { access.clearPick(id) } else { access.clear(id) } }
                         }
                 }
             }
-            .padding(.top, Self.inset)
+            .padding(.top, picks ? Self.pageInset : Self.inset)
             .padding(.horizontal, 16)
-            .animation(.smooth(duration: 0.35), value: access.refusal)
+            .animation(.smooth(duration: 0.35), value: picks ? access.pick : access.refusal)
             .allowsHitTesting(false)
         }
     }
@@ -198,7 +251,8 @@ struct MusicSkinRefusalToast: ViewModifier {
                 .background(Circle().fill(Color(red: 0.62, green: 0.4, blue: 0.95)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(L10n.text("Glass and Studio are for Pro members.")).font(.system(size: Self.title, weight: .semibold))
-                Text(L10n.text("Your free tries of %@ are used up.", access.refused.name)).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
+                Text(picks ? access.triesNote(access.picked) : L10n.text("Your free tries of %@ are used up.", access.refused.name))
+                    .font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         }

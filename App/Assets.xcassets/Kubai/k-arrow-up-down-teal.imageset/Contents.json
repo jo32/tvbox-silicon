@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-arrow-up-down-teal.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
