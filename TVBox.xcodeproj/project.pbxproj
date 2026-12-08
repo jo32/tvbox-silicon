@@ -32,6 +32,7 @@
 		0BAEA44063C146779B061BB1 /* ApplePython.c in Sources */ = {isa = PBXBuildFile; fileRef = E740CFD276F4B76892EB0AF1 /* ApplePython.c */; };
 		0C0C1635A470DA8991B733D8 /* NovelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */; };
 		0C95000B36C5B15AF33D6C8C /* Capstone.txt in Resources */ = {isa = PBXBuildFile; fileRef = E84A48E8E87E4B3CC3DCDA8C /* Capstone.txt */; };
+		0D776CE7F02C10D12A5A3D6A /* turntable-graphite.glb in Resources */ = {isa = PBXBuildFile; fileRef = 9A810D3F4ABCEE7AB759DA9D /* turntable-graphite.glb */; };
 		0E4E794F3153B6206D1B3F57 /* WatchNowSourceRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92042D86041AAF9DD6F58E71 /* WatchNowSourceRows.swift */; };
 		0E693E19B206FE223C3A8710 /* SearchWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353B70203CD2C927921F44D0 /* SearchWorkViews.swift */; };
 		0ECC3532788B594033FF7C14 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
@@ -559,6 +560,7 @@
 		BDDC41CD2DBD67970902C1C1 /* AssistantPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1178301B3BA34F765CA1E4 /* AssistantPanel.swift */; };
 		BE6FB2873A21222464CED1D8 /* BilibiliMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A2914C1B5B5ABA5F4B25A7 /* BilibiliMark.swift */; };
 		BE97006FA161D1B63131A4F3 /* AssistantSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C78BA758182BF07BF28B75D /* AssistantSettingsView.swift */; };
+		BEE41397D29C2D50A8F8DEDC /* turntable-graphite.glb in Resources */ = {isa = PBXBuildFile; fileRef = 9A810D3F4ABCEE7AB759DA9D /* turntable-graphite.glb */; };
 		BEFFC109286C99EB1495F6DD /* ColorThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */; };
 		BF24E0090C85FF457201F1CA /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
 		BF897F1F4B399DAA732ED4ED /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1010816125FBC3792AF838 /* Store.swift */; };
@@ -729,6 +731,7 @@
 		FDA61F14FE9C263521D69DD7 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB1FA4BB4990588B428781E /* PlayerView.swift */; };
 		FDB9BF271E35ADEFD6FD6568 /* DiscoverSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76143E60685F2F76994F90D7 /* DiscoverSearchView.swift */; };
 		FE1F5B1F52195DD4555479BE /* NovelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */; };
+		FE36BDCE1A85713234ABC203 /* turntable-graphite.glb in Resources */ = {isa = PBXBuildFile; fileRef = 9A810D3F4ABCEE7AB759DA9D /* turntable-graphite.glb */; };
 		FE8B969A6B2E61A198860A1B /* WidgetCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B790C9C13B177909229C3BC /* WidgetCardViews.swift */; };
 		FEB5D1022E7D86A0839C0E79 /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C41063DF832120F89C7509A /* MangaReaderView.swift */; };
 		FED79045E12FEA1B955DDEFD /* SleepTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */; };
@@ -956,6 +959,7 @@
 		994C4728439BDA70B59404A5 /* PlayerSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSources.swift; sourceTree = "<group>"; };
 		995F5F0DB35FE66B4F90B4FF /* unidbg.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = unidbg.txt; sourceTree = "<group>"; };
 		99D353DE6936BBA25B42F575 /* TraktAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraktAccountView.swift; sourceTree = "<group>"; };
+		9A810D3F4ABCEE7AB759DA9D /* turntable-graphite.glb */ = {isa = PBXFileReference; path = "turntable-graphite.glb"; sourceTree = "<group>"; };
 		9B2D3312926C619F1DD413B8 /* ExternalDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplay.swift; sourceTree = "<group>"; };
 		9B7E929CDDC1F085C6B55693 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		9BD8F5818C392424F43FF0C9 /* FavoriteControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteControls.swift; sourceTree = "<group>"; };
@@ -1346,6 +1350,7 @@
 			children = (
 				DAA73A673CBF3D598856CE99 /* GLBModel.swift */,
 				5781089D7CCF43720E3A1BC3 /* MusicTurntableSkin.swift */,
+				9A810D3F4ABCEE7AB759DA9D /* turntable-graphite.glb */,
 				B099EC5950AF39FBB5C59579 /* turntable.glb */,
 				05175603723415426F66E595 /* TurntableStage.swift */,
 			);
@@ -1769,6 +1774,7 @@
 				9AD1AE51475719ED2DE59664 /* libffi.txt in Resources */,
 				BB831CF3D63240DF89E53C9F /* releases.json in Resources */,
 				34A7CB6F4A24249F52079A4D /* runtime-probe.jar in Resources */,
+				BEE41397D29C2D50A8F8DEDC /* turntable-graphite.glb in Resources */,
 				5C819E98159B4FA7CDE14AAE /* turntable.glb in Resources */,
 				6D9AB8463C9D2249C0B908FF /* unidbg.txt in Resources */,
 			);
@@ -1808,6 +1814,7 @@
 				CB40EB8463342F91C50AF39E /* libffi.txt in Resources */,
 				D44F6CC2D66B18E2DABE56CD /* releases.json in Resources */,
 				FF2676E385636EBBCE5C2ED2 /* runtime-probe.jar in Resources */,
+				FE36BDCE1A85713234ABC203 /* turntable-graphite.glb in Resources */,
 				7501CDB3C426861ACC7D981C /* turntable.glb in Resources */,
 				B46BA76AB9687CE1727B05D9 /* unidbg.txt in Resources */,
 			);
@@ -1861,6 +1868,7 @@
 				211EB9AFF7659786EDBA5D9C /* libffi.txt in Resources */,
 				90733989470EBAE42E5D9942 /* releases.json in Resources */,
 				930D2E53E04CBCD27E280EBD /* runtime-probe.jar in Resources */,
+				0D776CE7F02C10D12A5A3D6A /* turntable-graphite.glb in Resources */,
 				B88BFB513CF77315AF65E768 /* turntable.glb in Resources */,
 				EA59E4954399A7E5BC6C2348 /* unidbg.txt in Resources */,
 			);

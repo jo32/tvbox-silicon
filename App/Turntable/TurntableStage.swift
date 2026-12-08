@@ -33,6 +33,53 @@ struct TurntableInputs: Equatable, Sendable {
     var bottom: Double = 0.2
 }
 
+/// The record player on the stage. Classic: the belt-drive deck under a smoked lid (turntable.glb). Graphite: an open deck
+/// in dark lacquer with a turned-metal platter (turntable-graphite.glb, built by Design/turntable/graphite.py). Both play
+/// the same records from the same shelf; the viewer picks one in the player.
+enum TurntableDeck: String, CaseIterable, Sendable {
+    case classic, graphite
+
+    /// The viewer's pick (UserDefaults).
+    static let key = "music.turntable.deck"
+
+    /// The deck's own model in the app; nil for the one in turntable.glb, which also holds the record and the sleeve.
+    var resource: String? {
+        switch self {
+        case .classic: nil
+        case .graphite: "turntable-graphite"
+        }
+    }
+
+    /// Where a deck's moving parts turn, from its build (Design/turntable/motion.py, graphite.py), in metres and degrees.
+    struct Shape: Sendable {
+        /// The record's place on the platter.
+        var discCenter: SIMD3<Float>
+        /// The tonearm lifted to cue, and resting in the groove (degrees about X; parked, it's at 0).
+        var armRaised: Float
+        var armLowered: Float
+        /// The arm's swing at the lead-in groove (degrees about Y), and about how much further the run-out is.
+        var leadInYaw: Float
+        var runOutSwing: Float
+        /// How far round the arm's swing is measured (degrees).
+        var reach: Int
+        /// The deck's box, its lid apart, for the framing.
+        var low: SIMD3<Float>
+        var high: SIMD3<Float>
+    }
+
+    var shape: Shape {
+        switch self {
+        case .classic:
+            Shape(discCenter: SIMD3(-0.00831, 0.06398, 0.0074), armRaised: -4.5, armLowered: -0.511, leadInYaw: -10.502, runOutSwing: 16,
+                  reach: 40, low: SIMD3(-0.205, 0, -0.2), high: SIMD3(0.205, 0.12, 0.19))
+        case .graphite:
+            // Its pivot stands further from the platter, so the arm swings further round to reach the record.
+            Shape(discCenter: SIMD3(-0.05, 0.07913, 0), armRaised: -3.874, armLowered: 0.037, leadInYaw: -30.329, runOutSwing: 20.2,
+                  reach: 62, low: SIMD3(-0.23, 0, -0.18), high: SIMD3(0.23, 0.118, 0.18))
+        }
+    }
+}
+
 /// The Turntable player style's 3D stage: the turntable (Design/turntable/turntable.glb) on the right, the queue as a column of
 /// record sleeves on the left. Picking a sleeve sends its record out of the sleeve onto the platter; the lid closes, the arm
 /// swings in and the platter spins while the song plays; the arm follows the song from the lead-in to the run-out. When another
@@ -40,13 +87,7 @@ struct TurntableInputs: Equatable, Sendable {
 ///
 /// Everything moves in `advance(by:)`, called once a frame by SceneKit (or directly, to render stills).
 final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Sendable {
-    // Where the model's moving parts turn, from its build (Design/turntable/motion.py), in metres.
-    private static let discCenter = SIMD3<Float>(-0.00831, 0.06398, 0.0074)
-    /// The tonearm at rest, lifted to cue, and resting in the groove (degrees about X).
-    private static let armRaised: Float = -4.5
-    private static let armLowered: Float = -0.511
-    /// The arm's swing at the lead-in groove (degrees about Y; the Play clip's end).
-    private static let leadInYaw: Float = -10.502
+    // The classic deck's lid and stylus guard (Design/turntable/motion.py), in degrees.
     private static let lidClosed: Float = 54
     /// The lid pushed back past where it rests, nearly upright, while a record goes on or comes off: at rest it leans out
     /// over the platter, and a record lifted there would go through it.
@@ -103,6 +144,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     }
 
     // The model.
+    /// Which deck stands on the stage, and where its parts turn.
+    let kind: TurntableDeck
+    private let shape: TurntableDeck.Shape
     private let deck: SCNNode
     private let lid: SCNNode?
     private let tonearm: SCNNode?
@@ -116,6 +160,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     private let ground = SCNNode()
     private let key = SCNNode()
     private let glow = SCNNode()
+    /// The Graphite deck's turned metal (platter, arm base, buttons): its sheen is a picture that keeps to the light.
+    private var turned: [SCNMaterial] = []
+    private var sheenTurn: Float = .nan
     /// Where the lights stand with the deck unturned; the viewer's turn takes them round with the camera (layoutCamera).
     private var keyRest = matrix_identity_float4x4
     private var glowRest = matrix_identity_float4x4
@@ -210,18 +257,33 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         return low.x <= high.x ? (low, high) : (.zero, SIMD3(0.31, 0.003, 0.31))
     }
 
-    init(model: GLBModel, light: Bool = false) {
+    /// `model`: turntable.glb, the classic deck with the record and the sleeve. `body`: another deck's own model, to stand
+    /// in the classic one's place.
+    init(model: GLBModel, deck kind: TurntableDeck = .classic, body: GLBModel? = nil, light: Bool = false) {
         self.light = light
+        self.kind = kind
+        shape = kind.shape
         let root = model.root
-        func find(_ name: String) -> SCNNode? { root.childNode(withName: name, recursively: true) }
+        // The record moves between the shelf and the deck, so it hangs from the scene, not the deck.
+        disc = root.childNode(withName: "Record", recursively: true) ?? SCNNode()
+        disc.removeFromParentNode()
+        let sleeve = root.childNode(withName: "Record sleeve", recursively: true) ?? SCNNode()
+        sleeve.removeFromParentNode()
+        // Another deck takes the classic one's place: its parts are looked up in its own model.
+        let stand: SCNNode
+        if let body {
+            root.childNode(withName: "Turntable", recursively: true)?.removeFromParentNode()
+            root.addChildNode(body.root)
+            stand = body.root
+        } else {
+            stand = root
+        }
+        func find(_ name: String) -> SCNNode? { stand.childNode(withName: name, recursively: true) }
         deck = find("Turntable") ?? SCNNode()
         lid = find("Dust cover")
         tonearm = find("Tonearm")
         stylusGuard = find("Stylus guard")
         platter = find("Platter")
-        // The record moves between the shelf and the deck, so it hangs from the scene, not the deck.
-        disc = find("Record") ?? SCNNode()
-        disc.removeFromParentNode()
         var print: SCNMaterial?
         disc.enumerateHierarchy { item, _ in
             if let material = item.geometry?.firstMaterial, material.name == "Record label print" { print = material }
@@ -230,8 +292,6 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         // The sleeve lies flat with its print facing up, modelled at an angle on the table: turned square (spine along the
         // depth, open side right), the template holds it centred on the origin. Its size comes from its points, as a box
         // around the turned sleeve's own box would be too big.
-        let sleeve = find("Record sleeve") ?? SCNNode()
-        sleeve.removeFromParentNode()
         sleeve.simdOrientation = simd_quatf(angle: Self.sleeveTurn, axis: [0, 1, 0]) * sleeve.simdOrientation
         let (low, high) = Self.extent(of: sleeve)
         sleeveSize = high - low
@@ -265,6 +325,11 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             }
         }
         sleeveTemplate.enumerateHierarchy { item, _ in item.castsShadow = false }
+        if kind == .graphite {
+            dressGraphite()
+            // No smoked lid over the record here: its label, lit directly, is toned down so a pale cover doesn't glare.
+            label?.multiply.contents = CGColor(gray: 0.5, alpha: 1)
+        }
         buildLights()
         buildCamera()
         measureSwing()
@@ -464,7 +529,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     /// Moves the record, the lid and the platter on; whether the record or the lid is moving (the platter's turn is apart).
     private func stepDeck(_ dt: Float, wanted: String?, inputs: TurntableInputs) -> Bool {
         // A record goes on or comes off only with the arm parked and the lid all the way up.
-        let lidUp = lidAngle < Self.lidWide + 3, armHome = armYaw > -0.6 && armPitch > -0.6
+        let lidUp = lid == nil || lidAngle < Self.lidWide + 3, armHome = armYaw > -0.6 && armPitch > -0.6
         switch phase {
         case .empty:
             if let wanted, lidUp, armHome { phase = .loading(wanted, 0) }
@@ -488,14 +553,15 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
 
         // The lid closes over a record that plays, once the needle is down; it opens for everything else.
         let seated: Bool = if case .seated(let id) = phase { id == wanted } else { false }
-        let needleDown = abs(armPitch - Self.armLowered) < 0.25 && armYaw < -2
+        let needleDown = abs(armPitch - shape.armLowered) < 0.25 && armYaw < -2
         let closeLid = seated && inputs.playing && needleDown
         let swapping: Bool = switch phase {
         case .empty: wanted != nil
         case .loading, .unloading: true
         case .seated(let id): id != wanted
         }
-        let lidTarget = closeLid ? Self.lidClosed : swapping ? Self.lidWide : 0
+        // An open deck has no lid to wait for.
+        let lidTarget = lid == nil ? 0 : closeLid ? Self.lidClosed : swapping ? Self.lidWide : 0
         // Eased like a damped hinge: quick to start, settling softly.
         lidAngle += (lidTarget - lidAngle) * (1 - exp(-dt * 5.5))
         if abs(lidTarget - lidAngle) < 0.05 { lidAngle = lidTarget }
@@ -516,9 +582,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         let yawTarget = playingHere ? yaw(for: Float(inputs.progress)) : 0
         let atYaw = abs(armYaw - yawTarget) < 0.35
         // Lift, swing, then lower: the arm only swings while raised.
-        let pitchTarget: Float = if !atYaw { Self.armRaised } else if playingHere { inputs.playing ? Self.armLowered : Self.armRaised } else { 0 }
+        let pitchTarget: Float = if !atYaw { shape.armRaised } else if playingHere { inputs.playing ? shape.armLowered : shape.armRaised } else { 0 }
         armPitch = approach(armPitch, pitchTarget, rate: 9, dt: dt)
-        if abs(armPitch - Self.armRaised) < 0.4 || atYaw {
+        if abs(armPitch - shape.armRaised) < 0.4 || atYaw {
             // Eased: fast across the record, slow near where it's going.
             let distance = yawTarget - armYaw
             let speed = min(22, max(1.5, abs(distance) * 4))
@@ -535,7 +601,15 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         lid?.simdOrientation = simd_quatf(angle: radians(lidAngle), axis: [1, 0, 0])
         tonearm?.simdOrientation = simd_quatf(angle: radians(armYaw), axis: [0, 1, 0]) * simd_quatf(angle: radians(armPitch), axis: [1, 0, 0])
         stylusGuard?.simdOrientation = simd_quatf(angle: radians(guardAngle), axis: [1, 0, 0])
-        platter?.simdOrientation = simd_quatf(angle: platterAngle, axis: [0, 1, 0])
+        if turned.isEmpty {
+            platter?.simdOrientation = simd_quatf(angle: platterAngle, axis: [0, 1, 0])
+        } else if sheenTurn != shownOrbit.x {
+            // The light goes round with the camera (layoutCamera), and so does the sheen it draws on turned metal.
+            sheenTurn = shownOrbit.x
+            let turn = SCNMatrix4Mult(SCNMatrix4Mult(SCNMatrix4MakeTranslation(-0.5, -0.5, 0), SCNMatrix4MakeRotation(SCNFloat(radians(Self.sheenSign * sheenTurn)), 0, 0, 1)),
+                                      SCNMatrix4MakeTranslation(0.5, 0.5, 0))
+            for material in turned { material.diffuse.contentsTransform = turn }
+        }
     }
 
     /// The record's place: in its sleeve, on its way, or on the platter turning with it.
@@ -553,7 +627,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             labelFor = id
             labelHasCover = covers[id] != nil
         }
-        let onPlatter = deck.simdWorldTransform * Self.translation(Self.discCenter)
+        let onPlatter = deck.simdWorldTransform * Self.translation(shape.discCenter)
         let platterPose = Pose(onPlatter * Self.rotationY(platterAngle), scale: 1)
         let home = index.flatMap { sleevePose(index: $0) }
 
@@ -818,6 +892,69 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         }
     }
 
+    // MARK: The Graphite deck's finish
+
+    /// Which way the sheen's picture turns for a turn of the camera.
+    private static let sheenSign: Float = 1
+
+    /// What the model's plain colours can't say: the lacquer's low, cool reflection, and the turned metal's sheen.
+    private func dressGraphite() {
+        let sheen = Self.turnedSheen()
+        deck.enumerateHierarchy { item, _ in
+            for material in item.geometry?.materials ?? [] {
+                switch material.name {
+                case "Graphite lacquer":
+                    // A top this broad and bare mirrors the softbox overhead, which washed the dark lacquer to a warm
+                    // taupe. A PBR material has no dial for how much it reflects, so the whole of it is toned down, and
+                    // cooled, after the lighting.
+                    material.multiply.contents = CGColor(srgbRed: 0.50, green: 0.53, blue: 0.60, alpha: 1)
+                case "Turned platter", "Turned base", "Turned button":
+                    guard let sheen else { continue }
+                    material.diffuse.contents = sheen
+                    material.diffuse.wrapS = .clamp
+                    material.diffuse.wrapT = .clamp
+                    material.diffuse.mipFilter = .linear
+                    material.roughness.contents = NSNumber(value: 0.34)
+                    if !turned.contains(where: { $0 === material }) { turned.append(material) }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    /// Metal turned on a lathe carries fine rings, which spread a light into two bright fans across the middle, with two
+    /// fainter ones square to them. SceneKit's materials have no such grain, so the fans are painted: a picture laid over
+    /// each turned part from its axis (the model's UVs), turned with the light (poseDeck).
+    static func turnedSheen() -> CGImage? {
+        let side = 256
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0..<side {
+            for x in 0..<side {
+                let angle = atan2(Double(y) - Double(side - 1) / 2, Double(x) - Double(side - 1) / 2) - sheenAxis
+                let fan = pow(abs(cos(angle)), 7) + 0.22 * pow(abs(sin(angle)), 12)
+                let level = UInt8(max(0, min(255, (0.2 + 0.6 * fan) * 255)))
+                let at = (y * side + x) * 4
+                pixels[at] = level
+                pixels[at + 1] = level
+                pixels[at + 2] = UInt8(min(255, Double(level) * 1.03))
+            }
+        }
+        return pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage()
+        }
+    }
+
+    /// The bright fans' line across the picture (radians).
+    private static let sheenAxis = 0.6
+
+    /// A deck put on the stage in another's place fades in.
+    func fadeIn() {
+        turnFade = 0
+    }
+
     // MARK: Camera and light
 
     private func buildCamera() {
@@ -952,7 +1089,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         let forward = look.act([0, 0, -1]), right = look.act([1, 0, 0]), upward = look.act([0, 1, 0])
         let base = deck.simdWorldPosition
         var corners: [SIMD3<Float>] = []
-        for x: Float in [-0.205, 0.205] { for y: Float in [0, 0.12] { for z: Float in [-0.2, 0.19] { corners.append(base + SIMD3(x, y, z)) } } }
+        for x in [shape.low.x, shape.high.x] { for y in [shape.low.y, shape.high.y] { for z in [shape.low.z, shape.high.z] { corners.append(base + SIMD3(x, y, z)) } } }
         // The lid, raised, stands up over the deck: the framing makes room for it as it opens.
         if let lid {
             if lidBox == nil || abs(lidBox!.angle - lidAngle) > 1 {
@@ -1083,11 +1220,11 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         guard let tonearm, let stylus = tonearm.childNode(withName: "stylus", recursively: true) else { return }
         let (low, high) = stylus.boundingBox
         let tip = SCNVector3((low.x + high.x) / 2, low.y, (low.z + high.z) / 2)
-        let spindle = Self.discCenter
+        let spindle = shape.discCenter
         var table: [(Float, Float)] = []
-        for step in 0...80 {
+        for step in 0...(shape.reach * 2) {
             let yaw = -Float(step) * 0.5
-            tonearm.simdOrientation = simd_quatf(angle: radians(yaw), axis: [0, 1, 0]) * simd_quatf(angle: radians(Self.armLowered), axis: [1, 0, 0])
+            tonearm.simdOrientation = simd_quatf(angle: radians(yaw), axis: [0, 1, 0]) * simd_quatf(angle: radians(shape.armLowered), axis: [1, 0, 0])
             let point = stylus.convertPosition(tip, to: deck)
             table.append((yaw, simd_length(SIMD2(Float(point.x) - spindle.x, Float(point.z) - spindle.z))))
         }
@@ -1097,14 +1234,14 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
 
     /// The swing that puts the stylus where the song is: from the lead-in groove to just outside the label.
     private func yaw(for progress: Float) -> Float {
-        guard swingTable.count > 1 else { return Self.leadInYaw - progress * 16 }
-        let start = radius(at: Self.leadInYaw)
+        guard swingTable.count > 1 else { return shape.leadInYaw - progress * shape.runOutSwing }
+        let start = radius(at: shape.leadInYaw)
         let end: Float = 0.064
         let wanted = start + (end - start) * max(0, min(1, progress))
         for (a, b) in zip(swingTable, swingTable.dropFirst()) where (a.radius - wanted) * (b.radius - wanted) <= 0 && a.radius != b.radius {
             return a.yaw + (b.yaw - a.yaw) * (wanted - a.radius) / (b.radius - a.radius)
         }
-        return Self.leadInYaw - progress * 16
+        return shape.leadInYaw - progress * shape.runOutSwing
     }
 
     private func radius(at yaw: Float) -> Float {

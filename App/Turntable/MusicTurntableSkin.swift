@@ -26,6 +26,8 @@ import AVKit
     private(set) var focused = 0
     @ObservationIgnored private var tracks: [MusicTrack] = []
     @ObservationIgnored private var requested: Set<String> = []
+    /// The deck being built, while it is.
+    @ObservationIgnored private var loading: TurntableDeck?
     /// Whether the panel beside the deck (records, lyrics, or neither) is the viewer's saved choice. The phone and
     /// Mac player remember it, so minimizing and reopening does not bring the shelf back (#5123); Apple TV's panel
     /// follows its transport bar instead.
@@ -47,9 +49,11 @@ import AVKit
         guard remembersPanel else { return }
         UserDefaults.standard.set(lyrics ? "lyrics" : browsing ? "records" : "deck", forKey: Self.panelKey)
     }
-    /// Reads the model and builds the stage on another thread.
-    func load() async {
-        guard stage == nil, !failed else { return }
+    /// Reads the models and builds the stage with a deck on another thread: when the player opens, and when the viewer
+    /// picks the other deck, which then takes the first one's place with the same records on the shelf.
+    func load(_ deck: TurntableDeck) async {
+        guard stage?.kind != deck, loading != deck, !failed else { return }
+        loading = deck
         #if os(iOS)
         var light = true
         #else
@@ -59,14 +63,28 @@ import AVKit
         // `-qaTurntableFull 1` draws with every pass, as the Mac does, to compare.
         if UserDefaults.standard.bool(forKey: "qaTurntableFull") { light = false }
         #endif
-        let built = await Task.detached(priority: .userInitiated) {
-            Bundle.main.url(forResource: "turntable", withExtension: "glb")
-                .flatMap { try? Data(contentsOf: $0) }
-                .flatMap { try? GLBModel(data: $0) }
-                .map { TurntableStage(model: $0, light: light) }
+        let built = await Task.detached(priority: .userInitiated) { () -> TurntableStage? in
+            func model(_ name: String) -> GLBModel? {
+                Bundle.main.url(forResource: name, withExtension: "glb").flatMap { try? Data(contentsOf: $0) }.flatMap { try? GLBModel(data: $0) }
+            }
+            // turntable.glb always: the record and the sleeves are its own, whichever deck they go to.
+            guard let base = model("turntable") else { return nil }
+            guard let resource = deck.resource else { return TurntableStage(model: base, deck: deck, light: light) }
+            return model(resource).map { TurntableStage(model: base, deck: deck, body: $0, light: light) }
         }.value
-        guard let built else { failed = true; return }
+        // The viewer picked again meanwhile: that load has the last word.
+        guard loading == deck else { return }
+        loading = nil
+        // A deck that can't be read leaves the one on the stage where it is.
+        guard let built else { failed = stage == nil; return }
         built.onPace = { [weak self] pace in self?.pace = pace }
+        if let old = stage {
+            built.inputs = old.inputs
+            built.fadeIn()
+            // The new stage has no covers yet: each is asked for again (from the cache).
+            requested.removeAll()
+        }
+        pace = .moving
         stage = built
     }
 
@@ -185,6 +203,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     @State private var topInset: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
 
     var body: some View {
         let music = store.music
@@ -217,7 +236,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 if director.lyrics { lyricsPanel(size: size, wide: wide) }
                 controls(music, wide: wide)
             }
-            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
+            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics, deck: director.stage?.kind), initial: true) { _, _ in
                 director.sync(music, size: screen, top: topInset, bottom: bottomInset)
             }
         }
@@ -225,7 +244,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         .tint(.white)
         .background { backdrop }
         .environment(\.colorScheme, .dark)
-        .task { await director.load() }
+        .task(id: deck) { await director.load(deck) }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.8)) { tint = color }
@@ -401,6 +420,25 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         .accessibilityLabel(L10n.text(director.browsing ? "Hide Records" : "Show Records"))
     }
 
+    /// Which record player stands on the stage: a menu of the decks, beside Lyrics and Records.
+    private func deckButton(size: CGFloat) -> some View {
+        // `Menu` here is the view's own parameter (the More menu's type).
+        SwiftUI.Menu {
+            Picker(L10n.text("Record Player"), selection: $deck) {
+                ForEach(TurntableDeck.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "record.circle")
+                .font(.system(size: size, weight: .medium)).frame(width: size * 2, height: size * 2).contentShape(.rect)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .help(L10n.text("Record Player"))
+        .accessibilityLabel(L10n.text("Record Player"))
+        .accessibilityValue(deck.name)
+        .accessibilityIdentifier("music.turntable.deck")
+    }
+
     #if os(macOS)
     /// The song, the transport, the bar and the menu in one glass panel along the bottom.
     private func macPanel(_ music: MusicPlaybackSession) -> some View {
@@ -414,6 +452,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
             lyricsButton(size: 15)
             recordsButton(size: 15)
+            deckButton(size: 15)
             menu.frame(width: 30, height: 30)
         }
         .padding(.horizontal, 22)
@@ -437,6 +476,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             Spacer()
             lyricsButton(size: 16).glassSurface(.regular, in: Circle())
             recordsButton(size: 16).glassSurface(.regular, in: Circle())
+            deckButton(size: 16).frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
             menu.frame(width: 40, height: 40).glassSurface(.regular, in: Circle())
         }
         .padding(.horizontal, wide ? 12 : 18)
@@ -523,6 +563,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             case "portrait": PlayerOrientation.set(landscape: false)
             #endif
             case "pause": music.pause()
+            // `deck` puts the other record player on the stage.
+            case "deck": deck = deck == .classic ? .graphite : .classic
             // `turn` turns the deck round by 120° in steps, as a scroll would.
             case "turn":
                 for _ in 0..<24 {
@@ -543,6 +585,16 @@ private extension Double {
 }
 #endif
 
+extension TurntableDeck {
+    /// The deck's name in the Record Player menu.
+    var name: String {
+        switch self {
+        case .classic: L10n.text("Classic")
+        case .graphite: L10n.text("Graphite")
+        }
+    }
+}
+
 /// What the stage follows: when any of it changes, the stage hears.
 private struct TurntableSync: Equatable {
     let queue: [String]
@@ -554,10 +606,10 @@ private struct TurntableSync: Equatable {
     let bottom: CGFloat
     let browsing: Bool
     let lyrics: Bool
-    /// The stage has been built.
-    let ready: Bool
+    /// The deck on the stage, once it has been built; another deck is another stage, to be told everything again.
+    let deck: TurntableDeck?
 
-    @MainActor init(music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat, browsing: Bool, lyrics: Bool, ready: Bool) {
+    @MainActor init(music: MusicPlaybackSession, size: CGSize, top: CGFloat, bottom: CGFloat, browsing: Bool, lyrics: Bool, deck: TurntableDeck?) {
         queue = music.queue?.tracks.map(\.id) ?? []
         index = music.queue?.index
         playing = music.isPlaying
@@ -568,7 +620,7 @@ private struct TurntableSync: Equatable {
         self.bottom = bottom
         self.browsing = browsing
         self.lyrics = lyrics
-        self.ready = ready
+        self.deck = deck
     }
 }
 
@@ -679,6 +731,12 @@ struct TurntableSceneView {
 
     @MainActor private func update(_ view: TurntableSCNView) {
         let stage = stage, browsing = browsing, tap = tap
+        // Another deck is another stage: the view shows its scene from here on.
+        if view.scene !== stage.scene {
+            view.scene = stage.scene
+            view.pointOfView = stage.cameraNode
+            view.delegate = stage
+        }
         // The view keeps these: holding the view back weakly, or it never went away (with the stage and its textures, the
         // whole player) and every opening of the player added another.
         func hit(_ point: CGPoint, in view: SCNView) -> TurntableStage.Target? {
@@ -915,6 +973,8 @@ struct MusicTurntableTV: View {
     let showsLyrics: Bool
     @State private var director = TurntableDirector()
     @State private var tint = Color(white: 0.24)
+    /// The transport bar's Record Player menu sets it (MusicPlayerScreen).
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
 
     /// The room the stage keeps clear: the title-safe edge at the top, AVKit's transport bar at the foot.
     private static let top: CGFloat = 80
@@ -936,7 +996,7 @@ struct MusicTurntableTV: View {
                 if director.lyrics { lyricsColumn(music, size: size) }
             }
             .onChange(of: TurntableSync(music: music, size: size, top: Self.top, bottom: Self.bottom, browsing: director.browsing,
-                                        lyrics: director.lyrics, ready: director.stage != nil), initial: true) { _, _ in
+                                        lyrics: director.lyrics, deck: director.stage?.kind), initial: true) { _, _ in
                 director.sync(music, size: size, top: Self.top, bottom: Self.bottom)
             }
         }
@@ -949,7 +1009,7 @@ struct MusicTurntableTV: View {
         .foregroundStyle(.white)
         .background { backdrop(playing: music.isPlaying) }
         .environment(\.colorScheme, .dark)
-        .task { await director.load() }
+        .task(id: deck) { await director.load(deck) }
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.8)) { tint = color }

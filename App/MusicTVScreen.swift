@@ -15,13 +15,14 @@ struct MusicPlayerScreen: View {
     /// The song's music video, once found: the transport bar offers it, for singing along (#3715).
     @State private var video: MusicVideo?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
 
     var body: some View {
         let music = store.music
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
                         music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
-                        video?.url.absoluteString ?? "", skin.rawValue, music.lyricsScript.rawValue]
+                        video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, music.lyricsScript.rawValue]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
@@ -153,6 +154,16 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             } as UIMenuElement
         }
         items.append(UIMenu(title: L10n.text("Player Style"), image: UIImage(systemName: "paintpalette"), children: styles))
+        // The Turntable style's record player: the deck on its stage (MusicTurntableTV).
+        if MusicSkinAccess.shared.showing == .turntable {
+            let picked = UserDefaults.standard.string(forKey: TurntableDeck.key).flatMap(TurntableDeck.init(rawValue:)) ?? .classic
+            let decks = TurntableDeck.allCases.map { deck in
+                UIAction(title: deck.name, state: deck == picked ? .on : .off) { _ in
+                    UserDefaults.standard.set(deck.rawValue, forKey: TurntableDeck.key)
+                } as UIMenuElement
+            }
+            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks))
+        }
         items.append(SleepTimer.shared.uiMenu(item: music.sleepItem))
         controller.transportBarCustomMenuItems = items
     }
