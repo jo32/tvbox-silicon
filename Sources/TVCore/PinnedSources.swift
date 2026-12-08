@@ -18,7 +18,7 @@ import Observation
     public var isEmpty: Bool { keys.isEmpty }
     public func toggle(_ site: Site, origin: URL) {
         let key = key(site, origin: origin)
-        if keys.contains(key) { keys.removeAll { $0 == key } } else { keys.append(key) }
+        if keys.contains(key) { keys.removeAll { $0 == key } } else { keys.insert(key, at: 0) }
         defaults.set(keys, forKey: "pinnedSources.v1")
         revision += 1
         onChange?()
