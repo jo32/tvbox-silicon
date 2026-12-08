@@ -328,20 +328,27 @@ private struct WatchNowPhoneHero: View {
             .controlButton(prominent: true).tint(Brand.accent).appControlSize(.large)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.glassControls, true)
-            // How far in, as a short bar inside the button along its bottom edge: the bar and the time that stood over
-            // the button said the same thing in a row of their own. Inset past the capsule's round ends, so the whole
-            // bar shows. The button is white over a dark cover and black over a light one, so the bar is the reverse.
-            .overlay(alignment: .bottom) {
+            // How far in, as the button's own bottom border: a strip along its foot, cut to the capsule. The bar and the
+            // time that stood over the button said the same thing in a row of their own. The strip starts and ends where
+            // the capsule's round ends leave it room, so no progress hides in the corners. The button is white over a
+            // dark cover and black over a light one, so the strip is the reverse.
+            .overlay {
                 if entry.duration > 0 {
-                    let ink = dark ? Color.black : Color.white
-                    Capsule().fill(ink.opacity(0.18)).frame(height: 3)
-                        .overlay(alignment: .leading) {
-                            GeometryReader { proxy in
-                                Capsule().fill(ink.opacity(0.85)).frame(width: proxy.size.width * min(1, max(0, entry.progress)))
-                            }
+                    GeometryReader { proxy in
+                        let ink = dark ? Color.black : Color.white
+                        let thickness: CGFloat = 3.5
+                        let radius = proxy.size.height / 2
+                        let inset = radius - (max(0, radius * radius - (radius - thickness) * (radius - thickness))).squareRoot()
+                        let span = max(0, proxy.size.width - inset * 2)
+                        ZStack(alignment: .bottomLeading) {
+                            Color.clear
+                            Rectangle().fill(ink.opacity(0.18)).frame(height: thickness)
+                            Rectangle().fill(ink.opacity(0.85))
+                                .frame(width: inset + span * min(1, max(0, entry.progress)), height: thickness)
                         }
-                        .padding(.horizontal, 22).padding(.bottom, 5)
-                        .allowsHitTesting(false)
+                        .clipShape(Capsule())
+                    }
+                    .allowsHitTesting(false)
                 }
             }
             .padding(.top, 18)
