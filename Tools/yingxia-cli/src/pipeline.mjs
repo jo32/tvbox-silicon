@@ -218,7 +218,16 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
                         if (verdict.media === 'web page (not media)') throw new Failure('the play URL serves a web page, not media');
                         if (verdict.media.startsWith('text: ')) throw new Failure(`the play URL answered text, not media: "${verdict.media.slice(6)}"`);
                         verdict.ok = true;
-                    } catch (failure) { failLine(verdict, 'media', failure); }
+                    } catch (failure) {
+                        failLine(verdict, 'media', failure);
+                        // A failed probe carries no timestamp, so a short-lived
+                        // signed URL looks exactly like a dead line. Stamp the
+                        // failure minute (UTC) and mark it unverified: a follow-up
+                        // same-minute, dual-exit comparison can then decide whether
+                        // the source is really dead. The line still fails the check.
+                        verdict.mediaFailedMinute = new Date().toISOString().slice(0, 16) + 'Z';
+                        verdict.mediaUnverified = true;
+                    }
                 })());
             } catch (failure) { failLine(verdict, 'play', failure); }
         }
