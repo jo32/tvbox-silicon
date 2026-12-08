@@ -4382,9 +4382,12 @@ struct VideoDetailView: View {
         store.playbackHistory.entries.first { watchScopes.contains($0.context.id) }
     }
     /// Where an episode stopped last time, when it is the one watched last, on its line or another (#1300); any other
-    /// starts at 0.
+    /// starts at 0. After switching sources the new page's own history is empty, so the same episode watched partway
+    /// on the source before goes on from there (#5388).
     private func resumePosition(for episode: Episode) -> Double? {
-        watchHistory?.resumePosition(for: episode, among: currentVideo().episodes)
+        if let same = watchHistory?.resumePosition(for: episode, among: currentVideo().episodes) { return same }
+        let video = currentVideo()
+        return store.playbackHistory.crossSourcePosition(for: episode, among: video.episodes, title: video.name, year: video.year)
     }
     /// The line of the episode playing, else of the one watched last, while the details still have it: the page opens
     /// on that line so the episode shows in its list, not on the first line (#362).
@@ -5713,8 +5716,10 @@ struct EpisodeRow: View {
                 .frame(width: Self.metrics.icon + 6)
                 // The name first, then the badges, then the gap: the badges give way from the end rather than squeeze
                 // the name ("Episo / de 2"), and the spacer does not take half of what is left from them.
+                // One line, truncated in the middle: which episode it is sits at the end of a file name
+                // (第3期上, E05), where two lines of tail truncation cut it off (#5283).
                 Text(parts.title).font(.system(size: Self.metrics.text, weight: loading || current ? .semibold : .medium))
-                    .lineLimit(2).multilineTextAlignment(.leading).layoutPriority(2)
+                    .lineLimit(1).truncationMode(.middle).multilineTextAlignment(.leading).layoutPriority(2)
                 // No minimum of its own: the row's spacing already parts the name from the rest, and the 8 points it held
                 // were what a 4K badge lacked in Apple TV's five-column grid.
                 Spacer(minLength: 0)

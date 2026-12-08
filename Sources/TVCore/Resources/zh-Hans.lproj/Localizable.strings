@@ -622,7 +622,8 @@
 "Unable to save playback history: %@" = "播放历史保存失败：%@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "当前订阅中已没有此记录的视频源，请恢复原订阅后继续观看。";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "当前订阅中已没有此收藏的视频源，请恢复原订阅后再打开。";
-"The saved episode is no longer available from this source. Choose an episode again." = "此源已没有记录中的剧集，请重新选择集数。";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "此源已没有记录中的剧集「%@」（上次看到 %@），请重新选择集数。";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "此源已没有记录中的剧集「%@」，请重新选择集数。";
 "Unable to resume playback: %@" = "无法继续播放：%@";
 "The player could not restore the saved position. Try again." = "播放器无法恢复上次进度，请重试。";
 "Automatically match the current episode" = "自动匹配当前集数";
@@ -3317,6 +3318,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "点播源栏目显示该源首页的推荐，点名称可打开该源。";
 "Add a Source's Row" = "添加点播源栏目";
 "Picks from this source" = "此点播源的推荐";
+"Press Left or Right to adjust. Press Select to seek." = "按左键或右键调整进度，按选择键跳转。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住栏目可以移动或移除它。关闭的栏目只是不在“现在观看”中显示。";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "拖动栏目或使用箭头来移动它。关闭的栏目只是不在“现在观看”中显示。";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "轻点“编辑”后拖动栏目调整顺序。关闭的栏目只是不在“现在观看”中显示。";
