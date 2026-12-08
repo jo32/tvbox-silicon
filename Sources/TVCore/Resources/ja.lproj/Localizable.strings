@@ -2419,6 +2419,10 @@
 "Curl" = "めくり";
 "Tap to Turn Pages" = "タップでページをめくる";
 "Background Image" = "背景画像";
+"Custom Font" = "カスタムフォント";
+"Choose Font…" = "フォントを選択…";
+"Change Font…" = "フォントを変更…";
+"This font can't be used." = "このフォントは使用できません。";
 "Choose Image…" = "画像を選択…";
 "Change Image…" = "画像を変更…";
 "Image Opacity" = "画像の不透明度";

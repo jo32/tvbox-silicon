@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import os
 import TVCore
 #if os(macOS)
 import AppKit
@@ -135,14 +136,17 @@ private extension NovelPlatformFont {
 
 /// The reader's typefaces. Songti and Kaiti come with macOS; iPhone, iPad and Apple TV download them from Apple the
 /// first time they are picked, setting the text in the system font until they arrive.
+/// Custom is a font file the reader added (`NovelFonts.importFont`); with none on this device it sets the text in the
+/// system font.
 enum NovelFontChoice: String, CaseIterable, Identifiable {
-    case system, songti, kaiti
+    case system, songti, kaiti, custom
     var id: String { rawValue }
     var title: String {
         switch self {
         case .system: L10n.text("System")
         case .songti: L10n.text("Songti")
         case .kaiti: L10n.text("Kaiti")
+        case .custom: L10n.text("Custom")
         }
     }
     fileprivate func postScriptName(bold: Bool) -> String? {
@@ -150,6 +154,7 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
         case .system: nil
         case .songti: bold ? "STSongti-SC-Bold" : "STSongti-SC-Regular"
         case .kaiti: bold ? "STKaitiSC-Bold" : "STKaitiSC-Regular"
+        case .custom: NovelFonts.registeredName
         }
     }
 
@@ -168,15 +173,108 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// Downloads the system's optional Chinese book faces on demand.
+/// Downloads the system's optional Chinese book faces on demand, and keeps the font the reader added from a file.
 @MainActor @Observable final class NovelFonts {
     static let shared = NovelFonts()
     /// Changes as each font arrives.
     private(set) var generation = 0
     private(set) var downloading: Set<NovelFontChoice> = []
+    /// The reader's own font (#5081), while it is registered: its PostScript name and its file in `customFolder`.
+    private(set) var custom: (name: String, file: URL)?
+    /// The name alone, for `NovelFontChoice.postScriptName`, which isn't tied to the main actor.
+    nonisolated private static let nameLock = OSAllocatedUnfairLock<String?>(initialState: nil)
+    nonisolated static var registeredName: String? { nameLock.withLock { $0 } }
+    private var importing = false
+    var hasCustomFont: Bool { custom != nil }
+
+    /// One defaults value, [PostScript name, file name], so the two are never saved apart.
+    private static let customKey = "novel.customFont"
+    /// Beside the shelf, not in Documents: the Files app shows that folder, and on the Mac it is the user's own.
+    private static var customFolder: URL { NovelLibrary.root.appending(path: "Fonts", directoryHint: .isDirectory) }
+
+    init() { registerSaved() }
+
+    private func setCustom(_ value: (name: String, file: URL)?) {
+        custom = value
+        Self.nameLock.withLock { $0 = value?.name }
+        generation += 1
+    }
+
+    /// The saved font, registered again: a registration lasts as long as the process. A record whose file is gone is
+    /// forgotten and the reader sets its text in the system font; so is any file left by an import that was cut short.
+    private func registerSaved() {
+        let saved = UserDefaults.standard.stringArray(forKey: Self.customKey).flatMap { $0.count == 2 ? $0 : nil }
+        let name = saved.map { ($0[1] as NSString).lastPathComponent }
+        for file in (try? FileManager.default.contentsOfDirectory(at: Self.customFolder, includingPropertiesForKeys: nil)) ?? []
+        where file.lastPathComponent != name {
+            try? FileManager.default.removeItem(at: file)
+        }
+        guard let saved, let name else { return }
+        let file = Self.customFolder.appending(path: name)
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            UserDefaults.standard.removeObject(forKey: Self.customKey)
+            return
+        }
+        guard CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) else { return }
+        setCustom((saved[0], file))
+    }
+
+    /// Makes a font file the reader's own (#5081), in place of the one before: a TrueType or OpenType font or a
+    /// collection (.ttf, .otf, .ttc) of up to 64 MB, copied into the app's folder. The file is read, checked and
+    /// copied off the main actor. False when it isn't a font the system can use; nothing changes then.
+    func importFont(_ url: URL) async -> Bool {
+        guard !importing else { return false }
+        importing = true
+        defer { importing = false }
+        let folder = Self.customFolder
+        let copied = await Task.detached(priority: .userInitiated) { () -> (name: String, file: URL)? in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let limit = 64 << 20
+            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= limit,
+                  let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count >= 12, data.count <= limit else { return nil }
+            let ext: String
+            switch [UInt8](data.prefix(4)) {
+            case [0, 1, 0, 0], Array("true".utf8): ext = "ttf"
+            case Array("OTTO".utf8): ext = "otf"
+            case Array("ttcf".utf8): ext = "ttc"
+            default: return nil
+            }
+            // The file's first face names it; a collection registers all of its faces.
+            guard let faces = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor], let face = faces.first,
+                  let name = CTFontDescriptorCopyAttribute(face, kCTFontNameAttribute) as? String, !name.isEmpty else { return nil }
+            let file = folder.appending(path: "\(UUID().uuidString).\(ext)")
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+            } catch { return nil }
+            return (name, file)
+        }.value
+        guard let copied else { return false }
+        let old = custom
+        // The font before goes first: two files can't be registered under one name.
+        if let old { CTFontManagerUnregisterFontsForURL(old.file as CFURL, .process, nil) }
+        guard CTFontManagerRegisterFontsForURL(copied.file as CFURL, .process, nil) else {
+            try? FileManager.default.removeItem(at: copied.file)
+            if let old { CTFontManagerRegisterFontsForURL(old.file as CFURL, .process, nil) }
+            return false
+        }
+        UserDefaults.standard.set([copied.name, copied.file.lastPathComponent], forKey: Self.customKey)
+        if let old { try? FileManager.default.removeItem(at: old.file) }
+        setCustom(copied)
+        return true
+    }
+
+    func removeCustomFont() {
+        guard let old = custom, !importing else { return }
+        CTFontManagerUnregisterFontsForURL(old.file as CFURL, .process, nil)
+        try? FileManager.default.removeItem(at: old.file)
+        UserDefaults.standard.removeObject(forKey: Self.customKey)
+        setCustom(nil)
+    }
 
     func prepare(_ choice: NovelFontChoice) {
-        guard !choice.isInstalled, !downloading.contains(choice) else { return }
+        guard choice != .custom, !choice.isInstalled, !downloading.contains(choice) else { return }
         let names = [choice.postScriptName(bold: false), choice.postScriptName(bold: true)].compactMap { $0 }
         downloading.insert(choice)
         let descriptors = names.map { CTFontDescriptorCreateWithNameAndSize($0 as CFString, 0) } as CFArray

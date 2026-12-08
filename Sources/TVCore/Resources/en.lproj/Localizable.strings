@@ -2422,6 +2422,10 @@
 "Curl" = "Curl";
 "Tap to Turn Pages" = "Tap to Turn Pages";
 "Background Image" = "Background Image";
+"Custom Font" = "Custom Font";
+"Choose Font…" = "Choose Font…";
+"Change Font…" = "Change Font…";
+"This font can't be used." = "This font can't be used.";
 "Choose Image…" = "Choose Image…";
 "Change Image…" = "Change Image…";
 "Image Opacity" = "Image Opacity";
