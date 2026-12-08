@@ -366,7 +366,9 @@ struct MusicPlayerStyleSection: View {
 /// unlit. While they load, and when there are none, one quiet line says so.
 struct MusicSkinLyrics: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
+    @AppStorage(MusicLyricRomanization.key) private var showsRomanization = false
     /// Lines shown, counting the current one, and how many of them come before it.
     var lines = 4
     var before = 1
@@ -381,34 +383,44 @@ struct MusicSkinLyrics: View {
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
             let all = lyrics.lines
             let current = lyrics.synced ? music.currentLyric : nil
+            let activeIndices = music.currentLyricIndices
+            let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
             let start = min(max(0, (current ?? 0) - (current == nil ? 0 : before)), max(0, all.count - lines))
             let shown = Array(start..<min(all.count, start + lines))
             VStack(alignment: .leading, spacing: size * 0.6) {
                 ForEach(shown, id: \.self) { index in
-                    line(all[index], now: index == current, synced: lyrics.synced, music: music)
+                    line(all[index], now: activeIndices.contains(index), synced: lyrics.synced, music: music,
+                         alignment: MusicLyricAlignment.shown(for: all[index], primaryAgent: primaryAgent))
                         // The line leaving fades out quickly, so it never shows over the one taking its place.
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)),
-                                                removal: .opacity.animation(.easeOut(duration: 0.12))))
+                        .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)),
+                                                                                        removal: .opacity.animation(.easeOut(duration: 0.12))))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(.smooth(duration: 0.4), value: current)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: current)
         } else if let note = music.lyricsLoading || music.busy ? L10n.text("Loading…") : empty {
             Text(note).font(.system(size: size)).foregroundStyle(dim).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func line(_ line: MusicLyricLine, now: Bool, synced: Bool, music: MusicPlaybackSession) -> some View {
+    private func line(_ line: MusicLyricLine, now: Bool, synced: Bool, music: MusicPlaybackSession,
+                      alignment: MusicLyricAlignment) -> some View {
         let text = line.text.trimmingCharacters(in: .whitespaces)
-        return VStack(alignment: .leading, spacing: 3) {
+        let scale: CGFloat = line.isBackground == true ? 0.72 : 1
+        return VStack(alignment: alignment.horizontal, spacing: 3) {
             Text(text.isEmpty ? "♪" : text)
-                .font(.system(size: now ? currentSize : size, weight: now ? .semibold : .regular))
+                .font(.system(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
                 .foregroundStyle(now ? lit : dim)
                 .lineLimit(2)
+            if now, showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
+                Text(romanization).font(.system(size: size * 0.9 * scale)).foregroundStyle(dim).lineLimit(1)
+            }
             if now, showsTranslation, let translation = line.translation, !translation.isEmpty {
-                Text(translation).font(.system(size: size * 0.9)).foregroundStyle(dim).lineLimit(1)
+                Text(translation).font(.system(size: size * 0.9 * scale)).foregroundStyle(dim).lineLimit(1)
             }
         }
+        .multilineTextAlignment(alignment.text)
+        .frame(maxWidth: .infinity, alignment: alignment.frame)
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(.rect)
         .onTapGesture { if synced { music.seek(toLyric: line) } }

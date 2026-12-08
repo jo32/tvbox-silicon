@@ -3435,6 +3435,15 @@
 "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
+"Lyrics Source" = "歌詞の提供元";
+"Music Platforms" = "音楽サービス";
+"Search TTML Lyrics" = "TTML歌詞を検索";
+"Song title" = "曲名";
+"Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings." = "曲名でAMLL TTML DBの単語ごとのタイミング付き歌詞を検索します。音楽設定のオンライン歌詞の自動取得設定は変わりません。";
+"Unable to Search TTML Lyrics" = "TTML歌詞を検索できません";
+"Try searching again in a moment." = "しばらくしてから検索し直してください。";
+"Unable to Download TTML Lyrics" = "TTML歌詞をダウンロードできません";
+"Try this entry again or choose another one." = "この項目を再試行するか、別の項目を選んでください。";
 "The lyrics found for this song" = "この曲に自動で見つかった歌詞";
 "Pick the entry that matches the song playing. It is kept for this song." = "再生中の曲に合うものを選んでください。この曲ではそれが使われ続けます。";
 "No lyrics in this entry." = "この項目には歌詞がありません。";

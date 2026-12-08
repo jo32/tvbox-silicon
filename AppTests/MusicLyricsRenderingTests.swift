@@ -10,9 +10,13 @@ import UIKit
 #endif
 
 final class MusicLyricsRenderingTests: XCTestCase {
+    private func lyrics(_ content: String) throws -> MusicLyrics {
+        let xml = "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><body><div>\(content)</div></body></tt>"
+        return try XCTUnwrap(MusicLyrics.parse(xml, platform: .qq))
+    }
+
     private func lyric(_ content: String) throws -> MusicLyricLine {
-        let xml = "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(content)</div></body></tt>"
-        return try XCTUnwrap(MusicLyrics.parse(xml, platform: .qq)?.lines.first)
+        try XCTUnwrap(try lyrics(content).lines.first)
     }
 
     private func render(_ drawing: MusicLyricDrawing, at time: Double, reduceMotion: Bool = true,
@@ -156,33 +160,124 @@ final class MusicLyricsRenderingTests: XCTestCase {
 
     func testRightToLeftWordInAnEnglishLineSweepsFromItsRightEdge() throws {
         let line = try lyric("<p begin=\"1s\" end=\"6s\"><span begin=\"1s\" end=\"3s\">Hello </span><span begin=\"3s\" end=\"5s\">שלום</span><span begin=\"5s\" end=\"6s\"> world</span></p>")
-        let drawing = MusicLyricDrawing(line: line, fontSize: 38, width: 600)
-        let before = try render(drawing, at: 3)
-        let partial = try render(drawing, at: 3.5)
-        let complete = try render(drawing, at: 5)
-        func centerOfAddedLight(_ image: (CGImage, [UInt8])) -> Double {
-            var total = 0.0, weighted = 0.0
-            for y in 0..<image.0.height {
-                for x in 0..<image.0.width {
-                    let offset = y * image.0.bytesPerRow + x * 4
-                    let difference = max(0, Int(image.1[offset]) - Int(before.1[offset]))
-                    total += Double(difference)
-                    weighted += Double(difference * x)
+        for alignment in [MusicLyricAlignment.leading, .trailing] {
+            let drawing = MusicLyricDrawing(line: line, fontSize: 38, width: 600, alignment: alignment)
+            let before = try render(drawing, at: 3)
+            let partial = try render(drawing, at: 3.5)
+            let complete = try render(drawing, at: 5)
+            func centerOfAddedLight(_ image: (CGImage, [UInt8])) -> Double {
+                var total = 0.0, weighted = 0.0
+                for y in 0..<image.0.height {
+                    for x in 0..<image.0.width {
+                        let offset = y * image.0.bytesPerRow + x * 4
+                        let difference = max(0, Int(image.1[offset]) - Int(before.1[offset]))
+                        total += Double(difference)
+                        weighted += Double(difference * x)
+                    }
                 }
+                return total > 0 ? weighted / total : 0
             }
-            return total > 0 ? weighted / total : 0
+            XCTAssertGreaterThan(brightness(partial.1), brightness(before.1))
+            XCTAssertGreaterThan(centerOfAddedLight(partial), centerOfAddedLight(complete))
         }
-        XCTAssertGreaterThan(brightness(partial.1), brightness(before.1))
-        XCTAssertGreaterThan(centerOfAddedLight(partial), centerOfAddedLight(complete))
     }
 
     func testTimedSyllablesInsideALigatureEachReceiveAHighlight() throws {
         let line = try lyric("<p begin=\"1s\" end=\"3s\"><span begin=\"1s\" end=\"2s\">f</span><span begin=\"2s\" end=\"3s\">i</span></p>")
-        let drawing = MusicLyricDrawing(line: line, fontSize: 60, width: 200)
-        let first = try render(drawing, at: 2)
-        let second = try render(drawing, at: 3)
-        XCTAssertLessThan(brightness(first.1), brightness(second.1))
-        XCTAssertGreaterThan(brightness(first.1), brightness(try render(drawing, at: 1).1))
+        for alignment in [MusicLyricAlignment.leading, .trailing] {
+            let drawing = MusicLyricDrawing(line: line, fontSize: 60, width: 200, alignment: alignment)
+            let first = try render(drawing, at: 2)
+            let second = try render(drawing, at: 3)
+            XCTAssertLessThan(brightness(first.1), brightness(second.1))
+            XCTAssertGreaterThan(brightness(first.1), brightness(try render(drawing, at: 1).1))
+        }
+    }
+
+    func testAMLLDuetAndBackgroundSweepIndependentlyDuringOverlap() throws {
+        let lyrics = try lyrics("""
+        <p begin="1" end="5" ttm:agent="alice">
+        <span begin="1" end="5">Lead</span><span ttm:role="x-roman">liid</span>
+        <span ttm:role="x-bg"><span begin="2" end="4">(Ah)</span><span ttm:role="x-roman">aa</span></span>
+        </p>
+        <p begin="3" end="6" ttm:agent="bob"><span begin="3" end="6">Reply</span></p>
+        """)
+        let lead = try XCTUnwrap(lyrics.lines.firstIndex { $0.text == "Lead" })
+        let background = try XCTUnwrap(lyrics.lines.firstIndex { $0.isBackground == true })
+        let reply = try XCTUnwrap(lyrics.lines.firstIndex { $0.agent == "bob" })
+        XCTAssertEqual(lyrics.lines.count, 3)
+        XCTAssertEqual(lyrics.lines[lead].romanization, "liid")
+        XCTAssertEqual(lyrics.lines[background].romanization, "aa")
+        let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
+        XCTAssertEqual(primaryAgent, "alice")
+        XCTAssertEqual(MusicLyricAlignment(line: lyrics.lines[lead], primaryAgent: primaryAgent), .leading)
+        XCTAssertEqual(MusicLyricAlignment(line: lyrics.lines[background], primaryAgent: primaryAgent), .leading)
+        XCTAssertEqual(MusicLyricAlignment(line: lyrics.lines[reply], primaryAgent: primaryAgent), .trailing)
+        let singing = lyrics.activeIndices(at: 3.5)
+        XCTAssertEqual(singing, Set([lead, background, reply]))
+        for index in singing {
+            let alignment = MusicLyricAlignment(line: lyrics.lines[index], primaryAgent: primaryAgent)
+            let drawing = MusicLyricDrawing(line: lyrics.lines[index], fontSize: 38, width: 360, alignment: alignment)
+            let early = try render(drawing, at: 3.25, active: singing.contains(index))
+            let late = try render(drawing, at: 3.75, active: singing.contains(index))
+            XCTAssertLessThan(brightness(early.1), brightness(late.1), "Every overlapping voice must advance, including the lead.")
+            XCTAssertEqual(try render(drawing, at: 3.25).1, early.1, "Seeking must restore each voice's own sweep.")
+        }
+        XCTAssertEqual(lyrics.activeIndices(at: 4), Set([lead, reply]))
+        XCTAssertTrue(lyrics.activeIndices(at: 6).isEmpty)
+    }
+
+    func testDuetAlignmentUsesTheFirstLeadEvenWhenABackgroundVoiceStartsEarlier() throws {
+        let lyrics = try lyrics("""
+        <p begin="2" end="5" ttm:agent="soloist"><span begin="2" end="5">Lead</span>
+        <span ttm:role="x-bg"><span begin="1" end="3">(Ah)</span></span></p>
+        <p begin="6" end="8" ttm:agent="guest"><span begin="6" end="8">Guest</span></p>
+        """)
+        let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
+        XCTAssertEqual(primaryAgent, "soloist")
+        XCTAssertEqual(lyrics.lines.first?.isBackground, true)
+        XCTAssertEqual(MusicLyricAlignment(line: try XCTUnwrap(lyrics.lines.first { $0.agent == "guest" }),
+                                          primaryAgent: primaryAgent), .trailing)
+        XCTAssertEqual(MusicLyricAlignment(line: try lyric("<p begin=\"1s\" end=\"2s\">No performer</p>"),
+                                          primaryAgent: primaryAgent), .leading)
+    }
+
+    func testAMLLConventionalDuetSideDoesNotDependOnWhoSingsFirst() throws {
+        let lyrics = try lyrics("""
+        <p begin="1" end="2" ttm:agent="v2"><span begin="1" end="2">Guest first</span></p>
+        <p begin="3" end="4" ttm:agent="v1"><span begin="3" end="4">Lead second</span></p>
+        """)
+        let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
+        XCTAssertEqual(primaryAgent, "v1")
+        XCTAssertEqual(MusicLyricAlignment(line: lyrics.lines[0], primaryAgent: primaryAgent), .trailing)
+        XCTAssertEqual(MusicLyricAlignment(line: lyrics.lines[1], primaryAgent: primaryAgent), .leading)
+    }
+
+    func testTrailingDuetPreservesWrappedGlyphsAndReproducibleProgress() throws {
+        let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">A long lyric with 中文 and 👋🏽 wrapping over rows</span></p>")
+        let leading = MusicLyricDrawing(line: line, fontSize: 30, width: 180)
+        let trailing = MusicLyricDrawing(line: line, fontSize: 30, width: 180, alignment: .trailing)
+        XCTAssertEqual(leading.height, trailing.height)
+        let inactive = try render(trailing, at: 1, active: false)
+        let unsung = try render(trailing, at: 1)
+        let middle = try render(trailing, at: 3)
+        let complete = try render(trailing, at: 5)
+        attach([("lyrics-trailing-inactive", inactive.0), ("lyrics-trailing-unsung", unsung.0),
+                ("lyrics-trailing-sweeping", middle.0), ("lyrics-trailing-complete", complete.0)])
+        XCTAssertTrue(inactive.1 == unsung.1,
+                      "The inactive line and its first active frame must use identical row offsets.")
+        XCTAssertLessThan(brightness(unsung.1), brightness(middle.1))
+        XCTAssertLessThan(brightness(middle.1), brightness(complete.1))
+        XCTAssertEqual(try render(trailing, at: 3).1, middle.1)
+        XCTAssertEqual(Double(brightness(try render(leading, at: 5).1)), Double(brightness(complete.1)),
+                       accuracy: Double(brightness(complete.1)) * 0.05, "Aligning must preserve the complete word's ink.")
+    }
+
+    func testInactiveWordLinesStayIdenticalAcrossClockUpdates() throws {
+        let line = try lyric("<p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">Inactive</span></p>")
+        let drawing = MusicLyricDrawing(line: line, fontSize: 38, width: 360, alignment: .trailing)
+        let before = try render(drawing, at: 0, reduceMotion: false, active: false)
+        XCTAssertEqual(try render(drawing, at: 3, reduceMotion: false, active: false).1, before.1)
+        XCTAssertEqual(try render(drawing, at: 8, reduceMotion: false, active: false).1, before.1)
     }
 
     @MainActor func testLyricClockUsesThePlayerThroughPausesSeeksAndOffsets() async throws {
@@ -269,6 +364,17 @@ final class MusicLyricsRenderingTests: XCTestCase {
         try await waitForImportedLyrics()
         session.player.pause()
         assertImportedLyrics()
+
+        // Dismissing a search cancels the pending choice. Even a valid download must not replace the saved lyrics.
+        let cancelledImport = Task {
+            await session.importLyrics("<tt><body><p begin=\"1s\" end=\"5s\"><span begin=\"1s\" end=\"5s\">Cancelled</span></p></body></tt>",
+                                       name: "Cancelled.ttml", for: track.id)
+        }
+        cancelledImport.cancel()
+        let cancelledAccepted = await cancelledImport.value
+        XCTAssertFalse(cancelledAccepted)
+        assertImportedLyrics()
+        XCTAssertEqual(MusicLyricsPreferences().importedLyrics(for: track.id)?.sourceName, "Listener.ttml")
 
         session.onlineLyricsSettings.enabled = true
         try await waitForImportedLyrics()

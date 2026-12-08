@@ -3435,6 +3435,15 @@
 "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "请在同一首歌曲播放期间选择小于 1 MB 的 UTF-8 TTML 文件。";
 "Choose Lyrics…" = "选择歌词…";
 "Song title or artist" = "歌名或歌手";
+"Lyrics Source" = "歌词来源";
+"Music Platforms" = "音乐平台";
+"Search TTML Lyrics" = "搜索 TTML 歌词";
+"Song title" = "歌曲名";
+"Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings." = "在 AMLL TTML DB 按歌名搜索逐词歌词。音乐设置中的自动在线歌词选项保持不变。";
+"Unable to Search TTML Lyrics" = "无法搜索 TTML 歌词";
+"Try searching again in a moment." = "请稍后重新搜索。";
+"Unable to Download TTML Lyrics" = "无法下载 TTML 歌词";
+"Try this entry again or choose another one." = "请重试此条目或选择其他条目。";
 "The lyrics found for this song" = "为这首歌自动找到的歌词";
 "Pick the entry that matches the song playing. It is kept for this song." = "选择与正在播放的歌曲相符的条目，这首歌会一直使用它。";
 "No lyrics in this entry." = "这个条目没有歌词。";

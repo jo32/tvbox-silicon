@@ -26,10 +26,12 @@ private actor OnlineTransport: MusicTransport {
     typealias Handler = @Sendable (URL, Int, Int) async throws -> MusicHTTPResponse
     let handler: Handler
     private(set) var urls: [URL] = []
+    private(set) var requests: [URLRequest] = []
     init(_ handler: @escaping Handler) { self.handler = handler }
     func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
         let url = try #require(request.url)
         urls.append(url)
+        requests.append(request)
         return try await handler(url, limit, urls.count)
     }
 }
@@ -86,9 +88,13 @@ private func onlineSource(_ transport: MusicTransport, mirror: String = "", cach
     track.qqSongID = "97773"
     track.ids[.netease] = "186016"
     let transport = OnlineTransport { url, _, request in
+        if request == 2 {
+            #expect(url.host == "raw.githubusercontent.com" && url.path.hasSuffix("/qq-lyrics/97773.ttml"))
+            return MusicHTTPResponse(status: 404, body: Data())
+        }
         #expect(url.host == "api.amll.dev")
-        if request <= 2 {
-            #expect(onlineQuery(url, "qqMusicId") == (request == 1 ? "0039MnYb0qxYhV" : "97773"))
+        if request <= 3 {
+            #expect(onlineQuery(url, "qqMusicId") == (request == 1 ? "97773" : "0039MnYb0qxYhV"))
             return MusicHTTPResponse(status: 404, body: Data())
         }
         #expect(onlineQuery(url, "ncmMusicId") == "186016")
@@ -97,7 +103,7 @@ private func onlineSource(_ transport: MusicTransport, mirror: String = "", cach
     let lyrics = try #require(await onlineSource(transport).lyrics(for: track, playing: .qq))
     #expect(lyrics.platform == .netease)
     #expect(lyrics.lines.first?.words?.count == 2)
-    #expect(await transport.urls.count == 3)
+    #expect(await transport.urls.count == 4)
 }
 
 @Test func onlineTTMLSettingsDefaultToOffAndRoundTripWithoutOtherPreferences() throws {
@@ -233,48 +239,54 @@ private func onlineSearchItem(id: Int64 = 7192686136682066, title: String = "Sil
     ["id": id, "musicNames": [title], "artistNames": artists, "albumNames": [album], "ncmMusicIds": [186016], "qqMusicIds": ["97773"]]
 }
 
-@Test func onlineTTMLQQKeepsMIDLookupAndTriesKnownNumericIDOnOfficialAndMirror() async throws {
+@Test func onlineTTMLQQPrefersKnownNumericIDAndKeepsMirrorMIDCompatibility() async throws {
     for mirror in ["", "https://lyrics.example/%p/%s.ttml"] {
         let transport = OnlineTransport { url, _, request in
             if mirror.isEmpty {
                 #expect(url.host == "api.amll.dev" && url.path == "/v1/lyrics/get")
-                #expect(onlineQuery(url, "qqMusicId") == (request == 1 ? "qq-mid" : "97773"))
+                #expect(onlineQuery(url, "qqMusicId") == "97773")
             } else {
                 #expect(url.host == "lyrics.example")
                 #expect(url.path == (request == 1 ? "/qq-lyrics/qq-mid.ttml" : "/qq-lyrics/97773.ttml"))
             }
-            if request == 1 { return MusicHTTPResponse(status: 404, body: Data()) }
             if mirror.isEmpty { return try onlineAnswer() }
+            if request == 1 { return MusicHTTPResponse(status: 404, body: Data()) }
             return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8))
         }
         var track = onlineTrack("qq-mid", platform: .qq)
         track.qqSongID = "97773"
         let result = await onlineSource(transport, mirror: mirror).lyrics(for: track, playing: .qq)
         #expect(result?.lines.first?.words?.count == 2)
-        #expect(await transport.urls.count == 2)
+        #expect(await transport.urls.count == (mirror.isEmpty ? 1 : 2))
     }
 }
 
 @Test func onlineTTMLQQDoesNotRequestAnIdenticalNumericIDTwice() async {
-    let transport = OnlineTransport { url, _, _ in
-        #expect(url.host == "api.amll.dev" && onlineQuery(url, "qqMusicId") == "97773")
+    let transport = OnlineTransport { url, _, request in
+        if request == 1 {
+            #expect(url.host == "api.amll.dev" && onlineQuery(url, "qqMusicId") == "97773")
+        } else {
+            #expect(url.host == "raw.githubusercontent.com" && url.path.hasSuffix("/qq-lyrics/97773.ttml"))
+        }
         return MusicHTTPResponse(status: 404, body: Data())
     }
     var track = onlineTrack("97773", platform: .qq)
     track.qqSongID = "97773"
     #expect(await onlineSource(transport).lyrics(for: track, playing: .qq) == nil)
-    #expect(await transport.urls.count == 1)
+    #expect(await transport.urls.count == 2)
 }
 
-@Test func onlineTTMLQQDirectMIDHitNeedsNoNumericLookup() async throws {
-    let transport = OnlineTransport { url, _, _ in
+@Test func onlineTTMLQQKeepsMIDFallbackWhenKnownNumericIDMisses() async throws {
+    let transport = OnlineTransport { url, _, request in
+        #expect(url.host != "u.y.qq.com")
+        if request <= 2 { return MusicHTTPResponse(status: 404, body: Data()) }
         #expect(url.host == "api.amll.dev" && onlineQuery(url, "qqMusicId") == "qq-mid")
         return try onlineAnswer()
     }
     var track = onlineTrack("qq-mid", platform: .qq)
     track.qqSongID = "97773"
     #expect(await onlineSource(transport).lyrics(for: track, playing: .qq) != nil)
-    #expect(await transport.urls.count == 1)
+    #expect(await transport.urls.count == 3)
 }
 
 private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int = 0, songCode: Int = 0) throws -> MusicHTTPResponse {
@@ -284,7 +296,7 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
 @Test func onlineTTMLOldQQSongWithoutAlbumResolvesExactMID() async throws {
     let transport = OnlineTransport { url, limit, request in
         if url.host == "u.y.qq.com" {
-            #expect(request == 2 && url.path == "/cgi-bin/musicu.fcg" && limit <= 2 * 1_048_576 + 1)
+            #expect(request == 1 && url.path == "/cgi-bin/musicu.fcg" && limit <= 2 * 1_048_576 + 1)
             let encoded = try #require(onlineQuery(url, "data"))
             let json = try JSONDecoder().decode(JSONValue.self, from: Data(encoded.utf8))
             #expect(json[path: "songinfo", "module"]?.string == "music.pf_song_detail_svr")
@@ -293,13 +305,12 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
             return try onlineQQDetails()
         }
         #expect(url.host == "api.amll.dev" && url.path == "/v1/lyrics/get")
-        #expect(onlineQuery(url, "qqMusicId") == (request == 1 ? "qq-mid" : "97773"))
-        if request == 1 { return MusicHTTPResponse(status: 404, body: Data()) }
+        #expect(request == 2 && onlineQuery(url, "qqMusicId") == "97773")
         return try onlineAnswer()
     }
     let result = await onlineSource(transport).lyrics(for: onlineTrack("qq-mid", platform: .qq), playing: .qq)
     #expect(result?.lines.first?.words?.count == 2)
-    #expect(await transport.urls.count == 3)
+    #expect(await transport.urls.count == 2)
 }
 
 @Test func onlineTTMLQQResolverRejectsUnrelatedOrUnusableDetailsAndDoesNotCacheFailures() async throws {
@@ -346,7 +357,7 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
     #expect(firstRequest != nil)
     task.cancel()
     #expect(await task.value == nil)
-    #expect(await transport.urls.count == 2)
+    #expect(await transport.urls.count == 1)
     watchdog.cancel()
     started.continuation.finish()
 }
@@ -354,15 +365,16 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
 @Test func onlineTTMLQQAddedNumericIDBypassesAnEarlierCachedMiss() async throws {
     let transport = OnlineTransport { url, _, request in
         if url.host == "u.y.qq.com" { return try onlineQQDetails() }
+        if url.host == "raw.githubusercontent.com" { return MusicHTTPResponse(status: 404, body: Data()) }
         #expect(url.host == "api.amll.dev")
-        if request > 3, onlineQuery(url, "qqMusicId") == "97773" { return try onlineAnswer() }
+        if request > 4, onlineQuery(url, "qqMusicId") == "97773" { return try onlineAnswer() }
         return MusicHTTPResponse(status: 404, body: Data())
     }
     var track = onlineTrack("qq-mid", platform: .qq)
     let source = onlineSource(transport)
     #expect(await source.lyrics(for: track, playing: .qq) == nil)
     #expect(await source.lyrics(for: track, playing: .qq) == nil)
-    #expect(await transport.urls.count == 3)
+    #expect(await transport.urls.count == 4)
     track.qqSongID = "97773"
     #expect(await source.lyrics(for: track, playing: .qq) != nil)
     #expect(await transport.urls.count == 5)
@@ -370,6 +382,7 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
 
 @Test func onlineTTMLQQMidFallsBackToOneExactMetadataMatch() async throws {
     let transport = OnlineTransport { url, _, _ in
+        if url.host == "u.y.qq.com" { return MusicHTTPResponse(status: 404, body: Data()) }
         if onlineQuery(url, "qqMusicId") != nil {
             #expect(onlineQuery(url, "qqMusicId") == "qq-mid")
             return MusicHTTPResponse(status: 404, body: Data())
@@ -384,7 +397,7 @@ private func onlineQQDetails(mid: String = "qq-mid", id: Int = 97773, code: Int 
     }
     let result = await onlineSource(transport).lyrics(for: onlineTrack("qq-mid", platform: .qq, album: "Glass"), playing: .qq)
     #expect(result?.lines.first?.words?.count == 2)
-    #expect(await transport.urls.count == 3)
+    #expect(await transport.urls.count == 4)
 }
 
 @Test func onlineTTMLMetadataMatchingRejectsOtherRecordingsAndAmbiguity() async throws {
@@ -650,6 +663,155 @@ private actor OnlineCallbackProbe {
     task.cancel()
     #expect(await task.value == nil)
     #expect(await transport.urls.count == 1)
+    started.continuation.finish()
+}
+
+@Test func onlineTTMLRepositoryRecoversFromMissingOrUnavailableAPI() async throws {
+    for platform in [MusicPlatform.netease, .qq] {
+        for status in [404, 429, 500] {
+            let id = platform == .netease ? "186016" : "97773"
+            let directory = platform == .netease ? "ncm-lyrics" : "qq-lyrics"
+            let transport = OnlineTransport { url, limit, request in
+                if request == 1 {
+                    #expect(url.host == "api.amll.dev")
+                    #expect(onlineQuery(url, platform == .netease ? "ncmMusicId" : "qqMusicId") == id)
+                    #expect(limit == 2 * 1_048_576 + 1)
+                    return MusicHTTPResponse(status: status, body: Data())
+                }
+                #expect(request == 2 && limit == 1_048_577)
+                #expect(url.absoluteString == "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/refs/heads/main/\(directory)/\(id).ttml")
+                return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8))
+            }
+            let result = try #require(await onlineSource(transport).lyrics(for: onlineTrack(id, platform: platform), playing: platform))
+            #expect(result.platform == platform && result.sourceName == "AMLL TTML DB")
+            #expect(result.lines.first?.words?.map(\.time) == [1, 2])
+            #expect(await transport.urls.count == 2)
+        }
+    }
+}
+
+@Test func onlineTTMLRepositoryNeverReceivesMIDsOrMalformedCatalogIDs() async {
+    for id in ["qq-mid", "0", "-1", "../186016", "186016?key=1", "１２３", "123%2F456", "999999999999999999999999999999"] {
+        let transport = OnlineTransport { url, _, _ in
+            #expect(url.host == "api.amll.dev" && onlineQuery(url, "ncmMusicId") == id)
+            return MusicHTTPResponse(status: 404, body: Data())
+        }
+        #expect(await onlineSource(transport).lyrics(for: onlineTrack(id), playing: .netease) == nil)
+        #expect(await transport.urls.count == 1)
+    }
+}
+
+@Test func onlineTTMLRepositoryRejectsTruncatedOversizedOrUnusableDocuments() async {
+    for response in [
+        MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8), truncated: true),
+        MusicHTTPResponse(status: 200, body: Data(repeating: 32, count: 1_048_577)),
+        MusicHTTPResponse(status: 200, body: Data([0xff, 0xfe])),
+        MusicHTTPResponse(status: 200, body: Data("<tt><body>".utf8)),
+        MusicHTTPResponse(status: 200, body: Data("<tt><body><p begin=\"1s\" end=\"2s\">Line only</p></body></tt>".utf8)),
+        MusicHTTPResponse(status: 200, body: Data("<!DOCTYPE tt [<!ENTITY x 'word'>]><tt><body><p>&x;</p></body></tt>".utf8)),
+    ] {
+        let transport = OnlineTransport { url, _, _ in
+            if url.host == "api.amll.dev" { return MusicHTTPResponse(status: 404, body: Data()) }
+            #expect(url.host == "raw.githubusercontent.com")
+            return response
+        }
+        #expect(await onlineSource(transport).lyrics(for: onlineTrack("186016"), playing: .netease) == nil)
+        #expect(await transport.urls.count == 2)
+    }
+}
+
+@Test func onlineTTMLRepositoryGetsTimeAfterAnAPITimeout() async throws {
+    let transport = OnlineTransport { url, _, _ in
+        if url.host == "api.amll.dev" { try await Task.sleep(for: .seconds(60)) }
+        #expect(url.host == "raw.githubusercontent.com")
+        return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8))
+    }
+    let result = await onlineSource(transport).lyrics(for: onlineTrack("186016"), playing: .netease)
+    #expect(result?.lines.first?.words?.count == 2)
+    let requests = await transport.requests
+    #expect(requests.count == 2 && requests.map(\.timeoutInterval) == [2, 3])
+}
+
+@Test func onlineTTMLOldQQMIDResolvesBeforeTheAPIConsumesRepositoryTime() async throws {
+    let transport = OnlineTransport { url, _, request in
+        if url.host == "u.y.qq.com" {
+            #expect(request == 1)
+            return try onlineQQDetails()
+        }
+        if url.host == "api.amll.dev" {
+            #expect(request == 2 && onlineQuery(url, "qqMusicId") == "97773")
+            try await Task.sleep(for: .seconds(60))
+        }
+        #expect(request == 3 && url.host == "raw.githubusercontent.com")
+        #expect(url.path.hasSuffix("/qq-lyrics/97773.ttml"))
+        return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8))
+    }
+    #expect(await onlineSource(transport).lyrics(for: onlineTrack("qq-mid", platform: .qq), playing: .qq)?.lines.first?.words?.count == 2)
+    #expect(await transport.requests.map(\.timeoutInterval) == [2, 2, 3])
+}
+
+@Test func onlineTTMLRepositoryCacheMissRequiresBothUpstreamsAndExpiresAfterAnHour() async {
+    let clock = OnlineClock()
+    let transport = OnlineTransport { _, _, _ in MusicHTTPResponse(status: 404, body: Data()) }
+    let source = onlineSource(transport, cache: MusicOnlineTTMLCache(now: { clock.now }))
+    #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) == nil)
+    clock.advance(3_599)
+    #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) == nil)
+    #expect(await transport.urls.count == 2)
+    clock.advance(2)
+    #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) == nil)
+    #expect(await transport.urls.count == 4)
+}
+
+@Test func onlineTTMLRepositoryKeepsStaleSuccessIfEitherUpstreamIsUnavailable() async throws {
+    for apiStatus in [404, 500] {
+        for repositoryResponse in [MusicHTTPResponse(status: 404, body: Data()),
+                                   MusicHTTPResponse(status: 500, body: Data()),
+                                   MusicHTTPResponse(status: 200, body: Data("<tt><body>".utf8))] {
+            let clock = OnlineClock()
+            let transport = OnlineTransport { url, _, request in
+                if request == 1 { return MusicHTTPResponse(status: 404, body: Data()) }
+                if request == 2 { return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8)) }
+                if url.host == "api.amll.dev" { return MusicHTTPResponse(status: apiStatus, body: Data()) }
+                return repositoryResponse
+            }
+            let source = onlineSource(transport, cache: MusicOnlineTTMLCache(now: { clock.now }))
+            #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) != nil)
+            #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) != nil)
+            #expect(await transport.urls.count == 2)
+            clock.advance(7 * 86_400 + 1)
+            let confirmedMiss = apiStatus == 404 && repositoryResponse.status == 404
+            #expect((await source.lyrics(for: onlineTrack("186016"), playing: .netease) == nil) == confirmedMiss)
+            #expect(await transport.urls.count == 4)
+            #expect((await source.lyrics(for: onlineTrack("186016"), playing: .netease) == nil) == confirmedMiss)
+            #expect(await transport.urls.count == (confirmedMiss ? 4 : 6))
+        }
+    }
+}
+
+@Test func onlineTTMLCancellationStopsRepositoryWithoutReturningStaleCache() async throws {
+    let clock = OnlineClock(), started = AsyncStream<Void>.makeStream()
+    let transport = OnlineTransport { url, _, request in
+        if request == 1 { return try onlineAnswer() }
+        if url.host == "api.amll.dev" { return MusicHTTPResponse(status: 404, body: Data()) }
+        started.continuation.yield(())
+        try await Task.sleep(for: .seconds(60))
+        return MusicHTTPResponse(status: 200, body: Data(onlineFixture.utf8))
+    }
+    let source = onlineSource(transport, cache: MusicOnlineTTMLCache(now: { clock.now }))
+    #expect(await source.lyrics(for: onlineTrack("186016"), playing: .netease) != nil)
+    clock.advance(7 * 86_400 + 1)
+    let task = Task { await source.lyrics(for: onlineTrack("186016"), playing: .netease) }
+    let watchdog = Task {
+        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        started.continuation.finish()
+    }
+    var iterator = started.stream.makeAsyncIterator()
+    #expect(await iterator.next() != nil)
+    task.cancel()
+    #expect(await task.value == nil)
+    #expect(await transport.urls.count == 3)
+    watchdog.cancel()
     started.continuation.finish()
 }
 
