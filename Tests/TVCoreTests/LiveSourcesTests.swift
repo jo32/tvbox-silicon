@@ -79,6 +79,27 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     #expect(!ImportedFiles.adopt(["../x.m3u": "x", ".hidden": "x", "": "x"]))
 }
 
+/// A config picked with its supporting script (#2902): only the config is a subscription, but the
+/// script it names syncs with it, or the config arrives on another device without it (#4651).
+@Test @MainActor func aConfigsSupportingScriptSyncsWithIt() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let tag = UUID().uuidString.prefix(8)
+    let script = folder.appending(path: "spider-\(tag).js"), stray = folder.appending(path: "stray-\(tag).js")
+    let config = folder.appending(path: "config-\(tag).json")
+    try Data("export default {}".utf8).write(to: script)
+    try Data("export default {}".utf8).write(to: stray)
+    try Data("{\"sites\":[{\"key\":\"a\",\"api\":\"./spider-\(tag).js\"}]}".utf8).write(to: config)
+    let addresses = try [config, script, stray].map { try ImportedFiles.add($0).absoluteString }
+    defer { addresses.forEach(ImportedFiles.remove) }
+    // Only the config is a subscription; its script rides along, an unnamed one does not.
+    let texts = ImportedFiles.syncedTexts(for: [addresses[0]])
+    #expect(texts[config.lastPathComponent] != nil)
+    #expect(texts[script.lastPathComponent] == "export default {}")
+    #expect(texts[stray.lastPathComponent] == nil)
+}
+
 /// Play Last Channel (#3985): the channel is kept with its playlist and found again in the playlist as loaded later.
 @Test func lastLiveChannelIsKeptAndFoundAgain() throws {
     let suite = "last.live." + UUID().uuidString
