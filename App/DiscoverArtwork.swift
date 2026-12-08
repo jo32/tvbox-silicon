@@ -11,6 +11,9 @@ struct DiscoverPaint: @unchecked Sendable {
     let red: Double
     let green: Double
     let blue: Double
+    /// A landscape picture for the iPhone's portrait hero, left as it came: the hero shows it whole, moved down and faded
+    /// at its top and foot (`DiscoverBackdrop`).
+    var card = false
     var color: Color { Color(red: red, green: green, blue: blue) }
     var isDark: Bool { red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.58 }
 }
@@ -72,7 +75,12 @@ actor DiscoverPainter {
                 kCGImageSourceShouldCacheImmediately: true,
               ] as CFDictionary) else { return nil }
         let rgb = palette(decoded)
-        let foot = shortFootWhenWide && decoded.width > decoded.height ? Foot.short : Foot()
+        // A video site's thumbnail carries its own lettering to its edges; blurred and faded at the foot, the
+        // lettering smeared into a dirty band over the colour. It goes to the hero untouched, to be shown whole.
+        if shortFootWhenWide && decoded.width > decoded.height {
+            return DiscoverPaint(image: decoded, red: rgb.0, green: rgb.1, blue: rgb.2, card: true)
+        }
+        let foot = Foot()
         #if os(iOS)
         // On Mac, Core Image can leave Metal's shared archive locked when the iOS app is suspended.
         if ProcessInfo.processInfo.isiOSAppOnMac {
@@ -200,6 +208,20 @@ actor DiscoverPainter {
 /// screen-sized. The image is already progressively blurred, avoiding live full-screen blur passes.
 struct DiscoverBackdrop: View {
     /// A smoothstep from clear to `color` between two heights of the box, then the colour to its foot.
+    /// `color` easing away over the top share of a box, and easing back in over its foot share.
+    fileprivate static func edgeFades(_ color: Color, top: CGFloat, foot: CGFloat) -> [Gradient.Stop] {
+        let steps = 8
+        func ease(_ x: Double) -> Double { x * x * (3 - 2 * x) }
+        let down = (0...steps).map { step -> Gradient.Stop in
+            let x = Double(step) / Double(steps)
+            return .init(color: color.opacity(1 - ease(x)), location: top * x)
+        }
+        let up = (0...steps).map { step -> Gradient.Stop in
+            let x = Double(step) / Double(steps)
+            return .init(color: color.opacity(ease(x)), location: 1 - foot + foot * x)
+        }
+        return down + up
+    }
     fileprivate static func footFade(_ color: Color, from: CGFloat, to: CGFloat) -> [Gradient.Stop] {
         let steps = 8
         var stops = (0...steps).map { step -> Gradient.Stop in
@@ -262,6 +284,24 @@ struct DiscoverBackdrop: View {
             }
             HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
                            visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
+                if fitsWidth, paint.card {
+                    // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
+                    // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
+                    let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
+                    let pictureHeight = artWidth / aspect
+                    let top = max(0, heroHeight - 225 - pictureHeight)
+                    Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
+                        Image(decorative: paint.image, scale: 1).resizable()
+                            .frame(width: artWidth, height: pictureHeight)
+                            .overlay {
+                                LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
+                            }
+                            .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
+                            .padding(.top, top)
+                            .offset(y: -max(0, scrollY) * 0.78)
+                            .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                    }
+                } else {
                 // Fitting the width: the cover's own height (a poster's foot already fades into its colour), but no less
                 // than most of the box, so a landscape picture still fills it, cropped at the sides.
                 let pictureHeight = fitsWidth
@@ -295,6 +335,7 @@ struct DiscoverBackdrop: View {
                                                startPoint: .top, endPoint: .bottom)
                             }
                         }
+                }
                 }
             }
             if let trailer, playsTrailer {
