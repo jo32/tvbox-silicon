@@ -2419,6 +2419,10 @@
 "Curl" = "말아 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
 "Background Image" = "배경 이미지";
+"Custom Font" = "사용자 지정 글꼴";
+"Choose Font…" = "글꼴 선택…";
+"Change Font…" = "글꼴 변경…";
+"This font can't be used." = "이 글꼴은 사용할 수 없습니다.";
 "Choose Image…" = "이미지 선택…";
 "Change Image…" = "이미지 변경…";
 "Image Opacity" = "이미지 불투명도";

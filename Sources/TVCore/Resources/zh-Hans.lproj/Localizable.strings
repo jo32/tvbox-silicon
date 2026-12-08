@@ -2422,6 +2422,10 @@
 "Curl" = "仿真";
 "Tap to Turn Pages" = "点击翻页";
 "Background Image" = "背景图片";
+"Custom Font" = "自定字体";
+"Choose Font…" = "选择字体…";
+"Change Font…" = "更换字体…";
+"This font can't be used." = "无法使用这个字体。";
 "Choose Image…" = "选择图片…";
 "Change Image…" = "更换图片…";
 "Image Opacity" = "图片不透明度";
