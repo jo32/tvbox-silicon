@@ -1489,8 +1489,12 @@ struct MobilePlayerView: View {
     }
     /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
     @ViewBuilder private var speedPicker: some View {
+        // The speed playing first, then the rest in order: a menu opens at its top, and with fine control on the
+        // speed in use sat a dozen rows down, where it took a swipe to find (#5174).
+        let speeds = PlaybackSpeed.menuSpeeds()
+        let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
         let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
-            ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+            ForEach(offered, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
         }
         .pickerStyle(.inline)
         // A line of its own: iOS leaves out the titles of a menu's sections.
