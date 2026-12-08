@@ -76,6 +76,8 @@ actor PluginDownloads {
             return data
         } catch { pending[key] = nil; throw error }
     }
+    /// When this plugin was last run from its cache (its `used` date), for a source's detail page (#5367).
+    public func loaded(at url: URL) -> Date? { cached[url]?.used }
     /// The viewer just added the script at `url` again, and this is what came down for it: it is the plugin from now on.
     /// Without this, the next request ran the older stored copy first and only refreshed it for the time after (#1431).
     func store(_ data: Data, for url: URL) {

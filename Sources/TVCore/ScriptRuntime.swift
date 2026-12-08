@@ -29,6 +29,8 @@ public actor ScriptRuntime {
         }
     }
 
+    /// When this app last loaded the script at `address` (its stored copy's date), for a source's detail page (#5367).
+    public func loaded(at address: String) -> Date? { ScriptModuleCache.loaded(at: address) }
     /// Closes every session whose script comes from `root` (`http://host:port`): a development server's files changed.
     public func forget(under root: String) {
         for (key, script) in scripts where script.hasPrefix(root + "/") {
@@ -169,6 +171,12 @@ enum ScriptModuleCache {
         guard let source = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: file.path)
         return source
+    }
+    /// The stored copy's date (its last download or use), for a source's detail page (#5367).
+    static func loaded(at address: String) -> Date? {
+        let file = file(for: address)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
     static func save(_ source: String, to file: URL) {
         let folder = file.deletingLastPathComponent()

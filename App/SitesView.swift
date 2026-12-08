@@ -3047,6 +3047,8 @@ struct VideoDetailView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @State private var error: String?
     @State private var busy = false
+    /// When the app last loaded this source's spider, for the version line under the title (#5367).
+    @State private var spiderLoadedAt: Date?
     @State private var pendingPlan: PlaybackPlan?
     @State private var pendingEpisode: Episode?
     @State private var choosingQuality = false
@@ -3095,6 +3097,44 @@ struct VideoDetailView: View {
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
     private var activeFlag: String { flags.contains(selectedFlag ?? "\u{0}") ? selectedFlag! : (flags.first ?? "") }
+    /// The spider this source runs: its JAR archive (`jar`), or the script its api names (JavaScript / Python).
+    /// A native source (type 1 / 4) runs no spider, so it shows nothing (#5367).
+    private var spiderURL: URL? {
+        guard !client.site.native else { return nil }
+        if client.site.runtime == .jar { return try? client.site.pluginURL(origin: client.origin, fallback: client.jarURL) }
+        return try? client.site.scriptURL(client.origin)
+    }
+    /// When the app last loaded that spider: the plugin cache's `used` date (JAR / Python), or the stored script
+    /// copy's date (JavaScript).
+    private func spiderLoadDate() async -> Date? {
+        guard let spiderURL else { return nil }
+        if client.site.runtime == .jar || client.site.runtime == .python {
+            return await PluginDownloads.shared.loaded(at: spiderURL)
+        }
+        return await ScriptRuntime.shared.loaded(at: spiderURL.absoluteString)
+    }
+    /// The spider's own name as its address gives it (last path component, plus the query a subscription
+    /// often carries as its version, e.g. `pansou.js?v=11`), and how long ago the app loaded it.
+    private var spiderLine: String? {
+        guard let spiderURL else { return nil }
+        var name = spiderURL.lastPathComponent
+        if let query = spiderURL.query, !query.isEmpty { name += "?\(query)" }
+        guard let loadedAt = spiderLoadedAt else { return L10n.text("Spider %@", name) }
+        let age = Int(Date().timeIntervalSince(loadedAt).rounded())
+        let when: String
+        if age < 60 { when = L10n.text("just now") }
+        else if age < 3600 { when = L10n.text("%@m ago", String(age / 60)) }
+        else if age < 86400 { when = L10n.text("%@h ago", String(age / 3600)) }
+        else { when = L10n.text("%@d ago", String(age / 86400)) }
+        return L10n.text("Spider %@ ﾷ %@", name, when)
+    }
+    /// The version line under the title: which spider this source runs, and how fresh it is (#5367).
+    @ViewBuilder
+    private var spiderLineView: some View {
+        if let line = spiderLine {
+            Text(line).font(.caption).foregroundStyle(.secondary)
+        }
+    }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
     private var activeEpisodes: [Episode] {
@@ -3163,6 +3203,8 @@ struct VideoDetailView: View {
             if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
             if detail == nil { await loadDetail() }
+            // The spider this source runs, and when the app last loaded it (#5367).
+            spiderLoadedAt = await spiderLoadDate()
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
             // several waits on its cover for the viewer to choose the line and episode (#260).
@@ -3945,6 +3987,7 @@ struct VideoDetailView: View {
             if isWide || hasBackdrop {
                 tmdbHero
                 mediaBadgeRow()
+                spiderLineView
                 playbackBanner
                 tmdbStatus
                 tagCapsules
@@ -3962,6 +4005,7 @@ struct VideoDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(video.name).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                             if !video.remarks.isEmpty { Text(video.remarks).font(.subheadline).foregroundStyle(.secondary) }
+                            spiderLineView
                             tagCapsules
                             if !ratingFacts.isEmpty || !ratingValues.isEmpty {
                                 FactsLine(values: ratingValues, size: 15) {
@@ -5773,6 +5817,7 @@ extension VideoDetailView {
                     Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 28, weight: .medium)).opacity(0.7)
                 }
                 mediaBadgeRow().opacity(0.85)
+                spiderLineView
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 26).italic()).lineLimit(1).opacity(0.6)
                 }
@@ -6132,6 +6177,7 @@ extension VideoDetailView {
                     Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 14, weight: .medium)).opacity(0.75)
                 }
                 mediaBadgeRow().opacity(0.85)
+                spiderLineView
                 if let tagline = tmdb.details?.tagline, !tagline.isEmpty {
                     Text(tagline).font(.system(size: 14).italic()).lineLimit(1).opacity(0.6)
                 }
