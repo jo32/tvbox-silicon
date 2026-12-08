@@ -125,13 +125,18 @@ struct DiscoverTrailerFraming: Equatable {
 
 /// A muted preview (Discover's and Watch Now's hero trailer, a live channel's preview) starts the app's audio session like
 /// any player. Its category was the default one, or `.playback` from an earlier video or song, and neither mixes: opening
-/// Discover paused the music another app was playing (#4601). With other audio playing, a preview mixes with it instead.
+/// Discover paused the music another app was playing (#4601), and the app's own music player (#5387) — `isOtherAudioPlaying`
+/// is false for audio this app plays itself. With audio playing, a preview mixes with it instead.
 /// The app's own players set `.playback` again before they play, so their sound still comes first when the viewer starts them.
 enum MutedPreviewAudio {
     @MainActor static func prepare() {
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
-        guard session.isOtherAudioPlaying, session.category != .ambient else { return }
+        guard session.category != .ambient else { return }
+        // Another app's audio (#4601), or the app's own music player (#5387): either way a muted preview
+        // must not take the session from what is playing.
+        let playing = session.isOtherAudioPlaying || Store.shared.music.isPlaying
+        guard playing else { return }
         do { try session.setCategory(.ambient, mode: .default) }
         catch { Diagnostics.shared.failure("player", "preview audio session", error) }
         #endif
