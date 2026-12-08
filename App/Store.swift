@@ -464,6 +464,7 @@ import TVCore
         }
         subscriptions = entries
         documents = copies
+        syncSharedCredentials()
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
@@ -1068,6 +1069,8 @@ import TVCore
                 subscriptionErrors[entry.address] = error.localizedDescription
             }
         }
+        // A refreshed subscription may carry a newer drive cookie; share it before the merged view is rebuilt.
+        syncSharedCredentials()
         saveSubscriptionList()
         // A refresh brings new copies of the same subscriptions, so what is on screen stays: Update on Launch finishing
         // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
@@ -1085,6 +1088,28 @@ import TVCore
         defaults.set(try? JSONEncoder().encode(subscriptions), forKey: "subscriptions")
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
+    }
+
+    /// Adopts credentials from the current subscriptions (when asked) and writes the library back into every
+    /// source that already carries that field. `only` powers the page's per-credential Sync button and works
+    /// even when automatic sharing is off. Nothing is added to a source that never had the field.
+    func syncSharedCredentials(scan: Bool = false, only kind: SharedCredential.Kind? = nil) {
+        var library = SharedCredentials.load()
+        if scan, library.adopt(from: documents, entries: subscriptions) { try? library.save() }
+        guard library.autoShare || kind != nil else { return }
+        if let kind { library.items = library.items.filter { $0.kind == kind } }
+        var changed = false
+        for (address, document) in documents {
+            let applied = library.applying(to: document)
+            guard applied.changed else { continue }
+            documents[address] = applied.subscription
+            if persistsChanges, let entry = subscriptions.first(where: { $0.address == address }),
+               let data = try? JSONEncoder().encode(applied.subscription) {
+                try? Self.save(data, to: file(for: entry))
+            }
+            changed = true
+        }
+        if changed { rebuildSubscription(resetting: false) }
     }
     /// Favorites, Continue Watching, subscriptions and the viewer's pins, hides and order follow them to their other
     /// devices. Continue Watching changes every few seconds while a video plays, so it waits longer between writes.

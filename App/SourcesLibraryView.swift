@@ -18,6 +18,8 @@ struct SourcesLibraryView: View {
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
+    /// Cross-subscription drive credentials, shown beside the platform accounts.
+    @State private var sharedCredentials = SharedCredentials.load()
     @State private var signingIn: CloudProvider?
     @State private var signingOut: CloudProvider?
     /// AList, WebDAV and media servers, browsed from their tiles beside the drives.
@@ -590,6 +592,21 @@ struct SourcesLibraryView: View {
                         .tileButton()
                         .accessibilityIdentifier("sources.account." + account.id)
                 }
+                if !store.subscriptions.isEmpty {
+                    RouteLink { SharedCredentialsView() } label: {
+                        ConnectTile(title: L10n.text("Shared Credentials"),
+                                    status: sharedCredentials.items.isEmpty ? L10n.text("Not Shared") : L10n.text("%lld shared", sharedCredentials.items.count),
+                                    connected: !sharedCredentials.items.isEmpty,
+                                    tint: .purple) {
+                            Image(systemName: "key.horizontal.fill")
+                                .font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(Color.purple.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.sharedCredentials")
+                }
             }
         }
     }
@@ -800,6 +817,7 @@ struct SourcesLibraryView: View {
     private func reload() {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
+        sharedCredentials = SharedCredentials.load()
         servers = AListServers.load()
         #if !os(tvOS)
         localFolders = LocalFolders.folders()
