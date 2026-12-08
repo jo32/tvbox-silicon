@@ -48,7 +48,7 @@ public enum TMDBMatch {
 
         /// From the details (`video`) and, for what details often leave out, the list's card.
         public init(video: Video, listVideo: Video? = nil, source: SourceRef? = nil, language: String = TMDBMatch.language) {
-            title = Self.lookupTitle(video.name)
+            title = TMDBMatch.lookupTitle(video.name)
             year = video.year ?? listVideo?.year
             remarks = video.remarks.isEmpty ? listVideo?.remarks ?? "" : video.remarks
             synopsis = String(video.synopsis.prefix(600))
