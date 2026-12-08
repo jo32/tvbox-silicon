@@ -3316,6 +3316,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "点播源栏目显示该源首页的推荐，点名称可打开该源。";
 "Add a Source's Row" = "添加点播源栏目";
 "Picks from this source" = "此点播源的推荐";
+"Press Left or Right to adjust. Press Select to seek." = "按左键或右键调整进度，按选择键跳转。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住栏目可以移动或移除它。关闭的栏目只是不在“现在观看”中显示。";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "拖动栏目或使用箭头来移动它。关闭的栏目只是不在“现在观看”中显示。";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "轻点“编辑”后拖动栏目调整顺序。关闭的栏目只是不在“现在观看”中显示。";

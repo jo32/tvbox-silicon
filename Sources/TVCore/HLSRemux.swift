@@ -266,6 +266,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     /// The picture is HDR, copied as it is.
     private(set) var copiesHDR = false
     private(set) var master = ""
+    private(set) var masterWithoutHLG: String?
     /// The media playlist, read again while the stream is live.
     private let source: URL
     private let headers: [String: String]
@@ -374,16 +375,19 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
         master = lines.joined(separator: "\n") + "\n"
+        if first.transfer == 18, first.picture == "hevc" {
+            masterWithoutHLG = master.replacingOccurrences(of: ",VIDEO-RANGE=HLG", with: "")
+        }
     }
 
     /// The bits a second the variant declares. One segment says little: a 4K episode's first ten seconds (titles over a
     /// still picture) came to 1.2 Mbps and its later segments to 17 (#3509). AVPlayer rejects segments that far over the
     /// declared rate ("Segment exceeds specified bandwidth for variant"), stalls and fetches them again, and the picture
-    /// stopped and started over and over. So the picture's size sets a floor: 3 bits per pixel a second, 25 Mbps at 4K,
-    /// 6 at 1080p.
+    /// stopped and started over and over. The local playlist needs enough headroom for later 4K peaks as well.
     static func bandwidth(bytes: Int, seconds: Double, width: Int, height: Int) -> Int {
-        guard seconds > 0 else { return max(8_000_000, width * height * 3) }
-        return max(Int(Double(bytes) * 8 / seconds * 1.5), width * height * 3)
+        let floor = width >= 3840 || height >= 2160 ? 100_000_000 : width * height * 3
+        guard seconds > 0 else { return max(8_000_000, floor) }
+        return max(Int(Double(bytes) * 8 / seconds * 1.5), floor)
     }
 
     private func codecs(_ first: HLSRemux.Output) -> String? {

@@ -287,6 +287,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private var closed = false
     private var asked = Date()
     private var received: Int64 = 0
+    var transfer: (received: Int64, host: String?) { lock.withLock { (received, url.host()) } }
     private var began = Date()
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var network: URLSession?
@@ -322,7 +323,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         let first = try await firstSegment()
         let output = first.output
         describe(output, duration: first.duration)
-        Diagnostics.shared.record(.info, "remux", "\(kind) live open host=\(url.host() ?? "-") video=\(output.video) audio=\(output.audio ?? "-") size=\(output.width)x\(output.height) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
+        Diagnostics.shared.record(.info, "remux", "\(kind) live open host=\(url.host() ?? "-") video=\(output.video)>\(output.picture) audio=\(output.audio ?? "-") size=\(output.width)x\(output.height) transfer=\(output.transfer) toneMapped=\(output.toneMapped) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -500,6 +501,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
                 nextCut += 1
             }
             if pending.count > Self.kept {
+                Diagnostics.shared.record(.warning, "remux", "\(kind) live repackaging fell behind; dropping \(pending.count - Self.kept) queued segments")
                 pending.prefix(pending.count - Self.kept).forEach { $0.output.cancel() }
                 pending.removeFirst(pending.count - Self.kept)
             }
@@ -561,8 +563,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
                 throw TVError.unsupported("no audio in live segment")
             }
             if previous == nil { tracks = hasAudio ? [0, 1] : [0] }
-            let changedAudio = previous.map { $0.audio != output.audio || $0.audioProfile != output.audioProfile } ?? false
-            let discontinuity = lastCut.map { sourceIndex != $0 + 1 || run.discontinuity || changedAudio } ?? false
+            let changedFormat = previous.map { Self.formatChanged($0, output) } ?? false
+            let discontinuity = lastCut.map { sourceIndex != $0 + 1 || run.discontinuity || changedFormat } ?? false
             lastCut = sourceIndex
             rejected = nil
             let index = next
@@ -580,6 +582,20 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
+    /// A new decoder configuration needs a new initialization segment for both tracks.
+    static func formatChanged(_ previous: HLSRemux.Output, _ next: HLSRemux.Output) -> Bool {
+        if previous.audio != next.audio || previous.audioProfile != next.audioProfile || previous.picture != next.picture
+            || previous.width != next.width || previous.height != next.height || previous.transfer != next.transfer { return true }
+        guard let old = previous.initializations[0], let new = next.initializations[0] else { return false }
+        let box = next.picture == "hevc" ? "hvcC" : "avcC"
+        return RemuxPlan.box(box, in: old) != RemuxPlan.box(box, in: new)
+    }
+
+    /// The source can vary well above its first segment. Local HLS has one fixed master for the entire session.
+    static func bandwidth(bytes: Int, seconds: Double, width: Int, height: Int) -> Int {
+        max(8_000_000, HLSRemuxSession.bandwidth(bytes: bytes, seconds: seconds, width: width, height: height))
+    }
+
     // MARK: Serving
 
     private func describe(_ first: HLSRemux.Output, duration: Double) {
@@ -590,7 +606,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             lines.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"1.m3u8\"")
         }
         let bytes = max(first.bytes, first.media.values.reduce(0) { $0 + $1.count })
-        let bandwidth = max(8_000_000, HLSRemuxSession.bandwidth(bytes: bytes, seconds: duration, width: first.width, height: first.height))
+        let bandwidth = Self.bandwidth(bytes: bytes, seconds: duration, width: first.width, height: first.height)
         var attributes = ["BANDWIDTH=\(bandwidth)"]
         if first.width > 0 { attributes.append("RESOLUTION=\(first.width)x\(first.height)") }
         if copiesHDR { attributes.append("VIDEO-RANGE=\(first.transfer == 16 ? "PQ" : "HLG")") }

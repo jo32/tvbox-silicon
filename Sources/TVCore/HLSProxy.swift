@@ -794,7 +794,7 @@ public actor HLSProxy {
     /// What a body that should be text is, when its first bytes are a stream instead: nil for text.
     static func binary(_ data: Data) -> String? {
         let bytes = [UInt8](data.prefix(1024))
-        if bytes.count >= 377, bytes[0] == 0x47, bytes[188] == 0x47, bytes[376] == 0x47 { return "mpeg-ts" }
+        if PlaybackRescue.transportStream(bytes) { return "mpeg-ts" }
         if bytes.starts(with: Array("FLV".utf8)) { return "flv" }
         if bytes.count >= 8, Array(bytes[4..<8]) == Array("ftyp".utf8) { return "mp4" }
         if bytes.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) { return "matroska" }

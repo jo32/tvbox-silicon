@@ -3316,6 +3316,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
 "Picks from this source" = "이 소스의 추천";
+"Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "행을 드래그하거나 화살표로 이동할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "‘편집’을 탭한 다음 행을 드래그해 순서를 바꿉니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";

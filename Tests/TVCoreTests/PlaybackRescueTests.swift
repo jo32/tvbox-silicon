@@ -3,6 +3,27 @@ import Testing
 @testable import TVCore
 
 struct PlaybackRescueTests {
+    @Test func live4KBandwidthAllowsLaterHighBitrateSegments() {
+        // A quiet first segment must not advertise less than a later 40 Mbps 4K segment.
+        #expect(FLVLiveSession.bandwidth(bytes: 1_000_000, seconds: 2, width: 3840, height: 2160) >= 100_000_000)
+        #expect(FLVLiveSession.bandwidth(bytes: 1_000_000, seconds: 2, width: 1920, height: 1080) == 8_000_000)
+    }
+
+    @Test func liveVideoConfigurationChangesBeginANewDiscontinuity() {
+        func configuration(_ byte: UInt8) -> Data { Data([0, 0, 0, 9, 0x68, 0x76, 0x63, 0x43, byte]) }
+        var first = HLSRemux.Output()
+        first.picture = "hevc"; first.width = 3840; first.height = 2160; first.transfer = 18
+        first.initializations[0] = configuration(1)
+        var next = first
+        #expect(!FLVLiveSession.formatChanged(first, next))
+        next.initializations[0] = configuration(2)
+        #expect(FLVLiveSession.formatChanged(first, next))
+        next = first; next.width = 1920
+        #expect(FLVLiveSession.formatChanged(first, next))
+        next = first; next.transfer = 1
+        #expect(FLVLiveSession.formatChanged(first, next))
+    }
+
     // MARK: Which failures are rescued
 
     @Test func classifiesIgnoredRangesAndRefusedCertificates() {

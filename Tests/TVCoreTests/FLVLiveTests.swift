@@ -206,6 +206,27 @@ extension FLVLiveTests {
 }
 
 extension FLVLiveTests {
+    /// A replay URL can end in .m3u8 while its redirected response is continuous HEVC MPEG-TS.
+    @Test(.timeLimit(.minutes(1))) func replayNamedM3U8CanBeOpenedAsContinuousTS() async throws {
+        let first = try #require(Bundle.module.url(forResource: "remux-hevc-ts-0", withExtension: "ts", subdirectory: "Fixtures"))
+        let second = try #require(Bundle.module.url(forResource: "remux-hevc-ts-1", withExtension: "ts", subdirectory: "Fixtures"))
+        let stream = try Data(contentsOf: first) + Data(contentsOf: second)
+        let server = try await LiveServer.start(["/catchup.m3u8": stream])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/catchup.m3u8"))
+        let proxy = HLSProxy(headers: [:])
+        await #expect(throws: HLSProxy.Failure.notPlaylist("mpeg-ts")) {
+            _ = try await proxy.start(url: url)
+        }
+        let master = try await TSLive.open(url, headers: [:])
+        defer { Remux.stop(master) }
+        let (data, response) = try await URLSession.shared.data(from: master)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        let playlist = String(decoding: data, as: UTF8.self)
+        #expect(playlist.contains("#EXT-X-STREAM-INF:"))
+        #expect(playlist.contains("0.m3u8"))
+    }
+
     /// A TS stream whose program lists an audio track that never comes plays its picture without sound, as before
     /// audio was checked, instead of refusing every cut.
     @Test func aListedAudioTrackThatNeverComesPlaysWithoutSound() async throws {

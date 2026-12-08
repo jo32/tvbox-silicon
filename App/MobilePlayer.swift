@@ -1670,6 +1670,11 @@ struct MobilePlayerView: View {
                     previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbingBar = false }
+        } else if let duration = session.replayProgressDuration {
+            HStack(alignment: .bottom) {
+                ReplayProgressBar(session: session, duration: duration, hold: hold)
+                stepButtons
+            }
         } else {
             HStack {
                 Spacer(minLength: 0)
@@ -3062,6 +3067,7 @@ private final class AVKitParts: @unchecked Sendable {
     @ObservationIgnored private var token: Any?
     /// The item's loaded ranges, which grow while it is paused too.
     @ObservationIgnored private var loading: NSKeyValueObservation?
+    @ObservationIgnored private var durationObservation: NSKeyValueObservation?
 
     func attach(_ player: AVPlayer) {
         detach()
@@ -3077,6 +3083,8 @@ private final class AVKitParts: @unchecked Sendable {
         if let token { player?.removeTimeObserver(token) }
         token = nil
         loading = nil
+        durationObservation = nil
+        item = nil
         dropReader()
         dropPreviewAsset()
     }
@@ -3281,14 +3289,21 @@ private final class AVKitParts: @unchecked Sendable {
             loading = item?.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.measureLoaded() }
             }
+            durationObservation = item?.observe(\.duration, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.measureDuration() }
+            }
         }
         let seconds = time.seconds
         position = seconds.isFinite ? max(0, seconds) : 0
-        let length = player.currentItem?.duration.seconds ?? 0
+        measureDuration()
+        measureLoaded()
+    }
+
+    private func measureDuration() {
+        let length = player?.currentItem?.duration.seconds ?? 0
         let finite = length.isFinite ? max(0, length) : 0
         // Observation reports every assignment, even of the same value; the duration rarely changes.
         if finite != duration { duration = finite }
-        measureLoaded()
     }
 
     /// Changed by a second or more, so the bar isn't redrawn for every few packets.
