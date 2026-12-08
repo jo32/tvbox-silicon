@@ -3777,7 +3777,7 @@ struct PlaybackInfoPanel: View {
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
-                    Image(systemName: row.id).foregroundStyle(.white.opacity(0.55)).frame(width: Metrics.icon)
+                    Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
                     Text(row.text).lineLimit(1)
                 }
             }
@@ -3786,9 +3786,13 @@ struct PlaybackInfoPanel: View {
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
         // The text alone, over the picture (#5376): the tinted slab and its outline read as a box on the video, and
-        // these lines are a corner readout, not a card. A shadow keeps them legible over a bright scene, as the
-        // player's title has it.
-        .shadow(color: .black.opacity(0.7), radius: 2.5, y: 1)
+        // these lines are a corner readout, not a card. Over a white scene one soft shadow left them unreadable, so a
+        // tight dark edge draws each letter's outline and a wider halo dims what is right behind it, as subtitles do.
+        // The lines change once a second, so the shadows are drawn that often, not with every frame of the video.
+        .shadow(color: .black, radius: Metrics.edge)
+        .shadow(color: .black.opacity(0.8), radius: Metrics.edge * 2.5, y: Metrics.edge)
+        .shadow(color: .black.opacity(0.55), radius: Metrics.edge * 8)
+        .drawingGroup()
         .opacity(rows.isEmpty ? 0 : 1)
         .animation(.smooth(duration: 0.25), value: rows.map(\.id))
         .environment(\.colorScheme, .dark)
@@ -3810,9 +3814,9 @@ struct PlaybackInfoPanel: View {
 
     private enum Metrics {
         #if os(tvOS)
-        static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28
+        static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28, edge: CGFloat = 1.4
         #else
-        static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15
+        static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15, edge: CGFloat = 0.8
         #endif
     }
 }
