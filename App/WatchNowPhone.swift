@@ -322,35 +322,25 @@ private struct WatchNowPhoneHero: View {
             // The detail page's Continue button, in Liquid Glass as it sits on the cover: tinted white over a dark cover,
             // black over a light one (a flat plate before OS 26).
             Button { resume(entry) } label: {
-                Label(L10n.text("Resume"), systemImage: store.resumingHistoryID == entry.id ? "hourglass" : "play.fill")
-                    .font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 8)
+                // How far in, as a small bar inside the button between the glyph and the word, the way the TV app's
+                // Resume button shows it: the bar and the time that stood over the button had a row of their own.
+                // The button is white over a dark cover and black over a light one, so the bar is the reverse.
+                HStack(spacing: 8) {
+                    Image(systemName: store.resumingHistoryID == entry.id ? "hourglass" : "play.fill")
+                    if entry.duration > 0 {
+                        let ink = dark ? Color.black : Color.white
+                        Capsule().fill(ink.opacity(0.25)).frame(width: 30, height: 4)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(ink).frame(width: max(4, 30 * min(1, max(0, entry.progress))))
+                            }
+                    }
+                    Text(L10n.text("Resume"))
+                }
+                .font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 8)
             }
             .controlButton(prominent: true).tint(Brand.accent).appControlSize(.large)
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.glassControls, true)
-            // How far in, as the button's own bottom border: a strip along its foot, cut to the capsule. The bar and the
-            // time that stood over the button said the same thing in a row of their own. The strip starts and ends where
-            // the capsule's round ends leave it room, so no progress hides in the corners. The button is white over a
-            // dark cover and black over a light one, so the strip is the reverse.
-            .overlay {
-                if entry.duration > 0 {
-                    GeometryReader { proxy in
-                        let ink = dark ? Color.black : Color.white
-                        let thickness: CGFloat = 3.5
-                        let radius = proxy.size.height / 2
-                        let inset = radius - (max(0, radius * radius - (radius - thickness) * (radius - thickness))).squareRoot()
-                        let span = max(0, proxy.size.width - inset * 2)
-                        ZStack(alignment: .bottomLeading) {
-                            Color.clear
-                            Rectangle().fill(ink.opacity(0.18)).frame(height: thickness)
-                            Rectangle().fill(ink.opacity(0.85))
-                                .frame(width: inset + span * min(1, max(0, entry.progress)), height: thickness)
-                        }
-                        .clipShape(Capsule())
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
             .padding(.top, 18)
             .accessibilityValue(entry.duration > 0 ? HistoryFormat.status(entry) : "")
             .accessibilityIdentifier("home.upNext.resume")
