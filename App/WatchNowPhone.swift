@@ -307,8 +307,6 @@ private struct WatchNowPhoneHero: View {
         let dark = state.paints[entry.id]?.isDark ?? true
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Text(L10n.text("Up Next")).font(.system(size: 13, weight: .semibold)).opacity(0.7)
-                .padding(.bottom, 10)
             Group {
                 if let logo = details?.logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.videoName)
