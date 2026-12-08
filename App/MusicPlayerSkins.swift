@@ -314,6 +314,7 @@ struct MusicSkinLyrics: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
+    @AppStorage(MusicLyricRomanization.key) private var showsRomanization = false
     /// Lines shown, counting the current one, and how many of them come before it.
     var lines = 4
     var before = 1
@@ -353,16 +354,11 @@ struct MusicSkinLyrics: View {
         let text = line.text.trimmingCharacters(in: .whitespaces)
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
         return VStack(alignment: alignment.horizontal, spacing: 3) {
-            if now, synced, line.words?.isEmpty == false {
-                MusicLyricText(line: line, fontSize: currentSize * scale, active: true, synced: true,
-                               color: lit, music: music, alignment: alignment)
-            } else {
-                Text(text.isEmpty ? "♪" : text)
-                    .font(.system(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
-                    .foregroundStyle(now ? lit : dim)
-                    .lineLimit(2)
-            }
-            if now, let romanization = line.romanization, !romanization.isEmpty {
+            Text(text.isEmpty ? "♪" : text)
+                .font(.system(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
+                .foregroundStyle(now ? lit : dim)
+                .lineLimit(2)
+            if now, showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization).font(.system(size: size * 0.9 * scale)).foregroundStyle(dim).lineLimit(1)
             }
             if now, showsTranslation, let translation = line.translation, !translation.isEmpty {

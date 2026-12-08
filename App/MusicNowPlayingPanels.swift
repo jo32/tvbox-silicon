@@ -35,7 +35,8 @@ struct MusicNowPlayingLyrics: View {
                         let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
                         MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: !faded,
                                       synced: lyrics.synced, color: .white, music: music,
-                                      alignment: alignment, showsTranslation: showsTranslation)
+                                      alignment: alignment, showsTranslation: showsTranslation,
+                                      translationOpacity: (1, 0.32))
                         .scaleEffect(wordTimed && faded && !reduceMotion ? 0.97 : 1, anchor: alignment.anchor)
                         .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.3)), value: faded)
                         .contentShape(.rect)

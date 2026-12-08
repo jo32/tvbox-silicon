@@ -301,7 +301,12 @@ typealias MusicTrack = TVCore.MusicTrack
     var currentLyricIndices: Set<Int> {
         _ = position
         _ = lyricBoundaryRevision
-        return lyrics?.activeIndices(at: lyricsTime) ?? []
+        guard let lyrics else { return [] }
+        let time = lyricsTime, singing = lyrics.activeIndices(at: time)
+        // Between two lines the one sung last stays lit until the next starts, as an LRC line does, so the lyrics
+        // don't all fade in a gap.
+        if singing.isEmpty, lyrics.synced, let last = lyrics.index(at: time) { return [last] }
+        return singing
     }
 
     /// Read by the active lyric's display frames, independently of the quarter-second progress observer.

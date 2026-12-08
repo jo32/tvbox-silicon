@@ -30,8 +30,13 @@ enum MusicLyricAlignment: Hashable {
     var anchor: UnitPoint { self == .trailing ? .trailing : .leading }
 }
 
-/// Shared by Now Playing, the lyrics sheet and Apple TV. Background voices keep their own timing and row.
+/// Pronunciation lines (romaji, pinyin) under the lyrics. They are read and kept with the lyrics, and shown only when
+/// this default is set: there is no switch for them yet, and until one is chosen the lyrics look as they did.
+enum MusicLyricRomanization { static let key = "musicShowsRomanization" }
+
+/// Shared by Now Playing and Apple TV. Background voices keep their own timing and row.
 struct MusicLyricRow: View {
+    @AppStorage(MusicLyricRomanization.key) private var showsRomanization = false
     let line: MusicLyricLine
     let fontSize: CGFloat
     let auxiliarySize: CGFloat
@@ -41,13 +46,15 @@ struct MusicLyricRow: View {
     let music: MusicPlaybackSession
     var alignment: MusicLyricAlignment = .leading
     var showsTranslation = true
+    /// The translation's opacity under a line being sung, and under the others.
+    var translationOpacity: (lit: Double, dim: Double) = (0.7, 0.25)
 
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
         VStack(alignment: alignment.horizontal, spacing: 4) {
             MusicLyricText(line: line, fontSize: fontSize * scale, active: active, synced: synced,
                            color: color, music: music, alignment: alignment)
-            if let romanization = line.romanization, !romanization.isEmpty {
+            if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization)
                     .font(.system(size: auxiliarySize * scale, weight: .medium))
                     .foregroundStyle(color.opacity(active || !synced ? 0.8 : 0.32))
@@ -55,7 +62,44 @@ struct MusicLyricRow: View {
             if showsTranslation, let translation = line.translation, !translation.isEmpty {
                 Text(translation)
                     .font(.system(size: auxiliarySize * scale, weight: .semibold))
-                    .foregroundStyle(color.opacity(active || !synced ? 0.7 : 0.28))
+                    .foregroundStyle(color.opacity(active || !synced ? translationOpacity.lit : translationOpacity.dim))
+            }
+        }
+        .multilineTextAlignment(alignment.text)
+        .padding(alignment == .trailing ? .trailing : .leading, line.isBackground == true ? fontSize * 0.4 : 0)
+        .frame(maxWidth: .infinity, alignment: alignment.frame)
+    }
+}
+
+/// The lyrics sheet's row on iPhone, iPad and Mac: only a line being sung lights up word by word; every other line
+/// looks as an LRC line does, as before. A second singer's lines sit on the trailing side, background voices are smaller.
+struct MusicLyricSheetRow: View {
+    @AppStorage(MusicLyricRomanization.key) private var showsRomanization = false
+    let line: MusicLyricLine
+    let fontSize: CGFloat
+    let auxiliarySize: CGFloat
+    let active: Bool
+    let synced: Bool
+    let music: MusicPlaybackSession
+    var alignment: MusicLyricAlignment = .leading
+
+    var body: some View {
+        let scale: CGFloat = line.isBackground == true ? 0.72 : 1
+        let quiet = active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary)
+        VStack(alignment: alignment.horizontal, spacing: 4) {
+            if active, line.words?.isEmpty == false {
+                MusicLyricText(line: line, fontSize: fontSize * scale, active: true, synced: true, color: .primary,
+                               music: music, alignment: alignment)
+            } else {
+                Text(line.text.isEmpty ? "♪" : line.text)
+                    .font(.system(size: fontSize * scale, weight: active ? .bold : .semibold))
+                    .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(synced ? 0.6 : 1)))
+            }
+            if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
+                Text(romanization).font(.system(size: auxiliarySize * scale)).foregroundStyle(quiet)
+            }
+            if let translation = line.translation, !translation.isEmpty {
+                Text(translation).font(.system(size: auxiliarySize * scale)).foregroundStyle(quiet)
             }
         }
         .multilineTextAlignment(alignment.text)
@@ -88,7 +132,7 @@ struct MusicLyricText: View {
         if synced, let words = line.words, !words.isEmpty {
             Group {
                 if active {
-                    TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 30 : 1.0 / 60, paused: !music.isPlaying)) { _ in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !music.isPlaying)) { _ in
                         // Observe seeks even while the timeline is paused. Each frame still samples AVPlayer,
                         // rather than interpolating the session's quarter-second progress updates.
                         let _ = music.position

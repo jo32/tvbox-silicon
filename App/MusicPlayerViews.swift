@@ -429,13 +429,16 @@ struct MusicLyricLines: View {
                     let active = activeIndices.contains(index)
                     let wordTimed = lyrics.synced && line.words?.isEmpty == false
                     let alignment = MusicLyricAlignment(line: line, primaryAgent: primaryAgent)
-                    #if os(tvOS)
-                    let color = Color.white
-                    #else
-                    let color = Color.primary
-                    #endif
-                    MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
-                                  synced: lyrics.synced, color: color, music: store.music, alignment: alignment)
+                    Group {
+                        #if os(tvOS)
+                        // As Music on Apple TV: every line bold and white, the others faded.
+                        MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
+                                      synced: lyrics.synced, color: .white, music: store.music, alignment: alignment)
+                        #else
+                        MusicLyricSheetRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
+                                           synced: lyrics.synced, music: store.music, alignment: alignment)
+                        #endif
+                    }
                     .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: alignment.anchor)
                     .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.25)), value: active)
                     .contentShape(Rectangle())
