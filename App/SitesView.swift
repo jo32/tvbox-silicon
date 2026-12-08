@@ -172,7 +172,9 @@ struct SitesView: View {
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
-                .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                // Watching the choice rather than what it resolves to: a subscription refresh can add or drop the
+                // first group for a moment, and the page was then sent back to the top while being read (#5366).
+                .onChange(of: group) { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 // The subscription chips stay pinned above the list while it scrolls (#2364): they are the
                 // only way between groups on iPhone, iPad and Mac, and the list below them is long. tvOS
                 // keeps its folds, so it has no chips to pin. Hidden while searching, as they were in the stack.
