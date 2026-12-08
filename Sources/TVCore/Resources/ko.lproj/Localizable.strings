@@ -623,7 +623,8 @@
 "Unable to save playback history: %@" = "재생 기록을 저장할 수 없습니다: %@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "이 기록의 소스가 현재 구독에 더 이상 없습니다. 계속하려면 해당 구독을 복원하세요.";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "이 즐겨찾기의 소스가 현재 구독에 더 이상 없습니다. 열려면 해당 구독을 복원하세요.";
-"The saved episode is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다. 회차를 다시 선택하세요.";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@ (%@까지 시청). 회차를 다시 선택하세요.";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@. 회차를 다시 선택하세요.";
 "Unable to resume playback: %@" = "이어서 재생할 수 없습니다: %@";
 "The player could not restore the saved position. Try again." = "플레이어가 저장된 위치를 복원하지 못했습니다. 다시 시도하세요.";
 "Automatically match the current episode" = "현재 회차 자동 매칭";

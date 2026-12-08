@@ -131,6 +131,20 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     }
 }
 
+extension PlaybackHistoryContext {
+    /// What a resume says when the source no longer lists the record's episode (#5464): which episode it was and where
+    /// it stopped, as the player writes a time (29:30, 1:58:08), so the viewer knows which one to pick again. A record
+    /// with no position to speak of names the episode alone.
+    public func episodeUnavailableMessage(stoppedAt position: Double?) -> String {
+        let name = episodeName.isEmpty ? videoName : episodeName
+        guard let position, position >= 1 else {
+            return L10n.text("The saved episode %@ is no longer available from this source. Choose an episode again.", name)
+        }
+        let stopped = Duration.seconds(Int(position)).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        return L10n.text("The saved episode %@ at %@ is no longer available from this source. Choose an episode again.", name, stopped)
+    }
+}
+
 public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     public let context: PlaybackHistoryContext
     public let position: Double
