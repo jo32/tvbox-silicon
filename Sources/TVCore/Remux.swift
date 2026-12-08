@@ -193,10 +193,11 @@ public enum Remux {
         return try await RemuxServer.shared.base(replacing: url).appending(path: "\(id)/\(name)")
     }
 
-    static func masterWithoutHLG(for url: URL) -> URL? {
-        guard url.lastPathComponent == "master.m3u8",
-              let id = identifier(url), let stream = RemuxStore.shared.stream(id) as? FLVLiveSession,
-              stream.masterWithoutHLG != nil else { return nil }
+    public static func masterWithoutHLG(for url: URL) -> URL? {
+        guard url.lastPathComponent == "master.m3u8", let id = identifier(url),
+              let stream = RemuxStore.shared.stream(id) else { return nil }
+        let alternate = (stream as? FLVLiveSession)?.masterWithoutHLG ?? (stream as? HLSRemuxSession)?.masterWithoutHLG
+        guard alternate != nil else { return nil }
         return url.deletingLastPathComponent().appending(path: FLVLiveSession.implicitHLGMaster)
     }
 
@@ -206,7 +207,15 @@ public enum Remux {
         RemuxStore.shared.remove(id)?.close()
     }
 
-    public static func transfer(for url: URL) -> (received: Int64, host: String?)? { session(url)?.source.transfer }
+    public static func transfer(for url: URL) -> (received: Int64, host: String?)? {
+        if let source = session(url)?.source.transfer { return source }
+        return liveTransfer(for: url)
+    }
+
+    /// The original network connection behind a continuous stream cut into local HLS.
+    public static func liveTransfer(for url: URL) -> (received: Int64, host: String?)? {
+        identifier(url).flatMap { RemuxStore.shared.live($0)?.transfer }
+    }
 
     /// The server did not provide a byte range that can be used to read a file.
     public struct NoByteRanges: LocalizedError {
@@ -637,6 +646,7 @@ final class RemuxStore: @unchecked Sendable {
     }
     func session(_ id: String) -> RemuxSession? { lock.withLock { sessions[id] as? RemuxSession } }
     func segmented(_ id: String) -> HLSRemuxSession? { lock.withLock { sessions[id] as? HLSRemuxSession } }
+    func live(_ id: String) -> FLVLiveSession? { lock.withLock { sessions[id] as? FLVLiveSession } }
     func stream(_ id: String) -> (any SegmentedStream)? { lock.withLock { sessions[id] as? any SegmentedStream } }
     func contains(_ id: String) -> Bool { lock.withLock { sessions[id] != nil } }
     func remove(_ id: String) -> (any RemuxStored)? {
@@ -757,7 +767,9 @@ actor RemuxServer {
             Task {
                 var text: String?
                 if name == "master" { text = stream.master }
-                else if file == FLVLiveSession.implicitHLGMaster { text = (stream as? FLVLiveSession)?.masterWithoutHLG }
+                else if file == FLVLiveSession.implicitHLGMaster {
+                    text = (stream as? FLVLiveSession)?.masterWithoutHLG ?? (stream as? HLSRemuxSession)?.masterWithoutHLG
+                }
                 else if let track = Int(name) { text = await stream.playlist(track) }
                 guard let text else { return send(connection, status: 404) }
                 send(connection, status: 200, body: head ? Data() : Data(text.utf8), length: text.utf8.count, mime: "application/vnd.apple.mpegurl")

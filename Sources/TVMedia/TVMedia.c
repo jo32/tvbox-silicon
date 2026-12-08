@@ -328,6 +328,8 @@ int64_t tvm_start_time(const TVMInput *input) {
     return input->format->start_time == AV_NOPTS_VALUE ? 0 : input->format->start_time;
 }
 
+int tvm_has_start_time(const TVMInput *input) { return input->format->start_time != AV_NOPTS_VALUE; }
+
 int tvm_stream_count(const TVMInput *input) { return (int)input->format->nb_streams; }
 
 static int64_t microseconds(int64_t value, AVRational base) {
@@ -514,6 +516,7 @@ struct TVMCursor {
     AVPacket *packet, *encoded;
     AVFrame *frame;
     int64_t start, end, readPosition;
+    int64_t audioNotBefore;
     const uint8_t *active;
     void *context;
     TVMWriteFunction write;
@@ -702,6 +705,9 @@ static int close_mux(Track *track) {
 /// Writes a packet already on the output clock (before the offset), in fragments of about a second.
 static int write_out(Track *track, AVPacket *packet) {
     if (!track->mux) return 0;
+    // A converted audio encoder can emit priming packets earlier than the common recovery boundary.
+    if (track->type == AVMEDIA_TYPE_AUDIO && track->owner->audioNotBefore != INT64_MIN && packet->pts != AV_NOPTS_VALUE &&
+        packet->pts < av_rescale_q(track->owner->audioNotBefore, AV_TIME_BASE_Q, track->outBase)) return 0;
     if (packet->pts != AV_NOPTS_VALUE) packet->pts += track->outOffset;
     if (packet->dts != AV_NOPTS_VALUE) packet->dts += track->outOffset;
     if (packet->dts == AV_NOPTS_VALUE) packet->dts = packet->pts;
@@ -1251,6 +1257,7 @@ TVMCursor *tvm_cursor_create(TVMInput *input, const TVMTrack *tracks, int count,
     cursor->offset = offset;
     cursor->videoStream = -1;
     cursor->nextStart = INT64_MIN;
+    cursor->audioNotBefore = INT64_MIN;
     cursor->untouched = 1;
     for (int i = 0; i < streams; i++) cursor->trackOf[i] = -1;
     for (int i = 0; i < count; i++) {
@@ -1288,6 +1295,10 @@ static void clear_pending(TVMCursor *cursor) {
     for (int i = 0; i < cursor->pendingCount; i++)
         av_packet_free(&cursor->pending[(cursor->pendingHead + i) % cursor->pendingCapacity]);
     cursor->pendingHead = cursor->pendingCount = 0;
+}
+
+void tvm_cursor_audio_not_before(TVMCursor *cursor, int64_t timestamp) {
+    if (cursor) cursor->audioNotBefore = timestamp;
 }
 
 void tvm_cursor_free(TVMCursor *cursor) {
@@ -1972,7 +1983,7 @@ static int route(TVMCursor *cursor, AVPacket *packet) {
     } else if (track->type == AVMEDIA_TYPE_AUDIO) {
         // Converted sound goes on past the end until the encoder has given every packet before it (#4332).
         if (past && (track->spec.mode == TVMModeCopy || track->reached)) { track->ended = 1; return push_pending(cursor, packet); }
-        if (time != AV_NOPTS_VALUE && time < cursor->start) { av_packet_unref(packet); return 0; }
+        if (time != AV_NOPTS_VALUE && time < FFMAX(cursor->start, cursor->audioNotBefore)) { av_packet_unref(packet); return 0; }
         track->started = 1;
         status = track->spec.mode == TVMModeCopy ? copy_audio(track, packet) : convert_audio(cursor, track, packet);
         if (past && track->reached) track->ended = 1;
