@@ -331,6 +331,28 @@ private final class SniffSession: NSObject, WKNavigationDelegate, WKScriptMessag
           }
         });
       }
+      // Some detail pages park the play address in data-src and never assign src (#5365).
+      function reportDataSrc(el) {
+        if (!el.matches || !el.matches("video[data-src], video source[data-src]")) return;
+        var value = el.getAttribute && el.getAttribute("data-src");
+        if (value && el.__sniffDataSrc !== value) { el.__sniffDataSrc = value; try { decide(value); } catch (e) {} }
+      }
+      function scanDataSrc(root) {
+        if (root.matches && root.matches("video[data-src], video source[data-src]")) reportDataSrc(root);
+        if (root.querySelectorAll) root.querySelectorAll("video[data-src], video source[data-src]").forEach(reportDataSrc);
+      }
+      function watchDataSrc() {
+        scanDataSrc(document);
+        if (!document.documentElement) return;
+        new MutationObserver(function (records) {
+          records.forEach(function (record) {
+            if (record.type === "attributes") reportDataSrc(record.target);
+            record.addedNodes.forEach(function (node) { if (node.nodeType === 1) scanDataSrc(node); });
+          });
+        }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-src"] });
+      }
+      if (document.documentElement) watchDataSrc();
+      else document.addEventListener("DOMContentLoaded", watchDataSrc);
     })();
     """#
 }
