@@ -10,6 +10,19 @@ import Testing
         #expect(CloudFile.arranged(files).map(\.name) == ["Specials", "第1集.mp4", "第2集.mp4", "第10集.mp4"])
     }
 
+    /// A folder of films lists every subfolder, not only the first 20 (#4619), in folder order
+    /// however the listings finish.
+    @Test func everySubfolderIsListedInOrder() async {
+        let folders = (0..<25).map { CloudFile(id: "\($0)", name: "Film \($0)", isFolder: true) }
+        let answers = await CloudFilesSource.batched(folders, width: CloudFilesSource.subfolderWidth) { folder in
+            // Later folders answer first.
+            try? await Task.sleep(for: .milliseconds(25 - (Int(folder.id) ?? 0)))
+            return folder.id
+        }
+        #expect(answers == folders.map(\.id))
+        #expect(await CloudFilesSource.batched([], width: 8) { $0.id } == [])
+    }
+
     @Test func filesAreKnownByTheirExtension() {
         #expect(CloudFile(id: "a", name: "Movie.MKV", isFolder: false).kind == .video)
         #expect(CloudFile(id: "a", name: "song.flac", isFolder: false).isPlayable)

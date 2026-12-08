@@ -467,6 +467,7 @@ struct Transfer: Sendable {
     }
     static func fileExtension(_ url: URL, mime: String, head: Data = Data()) -> String {
         // The first bytes win over the name: cloud drives serve 4K MP4s named .mp3 from CDN addresses without one.
+        if DiscImage.handles(head) { return "iso" }
         let bytes = [UInt8](head.prefix(12))
         if bytes.count >= 12, bytes[4...7] == [0x66, 0x74, 0x79, 0x70] { return bytes[8...11] == [0x71, 0x74, 0x20, 0x20] ? "mov" : "mp4" }
         if bytes.count >= 4, bytes[0...3] == [0x1A, 0x45, 0xDF, 0xA3] { return "mkv" }
@@ -475,7 +476,10 @@ struct Transfer: Sendable {
         if bytes.count >= 3, bytes[0...2] == [0x49, 0x44, 0x33] { return "mp3" }
         if bytes.count >= 2, bytes[0] == 0xFF, bytes[1] & 0xF6 == 0xF0 { return "aac" }
         if bytes.count >= 2, bytes[0] == 0xFF, bytes[1] & 0xE0 == 0xE0 { return "mp3" }
-        let known = ["mp4", "m4v", "mov", "mkv", "webm", "flv", "avi", "ts", "mp3", "m4a", "aac", "flac"]
+        // Everything the repackager opens keeps its name, or the cached file is saved as
+        // media.mp4 and playback routes it to AVPlayer, which cannot open it (#5179).
+        let known = ["mp4", "m4v", "mov", "mkv", "webm", "flv", "avi", "ts", "mp3", "m4a", "aac", "flac",
+                     "iso", "f4v", "wmv", "asf", "rm", "rmvb", "mpg", "mpeg", "vob", "divx", "xvid"]
         let named = url.pathExtension.lowercased()
         if known.contains(named) { return named }
         switch mime {
@@ -483,6 +487,7 @@ struct Transfer: Sendable {
         case "video/webm": return "webm"
         case "video/mp2t": return "ts"
         case "video/x-flv": return "flv"
+        case "application/x-iso9660-image": return "iso"
         case "audio/mpeg": return "mp3"
         case "audio/flac", "audio/x-flac": return "flac"
         case "audio/mp4", "audio/x-m4a": return "m4a"
