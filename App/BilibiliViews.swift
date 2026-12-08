@@ -1169,6 +1169,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             Text(L10n.text("Coins also like the video."))
         }
         // Over the page at half height, so the video keeps playing in view above them; up to full height to read on.
+        .onDisappear { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { showsComments = false } 
         .sheet(isPresented: $showsComments) {
             if let state = actions.state {
                 BilibiliCommentsView(aid: state.aid, total: state.replies)
