@@ -403,7 +403,7 @@ struct EditTabBarRow: View {
         // Pushed onto Settings' path like the rows around it, so it comes in from the side as they do (#355). Not
         // `navigationDestination(isPresented:)`: on a row of Settings' lazy Form that modifier isn't reliably seen,
         // and its page isn't on the path, so picking another sidebar section left it on top (see `Route`).
-        SettingsLinkRow(symbol: "arrow.up.arrow.down", title: L10n.text("Edit Tab Bar"),
+        SettingsLinkRow(symbol: "arrow.up.arrow.down", tint: .teal, title: L10n.text("Edit Tab Bar"),
                         subtitle: L10n.text("Choose your tabs and their order.")) { editor }
             #if DEBUG
             // `-qaEditTabs 1` opens the editor for screenshots once Settings is shown; once, since coming back to

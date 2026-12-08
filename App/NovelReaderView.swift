@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TVCore
 #if os(iOS)
 import PhotosUI
@@ -571,6 +572,10 @@ struct NovelReaderView: View {
     @State private var pickedPhoto: PhotosPickerItem?
     #elseif os(macOS)
     @State private var picksBackground = false
+    #endif
+    #if !os(tvOS)
+    @State private var picksFont = false
+    @State private var fontFailed = false
     #endif
     @State private var backgroundFailed = false
     @Environment(\.dismiss) private var dismiss
@@ -1517,8 +1522,10 @@ struct NovelReaderView: View {
                 Spacer(minLength: 0)
             }
             #endif
+            // Custom is offered once a font was added; chosen with none on this device, the text is in the system font.
+            let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
             HStack(spacing: 8) {
-                ForEach(NovelFontChoice.allCases) { choice in
+                ForEach(NovelFontChoice.allCases.filter { $0 != .custom || fonts.hasCustomFont }) { choice in
                     Button { store.font = choice } label: {
                         #if os(tvOS)
                         // Apple TV: the tabs' glass pills, the chosen one lighter.
@@ -1533,22 +1540,55 @@ struct NovelReaderView: View {
                             if fonts.downloading.contains(choice) { ProgressView().appControlSize(.mini) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(store.font == choice ? AnyShapeStyle(colors.text.opacity(0.14)) : AnyShapeStyle(colors.text.opacity(0.05)),
+                        .background(chosen == choice ? AnyShapeStyle(colors.text.opacity(0.14)) : AnyShapeStyle(colors.text.opacity(0.05)),
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(colors.text.opacity(store.font == choice ? 0.6 : 0), lineWidth: 1.5)
+                                .strokeBorder(colors.text.opacity(chosen == choice ? 0.6 : 0), lineWidth: 1.5)
                         }
                         #endif
                     }
                     #if os(tvOS)
-                    .glassPill(lift: 1.04, selected: store.font == choice)
+                    .glassPill(lift: 1.04, selected: chosen == choice)
                     #else
                     .buttonStyle(.plain)
                     #endif
-                    .accessibilityAddTraits(store.font == choice ? .isSelected : [])
+                    .accessibilityAddTraits(chosen == choice ? .isSelected : [])
                 }
             }
+            #if !os(tvOS)
+            // #5081: the reader's own font, from a .ttf, .otf or .ttc file.
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Custom Font"))
+                Spacer(minLength: 0)
+                Button { picksFont = true } label: {
+                    Text(fonts.hasCustomFont ? L10n.text("Change Font…") : L10n.text("Choose Font…")).lineLimit(1)
+                }
+                .fixedSize()
+                .accessibilityIdentifier("novel.font.choose")
+                if fonts.hasCustomFont {
+                    Button(role: .destructive) {
+                        fonts.removeCustomFont()
+                        if store.font == .custom { store.font = .system }
+                    } label: { Image(systemName: "trash") }
+                        .accessibilityLabel(L10n.text("Remove"))
+                        .accessibilityIdentifier("novel.font.remove")
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fileImporter(isPresented: $picksFont, allowedContentTypes: [.font]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    let used = await fonts.importFont(url)
+                    fontFailed = !used
+                    if used { store.font = .custom }
+                }
+            }
+            if fontFailed {
+                Text(L10n.text("This font can't be used.")).font(.caption).opacity(0.75)
+            }
+            #endif
         }
     }
 

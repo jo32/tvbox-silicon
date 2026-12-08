@@ -2507,14 +2507,50 @@ private struct TabBarOverlap: UIViewRepresentable {
 }
 #endif
 
-private struct KeepsScrollPosition: ViewModifier {
+/// Keeps a long page where it was scrolled to when it is rebuilt, as returning from a page or a sheet does. The
+/// library uses it, and so does the sources page (#3638, #5440).
+struct KeepsScrollPosition: ViewModifier {
+    /// What sits above the list and can change height while the list is scrolled past it, or under another page: the
+    /// sources page's health summary, which gains its bar and counts when the first source of a group answers. The
+    /// scroll view keeps its offset, so everything below moved by the difference: opening a source and coming back
+    /// showed the list a few rows from where it was left (#5440). The offset moves with it instead.
+    var lead: Lead?
+
+    struct Lead: Equatable {
+        /// What the height belongs to (the group shown): another one's is not a change to make up for.
+        var id: String
+        var height: CGFloat
+    }
+
     func body(content: Content) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept()) } else { content }
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead)) } else { content }
     }
 
     @available(iOS 18, macOS 15, tvOS 18, *)
     private struct Kept: ViewModifier {
+        let lead: Lead?
         @State private var position = ScrollPosition()
-        func body(content: Content) -> some View { content.scrollPosition($position) }
+        /// Where the page is scrolled to, kept out of the view's state: it changes on every frame of a scroll.
+        @State private var scrolled = Scrolled()
+
+        final class Scrolled {
+            var offset: CGFloat = 0
+            var inset: CGFloat = 0
+        }
+
+        func body(content: Content) -> some View {
+            content.scrollPosition($position)
+                .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) } action: { _, new in
+                    scrolled.inset = new.x
+                    scrolled.offset = new.y
+                }
+                .onChange(of: lead) { old, new in
+                    // Only once the summary is out of sight: at the top of the page it grows in view, as it should.
+                    guard let old, let new, old.id == new.id, old.height > 0, new.height > 0, new.height != old.height,
+                          scrolled.offset + scrolled.inset >= old.height else { return }
+                    // `scrollTo(y:)` counts from the top of the content at rest, under the bars: the offset plus the inset.
+                    position.scrollTo(y: scrolled.offset + scrolled.inset + new.height - old.height)
+                }
+        }
     }
 }
