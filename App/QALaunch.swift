@@ -310,7 +310,7 @@ enum QALaunch {
                 let channels = playlist.channels
                 let guide = LiveGuide(addresses: LiveGuide.addresses(for: source, playlist: playlist.guide, in: store),
                                       context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers))
-                if let guide { Task { await guide.load(channels) } }
+                guide?.load(channels)
                 if channels.indices.contains(index) {
                     store.watch(channels[index], in: LiveLineup(title: source.name, channels: channels), guide: guide)
                 }

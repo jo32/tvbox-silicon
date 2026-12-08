@@ -124,7 +124,7 @@ extension LiveGuide {
     static func forPlaylist(_ source: LiveSource, named playlistGuide: String?, channels: [Channel], in store: Store) -> LiveGuide? {
         guard let guide = LiveGuide(addresses: LiveGuide.addresses(for: source, playlist: playlistGuide, in: store),
                                     context: GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers)) else { return nil }
-        if case .xmltv = guide.address, !channels.isEmpty { Task { await guide.load(channels) } }
+        guide.load(channels)
         return guide
     }
 }
@@ -380,10 +380,7 @@ struct ChannelListView: View {
         let addresses = LiveGuide.addresses(for: source, playlist: playlistGuide, in: store)
         let context = GuideRequestContext(sourceID: source.id, origin: source.url, headers: source.headers)
         if addresses != guide?.addresses ?? [] || context != guide?.context { guide = LiveGuide(addresses: addresses, context: context) }
-        if let guide, !channels.isEmpty, case .xmltv = guide.address {
-            let channels = channels
-            Task { await guide.load(channels) }
-        }
+        guide?.load(channels)
     }
 
     private func load() async {
