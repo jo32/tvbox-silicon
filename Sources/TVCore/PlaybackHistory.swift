@@ -343,6 +343,27 @@ extension PlaybackHistoryEntry {
         Self.oneLinePerTitle(hidden.isEmpty ? entries : entries.filter { !hidden.contains($0.context) }, opens: opens)
     }
 
+    /// Where an episode stopped on another source's copy of this title (#5388): a page reached after switching sources
+    /// carries its own source's history alone, so the episode it opens starts at 0 even though the same episode was
+    /// watched partway on the source before. The title matches however it is cased or spaced, and so does the episode:
+    /// its name, alone on this video, else its number, alone with it. The newest such entry wins.
+    public func crossSourcePosition(for episode: Episode, among episodes: [Episode], title: String) -> Double? {
+        let wanted = TitleMatch.normalize(title)
+        guard !wanted.isEmpty, !episode.name.isEmpty else { return nil }
+        let name = TitleMatch.normalize(episode.name)
+        let number = CatalogDanmakuMatcher.episodeNumber(episode.name)
+        for entry in entries where entry.resumePosition > 1 {
+            guard TitleMatch.normalize(entry.context.videoName) == wanted else { continue }
+            if name == TitleMatch.normalize(entry.context.episodeName),
+               episodes.lazy.filter { TitleMatch.normalize($0.name) == name }.count == 1 { return entry.resumePosition }
+            if let number, let saved = CatalogDanmakuMatcher.episodeNumber(entry.context.episodeName), saved == number,
+               episodes.lazy.filter { CatalogDanmakuMatcher.episodeNumber($0.name) == number }.count == 1 {
+                return entry.resumePosition
+            }
+        }
+        return nil
+    }
+
     /// `entries` (newest first) with each title once, in the place of its newest line.
     static func oneLinePerTitle(_ entries: [PlaybackHistoryEntry], opens: ((PlaybackHistoryContext) -> Bool)?) -> [PlaybackHistoryEntry] {
         var copies: [String: [PlaybackHistoryEntry]] = [:]

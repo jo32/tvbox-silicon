@@ -237,6 +237,35 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(entry.resumePosition(for: twice[0], among: line + twice) == nil)
 }
 
+@Test @MainActor func aTitleOnAnotherSourceGoesOnFromWhereItWas() async throws {
+    let suite = "history.crossSource." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file, defaults: defaults)
+
+    let subA = URL(string: "https://a.example/sub.json")!
+    let subB = URL(string: "https://b.example/sub.json")!
+    let siteA = Site(key: "sourceA", name: "Source A", type: 1, api: "https://a.example/api", raw: [:])
+    let siteB = Site(key: "sourceB", name: "Source B", type: 1, api: "https://b.example/api", raw: [:])
+    let videoA = Video(id: "vA", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "第012集", address: "a", flag: "line")])
+    let episodeA = videoA.episodes[0]
+    history.record(PlaybackHistoryContext(origin: subA, site: siteA, video: videoA, episode: episodeA), position: 7088, duration: 7895)
+
+    // The other source's copy of the same title: its page's own history is empty, so the same episode by its
+    // number goes on from where the source before left it (#5388).
+    let other = [Episode(id: "1-12", name: "第12集", address: "b", flag: "yuanhua"), Episode(id: "1-13", name: "第13集", address: "b2", flag: "yuanhua")]
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞") == 7088)
+    #expect(history.crossSourcePosition(for: other[1], among: other, title: "龙飞凤舞") == nil, "another episode starts at 0")
+    // The title matches however it is cased or spaced; a different title carries nothing over.
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞 ") == 7088)
+    #expect(history.crossSourcePosition(for: other[0], among: other, title: "龙飞凤舞2015") == nil)
+    // Two episodes of that number on the other copy: which one is unknown.
+    let doubled = [Episode(id: "2-12", name: "第12集", address: "c", flag: "line"), Episode(id: "2-13", name: "第12集", address: "c2", flag: "other")]
+    #expect(history.crossSourcePosition(for: doubled[0], among: doubled, title: "龙飞凤舞") == nil)
+}
+
 @Test @MainActor func hiddenSourcesStayOutOfVisiblePlaybackHistoryUntilUnhidden() async throws {
     let suite = "history.hidden." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
