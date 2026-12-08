@@ -623,7 +623,8 @@
 "Unable to save playback history: %@" = "Unable to save playback history: %@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "This history source is no longer in the current subscription. Restore that subscription to continue.";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "This favorite's source is no longer in the current subscription. Restore that subscription to open it.";
-"The saved episode is no longer available from this source. Choose an episode again." = "The saved episode is no longer available from this source. Choose an episode again.";
+"The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "The saved episode %@ at %@ is no longer available from this source. Choose an episode again.";
+"The saved episode %@ is no longer available from this source. Choose an episode again." = "The saved episode %@ is no longer available from this source. Choose an episode again.";
 "Unable to resume playback: %@" = "Unable to resume playback: %@";
 "The player could not restore the saved position. Try again." = "The player could not restore the saved position. Try again.";
 "Automatically match the current episode" = "Automatically match the current episode";
@@ -2533,6 +2534,7 @@
 "Show Video Tags" = "Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
+"Transparent Background" = "Transparent Background";
 "Show Time and Battery in Full Screen" = "Show Time and Battery in Full Screen";
 "Cache More" = "Cache More";
 "Watched to %@" = "Watched to %@";
@@ -3316,6 +3318,7 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "A source's row shows the picks on its home page. Its name opens the source.";
 "Add a Source's Row" = "Add a Source's Row";
 "Picks from this source" = "Picks from this source";
+"Press Left or Right to adjust. Press Select to seek." = "Press Left or Right to adjust. Press Select to seek.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now.";
 "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now." = "Drag a row, or use its arrows, to move it. A section you switch off only leaves Watch Now.";
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now.";

@@ -34,7 +34,7 @@ struct RemuxPlan: Sendable, Equatable {
         /// it probes. The track is copied as is; FFmpeg's muxer writes the JOC flag into its dec3 box itself.
         var isAtmos: Bool { kind == .audio && codec == "eac3" && profile == 30 }
     }
-    enum Mode: Int32, Sendable { case copy = 0, aac = 1, h264 = 2, hevc = 3 }
+    enum Mode: Int32, Sendable { case copy = 0, aac = 1, h264 = 2, hevc = 3, flac = 4 }
     /// How copied HEVC keeps its Dolby Vision configuration. `profile81`: profile 7 rewritten as 8.1, on an hvc1 entry
     /// as profile 8 is (`tvm_dovi_unit_p81`).
     enum DolbyVision: Int32, Sendable { case drop = 0, hvc1 = 1, dvh1 = 2, profile81 = 3 }
@@ -65,6 +65,8 @@ struct RemuxPlan: Sendable, Equatable {
         /// Whether a repackaged live picture that is interlaced is deinterlaced: AVPlayer on an iPhone, iPad or Apple
         /// TV shows both fields woven (a double picture where anything moves); a Mac deinterlaces it itself.
         var deinterlace = false
+        /// Whether sound that is lossless in the file is converted to FLAC, with every channel, rather than to AAC.
+        var losslessSound = true
     }
 
     /// The video track first, then the audio, then the text subtitles.
@@ -137,7 +139,7 @@ struct RemuxPlan: Sendable, Equatable {
         var tracks = [videoTrack(video, device: device)]
         // A sound FFmpeg can't name ("none": a codec it doesn't know, such as some Matroska files' first track) can be
         // neither copied nor decoded to AAC; planned anyway, it failed every segment and nothing played (#4832).
-        tracks += streams.filter { $0.kind == .audio && $0.channels > 0 && $0.codec != "none" }.prefix(8).map { audioTrack($0) }
+        tracks += streams.filter { $0.kind == .audio && $0.channels > 0 && $0.codec != "none" }.prefix(8).map { audioTrack($0, lossless: device.losslessSound) }
         tracks += streams.filter { $0.kind == .subtitle && ($0.isText || device.bitmapSubtitles && bitmapCodecs.contains($0.codec)) }
             .prefix(16).map { Track(stream: $0) }
         let bounds = segmentBounds(keyframes: keyframes, start: start, duration: duration, copied: tracks[0].mode == .copy)
@@ -188,13 +190,29 @@ struct RemuxPlan: Sendable, Equatable {
         return Int(min(max(bits, 1_500_000), 40_000_000))
     }
 
-    static func audioTrack(_ stream: Stream, surround: Bool = surroundAAC) -> Track {
+    /// Sound no Apple device decodes is converted. What is lossless in the file (TrueHD, DTS-HD Master Audio, LPCM)
+    /// becomes FLAC, which is lossless too and keeps 7.1 as 7.1; the rest becomes AAC, of 5.1 at most.
+    static func audioTrack(_ stream: Stream, surround: Bool = surroundAAC, lossless: Bool = true) -> Track {
         var track = Track(stream: stream)
         if copiedAudio.contains(stream.codec), stream.channels <= 8, stream.codec != "aac" || copiedAAC.contains(stream.profile) { return track }
+        if lossless, isLossless(stream), [1, 2, 6, 8].contains(stream.channels) {
+            track.mode = .flac
+            track.channels = stream.channels
+            // About what 24 bits at 48 kHz pack down to, for the playlist's bit rate.
+            track.bitRate = stream.channels * 700_000
+            return track
+        }
         track.mode = .aac
         track.channels = stream.channels > 2 ? (surround ? 6 : 2) : max(1, stream.channels)
         track.bitRate = track.channels == 6 ? 384_000 : track.channels == 2 ? 160_000 : 96_000
         return track
+    }
+
+    /// FFmpeg's names of the lossless sound it decodes here; DTS is lossless as DTS-HD Master Audio and DTS:X (its
+    /// profiles 60 to 62).
+    static func isLossless(_ stream: Stream) -> Bool {
+        if stream.codec == "dts" { return (60...62).contains(stream.profile) }
+        return ["truehd", "mlp", "wmalossless"].contains(stream.codec) || stream.codec.hasPrefix("pcm_")
     }
 
     /// Whether the system's AAC encoder takes 5.1. iOS 17's refuses it ("fmt?"), which failed every DTS and TrueHD
@@ -489,6 +507,7 @@ struct RemuxPlan: Sendable, Equatable {
         switch track.kind {
         case .audio:
             if track.mode == .aac { return "mp4a.40.2" }
+            if track.mode == .flac { return "fLaC" }
             switch track.stream.codec {
             case "aac": return track.stream.profile == 4 ? "mp4a.40.5" : track.stream.profile == 28 ? "mp4a.40.29" : "mp4a.40.2"
             case "ac3": return "ac-3"

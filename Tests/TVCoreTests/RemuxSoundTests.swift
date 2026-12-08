@@ -10,7 +10,10 @@ extension RemuxTests {
     @Test func foldedSurroundKeepsItsLevel() async throws {
         let movie = try await Self.surroundMovie()
         defer { try? FileManager.default.removeItem(at: movie) }
-        let url = try await Remux.open(try Remux.fileSource(movie))
+        // As where there is no FLAC encoder: lossless 7.1 is folded like lossy surround.
+        var device = RemuxPlan.Device()
+        device.losslessSound = false
+        let url = try await Remux.open(try Remux.fileSource(movie), subtitles: [], headers: [:], session: .shared, device: device)
         defer { Remux.stop(url) }
         let levels = try await Self.levels(of: url, seconds: 3)
         // The centre's tone, then a back surround's, each at -12 dBFS (0.177 RMS) in the 7.1 file: the centre as loud
@@ -21,6 +24,44 @@ extension RemuxTests {
         // Every channel near full scale at once: the side and back surrounds together go over, and are rounded off
         // under full scale, not wrapped around or cut flat.
         #expect(levels.peak[2] < 1.02 && levels.rms[2] > 0.6, "peak \(levels.peak[2]), RMS \(levels.rms[2])")
+    }
+
+    /// Lossless 7.1 (TrueHD, DTS-HD Master Audio, LPCM) stays lossless 7.1: FLAC with all eight channels, where it was
+    /// folded into 5.1 AAC.
+    @Test func losslessSurroundKeepsEveryChannel() async throws {
+        let movie = try await Self.surroundMovie()
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let url = try await Remux.open(try Remux.fileSource(movie), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        let master = String(decoding: try await URLSession.shared.data(from: url).0, as: UTF8.self)
+        #expect(master.contains("fLaC") && master.contains("CHANNELS=\"8\""), "\(master)")
+        let levels = try await Self.levels(of: url, seconds: 3)
+        #expect(levels.channels == 8)
+        // The centre's tone, then the left back surround's, each at -12 dBFS: both as loud as in the file, the back
+        // surround in a channel of its own (folded, it was 3 dB down). Then every channel at -1 dBFS, untouched.
+        let centre = 20 * log10(levels.rms[0] / 0.1768), back = 20 * log10(levels.rms[1] / 0.1768)
+        #expect(abs(centre) < 0.1 && abs(back) < 0.1, "centre \(centre) dB, back \(back) dB")
+        #expect(abs(levels.peak[2] - 0.89) < 0.005, "peak \(levels.peak[2])")
+        // And AVPlayer plays it, as eight channels.
+        let played = await Self.played(url)
+        #expect(played.status == .readyToPlay && played.seconds > 0.3 && played.channels == 8, "\(played)")
+    }
+
+    /// Plays `master` muted for a moment: the item's status, how far it got, and its sound's channels.
+    @MainActor static func played(_ master: URL) async -> (status: AVPlayerItem.Status, seconds: Double, channels: Int, error: String) {
+        let item = AVPlayerItem(url: master)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.play()
+        for _ in 0..<100 where item.status != .failed && player.currentTime().seconds < 0.5 { try? await Task.sleep(for: .milliseconds(100)) }
+        var channels = 0
+        for track in item.tracks where track.assetTrack?.mediaType == .audio {
+            let formats = (try? await track.assetTrack?.load(.formatDescriptions)) ?? []
+            channels = formats.compactMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }.map(Int.init).max() ?? 0
+        }
+        let result = (item.status, player.currentTime().seconds, channels, item.error.map { "\($0)" } ?? "")
+        player.replaceCurrentItem(with: nil)
+        return result
     }
 
     /// The loudest channel's RMS, and peak, in each second of the converted sound.

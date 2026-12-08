@@ -131,7 +131,7 @@ struct PlayerEpisodesSheet: View {
         let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            EpisodePagesColumn {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(current?.title ?? playing.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
@@ -154,11 +154,9 @@ struct PlayerEpisodesSheet: View {
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                     .padding(.horizontal, -16)
                 }
-                if let shownPage {
-                    EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
-                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                        .padding(.horizontal, -16)
-                }
+            } tabs: {
+                if let shownPage { pageTabs(pages, shownPage) }
+            } grid: {
                 cachedGrid(shownPage.map { Array(items[pages[$0]]) } ?? items, current: current?.id)
             }
             .padding(16)
@@ -218,7 +216,7 @@ struct PlayerEpisodesSheet: View {
         // then drew every tile at a row's width, shrinking, over the others.
         let tiles = !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            EpisodePagesColumn {
                 header(catalog, count: items.count)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
@@ -227,11 +225,9 @@ struct PlayerEpisodesSheet: View {
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                     .padding(.horizontal, -16)
                 }
-                if let shownPage {
-                    EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
-                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                        .padding(.horizontal, -16)
-                }
+            } tabs: {
+                if let shownPage { pageTabs(pages, shownPage) }
+            } grid: {
                 if let error = store.episodeError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -246,6 +242,14 @@ struct PlayerEpisodesSheet: View {
         // show) or another line opens at it again.
         .modifier(OpensAtEpisode(current?.id))
         .id("\(flag)|\(tiles)|\(shownPage ?? -1)")
+    }
+
+    /// The pages of a long series as a row of tabs, which `EpisodePagesColumn` keeps at the top of the sheet (#5013).
+    private func pageTabs(_ pages: [Range<Int>], _ shownPage: Int) -> some View {
+        EpisodePageTabs(pages: pages, selection: shownPage, reversed: reversesEpisodes) { page = $0 }
+            .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+            .padding(.horizontal, -16)
+            .padding(.vertical, 6)
     }
 
     /// The title and how many episodes the line has, with 倒序 beside them as on the video's page.
@@ -344,6 +348,66 @@ struct PlayerEpisodesSheet: View {
                                         source: TMDBMatch.SourceRef(key: site.key, name: site.name))
         guard !TMDBMatch.labeledNotOnTMDB(request) else { tmdb.skip(); return }
         await tmdb.run(key: key, request: request)
+    }
+}
+
+/// The sheet's column: the title and the lines, which scroll away, then the row of page tabs, which stays at the top of
+/// the sheet while the grid's tiles scroll under it (#5013): two hundred episodes down, the row a viewer changes pages
+/// with was a screenful above them.
+///
+/// The row has a backing only while it is pinned, so tiles don't show through the tabs; at rest it is a row of the
+/// sheet like the ones above it, not a band across it. Pinned is told from where the rows are in the scroll view: at
+/// rest the tabs sit one `spacing` under `above`, pinned they are further from it. A lazy stack drops `above` once it is
+/// well off screen, which leaves its last place, off the top: still pinned. The places are kept out of the view's
+/// state, so scrolling redraws nothing until the answer changes.
+private struct EpisodePagesColumn<Above: View, Tabs: View, Grid: View>: View {
+    @ViewBuilder let above: Above
+    @ViewBuilder let tabs: Tabs
+    @ViewBuilder let grid: Grid
+    @State private var pin = EpisodePagesPin()
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: EpisodePagesPin.spacing, pinnedViews: [.sectionHeaders]) {
+            VStack(alignment: .leading, spacing: EpisodePagesPin.spacing) { above }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).maxY } action: { pin.above = $0 }
+            Section {
+                grid
+            } header: {
+                tabs
+                    .background { EpisodePagesBacking(pin: pin) }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { pin.tabs = $0 }
+            }
+        }
+    }
+}
+
+/// Where `EpisodePagesColumn`'s rows are in the scroll view, and so whether the tabs are pinned.
+@Observable private final class EpisodePagesPin {
+    static let spacing: CGFloat = 14
+    @ObservationIgnored var above = -CGFloat.infinity { didSet { update() } }
+    @ObservationIgnored var tabs: CGFloat = 0 { didSet { update() } }
+    private(set) var pinned = false
+    private func update() {
+        let now = tabs > above + Self.spacing + 1
+        if now != pinned { pinned = now }
+    }
+}
+
+/// Blurs the tiles passing under the pinned tabs and lets them fade in below the row, as the sheet's title bar does
+/// above it, instead of ending at a hard line. As wide as the sheet (the column's padding is taken back), and a little
+/// taller than the row, for the fade.
+private struct EpisodePagesBacking: View {
+    let pin: EpisodePagesPin
+    var body: some View {
+        Rectangle().fill(.regularMaterial)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.bottom, -10).padding(.horizontal, -16)
+            .opacity(pin.pinned ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: pin.pinned)
+            .allowsHitTesting(false)
     }
 }
 

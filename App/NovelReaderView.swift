@@ -742,6 +742,14 @@ struct NovelReaderView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
+            // Backgrounded mid-swipe, the gesture's onEnded never fires and the page stays
+            // half-turned on return (#3152): drop the drag. A turn already animating owns
+            // `drag` and finishes it, so it is left alone.
+            if phase != .active, !turning, drag != 0 {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { drag = 0 }
+            }
         }
         .onDisappear { model.save(force: true) }
     }

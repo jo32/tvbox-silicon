@@ -73,6 +73,14 @@ import VideoToolbox
         let stereo = RemuxPlan.audioTrack(streams[3], surround: false)
         #expect(stereo.mode == .aac && stereo.channels == 2 && stereo.bitRate == 160_000 && RemuxPlan.channels(stereo) == "2")
         #expect(RemuxPlan.audioTrack(streams[2], surround: false).mode == .copy)
+        // Lossless sound stays lossless and keeps its channels (FLAC); DTS is lossless as DTS-HD Master Audio only.
+        let trueHD = RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "truehd", channels: 8))
+        #expect(trueHD.mode == .flac && trueHD.channels == 8 && RemuxPlan.channels(trueHD) == "8" && RemuxPlan.format(trueHD) == "TrueHD 7.1")
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "dts", profile: 60, channels: 6)).mode == .flac)
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "pcm_bluray", channels: 2)).mode == .flac)
+        #expect(RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "dts", profile: 50, channels: 8)).channels == 6)
+        let folded = RemuxPlan.audioTrack(Stream(index: 1, kind: .audio, codec: "truehd", channels: 8), lossless: false)
+        #expect(folded.mode == .aac && folded.channels == 6)
         // A sound of a codec FFmpeg doesn't know is left out instead of failing every segment (#4832).
         let unknown = [streams[0], Stream(index: 1, kind: .audio, codec: "none", channels: 6), streams[2]]
         let kept = try #require(RemuxPlan.make(streams: unknown, keyframes: [], start: 0, duration: 60_000_000, size: 0, device: .init()))
@@ -801,6 +809,51 @@ import VideoToolbox
 
     // MARK: - HLS whose MPEG-TS segments carry HEVC (#292)
 
+    @Test func liveRecoveryDropsOnlyEarlyAudioWithoutSeekingOrChangingVideoTime() async throws {
+        let data = try Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let original = try HLSRemux.repackage(data)
+        func firstDecodeTime(_ output: HLSRemux.Output) throws -> UInt64 {
+            let bytes = try #require(output.media[1])
+            let box = try #require(bytes.range(of: Data("tfdt".utf8)))
+            let version = bytes[box.upperBound]
+            let count = version == 1 ? 8 : 4
+            let start = box.upperBound + 4
+            return bytes[start..<start + count].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        }
+        // This fixture starts its audio at 1.458667 s. The 600 ms floor is deliberately far enough that
+        // changing the cursor start would seek and could drop the video's first keyframe.
+        let aligned = try HLSRemux.repackage(data, audioNotBefore: 2_058_667)
+        #expect(try firstDecodeTime(aligned) > firstDecodeTime(original) + 27_000) // 48 kHz audio clock
+        #expect(aligned.media[0] == original.media[0])
+
+        // Move the real TS across the 33-bit wrap; FFmpeg presents its first timestamps as negative.
+        let wrap: Int64 = 1 << 33
+        let picturePTS = wrap - 45_000
+        let input = [UInt8](data)
+        var m2ts: [UInt8] = []
+        for at in stride(from: 0, to: input.count - input.count % 188, by: 188) {
+            m2ts += [0, 0, 0, 0] + input[at..<at + 188]
+        }
+        DiscTitle.shift(&m2ts, by: picturePTS - 133_200) // fixture picture starts at 1.48 s
+        var shifted = Data()
+        for at in stride(from: 0, to: m2ts.count, by: 192) { shifted.append(contentsOf: m2ts[(at + 4)..<(at + 192)]) }
+        let wrappedOriginal = try HLSRemux.repackage(shifted)
+        let wrapped = try HLSRemux.repackage(shifted, audioNotBeforeTS: picturePTS)
+        #expect(wrapped.media[0] == wrappedOriginal.media[0])
+        #expect(try firstDecodeTime(wrapped) > firstDecodeTime(wrappedOriginal))
+        #expect(wrapped.media[1]?.isEmpty == false)
+
+        // Converted MP2 audio can produce encoder priming packets before its input boundary.
+        let mp2 = try Data(contentsOf: fixture("remux-h264-mp2.ts"))
+        let converted = try HLSRemux.repackage(mp2, audioNotBefore: 1_500_000)
+        #expect(converted.audioConverted)
+        let initAudio = try #require(converted.initializations[1])
+        let mdhd = try #require(initAudio.range(of: Data("mdhd".utf8)))
+        let offset = mdhd.upperBound + (initAudio[mdhd.upperBound] == 1 ? 20 : 12)
+        let rate = initAudio[offset..<offset + 4].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        #expect(try firstDecodeTime(converted) >= rate * 11_500_000 / 1_000_000)
+    }
+
     /// The HEVC MPEG-TS fixture served as HLS by `RangeServer` under names of its own. `edit` changes the playlist,
     /// `segment` each segment's bytes.
     private func hevcTransportStream(_ edit: (String) -> String = { $0 }, segment: (Int, Data) throws -> Data = { $1 },
@@ -1231,7 +1284,7 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
 /// #3509: a 4K episode whose first segment (titles over a still) came to 1.2 Mbps declared 1.8 Mbps, and AVPlayer
 /// rejected its 17 Mbps segments as over the variant's bandwidth.
 @Test func repackagedHLSDeclaresEnoughBandwidthForItsPicture() {
-    #expect(HLSRemuxSession.bandwidth(bytes: 1_715_124, seconds: 11.3, width: 3840, height: 1608) >= 17_000_000)
+    #expect(HLSRemuxSession.bandwidth(bytes: 1_715_124, seconds: 11.3, width: 3840, height: 1608) >= 100_000_000)
     #expect(HLSRemuxSession.bandwidth(bytes: 1_994_680, seconds: 11.6, width: 3840, height: 2160) >= 24_000_000)
     // A busy first segment still counts, with room above it.
     #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
