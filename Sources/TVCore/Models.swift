@@ -443,6 +443,8 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var catchup: ChannelCatchup? = nil
     /// A finite programme generated from a catchup declaration; never a live-room or automatic next-channel item.
     public var replay: ProgrammeReplay? = nil
+    /// The original line used to request another interval of this replay, including after it is restored.
+    var replaySource: ChannelLine? = nil
     /// Every address of the channel as a channel of its own, `url` first; just the channel when it has one.
     public var lines: [Channel] {
         [self] + alternates.map {
@@ -461,7 +463,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -477,5 +479,6 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         guideID = try values.decodeIfPresent(String.self, forKey: .guideID)
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
+        replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
     }
 }
