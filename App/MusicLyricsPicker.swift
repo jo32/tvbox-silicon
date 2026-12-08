@@ -106,10 +106,10 @@ import UniformTypeIdentifiers
                         if source == .ttml {
                             // On the Mac a list's footer is one line unless it may grow: the longer sentence was cut off.
                             Text(L10n.text("Search AMLL TTML DB by song title for word-synced lyrics. Automatic online lyrics stays as set in Music Settings."))
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                         }
                         Text(L10n.text("Pick the entry that matches the song playing. It is kept for this song."))
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
