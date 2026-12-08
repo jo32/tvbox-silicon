@@ -2089,6 +2089,7 @@ struct SiteView: View {
                                 }
                             }
                         }
+                        .levelsPosterTitles()
                         .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {

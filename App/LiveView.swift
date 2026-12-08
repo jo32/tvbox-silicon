@@ -760,6 +760,7 @@ struct FavoritesView: View {
                     if case .video(let video) = item { FavoriteFilmCard(video: video) }
                 }
             }
+            .levelsPosterTitles()
         }
         .tvFocusSection()
     }
@@ -772,6 +773,7 @@ struct FavoritesView: View {
                     if case .episode(let episode) = item { FavoriteEpisodeCard(episode: episode) }
                 }
             }
+            .levelsPosterTitles()
         }
         .tvFocusSection()
     }
