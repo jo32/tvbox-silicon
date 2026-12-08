@@ -927,7 +927,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
                     }
                     // A top this broad and bare mirrors the softbox overhead, which washes it pale. A PBR material has
                     // no dial for how much it reflects, so the whole of it is toned down, to walnut's brown, after the lighting.
-                    material.multiply.contents = CGColor(srgbRed: 0.50, green: 0.43, blue: 0.39, alpha: 1)
+                    material.multiply.contents = CGColor(srgbRed: 0.47, green: 0.45, blue: 0.43, alpha: 1)
                 case "Turned platter", "Turned base", "Turned button":
                     guard let sheen else { continue }
                     material.diffuse.contents = sheen
@@ -958,7 +958,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             return CGFloat((seed >> 33) & 0xFFFF) / 65535
         }
         let s = CGFloat(side)
-        context.setFillColor(CGColor(srgbRed: 0.42, green: 0.27, blue: 0.16, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: 0.40, green: 0.31, blue: 0.24, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: s, height: s))
         func wave(_ x: CGFloat) -> CGFloat {
             let t = x / s * 2 * .pi
@@ -980,16 +980,16 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         for _ in 0..<26 {
             let light = random() > 0.5
             line(at: random() * s, width: 14 + random() * 46,
-                 color: light ? CGColor(srgbRed: 0.56, green: 0.38, blue: 0.23, alpha: 0.10 + random() * 0.14)
-                              : CGColor(srgbRed: 0.20, green: 0.11, blue: 0.06, alpha: 0.10 + random() * 0.16), sway: 1)
+                 color: light ? CGColor(srgbRed: 0.50, green: 0.41, blue: 0.33, alpha: 0.08 + random() * 0.12)
+                              : CGColor(srgbRed: 0.24, green: 0.17, blue: 0.12, alpha: 0.08 + random() * 0.14), sway: 1)
         }
         for _ in 0..<520 {
             let dark = random() > 0.3
             line(at: random() * s, width: 0.6 + random() * 2.2,
-                 color: dark ? CGColor(srgbRed: 0.16, green: 0.09, blue: 0.05, alpha: 0.10 + random() * 0.30)
-                             : CGColor(srgbRed: 0.62, green: 0.44, blue: 0.28, alpha: 0.06 + random() * 0.16), sway: 0.85 + random() * 0.3)
+                 color: dark ? CGColor(srgbRed: 0.20, green: 0.14, blue: 0.10, alpha: 0.08 + random() * 0.24)
+                             : CGColor(srgbRed: 0.56, green: 0.47, blue: 0.38, alpha: 0.05 + random() * 0.13), sway: 0.85 + random() * 0.3)
         }
-        context.setFillColor(CGColor(srgbRed: 0.12, green: 0.07, blue: 0.04, alpha: 0.35))
+        context.setFillColor(CGColor(srgbRed: 0.16, green: 0.11, blue: 0.08, alpha: 0.30))
         for _ in 0..<2600 {
             let x = random() * s, y = random() * s
             context.fill(CGRect(x: x, y: y + wave(x), width: 5 + random() * 16, height: 0.8))
