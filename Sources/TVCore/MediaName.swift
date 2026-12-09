@@ -30,9 +30,21 @@ public struct MediaName: Equatable, Sendable {
 
     // MARK: Parsing
 
+    /// A leading sort letter and quality tag some drive folders use ("A 4k 缘结甘神家"). Only a single letter before
+    /// a resolution tag counts: a real title never starts that way, and "2012.2009.1080p" must keep its "2012".
+    static func dropSortPrefix(_ name: String) -> String {
+        guard let match = sortPrefix.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)),
+              let end = Range(match.range, in: name)?.upperBound else { return name }
+        return String(name[end...]).trimmingCharacters(in: .whitespaces)
+    }
+    private static let sortPrefix = try! NSRegularExpression(pattern: #"(?i)^[A-Z]\s+([248]K|1080P|2160P|720P|UHD|FHD|HD|BD)\s+"#)
+
     static func parse(_ raw: String, isFile: Bool) -> MediaName {
         var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if isFile, CloudFile.kind(of: name) != .other { name = (name as NSString).deletingPathExtension }
+        // Some drive folders are sorted by a leading letter and a quality tag ("Y 4k 缘结甘神家", "Z 4k 葬送的芙莉莲").
+        // Neither is the title; drop them so cut() doesn't stop at the 4k and leave only "Y" (#5607).
+        name = Self.dropSortPrefix(name)
         // A title some uploaders spell out in corner brackets, split with 丨 to dodge filters: 「挽丨救丨计丨划（2026）」. Before the
         // width change, which turns 「」 into ｢｣.
         if let quoted = first(#"「([^」]+)」"#, in: name), quoted.contains(where: \.isCJK) {

@@ -1575,7 +1575,9 @@ struct MobilePlayerView: View {
         let channels = !inline && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
         let guide = !inline && PlayerGuideSheet.offered(for: channel, in: store)
         let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
-        let speeds = session.hasTimeline && !session.isLive
+        // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
+        // the load and grew back when the timeline arrived (#5364). A replay never offers it.
+        let speeds = !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let grouped = speeds || previous != nil || next != nil || episodes || channels || guide || backToLive
         // A replay upright has the time, Speed and Back to Live in the row as well: the list buttons keep only their
         // symbols there, or the group ran over the time (#4170). Not waiting for the timeline: the row drawn before it
@@ -1711,10 +1713,13 @@ struct MobilePlayerView: View {
                 stepButtons
             }
         } else {
-            HStack {
+            // Loading with no timeline yet (#2678): the buttons sit where the seek bar's time row will put
+            // them, at its height, so they neither drop nor jump when the bar arrives (#5364).
+            HStack(alignment: .top) {
                 Spacer(minLength: 0)
                 stepButtons
             }
+            .frame(height: SeekBar<EmptyView>.height, alignment: .top)
         }
     }
 
@@ -1970,6 +1975,8 @@ extension View {
 struct SeekBar<Accessory: View>: View {
     /// The height of the time's row, which the accessory shares: the episode buttons are 36 points round.
     static var timeRow: CGFloat { 36 }
+    /// The whole bar: the time's row, the gap under it, and the bar's own row.
+    static var height: CGFloat { timeRow + 6 + 32 }
     let clock: PlayerClock
     /// Playing with the controls showing: the bar follows the player every frame.
     let moving: Bool

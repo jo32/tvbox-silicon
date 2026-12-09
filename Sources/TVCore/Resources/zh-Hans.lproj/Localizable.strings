@@ -1378,6 +1378,8 @@
 "Enter a valid range, from lowest to highest." = "请输入有效范围，起始值不能大于截止值。";
 "Popularity ↓" = "热度从高到低";
 "Popularity ↑" = "热度从低到高";
+"Rating Sources" = "评分来源";
+"Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只显示保留站点的评分，按此顺序排。关掉一个，其余的照旧。";
 "Rating ↓" = "评分从高到低";
 "Rating ↑" = "评分从低到高";
 "Newest First" = "最新优先";

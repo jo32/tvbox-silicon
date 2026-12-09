@@ -140,7 +140,7 @@ export function heroPoster(images: any, fallback: unknown): string | null {
     typeof entry.file_path === "string" && typeof entry.aspect_ratio === "number" &&
     entry.aspect_ratio >= 0.5 && entry.aspect_ratio <= 0.85);
   posters.sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0) || (b.width ?? 0) - (a.width ?? 0));
-  return image(posters[0]?.file_path ?? fallback, "w780");
+  return image(posters[0]?.file_path ?? fallback, "original");
 }
 
 export function trailer(videos: any, language: string, imdbID?: unknown): Details["trailer"] {

@@ -45,7 +45,6 @@ private let ad = "https://ads.other.example/a/"
 
 /// Playlists that are not cut, each for its own reason.
 @Test(arguments: [
-    ("no discontinuities", playlist([run(film, prefix: "seg", count: 40), run(ad, prefix: "ad", count: 2)])),
     ("live", playlist([run(ad, prefix: "ad", count: 2), run(film, prefix: "seg", count: 40, discontinuity: true)], ended: false)),
     ("master", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n#EXT-X-ENDLIST\n"),
     // Ten minutes from elsewhere is not an ad.
@@ -89,6 +88,47 @@ func anotherFolderIsARunWhereverItIsNamed(_ promo: String) {
     let (result, segments) = try cut(text)
     #expect(segments == 18 && result.runs == 2)
     #expect(!result.text.contains("RCP0FQBQ"))
+}
+
+@Test func randomlyNamedFilmSegmentsDoNotLetARepeatedAdWin() throws {
+    // 8K playlist shape: every film segment has a fresh random name, so the film must not shatter into one
+    // family per segment while the repeated ad (same 6 names, three times) holds more time than any one of
+    // them and gets taken for the film. family() now ignores the file name entirely.
+    func randomNamed(_ count: Int, discontinuity: Bool) -> [String] {
+        var lines = discontinuity ? ["#EXT-X-DISCONTINUITY"] : []
+        for index in 0..<count {
+            let name = String(format: "%08X", index * 2654435761 % 4294967295)
+            lines += ["#EXTINF:3,", "\(film)\(name).ts"]
+        }
+        return lines
+    }
+    let adDir = "https://cdn.film.example/20261009/"
+    let text = playlist([run(adDir, prefix: "a", count: 6, seconds: 2.9333),
+                         randomNamed(320, discontinuity: true),
+                         run(adDir, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         randomNamed(320, discontinuity: true),
+                         run(adDir, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         randomNamed(323, discontinuity: true)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 18 && result.runs == 3)
+    #expect(!result.text.contains("/20261009/"))
+}
+
+@Test func fingerprintAdsWithoutAnyDiscontinuityAreCutByFamilyChange() throws {
+    // iQIYI-style: 5 fingerprint segments from /stream/ in the middle, 0 discontinuity tags in the whole file.
+    // Runs are split where the family changes, and the same guards decide.
+    let stream = "https://cdn.film.example/stream/"
+    var lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:10", "#EXT-X-MEDIA-SEQUENCE:0"]
+    for index in 0..<60 { lines += ["#EXTINF:3,", "\(film)seg\(String(format: "%04d", index)).ts"] }
+    for index in 0..<4 { lines += ["#EXTINF:4.0,", "\(stream)f\(index).ts"] }
+    lines += ["#EXTINF:1.566667,", "\(stream)f4.ts"]
+    for index in 60..<120 { lines += ["#EXTINF:3,", "\(film)seg\(String(format: "%04d", index)).ts"] }
+    lines += ["#EXT-X-ENDLIST"]
+    let text = lines.joined(separator: "\n")
+    let (result, segments) = try cut(text)
+    #expect(segments == 5 && result.runs == 1)
+    #expect(abs(result.seconds - 17.566667) < 0.01)
+    #expect(!result.text.contains("/stream/"))
 }
 
 @Test func hashNamedSegmentsOfOneFolderAreOneFamily() throws {
@@ -195,4 +235,36 @@ private func cut(_ text: String) throws -> (result: AdSkip.Result, segments: Int
     var repeated = [run(film, prefix: "seg", count: 40)]
     for _ in 0..<5 { repeated += [run(ad, prefix: "ad", count: 1, discontinuity: true), run(film, prefix: "seg", count: 40, discontinuity: true)] }
     #expect(AdSkip.clean(playlist(repeated), origin: origin)?.runs == 5)
+}
+
+@Test func bainennjiaowaFixedAdAtEveryBreakGoes() throws {
+    // 白嫩娇娃, measured 2026-12-09 from three real videos (204 s / 1020 s / 3082 s): the same ad block at
+    // the start, in the middle and at the end — 6 segments, 17.6 s each, from /20261119/eklZ2YH9/1000kb/hls/,
+    // on the same host as the film (/20240710/IcgBUeaq/2000kb/hls/) but another folder, each run after a
+    // discontinuity (4 in the file). The film time is scaled to the middle video's share so the 15% guard holds:
+    // the 204 s video carries the same 52.8 s of ads, 25.9% of it, and the guard leaves it whole.
+    let ad = "https://cdn.film.example/20261119/eklZ2YH9/1000kb/hls/"
+    let filmPath = "https://cdn.film.example/20240710/IcgBUeaq/2000kb/hls/"
+    let text = playlist([run(ad, prefix: "a", count: 6, seconds: 2.9333),
+                         run(filmPath, prefix: "seg", count: 70, seconds: 3, discontinuity: true),
+                         run(ad, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         run(filmPath, prefix: "seg", count: 50, seconds: 3, discontinuity: true),
+                         run(ad, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 18 && result.runs == 3)
+    #expect(abs(result.seconds - 52.8) < 0.01)
+    #expect(result.host == "cdn.film.example")
+    #expect(!result.text.contains("eklZ2YH9"))
+    #expect(result.text.components(separatedBy: "seg").count - 1 == 120)
+    #expect(result.text.components(separatedBy: "#EXT-X-DISCONTINUITY").count - 1 == 1)
+}
+
+@Test func aPlainFilmWithNoAdsIsLeftAlone() {
+    // The same film folder with no ad runs: discontinuities of its own are not a reason to cut anything.
+    let filmPath = "https://cdn.film.example/20240710/IcgBUeaq/2000kb/hls/"
+    let split = playlist([run(filmPath, prefix: "seg", count: 60, seconds: 3),
+                          run(filmPath, prefix: "seg", count: 60, seconds: 3, discontinuity: true)])
+    #expect(AdSkip.clean(split, origin: origin) == nil)
+    let single = playlist([run(filmPath, prefix: "seg", count: 120, seconds: 3)])
+    #expect(AdSkip.clean(single, origin: origin) == nil)
 }
