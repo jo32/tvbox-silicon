@@ -120,3 +120,23 @@ import Testing
     #expect(ImportedFiles.subscriptions(among: [file("list.txt")]) == [file("list.txt")])
     #expect(ImportedFiles.subscriptions(among: []).isEmpty)
 }
+
+/// A failed file import's diagnostic line names the kind of file, never its content (error group a4bc0d19c6fe).
+@Test func namesTheKindOfAFileThatFailedToImport() {
+    #expect(ImportedFiles.looks(Data()) == "empty")
+    #expect(ImportedFiles.looks(Data("PK\u{03}\u{04}rest".utf8)) == "zip")
+    #expect(ImportedFiles.looks(Data([0xFF, 0xFE, 0x7B, 0x00])) == "utf16")
+    #expect(ImportedFiles.looks(Data([0x00, 0x01, 0x02])) == "binary")
+    #expect(ImportedFiles.looks(Data("\u{FEFF} {\"sites\": [}".utf8)) == "json")
+    #expect(ImportedFiles.looks(Data("<!doctype html>".utf8)) == "markup")
+    #expect(ImportedFiles.looks(Data("#EXTM3U\n".utf8)) == "playlist")
+    #expect(ImportedFiles.looks(Data("var rule = { title: 'x' }".utf8)) == "rule-script")
+    #expect(ImportedFiles.looks(Data("import requests\nprint(1)".utf8)) == "script")
+    #expect(ImportedFiles.looks(Data("频道,http://example.com/a".utf8)) == "text")
+    // GBK text ("频道") is not UTF-8.
+    #expect(ImportedFiles.looks(Data([0xC6, 0xB5, 0xB5, 0xC0, 0x2C, 0x68, 0x74, 0x74, 0x70])) == "other-encoding")
+    // A long UTF-8 file cut inside a character still reads as text.
+    #expect(ImportedFiles.looks(Data(String(repeating: "频", count: 3000).utf8)) == "text")
+    #expect(ImportedFiles.shape(of: "https://example.com/a.json") == nil)
+    #expect(ImportedFiles.shape(of: ImportedFiles.address(named: "b17-not-there.JSON").absoluteString) == "ext=json looks=missing")
+}

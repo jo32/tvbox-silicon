@@ -24,3 +24,26 @@ public enum L10n {
         return String(format: format, locale: Locale(identifier: language ?? bundle.preferredLocalizations.first ?? "en"), arguments: arguments)
     }
 }
+
+/// Counts on music rows and pages. English needs the singular ("1 song", not "1 songs"); the other languages say both alike.
+public enum MusicCount {
+    public static func songs(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("1 song", language: language) : L10n.text("%lld songs", count, language: language)
+    }
+    public static func playlists(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("1 playlist", language: language) : L10n.text("%lld playlists", count, language: language)
+    }
+    public static func albums(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("1 album", language: language) : L10n.text("%lld albums", count, language: language)
+    }
+    public static func artists(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("1 artist", language: language) : L10n.text("%lld artists", count, language: language)
+    }
+    public static func albumsAndPlaylists(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("1 album or playlist", language: language) : L10n.text("%lld albums and playlists", count, language: language)
+    }
+    /// The Delete button for picked downloads.
+    public static func deleteSongs(_ count: Int, language: String? = nil) -> String {
+        count == 1 ? L10n.text("Delete 1 Song", language: language) : L10n.text("Delete %lld Songs", count, language: language)
+    }
+}

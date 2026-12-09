@@ -635,13 +635,15 @@ struct WatchNowTVCategoryRail: View {
     #endif
 
     /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
+    /// Display only, so the kept answer is read however old it is (#5456): the expiry in `answer(for:)` is for
+    /// asking again, and the page still re-asks there; a card showing last week's backdrop beats one that lost it.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {
         guard TMDBMatch.enabled else { return nil }
         let key = TMDBMatchStore.key(source: context.sourceKey, video: context.videoID)
         switch await TMDBMatchStore.shared.choice(for: key) {
         case .some(.none): return nil
         case .some(.work(let type, let id, let season)): return try? await TMDBMatch.details(type, id: id, season: season)
-        case nil: return await TMDBMatchStore.shared.answer(for: key)?.details
+        case nil: return await TMDBMatchStore.shared.kept(for: key)?.details
         }
     }
 }

@@ -113,11 +113,25 @@ import TVCore
                 #if os(macOS)
                 // The Dock icon picked in Settings › App Icon; the bundle's own shows until here.
                 .task { AppIcons.shared.apply() }
+                // Floating Lyrics (#5169): a window over other apps while a song plays, once switched on.
+                .task { MusicFloatingLyricsWindow.shared.start(store) }
+                #if DEBUG
+                // `-qaAppearance dark|light` draws the app in that appearance whatever the Mac's is, for screenshots.
+                .task {
+                    if let look = UserDefaults.standard.string(forKey: "qaAppearance") {
+                        NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+                    }
+                }
+                #endif
+                #elseif os(iOS)
+                // Floating Lyrics (#5169): Picture in Picture while a song plays in the background, once switched on.
+                .task { MusicPictureLyrics.shared.start(store) }
                 #endif
                 #if os(iOS)
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    if MusicImportLink.handle(url, store: store) { return }
                     // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
                     // adds a subscription (the document types in project.yml).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
@@ -132,6 +146,7 @@ import TVCore
                 #elseif os(macOS)
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    if MusicImportLink.handle(url, store: store) { return }
                     // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
                     else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
@@ -222,6 +237,11 @@ import TVCore
                     store.playLocalFile(url)
                 }
                 .keyboardShortcut("o")
+            }
+            // Window › Floating Lyrics (#5169), beside the Mini Player; also in Music Settings and the song's menu.
+            CommandGroup(before: .windowList) {
+                MusicFloatingLyricsMenuItems()
+                Divider()
             }
         }
         #endif

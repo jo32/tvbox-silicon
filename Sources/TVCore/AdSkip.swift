@@ -57,16 +57,24 @@ public enum AdSkip {
         }
         tail = pending
         let total = segments.reduce(0) { $0 + $1.duration }
-        guard segments.count > 1, total >= shortestVideo, segments.contains(where: { $0.discontinuity }) else { return nil }
+        guard segments.count > 1, total >= shortestVideo else { return nil }
 
         // Which family of segments is the film: the one holding most of the time.
         var time: [String: Double] = [:]
         for segment in segments { time[family(segment.url), default: 0] += segment.duration }
         guard let film = time.max(by: { $0.value < $1.value })?.key else { return nil }
 
+        // Runs are split by discontinuity; a playlist with none (fingerprint ads, iQIYI-style) is split where the
+        // family changes instead, and the same guards below decide what goes.
         var runs: [Range<Int>] = []
         var start = 0
-        for index in 1..<segments.count where segments[index].discontinuity { runs.append(start..<index); start = index }
+        let hasDiscontinuity = segments.contains(where: { $0.discontinuity })
+        for index in 1..<segments.count {
+            let boundary = hasDiscontinuity
+                ? segments[index].discontinuity
+                : family(segments[index].url) != family(segments[index - 1].url)
+            if boundary { runs.append(start..<index); start = index }
+        }
         runs.append(start..<segments.count)
         guard runs.count > 1 else { return nil }
 
@@ -107,10 +115,12 @@ public enum AdSkip {
         return Result(text: lines.joined(separator: "\n") + "\n", runs: removed.count, seconds: seconds, host: host)
     }
 
-    /// Where a segment comes from: its host, its folder and its file name with the numbers (and hash-like runs) taken out.
+    /// Where a segment comes from: its host and its folder. The file name is left out on purpose: sources that
+    /// name every segment at random (a fresh hash per segment) would otherwise shatter the film into one family
+    /// per segment, and a repeated ad would then hold more time than any single film family and be taken for the
+    /// film itself (#5513 follow-up, 8K playlist). Same-folder ads are still told apart by the runs they sit in.
     static func family(_ url: URL) -> String {
-        let name = url.lastPathComponent.replacingOccurrences(of: "[0-9a-fA-F]{6,}|[0-9]+", with: "#", options: .regularExpression)
-        return "\(url.host() ?? "")|\(url.deletingLastPathComponent().path)|\(name)"
+        return "\(url.host() ?? "")|\(url.deletingLastPathComponent().path)"
     }
 
     /// The address to open so the playlist's ads are cut (`LiveRepair`'s loader does it), or nil when the video's playlist

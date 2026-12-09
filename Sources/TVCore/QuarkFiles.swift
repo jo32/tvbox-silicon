@@ -252,12 +252,17 @@ struct CookieJar: Sendable {
         if values[name] == nil { names.append(name) }
         values[name] = value
     }
-    mutating func update(_ response: HTTPURLResponse) {
-        guard let url = response.url else { return }
+    /// The names of the cookies the response set, for diagnostics; one set to nothing ends in `-`.
+    @discardableResult mutating func update(_ response: HTTPURLResponse) -> [String] {
+        guard let url = response.url else { return [] }
         var fields: [String: String] = [:]
         for (key, value) in response.allHeaderFields { if let key = key as? String, let value = value as? String { fields[key] = value } }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) { set(cookie.name, cookie.value) }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+        for cookie in cookies { set(cookie.name, cookie.value) }
+        return cookies.map { $0.value.isEmpty || $0.value == "deleted" ? $0.name + "-" : $0.name }
     }
+    /// The names of the cookies held, without their values.
+    var cookieNames: [String] { names }
 }
 
 /// A Quark share link (`pan.quark.cn/s/<id>`, with a `?pwd=` passcode when it has one) as a Telegram channel posts it.

@@ -72,6 +72,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                     Text(MusicSkinParts.byline(music.track)).font(.system(size: 13)).foregroundStyle(Studio.grey).lineLimit(1)
                 }
                 Spacer(minLength: 16)
+                MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
                 Button { showsQueue.toggle() } label: {
                     Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
                         .frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }.contentShape(Circle())
@@ -110,7 +111,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                          foot: upcoming.first.map { [$0.element.artistLine, $0.element.duration.map(MusicTime.text)].compactMap { $0 }.joined(separator: " · ") } ?? "",
                          enabled: (music.queue?.tracks.count ?? 0) > 1, open: { showsQueue = true }) { music.toggleShuffle() }
                 modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0),
+                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0),
                          enabled: music.offersRepeat) { music.cycleRepeat() }
         }
     }
@@ -797,6 +798,7 @@ struct MusicStudioPhone<Menu: View>: View {
                 Text(MusicSkinParts.byline(music.track)).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
             StudioRoutePicker().frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             knob("list.bullet", label: "Up Next") { showsQueue = true }
                 .popover(isPresented: $showsQueue, arrowEdge: .top) { StudioQueue().environment(store) }
@@ -955,7 +957,7 @@ struct MusicStudioTV: View {
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
                          foot: upcoming.first?.element.artistLine ?? "")
                 modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0))
+                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0))
             }
             .frame(height: 92)
             .padding(.top, 14)

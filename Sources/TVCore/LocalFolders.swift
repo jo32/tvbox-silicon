@@ -160,7 +160,7 @@ public enum LocalFolders {
         return url
     }
 
-    private static func bookmarkData(_ url: URL) throws -> Data {
+    static func bookmarkData(_ url: URL) throws -> Data {
         #if os(macOS)
         // The Mac app isn't sandboxed, where a security-scoped bookmark may be refused; a plain one opens the folder then.
         if let data = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) { return data }
@@ -168,7 +168,7 @@ public enum LocalFolders {
         return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
-    private static func resolve(_ bookmark: Data, stale: inout Bool) throws -> URL {
+    static func resolve(_ bookmark: Data, stale: inout Bool) throws -> URL {
         #if os(macOS)
         if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) { return url }
         #endif

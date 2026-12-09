@@ -4241,6 +4241,8 @@ struct TVSettingsField: View {
     var secret = false
     /// What the row shows while there is no text.
     var emptyValue: String? = nil
+    /// An example in the empty text field while typing; the title when nil.
+    var placeholder: String? = nil
     @State private var editing = false
     @State private var draft = ""
     @State private var cancelled = false
@@ -4253,7 +4255,7 @@ struct TVSettingsField: View {
             if secret {
                 SecureField(title, text: $draft)
             } else {
-                TextField(title, text: $draft)
+                TextField(placeholder ?? title, text: $draft)
                     .autocorrectionDisabled(!prose)
                     .textInputAutocapitalization(prose ? .sentences : .never).keyboardType(prose ? .default : .URL)
             }

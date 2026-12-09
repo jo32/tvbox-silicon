@@ -7,6 +7,7 @@ instead: `handle(json)` answers one request for any of the app's Python sources 
 Spider `localProxy` (or FongMi's newer `proxy`) responses are served from a loopback HTTP server for playback.
 """
 import base64
+import contextlib
 import datetime
 import http.client
 import inspect
@@ -18,8 +19,10 @@ import re
 import sys
 import threading
 import traceback
+import weakref
 import builtins
 import importlib
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.machinery import SourceFileLoader
@@ -44,6 +47,35 @@ from cancellation import RequestScope, RequestStopped
 from base.proxy_children import MANIFEST_LIMIT, bind_manifest, bind_values, manifest_kind
 
 urllib3.disable_warnings()
+
+# The embedded interpreter (iOS and tvOS): CPython gives every thread Python starts a 16 MB stack there, and
+# an app has only a few GB of address space, shared with the Java and Node runtimes. A request's deadline
+# timer, each HTTP call, each source's media proxy and every worker of a spider's thread pool is such a
+# thread, so checking or searching many Python sources ran out of address space: "can't start new thread",
+# and then the app quit (#5611). 1 MB is a thread's stack on Android, which these spiders are written for;
+# recursion that deep still ends in RecursionError. Requests themselves run on the app's own 8 MB threads.
+if sys.platform in ('ios', 'tvos'):
+    try:
+        threading.stack_size(1024 * 1024)
+    except (ValueError, RuntimeError):
+        pass
+
+# A spider's thread pools belong to its source. Many scripts keep one for good (`self.pool = ThreadPoolExecutor(16)`)
+# and never shut it down, so its idle workers outlived the source: the embedded interpreter closes the least
+# recently used sources, and after 40 such sources 640 workers were still parked (#5611). Each pool made while a
+# source's code runs is noted here and shut down when that source closes.
+_owner = threading.local()
+_executor_init = ThreadPoolExecutor.__init__
+
+
+def _owned_executor_init(executor, *args, **kwargs):
+    _executor_init(executor, *args, **kwargs)
+    session = getattr(_owner, 'session', None)
+    if session is not None:
+        session.executors.add(executor)
+
+
+ThreadPoolExecutor.__init__ = _owned_executor_init
 
 
 def log(*values):
@@ -508,6 +540,7 @@ class Session:
         self.module_lock = threading.Lock()  # guards registration/cleanup, never source execution or HTTP
         self.pending_modules = {}  # name -> event: same-name callers wait only until an object is published
         self.modules_closed = False
+        self.executors = weakref.WeakSet()  # thread pools this source's code made; see _owned_executor_init
         # Only source code receives this view. Third-party libraries keep the real importlib,
         # and imports of its ordinary submodules keep their normal module identity.
         self.source_importlib = ModuleType('importlib')
@@ -519,14 +552,33 @@ class Session:
         self.server = None
         self.runtime.proxy_url = self.start_proxy()
         try:
-            self.spider = self.initialize()
+            with self.owning():
+                self.spider = self.initialize()
         except BaseException:
             try:
                 self.server.shutdown()
                 self.server.server_close()
             finally:
+                self.close_executors()
                 self.close_modules()
             raise
+
+    @contextlib.contextmanager
+    def owning(self):
+        """While this source's code runs on this thread, the thread pools it makes are this source's."""
+        previous = getattr(_owner, 'session', None)
+        _owner.session = self
+        try:
+            yield
+        finally:
+            _owner.session = previous
+
+    def close_executors(self):
+        for executor in list(self.executors):
+            try:
+                executor.shutdown(wait=False, cancel_futures=True)
+            except Exception as error:
+                log('PY_POOL_SHUTDOWN_FAILED', error)
 
     def load_dependency(self, name):
         """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile. Each source loads its own:
@@ -681,6 +733,10 @@ class Session:
         return status, mime, headers, body
 
     def call(self, params):
+        with self.owning():
+            return self.respond(params)
+
+    def respond(self, params):
         spider = self.spider
         record_failure(None)
         if 'play' in params:
@@ -725,6 +781,7 @@ class Session:
                     self.server.shutdown()
                     self.server.server_close()
             finally:
+                self.close_executors()
                 self.close_modules()
 
 
@@ -753,6 +810,8 @@ def handle(text):
         if request.get('command') == 'cancel':
             cancellation.cancel(str(request.get('request') or ''))
             return '{}'
+        if request.get('command') == 'restart':
+            return json.dumps({'result': restart(str(request.get('profile') or ''))})
         if request.get('command'):
             return '{}'
         use_system_proxy(request.get('proxy'))
@@ -794,6 +853,32 @@ def handle(text):
     except (Exception, SystemExit, RequestStopped) as error:
         response = envelope(error)
     return json.dumps(response, ensure_ascii=False)
+
+
+def restart(profile):
+    """Closes the spider of the source with this profile (its sessions are `<profile>-<script digest>`) when no request
+    uses it, so the source's next request opens it afresh: its script runs again from the top, and with it a local server
+    the script keeps by itself. The app asks after a play link on such a server was refused: iOS and tvOS take a suspended
+    app's listening sockets, and the script's server then stays dead while the spider goes on answering with its address
+    (issue #5538). True when a spider was closed."""
+    closing = []
+    with _slots_lock:
+        for key, slot in list(_slots.items()):
+            if not profile or not key.startswith(profile + '-') or slot.users or not slot.lock.acquire(blocking=False):
+                continue
+            try:
+                del _slots[key]
+                if slot.session:
+                    closing.append(slot.session)
+                    slot.session = None
+            finally:
+                slot.lock.release()
+    for session in closing:
+        try:
+            session.close()
+        except Exception as error:
+            log('PY_RESTART_CLOSE_FAILED', error)
+    return bool(closing)
 
 
 def _retire(keep):

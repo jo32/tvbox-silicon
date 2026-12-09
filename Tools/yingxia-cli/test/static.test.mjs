@@ -64,3 +64,29 @@ test('errors in a virtual file still return 500', async t => {
     assert.equal(response.status, 500);
     assert.equal(await response.text(), 'fixture failure');
 });
+
+test('encoded traversal cannot serve a sibling directory with the same root prefix', async t => {
+    const parent = fixture(t), root = path.join(parent, 'site'), sibling = path.join(parent, 'site-other');
+    fs.mkdirSync(root);
+    fs.mkdirSync(sibling);
+    fs.writeFileSync(path.join(sibling, 'outside.json'), '{"outside":true}');
+    fs.mkdirSync(path.join(root, 'nested'));
+    fs.writeFileSync(path.join(root, 'nested', '..notes.json'), '{"inside":true}');
+    fs.writeFileSync(path.join(root, '..notes.json'), '{"inside":true}');
+    const { server, port } = await startStatic(root);
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = `http://127.0.0.1:${port}`;
+    for (const method of ['GET', 'HEAD']) {
+        for (const pathname of ['/..%2fsite-other/outside.json', '/%2e%2e%2fsite-other/outside.json']) {
+            const response = await fetch(base + pathname, { method });
+            const body = await response.text();
+            assert.equal(response.status, 404, `${method} ${pathname}: ${body}`);
+            assert.equal(body, method === 'HEAD' ? '' : 'not found');
+        }
+    }
+    for (const pathname of ['/nested/..notes.json', '/..notes.json']) {
+        const valid = await fetch(base + pathname);
+        assert.equal(valid.status, 200);
+        assert.deepEqual(await valid.json(), { inside: true });
+    }
+});

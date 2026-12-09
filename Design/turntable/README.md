@@ -1,6 +1,7 @@
-# Turntable model
+# Turntable models
 
-The 3D record player behind Music's Turntable player style (`App/Turntable/`).
+The 3D record players behind Music's Turntable player style (`App/Turntable/`). The viewer picks one in the player (the
+Record Player menu, `TurntableDeck`): Classic, the deck below, or Walnut (the last section).
 
 - `turntable.forma`, `build.py`: the Forma source of the model and the script that exports it as a GLB with its
   printed textures. The sleeve, label and groove prints are not kept here: the app draws its own from each song's cover.
@@ -21,3 +22,23 @@ was built anew in Forma. Check that reference's licence before reusing the model
    `Platter`, `Record`, `Record sleeve`, `Record label print`, `Sleeve front print`, `Sleeve back print`,
    `Blue sleeve spine`, `Smoked brown acrylic`.
 4. Render the stills: `build/turntable/proto/run.sh` (offscreen, a scripted session) and `sheets.sh` for contact sheets.
+
+## The Walnut deck
+
+An open deck in walnut with a turned-metal platter: `App/Turntable/turntable-walnut.glb`, written by
+`walnut.py` (plain Python, no other tools):
+
+    Design/turntable/walnut.py
+
+Its shape follows the turntable in [vinyl-deck](https://github.com/madebyalexander/vinyl-deck) (MIT; its
+Blender script `tools/assets/deck.py`), rebuilt here part by part; the notice is in
+`App/Resources/ThirdPartyNotices.txt`. The file holds the deck alone, under the names the stage looks up (`Turntable`,
+`Platter`, `Tonearm`, `stylus`): the record and the sleeves always come from `turntable.glb`, and this deck has no lid
+and no stylus guard.
+
+- The script prints where the record sits and how far the arm swings and tips; `TurntableDeck.walnut`'s `shape` in
+  `TurntableStage.swift` states the same numbers. Run it again and copy them after changing a measurement.
+- Materials are plain colours. The stage adds what a GLB colour can't say (`dressWalnut`): the walnut's grain, a
+  picture drawn in code over the body's UVs (each face laid out flat at one scale, the grain along its length), and the
+  two bright fans a light draws on turned metal, painted as a picture over the UVs each turned part carries from its
+  own axis.

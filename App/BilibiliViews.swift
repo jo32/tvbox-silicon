@@ -1168,6 +1168,12 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         } message: {
             Text(L10n.text("Coins also like the video."))
         }
+        // Leaving the video page takes the comments with it, without animation (#5549).
+        .onDisappear {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { showsComments = false }
+        }
         // Over the page at half height, so the video keeps playing in view above them; up to full height to read on.
         .sheet(isPresented: $showsComments) {
             if let state = actions.state {

@@ -45,8 +45,7 @@ public actor EmbeddedPythonHost {
         try PluginDownloads.refuseWebPageScript(data)
         try Task.checkCancellation()
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        let identity = Data((scriptURL.absoluteString + "\n" + site.key + "\n" + site.api + "\n" + origin.absoluteString).utf8) + (try encoder.encode(site.raw))
-        let profileKey = PluginChecksum.sha256(identity)
+        let profileKey = try Self.profileKey(site: site, scriptURL: scriptURL, origin: origin)
         let digest = PluginChecksum.sha256(data)
         // A changed script at the same address is a new session; its profile (spider cache) stays.
         let session = profileKey + "-" + digest
@@ -87,6 +86,26 @@ public actor EmbeddedPythonHost {
         }
         Diagnostics.shared.record(.info, "jar.request", "source=\(site.key) python \(kind) complete duration=\(started.duration(to: .now)) bytes=\(text.utf8.count)")
         return try JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
+    }
+
+    /// What names a source's profile, and begins the name of its session in the host.
+    static func profileKey(site: Site, scriptURL: URL, origin: URL) throws -> String {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let identity = Data((scriptURL.absoluteString + "\n" + site.key + "\n" + site.api + "\n" + origin.absoluteString).utf8) + (try encoder.encode(site.raw))
+        return PluginChecksum.sha256(identity)
+    }
+
+    /// Closes the source's spider when no request uses it, so that its next request opens it afresh and its script runs
+    /// again from the top. For a script that keeps a local server of its own: iOS and tvOS take a suspended app's
+    /// listening sockets, and the script goes on answering with the dead server's address (#5538). The profile (what the
+    /// spider cached, its sign-ins) stays. True when a spider was closed.
+    public func restart(site: Site, scriptURL: URL, origin: URL) async -> Bool {
+        guard Self.available, let resources = Bundle.main.resourcePath,
+              let profile = try? Self.profileKey(site: site, scriptURL: scriptURL, origin: origin),
+              let input = try? JSONEncoder().encode(["command": "restart", "profile": profile]),
+              let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)) else { return false }
+        return envelope["result"] == .bool(true)
     }
 
     /// Scripts download again on demand, but profiles hold what spiders cache (sign-ins among it),

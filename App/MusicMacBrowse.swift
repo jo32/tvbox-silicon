@@ -287,6 +287,7 @@ private struct MusicSongCell: View {
             MusicArtwork(url: track.artwork, size: MusicBrowseMetrics.songArt)
                 .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
             labels(current: current, title: 12.5, artist: 11.5)
+            MusicRowHeart(track: track, revealed: hovering)
             MusicTrackMenu(tracks: [track])
         }
         .padding(.vertical, 7)
@@ -367,6 +368,8 @@ struct MusicSongTable: View {
     var numbered = false
     /// A saved song on a cached page offers to write its file out; nil in the rest of the app.
     var export: ((MusicTrack) -> Void)?
+    /// The page's edit mode (#2022, #4486): while it is on, a click picks a song.
+    var picker: MusicSongPicker?
     let play: (Int) -> Void
     @State private var width: CGFloat = 800
 
@@ -378,6 +381,7 @@ struct MusicSongTable: View {
                     Text(L10n.text("Song")).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 48)
                     Text(L10n.text("Artist")).frame(width: artist, alignment: .leading)
                     Text(L10n.text("Album")).frame(width: album, alignment: .leading)
+                    Color.clear.frame(width: 26, height: 1)
                     Text(L10n.text("Time")).frame(width: 44, alignment: .trailing)
                     Color.clear.frame(width: 26, height: 1)
                 }
@@ -388,7 +392,7 @@ struct MusicSongTable: View {
             ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
                 let exporter = export.map { exporter in { exporter(track) } }
                 MusicSongTableRow(index: index, track: track, numbered: numbered, artist: artist, album: album,
-                                  export: exporter) { play(index) }
+                                  export: exporter, picker: picker) { play(index) }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -404,12 +408,16 @@ private struct MusicSongTableRow: View {
     let album: CGFloat
     /// A saved song on a cached page offers to write its file out.
     let export: (() -> Void)?
+    let picker: MusicSongPicker?
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         let current = store.music.track?.id == track.id
+        let picking = picker?.active == true
+        let picked = picking && picker?.contains(track) == true
         HStack(spacing: 12) {
+            if picking { MusicPickMark(on: picked) }
             if numbered {
                 Group {
                     if current { MusicActivityMark() }
@@ -433,38 +441,54 @@ private struct MusicSongTableRow: View {
                 Text(track.artistLine).lineLimit(1).foregroundStyle(.secondary).frame(width: artist, alignment: .leading)
                 Text(track.album ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
             }
+            // Liked songs keep a rose heart; the others show one on hover (#3182).
+            MusicRowHeart(track: track, revealed: hovering && !picking).frame(width: 26).opacity(picking ? 0 : 1).disabled(picking)
             Text(track.duration.map(MusicTime.text) ?? "").monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
-            MusicTrackMenu(tracks: [track], export: export)
+            MusicTrackMenu(tracks: [track], export: export).opacity(picking ? 0 : 1).disabled(picking)
         }
         .font(.system(size: 13))
         .padding(.horizontal, 10).padding(.vertical, numbered ? 9 : 6)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(hovering ? 0.05 : 0)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(picked ? AnyShapeStyle(Brand.accent.opacity(0.14)) : AnyShapeStyle(Color.primary.opacity(hovering ? 0.05 : 0))))
         .overlay(alignment: .bottom) { Divider().padding(.leading, numbered ? 46 : 58) }
         .contentShape(.rect)
-        .onTapGesture(perform: action)
+        .onTapGesture { tap(picking) }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, action)
+        .accessibilityAddTraits(current || picked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default) { tap(picking) }
+    }
+
+    private func tap(_ picking: Bool) {
+        if picking, let picker { picker.toggle(track) } else { action() }
     }
 }
 
-/// Every song a search found, as a table.
+/// Every song a search found, as a table. Select picks several to add to a playlist at once (#4486).
 struct MusicSongsPage: View {
     @Environment(Store.self) private var store
     let title: String
     let tracks: [MusicTrack]
+    @State private var picker = MusicSongPicker(.list)
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(title).font(.largeTitle.weight(.bold))
-                MusicSongTable(tracks: tracks) { store.music.play(MusicQueue(tracks: tracks, start: $0)) }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.largeTitle.weight(.bold))
+                    Spacer()
+                    if !picker.active, !tracks.isEmpty {
+                        Button(L10n.text("Select")) { withAnimation(.smooth(duration: 0.2)) { picker.begin() } }
+                            .accessibilityIdentifier("music.select")
+                    }
+                }
+                MusicSongTable(tracks: tracks, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0)) }
             }
             .pageContainer()
         }
         .screenBackdrop()
         .navigationTitle(title)
         .toolbar(removing: .title)
+        .musicPickerBar(picker, tracks: tracks)
     }
 }
 
@@ -476,6 +500,8 @@ struct MusicCollectionHeader: View {
     let tracks: [MusicTrack]
     /// Apple Music's cover of the album, when its catalog has it (`MusicLargeArtwork`).
     var apple: String?
+    /// The page's edit mode, which Select starts (#4486).
+    var picker: MusicSongPicker?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 28) {
@@ -507,6 +533,13 @@ struct MusicCollectionHeader: View {
                     MusicDownloadButton(tracks: tracks, collection: collection, side: 34).buttonStyle(MusicHeaderButtonStyle())
                     MusicCollectionLikeButton(collection: collection, iconOnly: true, side: 34).buttonStyle(MusicHeaderButtonStyle())
                         .help(L10n.text(store.favorites.contains(collection) ? "Unlike" : "Like"))
+                    if let picker, !picker.active {
+                        Button { withAnimation(.smooth(duration: 0.2)) { picker.begin() } } label: {
+                            Image(systemName: "checkmark.circle").frame(width: 34, height: 34)
+                        }
+                        .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Select")).accessibilityLabel(L10n.text("Select"))
+                        .accessibilityIdentifier("music.select")
+                    }
                 }
                 .disabled(tracks.isEmpty)
             }
@@ -517,7 +550,7 @@ struct MusicCollectionHeader: View {
 
     private var details: String {
         [L10n.text(collection.kind == .album ? "Album" : "Playlist"), collection.year,
-         collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
+         collection.trackCount.map { MusicCount.songs($0) }, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }

@@ -32,8 +32,8 @@ test("hero cover prefers an unlettered portrait and falls back without changing 
     { file_path: "/localized.jpg", iso_639_1: "zh", aspect_ratio: 0.67, vote_count: 100 },
     { file_path: "/wide.jpg", iso_639_1: null, aspect_ratio: 1.78, vote_count: 100 },
     { file_path: "/clean.jpg", iso_639_1: null, aspect_ratio: 0.67, vote_count: 2 },
-  ] }, "/fallback.jpg"), "https://images.tmdb.org/t/p/w780/clean.jpg");
-  assert.equal(heroPoster(null, "/fallback.jpg"), "https://images.tmdb.org/t/p/w780/fallback.jpg");
+  ] }, "/fallback.jpg"), "https://images.tmdb.org/t/p/original/clean.jpg");
+  assert.equal(heroPoster(null, "/fallback.jpg"), "https://images.tmdb.org/t/p/original/fallback.jpg");
   assert.equal(heroPoster(null, null), null);
 });
 

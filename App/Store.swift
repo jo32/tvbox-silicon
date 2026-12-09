@@ -59,6 +59,8 @@ import TVCore
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
+    /// A playlist's name being asked for, at the root of the window (`musicPlaylistPrompts`, #3551).
+    var playlistPrompt: MusicPlaylistPrompt?
     /// The series followed from Discover (追剧, #1186).
     private(set) var followedShows: FollowedShows
     /// The movies favorited from Discover (#2782).
@@ -325,6 +327,14 @@ import TVCore
         return "\(subscription?.origin.absoluteString ?? "")|\(imported)|\(subscription?.sites.count ?? 0)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
+    /// Favorites and playlists of an isolated QA run on the Mac, kept apart: there the main defaults are the person's own
+    /// (cfprefsd ignores CFFIXED_USER_HOME), so `-qaMusicLibrary` would otherwise like songs in their real library.
+    private static func qaLibraryDefaults(base: UserDefaults) -> UserDefaults? {
+        #if DEBUG && os(macOS)
+        if isolated(base) { return UserDefaults(suiteName: "com.tvbox.yingxia.qa.library") }
+        #endif
+        return nil
+    }
     /// QA's `-qaIsolatedData` runs, which save nothing of the library.
     private static func isolated(_ defaults: UserDefaults) -> Bool {
         #if DEBUG
@@ -383,8 +393,10 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
-        favorites = Favorites(defaults: library.defaults)
-        playlists = MusicPlaylists(defaults: library.defaults)
+        let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        favorites = profileFavorites
+        MusicOwnModel.install(profileFavorites)
+        playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
@@ -510,8 +522,9 @@ import TVCore
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
-        favorites = Favorites(defaults: library.defaults)
-        playlists = MusicPlaylists(defaults: library.defaults)
+        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        MusicOwnModel.install(favorites)
+        playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
@@ -806,7 +819,9 @@ import TVCore
             saveSubscriptionList()
             rebuildSubscription()
         } catch {
-            Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")", error)
+            // A picked file's copy: its kind, which the error alone doesn't tell.
+            let file = ImportedFiles.shape(of: typed).map { " " + $0 } ?? ""
+            Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")\(file)", error)
             importError = L10n.text("Import failed: %@", error.localizedDescription)
         }
     }
@@ -983,6 +998,7 @@ import TVCore
     func removeSubscriptions(_ addresses: Set<String>) {
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
+        let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
@@ -990,6 +1006,27 @@ import TVCore
         }
         saveSubscriptionList()
         rebuildSubscription()
+        pruneLiveFavorites(from: removedLiveSources)
+    }
+    /// Removing a live subscription must not leave its channels in Favorites: their addresses still play, so a stale
+    /// heart keeps working with no visible source (#5655).
+    private func pruneLiveFavorites(from removed: [LiveSource]) {
+        // A playlist another subscription still lists keeps its favorites.
+        let remaining = Set(allLiveSources.map(\.id))
+        let sources = removed.filter { !remaining.contains($0.id) }
+        guard !sources.isEmpty else { return }
+        favorites.removeLive(sourceIDs: Set(sources.map(\.id)))
+        Task { @MainActor in
+            var channelIDs = Set<String>()
+            for source in sources {
+                guard let playlist = try? await HTTPClient().playlist(source) else { continue }
+                for channel in playlist.channels {
+                    channelIDs.insert(channel.id)
+                    for line in channel.lines { channelIDs.insert(line.id) }
+                }
+            }
+            favorites.removeLive(channelIDs: channelIDs)
+        }
     }
     /// Moves subscriptions to another place, as a drag in Arrange Subscriptions does (#1184).
     func moveSubscriptions(fromOffsets source: IndexSet, toOffset destination: Int) {
@@ -1135,6 +1172,18 @@ import TVCore
         sync.register("sourceFolders", current: { folders.syncValues }, apply: { folders.adopt($0.map(\.value)) })
         // AList, WebDAV and Emby servers, by address only: passwords stay in the local file (#2884).
         sync.register("alistServers", current: { AListServers.syncValues }, apply: { AListServers.adopt($0) })
+        // The listener's playlists, liked albums and playlists, and liked artists (#1982, #4851, #5389). Liked songs are
+        // favorites, above. A playlist too big for iCloud's room goes by name only (`MusicPlaylists.syncValues`).
+        let playlists = playlists
+        sync.register("musicPlaylists", current: { playlists.syncValues() }, apply: { playlists.adopt($0) })
+        sync.register("musicCollections", current: { favorites.collectionSyncValues }, apply: { favorites.adoptCollections($0) })
+        sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
+        // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
+        sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
+        playlists.onChange = { sync.changed("musicPlaylists") }
+        favorites.onCollectionsChange = { sync.changed("musicCollections") }
+        favorites.onArtistsChange = { sync.changed("musicArtists") }
+        favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }
@@ -1611,6 +1660,13 @@ import TVCore
             if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "renew episode \(catalog.client.reportContext) flag=\(episode.flag)", error) }
             return nil
         }
+    }
+
+    /// Starts the plugin behind the episode `channel` plays afresh (`CatalogClient.restartPlugin`). False when there is
+    /// nothing to restart.
+    func restartPlugin(for channel: Channel) async -> Bool {
+        guard channel.historyContext != nil, let catalog = catalog(for: channel) else { return false }
+        return await catalog.client.restartPlugin()
     }
 
     /// Resolves the episode after `channel` while it plays, when it lasts `nextAheadLength` or less, once per episode.

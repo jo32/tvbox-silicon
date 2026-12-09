@@ -24,9 +24,10 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs, signal })
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let method = init.method, body = init.body, current = new URL(url);
+    const requestHeaders = { ...init.headers };
     try {
         for (let hop = 0; hop < 16; hop++) {
-            const headers = { ...init.headers };
+            const headers = { ...requestHeaders };
             if (cookies) {
                 const line = store.header(current);
                 if (line && !Object.keys(headers).some(h => h.toLowerCase() === 'cookie')) headers.Cookie = line;
@@ -36,7 +37,10 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs, signal })
             const location = response.headers.get('location');
             if (follow && location && [301, 302, 303, 307, 308].includes(response.status)) {
                 await response.arrayBuffer().catch(() => { });
-                if ((response.status === 303 && method !== 'GET' && method !== 'HEAD') || ((response.status === 301 || response.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; }
+                if ((response.status === 303 && method !== 'GET' && method !== 'HEAD') || ((response.status === 301 || response.status === 302) && method === 'POST')) {
+                    method = 'GET'; body = undefined;
+                    for (const name of Object.keys(requestHeaders)) if (/^content-(encoding|language|location|type|length)$/i.test(name)) delete requestHeaders[name];
+                }
                 current = new URL(location, current);
                 continue;
             }
