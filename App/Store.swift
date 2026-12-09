@@ -2239,9 +2239,19 @@ extension Store {
 
     func savedChannel(_ item: DownloadItem) -> Channel {
         let resume = cachedProgress(item)?.resumePosition
-        guard var context = item.historyContext(in: subscription) else { return DownloadLibrary.shared.channel(for: item, resumePosition: resume) }
-        let entry = playbackHistory.entries.first { $0.id == context.id }
-        if context.year == nil { context.year = entry?.context.year }
+        if var context = item.historyContext(in: subscription) {
+            let entry = playbackHistory.entries.first { $0.id == context.id }
+            if context.year == nil { context.year = entry?.context.year }
+            return DownloadLibrary.shared.channel(for: item, context: context, resumePosition: resume)
+        }
+        // The source left the subscription, so the episode has no history entry of its own: the saved copy still
+        // knows its title and source, which is what its danmaku matcher needs (#5663). The address is the download's
+        // own; `titleKey` folds it away, so the title keeps one history line whichever copy was watched last.
+        var context = PlaybackHistoryContext(origin: URL(string: DownloadLibrary.scheme + "://")!, sourceKey: item.source.siteKey,
+                                            sourceName: item.source.siteName, videoID: item.source.videoID, videoName: item.title,
+                                            poster: item.poster, episodeID: item.source.episodeID, episodeName: item.source.episodeName,
+                                            episodeFlag: item.source.flag)
+        context.posterHeaders = item.posterHeaders.isEmpty ? nil : item.posterHeaders
         return DownloadLibrary.shared.channel(for: item, context: context, resumePosition: resume)
     }
 
