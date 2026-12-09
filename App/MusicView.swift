@@ -4,6 +4,23 @@ import TVCore
 import UIKit
 #endif
 
+/// Shows `content` only while the search field is in use (#5030). The state is read here, in a view inside the
+/// page: a view that applies `.searchable` itself never sees `isSearching` turn on. The Mac's field lives in the
+/// window's toolbar and reports no searching, so there the row stays, as a source's page does.
+private struct WhileSearching<Content: View>: View {
+    @ViewBuilder let content: Content
+    #if !os(macOS)
+    @Environment(\.isSearching) private var isSearching
+    #endif
+    var body: some View {
+        #if os(macOS)
+        content
+        #else
+        if isSearching { content }
+        #endif
+    }
+}
+
 /// Music: search songs, albums or playlists by name (and artist), and play from the best channel
 /// found. With no search, the page offers to continue where listening stopped, then shelves of
 /// charts, playlists and new albums as Discover has for video, then what played recently.
@@ -42,15 +59,15 @@ struct MusicView: View {
     }
 
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
-    /// typing it (#1362). Shown while the field is empty, above the page's own shelves.
+    /// typing it (#1362). Shown while the field is empty and in use, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
-            RecentSearches(history: history, clear: { historyData = Data() },
-                           remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
+            WhileSearching { RecentSearches(history: history, clear: { historyData = Data() },
+                                            remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
                 query = item
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
-            }
+            } }
         }
     }
 
