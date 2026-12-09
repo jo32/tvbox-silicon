@@ -1375,6 +1375,8 @@
 "Enter a valid range, from lowest to highest." = "請輸入有效範圍，起始值不能大於截止值。";
 "Popularity ↓" = "熱度由高到低";
 "Popularity ↑" = "熱度由低到高";
+"Rating Sources" = "評分來源";
+"Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只顯示保留站點的評分，依此順序排。關掉一個，其餘的照舊。";
 "Rating ↓" = "評分由高到低";
 "Rating ↑" = "評分由低到高";
 "Newest First" = "最新優先";

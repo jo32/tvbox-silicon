@@ -1375,6 +1375,8 @@
 "Enter a valid range, from lowest to highest." = "최솟값부터 최댓값까지 유효한 범위를 입력하세요.";
 "Popularity ↓" = "인기 ↓";
 "Popularity ↑" = "인기 ↑";
+"Rating Sources" = "평점 소스";
+"Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "켜 둔 사이트의 점수만 이 순서로 표시됩니다. 하나를 꺼도 나머지는 그대로입니다.";
 "Rating ↓" = "평점 ↓";
 "Rating ↑" = "평점 ↑";
 "Newest First" = "최신순";
