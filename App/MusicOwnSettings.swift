@@ -75,7 +75,7 @@ struct MusicServersSection: View {
                 }
                 TVSettingsAction(title: L10n.text("Remove “%@”", server.displayName), destructive: true) { MusicServerLibrary.shared.remove(server.id) }
             }
-            TVSettingsField(title: L10n.text("Server Address"), text: $draft.address, emptyValue: "http://192.168.1.2:4533")
+            TVSettingsField(title: L10n.text("Server Address"), text: $draft.address, placeholder: "http://192.168.1.2:4533")
             TVSettingsField(title: L10n.text("User Name"), text: $draft.username)
             TVSettingsField(title: L10n.text("Password"), text: $draft.password, secret: true)
             TVSettingsAction(title: L10n.text("Connect"), busy: draft.busy) {
