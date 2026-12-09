@@ -744,6 +744,13 @@ typealias MusicTrack = TVCore.MusicTrack
               let next = upcoming, preparedFor != next.id else { return }
         prepareTask?.cancel(); prepareTask = nil; prepared = nil
         preparedFor = next.id
+        #if DEBUG
+        // A QA demo song is ready at once, on this device: no search for its made-up IDs.
+        if let demo = MusicQADemo.selection(for: next) {
+            prepared = MusicPreparedSelection(trackID: next.id, selection: demo, cache: MusicStreamCache())
+            return
+        }
+        #endif
         guard next.source == nil, !SleepTimer.shared.endsWithItem, MusicDownloadLibrary.shared.localSelection(for: next) == nil else { return }
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = MusicStreamCache()
         prepareTask = Task { [weak self] in

@@ -36,8 +36,9 @@ import TVCore
                 given.curve = preset.curve
                 given.equalizer = true
             }
-            settings = given
+            // First: in an @Observable class this assignment already runs didSet, which must not save it.
             qaGiven = true
+            settings = given
         } else if qaJSON != nil {
             Diagnostics.shared.record(.warning, "music", "qaSound: not MusicSoundSettings JSON")
         }
