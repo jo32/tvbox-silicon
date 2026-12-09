@@ -461,6 +461,9 @@ import TVCore
     }
     /// Reads the open profile's subscription list and the saved copy of each, then merges them.
     private func loadSubscriptions(resetting: Bool) {
+        if UserDefaults.standard.object(forKey: Self.autoUpdateIntervalKey) == nil, UserDefaults.standard.bool(forKey: Self.autoUpdateKey) {
+            UserDefaults.standard.set(-1, forKey: Self.autoUpdateIntervalKey); UserDefaults.standard.removeObject(forKey: Self.autoUpdateKey)
+        }
         let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
         var entries = saved ?? [], copies: [String: Subscription] = [:]
         for entry in entries {
@@ -885,20 +888,23 @@ import TVCore
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
-    func refreshSubscriptions() async {
+    func refreshSubscriptions() async { await refreshSubscriptions(subscriptions.filter(\.enabled)) }
+    func refreshSubscriptions(_ entries: [SubscriptionEntry]) async {
         guard !importing else { return }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
-        await fetch(subscriptions.filter(\.enabled))
+        await fetch(entries)
         await NovelStore.shared.refreshLists()
         let failed = subscriptions.filter { $0.enabled && subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
         if failed > 0 { notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed) }
     }
     /// The key of Settings › Subscriptions › Update on Launch (a global setting, shared by profiles).
     static let autoUpdateKey = "subscriptions.autoUpdate"
+    static let autoUpdateIntervalKey = "subscriptions.autoUpdateInterval"
     /// When the setting is on, refreshes every enabled subscription when the app opens (or a profile opens).
     func autoUpdateSubscriptions() async {
-        guard UserDefaults.standard.bool(forKey: Self.autoUpdateKey) else { return }
+        let interval = UserDefaults.standard.object(forKey: Self.autoUpdateIntervalKey) as? Int ?? (UserDefaults.standard.bool(forKey: Self.autoUpdateKey) ? -1 : 0)
+        guard interval == -1 || interval == 3 || interval == 7 else { return }
         // The app's launch .task calls restoreSubscription() too, so an import can still be running
         // when this starts just after launch. refreshSubscriptions() drops a refresh while `importing`
         // is set, which silently lost the launch update (#3926). Wait for that import to finish
@@ -907,6 +913,12 @@ import TVCore
         while importing, waited < 150 {
             try? await Task.sleep(for: .milliseconds(200))
             waited += 1
+        }
+        if interval > 0 {
+            let cutoff = Date().addingTimeInterval(-Double(interval) * 86400)
+            let due = subscriptions.filter { $0.enabled && (documents[$0.address]?.importedAt ?? .distantPast) < cutoff }
+            guard !due.isEmpty else { return }
+            await refreshSubscriptions(due); return
         }
         await refreshSubscriptions()
     }
