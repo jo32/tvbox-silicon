@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.46",
+          "buildVersion": "85",
+          "date": "2026-12-09",
+          "localizedDescription": "• 你自己的音乐服务器\n• 均衡器与音效\n• 歌单与歌词\n• 胡桃木与石墨唱机\n• 其他修复\n\n• Your Own Music Servers\n• Equalizer and Sound Effects\n• Playlists and Lyrics\n• Walnut and Graphite Record Players\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.46/Yingxia-1.8.46-ios.ipa",
+          "size": 215778610,
+          "sha256": "0e67801e71a86b6874d3c8eff5b26b6a9b4a333960201549c1115aceb0fddcea",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.45",
           "buildVersion": "84",
           "date": "2026-12-09",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.42/Yingxia-1.8.42-ios.ipa",
           "size": 212620433,
           "sha256": "65c8e501f168af42a7b2175bb4a78925d45427a1e5d0e2f6d87baac02d711825",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.41",
-          "buildVersion": "80",
-          "date": "2026-12-05",
-          "localizedDescription": "• 全新“现在观看”\n• 双指缩放画面\n• 进度预览与片头片尾标记\n• 播放器内的节目单\n• 始终显示时间和电量\n• 继续观看已缓存的剧集\n• 评分更全，图片更快\n• 受 Cloudflare 保护的 Python 源\n• 逐字歌词\n• 更多改进\n\n• New Watch Now Look\n• Pinch to Zoom\n• Scrub Preview and Intro Marks\n• Program Guide in the Player\n• Always Show Time and Battery\n• Continue Cached Shows\n• More Ratings, Faster Pictures\n• Python Sources Behind Cloudflare\n• Word-by-Word Lyrics\n• More Improvements",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.41/Yingxia-1.8.41-ios.ipa",
-          "size": 200604450,
-          "sha256": "abe70e3181b379fb0ae2aee36c5e5d5f7b6248b2d9badc8a203a6a0bef0144ee",
           "minOSVersion": "17.0"
         }
       ],
