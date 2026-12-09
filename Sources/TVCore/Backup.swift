@@ -221,7 +221,10 @@ public struct BackupScript: Codable, Sendable, Equatable {
 public struct BackupBookList: Codable, Sendable, Equatable {
     public var address: URL
     public var name: String?
-    public init(address: URL, name: String?) { self.address = address; self.name = name }
+    /// The list itself, for one added from a file: its address is the file's name in the app, which a new install
+    /// cannot download, so such a list never came back from a backup (#5633).
+    public var text: String?
+    public init(address: URL, name: String?, text: String? = nil) { self.address = address; self.name = name; self.text = text }
 }
 
 public struct BackupLiveSource: Codable, Sendable, Equatable {

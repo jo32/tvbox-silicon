@@ -157,7 +157,7 @@ public enum BackupSources {
             BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)))
         }
         let books = NovelSources.shared
-        document.bookLists = books.lists.map { BackupBookList(address: $0.address, name: $0.name) }
+        document.bookLists = bookLists(of: books)
         var switches: [String: Bool] = [:]
         for source in books.all {
             let on = books.isEnabled(source)
@@ -249,12 +249,24 @@ public enum BackupSources {
         if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
     }
 
-    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
-        let books = NovelSources.shared
+    /// The book source lists for a backup: each list's address and name, and the text of a list added from a file.
+    static func bookLists(of books: NovelSources) -> [BackupBookList] {
+        books.lists.map { list in
+            BackupBookList(address: list.address, name: list.name,
+                           text: ImportedFiles.isImported(list.address.absoluteString) ? text(books.file(list.address)) : nil)
+        }
+    }
+
+    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, books: NovelSources = .shared) async {
         let listed = Set(books.lists.map(\.address))
         for list in document.bookLists where !listed.contains(list.address) {
             do {
-                _ = try await books.refresh(list.address, name: list.name)
+                // A list added from a file comes back from its text in the backup; the others are downloaded again.
+                if let text = list.text {
+                    try books.add(list.address, data: Data(text.utf8), name: list.name)
+                } else {
+                    _ = try await books.refresh(list.address, name: list.name)
+                }
                 report.sources += 1
             } catch {
                 report.failed.append(list.name ?? NovelSources.title(of: list.address))
